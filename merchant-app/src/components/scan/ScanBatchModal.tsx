@@ -919,7 +919,7 @@ export function ScanBatchModal({
         >
           <p
             className={cn(
-              'text-[18px] font-semibold',
+              'text-heading-lg',
               packWrong
                 ? 'text-red-700 dark:text-red-300'
                 : 'text-neutral-900 dark:text-neutral-50',
@@ -928,11 +928,11 @@ export function ScanBatchModal({
             {statusMsg}
           </p>
           {unknownRaw && unknownRaw.msg === statusMsg && unknownRaw.raw ? (
-            <p className="mx-auto mt-1 max-w-full truncate font-mono text-[11px] text-neutral-500" dir="ltr">
+            <p className="mx-auto mt-1 max-w-full truncate font-mono text-body-xs text-neutral-500" dir="ltr">
               {unknownRaw.raw}
             </p>
           ) : null}
-          <p className="mt-1 text-[12px] text-neutral-500">
+          <p className="mt-1 text-body-sm text-neutral-500">
             {t('scanUi.scannerActive')}
           </p>
           <QrCameraPane
@@ -948,14 +948,14 @@ export function ScanBatchModal({
         {mode === 'pack' && activePack && activePackOrder ? (
           <div className="shrink-0 border-b border-neutral-200 bg-surface-2 px-4 py-3 dark:border-white/10">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-[13px] font-semibold">
+              <p className="text-body-md">
                 {t('scanUi.packChecklist', {
                   ref: activePackOrder.externalNumber || activePackOrder.orderId?.slice(-6) || '',
                 })}
               </p>
               <button
                 type="button"
-                className="text-[12px] text-neutral-500 underline"
+                className="text-button text-neutral-500 underline"
                 onClick={() => {
                   setActivePack(null)
                   setActivePackOrder(null)
@@ -1001,7 +1001,7 @@ export function ScanBatchModal({
         {/* Table */}
         <div className="min-h-0 flex-1 overflow-auto">
           <table className="w-full min-w-[900px] text-left text-[12.5px]">
-            <thead className="sticky top-0 z-[1] border-b border-neutral-200 bg-[#fafafa] text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-[#1a1a1a]">
+            <thead className="sticky top-0 z-[1] border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-[#1a1a1a]">
               <tr>
                 <th className="px-2 py-2 font-medium">#</th>
                 <th className="px-2 py-2 font-medium">{t('scanUi.col.ref')}</th>
@@ -1071,7 +1071,7 @@ export function ScanBatchModal({
                               type="button"
                               disabled={busy}
                               onClick={() => void processRawRef.current(r.raw, { force: true })}
-                              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 underline-offset-2 hover:underline disabled:opacity-40 dark:text-neutral-200"
+                              className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline disabled:opacity-40 dark:text-neutral-200"
                             >
                               {t('scanUi.retry')}
                             </button>
@@ -1079,7 +1079,7 @@ export function ScanBatchModal({
                           {r.orderId ? (
                             <button
                               type="button"
-                              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+                              className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
                               onClick={() => {
                                 window.location.assign(
                                   `/app/orders?order=${encodeURIComponent(r.orderId!)}`,
@@ -1092,7 +1092,7 @@ export function ScanBatchModal({
                           {r.orderId || r.raw ? (
                             <button
                               type="button"
-                              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+                              className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
                               onClick={() => {
                                 window.dispatchEvent(
                                   new CustomEvent('erp:open-package-lookup', {
@@ -1131,12 +1131,12 @@ export function ScanBatchModal({
             verifyResult)) ? (
           <div className="shrink-0 space-y-2 border-t border-neutral-200 px-4 py-2 dark:border-white/10">
             {ignored > 0 && okIds.length > 0 ? (
-              <p className="text-[11px] text-neutral-500">
+              <p className="text-body-xs text-neutral-500">
                 {t('scanUi.ignoredNotOk', { count: ignored })}
               </p>
             ) : null}
             {actionNotice ? (
-              <p className="text-[12px] font-medium text-neutral-700 dark:text-neutral-200">
+              <p className="text-body-sm text-neutral-700 dark:text-neutral-200">
                 {actionNotice}
               </p>
             ) : null}
@@ -1156,7 +1156,7 @@ export function ScanBatchModal({
                           setStatusMsg(t('scanUi.lotCheckStart', { ref: lot.ref }))
                         }}
                         className={cn(
-                          'inline-flex h-9 items-center rounded-lg border px-3 text-[13px] font-medium disabled:opacity-40',
+                          'inline-flex h-9 items-center rounded-lg border px-3 text-body-md disabled:opacity-40',
                           lot.verified
                             ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-100'
                             : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100',
@@ -1168,7 +1168,7 @@ export function ScanBatchModal({
                   </div>
                 ) : null}
                 {verifyResult ? (
-                  <p className="text-[12px] text-amber-800 dark:text-amber-200">{verifyResult}</p>
+                  <p className="text-body-sm text-amber-800 dark:text-amber-200">{verifyResult}</p>
                 ) : null}
               </>
             ) : null}
@@ -1193,7 +1193,7 @@ export function ScanBatchModal({
                 onClose={() => setCancelBlock(null)}
               />
               <ModalBody>
-                <p className="text-[14px] font-medium">
+                <p className="text-body-md">
                   {cancelBlockShown.externalNumber || cancelBlockShown.customerName || cancelBlockShown.raw}
                 </p>
               </ModalBody>

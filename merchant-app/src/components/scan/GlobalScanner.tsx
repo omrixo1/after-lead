@@ -91,7 +91,7 @@ function statusText(status: string, t: (key: MessageKey) => string): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
+      <h3 className="text-heading-md text-neutral-900 dark:text-neutral-100">
         {title}
       </h3>
       {children}
@@ -102,8 +102,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Kv({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[12px] text-neutral-500">{label}</dt>
-      <dd className="truncate text-[13px] text-neutral-900 dark:text-neutral-100">{value || '—'}</dd>
+      <dt className="text-label-sm text-neutral-500">{label}</dt>
+      <dd className="truncate text-label text-neutral-900 dark:text-neutral-100">{value || '—'}</dd>
     </div>
   )
 }
@@ -119,11 +119,11 @@ function LotSheet({
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-sky-500 bg-sky-50 px-3 py-3 text-sky-950 dark:bg-sky-950/40 dark:text-sky-100">
-        <p className="flex items-center gap-2 text-[15px] font-semibold leading-snug">
+        <p className="flex items-center gap-2 text-heading-lg leading-snug">
           <Package className="size-4" />
           {t('scanUi.lookup.lotTitle', { ref: lot.ref })}
         </p>
-        <p className="mt-1 text-[12px] opacity-90">
+        <p className="mt-1 text-body-sm opacity-90">
           {lot.carrierName || '—'} · {fmtDate(lot.createdAt)} · {t(`lots.status.${lot.status}` as MessageKey)}
         </p>
       </div>
@@ -148,7 +148,7 @@ function LotSheet({
         </dl>
         <ul className="mt-2 max-h-48 divide-y divide-neutral-100 overflow-auto rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {(lot.orders ?? []).map((o) => (
-            <li key={o.id} className="flex justify-between px-2.5 py-1.5 text-[12px]">
+            <li key={o.id} className="flex justify-between px-2.5 py-1.5 text-body-sm">
               <span className="font-medium">{o.ref || o.id.slice(0, 8)}</span>
               <span className="text-neutral-500">{statusText(o.status, t)}</span>
             </li>
@@ -181,9 +181,9 @@ function OrderSheet({
   return (
     <div className="space-y-4">
       <div className={cn('rounded-xl border px-3 py-3', guidanceClass(guidance.tone))}>
-        <p className="text-[15px] font-semibold leading-snug">{banner.title}</p>
+        <p className="text-heading-lg leading-snug">{banner.title}</p>
         {banner.detail ? (
-          <p className="mt-1 text-[12px] opacity-90">{banner.detail}</p>
+          <p className="mt-1 text-body-sm opacity-90">{banner.detail}</p>
         ) : null}
       </div>
 
@@ -236,7 +236,7 @@ function OrderSheet({
       <Section title={t('scanUi.col.products')}>
         <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-100 dark:divide-white/10 dark:border-white/10">
           {(order.lines ?? []).length === 0 ? (
-            <li className="px-3 py-2 text-[12px] text-neutral-400">{t('scanUi.lookup.noProducts')}</li>
+            <li className="px-3 py-2 text-body-sm text-neutral-400">{t('scanUi.lookup.noProducts')}</li>
           ) : (
             order.lines.map((l, i) => (
               <li key={`${l.sku ?? l.title}-${i}`} className="flex items-center gap-3 px-3 py-2">
@@ -250,12 +250,12 @@ function OrderSheet({
                   <div className="size-10 shrink-0 rounded-md bg-neutral-100 dark:bg-white/10" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium">{l.title}</p>
+                  <p className="truncate text-heading-md">{l.title}</p>
                   {l.variantTitle ? (
-                    <p className="truncate text-[11px] text-neutral-500">{l.variantTitle}</p>
+                    <p className="truncate text-body-xs text-neutral-500">{l.variantTitle}</p>
                   ) : null}
                 </div>
-                <div className="shrink-0 text-end text-[12px]">
+                <div className="shrink-0 text-end text-body-sm">
                   <p>×{l.quantity}</p>
                   <p className="text-neutral-500">{money(l.unitPrice, order.currency)}</p>
                 </div>
@@ -293,7 +293,7 @@ function OrderSheet({
           <Kv label={t('scanUi.lookup.courier')} value={order.manifest?.courierLabel} />
         </dl>
         {(order.shipmentEvents?.length ?? 0) > 0 ? (
-          <ul className="mt-2 max-h-36 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+          <ul className="mt-2 max-h-36 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-body-sm dark:border-white/10">
             {order.shipmentEvents!.map((e, i) => {
               const text = shipmentEventText(e, t)
               return (
@@ -313,7 +313,7 @@ function OrderSheet({
       </Section>
 
       <Section title={t('scanUi.lookup.history')}>
-        <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+        <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-body-sm dark:border-white/10">
           {(order.statusHistory ?? []).length === 0 ? (
             <li className="text-neutral-400">{t('scanUi.lookup.noStatus')}</li>
           ) : (
@@ -336,10 +336,10 @@ function OrderSheet({
         </ul>
         {(order.confirmationAttempts?.length ?? 0) > 0 ? (
           <div className="mt-2">
-            <p className="mb-1 text-[11px] font-medium text-neutral-500">
+            <p className="mb-1 text-body-xs text-neutral-500">
               {t('scanUi.lookup.confirmationAttempts')}
             </p>
-            <ul className="max-h-28 space-y-1 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+            <ul className="max-h-28 space-y-1 overflow-auto rounded-lg border border-neutral-100 p-2 text-body-sm dark:border-white/10">
               {order.confirmationAttempts!.map((a) => (
                 <li key={a.id}>
                   <span className="tabular-nums text-neutral-400">{fmtDate(a.createdAt)}</span>
@@ -356,10 +356,10 @@ function OrderSheet({
         ) : null}
         {(order.stockMovements?.length ?? 0) > 0 ? (
           <div className="mt-2">
-            <p className="mb-1 text-[11px] font-medium text-neutral-500">
+            <p className="mb-1 text-body-xs text-neutral-500">
               {t('scanUi.lookup.stockMovements')}
             </p>
-            <ul className="max-h-28 space-y-1 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+            <ul className="max-h-28 space-y-1 overflow-auto rounded-lg border border-neutral-100 p-2 text-body-sm dark:border-white/10">
               {order.stockMovements!.map((m) => (
                 <li key={m.id}>
                   <span className="tabular-nums text-neutral-400">{fmtDate(m.createdAt)}</span>
@@ -632,7 +632,7 @@ export function GlobalScanner() {
                       }
                     }}
                     placeholder={t('scanUi.lookup.placeholder')}
-                    className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-[15px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
+                    className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-heading-lg outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
                     autoComplete="off"
                     autoCorrect="off"
                     spellCheck={false}
@@ -645,7 +645,7 @@ export function GlobalScanner() {
                     {camera ? t('scanUi.lookup.closeCamera') : t('scanUi.camera')}
                   </Button>
                   {copied ? (
-                    <span className="text-[11px] text-emerald-600">{t('scanUi.lookup.refCopied')}</span>
+                    <span className="text-body-xs text-emerald-600">{t('scanUi.lookup.refCopied')}</span>
                   ) : null}
                 </div>
 
@@ -664,10 +664,10 @@ export function GlobalScanner() {
                     key={`err-${flashSeq}`}
                     className="motion-shake rounded-xl border border-red-200 bg-red-50 px-3 py-3 dark:border-red-900/50 dark:bg-red-950/30"
                   >
-                    <p className="text-[14px] font-semibold text-red-800 dark:text-red-200">
+                    <p className="text-body-md text-red-800 dark:text-red-200">
                       {apiMessageText(current, getAppLocale(), t, t('scanUi.lookup.notRecognized'))}
                     </p>
-                    <p className="mt-1 truncate font-mono text-[11px] text-neutral-500" dir="ltr">
+                    <p className="mt-1 truncate font-mono text-body-xs text-neutral-500" dir="ltr">
                       {shortScanRaw(current.code)}
                     </p>
                   </div>
@@ -681,7 +681,7 @@ export function GlobalScanner() {
                   <div
                     key={`stale-${flashSeq}`}
                     role="status"
-                    className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200"
+                    className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-body-md text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200"
                   >
                     {t('scanUi.lookup.labelStale')}
                   </div>
@@ -698,13 +698,13 @@ export function GlobalScanner() {
 
                 {historyCompact.length > 0 ? (
                   <div className="rounded-xl border border-neutral-100 dark:border-white/10">
-                    <div className="flex items-center justify-between border-b border-neutral-100 px-3 py-1.5 text-[11px] text-neutral-500 dark:border-white/10">
+                    <div className="flex items-center justify-between border-b border-neutral-100 px-3 py-1.5 text-body-xs text-neutral-500 dark:border-white/10">
                       <span>{t('scanUi.lookup.sessionScans')}</span>
                       <span className="tabular-nums">
                         {t('scanUi.lookup.scanCount', { count: session.length })}
                       </span>
                     </div>
-                    <ul className="max-h-36 overflow-auto text-[12px]">
+                    <ul className="max-h-36 overflow-auto text-body-sm">
                       {historyCompact.map((l) => (
                         <li key={l.id}>
                           <button
@@ -739,7 +739,7 @@ export function GlobalScanner() {
                 ) : null}
 
                 {!current && !currentLot && session.length === 0 ? (
-                  <p className="text-center text-[12px] text-neutral-400">
+                  <p className="text-center text-body-sm text-neutral-400">
                     {t('scanUi.lookup.idle')}
                   </p>
                 ) : null}

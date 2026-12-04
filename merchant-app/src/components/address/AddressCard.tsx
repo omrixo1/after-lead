@@ -134,13 +134,13 @@ export function AddressCard({
     >
       <div className="flex min-h-7 items-center gap-2">
         <MapPin className="size-3.5 shrink-0 text-neutral-500 dark:text-neutral-400" aria-hidden />
-        <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-neutral-600 dark:text-neutral-300">
+        <h3 className="text-xs font-medium uppercase tracking-[0.04em] text-neutral-600 dark:text-neutral-300">
           {t('address.title')}
         </h3>
         {missingText ? (
           <span
             data-testid="address-missing"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400"
+            className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400"
           >
             <AlertTriangle className="size-3.5" aria-hidden />
             {missingText}

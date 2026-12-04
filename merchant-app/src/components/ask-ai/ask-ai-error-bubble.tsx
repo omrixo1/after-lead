@@ -23,7 +23,7 @@ export function AskAiErrorBubble({
   return (
     <div
       className={cn(
-        'rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100',
+        'rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-body-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100',
         className,
       )}
       role="alert"
@@ -34,13 +34,13 @@ export function AskAiErrorBubble({
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex h-7 items-center rounded-md border border-red-300 bg-white px-2.5 text-[11px] font-medium text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-100 dark:hover:bg-red-900"
+            className="inline-flex h-7 items-center rounded-md border border-red-300 bg-white px-2.5 text-body-xs text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-100 dark:hover:bg-red-900"
           >
             {t('assistant.errorRetryAction')}
           </button>
         ) : null}
         {ref ? (
-          <span className="text-[10px] text-red-700/70 dark:text-red-200/60">
+          <span className="text-body-xs text-red-700/70 dark:text-red-200/60">
             {t('assistant.errorRef', { id: ref })}
           </span>
         ) : null}
@@ -53,7 +53,7 @@ export function AskAiErrorBubble({
                 prefillsDescription: error.message,
               })
             }
-            className="inline-flex h-7 items-center rounded-md border border-red-300 bg-white px-2.5 text-[11px] font-medium text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-100 dark:hover:bg-red-900"
+            className="inline-flex h-7 items-center rounded-md border border-red-300 bg-white px-2.5 text-body-xs text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-100 dark:hover:bg-red-900"
           >
             {t('bugReport.fromError')}
           </button>

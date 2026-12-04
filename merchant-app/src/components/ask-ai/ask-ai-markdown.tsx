@@ -27,7 +27,7 @@ export function AskAiMarkdown({
   }
 
   return (
-    <div className={cn('space-y-2 text-[13px] leading-5 text-[var(--ask-ai-fg)]', className)}>
+    <div className={cn('space-y-2 text-body-md text-[var(--ask-ai-fg)]', className)}>
       {parts.map((part, i) => {
         if (part.kind === 'entity') {
           const ent =
@@ -42,7 +42,7 @@ export function AskAiMarkdown({
               key={`e-${i}`}
               type="button"
               onClick={() => openEntity(ent)}
-              className="mx-0.5 inline-flex items-center rounded-md border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-1.5 py-0.5 text-[12px] font-medium text-[var(--ask-ai-fg)] hover:border-[color-mix(in_srgb,var(--brand-orange)_35%,var(--ask-ai-border))]"
+              className="mx-0.5 inline-flex items-center rounded-md border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-1.5 py-0.5 text-body-sm text-[var(--ask-ai-fg)] hover:border-[color-mix(in_srgb,var(--brand-orange)_35%,var(--ask-ai-border))]"
             >
               {part.label}
             </button>
@@ -51,7 +51,7 @@ export function AskAiMarkdown({
         if (part.kind === 'table') {
           return (
             <div key={`t-${i}`} className="overflow-x-auto rounded-lg border border-[var(--ask-ai-border)]">
-              <table className="w-full text-left text-[12px]">
+              <table className="w-full text-left text-body-sm">
                 <tbody>
                   {part.rows.map((row, ri) => (
                     <tr
@@ -86,7 +86,7 @@ export function AskAiMarkdown({
               key={`${e.type}-${e.id}`}
               type="button"
               onClick={() => openEntity(e)}
-              className="inline-flex items-center rounded-full border border-[var(--ask-ai-border)] px-2 py-0.5 text-[11px] text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
+              className="inline-flex items-center rounded-full border border-[var(--ask-ai-border)] px-2 py-0.5 text-body-xs text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
             >
               {e.label}
             </button>
@@ -105,7 +105,7 @@ function formatInline(
   return bits.map((b, i) => {
     if (b.startsWith('**') && b.endsWith('**')) {
       return (
-        <strong key={i} className="font-semibold">
+        <strong key={i} className="font-medium">
           {b.slice(2, -2)}
         </strong>
       )
@@ -114,7 +114,7 @@ function formatInline(
       return (
         <code
           key={i}
-          className="rounded bg-[var(--ask-ai-card-hover)] px-1 py-0.5 text-[11px]"
+          className="rounded bg-[var(--ask-ai-card-hover)] px-1 py-0.5 text-body-xs"
         >
           {b.slice(1, -1)}
         </code>
@@ -129,7 +129,7 @@ function formatInline(
             key={i}
             type="button"
             onClick={() => onNavigate?.(href)}
-            className="mx-0.5 inline-flex items-center rounded-md border border-[color-mix(in_srgb,var(--brand-orange)_35%,var(--ask-ai-border,#e4e4e7))] bg-[color-mix(in_srgb,var(--brand-orange)_8%,transparent)] px-2 py-0.5 text-[12px] font-medium text-[var(--ask-ai-fg,#171717)] hover:bg-[color-mix(in_srgb,var(--brand-orange)_14%,transparent)]"
+            className="mx-0.5 inline-flex items-center rounded-md border border-[color-mix(in_srgb,var(--brand-orange)_35%,var(--ask-ai-border,#e4e4e7))] bg-[color-mix(in_srgb,var(--brand-orange)_8%,transparent)] px-2 py-0.5 text-body-sm text-[var(--ask-ai-fg,#171717)] hover:bg-[color-mix(in_srgb,var(--brand-orange)_14%,transparent)]"
           >
             {label}
           </button>

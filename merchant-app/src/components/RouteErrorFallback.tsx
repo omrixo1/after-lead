@@ -25,10 +25,10 @@ export function RouteErrorFallback() {
   return (
     <div className="flex min-h-svh items-center justify-center bg-surface-0 p-4">
       <SurfaceCard className="mx-auto w-full max-w-lg text-center">
-        <h1 className="text-[14px] font-semibold text-foreground">
+        <h1 className="text-page-title text-foreground">
           {t(isChunkLoad ? 'errors.appUpdate' : 'errors.unexpected')}
         </h1>
-        <p className="mt-2 text-[13px] leading-5 text-muted-foreground">
+        <p className="mt-2 text-page-title text-muted-foreground">
           {isChunkLoad ? t('errors.chunkLoad') : message}
         </p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">

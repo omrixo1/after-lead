@@ -121,13 +121,13 @@ export function DemoKpiTicker({ active }: { active?: boolean }) {
   }, [active])
   return (
     <div className="flex h-full flex-col items-center justify-center gap-0.5">
-      <span className="text-[22px] font-semibold tabular-nums tracking-tight text-[var(--ask-ai-fg)]">
+      <span className="text-display-sm tabular-nums tracking-tight text-[var(--ask-ai-fg)]">
         {n}
-        <span className="text-[14px]" style={{ color: 'var(--chart-green)' }}>
+        <span className="text-body-md" style={{ color: 'var(--chart-green)' }}>
           %
         </span>
       </span>
-      <span className="text-[10px] uppercase tracking-wide text-[var(--ask-ai-muted)]">
+      <span className="text-body-xs uppercase tracking-wide text-[var(--ask-ai-muted)]">
         conf.
       </span>
     </div>
@@ -150,7 +150,7 @@ export function DemoVizPreview({
         {kind === 'bars' ? <DemoBarChart /> : null}
         {kind === 'kpi' ? <DemoKpiTicker /> : null}
       </div>
-      <p className="truncate px-2.5 pb-2 pt-1 text-center text-[11px] text-[var(--ask-ai-muted)]">
+      <p className="truncate px-2.5 pb-2 pt-1 text-center text-body-xs text-[var(--ask-ai-muted)]">
         {caption}
       </p>
     </div>

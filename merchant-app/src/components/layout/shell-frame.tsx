@@ -200,7 +200,7 @@ export function ShellFrame({
         initial={false}
         animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : expandedWidth }}
         transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-[13px] leading-[20px] font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased"
+        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-nav font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased"
         style={shopifyFont}
       >
         {sidebar}

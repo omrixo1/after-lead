@@ -35,7 +35,7 @@ export function StoreMarkIcon({ name, logo, color, size = 'size-3.5' }: StoreMar
         aria-hidden
         className={cn(
           size,
-          'inline-flex shrink-0 items-center justify-center rounded-sm text-[10px] font-semibold text-white',
+          'inline-flex shrink-0 items-center justify-center rounded-sm text-body-xs text-white',
         )}
         style={{ backgroundColor: color }}
       >
@@ -98,9 +98,9 @@ export function StoreSwitcher({
         isSidebar
           ? compact
             ? 'size-10 justify-center rounded-[10px] bg-white/[0.04] text-neutral-200 ring-1 ring-white/10'
-            : 'h-9 w-full rounded-[8px] bg-white/[0.04] px-2 text-[13px] text-neutral-200 ring-1 ring-white/10'
+            : 'h-9 w-full rounded-[8px] bg-white/[0.04] px-2 text-body-md text-neutral-200 ring-1 ring-white/10'
           : isMenu
-            ? 'w-full gap-2 px-0 text-[13px]'
+            ? 'w-full gap-2 px-0 text-body-md'
             : 'h-8 max-w-64 rounded-lg bg-neutral-100 px-2.5 text-sm dark:bg-white/10',
         className,
       )}
@@ -122,9 +122,9 @@ export function StoreSwitcher({
     isSidebar
       ? compact
         ? 'size-10 justify-center rounded-[10px] bg-white/[0.04] p-0 text-neutral-100 ring-1 ring-white/10 hover:bg-white/[0.07]'
-        : 'h-9 w-full justify-start gap-1.5 rounded-[8px] bg-white/[0.04] px-2 text-[13px] font-[550] text-neutral-100 ring-1 ring-white/10 hover:bg-white/[0.07] hover:text-white'
+        : 'h-9 w-full justify-start gap-1.5 rounded-[8px] bg-white/[0.04] px-2 text-body-md font-[550] text-neutral-100 ring-1 ring-white/10 hover:bg-white/[0.07] hover:text-white'
       : isMenu
-        ? 'h-8 w-full justify-start gap-2 rounded-md px-2 text-[13px] font-[550]'
+        ? 'h-8 w-full justify-start gap-2 rounded-md px-2 text-body-md font-[550]'
         : 'h-8 max-w-64 gap-1.5 rounded-lg px-2.5 text-sm',
     className,
   )
@@ -195,7 +195,7 @@ export function StoreActiveCue({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'inline-flex h-6 max-w-48 items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium',
+        'inline-flex h-6 max-w-48 items-center gap-1.5 rounded-full border px-2 text-body-xs',
         className,
       )}
       style={{ borderColor: color, color }}
@@ -235,7 +235,7 @@ export function StoreBadge({
 }) {
   if (!boutique) return <span className="text-neutral-400">—</span>
   return (
-    <span className={cn('inline-flex max-w-40 items-center gap-1.5 text-[12px]', className)}>
+    <span className={cn('inline-flex max-w-40 items-center gap-1.5 text-body-sm', className)}>
       <StoreMarkIcon name={boutique.name} logo={boutique.logo} color={boutique.color} size="size-3" />
       <span className="truncate">{boutique.name}</span>
     </span>

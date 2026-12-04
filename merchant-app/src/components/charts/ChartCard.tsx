@@ -172,12 +172,12 @@ export function ChartCard({
         <div className="flex items-center gap-1.5">
           {groupByOptions && groupBy != null && onGroupByChange ? (
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-neutral-400">{t('chart.groupBy')}</span>
+              <span className="text-body-xs text-neutral-400">{t('chart.groupBy')}</span>
               <FilterSelect
                 value={groupBy}
                 onValueChange={(v) => onGroupByChange(v as ChartGroupBy)}
                 aria-label={t('chart.groupBy')}
-                className="h-7 min-w-[110px] text-[12px]"
+                className="h-7 min-w-[110px] text-label-sm"
               >
                 {groupByOptions.map((opt) => (
                   <FilterSelectItem key={opt} value={opt}>
@@ -248,7 +248,7 @@ export function ChartCard({
                     style={{ background: s.color }}
                     aria-hidden
                   />
-                  <span className="text-[12px]" style={{ color: CHART_CSS_VARS.legend }}>
+                  <span className="text-label-sm" style={{ color: CHART_CSS_VARS.legend }}>
                     {s.label}
                   </span>
                   <span
@@ -269,7 +269,7 @@ export function ChartCard({
           <ChartSkeleton height={height} />
         ) : error ? (
           <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 text-center">
-            <p className="text-[13px] text-neutral-500">{error}</p>
+            <p className="text-button text-neutral-500">{error}</p>
             {onRetry ? (
               <Button type="button" size="sm" variant="secondary" onClick={onRetry}>
                 {t('chart.retry')}
@@ -278,7 +278,7 @@ export function ChartCard({
           </div>
         ) : isEmpty ? (
           <div className="flex h-full min-h-[160px] items-center justify-center">
-            <p className="text-[13px] text-neutral-500">
+            <p className="text-body-md text-neutral-500">
               {emptyMessage ?? t('chart.empty')}
             </p>
           </div>
@@ -293,7 +293,7 @@ export function ChartCard({
 
       {showTable && !loading && !isEmpty ? (
         <div className="mt-3 max-h-48 overflow-auto rounded-lg border border-surface-border">
-          <table className="w-full text-left text-[12px]">
+          <table className="w-full text-left text-body-sm">
             <thead className="sticky top-0 bg-neutral-50 dark:bg-neutral-950">
               <tr>
                 <th className="px-2 py-1.5 font-medium text-neutral-500">{xKey}</th>

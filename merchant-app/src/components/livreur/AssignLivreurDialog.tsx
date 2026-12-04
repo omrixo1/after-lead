@@ -82,14 +82,14 @@ export function AssignLivreurDialog({ open, orders, token, onClose, onAssigned }
               ))}
             </div>
           ) : options.length === 0 ? (
-            <p className="py-6 text-center text-[13px] text-neutral-500">{t('orderCarrier.none')}</p>
+            <p className="py-6 text-center text-body-md text-neutral-500">{t('orderCarrier.none')}</p>
           ) : (
             <LivreurOptionList options={options} selectedId={selectedId} onSelect={setSelectedId} />
           )}
           {error ? (
             <p
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200"
             >
               {error}
             </p>

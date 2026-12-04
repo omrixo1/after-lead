@@ -88,7 +88,7 @@ export function LivreurPopover({
         className="w-[19rem] p-2"
         onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
       >
-        <p className="px-2 pb-1.5 pt-1 text-[11.5px] font-semibold uppercase tracking-wide text-neutral-500">
+        <p className="px-2 pb-1.5 pt-1 text-[11.5px] font-medium uppercase tracking-wide text-neutral-500">
           {t('orderCarrier.change')}
         </p>
         {q.isLoading ? (
@@ -103,13 +103,13 @@ export function LivreurPopover({
           <LivreurOptionList options={options} selectedId={selectedId} onSelect={setSelectedId} governorates={governorates} />
         )}
         {changed && labelPrinted ? (
-          <p className="mx-1 mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+          <p className="mx-1 mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-body-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             <RefreshCcw className="mt-px size-3.5 shrink-0" aria-hidden />
             {t('livreur.reprintNote')}
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="mx-1 mt-2 text-[12px] text-red-700 dark:text-red-300">
+          <p role="alert" className="mx-1 mt-2 text-body-sm text-red-700 dark:text-red-300">
             {error}
           </p>
         ) : null}

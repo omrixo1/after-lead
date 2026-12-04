@@ -58,12 +58,12 @@ export function ChartTooltipContent({
         color: CHART_CSS_VARS.tooltipFg,
       }}
     >
-      <p className="mb-2 text-[13px] font-semibold leading-4" style={{ color: CHART_CSS_VARS.tooltipFg }}>
+      <p className="mb-2 text-body-md leading-4" style={{ color: CHART_CSS_VARS.tooltipFg }}>
         {formatChartTooltipDate(String(label ?? ''), loc)}
       </p>
       <ul className="space-y-1.5">
         {rows.map((r) => (
-          <li key={r.key} className="flex items-center justify-between gap-3 text-[12px]">
+          <li key={r.key} className="flex items-center justify-between gap-3 text-body-sm">
             <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
               <span className="size-2 shrink-0 rounded-full" style={{ background: r.color }} aria-hidden />
               <span className="truncate" style={{ color: CHART_CSS_VARS.tooltipMuted }}>
@@ -71,7 +71,7 @@ export function ChartTooltipContent({
               </span>
             </span>
             <span
-              className="shrink-0 rounded px-1.5 py-0.5 text-[13px] font-semibold tabular-nums"
+              className="shrink-0 rounded px-1.5 py-0.5 text-body-md font-semibold tabular-nums"
               style={{ background: CHART_CSS_VARS.tooltipChip, color: CHART_CSS_VARS.tooltipFg }}
             >
               {fmt(r.value)}
@@ -81,12 +81,12 @@ export function ChartTooltipContent({
       </ul>
       {showTotal && rows.length > 1 ? (
         <div
-          className="mt-2 flex items-center justify-between border-t pt-2 text-[12px]"
+          className="mt-2 flex items-center justify-between border-t pt-2 text-body-sm"
           style={{ borderColor: '#ffffff1f' }}
         >
           <span style={{ color: CHART_CSS_VARS.tooltipMuted }}>{t('chart.total')}</span>
           <span
-            className="rounded px-1.5 py-0.5 text-[13px] font-semibold tabular-nums"
+            className="rounded px-1.5 py-0.5 text-body-md font-semibold tabular-nums"
             style={{ background: CHART_CSS_VARS.tooltipChip }}
           >
             {fmt(total)}

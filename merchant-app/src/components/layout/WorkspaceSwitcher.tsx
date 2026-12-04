@@ -72,7 +72,7 @@ function WorkspaceMark({
   return (
     <span
       aria-hidden
-      className="inline-flex shrink-0 items-center justify-center font-semibold text-white"
+      className="inline-flex shrink-0 items-center justify-center font-medium text-white"
       style={{
         width: sizePx,
         height: sizePx,
@@ -267,14 +267,14 @@ export function WorkspaceSwitcher({
           <span className="min-w-0 flex-1">
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="block truncate text-[14px] font-semibold leading-5 tracking-[-0.01em]">
+                <span className="block truncate text-body-md leading-5 tracking-[-0.01em]">
                   {label}
                 </span>
               </TooltipTrigger>
               <TooltipContent side="top">{label}</TooltipContent>
             </Tooltip>
             {closedSub ? (
-              <span className="block truncate text-[12px] font-normal leading-4 text-neutral-400">
+              <span className="block truncate text-body-sm font-normal leading-4 text-neutral-400">
                 {closedSub}
               </span>
             ) : null}
@@ -303,7 +303,7 @@ export function WorkspaceSwitcher({
           onKeyDown={onKeyDownList}
         >
           <div className="border-b border-surface-border px-3 py-2.5">
-            <p className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+            <p className="text-body-sm text-neutral-500 dark:text-neutral-400">
               {t('workspace.switcher')}
             </p>
           </div>
@@ -314,7 +314,7 @@ export function WorkspaceSwitcher({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('workspace.search')}
-                className="h-8 text-[13px]"
+                className="h-8 text-body-md"
                 aria-controls={listId}
               />
             </div>
@@ -327,7 +327,7 @@ export function WorkspaceSwitcher({
             className="max-h-72 overflow-y-auto p-1"
           >
             {filtered.length === 0 ? (
-              <p className="px-2 py-3 text-center text-[13px] text-neutral-500">{t('workspace.noMatch')}</p>
+              <p className="px-2 py-3 text-center text-body-md text-neutral-500">{t('workspace.noMatch')}</p>
             ) : (
               filtered.map((w, idx) => {
                 const roleLabel = t(ROLE_KEY[w.role])
@@ -350,10 +350,10 @@ export function WorkspaceSwitcher({
                   >
                     <WorkspaceMark name={w.name} logo={w.logo} seed={w.tenantId} sizePx={24} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium leading-5 text-neutral-900 dark:text-neutral-50">
+                      <span className="block truncate text-body-md leading-5 text-neutral-900 dark:text-neutral-50">
                         {w.name}
                       </span>
-                      <span className="block truncate text-[11px] leading-4 text-neutral-500 dark:text-neutral-400">
+                      <span className="block truncate text-body-xs text-neutral-500 dark:text-neutral-400">
                         {sub}
                       </span>
                     </span>
@@ -375,7 +375,7 @@ export function WorkspaceSwitcher({
                 setOpen(false)
                 setCreateOpen(true)
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-[13px] font-medium text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.05]"
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-body-md text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.05]"
             >
               <span>{t('workspace.create')}</span>
             </button>

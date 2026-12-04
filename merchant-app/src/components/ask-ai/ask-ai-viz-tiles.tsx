@@ -154,15 +154,15 @@ export function AskAiVizTiles({
     <div>
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-[14px] font-semibold">{t('assistant.viz.sectionTitle')}</h2>
-          <p className="mt-0.5 text-[12px] text-[var(--ask-ai-muted)]">
+          <h2 className="text-heading-md">{t('assistant.viz.sectionTitle')}</h2>
+          <p className="mt-0.5 text-body-sm text-[var(--ask-ai-muted)]">
             {t('assistant.viz.sectionDesc')}
           </p>
         </div>
         <button
           type="button"
           onClick={tryFirstEmpty}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3 text-[12px] font-medium hover:bg-[var(--ask-ai-card-hover)]"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3 text-body-sm hover:bg-[var(--ask-ai-card-hover)]"
         >
           <Sparkles className="size-3.5 text-[var(--brand-orange)]" />
           {t('assistant.viz.try')}
@@ -217,7 +217,7 @@ export function AskAiVizTiles({
                   </div>
                   <button
                     type="button"
-                    className="mt-2 h-8 rounded-lg border border-[var(--ask-ai-border)] text-[12px] font-medium hover:bg-[var(--ask-ai-card-hover)]"
+                    className="mt-2 h-8 rounded-lg border border-[var(--ask-ai-border)] text-body-sm hover:bg-[var(--ask-ai-card-hover)]"
                     onClick={() => onOpenInConversation(tile.prompt, tile.content!)}
                   >
                     {t('assistant.viz.openInChat')}
@@ -243,13 +243,13 @@ export function AskAiVizTiles({
                         void runTile(index)
                       }
                     }}
-                    className="w-full rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-composer)] px-2.5 py-2 text-[13px] outline-none placeholder:text-[var(--ask-ai-muted)] focus:border-[color-mix(in_srgb,var(--brand-orange)_45%,var(--ask-ai-border))]"
+                    className="w-full rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-composer)] px-2.5 py-2 text-body-md outline-none placeholder:text-[var(--ask-ai-muted)] focus:border-[color-mix(in_srgb,var(--brand-orange)_45%,var(--ask-ai-border))]"
                   />
-                  <p className="mt-2 text-[11px] text-[var(--ask-ai-muted)]">
+                  <p className="mt-2 text-body-xs text-[var(--ask-ai-muted)]">
                     {t('assistant.viz.enterHint')}
                   </p>
                   {tile.error ? (
-                    <p className="mt-2 text-[12px] text-red-600 dark:text-red-300">
+                    <p className="mt-2 text-body-sm text-red-600 dark:text-red-300">
                       {tile.error}
                     </p>
                   ) : null}
@@ -263,7 +263,7 @@ export function AskAiVizTiles({
                     'pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[var(--ask-ai-card)] via-[var(--ask-ai-card)] to-transparent px-2.5 pb-2.5 pt-8 opacity-0 transition-opacity group-hover:opacity-100',
                   )}
                 >
-                  <p className="truncate text-center text-[11px] text-[var(--ask-ai-muted)]">
+                  <p className="truncate text-center text-body-xs text-[var(--ask-ai-muted)]">
                     {t('assistant.viz.describePlaceholder')}
                   </p>
                 </div>

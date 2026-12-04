@@ -44,7 +44,7 @@ export function PermissionGate({
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 px-6 text-center">
       <ShieldX className="size-10 text-neutral-400" strokeWidth={1.5} />
-      <h1 className="text-lg font-semibold">{t('permission.denied.title')}</h1>
+      <h1 className="text-lg font-medium">{t('permission.denied.title')}</h1>
       <p className="max-w-md text-sm text-neutral-500">
         {t('permission.denied.body')}
       </p>

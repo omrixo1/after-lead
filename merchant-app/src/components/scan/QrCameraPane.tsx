@@ -106,10 +106,10 @@ export function QrCameraPane({ active, elementId, onDecode, className }: Props) 
       <video ref={videoRef} playsInline muted autoPlay className="block max-h-64 w-full bg-black object-cover" />
       {startError ? (
         <div className="flex flex-col items-center gap-2 bg-neutral-950 px-3 py-4 text-center">
-          <p className="text-[13px] font-medium text-white">{t('scanUi.crashed')}</p>
+          <p className="text-button text-white">{t('scanUi.crashed')}</p>
           <button
             type="button"
-            className="inline-flex h-8 items-center rounded-lg bg-white px-3 text-[12px] font-semibold text-neutral-900"
+            className="inline-flex h-8 items-center rounded-lg bg-white px-3 text-body-sm text-neutral-900"
             onClick={() => setAttempt((n) => n + 1)}
           >
             {t('scanUi.retry')}

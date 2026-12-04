@@ -36,7 +36,7 @@ export class ScanModalErrorBoundary extends Component<Props, State> {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 flex-col items-center gap-3 border-b border-neutral-200 px-4 py-6 text-center dark:border-white/10">
-          <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+          <p className="text-heading-lg text-neutral-900 dark:text-neutral-50">
             {translate(locale, 'scanUi.crashed')}
           </p>
           <Button
@@ -49,7 +49,7 @@ export class ScanModalErrorBoundary extends Component<Props, State> {
             {translate(locale, 'scanUi.retry')}
           </Button>
         </div>
-        <ul className="min-h-0 flex-1 overflow-auto px-4 py-2 text-[13px]">
+        <ul className="min-h-0 flex-1 overflow-auto px-4 py-2 text-body-md">
           {rows.length === 0 ? (
             <li className="py-6 text-center text-neutral-400">{translate(locale, 'scanUi.noScans')}</li>
           ) : (

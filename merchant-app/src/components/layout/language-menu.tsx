@@ -85,12 +85,12 @@ export function LanguageMenu() {
         <Button
           type="button"
           variant="ghost"
-          className="hidden h-[32px] w-auto gap-1.5 rounded-[8px] px-2 text-[12px] leading-[16px] font-[550] text-[#303030] hover:bg-[#f1f1f1] md:inline-flex dark:text-[#e3e3e3] dark:hover:bg-white/10 dark:hover:text-white"
+          className="hidden h-[32px] w-auto gap-1.5 rounded-[8px] px-2 text-body-sm font-[550] text-[#303030] hover:bg-[#f1f1f1] md:inline-flex dark:text-[#e3e3e3] dark:hover:bg-white/10 dark:hover:text-white"
           aria-label={t('lang.label', { code: activeShort })}
           disabled={!token || saving}
         >
           <Globe className="size-4" aria-hidden />
-          <span className="text-[12px] leading-[16px] font-[550] uppercase">{activeShort}</span>
+          <span className="text-button font-[550] uppercase">{activeShort}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -105,10 +105,10 @@ export function LanguageMenu() {
               key={option.value}
               disabled={saving}
               onSelect={() => void selectLocale(option.value)}
-              className="flex h-[32px] items-center justify-between gap-3 text-[13px] leading-[20px] font-[450] focus:bg-[#f6f6f6] focus:text-[#303030] dark:focus:bg-white/10 dark:focus:text-white"
+              className="flex h-[32px] items-center justify-between gap-3 text-body-md font-[450] focus:bg-[#f6f6f6] focus:text-[#303030] dark:focus:bg-white/10 dark:focus:text-white"
             >
               <span className="flex items-center gap-2">
-                <span className="w-6 text-[12px] leading-[16px] font-[550] uppercase text-[#616161] dark:text-[#a3a3a3]">
+                <span className="w-6 text-body-sm font-[550] uppercase text-[#616161] dark:text-[#a3a3a3]">
                   {option.short}
                 </span>
                 <span>{option.label}</span>

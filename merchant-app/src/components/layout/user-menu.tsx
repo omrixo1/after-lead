@@ -63,7 +63,7 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
               ? 'size-8 shrink-0 p-0'
               : collapsed
                 ? 'mx-auto size-[40px] shrink-0 justify-center rounded-[10px] p-0 text-[#e3e3e3] hover:bg-white/[0.07] hover:text-white aria-expanded:bg-white/[0.11] aria-expanded:text-white'
-                : 'h-[32px] w-full justify-start gap-[8px] overflow-hidden rounded-[8px] px-[8px] text-left text-[13px] leading-[20px] font-[550] text-[#e3e3e3] hover:bg-[#303030] hover:text-white aria-expanded:bg-[#303030] aria-expanded:text-white',
+                : 'h-[32px] w-full justify-start gap-[8px] overflow-hidden rounded-[8px] px-[8px] text-left text-body-md font-[550] text-[#e3e3e3] hover:bg-[#303030] hover:text-white aria-expanded:bg-[#303030] aria-expanded:text-white',
           )}
         >
           <Avatar
@@ -79,15 +79,15 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
             <AvatarFallback
               className={
                 isTopbar
-                  ? 'bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-muted dark:text-foreground'
-                  : 'rounded-[4px] bg-[#2c6ecb] text-[9px] font-semibold text-white'
+                  ? 'bg-slate-100 text-xs font-medium text-slate-700 dark:bg-muted dark:text-foreground'
+                  : 'rounded-[4px] bg-[#2c6ecb] text-[9px] font-medium text-white'
               }
             >
               {initials}
             </AvatarFallback>
           </Avatar>
           {variant === 'sidebar' && !collapsed ? (
-            <span className="min-w-0 flex-1 truncate text-left text-[13px] leading-[20px] font-[550] text-inherit">
+            <span className="min-w-0 flex-1 truncate text-left text-body-md font-[550] text-inherit">
               {displayName}
             </span>
           ) : null}
@@ -111,15 +111,15 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
       >
         <div className="flex items-center gap-2.5 px-2 py-2">
           <Avatar className="size-9 rounded-full">
-            <AvatarFallback className="rounded-full bg-[#f3f3f3] text-[12px] font-[650] text-[#303030] dark:bg-white/10 dark:text-white">
+            <AvatarFallback className="rounded-full bg-[#f3f3f3] text-body-sm font-[650] text-[#303030] dark:bg-white/10 dark:text-white">
               {initials}
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <div className="truncate text-[13px] leading-[18px] font-[650] text-[#1a1a1a] dark:text-white">{displayName}</div>
-            <div className="truncate text-[12px] leading-[16px] font-[450] text-[#616161] dark:text-[#a3a3a3]">{label}</div>
+            <div className="truncate text-body-md font-[650] text-[#1a1a1a] dark:text-white">{displayName}</div>
+            <div className="truncate text-label-sm font-[450] text-[#616161] dark:text-[#a3a3a3]">{label}</div>
             {role ? (
-              <div className="mt-1 inline-flex rounded-md bg-[#f3f3f3] px-1.5 py-px text-[11px] leading-[14px] font-[550] text-[#616161] dark:bg-white/10 dark:text-[#c7c7c7]">
+              <div className="mt-1 inline-flex rounded-md bg-[#f3f3f3] px-1.5 py-px text-body-xs font-[550] text-[#616161] dark:bg-white/10 dark:text-[#c7c7c7]">
                 {role}
               </div>
             ) : null}
@@ -128,7 +128,7 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
         <DropdownMenuSeparator className="bg-[#ebebeb] dark:bg-white/10" />
         <DropdownMenuItem
           onSelect={handleLogout}
-          className="h-8 gap-2 rounded-md px-2 text-[13px] leading-[20px] font-[550] text-[#303030] focus:bg-[#f3f3f3] focus:text-[#1a1a1a] dark:text-[#e3e3e3] dark:focus:bg-white/10 dark:focus:text-white"
+          className="h-8 gap-2 rounded-md px-2 text-body-md font-[550] text-[#303030] focus:bg-[#f3f3f3] focus:text-[#1a1a1a] dark:text-[#e3e3e3] dark:focus:bg-white/10 dark:focus:text-white"
         >
           <LogOut className="size-4 text-[#616161] dark:text-[#a3a3a3]" />
           {t('account.logout')}

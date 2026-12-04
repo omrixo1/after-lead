@@ -259,23 +259,23 @@ export function SupplierPaymentModal({
 
             <div>
               <ModalFieldLabel>{t('supplier.payment.allocate')}</ModalFieldLabel>
-              <p className="mt-0.5 text-[12px] text-neutral-500">{t('supplier.payment.allocateAuto')}</p>
+              <p className="mt-0.5 text-label-sm text-neutral-500">{t('supplier.payment.allocateAuto')}</p>
               {!effectiveSupplierId ? (
-                <p className="mt-2 text-[13px] text-neutral-500">{t('supplier.choose')}</p>
+                <p className="mt-2 text-body-md text-neutral-500">{t('supplier.choose')}</p>
               ) : loadingPurchases ? (
-                <p className="mt-2 text-[13px] text-neutral-500">{t('common.loading')}</p>
+                <p className="mt-2 text-body-md text-neutral-500">{t('common.loading')}</p>
               ) : openPurchases.length === 0 ? (
-                <p className="mt-2 text-[13px] text-neutral-500">{t('supplier.payment.noOpenPurchases')}</p>
+                <p className="mt-2 text-body-md text-neutral-500">{t('supplier.payment.noOpenPurchases')}</p>
               ) : (
                 <ul className="mt-2 max-h-48 divide-y divide-neutral-100 overflow-auto rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-700">
                   {openPurchases.map((p) => (
                     <li
                       key={p.id}
-                      className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px]"
+                      className="flex flex-wrap items-center gap-2 px-3 py-2 text-body-md"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium">{p.number ?? p.id}</p>
-                        <p className={cn('text-[12px] tabular-nums text-neutral-500')}>
+                        <p className={cn('text-body-sm tabular-nums text-neutral-500')}>
                           {t('supplier.payment.owed')}: {millimesToLabel(p.owedMillimes)}
                         </p>
                       </div>

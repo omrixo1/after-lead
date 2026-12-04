@@ -54,15 +54,15 @@ export function ChartDonut({
         </PieChart>
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <p className="text-[20px] font-semibold leading-6 tabular-nums text-foreground">
+        <p className="text-chart-value leading-6 tabular-nums text-foreground">
           {formatChartCount(total)}
         </p>
         {totalLabel ? (
-          <p className="text-[12px] text-muted-foreground">{totalLabel}</p>
+          <p className="text-label-sm text-muted-foreground">{totalLabel}</p>
         ) : null}
         {delta != null ? (
           <p
-            className="mt-0.5 text-[12px] font-semibold tabular-nums"
+            className="mt-0.5 text-body-sm font-semibold tabular-nums"
             style={{ color: delta.value >= 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
           >
             {delta.value >= 0 ? '↗' : '↘'} {Math.abs(delta.value)}

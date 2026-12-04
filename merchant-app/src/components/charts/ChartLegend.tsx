@@ -25,7 +25,7 @@ export function ChartLegend({
               type={onToggle ? 'button' : undefined}
               onClick={onToggle ? () => onToggle(s.key) : undefined}
               className={cn(
-                'inline-flex items-center gap-1.5 text-[12px] transition-opacity',
+                'inline-flex items-center gap-1.5 text-body-sm transition-opacity',
                 off && 'opacity-40',
                 onToggle && 'cursor-pointer',
               )}

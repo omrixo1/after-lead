@@ -260,7 +260,7 @@ export function BugReportDialog({
                 <div>
                   <label
                     htmlFor="bug-report-description"
-                    className="mb-1.5 block text-[12px] font-medium text-neutral-700 dark:text-neutral-300"
+                    className="mb-1.5 block text-body-sm text-neutral-700 dark:text-neutral-300"
                   >
                     {t('bugReport.descriptionLabel')}
                   </label>
@@ -270,13 +270,13 @@ export function BugReportDialog({
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder={t('bugReport.descriptionPlaceholder')}
                     rows={4}
-                    className="resize-none text-[13px]"
+                    className="resize-none text-body-md"
                     required
                   />
                 </div>
 
                 <div>
-                  <p className="mb-1.5 text-[12px] font-medium text-neutral-700 dark:text-neutral-300">
+                  <p className="mb-1.5 text-body-sm text-neutral-700 dark:text-neutral-300">
                     {t('bugReport.screenshot')}
                   </p>
                   {screenshotUrl ? (
@@ -333,16 +333,16 @@ export function BugReportDialog({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-[12px] text-neutral-500">{t('bugReport.screenshotEmpty')}</p>
+                    <p className="text-body-sm text-neutral-500">{t('bugReport.screenshotEmpty')}</p>
                   )}
                 </div>
 
                 <div>
-                  <p className="mb-1.5 text-[12px] font-medium text-neutral-700 dark:text-neutral-300">
+                  <p className="mb-1.5 text-body-sm text-neutral-700 dark:text-neutral-300">
                     {t('bugReport.attachments')}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-2.5 py-1.5 text-[12px] dark:border-neutral-600">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-2.5 py-1.5 text-body-sm dark:border-neutral-600">
                       <ImagePlus className="size-3.5" />
                       {t('bugReport.addImages')}
                       <input
@@ -360,7 +360,7 @@ export function BugReportDialog({
                     {extras.map((f, i) => (
                       <span
                         key={`${f.name}-${i}`}
-                        className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-2 py-1 text-[11px] dark:bg-neutral-800"
+                        className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-2 py-1 text-body-xs dark:bg-neutral-800"
                       >
                         {f.name.slice(0, 18)}
                         <button
@@ -376,7 +376,7 @@ export function BugReportDialog({
                 </div>
 
                 <div>
-                  <p className="mb-1.5 text-[12px] font-medium text-neutral-700 dark:text-neutral-300">
+                  <p className="mb-1.5 text-body-sm text-neutral-700 dark:text-neutral-300">
                     {t('bugReport.voice')}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
@@ -391,7 +391,7 @@ export function BugReportDialog({
                         <Button type="button" size="sm" variant="destructive" onClick={stopRecording}>
                           {t('bugReport.stop')}
                         </Button>
-                        <span className="text-[11px] tabular-nums text-neutral-500">
+                        <span className="text-body-xs tabular-nums text-neutral-500">
                           {Math.floor(recMs / 1000)}s / 120s
                         </span>
                         <div className="flex h-6 items-end gap-0.5">
@@ -428,7 +428,7 @@ export function BugReportDialog({
                   </div>
                 </div>
 
-                {error ? <p className="text-[12px] text-red-600">{error}</p> : null}
+                {error ? <p className="text-body-sm text-red-600">{error}</p> : null}
               </>
             )}
           </ModalBody>

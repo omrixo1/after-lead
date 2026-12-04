@@ -145,8 +145,8 @@ export function AskAiComposer({
                   taRef.current?.focus()
                 }}
               >
-                <span className="text-[13px] font-medium">{m.label}</span>
-                <span className="text-[11px] text-[var(--ask-ai-muted)]">
+                <span className="text-label">{m.label}</span>
+                <span className="text-body-xs text-[var(--ask-ai-muted)]">
                   {m.type}
                   {m.subtitle ? ` · ${m.subtitle}` : ''}
                 </span>
@@ -170,14 +170,14 @@ export function AskAiComposer({
             }
             className="absolute bottom-full z-10 mb-2 w-full rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] p-1 shadow-lg"
           >
-            <p className="px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--ask-ai-muted)]">
+            <p className="px-2.5 py-1.5 text-body-xs uppercase tracking-wide text-[var(--ask-ai-muted)]">
               {t('assistant.shortcutsTitle')}
             </p>
             {SHORTCUTS.map((s) => (
               <button
                 key={s.key}
                 type="button"
-                className="flex w-full rounded-lg px-2.5 py-2 text-start text-[13px] hover:bg-[var(--ask-ai-card-hover)]"
+                className="flex w-full rounded-lg px-2.5 py-2 text-start text-body-md hover:bg-[var(--ask-ai-card-hover)]"
                 onClick={() => {
                   setPicker(null)
                   onSend(t(s.promptKey), [])
@@ -197,7 +197,7 @@ export function AskAiComposer({
           {picked.map((p) => (
             <span
               key={`${p.type}-${p.id}`}
-              className="rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-2 py-0.5 text-[11px]"
+              className="rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-2 py-0.5 text-body-xs"
             >
               @{p.label}
             </span>
@@ -227,12 +227,12 @@ export function AskAiComposer({
           className={cn(
             'w-full resize-none overflow-hidden bg-transparent text-[var(--ask-ai-fg)] outline-none placeholder:text-[var(--ask-ai-muted)]',
             hero
-              ? 'max-h-40 min-h-[56px] text-[15px] leading-6'
-              : 'max-h-32 min-h-[44px] text-[14px] leading-5',
+              ? 'max-h-40 min-h-[56px] text-heading-lg'
+              : 'max-h-32 min-h-[44px] text-body-md',
           )}
         />
         <div className="mt-2 flex items-center gap-2">
-          <span className="inline-flex h-7 items-center rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-2.5 text-[12px] font-medium text-[var(--ask-ai-fg)]">
+          <span className="inline-flex h-7 items-center rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-2.5 text-body-sm text-[var(--ask-ai-fg)]">
             {t('assistant.modeAsk')}
           </span>
           <button
@@ -246,7 +246,7 @@ export function AskAiComposer({
           {showUsage ? (
             <span
               className={cn(
-                'ms-1 text-[11px] tabular-nums text-[var(--ask-ai-muted)]',
+                'ms-1 text-body-xs tabular-nums text-[var(--ask-ai-muted)]',
                 usagePercent! >= 100
                   ? 'text-red-600 dark:text-red-400'
                   : usagePercent! >= 80

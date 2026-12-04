@@ -55,7 +55,7 @@ export function PeriodSelect({
           size="sm"
           aria-label={t('period.select')}
           className={cn(
-            'h-auto min-h-10 self-stretch shrink-0 gap-2 rounded-lg border-0 bg-surface-secondary px-4 font-semibold text-foreground shadow-none hover:bg-surface-fill',
+            'h-auto min-h-10 self-stretch shrink-0 gap-2 rounded-lg border-0 bg-surface-secondary px-4 font-medium text-foreground shadow-none hover:bg-surface-fill',
             className,
           )}
         >
@@ -85,7 +85,7 @@ export function PeriodSelect({
                   selected ? 'bg-surface-secondary' : 'hover:bg-surface-secondary/70',
                 )}
               >
-                <span className="text-sm font-semibold leading-5 text-foreground">{opt.label}</span>
+                <span className="text-sm font-medium leading-5 text-foreground">{opt.label}</span>
                 <span className="text-xs font-normal leading-4 text-muted-foreground">{opt.hint}</span>
               </Button>
             )

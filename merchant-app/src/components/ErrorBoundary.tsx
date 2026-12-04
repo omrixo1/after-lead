@@ -20,7 +20,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.error) {
       return (
         <div className="mx-auto flex min-h-[40vh] max-w-lg flex-col items-center justify-center gap-3 px-4 text-center">
-          <h1 className="text-lg font-semibold text-[#1F2937] dark:text-foreground">
+          <h1 className="text-lg font-medium text-[#1F2937] dark:text-foreground">
             {translate(getAppLocale(), 'errors.display')}
           </h1>
           <p className="text-sm text-muted-foreground">{this.state.error.message}</p>

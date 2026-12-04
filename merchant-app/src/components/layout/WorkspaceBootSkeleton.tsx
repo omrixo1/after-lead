@@ -75,8 +75,8 @@ export function WorkspaceBootSkeleton({
               <div className="flex items-center gap-2.5 rounded-[9px] border border-white/10 bg-white/[0.04] p-1.5">
                 <TargetMark name={name} logo={logo} seed={seed} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-semibold leading-tight text-white">{name}</p>
-                  <p className="truncate text-[11px] text-neutral-400">{subline}</p>
+                  <p className="truncate text-body-md leading-tight text-white">{name}</p>
+                  <p className="truncate text-body-xs text-neutral-400">{subline}</p>
                 </div>
                 <span className="workspace-boot-spin size-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-brand-orange" aria-hidden />
               </div>
@@ -147,7 +147,7 @@ function TargetMark({
       aria-hidden
       className={cn(
         size,
-        'inline-flex shrink-0 items-center justify-center rounded-[7px] text-[12px] font-extrabold text-white',
+        'inline-flex shrink-0 items-center justify-center rounded-[7px] text-body-sm text-white',
       )}
       style={{ backgroundColor: stableLogoColor(seed) }}
     >

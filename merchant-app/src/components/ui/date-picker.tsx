@@ -117,7 +117,7 @@ export function DatePicker({
           >
             <ChevronLeft className="size-4" />
           </Button>
-          <p className="text-[13px] font-semibold capitalize">{monthLabel}</p>
+          <p className="text-button capitalize">{monthLabel}</p>
           <Button
             type="button"
             variant="ghost"
@@ -128,7 +128,7 @@ export function DatePicker({
             <ChevronRight className="size-4" />
           </Button>
         </div>
-        <div className="mb-1 grid grid-cols-7 gap-0.5 text-center text-[11px] text-neutral-500">
+        <div className="mb-1 grid grid-cols-7 gap-0.5 text-center text-body-xs text-neutral-500">
           {weekdays.map((d, i) => (
             <span key={i}>{d}</span>
           ))}
@@ -142,9 +142,9 @@ export function DatePicker({
                 key={c.key}
                 type="button"
                 className={cn(
-                  'size-8 rounded-lg text-[13px] tabular-nums transition-colors',
+                  'size-8 rounded-lg text-button tabular-nums transition-colors',
                   c.ymd === value
-                    ? 'bg-neutral-900 font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900'
+                    ? 'bg-neutral-900 font-medium text-white dark:bg-neutral-100 dark:text-neutral-900'
                     : 'hover:bg-neutral-100 dark:hover:bg-white/10',
                 )}
                 onClick={() => {

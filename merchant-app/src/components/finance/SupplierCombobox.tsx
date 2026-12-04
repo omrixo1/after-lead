@@ -77,7 +77,7 @@ export function SupplierCombobox({
             <button
               type="button"
               className={cn(
-                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800',
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-neutral-800',
                 !value && 'bg-neutral-50 dark:bg-white/[0.06]',
               )}
               onClick={() => {
@@ -94,7 +94,7 @@ export function SupplierCombobox({
               <button
                 type="button"
                 className={cn(
-                  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800',
+                  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-neutral-800',
                   value === o.id && 'bg-neutral-50 dark:bg-white/[0.06]',
                 )}
                 onClick={() => {
@@ -108,7 +108,7 @@ export function SupplierCombobox({
             </li>
           ))}
           {filtered.length === 0 ? (
-            <li className="px-2 py-2 text-[12px] text-neutral-500">{t('supplier.empty.list')}</li>
+            <li className="px-2 py-2 text-body-sm text-neutral-500">{t('supplier.empty.list')}</li>
           ) : null}
         </ul>
         <div className="border-t border-neutral-100 p-1 dark:border-neutral-800">

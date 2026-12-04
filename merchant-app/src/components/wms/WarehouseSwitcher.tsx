@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 function InactiveBadge() {
   const { t } = useI18n()
   return (
-    <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+    <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-xs font-medium uppercase tracking-wide text-amber-700 dark:text-amber-300">
       {t('wms.wh.inactive')}
     </span>
   )

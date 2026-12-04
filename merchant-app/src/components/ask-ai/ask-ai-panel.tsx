@@ -116,7 +116,7 @@ export function AskAiPanel() {
           <div className="relative min-w-0 flex-1">
             <button
               type="button"
-              className="flex max-w-full items-center gap-1 rounded-lg px-2 py-1.5 text-start text-[13px] font-medium hover:bg-[var(--ask-ai-card-hover)]"
+              className="flex max-w-full items-center gap-1 rounded-lg px-2 py-1.5 text-start text-body-md hover:bg-[var(--ask-ai-card-hover)]"
               onClick={() => setHistoryOpen((v) => !v)}
             >
               <span className="truncate">{localizeConversationTitle(session.title, t)}</span>
@@ -126,7 +126,7 @@ export function AskAiPanel() {
               <div className="absolute start-0 top-full z-20 mt-1 w-[min(100%,320px)] overflow-hidden rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] shadow-xl">
                 <div className="max-h-64 overflow-auto p-1">
                   {session.history.length === 0 ? (
-                    <p className="px-2 py-3 text-[12px] text-[var(--ask-ai-muted)]">
+                    <p className="px-2 py-3 text-body-sm text-[var(--ask-ai-muted)]">
                       {t('assistant.emptyHistory')}
                     </p>
                   ) : (
@@ -137,7 +137,7 @@ export function AskAiPanel() {
                       >
                         <button
                           type="button"
-                          className="min-w-0 flex-1 truncate px-2 py-2 text-start text-[13px]"
+                          className="min-w-0 flex-1 truncate px-2 py-2 text-start text-body-md"
                           onClick={() => {
                             void session.loadConversation(h.id)
                             setHistoryOpen(false)
@@ -220,14 +220,14 @@ export function AskAiPanel() {
         >
         <div className="shrink-0 px-3 pb-2">
           <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3 py-2.5">
-            <p className="text-[13px] text-[var(--ask-ai-fg)]">
+            <p className="text-body-md text-[var(--ask-ai-fg)]">
               {t('assistant.supportBanner')}
             </p>
             <a
               href={SUPPORT_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[var(--ask-ai-border)] bg-transparent px-3 text-[12px] font-medium"
+              className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[var(--ask-ai-border)] bg-transparent px-3 text-body-sm"
             >
               {t('assistant.supportLink')}
             </a>
@@ -256,10 +256,10 @@ export function AskAiPanel() {
               >
                 <AskAiMark3d className="mb-5" />
                 <div className="ask-ai-hero-copy relative z-10 flex flex-col items-center">
-                  <h2 className="text-[20px] font-semibold leading-7 tracking-tight">
+                  <h2 className="text-chart-value leading-7 tracking-tight">
                     {t(greetingKey(), { name: session.firstName })}
                   </h2>
-                  <p className="mt-1 text-[13px] text-[var(--ask-ai-muted)]">
+                  <p className="mt-1 text-heading-md text-[var(--ask-ai-muted)]">
                     {t('assistant.subtitle')}
                   </p>
                   <AskAiScopeChip scopes={scopeLabels} />
@@ -292,10 +292,10 @@ export function AskAiPanel() {
                         <s.icon className="size-4" aria-hidden />
                       </span>
                       <span className="min-w-0 text-start">
-                        <span className="block text-[14px] font-medium">
+                        <span className="block text-heading-md">
                           {t(s.titleKey)}
                         </span>
-                        <span className="mt-0.5 block text-[13px] text-[var(--ask-ai-muted)]">
+                        <span className="mt-0.5 block text-body-md text-[var(--ask-ai-muted)]">
                           {t(s.descKey)}
                         </span>
                       </span>
@@ -341,7 +341,7 @@ export function AskAiPanel() {
           {session.quota ? (
             <p
               className={cn(
-                'px-1 text-[11px] tabular-nums',
+                'px-1 text-body-xs tabular-nums',
                 session.quota.exceeded || (session.quota.dailyPercent ?? 0) >= 100
                   ? 'text-red-600 dark:text-red-400'
                   : (session.quota.dailyPercent ?? 0) >= 80
@@ -356,14 +356,14 @@ export function AskAiPanel() {
           ) : null}
           {session.quota?.exceeded ? (
             <p
-              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
               role="status"
             >
               {session.quota.exceededReason === 'daily'
                 ? t('assistant.quotaDailyExceeded')
                 : t('assistant.quotaExceeded')}
               {session.quota.resetAt ? (
-                <span className="mt-0.5 block text-[11px] opacity-80">
+                <span className="mt-0.5 block text-body-xs opacity-80">
                   {t('assistant.quotaResetAt', {
                     time: new Date(session.quota.resetAt).toLocaleTimeString(
                       undefined,
@@ -447,7 +447,7 @@ export function AskAiTopbarButton() {
         type="button"
         variant="ghost"
         size="sm"
-        className="hidden h-8 gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium text-neutral-400 sm:inline-flex dark:text-neutral-500"
+        className="hidden h-8 gap-1.5 rounded-[8px] px-2.5 text-body-md text-neutral-400 sm:inline-flex dark:text-neutral-500"
         disabled
         title={status.comingSoonMessage || t('assistant.comingSoonHint')}
         aria-label={t('assistant.comingSoon')}
@@ -459,7 +459,7 @@ export function AskAiTopbarButton() {
   }
 
   const topbarBtnClass = cn(
-    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors',
+    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-body-sm transition-colors',
     'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50',
     'dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:hover:bg-white/[0.08]',
     open &&
@@ -487,7 +487,7 @@ export function AskAiTopbarButton() {
       >
         <AskAiSparkleIcon className="size-3.5 text-[var(--brand-orange)]" />
         <span>{t('assistant.open')}</span>
-        <kbd className="ms-0.5 hidden rounded border border-[color-mix(in_srgb,var(--brand-orange)_25%,#d4d4d4)] px-1 text-[10px] font-normal text-neutral-500 lg:inline dark:border-white/15 dark:text-neutral-400">
+        <kbd className="ms-0.5 hidden rounded border border-[color-mix(in_srgb,var(--brand-orange)_25%,#d4d4d4)] px-1 text-body-xs font-normal text-neutral-500 lg:inline dark:border-white/15 dark:text-neutral-400">
           {isMac ? '⌘J' : 'Ctrl+J'}
         </kbd>
       </button>

@@ -29,7 +29,7 @@ export function RailBadge({ value, label }: { value: string | null; label?: stri
   return (
     <span
       aria-label={label}
-      className="pointer-events-none absolute -end-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground tabular-nums ring-2 ring-surface-0"
+      className="pointer-events-none absolute -end-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-body-xs font-semibold leading-none text-primary-foreground tabular-nums ring-2 ring-surface-0"
     >
       {value}
     </span>
@@ -154,14 +154,14 @@ export function RailGroup({
       }}
       className={({ isActive }) =>
         cn(
-          'flex h-9 items-center gap-2 rounded-[8px] px-2 text-[13px] text-foreground/80 outline-none transition-colors duration-100 hover:bg-muted hover:text-foreground focus-visible:bg-muted',
-          isActive && 'bg-muted font-semibold text-foreground',
+          'flex h-9 items-center gap-2 rounded-[8px] px-2 text-body-md text-foreground/80 outline-none transition-colors duration-100 hover:bg-muted hover:text-foreground focus-visible:bg-muted',
+          isActive && 'bg-muted font-medium text-foreground',
         )
       }
     >
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.badge ? (
-        <span className="shrink-0 rounded-full bg-primary/15 px-1.5 text-[11px] font-semibold tabular-nums text-primary">
+        <span className="shrink-0 rounded-full bg-primary/15 px-1.5 text-badge tabular-nums text-primary">
           {item.badge}
         </span>
       ) : null}
@@ -211,17 +211,17 @@ export function RailGroup({
           if (!pinned.current) e.preventDefault()
         }}
       >
-        <p className="flex items-center gap-2 px-2 pb-1 pt-1.5 text-[12px] font-semibold text-foreground">
+        <p className="flex items-center gap-2 px-2 pb-1 pt-1.5 text-label-sm font-medium text-foreground">
           <span className="truncate">{label}</span>
           {badgeLabel ? (
-            <span className="ms-auto shrink-0 text-[11px] font-medium text-muted-foreground">{badgeLabel}</span>
+            <span className="ms-auto shrink-0 text-badge text-muted-foreground">{badgeLabel}</span>
           ) : null}
         </p>
         <nav aria-label={label} className="flex flex-col gap-px">
           {groupNavByHeading(items).map((group, i) => (
             <Fragment key={group.heading ?? `_${i}`}>
               {group.heading ? (
-                <p className="px-2 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <p className="px-2 pb-0.5 pt-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {group.heading}
                 </p>
               ) : null}

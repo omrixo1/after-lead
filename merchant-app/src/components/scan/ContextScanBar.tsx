@@ -119,14 +119,14 @@ export function ContextScanBar({
         className,
       )}
     >
-      <div className="flex items-center gap-2 text-[13px] font-semibold">
+      <div className="flex items-center gap-2 text-heading-md">
         <ScanLine className="size-4" />
         {title ?? t('scanUi.bar.title')}
-        {busy ? <span className="text-[11px] font-normal text-neutral-400">…</span> : null}
+        {busy ? <span className="text-body-xs font-normal text-neutral-400">…</span> : null}
       </div>
-      <p className="mt-1 text-[13px] text-neutral-700 dark:text-neutral-200">{message}</p>
+      <p className="mt-1 text-body-md text-neutral-700 dark:text-neutral-200">{message}</p>
       {unknownRaw ? (
-        <p className="mt-0.5 truncate font-mono text-[11px] text-neutral-500" dir="ltr">
+        <p className="mt-0.5 truncate font-mono text-body-xs text-neutral-500" dir="ltr">
           {unknownRaw}
         </p>
       ) : null}

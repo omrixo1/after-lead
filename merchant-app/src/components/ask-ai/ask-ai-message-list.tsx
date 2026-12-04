@@ -45,7 +45,7 @@ export function AskAiMessageList({
                 : { duration: 0 }
             }
             className={cn(
-              'ask-ai-msg rounded-2xl px-3.5 py-3 text-[13px] leading-5 will-change-transform',
+              'ask-ai-msg rounded-2xl px-3.5 py-3 text-body-md will-change-transform',
               m.role === 'user'
                 ? 'ask-ai-msg-user ms-8'
                 : 'ask-ai-msg-assistant me-2',
@@ -56,7 +56,7 @@ export function AskAiMessageList({
             ) : (
               <>
                 {m.streaming && !m.content ? (
-                  <p className="text-[13px] text-[var(--ask-ai-muted)]">
+                  <p className="text-body-md text-[var(--ask-ai-muted)]">
                     {t('assistant.loading')}
                     <span className="ask-ai-caret ms-0.5" />
                   </p>
@@ -79,7 +79,7 @@ export function AskAiMessageList({
                         key={f.id}
                         type="button"
                         onClick={() => onFollowup?.(f.label)}
-                        className="inline-flex max-w-full items-center rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-2.5 py-1 text-[11px] text-[var(--ask-ai-fg)] hover:border-[color-mix(in_srgb,var(--brand-orange)_40%,var(--ask-ai-border))]"
+                        className="inline-flex max-w-full items-center rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-2.5 py-1 text-body-xs text-[var(--ask-ai-fg)] hover:border-[color-mix(in_srgb,var(--brand-orange)_40%,var(--ask-ai-border))]"
                       >
                         <span className="truncate">{f.label}</span>
                       </button>
@@ -90,7 +90,7 @@ export function AskAiMessageList({
                   <div className="mt-2 flex items-center gap-1 border-t border-[var(--ask-ai-border)] pt-2">
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-body-xs text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
                       onClick={async () => {
                         await navigator.clipboard.writeText(m.content)
                         setCopiedId(m.id)

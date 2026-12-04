@@ -84,7 +84,7 @@ export function ForcePasswordChangeDialog() {
               />
             </div>
             {error ? (
-              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{error}</p>
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800">{error}</p>
             ) : null}
           </ModalBody>
           <ModalFooter>
