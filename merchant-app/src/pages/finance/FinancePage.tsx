@@ -249,9 +249,9 @@ function FinanceMonthlyChart({
 }) {
   const { t, locale } = useI18n()
   const series: ChartSeriesDef[] = [
-    { key: 'revenue', label: t('finance.chart.revenue'), color: 'var(--chart-green)' },
+    { key: 'revenue', label: t('finance.chart.revenue'), color: 'var(--chart-blue)' },
     { key: 'costs', label: t('finance.chart.costs'), color: 'var(--chart-muted)' },
-    { key: 'net', label: t('finance.chart.net'), color: 'var(--chart-teal)' },
+    { key: 'net', label: t('finance.chart.net'), color: 'var(--chart-blue-deep)' },
   ]
   return (
     <ChartCard

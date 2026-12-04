@@ -18,6 +18,7 @@ import {
   Skeleton,
   toast,
 } from '@afterlead/ui'
+import { KpiStrip } from '@/components/charts'
 import {
   AlarmClock,
   ChevronDown,
@@ -4117,8 +4118,35 @@ export function OrdersRichPage() {
     void loadOrders({ silent: true })
   }
 
+  const orderKpiItems = useMemo(() => {
+    const counts = countsQ.data
+    if (!counts) return []
+    return [
+      { key: 'all', label: t('orders.kpi.all'), value: counts.all },
+      {
+        key: 'pending',
+        label: t('orders.kpi.pending'),
+        value: counts.byStatus.PENDING ?? 0,
+      },
+      {
+        key: 'confirmed',
+        label: t('orders.kpi.confirmed'),
+        value: counts.byStatus.CONFIRMED ?? 0,
+      },
+      {
+        key: 'delivered',
+        label: t('orders.kpi.delivered'),
+        value: counts.byStatus.DELIVERED ?? 0,
+      },
+      { key: 'returns', label: t('orders.kpi.returns'), value: counts.returns },
+    ]
+  }, [countsQ.data, t])
+
   return (
     <PageShell className={dt.primary} style={dtFont}>
+      {orderKpiItems.length > 0 ? (
+        <KpiStrip items={orderKpiItems} aria-label={t('orders.kpi.strip')} />
+      ) : null}
       {/* Top actions — on the tab bar row when inside Commandes tabs, own row otherwise */}
       <TabBarActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { formatMoney } from '@afterlead/shared'
 import { Clock, Filter, ShoppingCart } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
 
@@ -548,6 +549,12 @@ export function HomePage() {
                 return (
                   <ChartCard
                     title={t('home.chart.ordersTitle')}
+                    headline={
+                      data?.kpis.orders.value != null
+                        ? numFmt.format(data.kpis.orders.value)
+                        : undefined
+                    }
+                    delta={data?.kpis.orders.delta ?? null}
                     series={ordersByStatus ? orderSeriesDefs : ordersFlatSeries}
                     data={
                       (ordersByStatus ? series : ordersFlat) as unknown as Array<
@@ -587,6 +594,12 @@ export function HomePage() {
 
               <ChartCard
                 title={t('home.chart.revenueTitle')}
+                headline={
+                  data?.kpis.ordersAmount.value != null
+                    ? formatMoney(data.kpis.ordersAmount.value, 'TND')
+                    : undefined
+                }
+                delta={data?.kpis.ordersAmount.delta ?? null}
                 series={revenueSeriesDefs}
                 data={series as unknown as Array<Record<string, unknown>>}
                 money
@@ -610,6 +623,12 @@ export function HomePage() {
 
               <ChartCard
                 title={t('home.chart.revenueCodTitle')}
+                headline={
+                  data?.kpis.toCollect.value != null
+                    ? formatMoney(data.kpis.toCollect.value, 'TND')
+                    : undefined
+                }
+                delta={data?.kpis.toCollect.delta ?? null}
                 series={codSeriesDefs}
                 data={series as unknown as Array<Record<string, unknown>>}
                 money

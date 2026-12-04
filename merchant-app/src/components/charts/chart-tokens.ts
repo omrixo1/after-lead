@@ -1,17 +1,19 @@
 /**
- * Shared chart palette — Vercel observability style.
- * Light + dark CSS variables; semantic status colors are fixed app-wide.
+ * Shared chart palette — Polaris-feel §8.
+ * Light + dark CSS variables; semantic status colors stay fixed app-wide.
  */
 
+/** Series colours in order (§8). Orange last so brand ≠ default data hue. */
 export const CHART_CATEGORICAL = [
   'var(--chart-blue)',
-  'var(--chart-yellow)',
-  'var(--chart-pink)',
-  'var(--chart-purple)',
-  'var(--chart-teal)',
-  'var(--chart-green)',
+  'var(--chart-blue-deep)',
+  'var(--chart-indigo)',
+  'var(--chart-magenta)',
   'var(--chart-orange)',
 ] as const
+
+/** Lighter comparison-period stroke (dotted under primary). */
+export const CHART_COMPARE = 'var(--chart-compare)'
 
 /** Semantic order statuses — same colour everywhere. */
 export const CHART_STATUS_COLOR: Record<string, string> = {
@@ -55,7 +57,7 @@ export function chartStatusColor(status: string): string {
   return CHART_STATUS_COLOR[status] ?? chartColorForId(status)
 }
 
-/** CSS custom properties injected once on `:root` / `.dark` via chart-tokens.css. */
+/** CSS custom properties for recharts primitives. */
 export const CHART_CSS_VARS = {
   grid: 'var(--chart-grid)',
   tick: 'var(--chart-tick)',
@@ -63,7 +65,28 @@ export const CHART_CSS_VARS = {
   tooltipBg: 'var(--chart-tooltip-bg)',
   tooltipBorder: 'var(--chart-tooltip-border)',
   tooltipFg: 'var(--chart-tooltip-fg)',
+  tooltipMuted: 'var(--chart-tooltip-muted)',
+  tooltipChip: 'var(--chart-tooltip-chip)',
   muted: 'var(--chart-muted)',
+  legend: 'var(--chart-legend)',
+  compare: 'var(--chart-compare)',
+  deltaUp: 'var(--chart-delta-up)',
+  deltaDown: 'var(--chart-delta-down)',
+  link: 'var(--chart-link)',
+} as const
+
+/** Recharts defaults (§8). */
+export const CHART_THEME = {
+  strokeWidth: 2,
+  compareDash: '2 4',
+  activeDotR: 6,
+  activeDotStroke: '#ffffff',
+  activeDotStrokeWidth: 2,
+  tickFontSize: 12,
+  tooltipOffset: 12,
+  sparklineStroke: 1.5,
+  sparklineSize: { w: 80, h: 24 },
+  donutThickness: 14,
 } as const
 
 export type ChartGroupBy =

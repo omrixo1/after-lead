@@ -873,8 +873,8 @@ function ConfirmationsReport({
     return map[id] ? t(map[id]) : id
   }
 
-  const stageColors = ['#fc5a31', '#f59e0b', '#3b82f6', '#10b981']
-  const donutColors = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444']
+  const stageColors = ['var(--chart-orange)', 'var(--chart-magenta)', 'var(--chart-blue)', 'var(--chart-blue-deep)']
+  const donutColors = ['var(--chart-blue)', 'var(--chart-blue-deep)', 'var(--chart-indigo)', 'var(--chart-magenta)']
   const speedTotal = buckets.reduce((s, b) => s + Number(b.count ?? 0), 0)
 
   return (

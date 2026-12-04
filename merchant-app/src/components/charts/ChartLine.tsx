@@ -15,7 +15,7 @@ import {
   sparseTickIndices,
 } from '@/components/charts/chart-format'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
-import { CHART_CSS_VARS } from '@/components/charts/chart-tokens'
+import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
 
 export function ChartLine({
   data,
@@ -43,16 +43,12 @@ export function ChartLine({
     <div className="w-full" style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid
-            vertical={false}
-            strokeDasharray="3 3"
-            stroke={CHART_CSS_VARS.grid}
-          />
+          <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
           <XAxis
             dataKey={xKey}
             ticks={ticks}
             tickFormatter={(v: string) => formatChartXLabel(v, { locale, rangeDays })}
-            tick={{ fontSize: 11, fill: CHART_CSS_VARS.tick }}
+            tick={{ fontSize: CHART_THEME.tickFontSize, fill: CHART_CSS_VARS.tick }}
             tickLine={false}
             axisLine={false}
             interval="preserveStartEnd"
@@ -60,38 +56,59 @@ export function ChartLine({
           />
           <YAxis
             tickFormatter={(v: number) => formatChartCompact(v, { money, locale })}
-            tick={{ fontSize: 11, fill: CHART_CSS_VARS.tick }}
-            tickLine={{ stroke: CHART_CSS_VARS.grid, width: 4 }}
+            tick={{ fontSize: CHART_THEME.tickFontSize, fill: CHART_CSS_VARS.tick }}
+            tickLine={false}
             axisLine={false}
-            width={44}
+            width={48}
             allowDecimals={!money}
+            tickCount={5}
           />
           <Tooltip
+            offset={CHART_THEME.tooltipOffset}
             cursor={{ stroke: CHART_CSS_VARS.crosshair, strokeWidth: 1 }}
             content={({ active, label, payload }) => (
               <ChartTooltipContent
                 active={active}
                 label={label as string}
-                payload={payload as unknown as Array<{ dataKey?: string | number; value?: number | string; color?: string }>}
+                payload={
+                  payload as unknown as Array<{
+                    dataKey?: string | number
+                    value?: number | string
+                    color?: string
+                  }>
+                }
                 series={visible}
                 money={money}
                 locale={locale}
               />
             )}
           />
-          {visible.map((s) => (
-            <Line
-              key={s.key}
-              type="linear"
-              dataKey={s.key}
-              name={s.label}
-              stroke={s.color}
-              strokeWidth={1.5}
-              dot={false}
-              activeDot={{ r: 3.5, strokeWidth: 0, fill: s.color }}
-              isAnimationActive={false}
-            />
-          ))}
+          {/* Comparison series first so they sit under the primary stroke */}
+          {[...visible]
+            .sort((a, b) => Number(Boolean(b.comparison)) - Number(Boolean(a.comparison)))
+            .map((s) => (
+              <Line
+                key={s.key}
+                type="monotone"
+                dataKey={s.key}
+                name={s.label}
+                stroke={s.color}
+                strokeWidth={CHART_THEME.strokeWidth}
+                strokeDasharray={s.comparison ? CHART_THEME.compareDash : undefined}
+                dot={false}
+                activeDot={
+                  s.comparison
+                    ? false
+                    : {
+                        r: CHART_THEME.activeDotR,
+                        strokeWidth: CHART_THEME.activeDotStrokeWidth,
+                        stroke: CHART_THEME.activeDotStroke,
+                        fill: s.color,
+                      }
+                }
+                isAnimationActive={false}
+              />
+            ))}
         </LineChart>
       </ResponsiveContainer>
     </div>

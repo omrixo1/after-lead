@@ -1,51 +1,72 @@
-/* Chart system tokens — light + dark (Vercel observability feel). */
+/* Chart system tokens — Polaris-feel §8 (After Lead brand, no Shopify green). */
 
 :root {
-  --chart-blue: #3b82f6;
+  /* Series order: primary cyan → deep blue → indigo → magenta → orange last */
+  --chart-blue: #13acf0;
+  --chart-blue-deep: #0a6ebd;
+  --chart-indigo: #5c5fd8;
+  --chart-magenta: #c55fd8;
+  --chart-orange: #f28c28;
   --chart-yellow: #eab308;
-  --chart-pink: #ec4899;
-  --chart-purple: #a855f7;
-  --chart-teal: #14b8a6;
-  --chart-green: #22c55e;
-  --chart-orange: #f97316;
-  --chart-muted: #a3a3a3;
+  --chart-pink: #c55fd8;
+  --chart-purple: #5c5fd8;
+  --chart-teal: #0a6ebd;
+  --chart-green: #13acf0;
+  --chart-muted: #8a8a8a;
+  --chart-compare: #8fd3f5;
 
-  --chart-status-delivered: #22c55e;
-  --chart-status-return: #ec4899;
-  --chart-status-cancelled: #a3a3a3;
-  --chart-status-inDelivery: #3b82f6;
-  --chart-status-confirmed: #a855f7;
-  --chart-status-pending: #eab308;
+  --chart-status-delivered: #13acf0;
+  --chart-status-return: #c55fd8;
+  --chart-status-cancelled: #8a8a8a;
+  --chart-status-inDelivery: #0a6ebd;
+  --chart-status-confirmed: #5c5fd8;
+  --chart-status-pending: #f28c28;
 
-  --chart-grid: rgb(0 0 0 / 0.06);
-  --chart-tick: #737373;
-  --chart-crosshair: rgb(0 0 0 / 0.18);
-  --chart-tooltip-bg: #ffffff;
-  --chart-tooltip-border: rgb(0 0 0 / 0.08);
-  --chart-tooltip-fg: #171717;
+  --chart-grid: #ebebeb;
+  --chart-tick: #616161;
+  --chart-crosshair: #cccccc;
+  --chart-tooltip-bg: #1b1b1b;
+  --chart-tooltip-border: transparent;
+  --chart-tooltip-fg: #ffffff;
+  --chart-tooltip-muted: #b5b5b5;
+  --chart-tooltip-chip: #ffffff1f;
+  --chart-legend: #616161;
+  --chart-delta-up: #078d4e;
+  --chart-delta-down: #c70a24;
+  --chart-link: #005bd3;
 }
 
 .dark {
-  --chart-blue: #60a5fa;
+  --chart-blue: #13acf0;
+  --chart-blue-deep: #8fd3f5;
+  --chart-indigo: #8b8ef0;
+  --chart-magenta: #d98aeb;
+  --chart-orange: #f5a85a;
   --chart-yellow: #facc15;
-  --chart-pink: #f472b6;
-  --chart-purple: #c084fc;
-  --chart-teal: #2dd4bf;
-  --chart-green: #4ade80;
-  --chart-orange: #fb923c;
-  --chart-muted: #737373;
+  --chart-pink: #d98aeb;
+  --chart-purple: #8b8ef0;
+  --chart-teal: #8fd3f5;
+  --chart-green: #13acf0;
+  --chart-muted: #a8a8a8;
+  --chart-compare: #4a90b0;
 
-  --chart-status-delivered: #4ade80;
-  --chart-status-return: #f472b6;
-  --chart-status-cancelled: #737373;
-  --chart-status-inDelivery: #60a5fa;
-  --chart-status-confirmed: #c084fc;
-  --chart-status-pending: #facc15;
+  --chart-status-delivered: #13acf0;
+  --chart-status-return: #d98aeb;
+  --chart-status-cancelled: #a8a8a8;
+  --chart-status-inDelivery: #8fd3f5;
+  --chart-status-confirmed: #8b8ef0;
+  --chart-status-pending: #f5a85a;
 
-  --chart-grid: rgb(255 255 255 / 0.07);
-  --chart-tick: #a3a3a3;
-  --chart-crosshair: rgb(255 255 255 / 0.22);
-  --chart-tooltip-bg: #171717;
-  --chart-tooltip-border: rgb(255 255 255 / 0.1);
-  --chart-tooltip-fg: #fafafa;
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-tick: #a8a8a8;
+  --chart-crosshair: #666666;
+  --chart-tooltip-bg: #1b1b1b;
+  --chart-tooltip-border: transparent;
+  --chart-tooltip-fg: #ffffff;
+  --chart-tooltip-muted: #b5b5b5;
+  --chart-tooltip-chip: #ffffff1f;
+  --chart-legend: #a8a8a8;
+  --chart-delta-up: #078d4e;
+  --chart-delta-down: #c70a24;
+  --chart-link: #5b9cff;
 }

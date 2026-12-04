@@ -15,7 +15,7 @@ import {
   sparseTickIndices,
 } from '@/components/charts/chart-format'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
-import { CHART_CSS_VARS } from '@/components/charts/chart-tokens'
+import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
 
 export function ChartStackedBar({
   data,
@@ -51,16 +51,12 @@ export function ChartStackedBar({
           barCategoryGap="18%"
           barGap={2}
         >
-          <CartesianGrid
-            vertical={false}
-            strokeDasharray="3 3"
-            stroke={CHART_CSS_VARS.grid}
-          />
+          <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
           <XAxis
             dataKey={xKey}
             ticks={ticks}
             tickFormatter={(v: string) => formatChartXLabel(v, { locale, rangeDays })}
-            tick={{ fontSize: 11, fill: CHART_CSS_VARS.tick }}
+            tick={{ fontSize: CHART_THEME.tickFontSize, fill: CHART_CSS_VARS.tick }}
             tickLine={false}
             axisLine={false}
             interval="preserveStartEnd"
@@ -68,19 +64,27 @@ export function ChartStackedBar({
           />
           <YAxis
             tickFormatter={(v: number) => formatChartCompact(v, { money, locale })}
-            tick={{ fontSize: 11, fill: CHART_CSS_VARS.tick }}
-            tickLine={{ stroke: CHART_CSS_VARS.grid, width: 4 }}
+            tick={{ fontSize: CHART_THEME.tickFontSize, fill: CHART_CSS_VARS.tick }}
+            tickLine={false}
             axisLine={false}
-            width={44}
+            width={48}
             allowDecimals={false}
+            tickCount={5}
           />
           <Tooltip
-            cursor={{ fill: CHART_CSS_VARS.crosshair, fillOpacity: 0.08 }}
+            offset={CHART_THEME.tooltipOffset}
+            cursor={{ fill: CHART_CSS_VARS.crosshair, fillOpacity: 0.12 }}
             content={({ active, label, payload }) => (
               <ChartTooltipContent
                 active={active}
                 label={label as string}
-                payload={payload as unknown as Array<{ dataKey?: string | number; value?: number | string; color?: string }>}
+                payload={
+                  payload as unknown as Array<{
+                    dataKey?: string | number
+                    value?: number | string
+                    color?: string
+                  }>
+                }
                 series={visible}
                 money={money}
                 locale={locale}

@@ -4,6 +4,8 @@ export type ChartSeriesDef = {
   key: string
   label: string
   color: string
+  /** Comparison period: lighter/dotted stroke rendered under the primary (§8). */
+  comparison?: boolean
 }
 
 function downloadBlob(filename: string, blob: Blob) {

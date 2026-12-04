@@ -2,6 +2,10 @@ export { ChartCard, ChartGrid, ChartSkeleton, type ChartCardProps } from './Char
 export { ChartLine } from './ChartLine'
 export { ChartStackedBar } from './ChartStackedBar'
 export { ChartTooltipContent } from './ChartTooltip'
+export { ChartLegend } from './ChartLegend'
+export { ChartDonut, type DonutSlice } from './ChartDonut'
+export { Sparkline } from './Sparkline'
+export { KpiStrip, type KpiStripItem } from './KpiStrip'
 export {
   downloadChartCsv,
   downloadChartPng,
@@ -17,9 +21,11 @@ export {
 } from './chart-format'
 export {
   CHART_CATEGORICAL,
+  CHART_COMPARE,
   CHART_CSS_VARS,
   CHART_GROUP_BY_OPTIONS,
   CHART_STATUS_COLOR,
+  CHART_THEME,
   ORDER_SERIES_KEYS,
   ORDER_SERIES_STATUS,
   chartColorForId,

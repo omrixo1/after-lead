@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
   FilterSelect,
   FilterSelectItem,
+  HelpTooltip,
   Skeleton,
   surface,
 } from '@afterlead/ui'
@@ -19,7 +20,8 @@ import {
   type ChartSeriesDef,
 } from '@/components/charts/chart-export'
 import { formatChartCompact, formatChartCount, formatChartMoneyFull } from '@/components/charts/chart-format'
-import type { ChartGroupBy } from '@/components/charts/chart-tokens'
+import { ChartLegend } from '@/components/charts/ChartLegend'
+import { CHART_CSS_VARS, type ChartGroupBy } from '@/components/charts/chart-tokens'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -35,6 +37,12 @@ const GROUP_KEY: Record<ChartGroupBy, MessageKey> = {
 
 export type ChartCardProps = {
   title: string
+  /** Optional definition tooltip (dotted underline on title §8). */
+  titleHelp?: string
+  /** Big header value 20px/650 (§8). */
+  headline?: ReactNode
+  /** Signed delta percent shown next to headline. */
+  delta?: number | null
   series: ChartSeriesDef[]
   data: Array<Record<string, unknown>>
   xKey?: string
@@ -53,10 +61,15 @@ export type ChartCardProps = {
   /** Filename stem for CSV/PNG exports. */
   exportName?: string
   height?: number
+  /** Prefer under-chart legend (§8) instead of totals row under title. */
+  legendBelow?: boolean
 }
 
 export function ChartCard({
   title,
+  titleHelp,
+  headline,
+  delta,
   series,
   data,
   xKey = 'day',
@@ -73,6 +86,7 @@ export function ChartCard({
   className,
   exportName = 'chart',
   height = 240,
+  legendBelow = true,
 }: ChartCardProps) {
   const { t, locale } = useI18n()
   const cardRef = useRef<HTMLDivElement>(null)
@@ -122,7 +136,29 @@ export function ChartCard({
   const body = (
     <>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="text-[13px] font-medium text-neutral-500 dark:text-neutral-400">{title}</h3>
+        <div className="min-w-0">
+          <h3 className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#101010] dark:text-[#f1f1f1]">
+            <span className={cn(titleHelp && 'border-b border-dotted border-[#8a8a8a]')}>{title}</span>
+            {titleHelp ? <HelpTooltip text={titleHelp} side="bottom" /> : null}
+          </h3>
+          {headline != null || (delta != null && Number.isFinite(delta)) ? (
+            <div className="mt-1 flex flex-wrap items-baseline gap-2">
+              {headline != null ? (
+                <p className="text-[20px] font-semibold leading-7 tabular-nums text-[#101010] dark:text-[#f1f1f1]">
+                  {headline}
+                </p>
+              ) : null}
+              {delta != null && Number.isFinite(delta) ? (
+                <p
+                  className="text-[12px] font-semibold tabular-nums"
+                  style={{ color: delta >= 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
+                >
+                  {delta >= 0 ? '↗' : '↘'} {Math.abs(delta)}%
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
         <div className="flex items-center gap-1.5">
           {groupByOptions && groupBy != null && onGroupByChange ? (
             <div className="flex items-center gap-1.5">
@@ -178,7 +214,7 @@ export function ChartCard({
         </div>
       </div>
 
-      {!loading && !error && !isEmpty ? (
+      {!loading && !error && !isEmpty && !legendBelow ? (
         <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5">
           {series.map((s) => {
             const off = hidden.has(s.key)
@@ -202,9 +238,11 @@ export function ChartCard({
                     style={{ background: s.color }}
                     aria-hidden
                   />
-                  <span className="text-[12px] text-neutral-500 dark:text-neutral-400">{s.label}</span>
+                  <span className="text-[12px]" style={{ color: CHART_CSS_VARS.legend }}>
+                    {s.label}
+                  </span>
                   <span
-                    className="text-[12.5px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50"
+                    className="text-[12.5px] font-semibold tabular-nums text-[#101010] dark:text-[#f1f1f1]"
                     title={money ? formatChartMoneyFull(total) : undefined}
                   >
                     {display}
@@ -238,6 +276,10 @@ export function ChartCard({
           children({ hiddenKeys: hidden })
         )}
       </div>
+
+      {!loading && !error && !isEmpty && legendBelow ? (
+        <ChartLegend series={series} hiddenKeys={hidden} onToggle={toggleSeries} />
+      ) : null}
 
       {showTable && !loading && !isEmpty ? (
         <div className="mt-3 max-h-48 overflow-auto rounded-lg border border-surface-border">

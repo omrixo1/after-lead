@@ -14,6 +14,10 @@ type TipPayload = {
   name?: string
 }
 
+/**
+ * Dark tooltip §8: #1b1b1b, radius 8, title 13/650, rows with colour dot + chip value.
+ * No arrow (Recharts default arrow omitted by custom content).
+ */
 export function ChartTooltipContent({
   active,
   label,
@@ -48,31 +52,45 @@ export function ChartTooltipContent({
 
   return (
     <div
-      className="min-w-[180px] rounded-[10px] border px-3 py-2 shadow-pop"
+      className="min-w-[180px] rounded-lg px-3 py-2.5 shadow-pop"
       style={{
         background: CHART_CSS_VARS.tooltipBg,
-        borderColor: CHART_CSS_VARS.tooltipBorder,
         color: CHART_CSS_VARS.tooltipFg,
       }}
     >
-      <p className="mb-1.5 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+      <p className="mb-2 text-[13px] font-semibold leading-4" style={{ color: CHART_CSS_VARS.tooltipFg }}>
         {formatChartTooltipDate(String(label ?? ''), loc)}
       </p>
-      <ul className="space-y-1">
+      <ul className="space-y-1.5">
         {rows.map((r) => (
-          <li key={r.key} className="flex items-center justify-between gap-4 text-[12.5px]">
+          <li key={r.key} className="flex items-center justify-between gap-3 text-[12px]">
             <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
               <span className="size-2 shrink-0 rounded-full" style={{ background: r.color }} aria-hidden />
-              <span className="truncate text-neutral-600 dark:text-neutral-300">{r.label}</span>
+              <span className="truncate" style={{ color: CHART_CSS_VARS.tooltipMuted }}>
+                {r.label}
+              </span>
             </span>
-            <span className="shrink-0 font-medium tabular-nums">{fmt(r.value)}</span>
+            <span
+              className="shrink-0 rounded px-1.5 py-0.5 text-[13px] font-semibold tabular-nums"
+              style={{ background: CHART_CSS_VARS.tooltipChip, color: CHART_CSS_VARS.tooltipFg }}
+            >
+              {fmt(r.value)}
+            </span>
           </li>
         ))}
       </ul>
       {showTotal && rows.length > 1 ? (
-        <div className="mt-1.5 flex items-center justify-between border-t border-neutral-100 pt-1.5 text-[12.5px] dark:border-neutral-800">
-          <span className="text-neutral-500">{t('chart.total')}</span>
-          <span className="font-semibold tabular-nums">{fmt(total)}</span>
+        <div
+          className="mt-2 flex items-center justify-between border-t pt-2 text-[12px]"
+          style={{ borderColor: '#ffffff1f' }}
+        >
+          <span style={{ color: CHART_CSS_VARS.tooltipMuted }}>{t('chart.total')}</span>
+          <span
+            className="rounded px-1.5 py-0.5 text-[13px] font-semibold tabular-nums"
+            style={{ background: CHART_CSS_VARS.tooltipChip }}
+          >
+            {fmt(total)}
+          </span>
         </div>
       ) : null}
     </div>
