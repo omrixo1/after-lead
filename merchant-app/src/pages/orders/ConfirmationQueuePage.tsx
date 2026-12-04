@@ -220,7 +220,7 @@ const CANCEL_CHIPS: Array<{
 ]
 
 const btnBase =
-  'inline-flex h-10 items-center justify-center rounded-md text-[13px] font-medium transition-colors disabled:opacity-50'
+  'inline-flex h-10 items-center justify-center rounded-md text-button transition-colors disabled:opacity-50'
 const btnSoft =
   'border border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-white/10 dark:bg-[#2a2a2a] dark:text-neutral-100 dark:hover:bg-white/5'
 
@@ -407,7 +407,7 @@ function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
   return (
     <kbd
       className={cn(
-        'pointer-events-none ms-1.5 shrink-0 rounded px-1 py-px font-sans text-[11px] font-semibold leading-none',
+        'pointer-events-none ms-1.5 shrink-0 rounded px-1 py-px font-sans text-body-xs leading-none',
         dark ? 'bg-white/25 text-white' : 'bg-neutral-900/[0.07] text-neutral-500 dark:bg-white/10 dark:text-neutral-300',
       )}
     >
@@ -541,7 +541,7 @@ function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || zoneMissing
   const blockReason = confirmBlocked ? confirmBlockReason(emptyOrder, toAddressValue(order), t) : null
   const outcomeBtn =
-    'inline-flex h-14 items-center justify-center gap-1.5 rounded-lg px-2 text-[14px] font-medium transition-colors disabled:opacity-50'
+    'inline-flex h-14 items-center justify-center gap-1.5 rounded-lg px-2 text-body-md transition-colors disabled:opacity-50'
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -551,7 +551,7 @@ function DecisionPanel(props: {
           <a
             href={`tel:${order.phoneE164}`}
             className={cn(
-              'min-w-0 font-mono text-[32px] font-semibold leading-none tracking-tight',
+              'min-w-0 font-mono text-display-md leading-none tracking-tight',
               dt.primary,
               dt.nums,
             )}
@@ -572,7 +572,7 @@ function DecisionPanel(props: {
         <div className="mt-3 grid grid-cols-2 gap-2">
           <a
             href={`tel:${order.phoneE164}`}
-            className="inline-flex h-[52px] items-center justify-center gap-2 rounded-lg bg-neutral-900 text-[15px] font-semibold text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+            className="inline-flex h-[52px] items-center justify-center gap-2 rounded-lg bg-neutral-900 text-heading-lg text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
           >
             <Phone className="size-4" />
             {t('confirmationQueue.call')}
@@ -581,7 +581,7 @@ function DecisionPanel(props: {
             href={whatsappUrl(order.phoneE164 || order.phone)}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-[52px] items-center justify-center gap-2 rounded-lg bg-[#25D366] text-[15px] font-semibold text-white transition-colors hover:bg-[#1ebe57]"
+            className="inline-flex h-[52px] items-center justify-center gap-2 rounded-lg bg-[#25D366] text-heading-lg text-white transition-colors hover:bg-[#1ebe57]"
           >
             <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="#ffffff">
               <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.435 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
@@ -593,7 +593,7 @@ function DecisionPanel(props: {
 
       {/* Issues de l’appel */}
       <div className="min-h-0 flex-1 space-y-2.5 overflow-auto px-4 py-3">
-        <p className={cn('text-[11px] font-medium uppercase tracking-[0.06em]', dt.secondary)}>
+        <p className={cn('text-body-xs uppercase tracking-[0.06em]', dt.secondary)}>
           {t('confirmationQueue.callResult')}
         </p>
 
@@ -617,7 +617,7 @@ function DecisionPanel(props: {
             disabled={disabled || confirmBlocked}
             aria-label={t('confirmationQueue.confirmAria')}
             className={cn(
-              'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-[16px] font-semibold transition-colors',
+              'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-heading-lg transition-colors',
               confirmBlocked
                 ? 'text-neutral-500 dark:text-neutral-400'
                 : 'text-white disabled:opacity-50',
@@ -688,12 +688,12 @@ function DecisionPanel(props: {
             className="w-72 rounded-xl p-2"
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
-            <DropdownMenuLabel className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
+            <DropdownMenuLabel className="px-2 py-1.5 text-body-xs uppercase tracking-[0.04em] text-neutral-500">
               {t('confirmationQueue.confirmTo')}{' '}
               <span className="font-normal normal-case opacity-70">{t('confirmationQueue.keysHint', { range: '1–3' })}</span>
             </DropdownMenuLabel>
             {willAwaitStock ? (
-              <div className="mb-1 rounded-md bg-amber-50 px-2.5 py-2 text-[12px] leading-snug text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+              <div className="mb-1 rounded-md bg-amber-50 px-2.5 py-2 text-body-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
                 {t(parcelMode ? 'confirmationQueue.insufficientParcelNote' : 'confirmationQueue.insufficientNote')}
               </div>
             ) : null}
@@ -707,10 +707,10 @@ function DecisionPanel(props: {
               return (
                 <DropdownMenuItem
                   key={opt.id}
-                  className="min-h-[52px] cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-[13px]"
+                  className="min-h-[52px] cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-body-md"
                   onSelect={() => onOutcome('confirmed', { confirmStatus: opt.id })}
                 >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-bold text-white">
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-body-xs text-white">
                     {i + 1}
                   </span>
                   <span
@@ -725,10 +725,10 @@ function DecisionPanel(props: {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium leading-5">{t(opt.label)}</span>
-                    <span className="block text-[12px] leading-4 text-neutral-500">{hint}</span>
+                    <span className="block text-label-sm text-neutral-500">{hint}</span>
                   </span>
                   {isDefault ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
                       <Check className="size-3" />
                       {t('confirmationQueue.default')}
                     </span>
@@ -740,7 +740,7 @@ function DecisionPanel(props: {
         </DropdownMenu>
         </div>
         {blockReason ? (
-          <p className={cn('text-[12px] leading-snug', dt.secondary)} role="status">
+          <p className={cn('text-body-sm', dt.secondary)} role="status">
             {blockReason}
           </p>
         ) : null}
@@ -770,7 +770,7 @@ function DecisionPanel(props: {
               className="w-72 rounded-xl p-2"
               onCloseAutoFocus={(e) => e.preventDefault()}
             >
-              <DropdownMenuLabel className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
+              <DropdownMenuLabel className="px-2 py-1.5 text-body-xs uppercase tracking-[0.04em] text-neutral-500">
                 {t('confirmationQueue.recallWhen')}{' '}
                 <span className="font-normal normal-case opacity-70">{t('confirmationQueue.keysHint', { range: '1–7' })}</span>
               </DropdownMenuLabel>
@@ -780,7 +780,7 @@ function DecisionPanel(props: {
                 <DropdownMenuItem
                   key={chip.key}
                   disabled={disabled}
-                  className="min-h-12 cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-[13px]"
+                  className="min-h-12 cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-body-md"
                   onSelect={() => props.onRecallChip(chip)}
                 >
                   <motion.span
@@ -789,14 +789,14 @@ function DecisionPanel(props: {
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.12, delay: chipIndex * 0.02 }}
                   >
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-500 text-[11px] font-bold text-white">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-500 text-body-xs text-white">
                       {chip.key}
                     </span>
                     <span className="min-w-0 flex-1 font-medium">{t(chip.label)}</span>
                     {chip.kind === 'custom' ? (
                       <CalendarClock className="size-4 shrink-0 text-neutral-400" />
                     ) : view.hint ? (
-                      <span className="shrink-0 text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                      <span className="shrink-0 text-details tabular-nums text-neutral-500 dark:text-neutral-400">
                         {view.hint}
                       </span>
                     ) : null}
@@ -863,7 +863,7 @@ function DecisionPanel(props: {
 
         {props.recallCustom ? (
           <div className="rounded-lg border border-orange-200 bg-orange-50/70 p-2.5 dark:border-orange-500/20 dark:bg-orange-500/[0.07]">
-            <p className="pb-2 text-[12px] font-medium text-orange-900 dark:text-orange-200">
+            <p className="pb-2 text-body-sm text-orange-900 dark:text-orange-200">
               {t('confirmationQueue.customRecall')}
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -871,7 +871,7 @@ function DecisionPanel(props: {
                 type="datetime-local"
                 value={props.customCallback}
                 onChange={(e) => props.onCustomCallbackChange(e.target.value)}
-                className="h-10 rounded-lg border border-neutral-200 bg-surface-2 px-2 text-[13px] dark:border-white/10"
+                className="h-10 rounded-lg border border-neutral-200 bg-surface-2 px-2 text-button dark:border-white/10"
               />
               <button
                 type="button"
@@ -882,7 +882,7 @@ function DecisionPanel(props: {
                     callbackAt: new Date(props.customCallback).toISOString(),
                   })
                 }
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 text-[13px] font-semibold text-white disabled:opacity-40"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 text-body-md text-white disabled:opacity-40"
               >
                 <CalendarClock className="size-4" />
                 {t('confirmationQueue.schedule')}
@@ -890,7 +890,7 @@ function DecisionPanel(props: {
               <button
                 type="button"
                 onClick={() => props.onRecallCustomChange(false)}
-                className="h-10 px-2 text-[13px] font-medium text-neutral-500 underline-offset-2 hover:underline"
+                className="h-10 px-2 text-body-md text-neutral-500 underline-offset-2 hover:underline"
               >
                 {t('common.close')}
               </button>
@@ -901,7 +901,7 @@ function DecisionPanel(props: {
 
         {chipPanel === 'cancel' ? (
           <div className="rounded-lg border border-red-200 bg-red-50/70 p-2 dark:border-red-500/20 dark:bg-red-500/[0.07]">
-            <p className="px-1 pb-1.5 text-[12px] font-medium text-red-900 dark:text-red-200">
+            <p className="px-1 pb-1.5 text-body-sm text-red-900 dark:text-red-200">
               {t('confirmationQueue.cancelReason')}{' '}
               <span className="font-normal opacity-70">{t('confirmationQueue.keysHint', { range: '1–9, 0' })}</span>
             </p>
@@ -912,9 +912,9 @@ function DecisionPanel(props: {
                   type="button"
                   disabled={disabled}
                   onClick={() => onOutcome(chip.outcome, { reason: chip.reason })}
-                  className="inline-flex h-10 min-w-0 items-center gap-2 rounded-lg border border-red-300 bg-white px-2.5 text-start text-[13px] font-medium text-neutral-800 transition-colors hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-red-500/15"
+                  className="inline-flex h-10 min-w-0 items-center gap-2 rounded-lg border border-red-300 bg-white px-2.5 text-start text-body-md text-neutral-800 transition-colors hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-red-500/15"
                 >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-[11px] font-bold text-white">
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-body-xs text-white">
                     {chip.key}
                   </span>
                   <chip.Icon className="size-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
@@ -932,7 +932,7 @@ function DecisionPanel(props: {
           type="button"
           disabled={disabled}
           onClick={props.onSkip}
-          className={cn(btnBase, btnSoft, 'h-11 gap-1 text-[14px]')}
+          className={cn(btnBase, btnSoft, 'h-11 gap-1 text-body-md')}
         >
           <SkipForward className="size-4" />
           {t('confirmationQueue.skip')}
@@ -942,7 +942,7 @@ function DecisionPanel(props: {
           type="button"
           disabled={disabled}
           onClick={props.onEdit}
-          className={cn(btnBase, btnSoft, 'h-11 text-[14px]')}
+          className={cn(btnBase, btnSoft, 'h-11 text-body-md')}
         >
           {t('common.edit')}
           <OutcomeHint>M</OutcomeHint>
@@ -2362,9 +2362,9 @@ export function ConfirmationQueuePage() {
     if (error && !loading) {
       return (
         <div className="flex h-full flex-col items-center justify-center gap-3 p-4" style={dtFont}>
-          <div className="max-w-lg rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          <div className="max-w-lg rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
             <p>{error}</p>
-            <p className="mt-1 text-[12px] opacity-80">{t('confirmationQueue.reconnecting')}</p>
+            <p className="mt-1 text-body-sm opacity-80">{t('confirmationQueue.reconnecting')}</p>
           </div>
           <Spinner className="text-neutral-400" />
         </div>
@@ -2394,14 +2394,14 @@ export function ConfirmationQueuePage() {
           dt.surface,
         )}
       >
-        <div className={cn('truncate text-[15px] font-semibold', dt.primary)}>
+        <div className={cn('truncate text-heading-lg', dt.primary)}>
           {state.agent.name}
           {user?.membershipRole === 'AGENT' ? (
-            <span className={cn('ms-2 text-[12px] font-normal', dt.secondary)}>{t('confirmationQueue.agentBadge')}</span>
+            <span className={cn('ms-2 text-badge', dt.secondary)}>{t('confirmationQueue.agentBadge')}</span>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-md">
           <StatChip
             icon={<Check className="size-3.5 text-emerald-600" />}
             label={
@@ -2422,7 +2422,7 @@ export function ConfirmationQueuePage() {
           {pendingSyncCount > 0 ? (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[12px] font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-body-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
               onClick={() => void flushOutcomeRetries()}
             >
               {t('confirmationQueue.pendingSync', { count: pendingSyncCount })}
@@ -2463,7 +2463,7 @@ export function ConfirmationQueuePage() {
           {upsellSummary ? (
             <Link
               to="/app/orders/mes-points"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-[12px] font-medium text-amber-900 transition-colors hover:bg-amber-100/80 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/15"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-body-sm text-amber-900 transition-colors hover:bg-amber-100/80 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/15"
               title={t('upsell.points.myPoints')}
             >
               <Sparkles className="size-3.5 shrink-0" />
@@ -2614,10 +2614,10 @@ export function ConfirmationQueuePage() {
       </header>
 
       {error ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           <p>{error}</p>
           {claimLoadError === 'network' ? (
-            <p className="mt-1 text-[12px] opacity-80">{t('confirmationQueue.reconnecting')}</p>
+            <p className="mt-1 text-body-sm opacity-80">{t('confirmationQueue.reconnecting')}</p>
           ) : null}
         </div>
       ) : null}
@@ -2632,8 +2632,8 @@ export function ConfirmationQueuePage() {
       ) : paused ? (
         <div className={cn('flex flex-1 flex-col items-center justify-center rounded-xl border', dt.headerLine, dt.surface)}>
           <Pause className="mb-3 size-8 text-neutral-400" />
-          <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.paused.title')}</p>
-          <p className={cn('mt-1 text-[13px]', dt.secondary)}>
+          <p className={cn('text-heading-lg', dt.primary)}>{t('confirmationQueue.paused.title')}</p>
+          <p className={cn('mt-1 text-heading-md', dt.secondary)}>
             {t('confirmationQueue.paused.waiting', { count: stats.waiting })}
           </p>
         </div>
@@ -2694,7 +2694,7 @@ export function ConfirmationQueuePage() {
             >
             {/* Méta commande : réf · canal · âge · tentatives (une ligne discrète) */}
             <div className="border-b border-neutral-100 px-4 py-2.5 dark:border-white/[0.06]">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm">
                 <span
                   className={cn(
                     'inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-black/5 p-0.5 dark:border-white/10',
@@ -2707,19 +2707,19 @@ export function ConfirmationQueuePage() {
                     className="size-full object-contain"
                   />
                 </span>
-                <span className={cn('font-mono text-[14px] font-semibold', dt.primary, dt.nums)}>
+                <span className={cn('font-mono text-body-md font-semibold', dt.primary, dt.nums)}>
                   {formatOrderRef(order.externalNumber, order.id)}
                 </span>
                 <span
                   className={cn(
-                    'rounded px-1.5 py-0.5 text-[11px] font-medium',
+                    'rounded px-1.5 py-0.5 text-body-xs',
                     orderStatusTone(order.status),
                   )}
                 >
                   {orderStatusLabel(order.status)}
                 </span>
                 {order.slaBreach ? (
-                  <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', statusTone.red)}>
+                  <span className={cn('rounded px-1.5 py-0.5 text-body-xs', statusTone.red)}>
                     SLA {tenantSettings?.slaHours ?? 24}h
                   </span>
                 ) : null}
@@ -2736,8 +2736,8 @@ export function ConfirmationQueuePage() {
             </div>
 
             {outcomeReject && outcomeReject.orderId === order.id ? (
-              <div className="mx-4 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-                <p className="font-semibold">{t('confirmationQueue.outcomeRejectedTitle')}</p>
+              <div className="mx-4 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-body-md text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                <p className="font-medium">{t('confirmationQueue.outcomeRejectedTitle')}</p>
                 <p className="mt-1">{outcomeReject.message}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button
@@ -2789,7 +2789,7 @@ export function ConfirmationQueuePage() {
               {/* Bloc client */}
               <div className="min-w-0">
                 {order.boutique?.confirmationScript ? (
-                  <details className="mb-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[13px] dark:border-white/10">
+                  <details className="mb-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-body-md dark:border-white/10">
                     <summary className="cursor-pointer font-medium text-neutral-600 dark:text-neutral-300">
                       {t('confirmationQueue.storeScript')}
                     </summary>
@@ -2809,9 +2809,9 @@ export function ConfirmationQueuePage() {
               {(order.phoneOrdersIn48h?.count ?? 0) > 1 || order.probableDuplicate ? (
                 <div
                   role="alert"
-                  className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] leading-snug text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                  className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-body-md text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
                 >
-                  <span className="font-semibold">
+                  <span className="font-medium">
                     {(order.phoneOrdersIn48h?.count ?? 0) > 1
                       ? t('confirmationQueue.dup.phone48h', { count: order.phoneOrdersIn48h!.count })
                       : t('confirmationQueue.dup.probable')}
@@ -2835,7 +2835,7 @@ export function ConfirmationQueuePage() {
 
               {(order.relatedOrders?.length ?? 0) > 0 ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 dark:border-amber-900/40 dark:bg-amber-950/20">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-md">
                     <span className="font-medium text-amber-900 dark:text-amber-200">
                       {t('confirmationQueue.related.title')}
                     </span>
@@ -2844,7 +2844,7 @@ export function ConfirmationQueuePage() {
                         {formatOrderRef(r.externalNumber, r.id)} · {r.total} {r.currency}
                       </span>
                     ))}
-                    <label className="ms-auto inline-flex items-center gap-1.5 text-[13px]">
+                    <label className="ms-auto inline-flex items-center gap-1.5 text-label">
                       <input
                         type="checkbox"
                         checked={includeRelated}
@@ -2893,7 +2893,7 @@ export function ConfirmationQueuePage() {
                         <span
                           data-testid="line-bag-badge"
                           className={cn(
-                            'inline-flex h-5 w-[92px] shrink-0 items-center justify-center truncate rounded-md px-1.5 text-[10px] font-bold uppercase tracking-wide',
+                            'inline-flex h-5 w-[92px] shrink-0 items-center justify-center truncate rounded-md px-1.5 text-body-xs uppercase tracking-wide',
                             waiting
                               ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
                               : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200',
@@ -2923,7 +2923,7 @@ export function ConfirmationQueuePage() {
                     }}
                     feeBadge={
                       order.source !== 'manual' || order.shippingFeeEdited ? (
-                        <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                        <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
                           {order.shippingFeeEdited
                             ? t('confirmationQueue.delivery.badgeEdited')
                             : integrationLabel(order.source ?? '', t)}
@@ -2933,7 +2933,7 @@ export function ConfirmationQueuePage() {
                     totalAside={
                       upsellPreview && upsellPreview.totalPoints > 0 ? (
                         <span
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-body-xs text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
                           title={t('confirmationQueue.points.pendingTitle')}
                         >
                           {t('confirmationQueue.points.pending', { count: Math.round(upsellPreview.totalPoints) })}
@@ -2982,13 +2982,13 @@ export function ConfirmationQueuePage() {
                   <span className="inline-flex size-7 items-center justify-center rounded-lg bg-white text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-300">
                     <Truck className="size-4" />
                   </span>
-                  <span className={cn('text-[13px] font-semibold', dt.primary)}>{t('confirmationQueue.totals.delivery')}</span>
+                  <span className={cn('text-body-md font-semibold', dt.primary)}>{t('confirmationQueue.totals.delivery')}</span>
                 </div>
 
                 <label className="grid gap-1">
-                  <span className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                  <span className="flex flex-wrap items-center gap-1.5 text-body-sm text-neutral-600 dark:text-neutral-300">
                     {t('confirmationQueue.delivery.note')}
-                    <span className="inline-flex items-center gap-1 rounded-full bg-neutral-200/70 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-neutral-200/70 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
                       <Printer className="size-3" />
                       {t('confirmationQueue.delivery.printed')}
                     </span>
@@ -3004,13 +3004,13 @@ export function ConfirmationQueuePage() {
                     }}
                     rows={deliveryNoteFocus ? 3 : 1}
                     placeholder={t('orderDrawer.courierNotePh')}
-                    className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-[13px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-[#1c1c1c]"
+                    className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-body-md outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-[#1c1c1c]"
                   />
                 </label>
 
                 {internalNoteOpen || internalNote ? (
                   <label className="grid gap-1 rounded-lg border border-amber-200/80 bg-amber-50/60 px-2.5 py-2 dark:border-amber-500/20 dark:bg-amber-500/[0.06]">
-                    <span className="flex items-center gap-1.5 text-[12px] font-medium text-amber-800 dark:text-amber-200">
+                    <span className="flex items-center gap-1.5 text-body-sm text-amber-800 dark:text-amber-200">
                       <EyeOff className="size-3.5" />
                       {t('orderDrawer.internalNote')}
                     </span>
@@ -3023,14 +3023,14 @@ export function ConfirmationQueuePage() {
                       }}
                       rows={2}
                       placeholder={t('confirmationQueue.delivery.internalNotePh')}
-                      className="w-full resize-none rounded-lg border border-amber-200/80 bg-white px-2.5 py-2 text-[13px] outline-none focus:border-amber-400 dark:border-amber-500/20 dark:bg-[#1c1c1c]"
+                      className="w-full resize-none rounded-lg border border-amber-200/80 bg-white px-2.5 py-2 text-body-md outline-none focus:border-amber-400 dark:border-amber-500/20 dark:bg-[#1c1c1c]"
                     />
                   </label>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setInternalNoteOpen(true)}
-                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-neutral-300 text-[13px] font-medium text-neutral-500 transition-colors hover:bg-white dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/[0.04]"
+                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-neutral-300 text-body-md text-neutral-500 transition-colors hover:bg-white dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/[0.04]"
                   >
                     <StickyNote className="size-4" />
                     {t('confirmationQueue.delivery.addInternalNote')}
@@ -3050,8 +3050,8 @@ export function ConfirmationQueuePage() {
                     className={cn('size-4 shrink-0 text-neutral-400 transition-transform', !historyOpen && '-rotate-90')}
                   />
                   <History className="size-4 shrink-0 text-neutral-400" />
-                  <span className={cn('text-[13px] font-semibold', dt.primary)}>{t('orderDrawer.tab.history')}</span>
-                  <span className={cn('text-[12px]', dt.secondary, dt.nums)}>
+                  <span className={cn('text-button', dt.primary)}>{t('orderDrawer.tab.history')}</span>
+                  <span className={cn('text-button', dt.secondary, dt.nums)}>
                     {t('confirmationQueue.history.summary', {
                       calls: order.attempts?.length ?? 0,
                       orders: order.history.count,
@@ -3060,7 +3060,7 @@ export function ConfirmationQueuePage() {
                   {order.history.count > 0 ? (
                     <span
                       className={cn(
-                        'ms-auto rounded px-1.5 py-0.5 text-[11px] font-medium',
+                        'ms-auto rounded px-1.5 py-0.5 text-body-xs',
                         order.history.highRisk ? statusTone.red : dt.count,
                       )}
                     >
@@ -3072,18 +3072,18 @@ export function ConfirmationQueuePage() {
                   <CollapsibleContent>
                     <div className="grid gap-4 border-t border-neutral-100 px-3 py-3 sm:grid-cols-2 dark:border-white/[0.06]">
                       <div>
-                        <h4 className={cn('mb-2 flex items-center gap-1.5 text-[12px] font-semibold', dt.primary)}>
+                        <h4 className={cn('mb-2 flex items-center gap-1.5 text-body-sm', dt.primary)}>
                           <PhoneCall className="size-3.5 text-neutral-400" />
                           {t('confirmationQueue.history.calls')}
-                          <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums', dt.count)}>
+                          <span className={cn('rounded-full px-1.5 py-0.5 text-body-xs font-semibold tabular-nums', dt.count)}>
                             {order.attempts?.length ?? 0}
                           </span>
                         </h4>
                         {(order.attempts?.length ?? 0) === 0 ? (
                           <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
                             <PhoneCall className="size-5 text-neutral-300 dark:text-neutral-500" />
-                            <p className={cn('text-[13px] font-medium', dt.primary)}>{t('confirmationQueue.history.noCalls')}</p>
-                            <p className={cn('text-[12px]', dt.secondary)}>
+                            <p className={cn('text-body-md', dt.primary)}>{t('confirmationQueue.history.noCalls')}</p>
+                            <p className={cn('text-body-sm', dt.secondary)}>
                               {t('confirmationQueue.history.noCallsDesc')}
                             </p>
                           </div>
@@ -3097,13 +3097,13 @@ export function ConfirmationQueuePage() {
                                   <span className="min-w-0 flex-1">
                                     <span
                                       className={cn(
-                                        'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
+                                        'inline-flex items-center rounded px-1.5 py-0.5 text-body-xs',
                                         tone,
                                       )}
                                     >
                                       {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
                                     </span>
-                                    <span className={cn('mt-0.5 block truncate text-[12px] tabular-nums', dt.secondary)}>
+                                    <span className={cn('mt-0.5 block truncate text-body-sm tabular-nums', dt.secondary)}>
                                       {formatHistoryWhen(a.createdAt)}
                                       {a.agentName ? ` · ${a.agentName}` : ''}
                                       {a.callbackAt ? t('confirmationQueue.meta.callback', { date: formatHistoryWhen(a.callbackAt) }) : ''}
@@ -3116,18 +3116,18 @@ export function ConfirmationQueuePage() {
                         )}
                       </div>
                       <div>
-                        <h4 className={cn('mb-2 flex items-center gap-1.5 text-[12px] font-semibold', dt.primary)}>
+                        <h4 className={cn('mb-2 flex items-center gap-1.5 text-body-sm', dt.primary)}>
                           <ShoppingBag className="size-3.5 text-neutral-400" />
                           {t('confirmationQueue.history.previous')}
-                          <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums', dt.count)}>
+                          <span className={cn('rounded-full px-1.5 py-0.5 text-body-xs font-semibold tabular-nums', dt.count)}>
                             {order.history.count}
                           </span>
                         </h4>
                         {(order.history.items ?? []).length === 0 ? (
                           <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
                             <ShoppingBag className="size-5 text-neutral-300 dark:text-neutral-500" />
-                            <p className={cn('text-[13px] font-medium', dt.primary)}>{t('confirmationQueue.history.noPrevious')}</p>
-                            <p className={cn('text-[12px]', dt.secondary)}>
+                            <p className={cn('text-body-md', dt.primary)}>{t('confirmationQueue.history.noPrevious')}</p>
+                            <p className={cn('text-body-sm', dt.secondary)}>
                               {t('confirmationQueue.history.firstOrder')}
                             </p>
                           </div>
@@ -3144,22 +3144,22 @@ export function ConfirmationQueuePage() {
                                   )}
                                 >
                                   <span className="flex items-center gap-2">
-                                    <span className={cn('shrink-0 font-mono text-[12px] font-semibold', dt.nums, dt.primary)}>
+                                    <span className={cn('shrink-0 font-mono text-body-sm font-semibold', dt.nums, dt.primary)}>
                                       {formatOrderRef(h.externalNumber, h.id)}
                                     </span>
                                     <span
                                       className={cn(
-                                        'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
+                                        'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-body-xs',
                                         orderStatusTone(h.status),
                                       )}
                                     >
                                       {orderStatusLabel(h.status)}
                                     </span>
-                                    <span className={cn('ms-auto shrink-0 text-[12px] font-semibold tabular-nums', dt.primary, dt.nums)}>
+                                    <span className={cn('ms-auto shrink-0 text-body-sm font-semibold tabular-nums', dt.primary, dt.nums)}>
                                       {money(h.total, h.currency)}
                                     </span>
                                   </span>
-                                  <span className={cn('mt-0.5 block text-[12px] tabular-nums', dt.secondary)}>
+                                  <span className={cn('mt-0.5 block text-body-sm tabular-nums', dt.secondary)}>
                                     {formatHistoryWhen(h.createdAt)}
                                     {h.actorName ? ` · ${h.actorName}` : ''}
                                   </span>
@@ -3216,7 +3216,7 @@ export function ConfirmationQueuePage() {
                 disabled={busy || !active || (order.lines ?? []).length === 0 || zoneMissing}
                 onClick={() => void onOutcome('confirmed')}
                 className={cn(
-                  'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold disabled:opacity-50',
+                  'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-body-md disabled:opacity-50',
                   (order.lines ?? []).length === 0 || zoneMissing
                     ? 'bg-neutral-200 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
                     : stockPreview?.willAwaitStock
@@ -3236,7 +3236,7 @@ export function ConfirmationQueuePage() {
                   setRecallMenuOpen(true)
                   setMobileSheet(true)
                 }}
-                className="inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 bg-orange-500 text-[13px] font-medium text-white disabled:opacity-50"
+                className="inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 bg-orange-500 text-body-md text-white disabled:opacity-50"
               >
                 <PhoneForwarded className="size-4 shrink-0 max-[479px]:hidden" />
                 {t('confirmationQueue.outcome.recall')}
@@ -3245,7 +3245,7 @@ export function ConfirmationQueuePage() {
                 type="button"
                 disabled={busy || !active}
                 onClick={() => void onOutcome('no_answer')}
-                className={cn(btnBase, btnSoft, 'h-12 min-w-0 gap-1 px-1 text-[13px]')}
+                className={cn(btnBase, btnSoft, 'h-12 min-w-0 gap-1 px-1 text-button')}
               >
                 <PhoneMissed className="size-4 shrink-0 max-[479px]:hidden" />
                 <span className="text-center leading-[1.1]">{t('confirmationQueue.outcome.noAnswer')}</span>
@@ -3258,7 +3258,7 @@ export function ConfirmationQueuePage() {
                   setChipPanel('cancel')
                   setMobileSheet(true)
                 }}
-                className="inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 bg-red-600 text-[13px] font-medium text-white disabled:opacity-50"
+                className="inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 bg-red-600 text-body-md text-white disabled:opacity-50"
               >
                 <XCircle className="size-4 shrink-0 max-[479px]:hidden" />
                 {t('common.cancel')}
@@ -3271,7 +3271,7 @@ export function ConfirmationQueuePage() {
                   setChipPanel('none')
                   setMobileSheet(true)
                 }}
-                className={cn(btnBase, btnSoft, 'h-12 min-w-0 gap-1 px-1 text-[13px]')}
+                className={cn(btnBase, btnSoft, 'h-12 min-w-0 gap-1 px-1 text-button')}
               >
                 <Plus className="size-4 shrink-0" />
                 {t('confirmationQueue.more')}
@@ -3336,7 +3336,7 @@ export function ConfirmationQueuePage() {
             onClose={() => setHelpOpen(false)}
           />
           <ModalBody className={cn(dt.surface, dt.secondary)}>
-            <ul className="space-y-1.5 text-[13px]">
+            <ul className="space-y-1.5 text-body-md">
               <li>
                 <kbd className="font-mono">C</kbd> {t('confirmationQueue.help.or')}{' '}
                 <kbd className="font-mono">{t('confirmationQueue.help.enterKey')}</kbd> — {t('confirmationQueue.help.confirm')}
@@ -3487,31 +3487,31 @@ export function ConfirmationQueuePage() {
               <ModalBody className="py-5">
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-                    <div className="flex items-center gap-1.5 text-[12px] text-neutral-500">
+                    <div className="flex items-center gap-1.5 text-body-sm text-neutral-500">
                       <Phone className="size-3.5" />
                       {t('confirmationQueue.endSummary.processed')}
                     </div>
-                    <p className={cn('mt-1 text-[28px] font-semibold tracking-tight', dt.primary, dt.nums)}>
+                    <p className={cn('mt-1 text-display-sm tracking-tight', dt.primary, dt.nums)}>
                       {endSummary.processed}
                     </p>
                   </div>
                   <div className="rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-                    <div className="flex items-center gap-1.5 text-[12px] text-neutral-500">
+                    <div className="flex items-center gap-1.5 text-body-sm text-neutral-500">
                       <CheckCircle2 className="size-3.5 text-emerald-600" />
                       {t('confirmationQueue.endSummary.confirmed')}
                     </div>
-                    <p className={cn('mt-1 text-[28px] font-semibold tracking-tight text-emerald-600', dt.nums)}>
+                    <p className={cn('mt-1 text-display-sm tracking-tight text-emerald-600', dt.nums)}>
                       {endSummary.confirmed}
                     </p>
                   </div>
                   <div className="col-span-2 rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-                    <div className="text-[12px] text-neutral-500">{t('confirmationQueue.endSummary.duration')}</div>
-                    <p className={cn('mt-1 text-[28px] font-semibold tracking-tight', dt.primary, dt.nums)}>
+                    <div className="text-body-sm text-neutral-500">{t('confirmationQueue.endSummary.duration')}</div>
+                    <p className={cn('mt-1 text-display-sm tracking-tight', dt.primary, dt.nums)}>
                       {formatSessionDuration(endSummary.durationMs)}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-start gap-2 pt-3 text-[13px] text-neutral-500">
+                <div className="flex items-start gap-2 pt-3 text-body-md text-neutral-500">
                   <ListOrdered className="mt-0.5 size-4 shrink-0" />
                   <p className={dt.nums}>
                     {t('confirmationQueue.endSummary.remaining', { count: endSummary.waiting })}
@@ -3548,14 +3548,14 @@ function EmptySession({
       ) : (
         <Phone className="mb-4 size-10 text-neutral-300 dark:text-neutral-600" />
       )}
-      <p className={cn('text-[18px] font-semibold', dt.primary)}>
+      <p className={cn('text-heading-lg', dt.primary)}>
         {closedLabel ?? t('confirmationQueue.session.none')}
       </p>
-      <p className={cn('mt-1 text-[14px]', dt.secondary, dt.nums)}>
+      <p className={cn('mt-1 text-body-md', dt.secondary, dt.nums)}>
         {t('confirmationQueue.session.waiting', { count: waiting })}
       </p>
       {closedLabel ? null : (
-        <Button type="button" className="mt-6 h-11 px-8 text-[15px]" loading={busy} onClick={onStart}>
+        <Button type="button" className="mt-6 h-11 px-8 text-heading-lg" loading={busy} onClick={onStart}>
           <Play className="size-4" />
           {t('confirmationQueue.session.start')}
         </Button>
@@ -3588,7 +3588,7 @@ function QueueIdlePanel({
 }) {
   const { t } = useI18n()
   const shell = cn('flex flex-1 flex-col items-center justify-center rounded-xl border px-6', dt.headerLine, dt.surface)
-  const desc = cn('mt-1 max-w-md text-center text-[13px]', dt.secondary)
+  const desc = cn('mt-1 max-w-md text-center text-button', dt.secondary)
   const retryButton = (
     <Button type="button" variant="outline" className="mt-4" disabled={busy} onClick={onRetry}>
       <RefreshCw className="size-3.5" />
@@ -3601,7 +3601,7 @@ function QueueIdlePanel({
     return (
       <div className={shell}>
         <Spinner className="mb-3 size-8 text-neutral-400" />
-        <p className={cn('text-[16px] font-semibold', dt.primary)}>
+        <p className={cn('text-heading-lg', dt.primary)}>
           {claiming ? t('confirmationQueue.claiming.title') : t('confirmationQueue.searching.title')}
         </p>
         {claimLoadError ? retryButton : null}
@@ -3614,7 +3614,7 @@ function QueueIdlePanel({
     return (
       <div className={shell}>
         <Clock className="mb-3 size-8 text-neutral-400" />
-        <p className={cn('text-[16px] font-semibold', dt.primary)}>{closedLabel}</p>
+        <p className={cn('text-heading-lg', dt.primary)}>{closedLabel}</p>
       </div>
     )
   }
@@ -3623,7 +3623,7 @@ function QueueIdlePanel({
     return (
       <div className={shell}>
         <Clock className="mb-3 size-8 text-amber-500" />
-        <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.maxPerHour.title')}</p>
+        <p className={cn('text-heading-lg', dt.primary)}>{t('confirmationQueue.maxPerHour.title')}</p>
         {at ? <p className={cn(desc, dt.nums)}>{t('confirmationQueue.maxPerHour.desc', { time: at })}</p> : null}
       </div>
     )
@@ -3636,7 +3636,7 @@ function QueueIdlePanel({
     return (
       <div className={shell}>
         <Users className="mb-3 size-8 text-amber-500" />
-        <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.held.title')}</p>
+        <p className={cn('text-heading-lg', dt.primary)}>{t('confirmationQueue.held.title')}</p>
         {held && releaseMin != null ? (
           <p className={cn(desc, dt.nums)}>
             {t('confirmationQueue.held.withAgent', {
@@ -3656,7 +3656,7 @@ function QueueIdlePanel({
   return (
     <div className={shell}>
       <Check className="mb-3 size-8 text-emerald-500" />
-      <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.empty.title')}</p>
+      <p className={cn('text-heading-lg', dt.primary)}>{t('confirmationQueue.empty.title')}</p>
       {hasConnectedStore === false ? (
         <p className={desc}>
           {t('confirmationQueue.noStore.desc')}{' '}
@@ -3679,7 +3679,7 @@ function StatChip({ icon, label, title }: { icon: ReactNode; label: ReactNode; t
   return (
     <span
       title={title}
-      className={cn('inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium', dt.count)}
+      className={cn('inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-body-sm', dt.count)}
     >
       {icon}
       <span className={dt.nums}>{label}</span>

@@ -95,7 +95,7 @@ export function ConfirmationSupervisorPage() {
   }
 
   if (error) {
-    return <p className="p-4 text-[13px] text-destructive">{error}</p>
+    return <p className="p-4 text-body-md text-destructive">{error}</p>
   }
   if (!board) {
     return (
@@ -155,7 +155,7 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       {board.alerts.length ? (
-        <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+        <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
           {board.alerts.map((a, i) => (
             <li key={`${a.type}-${i}`}>{apiMessageText(a, locale, t) || a.message}</li>
           ))}
@@ -163,7 +163,7 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       {qc && qc.overdueCount > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
           <span>
             {t('supervision.qcAlert', {
               count: qc.items.filter((i) => i.overdue).reduce((sum, i) => sum + i.qty, 0),
@@ -182,11 +182,11 @@ export function ConfirmationSupervisorPage() {
 
       {leaderboard.length > 0 ? (
         <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <div className="border-b border-neutral-100 px-3 py-2 text-[13px] font-semibold dark:border-white/[0.06]">
+          <div className="border-b border-neutral-100 px-3 py-2 text-body-md dark:border-white/[0.06]">
             {t('supervision.leaderboard.title')}
           </div>
-          <table className="w-full text-start text-[13px]">
-            <thead className="border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
+          <table className="w-full text-start text-heading-md">
+            <thead className="border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
               <tr>
                 <th className="px-3 py-2">#</th>
                 <th className="px-3 py-2">{t('supervision.col.agent')}</th>
@@ -219,8 +219,8 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full text-start text-[13px]">
-          <thead className="sticky top-0 border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
+        <table className="w-full text-start text-body-md">
+          <thead className="sticky top-0 border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
             <tr>
               <th className="px-3 py-2">{t('supervision.col.agent')}</th>
               <th className="px-3 py-2">{t('supervision.col.level')}</th>
@@ -240,7 +240,7 @@ export function ConfirmationSupervisorPage() {
           <tbody>
             {board.agents.length === 0 ? (
               <tr>
-                <td colSpan={13} className={cn('px-3 py-8 text-center text-[13px]', dt.secondary)}>
+                <td colSpan={13} className={cn('px-3 py-8 text-center text-body-md', dt.secondary)}>
                   {t('supervision.noAgents')}
                 </td>
               </tr>
@@ -330,7 +330,7 @@ export function ConfirmationSupervisorPage() {
                   </td>
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{a.callsPerHour}</td>
                   <td
-                    className={cn('px-3 py-2 text-end text-[11px] tabular-nums', dt.nums, dt.secondary)}
+                    className={cn('px-3 py-2 text-end text-body-xs tabular-nums', dt.nums, dt.secondary)}
                   >
                     <span title={t('supervision.timeSplit')}>
                       {fmtMs((a as { onlineMsToday?: number }).onlineMsToday)} /{' '}
@@ -396,7 +396,7 @@ export function ConfirmationSupervisorPage() {
           </tbody>
         </table>
       </div>
-      <p className={cn('text-[11px]', dt.tertiary)}>
+      <p className={cn('text-body-xs', dt.tertiary)}>
         {t('supervision.footer', {
           time: formatAppTime(board.at),
           n: q.onlineAgents,

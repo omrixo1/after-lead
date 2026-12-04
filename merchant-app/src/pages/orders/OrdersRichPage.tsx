@@ -777,7 +777,7 @@ function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
     return (
       <span
         title={title}
-        className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] bg-neutral-800 text-[7px] font-bold leading-none text-white dark:bg-neutral-200 dark:text-neutral-900"
+        className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] bg-neutral-800 text-[7px] font-medium leading-none text-white dark:bg-neutral-200 dark:text-neutral-900"
         aria-hidden
       >
         P
@@ -787,7 +787,7 @@ function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
   return (
     <span
       title={title}
-      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] bg-neutral-200 text-[7px] font-bold leading-none text-neutral-600 dark:bg-white/15 dark:text-neutral-300"
+      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] bg-neutral-200 text-[7px] font-medium leading-none text-neutral-600 dark:bg-white/15 dark:text-neutral-300"
       aria-hidden
     >
       M
@@ -1073,7 +1073,7 @@ function PulseCount({ value, className }: { value: number | null; className?: st
 function StaleLabelBadge({ label }: { label: string }) {
   return (
     <span
-      className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-orange-100 px-1.5 text-[11px] font-semibold text-orange-900 dark:bg-orange-500/15 dark:text-orange-200"
+      className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-orange-100 px-1.5 text-body-xs text-orange-900 dark:bg-orange-500/15 dark:text-orange-200"
       title={label}
     >
       <Printer className="size-3" aria-hidden />
@@ -4410,7 +4410,7 @@ export function OrdersRichPage() {
                   <span
                     key={step.id}
                     data-measure-tab={step.id}
-                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] leading-5 font-semibold whitespace-nowrap"
+                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-body-md whitespace-nowrap"
                   >
                     {pinned ? <Pin className="size-3 shrink-0" aria-hidden /> : null}
                     {step.isFilter ? <ListFilter className="size-3 shrink-0" aria-hidden /> : null}
@@ -4475,12 +4475,12 @@ export function OrdersRichPage() {
                           setDropTabId(null)
                         }}
                         className={cn(
-                          'relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] leading-5 whitespace-nowrap transition-[background-color,color,opacity] duration-[120ms]',
+                          'relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-body-md whitespace-nowrap transition-[background-color,color,opacity] duration-[120ms]',
                           active
-                            ? 'bg-[var(--segment-active)] font-semibold text-foreground'
+                            ? 'bg-[var(--segment-active)] font-medium text-foreground'
                             : zero
-                              ? 'font-semibold text-muted-foreground opacity-55'
-                              : 'font-semibold text-muted-foreground hover:bg-surface-fill',
+                              ? 'font-medium text-muted-foreground opacity-55'
+                              : 'font-medium text-muted-foreground hover:bg-surface-fill',
                           dragTabId === step.id && 'opacity-40',
                           dropTabId === step.id &&
                             'before:absolute before:inset-y-1 before:start-0 before:w-0.5 before:rounded-full before:bg-brand',
@@ -4535,7 +4535,7 @@ export function OrdersRichPage() {
           <DropdownMenu>
             <DropdownMenuTrigger
               className={cn(
-                'inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[13px] font-semibold',
+                'inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2.5 text-body-md',
                 activePlusId
                   ? 'bg-[var(--segment-active)] text-foreground'
                   : 'text-muted-foreground hover:bg-surface-fill',
@@ -4553,7 +4553,7 @@ export function OrdersRichPage() {
                   ) : (
                     <LayoutGrid aria-hidden />
                   )}
-                  <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-semibold')}>
+                  <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-medium')}>
                     {step.label}
                   </span>
                   <span className="ms-3 tabular-nums text-neutral-400">{tabCount(step)}</span>
@@ -4579,23 +4579,23 @@ export function OrdersRichPage() {
                   <Filter />
                   {t('orders.filters')}
                   {filterChips.length ? (
-                    <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-neutral-200 px-1.5 text-[11px] font-semibold tabular-nums dark:bg-white/10">
+                    <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-neutral-200 px-1.5 text-body-xs font-semibold tabular-nums dark:bg-white/10">
                       {filterChips.length}
                     </span>
                   ) : null}
                 </Button>
               </PopoverTrigger>
             <PopoverContent align="start" className="w-72 gap-2 p-3">
-              <div className="text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
+              <div className="text-th uppercase tracking-wide text-neutral-500">
                 {t('orders.filters')}
               </div>
-              <FilterSelect className="w-full text-[12px] font-medium" aria-label={t('orders.searchScope')} value={scope} onValueChange={(v) => setScope(v as Scope)}>
+              <FilterSelect className="w-full text-label-sm font-medium" aria-label={t('orders.searchScope')} value={scope} onValueChange={(v) => setScope(v as Scope)}>
                 <FilterSelectItem value="all">{t('orders.searchScopeAll')}</FilterSelectItem>
                 <FilterSelectItem value="phone">{t('orders.searchPhone')}</FilterSelectItem>
                 <FilterSelectItem value="ref">{t('orders.searchRef')}</FilterSelectItem>
               </FilterSelect>
               <FilterSelect
-                className="w-full text-[12px] font-medium"
+                className="w-full text-label-sm font-medium"
                 aria-label={t('orders.filterCity')}
                 value={city}
                 onValueChange={(v) => patchParams({ governorate: v === 'all' ? null : v }, true)}
@@ -4612,10 +4612,10 @@ export function OrdersRichPage() {
                 onChange={(e) => patchParams({ lotRef: e.target.value.trim() || null }, true)}
                 placeholder={t('orders.filterLot')}
                 aria-label={t('orders.filterLot')}
-                className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-[12px] outline-none dark:border-white/10 dark:bg-transparent"
+                className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-body-sm outline-none dark:border-white/10 dark:bg-transparent"
               />
               <FilterSelect
-                className="w-full text-[12px] font-medium"
+                className="w-full text-label-sm font-medium"
                 aria-label={t('orders.filterBoutique')}
                 value={boutiqueId}
                 onValueChange={(v) =>
@@ -4630,7 +4630,7 @@ export function OrdersRichPage() {
                 ))}
               </FilterSelect>
               <FilterSelect
-                className="w-full text-[12px] font-medium"
+                className="w-full text-label-sm font-medium"
                 aria-label={t('orders.filterChannel')}
                 value={salesChannelId}
                 onValueChange={(v) => patchParams({ salesChannelId: v === 'all' ? null : v }, true)}
@@ -4646,7 +4646,7 @@ export function OrdersRichPage() {
                   ))}
               </FilterSelect>
               <FilterSelect
-                className="w-full text-[12px] font-medium"
+                className="w-full text-label-sm font-medium"
                 aria-label={t('orders.filterConfirmation')}
                 value={confirmationFilter}
                 onValueChange={(v) =>
@@ -4657,7 +4657,7 @@ export function OrdersRichPage() {
                 <FilterSelectItem value="shipper">{t('orders.filterConfirmationShipper')}</FilterSelectItem>
               </FilterSelect>
               <FilterSelect
-                className="w-full text-[12px] font-medium"
+                className="w-full text-label-sm font-medium"
                 aria-label={t('orders.filterDate')}
                 value={datePreset}
                 onValueChange={(v) => patchParams({ datePreset: v === 'all' ? null : v }, true)}
@@ -4668,7 +4668,7 @@ export function OrdersRichPage() {
                 <FilterSelectItem value="30d">{t('orders.date30')}</FilterSelectItem>
               </FilterSelect>
               <FilterSelect
-                className="w-full text-[12px] font-medium"
+                className="w-full text-label-sm font-medium"
                 aria-label={t('orders.sortUpdated')}
                 value={newestFirst ? 'new' : 'old'}
                 onValueChange={(v) => patchParams({ sortDir: v === 'new' ? 'desc' : 'asc' })}
@@ -4695,7 +4695,7 @@ export function OrdersRichPage() {
                     }}
                     className="cursor-default focus:bg-transparent"
                   >
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                    <span className="text-body-xs uppercase tracking-wide text-neutral-500">
                       {t('orders.columnsVisible')}
                     </span>
                   </DropdownMenuItem>
@@ -4704,7 +4704,7 @@ export function OrdersRichPage() {
                   {(toLabelTab ? [] : TOGGLE_COLS).map((col) => (
                     <label
                       key={col.id}
-                      className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5 text-[13px] text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.04]"
+                      className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5 text-body-md text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.04]"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <input
@@ -4742,7 +4742,7 @@ export function OrdersRichPage() {
               onChange={(id) => patchParams({ stockKind: id === 'all' ? null : id }, true)}
             />
             {purchaseNeeds.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5 text-body-xs">
                 <span className={cn('font-medium', dt.secondary)}>{t('orders.purchaseNeeds')} :</span>
                 {purchaseNeeds.slice(0, 8).map((n) => (
                   <span
@@ -4774,7 +4774,7 @@ export function OrdersRichPage() {
                 key={chip.id}
                 type="button"
                 onClick={chip.clear}
-                className="inline-flex h-7 max-w-[180px] items-center gap-1 truncate rounded-full bg-neutral-100 px-2 text-[12px] font-medium text-neutral-700 hover:bg-neutral-200 dark:bg-white/10 dark:text-neutral-200"
+                className="inline-flex h-7 max-w-[180px] items-center gap-1 truncate rounded-full bg-neutral-100 px-2 text-body-sm text-neutral-700 hover:bg-neutral-200 dark:bg-white/10 dark:text-neutral-200"
                 title={chip.label}
               >
                 <span className="truncate">{chip.label}</span>
@@ -4784,7 +4784,7 @@ export function OrdersRichPage() {
             {filterChips.length > 1 ? (
               <button
                 type="button"
-                className="h-7 text-[12px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                className="h-7 text-button text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
                 onClick={() => {
                   for (const chip of filterChips) chip.clear()
                 }}
@@ -4817,7 +4817,7 @@ export function OrdersRichPage() {
                   {(stage === 'packing' || stage === 'toPack') && <ScanLine />}
                   {stagePrimaryLabel()}
                   {(stage === 'packing' || stage === 'toPack') && scanBatchRows.length > 0 ? (
-                    <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+                    <span className="rounded-md bg-white/20 px-1.5 text-body-xs tabular-nums dark:bg-black/10">
                       {scanBatchRows.length}
                     </span>
                   ) : null}
@@ -4853,7 +4853,7 @@ export function OrdersRichPage() {
                 <div className="flex size-12 items-center justify-center rounded-full bg-neutral-100 dark:bg-white/10">
                   <Search className="size-5 text-neutral-400" />
                 </div>
-                <p className="text-[14px] font-medium text-neutral-700 dark:text-neutral-200">{emptyCopy.title}</p>
+                <p className="text-heading-md text-neutral-700 dark:text-neutral-200">{emptyCopy.title}</p>
                 {emptyCopy.next ? (
                   <Button type="button" variant="secondary" onClick={emptyCopy.next.run}>
                     {emptyCopy.next.label}
@@ -5042,7 +5042,7 @@ export function OrdersRichPage() {
                         />
                         {order.scanLock ? (
                           <span
-                            className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
+                            className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-amber-100 px-1.5 text-body-xs text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
                             title={scanLockText(t, order.scanLock)}
                           >
                             <Lock className="size-3" aria-hidden />
@@ -5054,7 +5054,7 @@ export function OrdersRichPage() {
                     ) : col.id === 'label' ? (
                       <span
                         className={cn(
-                          'inline-flex h-5 items-center rounded-full px-2 text-[11px] font-semibold',
+                          'inline-flex h-5 items-center rounded-full px-2 text-body-xs',
                           order.labelStale
                             ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'
                             : order.labelPrintedAt
@@ -5074,7 +5074,7 @@ export function OrdersRichPage() {
                         const editable = LIVREUR_EDITABLE_STATUSES.has(order.status) && !sentLocked
                         if (!order.assignedCarrier) {
                           return (
-                            <span className={cn('text-[13px]', dt.secondary)} title={t('livreur.col.pending')}>
+                            <span className={cn('text-heading-md', dt.secondary)} title={t('livreur.col.pending')}>
                               —
                             </span>
                           )
@@ -5116,7 +5116,7 @@ export function OrdersRichPage() {
                       })()
                     ) : col.id === 'gov' ? (
                       <span
-                        className={cn('block max-w-full truncate text-[13px]', dt.primary)}
+                        className={cn('block max-w-full truncate text-label', dt.primary)}
                         title={[govLabel(order.governorate), order.city !== '—' ? order.city : null].filter(Boolean).join(' · ')}
                       >
                         {govLabel(order.governorate) || order.city}
@@ -5150,7 +5150,7 @@ export function OrdersRichPage() {
                         />
                       )
                     ) : col.id === 'productNames' ? (
-                      <span className={cn('text-[13px]', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
+                      <span className={cn('text-heading-md', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
                         {order.products.length ? order.products.filter((p) => p.name !== '…').map((p) => p.name).join(', ') : '—'}
                       </span>
                     ) : col.id === 'status' ? (
@@ -5171,60 +5171,60 @@ export function OrdersRichPage() {
                     ) : col.id === 'carrier' ? (
                       order.status === 'fulfillment' ? (
                         <span className="flex min-w-0 flex-col gap-0.5">
-                          <span className="w-fit rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900">
+                          <span className="w-fit rounded bg-sky-100 px-1.5 py-0.5 text-body-xs text-sky-900">
                             Shipper
                           </span>
-                          <span className={cn('truncate text-[12px]', dt.secondary)}>
+                          <span className={cn('truncate text-body-sm', dt.secondary)}>
                             {order.fulfillmentExternalId ? `#${order.fulfillmentExternalId}` : '—'}
                             {order.fulfillmentStatusRaw ? ` · ${order.fulfillmentStatusRaw}` : ''}
                           </span>
                         </span>
                       ) : (
-                        <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={carrierDisplay(order.carrier, t('lots.noCarrier'))}>{carrierDisplay(order.carrier, t('lots.noCarrier'))}</span>
+                        <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={carrierDisplay(order.carrier, t('lots.noCarrier'))}>{carrierDisplay(order.carrier, t('lots.noCarrier'))}</span>
                       )
                     ) : col.id === 'lot' ? (
                       order.lotRef ? (
-                        <span className={cn('text-[13px]', dt.truncate, dt.secondary)}>{order.lotRef}</span>
+                        <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.lotRef}</span>
                       ) : (
-                        <span className={cn('text-[13px]', dt.secondary)}>—</span>
+                        <span className={cn('text-body-md', dt.secondary)}>—</span>
                       )
                     ) : col.id === 'brand' ? (
-                      <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.brand}>{order.brand}</span>
+                      <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={order.brand}>{order.brand}</span>
                     ) : col.id === 'created' || col.id === 'updatedAt' ? (
                       <CellDate
                         label={col.id === 'created' ? dateLabel(order) : order.date}
                         title={col.id === 'created' ? formatAppDateTime(order.createdAt) : order.date}
                       />
                     ) : col.id === 'source' ? (
-                      <span className={cn('text-[13px]', dt.truncate, dt.secondary)}>{order.source}</span>
+                      <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.source}</span>
                     ) : col.id === 'createdBy' ? (
-                      <span className={cn('text-[13px]', dt.truncate, dt.secondary)}>{order.createdBy}</span>
+                      <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.createdBy}</span>
                     ) : col.id === 'confirmedBy' ? (
-                      <span className={cn('text-[13px]', dt.tertiary)}>—</span>
+                      <span className={cn('text-body-md', dt.tertiary)}>—</span>
                     ) : col.id === 'country' ? (
-                      <span className={cn('text-[13px]', dt.secondary)}>{t('orders.col.tunisia')}</span>
+                      <span className={cn('text-body-md', dt.secondary)}>{t('orders.col.tunisia')}</span>
                     ) : col.id === 'paid' ? (
-                      <span className={cn('text-[13px]', dt.secondary)}>
+                      <span className={cn('text-body-md', dt.secondary)}>
                         {order.status === 'paid' ? t('orders.col.yes') : t('orders.col.no')}
                       </span>
                     ) : col.id === 'paidAt' ? (
-                      <span className={cn('text-[13px]', dt.tertiary)}>{order.status === 'paid' ? order.date : '—'}</span>
+                      <span className={cn('text-body-md', dt.tertiary)}>{order.status === 'paid' ? order.date : '—'}</span>
                     ) : col.id === 'discount' ? (
-                      <span className={cn('text-[13px]', order.discountAmount > 0 ? dt.secondary : dt.tertiary, dt.nums)}>{order.discountText}</span>
+                      <span className={cn('text-body-md', order.discountAmount > 0 ? dt.secondary : dt.tertiary, dt.nums)}>{order.discountText}</span>
                     ) : col.id === 'transportCode' ? (
-                      <span className={cn('font-mono text-[12px]', dt.tertiary)}>—</span>
+                      <span className={cn('font-mono text-body-sm', dt.tertiary)}>—</span>
                     ) : col.id === 'tracking' ? (
                       <OrderTrackingCell value={order.trackingNumber} />
                     ) : col.id === 'age' ? (
                       <OrderAgeCell {...ageCell(order)} />
                     ) : col.id === 'comment' ? (
-                      <span className={cn('text-[13px]', dt.truncate, order.notes ? dt.secondary : dt.tertiary)} title={order.notes || undefined}>
+                      <span className={cn('text-heading-md', dt.truncate, order.notes ? dt.secondary : dt.tertiary)} title={order.notes || undefined}>
                         {order.notes || '—'}
                       </span>
                     ) : col.id === 'email' ? (
-                      <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.email}>{order.email}</span>
+                      <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={order.email}>{order.email}</span>
                     ) : col.id === 'vat' || col.id === 'deliverAt' ? (
-                      <span className={cn('text-[13px]', dt.tertiary)}>—</span>
+                      <span className={cn('text-body-md', dt.tertiary)}>—</span>
                     ) : null}
                   </DataTableCell>
                 ))}
@@ -5280,17 +5280,17 @@ export function OrdersRichPage() {
             className="pointer-events-none fixed z-50 w-[292px] rounded-xl border border-surface-border bg-surface-3 p-3 shadow-pop"
             style={{ top: hoverPreview.top, left: hoverPreview.left }}
           >
-            <p className={cn('truncate text-[13px] font-semibold', dt.primary)}>
+            <p className={cn('truncate text-body-md', dt.primary)}>
               {hoverPreview.order.customer}
             </p>
-            <p className={cn('mt-0.5 truncate text-[12px]', dt.secondary, dt.nums)}>
+            <p className={cn('mt-0.5 truncate text-body-sm', dt.secondary, dt.nums)}>
               {hoverPreview.order.phone}
               {hoverPreview.order.city ? ` · ${hoverPreview.order.city}` : ''}
             </p>
             {hoverPreview.order.products.length ? (
               <ul className="mt-2 space-y-1 border-t border-neutral-100 pt-2 dark:border-white/[0.08]">
                 {hoverPreview.order.products.slice(0, 4).map((p, i) => (
-                  <li key={i} className="flex items-baseline justify-between gap-2 text-[12px]">
+                  <li key={i} className="flex items-baseline justify-between gap-2 text-body-sm">
                     <span className={cn('min-w-0 truncate', dt.secondary)}>
                       {p.name}
                       {p.qty > 1 ? ` ×${p.qty}` : ''}
@@ -5299,14 +5299,14 @@ export function OrdersRichPage() {
                   </li>
                 ))}
                 {hoverPreview.order.products.length > 4 ? (
-                  <li className={cn('text-[11px]', dt.tertiary)}>
+                  <li className={cn('text-body-xs', dt.tertiary)}>
                     +{hoverPreview.order.products.length - 4}
                   </li>
                 ) : null}
               </ul>
             ) : null}
             {hoverPreview.order.discountAmount > 0 ? (
-              <div className={cn('mt-2 space-y-0.5 border-t border-neutral-100 pt-2 text-[12px] dark:border-white/[0.08]', dt.secondary)}>
+              <div className={cn('mt-2 space-y-0.5 border-t border-neutral-100 pt-2 text-body-sm dark:border-white/[0.08]', dt.secondary)}>
                 <p className="flex justify-between"><span>{t('orderDrawer.subtotal')}</span><span className={dt.nums}>{hoverPreview.order.subtotalLabel}</span></p>
                 <p className="flex justify-between">
                   <span>
@@ -5317,9 +5317,9 @@ export function OrdersRichPage() {
                 <p className="flex justify-between"><span>{t('orderDrawer.deliveryFee')}</span><span className={dt.nums}>{hoverPreview.order.fee}</span></p>
               </div>
             ) : null}
-            <p className="mt-2 flex items-baseline justify-between border-t border-neutral-100 pt-2 text-[12px] dark:border-white/[0.08]">
+            <p className="mt-2 flex items-baseline justify-between border-t border-neutral-100 pt-2 text-body-sm dark:border-white/[0.08]">
               <span className={dt.secondary}>{hoverPreview.order.id}</span>
-              <span className={cn('text-[13px] font-semibold', dt.nums)}>{hoverPreview.order.total}</span>
+              <span className={cn('text-body-md font-semibold', dt.nums)}>{hoverPreview.order.total}</span>
             </p>
           </div>
         ) : null}
@@ -5340,13 +5340,13 @@ export function OrdersRichPage() {
           pageCount={pageCount}
           onPageChange={(next) => patchParams({ page: String(next + 1) })}
           leading={
-            <label className="inline-flex items-center gap-2 text-[12px] text-muted-foreground">
+            <label className="inline-flex items-center gap-2 text-label-sm text-muted-foreground">
               <span>{t('orders.perPage')}</span>
               <FilterSelect
                 aria-label={t('orders.perPage')}
                 value={pageSize}
                 onValueChange={(next) => patchParams({ pageSize: next }, true)}
-                className="h-7 rounded-lg border-0 bg-card px-2 text-[12px] font-medium shadow-[var(--btn-secondary-shadow)]"
+                className="h-7 rounded-lg border-0 bg-card px-2 text-button shadow-[var(--btn-secondary-shadow)]"
               >
                 {PAGE_SIZES.map((size) => (
                   <FilterSelectItem key={size} value={size}>
@@ -5372,11 +5372,11 @@ export function OrdersRichPage() {
             >
             <span
               className={cn(
-                'inline-flex h-8 items-center gap-2 rounded-lg bg-blue-600/10 ps-1.5 pe-2.5 text-[13px] font-semibold text-blue-800 dark:bg-blue-400/15 dark:text-blue-200',
+                'inline-flex h-8 items-center gap-2 rounded-lg bg-blue-600/10 ps-1.5 pe-2.5 text-body-md text-blue-800 dark:bg-blue-400/15 dark:text-blue-200',
                 dt.nums,
               )}
             >
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-blue-600 px-1 text-[11px] text-white dark:bg-blue-400 dark:text-neutral-950">
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-blue-600 px-1 text-body-xs text-white dark:bg-blue-400 dark:text-neutral-950">
                 {selectAllMatching ? matchingTotal || selected.size : selected.size}
               </span>
               {t('orders.bulk.selectedCount', { count: selectAllMatching ? matchingTotal || selected.size : selected.size })}
@@ -5386,7 +5386,7 @@ export function OrdersRichPage() {
                 type="button"
                 disabled={shipBusy}
                 onClick={() => void selectAllMatchingFilters()}
-                className="text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+                className="text-body-sm text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
               >
                 {t('orders.bulk.selectAllMatching', { total })}
               </button>
@@ -5468,7 +5468,7 @@ export function OrdersRichPage() {
                   ))}
                   {overflow.length > 0 || destructive.length > 0 ? (
                     <DropdownMenu>
-                      <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1 rounded-lg border border-surface-border bg-surface-2 px-2.5 text-[12px] font-medium hover:bg-surface-hover">
+                      <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1 rounded-lg border border-surface-border bg-surface-2 px-2.5 text-body-sm hover:bg-surface-hover">
                         {t('orders.bulk.more')}
                         <ChevronDown className="size-3.5" />
                       </DropdownMenuTrigger>
@@ -5544,7 +5544,7 @@ export function OrdersRichPage() {
           />
           <ModalBody className="space-y-3">
             {preparePrereqLoading && !prepareBlockers.length ? (
-              <p className="text-[12px] text-neutral-500">{t('orders.prepare.checkingPrereq')}</p>
+              <p className="text-body-sm text-neutral-500">{t('orders.prepare.checkingPrereq')}</p>
             ) : null}
             {prepareBlockers.length > 0 ? (
               <div className="space-y-2">
@@ -5594,21 +5594,21 @@ export function OrdersRichPage() {
                 <Skeleton variant="line" className="w-2/3" />
               </div>
             ) : prepareWarehouses.length === 1 ? (
-              <div className="block text-[13px]">
+              <div className="block text-body-md">
                 <span className={cn('mb-1 block font-medium', dt.primary)}>
                   {t('orders.prepare.warehouse')}
                 </span>
-                <div className="flex h-9 items-center rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 text-[13px] dark:border-white/15 dark:bg-white/[0.04]">
+                <div className="flex h-9 items-center rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 text-body-md dark:border-white/15 dark:bg-white/[0.04]">
                   {prepareWarehouses[0]?.name}
                 </div>
               </div>
             ) : prepareWarehouses.length > 1 ? (
-              <label className="block text-[13px]">
+              <label className="block text-label">
                 <span className={cn('mb-1 block font-medium', dt.primary)}>
                   {t('orders.prepare.warehouse')}
                 </span>
                 <FilterSelect
-                  className="w-full text-[13px] font-medium"
+                  className="w-full text-body-md"
                   value={prepareWarehouseChoice}
                   disabled={shipBusy || preparePreviewLoading}
                   onValueChange={(v) => void changePrepareWarehouse(v)}
@@ -5628,7 +5628,7 @@ export function OrdersRichPage() {
                     {assignedWarehouseChips(preparePreview).map((chip) => (
                       <span
                         key={chip.warehouseId ?? 'none'}
-                        className="rounded-full border border-neutral-300 px-2 py-0.5 text-[11px] dark:border-white/15"
+                        className="rounded-full border border-neutral-300 px-2 py-0.5 text-body-xs dark:border-white/15"
                       >
                         {chip.count} · {chip.name ?? '—'}
                       </span>
@@ -5638,12 +5638,12 @@ export function OrdersRichPage() {
               </label>
             ) : null}
             {prepareInitLoading ? null : (
-            <label className="block text-[13px]">
+            <label className="block text-label">
               <span className={cn('mb-1 block font-medium', dt.primary)}>
                 {t('orders.prepare.carrier')}
               </span>
               <FilterSelect
-                className="w-full text-[13px] font-medium"
+                className="w-full text-body-md"
                 value={prepareCarrierId}
                 disabled={shipBusy}
                 onValueChange={(next) => {
@@ -5682,9 +5682,9 @@ export function OrdersRichPage() {
             </label>
             )}
             {prepareInitLoading ? null : preparePreviewLoading ? (
-              <p className="text-[12px] text-neutral-500">{t('orders.prepare.checking')}</p>
+              <p className="text-body-sm text-neutral-500">{t('orders.prepare.checking')}</p>
             ) : preparePreview.length > 0 ? (
-              <div className="space-y-2 text-[12px]">
+              <div className="space-y-2 text-body-sm">
                 <p>
                   {t('orders.prepare.readySummary', {
                     ready: summarizePreview(preparePreview).ready,
@@ -5764,7 +5764,7 @@ export function OrdersRichPage() {
                             value={prepareForceReason}
                             onChange={(e) => setPrepareForceReason(e.target.value)}
                             placeholder={t('orders.prepare.forceReasonPlaceholder')}
-                            className="h-9 w-full rounded-lg border border-amber-400/60 bg-surface-2 px-2.5 text-[13px] dark:border-amber-500/40"
+                            className="h-9 w-full rounded-lg border border-amber-400/60 bg-surface-2 px-2.5 text-body-md dark:border-amber-500/40"
                           />
                         </label>
                       </div>
@@ -5802,7 +5802,7 @@ export function OrdersRichPage() {
                 ) : null}
               </div>
             ) : null}
-            <label className="flex items-center gap-2 text-[13px]">
+            <label className="flex items-center gap-2 text-label">
               <input
                 type="checkbox"
                 checked={preparePrintLabels}
@@ -5812,7 +5812,7 @@ export function OrdersRichPage() {
               />
               {t('orders.prepare.printLabels')}
             </label>
-            <label className="flex items-center gap-2 text-[13px]">
+            <label className="flex items-center gap-2 text-label">
               <input
                 type="checkbox"
                 checked={preparePrintPicking}
@@ -5824,7 +5824,7 @@ export function OrdersRichPage() {
             </label>
             {prepareProgress ? (
               <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.04]">
-                <div className="flex justify-between gap-2 text-[12px]">
+                <div className="flex justify-between gap-2 text-body-sm">
                   <span className="text-neutral-600 dark:text-neutral-300">
                     {prepareProgress.phase === 'checking'
                       ? t('orders.prepare.phaseChecking')
@@ -5890,7 +5890,7 @@ export function OrdersRichPage() {
                           {reconnect ? (
                             <button
                               type="button"
-                              className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-[11px] font-medium text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
+                              className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-body-xs text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
                               onClick={() => {
                                 savePrepareResume()
                                 setPrepareOpen(false)
@@ -5902,7 +5902,7 @@ export function OrdersRichPage() {
                           ) : company || warehouse || carrier ? (
                             <button
                               type="button"
-                              className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-[11px] font-medium text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
+                              className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-body-xs text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
                               onClick={() =>
                                 goCompletePrerequisite({
                                   code: company ? 'company' : warehouse ? 'warehouse' : 'carrier',
@@ -5939,7 +5939,7 @@ export function OrdersRichPage() {
                 setPrepareProgress(null)
                 setPrepareBlockers([])
               }}
-              className="inline-flex h-8 items-center rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
+              className="inline-flex h-8 items-center rounded-lg border border-neutral-200 px-3 text-body-md dark:border-white/10"
             >
               {t('orders.prepare.close')}
             </button>
@@ -6010,7 +6010,7 @@ export function OrdersRichPage() {
                     setPrepareProgress(null)
                     void runPrepareJob(failedIds)
                   }}
-                  className="inline-flex h-8 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-[13px] font-medium text-amber-950 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+                  className="inline-flex h-8 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-body-md text-amber-950 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
                 >
                   {t('orders.prepare.retryFailed', { count: prepareProgress.failed.length })}
                 </button>
@@ -6027,7 +6027,7 @@ export function OrdersRichPage() {
                     prepareForceReason.trim().length < 3
                   }
                   onClick={() => void runPrepareJob(undefined, { force: true })}
-                  className="inline-flex h-8 items-center rounded-lg bg-amber-900 px-3 text-[13px] font-medium text-white disabled:opacity-50 dark:bg-amber-200 dark:text-amber-950"
+                  className="inline-flex h-8 items-center rounded-lg bg-amber-900 px-3 text-body-md text-white disabled:opacity-50 dark:bg-amber-200 dark:text-amber-950"
                 >
                   {shipBusy
                     ? t('orders.prepare.sending')
@@ -6192,10 +6192,10 @@ export function OrdersRichPage() {
             {returnDialog?.orders.map((order) => (
               <div key={order.internalId} className="space-y-2">
                 {returnDialog.orders.length > 1 ? (
-                  <p className="text-[12px] font-semibold text-neutral-500">{order.label}</p>
+                  <p className="text-label-sm font-medium text-neutral-500">{order.label}</p>
                 ) : null}
                 {order.lines.length === 0 ? (
-                  <p className="text-[13px] text-neutral-400">{t('ordersUi.return.noLines')}</p>
+                  <p className="text-body-md text-neutral-400">{t('ordersUi.return.noLines')}</p>
                 ) : (
                   order.lines.map((line) => {
                     const key = `${order.internalId}:${line.lineIndex}`
@@ -6208,21 +6208,21 @@ export function OrdersRichPage() {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-[13px] font-medium">
+                            <p className="truncate text-heading-md">
                               {line.title}
                               {line.isBundle ? (
-                                <span className="ms-1.5 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                                <span className="ms-1.5 rounded-md bg-violet-50 px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
                                   {t('packs.badge')}
                                 </span>
                               ) : null}
                             </p>
-                            <p className="text-[12px] text-neutral-500">×{line.qty}</p>
+                            <p className="text-body-sm text-neutral-500">×{line.qty}</p>
                           </div>
                           <div className="flex gap-1.5">
                             <button
                               type="button"
                               className={cn(
-                                'rounded-lg px-2.5 py-1.5 text-[12px] font-semibold',
+                                'rounded-lg px-2.5 py-1.5 text-body-sm',
                                 mode === 'RETURN_IN'
                                   ? 'bg-emerald-600 text-white'
                                   : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
@@ -6236,7 +6236,7 @@ export function OrdersRichPage() {
                             <button
                               type="button"
                               className={cn(
-                                'rounded-lg px-2.5 py-1.5 text-[12px] font-semibold',
+                                'rounded-lg px-2.5 py-1.5 text-body-sm',
                                 mode === 'DAMAGED'
                                   ? 'bg-red-600 text-white'
                                   : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
@@ -6255,7 +6255,7 @@ export function OrdersRichPage() {
                               <button
                                 type="button"
                                 className={cn(
-                                  'rounded-md px-2 py-1 text-[11px] font-semibold',
+                                  'rounded-md px-2 py-1 text-body-xs',
                                   packMode === 'whole'
                                     ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
                                     : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
@@ -6269,7 +6269,7 @@ export function OrdersRichPage() {
                               <button
                                 type="button"
                                 className={cn(
-                                  'rounded-md px-2 py-1 text-[11px] font-semibold',
+                                  'rounded-md px-2 py-1 text-body-xs',
                                   packMode === 'partial'
                                     ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
                                     : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
@@ -6288,7 +6288,7 @@ export function OrdersRichPage() {
                                   return (
                                     <label
                                       key={c.variantId}
-                                      className="flex items-center justify-between gap-2 text-[12px]"
+                                      className="flex items-center justify-between gap-2 text-body-sm"
                                     >
                                       <span className="truncate text-neutral-600 dark:text-neutral-300">
                                         {c.title || c.variantId.slice(0, 8)}
@@ -6520,7 +6520,7 @@ function BulkBtn({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'inline-flex h-8 items-center rounded-lg px-2.5 text-[12px] font-medium disabled:opacity-50',
+        'inline-flex h-8 items-center rounded-lg px-2.5 text-body-sm disabled:opacity-50',
         danger
           ? 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/40 dark:text-red-300'
           : primary

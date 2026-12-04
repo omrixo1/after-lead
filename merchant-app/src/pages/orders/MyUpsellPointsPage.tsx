@@ -68,7 +68,7 @@ export function MyUpsellPointsPage() {
             />
           </div>
           {data.rank.rank ? (
-            <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
+            <p className="text-body-md text-neutral-600 dark:text-neutral-300">
               {t('upsell.points.rank', {
                 rank: data.rank.rank,
                 total: data.rank.totalAgents,
@@ -77,9 +77,9 @@ export function MyUpsellPointsPage() {
             </p>
           ) : null}
           <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
-            <table className="w-full text-[13px]">
+            <table className="w-full text-body-md">
               <thead>
-                <tr className="border-b text-start text-[11px] uppercase text-neutral-500">
+                <tr className="border-b text-start text-body-xs uppercase text-neutral-500">
                   <th className="px-3 py-2">{t('upsell.points.col.order')}</th>
                   <th className="px-3 py-2">{t('upsell.points.col.type')}</th>
                   <th className="px-3 py-2 text-end">{t('upsell.points.col.value')}</th>
@@ -127,7 +127,7 @@ export function MyUpsellPointsPage() {
 function Kpi({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-800">
-      <p className="text-[11px] text-neutral-500">{label}</p>
+      <p className="text-body-xs text-neutral-500">{label}</p>
       <p className="text-lg font-semibold tabular-nums">{value}</p>
     </div>
   )

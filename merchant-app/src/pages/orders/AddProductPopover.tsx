@@ -291,7 +291,7 @@ export function AddProductPopover({
   const heading = (label: MessageKey) => (
     <li
       role="presentation"
-      className="px-1.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500 first:pt-0.5"
+      className="px-1.5 pb-1 pt-2 text-body-xs uppercase tracking-[0.06em] text-neutral-500 first:pt-0.5"
     >
       {t(label)}
     </li>
@@ -328,11 +328,11 @@ export function AddProductPopover({
           onKeyDown={onKeyDown}
           placeholder={t('confirmationQueue.add.searchPh')}
           aria-label={t('confirmationQueue.add.searchPh')}
-          className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
+          className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-body-md outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
         />
         <div className="mt-1.5 max-h-[min(55vh,380px)] min-h-[3rem] overflow-y-auto">
           {noRows ? (
-            <p className="px-1.5 py-3 text-[13px] text-neutral-500">{t('confirmationQueue.add.none')}</p>
+            <p className="px-1.5 py-3 text-body-md text-neutral-500">{t('confirmationQueue.add.none')}</p>
           ) : (
             <ul id="add-product-list" ref={listRef} role="listbox">
               {rows.map((row, rowIdx) => {
@@ -353,11 +353,11 @@ export function AddProductPopover({
                         {row.imageUrl ? <img src={row.imageUrl} alt="" className="size-full object-cover" /> : <Package className="size-4 text-neutral-400" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-medium" dir="auto">
+                        <p className="truncate text-heading-md" dir="auto">
                           {displayProductTitle(row.title, row.variantTitle)}
                         </p>
                         {row.subtitle || free != null ? (
-                          <p className="truncate text-[11px] text-neutral-500" data-testid="add-product-meta">
+                          <p className="truncate text-body-xs text-neutral-500" data-testid="add-product-meta">
                             {[row.subtitle, free != null ? t('confirmationQueue.add.available', { count: free }) : null]
                               .filter(Boolean)
                               .join(' · ')}
@@ -393,7 +393,7 @@ export function AddProductPopover({
                                     onMouseEnter={() => !disabled && setActive(i)}
                                     onClick={() => pick(i)}
                                     className={cn(
-                                      'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-[12px] font-medium tabular-nums transition-colors',
+                                      'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-body-sm tabular-nums transition-colors',
                                       soldOut
                                         ? 'cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400 dark:border-white/10 dark:bg-white/[0.02] dark:text-neutral-500'
                                         : disabled
@@ -414,7 +414,7 @@ export function AddProductPopover({
                                       </>
                                     )}
                                     {offer.discountPct > 0 && !soldOut ? (
-                                      <span className={cn('text-[11px] font-semibold', disabled ? 'text-neutral-400' : isActive ? 'text-emerald-300 dark:text-emerald-700' : 'text-emerald-700 dark:text-emerald-300')}>
+                                      <span className={cn('text-body-xs', disabled ? 'text-neutral-400' : isActive ? 'text-emerald-300 dark:text-emerald-700' : 'text-emerald-700 dark:text-emerald-300')}>
                                         {t('offers.discountBadge', { pct: Number(offer.discountPct.toFixed(1)) })}
                                       </span>
                                     ) : null}

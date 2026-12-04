@@ -137,14 +137,14 @@ export function LotGroupHeaderBar({
 
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <LotCarrierLogo carrierKey={carrierKey} />
-        <span className="truncate text-[13px] font-semibold tracking-tight text-neutral-900 dark:text-white">
+        <span className="truncate text-body-md tracking-tight text-neutral-900 dark:text-white">
           {t('lot.title', { carrier: name, date: lotDayLabel(day) })}
         </span>
-        <span className="shrink-0 text-[12px] font-medium tabular-nums text-neutral-700 dark:text-neutral-200">
+        <span className="shrink-0 text-label-sm font-medium tabular-nums text-neutral-700 dark:text-neutral-200">
           · {t('lots.parcelsCount', { count: orderCount })}
         </span>
         {codLabel ? (
-          <span className="hidden shrink-0 text-[12px] font-medium tabular-nums text-neutral-700 sm:inline dark:text-neutral-200">
+          <span className="hidden shrink-0 text-label-sm font-medium tabular-nums text-neutral-700 sm:inline dark:text-neutral-200">
             · {codLabel}
           </span>
         ) : null}

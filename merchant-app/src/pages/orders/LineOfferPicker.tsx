@@ -70,7 +70,7 @@ export function LineOfferPicker({
             <Skeleton className="h-8 w-full rounded-md" />
           </div>
         ) : shopLocked ? (
-          <p className="px-2 py-2 text-[12px] text-neutral-500">{t('offers.shopLocked')}</p>
+          <p className="px-2 py-2 text-body-sm text-neutral-500">{t('offers.shopLocked')}</p>
         ) : (
           <ul role="menu" aria-label={t('offers.pickTitle')}>
             {choices.map((offer) => {
@@ -90,11 +90,11 @@ export function LineOfferPicker({
                       if (!current) onPick(offer)
                     }}
                     className={cn(
-                      'flex h-8 w-full items-center gap-2 rounded-md px-2 text-start text-[13px] tabular-nums transition-colors',
+                      'flex h-8 w-full items-center gap-2 rounded-md px-2 text-start text-body-md tabular-nums transition-colors',
                       disabled
                         ? 'cursor-not-allowed text-neutral-400 line-through'
                         : 'hover:bg-neutral-100 dark:hover:bg-white/10',
-                      current && 'font-semibold',
+                      current && 'font-medium',
                     )}
                   >
                     {current ? (
@@ -104,7 +104,7 @@ export function LineOfferPicker({
                     )}
                     <span className="min-w-0 flex-1 truncate">{unitsLabel(t, offer.units)}</span>
                     {offer.discountPct > 0 ? (
-                      <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span className="text-body-xs font-semibold text-emerald-700 dark:text-emerald-400">
                         {t('offers.discountBadge', { pct: Number(offer.discountPct.toFixed(1)) })}
                       </span>
                     ) : null}

@@ -110,7 +110,7 @@ export function OrderLinesEditor({
 
   return (
     <div data-testid="order-lines-editor">
-      <h3 className="mb-1 text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+      <h3 className="mb-1 text-body-md text-neutral-900 dark:text-neutral-50">
         {t('orderDrawer.products')}
       </h3>
       <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]" data-testid="order-lines">
@@ -142,16 +142,16 @@ export function OrderLinesEditor({
                 {line.imageUrl ? (
                   <img src={line.imageUrl} alt="" className="size-full object-cover" />
                 ) : (
-                  <span className="text-[12px] font-semibold text-neutral-400">{(line.title || '?').slice(0, 2).toUpperCase()}</span>
+                  <span className="text-body-sm text-neutral-400">{(line.title || '?').slice(0, 2).toUpperCase()}</span>
                 )}
               </div>
-              <p className={cn('min-w-0 flex-1 truncate text-[14px] font-medium', dt.primary)} dir="auto">
+              <p className={cn('min-w-0 flex-1 truncate text-heading-md', dt.primary)} dir="auto">
                 {displayProductTitle(line.title, line.variantTitle, t('confirmationQueue.item'))}
                 {line.source ? (
                   <span
                     data-testid="line-source-tag"
                     className={cn(
-                      'ms-1.5 inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+                      'ms-1.5 inline-flex rounded-md px-1.5 py-0.5 text-body-xs uppercase tracking-wide',
                       line.source === 'upsell'
                         ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-200'
                         : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-200',
@@ -161,7 +161,7 @@ export function OrderLinesEditor({
                   </span>
                 ) : null}
                 {line.isBundle ? (
-                  <span className="ms-1.5 inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">
+                  <span className="ms-1.5 inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">
                     {t('packs.badge')}
                   </span>
                 ) : null}
@@ -181,9 +181,9 @@ export function OrderLinesEditor({
                 <LineOfferChip line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }} t={t} />
               )}
               {lineBadge ? lineBadge(line, i) : null}
-              <span className={cn('w-24 shrink-0 text-right text-[14px] font-semibold', dt.nums, dt.primary)}>
+              <span className={cn('w-24 shrink-0 text-right text-body-md font-semibold', dt.nums, dt.primary)}>
                 {hasDiscount ? (
-                  <span className={cn('block text-[11px] font-normal leading-none line-through', dt.tertiary)}>
+                  <span className={cn('block text-body-xs font-normal leading-none line-through', dt.tertiary)}>
                     {money(line.lineTotal, currency)}
                   </span>
                 ) : null}
@@ -209,7 +209,7 @@ export function OrderLinesEditor({
           )
         })}
       </ul>
-      {lines.length === 0 ? <p className={cn('py-3 text-[13px]', dt.secondary)}>{t('confirmationQueue.emptyOrderHint')}</p> : null}
+      {lines.length === 0 ? <p className={cn('py-3 text-body-md', dt.secondary)}>{t('confirmationQueue.emptyOrderHint')}</p> : null}
 
       <div className="mt-2 flex">
         <AddProductPopover
@@ -226,7 +226,7 @@ export function OrderLinesEditor({
               type="button"
               variant="secondary"
               data-testid="add-product-button"
-              className="h-9 border-dashed text-[13px]"
+              className="h-9 border-dashed text-button"
             >
               <Plus className="size-4" />
               {t('confirmationQueue.add.short')}
@@ -235,7 +235,7 @@ export function OrderLinesEditor({
         />
       </div>
 
-      <div className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-[13px] dark:border-white/[0.06]">
+      <div className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-body-md dark:border-white/[0.06]">
         <div className="flex items-center justify-between">
           <span className={dt.secondary}>{t('confirmationQueue.totals.subtotal')}</span>
           <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(totals.subtotal, currency)}</span>
@@ -274,7 +274,7 @@ export function OrderLinesEditor({
                       setFeeEdit(null)
                     }
                   }}
-                  className="h-7 w-24 rounded-md border border-neutral-300 bg-white px-2 text-end text-[13px] tabular-nums outline-none focus:border-neutral-500 dark:border-white/15 dark:bg-neutral-900"
+                  className="h-7 w-24 rounded-md border border-neutral-300 bg-white px-2 text-end text-body-md tabular-nums outline-none focus:border-neutral-500 dark:border-white/15 dark:bg-neutral-900"
                 />
                 <Button
                   type="button"
@@ -339,10 +339,10 @@ export function OrderLinesEditor({
           </span>
         </div>
         <div className="flex items-center justify-between gap-2 pt-1">
-          <span className={cn('text-[15px] font-semibold', dt.primary)}>{t('confirmationQueue.totals.toCollect')}</span>
+          <span className={cn('text-heading-lg', dt.primary)}>{t('confirmationQueue.totals.toCollect')}</span>
           <span className="flex items-center gap-2">
             {totalAside}
-            <span className={cn('text-[20px] font-bold tabular-nums', dt.primary, dt.nums)}>{money(totals.total, currency)}</span>
+            <span className={cn('text-chart-value tabular-nums', dt.primary, dt.nums)}>{money(totals.total, currency)}</span>
           </span>
         </div>
       </div>

@@ -22,7 +22,7 @@ export function ReturnsPage() {
       <ScanLine />
       {t('returnsUi.scan')}
       {rows.length > 0 ? (
-        <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+        <span className="rounded-md bg-white/20 px-1.5 text-body-xs tabular-nums dark:bg-black/10">
           {rows.length}
         </span>
       ) : null}

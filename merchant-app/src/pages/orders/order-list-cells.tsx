@@ -127,7 +127,7 @@ export function OrderClientCell({
         onClick={onOpen}
         title={name}
         className={cn(
-          'h-auto min-w-0 max-w-full justify-start rounded-sm border-0 p-0 text-[13px] leading-5 font-medium focus-visible:ring-offset-0 active:not-aria-[haspopup]:scale-100',
+          'h-auto min-w-0 max-w-full justify-start rounded-sm border-0 p-0 text-body-md focus-visible:ring-offset-0 active:not-aria-[haspopup]:scale-100',
           dt.primary,
         )}
       >
@@ -135,7 +135,7 @@ export function OrderClientCell({
       </Button>
       {orderNumber ? (
         <span
-          className={cn('ms-1.5 inline-flex min-w-0 shrink-[4] items-center gap-1 text-[11px] leading-4', dt.tertiary, dt.nums)}
+          className={cn('ms-1.5 inline-flex min-w-0 shrink-[4] items-center gap-1 text-body-xs', dt.tertiary, dt.nums)}
           title={`#${orderNumber}`}
         >
           {channel}
@@ -159,7 +159,7 @@ export function OrderRefCell({
   const body = (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
       {channel ? <span className="shrink-0">{channel}</span> : null}
-      <span className={cn('text-[13px] font-semibold', dt.primary, dt.nums)}>#{id}</span>
+      <span className={cn('text-body-md font-semibold', dt.primary, dt.nums)}>#{id}</span>
     </span>
   )
   if (onOpen) {
@@ -182,9 +182,9 @@ export function OrderRefCell({
 export function OrderPhoneCell({ phone }: { phone: string }) {
   const { t } = useI18n()
   const tel = phone ? telHref(phone) : null
-  if (!phone) return <span className={cn('text-[13px]', dt.tertiary)}>—</span>
+  if (!phone) return <span className={cn('text-body-md', dt.tertiary)}>—</span>
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-0.5 text-[13px]', dt.secondary, dt.nums)}>
+    <span className={cn('inline-flex min-w-0 items-center gap-0.5 text-heading-md', dt.secondary, dt.nums)}>
       <span className={dt.truncate} title={phone}>
         {formatPhoneGroups(phone)}
       </span>
@@ -238,7 +238,7 @@ export function OrderArticlesCell({
   const [open, setOpen] = useState(false)
   const units = Math.max(count, items.reduce((s, p) => s + (p.qty || 0), 0))
   const lines = lineCount ?? items.length
-  if (units === 0) return <span className={cn('text-[13px]', dt.tertiary)}>—</span>
+  if (units === 0) return <span className={cn('text-label', dt.tertiary)}>—</span>
   const label = units === 1 ? t('ordersUi.list.oneArticle') : t('ordersUi.list.nArticles', { count: units })
   return (
     <HoverCard open={open} onOpenChange={setOpen} openDelay={120} closeDelay={80}>
@@ -253,7 +253,7 @@ export function OrderArticlesCell({
             setOpen((v) => !v)
           }}
           className={cn(
-            'h-5 gap-0.5 rounded-md px-0 text-[13px] font-normal text-foreground hover:bg-transparent focus-visible:ring-offset-0',
+            'h-5 gap-0.5 rounded-md px-0 text-body-md font-normal text-foreground hover:bg-transparent focus-visible:ring-offset-0',
             dt.nums,
           )}
         >
@@ -266,7 +266,7 @@ export function OrderArticlesCell({
         className="min-w-[20rem] w-[min(100vw-2rem,26.25rem)] max-w-[26.25rem] p-2"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className={cn('px-1 pb-1.5 text-[11px] font-medium tracking-[0.04em] uppercase', dt.secondary)}>
+        <p className={cn('px-1 pb-1.5 text-body-xs tracking-[0.04em] uppercase', dt.secondary)}>
           {t('ordersUi.list.itemsTitle', { count: units })}
         </p>
         <ul className="flex flex-col gap-1.5">
@@ -274,25 +274,25 @@ export function OrderArticlesCell({
             <li key={`${p.name}-${i}`} className="flex items-center gap-2.5 rounded-md px-1 py-0.5">
               <ImageThumb src={p.imageUrl} name={p.name} size={32} />
               <span className="min-w-0 flex-1">
-                <span className={cn('block text-[13px] font-medium leading-4 line-clamp-2', dt.primary)}>
+                <span className={cn('block text-body-md leading-4 line-clamp-2', dt.primary)}>
                   {p.name}
                 </span>
                 {variantSuffix(p.variant) ? (
-                  <span className={cn('mt-0.5 block text-[11px] leading-4', dt.truncate, dt.secondary)}>
+                  <span className={cn('mt-0.5 block text-body-xs', dt.truncate, dt.secondary)}>
                     {variantSuffix(p.variant)}
                   </span>
                 ) : null}
               </span>
               <span className="shrink-0 text-end">
-                <span className={cn('block text-[12px] font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
+                <span className={cn('block text-body-sm font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
                 {p.unitPrice ? (
-                  <span className={cn('block text-[11px]', dt.nums, dt.secondary)}>{p.unitPrice}</span>
+                  <span className={cn('block text-body-xs', dt.nums, dt.secondary)}>{p.unitPrice}</span>
                 ) : null}
               </span>
             </li>
           ))}
           {lines > items.length ? (
-            <li className={cn('px-1 text-[11px]', dt.tertiary)}>
+            <li className={cn('px-1 text-body-xs', dt.tertiary)}>
               {t('ordersUi.list.moreItems', { count: lines - items.length })}
             </li>
           ) : null}
@@ -322,11 +322,11 @@ export function OrderProductsCell({
     <div className="flex min-w-0 max-w-full items-center gap-2">
       <ImageThumb src={first.imageUrl} name={first.name} size={28} />
       <span className="min-w-0 flex-1 leading-4">
-        <span className={cn('block text-[13px] leading-5', dt.truncate, dt.primary)} title={first.name}>
+        <span className={cn('block text-heading-md', dt.truncate, dt.primary)} title={first.name}>
           {first.name}
         </span>
         {first.qty > 1 || variantSuffix(first.variant) ? (
-          <span className={cn('block text-[11px]', dt.truncate, dt.secondary, dt.nums)}>
+          <span className={cn('block text-body-xs', dt.truncate, dt.secondary, dt.nums)}>
             {[variantSuffix(first.variant), first.qty > 1 ? `×${first.qty}` : null].filter(Boolean).join(' · ')}
           </span>
         ) : null}
@@ -344,7 +344,7 @@ export function OrderProductsCell({
                 setOpen((v) => !v)
               }}
               className={cn(
-                'h-5 rounded-full px-1.5 text-[11px] text-neutral-600 focus-visible:ring-offset-0 dark:text-neutral-300',
+                'h-5 rounded-full px-1.5 text-body-xs text-neutral-600 focus-visible:ring-offset-0 dark:text-neutral-300',
                 dt.nums,
               )}
             >
@@ -352,7 +352,7 @@ export function OrderProductsCell({
             </Button>
           </HoverCardTrigger>
           <HoverCardContent align="start" className="w-72 p-2" onClick={(e) => e.stopPropagation()}>
-            <p className={cn('px-1 pb-1.5 text-[11px] font-medium tracking-[0.04em] uppercase', dt.secondary)}>
+            <p className={cn('px-1 pb-1.5 text-body-xs tracking-[0.04em] uppercase', dt.secondary)}>
               {t('ordersUi.list.itemsTitle', { count })}
             </p>
             <ul className="flex flex-col gap-1.5">
@@ -360,16 +360,16 @@ export function OrderProductsCell({
                 <li key={`${p.name}-${i}`} className="flex items-center gap-2.5 rounded-md px-1 py-0.5">
                   <ImageThumb src={p.imageUrl} name={p.name} size={32} />
                   <span className="min-w-0 flex-1">
-                    <span className={cn('block text-[13px] font-medium', dt.truncate, dt.primary)}>{p.name}</span>
+                    <span className={cn('block text-body-md', dt.truncate, dt.primary)}>{p.name}</span>
                     {variantSuffix(p.variant) ? (
-                      <span className={cn('block text-[11px]', dt.truncate, dt.secondary)}>{variantSuffix(p.variant)}</span>
+                      <span className={cn('block text-body-xs', dt.truncate, dt.secondary)}>{variantSuffix(p.variant)}</span>
                     ) : null}
                   </span>
-                  <span className={cn('shrink-0 text-[12px] font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
+                  <span className={cn('shrink-0 text-body-sm font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
                 </li>
               ))}
               {count > items.length ? (
-                <li className={cn('px-1 text-[11px]', dt.tertiary)}>
+                <li className={cn('px-1 text-body-xs', dt.tertiary)}>
                   {t('ordersUi.list.moreItems', { count: count - items.length })}
                 </li>
               ) : null}
@@ -401,13 +401,13 @@ export function OrderTotalCell({
   return (
     <div className={cn('inline-flex flex-col items-end', dt.nums, dt.nowrap)}>
       <span className={cn('inline-flex items-baseline gap-0.5 leading-5', zero ? dt.tertiary : dt.primary)}>
-        <span className={cn('text-[13px]', zero ? 'font-normal' : 'font-medium')}>{amount}</span>
-        {currency ? <span className={cn('text-[12px] font-medium', dt.secondary)}>{currency}</span> : null}
+        <span className={cn('text-body-md', zero ? 'font-normal' : 'font-medium')}>{amount}</span>
+        {currency ? <span className={cn('text-body-sm', dt.secondary)}>{currency}</span> : null}
       </span>
       {cod ? null : (
         <span
           title={t('ordersUi.list.paidTitle')}
-          className="rounded bg-emerald-500/10 px-1 text-[10px] leading-4 font-medium tracking-[0.02em] text-emerald-700 dark:text-emerald-300"
+          className="rounded bg-emerald-500/10 px-1 text-body-xs tracking-[0.02em] text-emerald-700 dark:text-emerald-300"
         >
           {t('ordersUi.list.paid')}
         </span>
@@ -422,12 +422,12 @@ export type OrderAgeTone = 'ok' | 'warn' | 'late'
 const AGE_TONE: Record<OrderAgeTone, string> = {
   ok: '',
   warn: 'font-medium text-amber-600 dark:text-amber-400',
-  late: 'font-semibold text-red-600 dark:text-red-400',
+  late: 'font-medium text-red-600 dark:text-red-400',
 }
 
 export function OrderAgeCell({ label, tone, title }: { label: string; tone: OrderAgeTone; title?: string }) {
   return (
-    <span title={title} className={cn('text-[13px]', dt.nowrap, dt.nums, tone === 'ok' ? dt.secondary : AGE_TONE[tone])}>
+    <span title={title} className={cn('text-heading-md', dt.nowrap, dt.nums, tone === 'ok' ? dt.secondary : AGE_TONE[tone])}>
       {label}
     </span>
   )
@@ -435,9 +435,9 @@ export function OrderAgeCell({ label, tone, title }: { label: string; tone: Orde
 
 /** Numéro de suivi du livreur, en police monospace, ou un tiret tant que le colis n’est pas envoyé. */
 export function OrderTrackingCell({ value }: { value?: string | null }) {
-  if (!value) return <span className={cn('text-[13px]', dt.tertiary)}>—</span>
+  if (!value) return <span className={cn('text-body-md', dt.tertiary)}>—</span>
   return (
-    <span className={cn('font-mono text-[11px]', dt.secondary, dt.truncate)} title={value}>
+    <span className={cn('font-mono text-body-xs', dt.secondary, dt.truncate)} title={value}>
       {value}
     </span>
   )
@@ -478,7 +478,7 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
       tone={tone}
       icon={<Icon className="size-3" strokeWidth={2.25} />}
       className={cn(
-        'max-w-[10.5rem] px-1.5 font-semibold',
+        'max-w-[10.5rem] px-1.5 font-medium',
         flag.ghost && 'border-surface-border bg-transparent text-muted-foreground shadow-[inset_0_0_0_1px] shadow-surface-border',
       )}
     />
@@ -544,7 +544,7 @@ export function OrderFlagsCell({ flags, max = 2 }: { flags: OrderFlag[]; max?: n
     return () => ro.disconnect()
   }, [ordered, max])
 
-  if (!flags.length) return <span className={cn('text-[12px]', dt.tertiary)}>—</span>
+  if (!flags.length) return <span className={cn('text-body-sm', dt.tertiary)}>—</span>
   const visible = ordered.slice(0, fit)
   const hidden = ordered.slice(fit)
   return (
@@ -567,7 +567,7 @@ export function OrderFlagsCell({ flags, max = 2 }: { flags: OrderFlag[]; max?: n
       {hidden.length ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span tabIndex={0} className={cn('shrink-0 text-[11px] font-medium outline-none', dt.secondary, dt.nums)}>
+            <span tabIndex={0} className={cn('shrink-0 text-body-xs outline-none', dt.secondary, dt.nums)}>
               +{hidden.length}
             </span>
           </TooltipTrigger>

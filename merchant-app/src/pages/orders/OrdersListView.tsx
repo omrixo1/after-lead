@@ -154,7 +154,7 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
+            <h1 className="text-xl font-medium tracking-tight text-foreground">{title}</h1>
             <p className="mt-0.5 text-sm text-muted-foreground">{countSubtitle}</p>
           </div>
           {headerActions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{headerActions}</div> : null}
@@ -230,12 +230,12 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
                   />
                 </DataTableCell>
                 <DataTableCell>
-                  <span className="text-[13px]">{location}</span>
+                  <span className="text-body-md">{location}</span>
                 </DataTableCell>
                 <DataTableCell>
                   <span
                     className={cn(
-                      'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
+                      'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
                       statusTone[tone],
                     )}
                   >

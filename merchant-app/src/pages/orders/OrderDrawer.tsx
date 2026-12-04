@@ -164,7 +164,7 @@ function fmtDate(iso?: string | null) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+      <h3 className="text-body-xs uppercase tracking-wide text-neutral-500">
         {title}
       </h3>
       {children}
@@ -328,7 +328,7 @@ export function OrderDrawer({
               onClose={() => onOpenChange(false)}
             >
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className={cn('font-mono text-[12px]', dt.secondary)}>#{order.id}</span>
+                <span className={cn('font-mono text-badge', dt.secondary)}>#{order.id}</span>
                 <OrderStatusPill
                   label={statusLabel}
                   tone={tone}
@@ -346,22 +346,22 @@ export function OrderDrawer({
                     if (entry.kind === 'action') onAction(entry.action, order.internalId)
                   }}
                 />
-                {detailLoading ? <span className="text-[11px] text-neutral-400">…</span> : null}
+                {detailLoading ? <span className="text-body-xs text-neutral-400">…</span> : null}
               </div>
             </ModalHeader>
-            <div className="flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-2 text-[13px] dark:border-neutral-800">
+            <div className="flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-2 text-body-md dark:border-neutral-800">
               {order.externalChangedAt || detail?.externalChangedAt ? (
-                <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
                   {t('orderDrawer.changedOnShop')}
                 </span>
               ) : null}
               {detail?.probableDuplicate ? (
-                <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
+                <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-body-xs text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
                   {t('orderDrawer.probableDuplicate')}
                 </span>
               ) : null}
               {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
-                <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
+                <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-body-xs text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
                   {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
                 </span>
               ) : null}
@@ -373,7 +373,7 @@ export function OrderDrawer({
             {detailLoading && !detail ? <DrawerSkeleton /> : null}
 
             {!parcelOnly && order.status === 'stock' && (shortages?.length || order.stockHoldReason) ? (
-              <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+              <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-body-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
                 {shortages?.length
                   ? t('orderDrawer.waitingFor', {
                       items: shortages
@@ -385,7 +385,7 @@ export function OrderDrawer({
             ) : null}
 
             {parcelOnly && (order.status === 'parcel' || (parcelWait?.length ?? 0) > 0) ? (
-              <div className="border-b border-violet-200 bg-violet-50 px-4 py-2.5 text-[12px] text-violet-950 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-100">
+              <div className="border-b border-violet-200 bg-violet-50 px-4 py-2.5 text-body-sm text-violet-950 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-100">
                 {parcelWait?.length
                   ? t('orderDrawer.waitingForParcels', {
                       items: parcelWait
@@ -397,7 +397,7 @@ export function OrderDrawer({
             ) : null}
 
             {order.shipmentLastError ? (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-red-100 px-4 py-2 text-[11px] text-red-600 dark:border-red-900/40">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-red-100 px-4 py-2 text-body-xs text-red-600 dark:border-red-900/40">
                 <span>
                   {t('orderDrawer.syncError', {
                     error: localizeStoredReason({ reason: order.shipmentLastError }, t),
@@ -426,7 +426,7 @@ export function OrderDrawer({
                   type="button"
                   onClick={() => setTab(tab.id)}
                   className={cn(
-                    'rounded-t-lg px-3 py-2 text-[12px] font-medium',
+                    'rounded-t-lg px-3 py-2 text-button',
                     activeTab === tab.id
                       ? 'bg-neutral-100 text-neutral-900 dark:bg-white/10 dark:text-white'
                       : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200',
@@ -437,7 +437,7 @@ export function OrderDrawer({
               ))}
             </div>
 
-            <ModalBody className="flex-1 space-y-5 px-4 py-4 text-[13px]">
+            <ModalBody className="flex-1 space-y-5 px-4 py-4 text-button">
               {activeTab === 'summary' ? (
                 <>
                   {showPhone ? (
@@ -445,7 +445,7 @@ export function OrderDrawer({
                       <div className="flex items-center gap-1">
                         <a
                           href={`tel:+216${phoneDigits(order.phone)}`}
-                          className={cn('text-[20px] font-semibold hover:underline', dt.nums, dt.primary)}
+                          className={cn('text-chart-value hover:underline', dt.nums, dt.primary)}
                         >
                           {order.phone}
                         </a>
@@ -512,7 +512,7 @@ export function OrderDrawer({
 
                   {carrierName || trackingNumber || detail?.manifest ? (
                     <Section title={t('orderDrawer.shipping')}>
-                      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-body-md">
                         <dt className="text-neutral-500">{t('orderDrawer.carrier')}</dt>
                         <dd className="min-w-0 truncate font-medium">{carrierName || '—'}</dd>
                         <dt className="text-neutral-500">{t('orderDrawer.tracking')}</dt>
@@ -570,7 +570,7 @@ export function OrderDrawer({
                                       className="size-full object-cover"
                                     />
                                   ) : (
-                                    <span className="text-[10px] font-semibold text-neutral-400">
+                                    <span className="text-body-xs text-neutral-400">
                                       {(p.name || '?').slice(0, 2).toUpperCase()}
                                     </span>
                                   )}
@@ -579,12 +579,12 @@ export function OrderDrawer({
                                   <span className="flex items-center gap-1.5">
                                     <span className="block truncate font-medium">{p.name}</span>
                                     {p.isBundle ? (
-                                      <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                                      <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
                                         {t('packs.badge')}
                                       </span>
                                     ) : null}
                                   </span>
-                                  <span className="text-[12px] text-neutral-500">
+                                  <span className="text-body-sm text-neutral-500">
                                     {p.variant ? `${p.variant} · ` : ''}
                                     {t(p.qty > 1 ? 'offers.units' : 'offers.unit', { count: p.qty })}
                                     {p.discountPct > 0 ? ` ${t('orderDrawer.lineDiscount', { pct: formatPct(p.discountPct) })}` : ''}
@@ -603,10 +603,10 @@ export function OrderDrawer({
                                         : ''}
                                   </span>
                                   {p.unitsHint ? (
-                                    <span className="block text-[11px] text-sky-700 dark:text-sky-300">{p.unitsHint}</span>
+                                    <span className="block text-body-xs text-sky-700 dark:text-sky-300">{p.unitsHint}</span>
                                   ) : null}
                                   {p.isBundle && p.bundleComponents.length ? (
-                                    <ul className="mt-1 space-y-0.5 text-[11px] text-neutral-500">
+                                    <ul className="mt-1 space-y-0.5 text-body-xs text-neutral-500">
                                       {p.bundleComponents.map((c) => (
                                         <li key={c.variantId}>
                                           ×{c.qty * p.qty} {c.title || c.variantId.slice(0, 8)}
@@ -623,11 +623,11 @@ export function OrderDrawer({
                     </ul>
                     {order.discount ? (
                       <>
-                        <div className="mt-2 flex justify-between text-[13px]">
+                        <div className="mt-2 flex justify-between text-body-md">
                           <span className="text-neutral-500">{t('orderDrawer.subtotal')}</span>
                           <span className={dt.nums}>{order.subtotal}</span>
                         </div>
-                        <div className="mt-1 flex justify-between text-[13px]">
+                        <div className="mt-1 flex justify-between text-body-md">
                           <span className="text-neutral-500">
                             {discountLabelText ?? t('orderDrawer.discount')}
                           </span>
@@ -635,18 +635,18 @@ export function OrderDrawer({
                         </div>
                       </>
                     ) : null}
-                    <div className="mt-2 flex justify-between text-[13px]">
+                    <div className="mt-2 flex justify-between text-body-md">
                       <span className="text-neutral-500">{t('orderDrawer.deliveryFee')}</span>
                       <span className={dt.nums}>{order.fee}</span>
                     </div>
-                    <div className="mt-1 flex justify-between text-[14px] font-semibold">
+                    <div className="mt-1 flex justify-between text-body-md">
                       <span>{t('orderDrawer.total')}</span>
                       <span className={dt.nums}>{order.total}</span>
                     </div>
                   </Section>
 
                   <div>
-                    <label className="mb-1 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                    <label className="mb-1 block text-label-sm font-medium text-neutral-600 dark:text-neutral-300">
                       {t('orderDrawer.courierNote')}
                       <span className="ms-1 font-normal text-neutral-400">{t('orderDrawer.printed')}</span>
                     </label>
@@ -657,11 +657,11 @@ export function OrderDrawer({
                       onBlur={onNotesBlur}
                       rows={2}
                       placeholder={t('orderDrawer.courierNotePh')}
-                      className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
+                      className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-body-md outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                    <label className="mb-1 block text-label-sm font-medium text-neutral-600 dark:text-neutral-300">
                       {t('orderDrawer.internalNote')}
                       <span className="ms-1 font-normal text-neutral-400">{t('orderDrawer.neverPrinted')}</span>
                     </label>
@@ -672,10 +672,10 @@ export function OrderDrawer({
                       onBlur={onInternalNoteBlur}
                       rows={2}
                       placeholder={t('orderDrawer.internalNotePh')}
-                      className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
+                      className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-body-md outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
                     />
                   </div>
-                  <label className="flex items-center justify-between gap-3 text-[13px]">
+                  <label className="flex items-center justify-between gap-3 text-label">
                     <span className="min-w-0 font-medium text-neutral-800 dark:text-neutral-100">
                       {t('orderDrawer.allowOpening')}
                     </span>
@@ -697,7 +697,7 @@ export function OrderDrawer({
                 <Section title={t('orderDrawer.tab.logistics')}>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.warehouse')}</dt>
+                      <dt className="text-body-xs uppercase text-neutral-400">{t('orderDrawer.warehouse')}</dt>
                       <dd className="flex flex-wrap items-center gap-2">
                         <span>
                           {detail?.warehouse?.name || order.warehouseName || '—'}
@@ -705,7 +705,7 @@ export function OrderDrawer({
                         {actions.some((a) => a.id === 'change_warehouse') ? (
                           <button
                             type="button"
-                            className="text-[11px] font-medium text-primary underline-offset-2 hover:underline"
+                            className="text-body-xs text-primary underline-offset-2 hover:underline"
                             onClick={() => {
                               const a = actions.find((x) => x.id === 'change_warehouse')
                               if (a) onAction(a, order.internalId)
@@ -717,7 +717,7 @@ export function OrderDrawer({
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">
+                      <dt className="text-body-xs uppercase text-neutral-400">
                         {t('orderDrawer.carrier')}
                       </dt>
                       <dd>
@@ -726,11 +726,11 @@ export function OrderDrawer({
                     </div>
                     {detail?.carrierStatus?.raw ? (
                       <div>
-                        <dt className="text-[10px] uppercase text-neutral-400">
+                        <dt className="text-body-xs uppercase text-neutral-400">
                           {t('orderDrawer.carrierStatus')}
                         </dt>
                         <dd>
-                          <code className="rounded bg-neutral-100 px-1 py-0.5 text-[11px] dark:bg-white/10">
+                          <code className="rounded bg-neutral-100 px-1 py-0.5 text-body-xs dark:bg-white/10">
                             {detail.carrierStatus.raw}
                           </code>
                         </dd>
@@ -738,7 +738,7 @@ export function OrderDrawer({
                     ) : null}
                     {detail?.carrierStatus?.stageName ? (
                       <div>
-                        <dt className="text-[10px] uppercase text-neutral-400">
+                        <dt className="text-body-xs uppercase text-neutral-400">
                           {t('orderDrawer.matchingStage')}
                         </dt>
                         <dd>
@@ -751,14 +751,14 @@ export function OrderDrawer({
                       </div>
                     ) : null}
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.tracking')}</dt>
+                      <dt className="text-body-xs uppercase text-neutral-400">{t('orderDrawer.tracking')}</dt>
                       <dd className={dt.nums}>
                         {detail?.trackingNumber || order.trackingNumber || '—'}
                       </dd>
                     </div>
                     {detail?.lot?.ref || order.lotRef ? (
                       <div>
-                        <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.lot')}</dt>
+                        <dt className="text-body-xs uppercase text-neutral-400">{t('orderDrawer.lot')}</dt>
                         <dd>
                           <Link
                             to="/app/orders?stage=ready"
@@ -770,7 +770,7 @@ export function OrderDrawer({
                       </div>
                     ) : null}
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.label')}</dt>
+                      <dt className="text-body-xs uppercase text-neutral-400">{t('orderDrawer.label')}</dt>
                       <dd>
                         {(detail?.printCount ?? order.printCount ?? 0) > 0
                           ? t('orderDrawer.labelPrinted', {
@@ -781,7 +781,7 @@ export function OrderDrawer({
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.manifest')}</dt>
+                      <dt className="text-body-xs uppercase text-neutral-400">{t('orderDrawer.manifest')}</dt>
                       <dd>
                         {detail?.manifest
                           ? `#${detail.manifest.code}`
@@ -789,7 +789,7 @@ export function OrderDrawer({
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">
+                      <dt className="text-body-xs uppercase text-neutral-400">
                         {t('orderDrawer.manifestDate')}
                       </dt>
                       <dd>
@@ -831,7 +831,7 @@ export function OrderDrawer({
                         .filter((row) => row.fee != null)
                         .map((row) => (
                           <div key={row.label}>
-                            <dt className="text-[10px] uppercase text-neutral-400">
+                            <dt className="text-body-xs uppercase text-neutral-400">
                               {row.label}
                             </dt>
                             <dd className="flex flex-wrap items-center gap-1.5">
@@ -839,7 +839,7 @@ export function OrderDrawer({
                               {row.source ? (
                                 <span
                                   className={cn(
-                                    'rounded px-1 py-0.5 text-[10px] font-medium',
+                                    'rounded px-1 py-0.5 text-body-xs',
                                     row.source === 'API' || row.source === 'MANUAL'
                                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200'
                                       : 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100',
@@ -854,7 +854,7 @@ export function OrderDrawer({
                           </div>
                         ))}
                       {detail?.costDiscrepancy ? (
-                        <div className="col-span-2 text-[12px] text-amber-700 dark:text-amber-300">
+                        <div className="col-span-2 text-body-sm text-amber-700 dark:text-amber-300">
                           {t('orderDrawer.costDiscrepancy')}
                           {detail.costDiscrepancyAmount != null
                             ? ` · ${formatMoney(detail.costDiscrepancyAmount)}`
@@ -877,7 +877,7 @@ export function OrderDrawer({
                     />
                   ) : null}
                   {(detail?.shipmentEvents?.length ?? 0) > 0 ? (
-                    <ul className="mt-3 max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+                    <ul className="mt-3 max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-body-sm dark:border-white/10">
                       {detail!.shipmentEvents!.map((e, i) => {
                         const text = shipmentEventText(e, t)
                         return (
@@ -905,11 +905,11 @@ export function OrderDrawer({
                     {order.internalId ? (
                       <ActivityHistoryPanel entityType={ORDER_ACTIVITY_ENTITY} entityId={order.internalId} />
                     ) : (
-                      <p className="text-[12px] text-neutral-400">—</p>
+                      <p className="text-body-sm text-neutral-400">—</p>
                     )}
                   </Section>
                   <Section title={t('orderDrawer.statuses')}>
-                    <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+                    <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-body-sm dark:border-white/10">
                       {(detail?.statusHistory ?? []).length === 0 ? (
                         <li className="text-neutral-400">{t('orderDrawer.noHistory')}</li>
                       ) : (
@@ -934,7 +934,7 @@ export function OrderDrawer({
                     </ul>
                   </Section>
                   <Section title={t('orderDrawer.confirmation')}>
-                    <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+                    <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-body-sm dark:border-white/10">
                       {(detail?.confirmationAttempts ?? []).length === 0 ? (
                         <li className="text-neutral-400">{t('orderDrawer.noAttempts')}</li>
                       ) : (
@@ -957,7 +957,7 @@ export function OrderDrawer({
                     </ul>
                   </Section>
                   <Section title={t('orderDrawer.stockMovements')}>
-                    <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+                    <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-body-sm dark:border-white/10">
                       {(detail?.stockMovements ?? []).length === 0 ? (
                         <li className="text-neutral-400">{t('products.movements.empty')}</li>
                       ) : (

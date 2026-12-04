@@ -53,11 +53,11 @@ export function CarrierSection({
             : 'bg-red-600 text-white',
         )}
       >
-        <h4 className="flex items-center gap-2 text-[15px] font-extrabold tracking-tight">
+        <h4 className="flex items-center gap-2 text-heading-lg tracking-tight">
           <Truck className="size-4" aria-hidden />
           {group.name ?? t('scanDispatch.group.none')}
         </h4>
-        <span className="text-[13px] font-semibold tabular-nums opacity-90">
+        <span className="text-body-md font-semibold tabular-nums opacity-90">
           {t('scanDispatch.group.meta', {
             count: count ?? group.count,
             amount: formatMoney(cod ?? group.cod),
@@ -106,7 +106,7 @@ export function ScanLineRow({
   return (
     <div
       className={cn(
-        'rounded-lg border text-[13px]',
+        'rounded-lg border text-body-md',
         sent ? 'border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900' : TONE_PANEL[tone],
         recent && 'ring-2 ring-emerald-500',
       )}
@@ -121,16 +121,16 @@ export function ScanLineRow({
         ) : (
           <CheckCircle2 className="size-5 shrink-0 text-emerald-600" aria-hidden />
         )}
-        <span className="w-16 shrink-0 font-mono font-semibold">#{cleanRef(item.ref)}</span>
+        <span className="w-16 shrink-0 font-mono font-medium">#{cleanRef(item.ref)}</span>
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{item.customerName}</div>
-          <div className="truncate text-[12px] opacity-70">
+          <div className="truncate text-body-sm opacity-70">
             {item.governorate ?? '—'}
             {sendingNow ? ` · ${t('scanDispatch.line.sending', { carrier: carrierName })}` : ''}
             {sent && item.trackingNumber ? ` · ${t('scanDispatch.line.tracking', { tracking: item.trackingNumber })}` : ''}
           </div>
         </div>
-        <span className={cn('shrink-0 font-bold', recent ? 'text-xl' : 'text-[12px]')}>{bagsFormat(t, item.bags)}</span>
+        <span className={cn('shrink-0 font-medium', recent ? 'text-xl' : 'text-body-sm')}>{bagsFormat(t, item.bags)}</span>
         <span className="min-w-28 shrink-0 whitespace-nowrap text-end font-medium tabular-nums">
           {item.cod > 0 ? t('scanDispatch.line.cod', { amount: formatMoney(item.cod) }) : t('scanDispatch.line.noCod')}
         </span>
@@ -150,7 +150,7 @@ export function ScanLineRow({
       </div>
       {reason ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-current/15 px-3 py-2">
-          <span className="min-w-0 flex-1 text-[13px] font-semibold">{reason}</span>
+          <span className="min-w-0 flex-1 text-body-md">{reason}</span>
           {!readOnly && fixable && onFix ? (
             <Button type="button" size="sm" variant="secondary" onClick={onFix}>
               <Pencil />
@@ -252,7 +252,7 @@ export function FixForm({
         }
       }}
     >
-      <p className="text-[12px] font-semibold">{t('scanDispatch.fix.title', { ref: cleanRef(item.ref) })}</p>
+      <p className="text-body-sm">{t('scanDispatch.fix.title', { ref: cleanRef(item.ref) })}</p>
       <label className="grid gap-1 sm:max-w-[50%] sm:pe-1.5">
         <span className={addressLabelCls}>{t('scanDispatch.fix.phone')}</span>
         <Input

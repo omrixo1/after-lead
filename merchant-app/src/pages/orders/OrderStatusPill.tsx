@@ -66,7 +66,7 @@ export function OrderStatusPill({ label, tone, status, next, onSelect, disabled,
               <StatusDot status={entry.status} color={entry.color} className="absolute -end-0.5 -bottom-0.5 size-2 ring-2 ring-surface-3" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium">{entry.label}</span>
+              <span className="block truncate text-label">{entry.label}</span>
               <span
                 className={cn(
                   'block text-[11.5px] leading-4',

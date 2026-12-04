@@ -14,7 +14,7 @@ export function NewOrdersBanner({ count, onShow }: { count: number; onShow: () =
     <div
       role="status"
       aria-live="polite"
-      className="motion-row-enter flex shrink-0 items-center justify-center gap-2 border-b border-surface-border bg-primary/10 px-4 py-1.5 text-[13px] font-medium text-neutral-900 dark:text-neutral-50"
+      className="motion-row-enter flex shrink-0 items-center justify-center gap-2 border-b border-surface-border bg-primary/10 px-4 py-1.5 text-body-md text-neutral-900 dark:text-neutral-50"
     >
       <span className="tabular-nums">
         {count === 1 ? t('ordersUi.newArrivals.one') : t('ordersUi.newArrivals.other', { count })}

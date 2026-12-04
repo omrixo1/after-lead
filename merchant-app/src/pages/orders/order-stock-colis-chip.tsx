@@ -73,11 +73,11 @@ const TONE: Record<ColisChipModel['tone'], string> = {
 }
 
 export function OrderColisStockChip({ chip }: { chip: ColisChipModel | null }) {
-  if (!chip) return <span className={cn('text-[12px]', dt.tertiary)}>—</span>
+  if (!chip) return <span className={cn('text-body-sm', dt.tertiary)}>—</span>
   const body = (
     <span
       className={cn(
-        'inline-flex max-w-[12rem] truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
+        'inline-flex max-w-[12rem] truncate rounded-md px-1.5 py-0.5 text-body-xs',
         TONE[chip.tone],
       )}
     >

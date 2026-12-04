@@ -39,7 +39,7 @@ export function CustomerAddressBlock({
 }) {
   const { t } = useI18n()
   const history = order.history
-  const badge = 'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-medium'
+  const badge = 'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-body-sm'
   const returns = (history.items ?? []).filter((h) => h.status === 'RETURNED').length
   const historyText =
     history.count > 0
@@ -50,7 +50,7 @@ export function CustomerAddressBlock({
   return (
     <div className="min-w-0 space-y-2" data-testid="customer-block">
       <div className="flex h-8 items-center gap-2">
-        <p className="min-w-0 shrink truncate text-[20px] font-semibold leading-tight text-neutral-900 dark:text-neutral-50" dir="auto">
+        <p className="min-w-0 shrink truncate text-chart-value leading-tight text-neutral-900 dark:text-neutral-50" dir="auto">
           {order.customerName}
         </p>
         <div className="flex min-w-0 max-w-[65%] items-center gap-1.5 overflow-hidden">
@@ -87,7 +87,7 @@ export function CustomerAddressBlock({
         {order.phone2 ? (
           <span
             data-testid="customer-phone2"
-            className="ms-auto inline-flex shrink-0 items-center gap-1 font-mono text-[13px] text-neutral-500 tabular-nums dark:text-neutral-400"
+            className="ms-auto inline-flex shrink-0 items-center gap-1 font-mono text-body-md text-neutral-500 tabular-nums dark:text-neutral-400"
             dir="ltr"
           >
             <Phone className="size-3" aria-hidden />
