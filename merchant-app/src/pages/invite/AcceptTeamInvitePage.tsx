@@ -50,7 +50,7 @@ export function AcceptTeamInvitePage() {
   if (done) {
     return (
       <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
-        <h1 className="text-xl font-semibold">{t('auth.invite.welcome', { tenant: done.tenantName })}</h1>
+        <h1 className="text-xl font-medium">{t('auth.invite.welcome', { tenant: done.tenantName })}</h1>
         <p className="text-sm text-muted-foreground">
           {t('auth.invite.accountReady', { email: done.email })}
         </p>
@@ -65,7 +65,7 @@ export function AcceptTeamInvitePage() {
     <div className="flex min-h-svh items-center justify-center p-6">
       <form onSubmit={onSubmit} className="w-full max-w-md space-y-4 rounded-xl border border-border p-6">
         <div>
-          <h1 className="text-xl font-semibold">{t('team.inviteTab')}</h1>
+          <h1 className="text-xl font-medium">{t('team.inviteTab')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('team.inviteLead')}</p>
         </div>
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
