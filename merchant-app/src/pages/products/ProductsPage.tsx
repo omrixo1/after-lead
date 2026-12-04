@@ -118,6 +118,7 @@ function ChannelLogo({ provider, name }: { provider: string; name: string }) {
       <TooltipTrigger asChild>
         <span
           className={cn(
+            // typography-ignore: icon/badge glyph size
             'inline-flex size-5 items-center justify-center rounded-md text-[10px] font-medium',
             provider === 'shopify'
               ? 'bg-[#96bf48]/20 text-[#5e8e3e] dark:bg-[#96bf48]/25 dark:text-[#b5d96a]'

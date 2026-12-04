@@ -237,6 +237,7 @@ export function ImageThumb({
     <span
       style={style}
       className={cn(
+        // typography-ignore: icon/badge glyph size
         'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[6px] border border-neutral-200 bg-neutral-100 text-[9px] font-medium text-neutral-500 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300',
         dim,
         className,

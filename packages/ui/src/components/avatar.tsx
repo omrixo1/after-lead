@@ -32,6 +32,7 @@ function Avatar({
   const hue = hashAvatarHue(name)
   const sizeClass =
     size === 'sm'
+      // typography-ignore: icon/badge glyph size
       ? 'size-7 text-[10px]'
       : size === 'lg'
         ? 'size-11 text-heading-lg'
@@ -102,6 +103,7 @@ function AvatarGroup({
         />
       ))}
       {extra > 0 ? (
+        // typography-ignore: icon/badge glyph size
         <span className="-ms-2 flex size-7 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-medium text-neutral-700 ring-2 ring-white dark:bg-neutral-700 dark:text-neutral-200 dark:ring-neutral-900">
           +{extra}
         </span>

@@ -80,6 +80,7 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
               className={
                 isTopbar
                   ? 'bg-slate-100 text-xs font-medium text-slate-700 dark:bg-muted dark:text-foreground'
+                  // typography-ignore: icon/badge glyph size
                   : 'rounded-[4px] bg-[#2c6ecb] text-[9px] font-medium text-white'
               }
             >

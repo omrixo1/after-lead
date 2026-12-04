@@ -110,6 +110,7 @@ export function Avatar({
       <span
         className={cn(
           'flex size-full items-center justify-center rounded-full bg-neutral-200 font-medium text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100',
+          // typography-ignore: icon/badge glyph size
           size === 'sm' ? 'text-[9px]' : 'text-body-xs',
         )}
       >

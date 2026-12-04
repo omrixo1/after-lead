@@ -777,6 +777,7 @@ function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
     return (
       <span
         title={title}
+        // typography-ignore: icon/badge glyph size
         className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] bg-neutral-800 text-[7px] font-medium leading-none text-white dark:bg-neutral-200 dark:text-neutral-900"
         aria-hidden
       >
@@ -787,6 +788,7 @@ function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
   return (
     <span
       title={title}
+      // typography-ignore: icon/badge glyph size
       className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] bg-neutral-200 text-[7px] font-medium leading-none text-neutral-600 dark:bg-white/15 dark:text-neutral-300"
       aria-hidden
     >

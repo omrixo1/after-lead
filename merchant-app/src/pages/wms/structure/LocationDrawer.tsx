@@ -210,6 +210,7 @@ export function LocationDrawer({
                         key={l.id}
                         className="flex items-center gap-3 rounded-lg bg-neutral-50 px-3 py-2 text-body-sm dark:bg-white/[0.04]"
                       >
+                        // typography-ignore: icon/badge glyph size
                         <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-semibold tabular-nums dark:bg-white/10">
                           {i + 1}
                         </span>

@@ -1360,6 +1360,7 @@ export function ExpeditionPage() {
                     >
                       <span
                         className={cn(
+                          // typography-ignore: icon/badge glyph size
                           'grid size-4 place-items-center rounded-full text-[10px] font-medium text-white',
                           tone === 'ok' && 'bg-emerald-600',
                           tone === 'warn' && 'bg-amber-500',

@@ -233,6 +233,7 @@ export function SettingsTeamsPage() {
                         <Avatar key={member.id} size="sm" name={member.fullName ?? member.email} email={member.email} />
                       ))}
                       {team.members.length > 6 ? (
+                        // typography-ignore: icon/badge glyph size
                         <span className="flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[9px] font-medium text-neutral-500 dark:bg-neutral-800">
                           +{team.members.length - 6}
                         </span>

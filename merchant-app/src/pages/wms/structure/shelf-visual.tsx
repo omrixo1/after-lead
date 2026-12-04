@@ -320,6 +320,7 @@ export function ShelfIllustration({
                               exit={{ opacity: 0, scaleX: 0.4 }}
                               transition={MOTION_TRANSITION.base}
                               className={cn(
+                                // typography-ignore: icon/badge glyph size
                                 'relative flex min-w-0 flex-1 items-center justify-center text-[9px] font-semibold tabular-nums',
                                 look.rail ? 'h-[85%]' : 'h-full',
                                 filled ? look.filled : look.empty,

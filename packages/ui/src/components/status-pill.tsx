@@ -49,6 +49,7 @@ export function StatusPill({
       }
     >
       {icon === 'check' ? (
+        // typography-ignore: icon/badge glyph size
         <span className="inline-flex size-4 shrink-0 items-center justify-center text-[10px]" aria-hidden>
           ✓
         </span>
