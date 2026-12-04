@@ -27,6 +27,7 @@ import {
   toast,
 } from '@afterlead/ui'
 import { KpiStrip, PeriodSelect, useKpiPeriod } from '@/components/charts'
+import { useStickyGapDevCheck, useStickyStack } from '@/hooks/use-sticky-stack'
 import { useDashboardOverviewQuery } from '@/lib/dashboard-queries'
 import {
   AlarmClock,
@@ -2305,8 +2306,11 @@ export function OrdersRichPage() {
   // Width of the table area: the flexible columns share what the fixed ones leave, never below their minimum
   // (more columns than fit = horizontal scroll, never a crushed client or product column).
   const tableBoxRef = useRef<HTMLDivElement | null>(null)
-  const toolbarRef = useRef<HTMLDivElement | null>(null)
+  const stickyChromeRef = useRef<HTMLDivElement | null>(null)
+  const toolbarRowRef = useRef<HTMLDivElement | null>(null)
+  const columnHeaderRef = useRef<HTMLElement | null>(null)
   const toolbarSentinelRef = useRef<HTMLDivElement | null>(null)
+  const scrollRootRef = useRef<HTMLElement | null>(null)
   const [tableBoxW, setTableBoxW] = useState(0)
   const [toolbarStuck, setToolbarStuck] = useState(false)
   useEffect(() => {
@@ -2317,33 +2321,30 @@ export function OrdersRichPage() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  // Publish measured toolbar height onto the Commandes scroll root (--sticky-toolbar-h).
+  useStickyStack({ toolbarRef: stickyChromeRef })
   useLayoutEffect(() => {
-    const toolbar = toolbarRef.current
-    const root = toolbar?.closest('[data-orders-scroll]') as HTMLElement | null
-    if (!toolbar || !root) return
-    const apply = () => {
-      const h = Math.max(44, Math.round(toolbar.getBoundingClientRect().height))
-      root.style.setProperty('--sticky-toolbar-h', `${h}px`)
-    }
-    apply()
-    const ro = new ResizeObserver(apply)
-    ro.observe(toolbar)
-    return () => {
-      ro.disconnect()
-      root.style.removeProperty('--sticky-toolbar-h')
-    }
-  }, [])
-  // Stuck chrome: divider + light shadow once the toolbar pins under the page header.
+    scrollRootRef.current =
+      (stickyChromeRef.current?.closest('[data-orders-scroll]') as HTMLElement | null) ?? null
+    columnHeaderRef.current =
+      (stickyChromeRef.current?.querySelector('[data-dt-column-header]') as HTMLElement | null) ?? null
+  })
+  useStickyGapDevCheck({
+    enabled: true,
+    scrollRoot: scrollRootRef,
+    toolbar: toolbarRowRef,
+    chrome: stickyChromeRef,
+    columnHeader: columnHeaderRef,
+  })
+  // Stuck chrome: divider + light shadow once the unified block pins under the page header.
   useEffect(() => {
     const sentinel = toolbarSentinelRef.current
-    const toolbar = toolbarRef.current
-    const root = toolbar?.closest('[data-orders-scroll]') as HTMLElement | null
+    const root =
+      scrollRootRef.current ?? (sentinel?.closest('[data-orders-scroll]') as HTMLElement | null)
     if (!sentinel || !root) return
     const headerH = () => {
       const raw = getComputedStyle(root).getPropertyValue('--sticky-header-h').trim()
       const n = Number.parseFloat(raw)
-      return Number.isFinite(n) ? n : 56
+      return Number.isFinite(n) ? n : 0
     }
     const io = new IntersectionObserver(
       ([entry]) => setToolbarStuck(!(entry?.isIntersecting ?? true)),
@@ -4379,17 +4380,21 @@ export function OrdersRichPage() {
           selected.size > 0 && 'pb-24',
         )}
       >
-        {/* Sentinel: when it leaves the scrollport under the sticky page header, the toolbar is stuck. */}
+        {/* Sentinel: when it leaves the scrollport under the sticky page header, the chrome is stuck. */}
         <div ref={toolbarSentinelRef} aria-hidden className="pointer-events-none h-px w-full" />
-        {/* Status pills + search/filters — sticky under page header */}
+        <div ref={tableBoxRef} className="min-w-0">
+        <DataTable
+          bare
+          density="list"
+          stickyTop="var(--sticky-header-h)"
+          stickyChromeRef={stickyChromeRef}
+          stickyChromeStuck={toolbarStuck}
+          stickyAddon={
+            <>
+        {/* Status pills + search/filters — lives in the same sticky chrome as the column header */}
         <div
-          ref={toolbarRef}
-          className={cn(
-            'sticky z-20 flex min-h-11 shrink-0 items-center gap-1 border-b border-surface-border-subtle bg-card px-2 transition-[box-shadow,border-color] duration-150',
-            toolbarStuck &&
-              'border-b border-black/[0.06] shadow-[0_1px_0_rgba(0,0,0,0.06)] dark:border-white/10 dark:shadow-[0_1px_0_rgba(0,0,0,0.35)]',
-          )}
-          style={{ top: 'var(--sticky-header-h, 56px)' }}
+          ref={toolbarRowRef}
+          className="flex min-h-11 shrink-0 items-center gap-1 border-b border-surface-border-subtle bg-card px-2"
         >
           <div className="relative min-w-0 flex-1">
             {/* Offscreen measure row: exact chip widths for fit → Plus overflow. */}
@@ -4823,11 +4828,8 @@ export function OrdersRichPage() {
         ) : null}
 
         <NewOrdersBanner count={arrivals} onShow={showArrivals} />
-        <div ref={tableBoxRef} className="min-w-0">
-        <DataTable
-          bare
-          density="list"
-          stickyTop="calc(var(--sticky-header-h, 56px) + var(--sticky-toolbar-h, 44px))"
+            </>
+          }
           columns={columns}
           label={t('nav.orders.list')}
           loading={listBusy}

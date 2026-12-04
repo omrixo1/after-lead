@@ -50,6 +50,8 @@ export const dt = {
    */
   stickyCell:
     'sticky z-[2] bg-card group-hover:bg-surface-hover group-data-[state=selected]:bg-[var(--dt-selected)] group-focus-visible:bg-surface-hover',
+  /** Sticky select / ⋯ cells in the header row — same fill as the header strip. */
+  stickyHeaderCell: 'sticky z-[2] bg-[var(--dt-header-bg,#f7f7f7)] dark:bg-surface-2',
 } as const
 
 /** Soft status map — filled Polaris pills (§6 / orders mockup). Prefer StatusPill / softTone. */

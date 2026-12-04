@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { ShoppingCart } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { useStickyStack } from '@/hooks/use-sticky-stack'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
@@ -19,6 +20,7 @@ export { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
  *
  * One vertical scrollport (`data-orders-scroll`): sticky page header + page body.
  * Nested pages must not introduce another overflow-auto for the list.
+ * Sticky offsets come from `useStickyStack` (real measured heights, no magic numbers).
  */
 export function OrdersWorkspacePage() {
   const { t } = useI18n()
@@ -26,20 +28,12 @@ export function OrdersWorkspacePage() {
   const { can } = useMyAccess(token)
   const [params, setParams] = useSearchParams()
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const headerRef = useRef<HTMLElement | null>(null)
-  const [headerH, setHeaderH] = useState(56)
   const canSupervise = can('supervision.view')
   const wantSupervision = params.get('tab') === 'supervision'
 
-  useLayoutEffect(() => {
-    const el = headerRef.current
-    if (!el) return
-    const apply = () => setHeaderH(Math.round(el.getBoundingClientRect().height))
-    apply()
-    const ro = new ResizeObserver(apply)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  useStickyStack({ rootRef: scrollRef, headerRef })
 
   if (wantSupervision && !canSupervise) {
     return <Navigate to="/app/orders" replace />
@@ -67,18 +61,10 @@ export function OrdersWorkspacePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div
-        data-orders-scroll
-        className="min-h-0 flex-1 overflow-auto"
-        style={
-          {
-            ['--sticky-header-h']: `${headerH}px`,
-            ['--sticky-toolbar-h']: '44px',
-          } as CSSProperties
-        }
-      >
+      <div ref={scrollRef} data-orders-scroll className="min-h-0 flex-1 overflow-auto">
         <header
           ref={headerRef}
+          data-orders-page-header
           className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-surface-border-subtle bg-surface-1 px-5"
         >
           <h1 className="flex items-center gap-2 text-[14px] font-semibold text-foreground">

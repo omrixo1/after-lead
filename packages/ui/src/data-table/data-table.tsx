@@ -10,6 +10,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { Columns3 } from 'lucide-react'
 import { AnimatePresence, usePresence } from 'motion/react'
@@ -145,6 +146,10 @@ export function DataTable({
   hideEmptyColumns = true,
   dimmed = false,
   stickyTop = 0,
+  stickyAddon,
+  stickyChromeRef,
+  stickyChromeClassName,
+  stickyChromeStuck = false,
 }: {
   columns: DataColumn[]
   loading?: boolean
@@ -168,16 +173,29 @@ export function DataTable({
   /** Hide columns flagged `empty` (no value on any row). */
   hideEmptyColumns?: boolean
   /**
-   * Vertical offset for sticky column headers (px or CSS length).
-   * Use when a page header / toolbar is also sticky above the table in the same scrollport.
-   * Default `0` sticks under the top of the scroll container.
+   * Vertical offset for sticky chrome / thead (px or CSS length).
+   * With `stickyAddon`, offsets the unified toolbar+header block.
+   * Without it, offsets each `<th>`.
    */
   stickyTop?: number | string
+  /**
+   * When set, toolbar/addon + column header share ONE sticky block (no gap possible).
+   * Body rows live in a separate horizontal scroller synced with the header.
+   */
+  stickyAddon?: ReactNode
+  /** Ref to the unified sticky chrome (toolbar + header). */
+  stickyChromeRef?: Ref<HTMLDivElement>
+  stickyChromeClassName?: string
+  /** Stuck visual (divider / shadow) for the unified chrome. */
+  stickyChromeStuck?: boolean
 }) {
   const sizes = dtDensity[density]
   const strings = useUiStrings()
   const motionEnabled = useMotionEnabled()
   const [prefs, setPrefs] = useState<ColumnPrefs>(() => readColumnPrefs(columnsKey))
+  const headerScrollRef = useRef<HTMLDivElement | null>(null)
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null)
+  const syncingScroll = useRef(false)
   const savePrefs = useCallback(
     (next: ColumnPrefs) => {
       setPrefs(next)
@@ -225,7 +243,164 @@ export function DataTable({
     stickyLeft += Number.isFinite(px) ? px : 0
     return offset
   })
-  const headerTopStyle: CSSProperties['top'] = stickyTop
+  const unified = stickyAddon != null
+  const headerTopStyle: CSSProperties['top'] = unified ? undefined : stickyTop
+
+  const syncScroll = useCallback((from: 'header' | 'body') => {
+    if (syncingScroll.current) return
+    const header = headerScrollRef.current
+    const body = bodyScrollRef.current
+    if (!header || !body) return
+    syncingScroll.current = true
+    if (from === 'header') body.scrollLeft = header.scrollLeft
+    else header.scrollLeft = body.scrollLeft
+    syncingScroll.current = false
+  }, [])
+
+  const colgroup = (
+    <colgroup>
+      {shownColumns.map((column) => (
+        <col key={column.id} style={{ width: column.width }} />
+      ))}
+    </colgroup>
+  )
+
+  const theadRow = (
+    <thead data-dt-column-header>
+      <tr>
+        {shownColumns.map((column, index) => (
+          <th
+            key={column.id}
+            scope="col"
+            style={{
+              ...(headerTopStyle != null ? { top: headerTopStyle } : null),
+              ...(column.stickyEnd
+                ? { right: 0 }
+                : column.sticky
+                  ? { left: stickyOffsets[index] ?? 0 }
+                  : null),
+            }}
+            className={cn(
+              'border-b px-4 text-start align-middle',
+              // Unified chrome: parent is sticky — th only need horizontal stickiness.
+              unified ? 'relative z-10' : 'sticky z-10',
+              (column.sticky || column.stickyEnd) && (unified ? 'sticky z-20' : 'z-20'),
+              sizes.header,
+              dt.header,
+              dt.headerLine,
+              dt.headerBg,
+              dt.nowrap,
+              !bare && !unified && index === 0 && 'rounded-ss-lg',
+              !bare && !unified && index === shownColumns.length - 1 && 'rounded-se-lg',
+              column.align === 'end' && 'text-end',
+              (column.sticky || column.stickyEnd) && dt.stickyHeaderCell,
+              column.stickyEnd && 'end-0 px-0',
+              pickable.length > 0 && index === shownColumns.length - 1 && 'pe-11',
+            )}
+          >
+            {column.header}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  )
+
+  const tbody = (
+    <tbody
+      data-dimmed={dimmed && !loading ? '' : undefined}
+      className={cn(
+        'relative z-0 transition-opacity duration-150 motion-reduce:transition-none',
+        dimmed && !loading && 'pointer-events-none opacity-50',
+      )}
+    >
+      {loading
+        ? Array.from({ length: skeletonRows }, (_, index) => (
+            <tr key={index} className={cn(sizes.row, 'border-b', dt.line)}>
+              {shownColumns.map((column, colIndex) => (
+                <td
+                  key={column.id}
+                  style={
+                    column.stickyEnd
+                      ? { right: 0 }
+                      : column.sticky
+                        ? { left: stickyOffsets[colIndex] ?? 0 }
+                        : undefined
+                  }
+                  className={cn(
+                    'px-4 align-middle',
+                    sizes.cell,
+                    (column.sticky || column.stickyEnd) && cn(dt.stickyCell, dt.surface),
+                    column.stickyEnd && 'end-0 px-0',
+                  )}
+                >
+                  {renderSkeletonCell ? (
+                    renderSkeletonCell(column, index)
+                  ) : (
+                    <div className="flex items-center gap-2.5">
+                      <div className="size-8 shrink-0 animate-pulse rounded-full bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="h-3 max-w-[70%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
+                        <div className="h-2.5 max-w-[40%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
+                      </div>
+                    </div>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))
+        : isEmpty
+          ? (
+              <tr>
+                <td colSpan={shownColumns.length} className="px-4 py-16 text-center text-[13px] leading-5 text-neutral-500">
+                  {empty}
+                </td>
+              </tr>
+            )
+          : (
+              <RowMotionCtx.Provider value={rowMotion}>
+                {rowMotion.keyed ? (
+                  <AnimatePresence initial={false}>{children}</AnimatePresence>
+                ) : (
+                  children
+                )}
+              </RowMotionCtx.Provider>
+            )}
+    </tbody>
+  )
+
+  const columnPicker =
+    pickable.length > 0 ? (
+      <div className={cn('absolute end-1.5 z-40', unified ? 'top-1.5' : 'top-1.5')}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton size="icon-sm" label={strings.columns} icon={<Columns3 />} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" searchable={false}>
+            {pickable.map((column) => {
+              const autoHidden = hideEmptyColumns && column.empty === true
+              return (
+                <DropdownMenuCheckboxItem
+                  key={column.id}
+                  checked={!isUserHidden(column) && !autoHidden}
+                  disabled={autoHidden}
+                  onSelect={(event) => event.preventDefault()}
+                  onCheckedChange={(checked) => toggleColumn(column, checked === true)}
+                >
+                  {columnLabel(column)}
+                  {autoHidden ? (
+                    <span className="ms-1 text-neutral-400 dark:text-neutral-500">({strings.emptyColumn})</span>
+                  ) : null}
+                </DropdownMenuCheckboxItem>
+              )
+            })}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => savePrefs({ hidden: [], shown: [] })}>
+              {strings.resetColumns}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    ) : null
 
   return (
     <DensityCtx.Provider value={density}>
@@ -239,149 +414,75 @@ export function DataTable({
         )}
         style={dtFont}
       >
-        {pickable.length > 0 ? (
-          <div className="absolute end-1.5 top-1.5 z-40">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <IconButton size="icon-sm" label={strings.columns} icon={<Columns3 />} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" searchable={false}>
-                {pickable.map((column) => {
-                  const autoHidden = hideEmptyColumns && column.empty === true
-                  return (
-                    <DropdownMenuCheckboxItem
-                      key={column.id}
-                      checked={!isUserHidden(column) && !autoHidden}
-                      disabled={autoHidden}
-                      onSelect={(event) => event.preventDefault()}
-                      onCheckedChange={(checked) => toggleColumn(column, checked === true)}
-                    >
-                      {columnLabel(column)}
-                      {autoHidden ? (
-                        <span className="ms-1 text-neutral-400 dark:text-neutral-500">({strings.emptyColumn})</span>
-                      ) : null}
-                    </DropdownMenuCheckboxItem>
-                  )
-                })}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => savePrefs({ hidden: [], shown: [] })}>
-                  {strings.resetColumns}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        ) : null}
-        {/*
-          Horizontal scroll only: overflow-y:clip so this wrapper is not a Y scrollport
-          (overflow-x:auto + overflow-y:visible would compute to auto/auto and break sticky thead).
-        */}
-        <div className="overflow-x-auto overflow-y-clip">
-          <table
-            className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal"
-            aria-label={label}
-            aria-busy={loading || dimmed}
-          >
-            <colgroup>
-              {shownColumns.map((column) => (
-                <col key={column.id} style={{ width: column.width }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                {shownColumns.map((column, index) => (
-                  <th
-                    key={column.id}
-                    scope="col"
-                    style={{
-                      top: headerTopStyle,
-                      ...(column.stickyEnd
-                        ? { right: 0 }
-                        : column.sticky
-                          ? { left: stickyOffsets[index] ?? 0 }
-                          : null),
-                    }}
-                    className={cn(
-                      'sticky z-10 border-b px-4 text-start align-middle',
-                      sizes.header,
-                      dt.header,
-                      dt.headerLine,
-                      dt.headerBg,
-                      dt.nowrap,
-                      !bare && index === 0 && 'rounded-ss-lg',
-                      !bare && index === shownColumns.length - 1 && 'rounded-se-lg',
-                      column.align === 'end' && 'text-end',
-                      (column.sticky || column.stickyEnd) && 'z-20',
-                      column.stickyEnd && cn(dt.stickyCell, 'end-0 px-0'),
-                      pickable.length > 0 && index === shownColumns.length - 1 && 'pe-11',
-                    )}
-                  >
-                    {column.header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody
-              data-dimmed={dimmed && !loading ? '' : undefined}
+        {unified ? (
+          <>
+            <div
+              ref={stickyChromeRef}
+              data-dt-sticky-chrome
               className={cn(
-                'transition-opacity duration-150 motion-reduce:transition-none',
-                dimmed && !loading && 'pointer-events-none opacity-50',
+                'sticky z-20 bg-card transition-[box-shadow,border-color] duration-150',
+                stickyChromeStuck &&
+                  'shadow-[0_1px_0_rgba(0,0,0,0.06)] dark:shadow-[0_1px_0_rgba(0,0,0,0.35)]',
+                stickyChromeClassName,
               )}
+              style={{ top: stickyTop }}
             >
-              {loading
-                ? Array.from({ length: skeletonRows }, (_, index) => (
-                    <tr key={index} className={cn(sizes.row, 'border-b', dt.line)}>
-                      {shownColumns.map((column, colIndex) => (
-                        <td
-                          key={column.id}
-                          style={
-                            column.stickyEnd
-                              ? { right: 0 }
-                              : column.sticky
-                                ? { left: stickyOffsets[colIndex] ?? 0 }
-                                : undefined
-                          }
-                          className={cn(
-                            'px-4 align-middle',
-                            sizes.cell,
-                            (column.sticky || column.stickyEnd) && cn(dt.stickyCell, dt.surface),
-                            column.stickyEnd && 'end-0 px-0',
-                          )}
-                        >
-                          {renderSkeletonCell ? (
-                            renderSkeletonCell(column, index)
-                          ) : (
-                            <div className="flex items-center gap-2.5">
-                              <div className="size-8 shrink-0 animate-pulse rounded-full bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
-                              <div className="min-w-0 flex-1 space-y-1.5">
-                                <div className="h-3 max-w-[70%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
-                                <div className="h-2.5 max-w-[40%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
-                              </div>
-                            </div>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                : isEmpty
-                  ? (
-                      <tr>
-                        <td colSpan={shownColumns.length} className="px-4 py-16 text-center text-[13px] leading-5 text-neutral-500">
-                          {empty}
-                        </td>
-                      </tr>
-                    )
-                  : (
-                      <RowMotionCtx.Provider value={rowMotion}>
-                        {rowMotion.keyed ? (
-                          <AnimatePresence initial={false}>{children}</AnimatePresence>
-                        ) : (
-                          children
-                        )}
-                      </RowMotionCtx.Provider>
-                    )}
-            </tbody>
-          </table>
-        </div>
+              {stickyAddon}
+              <div className="relative">
+                {columnPicker}
+                {/*
+                  Header scroller: overflow-y clip so this is not a Y scrollport.
+                  scrollLeft synced with the body scroller below.
+                */}
+                <div
+                  ref={headerScrollRef}
+                  data-dt-header-scroll
+                  className="overflow-x-auto overflow-y-clip [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                  onScroll={() => syncScroll('header')}
+                >
+                  <table className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal">
+                    {colgroup}
+                    {theadRow}
+                  </table>
+                </div>
+              </div>
+            </div>
+            <div
+              ref={bodyScrollRef}
+              data-dt-body-scroll
+              className="overflow-x-auto overflow-y-clip"
+              onScroll={() => syncScroll('body')}
+            >
+              <table
+                className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal"
+                aria-label={label}
+                aria-busy={loading || dimmed}
+              >
+                {colgroup}
+                {tbody}
+              </table>
+            </div>
+          </>
+        ) : (
+          <>
+            {columnPicker}
+            {/*
+              Horizontal scroll only: overflow-y:clip so this wrapper is not a Y scrollport
+              (overflow-x:auto + overflow-y:visible would compute to auto/auto and break sticky thead).
+            */}
+            <div className="overflow-x-auto overflow-y-clip">
+              <table
+                className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal"
+                aria-label={label}
+                aria-busy={loading || dimmed}
+              >
+                {colgroup}
+                {theadRow}
+                {tbody}
+              </table>
+            </div>
+          </>
+        )}
         {footer ? <div className={cn('border-t px-4 py-2.5', dt.headerLine, dt.headerBg)}>{footer}</div> : null}
       </div>
       </VisibleColumnsCtx.Provider>
