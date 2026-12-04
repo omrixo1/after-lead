@@ -65,7 +65,7 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
   return (
     <div className="flex flex-col gap-3">
       <p
-        className="rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-[13px] text-neutral-600 shadow-card dark:text-neutral-300"
+        className="rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-body-md text-neutral-600 shadow-card dark:text-neutral-300"
         data-testid="prepack-summary"
       >
         {t(
@@ -106,13 +106,13 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
                       <td key={size} className="px-3 py-2 text-center tabular-nums" data-testid={`prepack-cell-${size}`}>
                         {cell ? (
                           <div className="relative inline-flex min-w-12 flex-col items-center">
-                            <span className="text-lg font-semibold leading-tight">{cell.free}</span>
+                            <span className="text-lg font-medium leading-tight">{cell.free}</span>
                             <span className={cn('text-xs', cell.reserved ? 'text-neutral-600 dark:text-neutral-300' : 'text-neutral-400')}>
                               {t('wmsHandout.stock.cell.reserved', { n: cell.reserved })}
                             </span>
                             {(cell.labelsToRemove ?? 0) > 0 ? (
                               <span
-                                className="mt-0.5 rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                                className="mt-0.5 rounded-full bg-amber-100 px-1.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
                                 title={t('wmsHandout.stock.labelsHint')}
                                 data-testid={`prepack-labels-${size}`}
                               >

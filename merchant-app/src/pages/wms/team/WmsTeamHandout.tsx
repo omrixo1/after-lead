@@ -183,7 +183,7 @@ export function WmsTeamHandout({
                   </tr>
                 )
               })}
-              <tr className="border-t border-neutral-200 font-semibold dark:border-white/[0.1]">
+              <tr className="border-t border-neutral-200 font-medium dark:border-white/[0.1]">
                 <td className="px-3 py-2" colSpan={3}>
                   {t('wmsTeam.handout.total')}
                 </td>

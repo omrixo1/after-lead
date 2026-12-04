@@ -22,8 +22,8 @@ export function WmsDisabledPage() {
   return (
     <div className="grid h-full place-items-center p-6">
       <div className="w-full max-w-md rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-6 text-[var(--settings-label)]">
-        <h1 className="text-[18px] font-semibold">{t('wms.layout.wmsDisabledTitle')}</h1>
-        <p className="mt-2 text-[13px] text-[var(--settings-body)]">{t('wms.layout.wmsDisabledBody')}</p>
+        <h1 className="text-heading-lg">{t('wms.layout.wmsDisabledTitle')}</h1>
+        <p className="mt-2 text-page-title text-[var(--settings-body)]">{t('wms.layout.wmsDisabledBody')}</p>
         <div className="mt-4 flex flex-wrap gap-2">
           {canEnable ? (
             <Button
@@ -46,12 +46,12 @@ export function WmsDisabledPage() {
           ) : null}
           <Link
             to="/app/settings/inventaire/entrepot"
-            className="inline-flex h-8 items-center rounded-md border border-[var(--settings-border)] px-3 text-[12px]"
+            className="inline-flex h-8 items-center rounded-md border border-[var(--settings-border)] px-3 text-button"
           >
             {t('settings.inv.tab.wms')}
           </Link>
         </div>
-        {error ? <p className="mt-2 text-[12px] text-destructive">{error}</p> : null}
+        {error ? <p className="mt-2 text-button text-destructive">{error}</p> : null}
       </div>
     </div>
   )

@@ -36,8 +36,8 @@ export function DecodedCode({
       <span
         dir="ltr"
         className={cn(
-          'font-mono font-bold tracking-wide',
-          size === 'lg' ? 'text-[30px] leading-9' : 'text-[18px] leading-6',
+          'font-mono font-medium tracking-wide',
+          size === 'lg' ? 'text-display-md leading-9' : 'text-heading-lg',
         )}
         aria-label={formatStructureCode(rule, parts)}
       >
@@ -48,7 +48,7 @@ export function DecodedCode({
         ))}
       </span>
       {decoded.length > 1 ? (
-        <span className="flex flex-wrap items-center justify-center gap-x-1.5 text-[13px] font-medium">
+        <span className="flex flex-wrap items-center justify-center gap-x-1.5 text-body-md">
           {decoded.map((s, i) => (
             <span key={s.part} className="inline-flex items-center gap-1.5">
               {i > 0 ? <span className="text-neutral-300 dark:text-neutral-600">·</span> : null}

@@ -93,7 +93,7 @@ export function WmsLabelsPage() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 md:p-6">
       <header>
-        <h1 className="text-xl font-semibold text-neutral-900 dark:text-neutral-50">
+        <h1 className="text-xl font-medium text-neutral-900 dark:text-neutral-50">
           {t('wms.labels.title')}
         </h1>
         <p className="mt-1 text-sm text-neutral-500">{t('wms.labels.subtitle')}</p>
@@ -110,7 +110,7 @@ export function WmsLabelsPage() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
-            <h2 className="text-[15px] font-semibold">{t('wms.labels.location')}</h2>
+            <h2 className="text-heading-lg">{t('wms.labels.location')}</h2>
             <ul className="mt-3 max-h-64 space-y-1 overflow-auto text-sm">
               {locRows.map((l) => (
                 <li key={l.id}>
@@ -120,8 +120,8 @@ export function WmsLabelsPage() {
                       checked={selected.has(l.id)}
                       onChange={() => toggle(l.id)}
                     />
-                    <span className="font-mono text-[12px]">{l.code}</span>
-                    <span className="truncate text-[11px] text-neutral-500">{l.zone}</span>
+                    <span className="font-mono text-body-sm">{l.code}</span>
+                    <span className="truncate text-body-xs text-neutral-500">{l.zone}</span>
                   </label>
                 </li>
               ))}
@@ -130,7 +130,7 @@ export function WmsLabelsPage() {
               ) : null}
             </ul>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[12px] text-neutral-500">
+              <span className="text-body-sm text-neutral-500">
                 {selected.size} / {locRows.length}
               </span>
               <div className="flex items-center gap-2">
@@ -160,12 +160,12 @@ export function WmsLabelsPage() {
           </section>
 
           <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
-            <h2 className="text-[15px] font-semibold">{t('wms.labels.product')}</h2>
-            <label className="mt-3 block text-[12px] text-neutral-500">
+            <h2 className="text-heading-lg">{t('wms.labels.product')}</h2>
+            <label className="mt-3 block text-label-sm text-neutral-500">
               {t('wms.st.labels.variantIds')}
               <textarea
                 className={cn(
-                  'mt-1 min-h-[120px] w-full rounded-md border border-neutral-200 bg-transparent px-2 py-2 font-mono text-[12px]',
+                  'mt-1 min-h-[120px] w-full rounded-md border border-neutral-200 bg-transparent px-2 py-2 font-mono text-body-sm',
                   'dark:border-neutral-700',
                 )}
                 value={variantIdsRaw}

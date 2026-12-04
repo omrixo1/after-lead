@@ -61,7 +61,7 @@ export function NamingRuleField({
             variant="secondary"
             disabled={disabled}
             onClick={() => onChange(`${value}{${token}}`)}
-            className="h-6 px-2 font-mono text-[11px]"
+            className="h-6 px-2 font-mono text-body-xs"
             title={t(`wms.structure.rule.token.${token}` as MessageKey)}
           >
             {`{${token}}`}
@@ -75,11 +75,11 @@ export function NamingRuleField({
         )}
       >
         {err ? (
-          <p className="text-[12px]">{t(`wms.structure.err.NAMING_RULE_${err}` as MessageKey, { detail: '' })}</p>
+          <p className="text-body-sm">{t(`wms.structure.err.NAMING_RULE_${err}` as MessageKey, { detail: '' })}</p>
         ) : (
           <>
             <p className={typo.meta}>{t('wms.structure.rule.example')}</p>
-            <p className="mt-0.5 font-mono text-[18px] font-semibold">{example}</p>
+            <p className="mt-0.5 font-mono text-heading-lg">{example}</p>
             <p className={cn(typo.meta, 'mt-1')}>{t('wms.structure.rule.exampleExplain')}</p>
           </>
         )}

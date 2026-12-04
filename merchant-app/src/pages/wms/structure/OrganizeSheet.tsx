@@ -53,7 +53,7 @@ const PROBLEM_LABEL: Record<OrganizeProblem, MessageKey> = {
   CODE_TAKEN: 'wms.shelves.org.problem.CODE_TAKEN',
 }
 
-const NUM_INPUT = 'h-8 w-14 px-1 text-center tabular-nums md:text-[13px]'
+const NUM_INPUT = 'h-8 w-14 px-1 text-center tabular-nums md:text-body-md'
 
 function toRows(structure: WarehouseStructure): Row[] {
   return structure.unorganized.items.map((p) => ({
@@ -159,7 +159,7 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
       <ModalBody className="min-h-0 flex-1 space-y-5 px-6 py-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="org-zone" className="text-[13px]">
+            <Label htmlFor="org-zone" className="text-label">
               {t('wms.shelves.wiz.zone.label')}
             </Label>
             <ZoneCombobox
@@ -171,7 +171,7 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="org-type" className="text-[13px]">
+            <Label htmlFor="org-type" className="text-label">
               {t('wms.shelves.org.type')}
             </Label>
             <Select value={rackType} onValueChange={(v) => setRackType(v as WarehouseRackType)}>
@@ -192,18 +192,18 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
         <div className="flex items-start gap-3 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-white/10">
           <Switch id="org-rename" checked={rename} onCheckedChange={setRename} className="mt-0.5" />
           <div className="min-w-0">
-            <Label htmlFor="org-rename" className="text-[13px] font-medium">
+            <Label htmlFor="org-rename" className="text-label">
               {t('wms.shelves.org.rename', { example })}
             </Label>
-            <p className="text-[12px] text-neutral-500">
+            <p className="text-label-sm text-neutral-500">
               {rename ? t('wms.shelves.org.renameHelp') : t('wms.shelves.org.keepHelp')}
             </p>
           </div>
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-white/[0.08]">
-          <table className="w-full text-[13px]">
-            <thead className="bg-neutral-50 text-[12px] text-neutral-500 dark:bg-white/[0.03]">
+          <table className="w-full text-body-md">
+            <thead className="bg-neutral-50 text-th text-neutral-500 dark:bg-white/[0.03]">
               <tr>
                 <th className="w-10 px-3 py-2 text-start">
                   <Checkbox
@@ -248,7 +248,7 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
                         aria-label={r.code}
                       />
                     </td>
-                    <td dir="ltr" className="px-2 py-1.5 text-start font-mono text-[12px]">
+                    <td dir="ltr" className="px-2 py-1.5 text-start font-mono text-body-sm">
                       {r.code}
                     </td>
                     {field('aisle', 'wms.shelves.org.col.aisle')}
@@ -257,16 +257,16 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
                     {field('binNo', 'wms.shelves.org.col.bin')}
                     <td className="px-3 py-1.5">
                       {!r.include ? (
-                        <span className="text-[12px] text-neutral-400">{t('wms.shelves.org.skipped')}</span>
+                        <span className="text-body-sm text-neutral-400">{t('wms.shelves.org.skipped')}</span>
                       ) : !filled(r) ? (
-                        <span className="text-[12px] text-amber-700 dark:text-amber-300">{t('wms.shelves.unorg.unknown')}</span>
+                        <span className="text-body-sm text-amber-700 dark:text-amber-300">{t('wms.shelves.unorg.unknown')}</span>
                       ) : problem ? (
-                        <span className="inline-flex items-center gap-1 text-[12px] text-rose-700 dark:text-rose-300">
+                        <span className="inline-flex items-center gap-1 text-body-sm text-rose-700 dark:text-rose-300">
                           <AlertTriangle className="size-3.5" />
                           {t(PROBLEM_LABEL[problem])}
                         </span>
                       ) : res ? (
-                        <span dir="ltr" className="inline-flex items-center gap-1 font-mono text-[12px] text-emerald-700 dark:text-emerald-300">
+                        <span dir="ltr" className="inline-flex items-center gap-1 font-mono text-body-sm text-emerald-700 dark:text-emerald-300">
                           {res.newCode !== r.code ? <ArrowRight className="size-3 rtl:rotate-180" /> : null}
                           {res.newCode}
                         </span>
@@ -281,7 +281,7 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
       </ModalBody>
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-6 py-3 dark:border-white/[0.08]">
-        <p className="flex items-center gap-1.5 text-[13px] text-neutral-600 dark:text-neutral-300">
+        <p className="flex items-center gap-1.5 text-body-md text-neutral-600 dark:text-neutral-300">
           {issues ? (
             <AlertTriangle className="size-4 text-rose-600" />
           ) : ready ? (

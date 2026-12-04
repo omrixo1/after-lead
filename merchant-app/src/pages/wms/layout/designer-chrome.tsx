@@ -147,10 +147,10 @@ export function DesignerToolbar({
       </button>
 
       <div className="min-w-0 max-w-[200px]">
-        <p className="truncate text-[13px] font-semibold text-[var(--settings-title)]">
+        <p className="truncate text-heading-md text-[var(--settings-title)]">
           {warehouseName || t('wms.layout.warehouse')}
         </p>
-        <p className="flex items-center gap-1.5 text-[11px] text-[var(--settings-body)]">
+        <p className="flex items-center gap-1.5 text-badge text-[var(--settings-body)]">
           <span>{draftBadge}</span>
           <span
             className={cn('wms-saved-fade', saveState === 'saved' && 'is-visible')}
@@ -179,7 +179,7 @@ export function DesignerToolbar({
           <button type="button" className="wms-icon-btn" title={t('wms.layout.zoomOut')} onClick={onZoomOut}>
             <Minus className="size-3.5" />
           </button>
-          <span className="min-w-[2.75rem] text-center text-[12px] tabular-nums text-[var(--settings-label)]">
+          <span className="min-w-[2.75rem] text-center text-button tabular-nums text-[var(--settings-label)]">
             {zoomPct}%
           </span>
           <button type="button" className="wms-icon-btn" title={t('wms.layout.zoomIn')} onClick={onZoomIn}>
@@ -264,12 +264,12 @@ function ShortcutsPopover() {
   ]
   return (
     <div className="absolute end-0 top-full z-50 mt-2 w-56 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 shadow-lg">
-      <p className="mb-2 text-[12px] font-semibold text-[var(--settings-title)]">{t('wms.layout.shortcuts')}</p>
+      <p className="mb-2 text-body-sm text-[var(--settings-title)]">{t('wms.layout.shortcuts')}</p>
       <ul className="space-y-1.5">
         {rows.map(([k, v]) => (
-          <li key={k} className="flex items-center justify-between gap-2 text-[12px]">
+          <li key={k} className="flex items-center justify-between gap-2 text-body-sm">
             <span className="text-[var(--settings-body)]">{v}</span>
-            <kbd className="rounded border border-[var(--settings-border)] bg-[var(--settings-hover)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--settings-label)]">
+            <kbd className="rounded border border-[var(--settings-border)] bg-[var(--settings-hover)] px-1.5 py-0.5 font-mono text-body-xs text-[var(--settings-label)]">
               {k}
             </kbd>
           </li>
@@ -330,7 +330,7 @@ export function DesignerPalette({
             value={query}
             onChange={(e) => onQuery(e.target.value)}
             placeholder={t('wms.layout.searchTools')}
-            className="h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] pe-2 ps-7 text-[12px] text-[var(--settings-label)] outline-none focus:border-[var(--brand-accent,#f05a28)]"
+            className="h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] pe-2 ps-7 text-label-sm text-[var(--settings-label)] outline-none focus:border-[var(--brand-accent,#f05a28)]"
           />
         </label>
       </div>
@@ -340,7 +340,7 @@ export function DesignerPalette({
           if (!rows.length) return null
           return (
             <div key={g.id} className="mb-3">
-              <p className="mb-1.5 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+              <p className="mb-1.5 px-1 text-body-xs text-[var(--settings-nav-group)]">
                 {g.title}
               </p>
               <div className="grid grid-cols-2 gap-1.5">
@@ -373,10 +373,10 @@ export function DesignerPalette({
                         />
                       ) : null}
                     </span>
-                    <span className="text-[11px] font-medium leading-tight text-[var(--settings-label)]">
+                    <span className="text-body-xs leading-tight text-[var(--settings-label)]">
                       {t(item.labelKey)}
                     </span>
-                    <span className="hidden text-[10px] text-[var(--settings-body)] group-hover:block">
+                    <span className="hidden text-body-xs text-[var(--settings-body)] group-hover:block">
                       {t(item.descriptionKey)}
                     </span>
                   </button>
@@ -406,8 +406,8 @@ export function EmptyCanvasCard({
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
       <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-6 shadow-xl">
-        <p className="text-[15px] font-semibold text-[var(--settings-title)]">{t('wms.layout.empty.title')}</p>
-        <p className="mt-1 text-[13px] text-[var(--settings-body)]">
+        <p className="text-heading-lg text-[var(--settings-title)]">{t('wms.layout.empty.title')}</p>
+        <p className="mt-1 text-heading-md text-[var(--settings-body)]">
           {t('wms.layout.empty.body')}
         </p>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
@@ -418,15 +418,15 @@ export function EmptyCanvasCard({
               onClick={() => onTemplate(c.id)}
               className="rounded-xl border border-[var(--settings-border)] bg-[var(--settings-surface)] p-3 text-start hover:border-[var(--brand-accent,#f05a28)]/50 hover:bg-[var(--settings-hover)]"
             >
-              <p className="text-[13px] font-medium text-[var(--settings-title)]">{c.title}</p>
-              <p className="mt-1 text-[11px] text-[var(--settings-body)]">{c.blurb}</p>
+              <p className="text-heading-md text-[var(--settings-title)]">{c.title}</p>
+              <p className="mt-1 text-body-xs text-[var(--settings-body)]">{c.blurb}</p>
             </button>
           ))}
         </div>
         <button
           type="button"
           onClick={onScratch}
-          className="mt-4 w-full rounded-xl border border-dashed border-[var(--settings-border)] px-3 py-2.5 text-[13px] font-medium text-[var(--settings-label)] hover:bg-[var(--settings-hover)]"
+          className="mt-4 w-full rounded-xl border border-dashed border-[var(--settings-border)] px-3 py-2.5 text-label text-[var(--settings-label)] hover:bg-[var(--settings-hover)]"
         >
           {t('wms.layout.empty.scratch')}
         </button>
@@ -447,8 +447,8 @@ export function LayoutRetryCard({
     <div className="mx-auto mt-4 flex max-w-md items-start gap-3 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-4 shadow-sm">
       <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-[var(--settings-title)]">{t('wms.layout.retry.title')}</p>
-        <p className="mt-1 text-[12px] text-[var(--settings-body)]">{message}</p>
+        <p className="text-heading-md text-[var(--settings-title)]">{t('wms.layout.retry.title')}</p>
+        <p className="mt-1 text-button text-[var(--settings-body)]">{message}</p>
         <Button type="button" size="sm" className="mt-3" onClick={onRetry}>
           {t('wms.layout.retry')}
         </Button>
@@ -461,8 +461,8 @@ export function LayoutUnavailableCard() {
   const { t } = useI18n()
   return (
     <div className="mx-auto mt-16 max-w-md rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-8 text-center">
-      <p className="text-[15px] font-semibold text-[var(--settings-title)]">{t('wms.layout.unavailable.title')}</p>
-      <p className="mt-2 text-[13px] text-[var(--settings-body)]">
+      <p className="text-heading-lg text-[var(--settings-title)]">{t('wms.layout.unavailable.title')}</p>
+      <p className="mt-2 text-heading-md text-[var(--settings-body)]">
         {t('wms.layout.unavailable.body')}
       </p>
     </div>
@@ -483,20 +483,20 @@ export function LiveLegend({
   ]
   return (
     <div className="absolute bottom-3 start-3 z-10 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)]/95 px-3 py-2 shadow-md backdrop-blur">
-      <p className="mb-1 text-[11px] font-medium text-[var(--settings-nav-group)]">{t('wms.layout.occupancy')}</p>
+      <p className="mb-1 text-body-xs text-[var(--settings-nav-group)]">{t('wms.layout.occupancy')}</p>
       <ul className="space-y-1">
         {rows.map((r) => (
-          <li key={r.key} className="flex items-center gap-2 text-[12px] text-[var(--settings-label)]">
+          <li key={r.key} className="flex items-center gap-2 text-label-sm text-[var(--settings-label)]">
             <span className="size-2.5 rounded-sm" style={{ background: r.color }} />
             {r.label}
             <span className="ms-auto tabular-nums text-[var(--settings-body)]">{counts[r.key]}</span>
           </li>
         ))}
-        <li className="flex items-center gap-2 border-t border-[var(--settings-border)] pt-1 text-[12px] text-[var(--settings-label)]">
+        <li className="flex items-center gap-2 border-t border-[var(--settings-border)] pt-1 text-label-sm text-[var(--settings-label)]">
           <span className="size-2.5 rounded-full bg-[rgba(249,115,22,0.85)]" />
           {t('wms.layout.entrance')}
         </li>
-        <li className="flex items-center gap-2 text-[12px] text-[var(--settings-label)]">
+        <li className="flex items-center gap-2 text-label-sm text-[var(--settings-label)]">
           <span className="size-2.5 rounded-sm bg-[rgba(16,185,129,0.45)]" />
           {t('wms.layout.storageArea')}
         </li>
@@ -521,7 +521,7 @@ export function LiveSearchBar({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={t('wms.layout.searchLive')}
-          className="h-10 w-full rounded-full border border-[var(--settings-border)] bg-[var(--card-bg)]/95 pe-4 ps-10 text-[13px] text-[var(--settings-label)] shadow-md outline-none backdrop-blur focus:border-[var(--brand-accent,#f05a28)]"
+          className="h-10 w-full rounded-full border border-[var(--settings-border)] bg-[var(--card-bg)]/95 pe-4 ps-10 text-label text-[var(--settings-label)] shadow-md outline-none backdrop-blur focus:border-[var(--brand-accent,#f05a28)]"
         />
       </label>
     </div>
@@ -539,7 +539,7 @@ export function InspectorSection({
 }) {
   return (
     <details open={defaultOpen} className="group border-b border-[var(--settings-border)] py-2">
-      <summary className="cursor-pointer list-none text-[12px] font-semibold text-[var(--settings-title)] marker:content-none">
+      <summary className="cursor-pointer list-none text-body-sm text-[var(--settings-title)] marker:content-none">
         <span className="inline-flex items-center gap-1">
           <span className="text-[var(--settings-body)] transition group-open:rotate-90">▸</span>
           {title}
@@ -564,7 +564,7 @@ export function StepperField({
   onChange: (n: number) => void
 }) {
   return (
-    <label className="block text-[12px] text-[var(--settings-body)]">
+    <label className="block text-label-sm text-[var(--settings-body)]">
       {label}
       <div className="mt-1 flex h-8 items-center overflow-hidden rounded-md border border-[var(--settings-border)]">
         <button
@@ -575,7 +575,7 @@ export function StepperField({
         >
           <Minus className="size-3" />
         </button>
-        <span className="flex-1 text-center text-[12px] tabular-nums text-[var(--settings-label)]">
+        <span className="flex-1 text-center text-button tabular-nums text-[var(--settings-label)]">
           {value}
         </span>
         <button
@@ -615,11 +615,11 @@ export function WarehouseSettingsPanel({
   const { t } = useI18n()
   return (
     <div className="space-y-3">
-      <p className="text-[12px] font-semibold text-[var(--settings-title)]">
+      <p className="text-body-sm text-[var(--settings-title)]">
         {t('wms.layout.warehouseSettings')}
       </p>
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-[12px] text-[var(--settings-body)]">
+        <label className="text-label-sm text-[var(--settings-body)]">
           {t('wms.layout.width')} {t('wms.layout.metersShort')}
           <input
             type="number"
@@ -627,11 +627,11 @@ export function WarehouseSettingsPanel({
             disabled={!canEdit}
             value={widthM}
             onChange={(e) => onWidth(Math.max(5, Number(e.target.value) || 5))}
-            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-[12px] text-[var(--settings-label)]"
+            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-label-sm text-[var(--settings-label)]"
             dir="ltr"
           />
         </label>
-        <label className="text-[12px] text-[var(--settings-body)]">
+        <label className="text-label-sm text-[var(--settings-body)]">
           {t('wms.layout.depth')} {t('wms.layout.metersShort')}
           <input
             type="number"
@@ -639,12 +639,12 @@ export function WarehouseSettingsPanel({
             disabled={!canEdit}
             value={heightM}
             onChange={(e) => onHeight(Math.max(5, Number(e.target.value) || 5))}
-            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-[12px] text-[var(--settings-label)]"
+            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-label-sm text-[var(--settings-label)]"
             dir="ltr"
           />
         </label>
       </div>
-      <label className="block text-[12px] text-[var(--settings-body)]">
+      <label className="block text-label-sm text-[var(--settings-body)]">
         {t('wms.layout.namingRule')}
         <textarea
           disabled={!canEdit}
@@ -652,17 +652,17 @@ export function WarehouseSettingsPanel({
           title={namingRule}
           rows={2}
           onChange={(e) => onNaming(e.target.value)}
-          className="mt-1 min-h-[2.5rem] w-full resize-y rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 py-1.5 font-mono text-[12px] leading-snug text-[var(--settings-label)]"
+          className="mt-1 min-h-[2.5rem] w-full resize-y rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 py-1.5 font-mono text-label-sm text-[var(--settings-label)]"
           dir="ltr"
         />
-        <span className="mt-1 block text-[11px] text-[var(--settings-body)]">
+        <span className="mt-1 block text-body-xs text-[var(--settings-body)]">
           {t('wms.layout.example')}:{' '}
           <span className="font-mono text-[var(--settings-label)]" dir="ltr" title={namingExample(namingRule)}>
             {namingExample(namingRule)}
           </span>
         </span>
       </label>
-      <label className="block text-[12px] text-[var(--settings-body)]">
+      <label className="block text-label-sm text-[var(--settings-body)]">
         {t('wms.layout.defaultBinCapacity')}
         <input
           type="number"
@@ -670,7 +670,7 @@ export function WarehouseSettingsPanel({
           disabled={!canEdit}
           value={defaultBinCapacity}
           onChange={(e) => onCapacity(Math.max(1, Number(e.target.value) || 1))}
-          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-[12px] text-[var(--settings-label)]"
+          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-label-sm text-[var(--settings-label)]"
           dir="ltr"
         />
       </label>
@@ -702,7 +702,7 @@ export function DeleteElementButton({
         {t('wms.layout.delete')}
       </Button>
       {reason ? (
-        <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">{reason}</p>
+        <p className="mt-1.5 text-body-xs text-amber-700 dark:text-amber-300">{reason}</p>
       ) : null}
     </div>
   )
@@ -746,7 +746,7 @@ export function DesignerWizard({
           fillClassName="bg-[var(--brand-accent,#f05a28)]"
         />
         <WizardStep stepKey={step} index={step} className="p-6">
-          <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">
+          <p className="text-body-xs text-[var(--settings-nav-group)]">
             {t('wms.layout.wizard.stepOf', { n: step + 1, total })}
           </p>
           <ModalHeader
@@ -769,23 +769,23 @@ export function DesignerWizard({
                 <RoomSizePreview widthM={widthM} heightM={heightM} />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <label className="block text-[12px] font-medium text-[var(--settings-body)]">
+                <label className="block text-label-sm font-medium text-[var(--settings-body)]">
                   <span className="mb-1 block">{t('wms.layout.width')} {t('wms.layout.metersShort')}</span>
                   <input
                     type="number"
                     value={widthM}
                     onChange={(e) => setWidthM(Number(e.target.value) || 20)}
-                    className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
+                    className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-label"
                     dir="ltr"
                   />
                 </label>
-                <label className="block text-[12px] font-medium text-[var(--settings-body)]">
+                <label className="block text-label-sm font-medium text-[var(--settings-body)]">
                   <span className="mb-1 block">{t('wms.layout.depth')} {t('wms.layout.metersShort')}</span>
                   <input
                     type="number"
                     value={heightM}
                     onChange={(e) => setHeightM(Number(e.target.value) || 15)}
-                    className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
+                    className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-label"
                     dir="ltr"
                   />
                 </label>
@@ -812,16 +812,16 @@ export function DesignerWizard({
                     setStep(3)
                   }}
                 >
-                  <p className="text-[13px] font-medium text-[var(--settings-title)]">{t(titleKey)}</p>
-                  <p className="text-[12px] text-[var(--settings-body)]">{t(blurbKey)}</p>
+                  <p className="text-heading-md text-[var(--settings-title)]">{t(titleKey)}</p>
+                  <p className="text-button text-[var(--settings-body)]">{t(blurbKey)}</p>
                 </button>
               ))}
             </div>
           ) : null}
 
           {step === 2 ? (
-            <div className="mt-4 space-y-2 text-[13px] text-[var(--settings-body)]">
-              <div className="flex h-24 items-center justify-center rounded-xl bg-[var(--settings-hover)] text-[12px]">
+            <div className="mt-4 space-y-2 text-body-md text-[var(--settings-body)]">
+              <div className="flex h-24 items-center justify-center rounded-xl bg-[var(--settings-hover)] text-details">
                 {t('wms.layout.wizard.paletteHint')}
               </div>
               <p>{t('wms.layout.wizard.placeBody')}</p>
@@ -829,7 +829,7 @@ export function DesignerWizard({
           ) : null}
 
           {step === 3 ? (
-            <p className="mt-4 text-[13px] text-[var(--settings-body)]">
+            <p className="mt-4 text-body-md text-[var(--settings-body)]">
               {t('wms.layout.wizard.reviewBody')}
             </p>
           ) : null}
@@ -837,7 +837,7 @@ export function DesignerWizard({
           <div className="mt-6 flex items-center justify-between gap-2">
             <button
               type="button"
-              className="text-[12px] text-[var(--settings-body)] hover:text-[var(--settings-label)]"
+              className="text-button text-[var(--settings-body)] hover:text-[var(--settings-label)]"
               onClick={onClose}
             >
               {t('wms.layout.tour.skip')}

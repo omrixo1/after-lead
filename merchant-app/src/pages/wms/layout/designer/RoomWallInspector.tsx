@@ -32,7 +32,7 @@ export function RoomSummaryCard({
   const s = roomSummary(room)
   return (
     <InspectorSection title={t('wms.layout.roomSummary')}>
-      <dl className="grid grid-cols-2 gap-x-2 gap-y-1 text-[12px]">
+      <dl className="grid grid-cols-2 gap-x-2 gap-y-1 text-body-sm">
         <dt className="text-[var(--settings-body)]">{t('wms.layout.area')}</dt>
         <dd className="tabular-nums" dir="ltr">
           {s.areaM2.toFixed(1)} m²
@@ -131,16 +131,16 @@ export function RoomWallInspector({
 
   return (
     <InspectorSection title={t('wms.layout.wallN', { n: edgeIndex + 1 })}>
-      <p className="mb-2 text-[11px] text-[var(--settings-body)]">
+      <p className="mb-2 text-body-xs text-[var(--settings-body)]">
         {t('wms.layout.wallCurrent', {
           len: formatLength(len, unit),
           ang: Math.round(ang),
         })}
       </p>
-      <label className="mb-2 block text-[11px] text-[var(--settings-body)]">
+      <label className="mb-2 block text-body-xs text-[var(--settings-body)]">
         {t('wms.layout.moveEnd')}
         <select
-          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
           value={which}
           disabled={!canEdit}
           onChange={(e) => setWhich(e.target.value as WallMoveEnd)}
@@ -150,11 +150,11 @@ export function RoomWallInspector({
           <option value="both">{t('wms.layout.bothCenter')}</option>
         </select>
       </label>
-      <label className="block text-[12px]">
+      <label className="block text-label-sm">
         {t('wms.layout.lengthAny')}
         <input
           ref={lenRef}
-          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
           value={lenStr}
           disabled={!canEdit}
           dir="ltr"
@@ -167,10 +167,10 @@ export function RoomWallInspector({
       <Button type="button" size="sm" className="mt-1.5 w-full" disabled={!canEdit} onClick={applyLength}>
         {t('wms.layout.applyLength')}
       </Button>
-      <label className="mt-3 block text-[12px]">
+      <label className="mt-3 block text-button">
         {t('wms.layout.angle')} {t('wms.layout.degreesShort')}
         <input
-          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
           value={angStr}
           disabled={!canEdit}
           dir="ltr"
@@ -192,22 +192,22 @@ export function RoomWallInspector({
       </Button>
 
       <div className="mt-4 space-y-2 border-t border-[var(--settings-border)] pt-3">
-        <p className="text-[12px] font-medium">{t('wms.layout.doorOnWall')}</p>
+        <p className="text-body-sm">{t('wms.layout.doorOnWall')}</p>
         <div className="grid grid-cols-2 gap-2">
-          <label className="text-[11px] text-[var(--settings-body)]">
+          <label className="text-body-xs text-[var(--settings-body)]">
             {t('wms.layout.width')}
             <input
-              className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+              className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
               value={doorW}
               disabled={!canEdit}
               dir="ltr"
               onChange={(e) => setDoorW(e.target.value)}
             />
           </label>
-          <label className="text-[11px] text-[var(--settings-body)]">
+          <label className="text-body-xs text-[var(--settings-body)]">
             {t('wms.layout.fromCorner')}
             <input
-              className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+              className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
               value={doorDist}
               disabled={!canEdit}
               dir="ltr"
@@ -219,7 +219,7 @@ export function RoomWallInspector({
           {t('wms.layout.placeDoor')}
         </Button>
       </div>
-      <button type="button" className="mt-3 text-[11px] underline" onClick={onClear}>
+      <button type="button" className="mt-3 text-body-xs underline" onClick={onClear}>
         {t('wms.layout.clearWall')}
       </button>
     </InspectorSection>

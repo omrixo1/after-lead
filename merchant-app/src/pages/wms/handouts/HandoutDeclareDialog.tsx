@@ -187,7 +187,7 @@ function DeclareBody({
       <ModalBody>
         {label ? (
           <>
-            <p className="text-sm font-semibold">{label.name}</p>
+            <p className="text-sm font-medium">{label.name}</p>
             <div>
               <ModalFieldLabel>{t('wmsHandout.declare.labelsCount')}</ModalFieldLabel>
               <QtyInput
@@ -204,8 +204,8 @@ function DeclareBody({
             {rows.length > 0 ? (
               <div className="grid gap-2" aria-label={t('wmsHandout.declare.planTitle')}>
                 <div>
-                  <h3 className="text-[13px] font-semibold">{t('wmsHandout.declare.planTitle')}</h3>
-                  <p className="text-[12px] text-neutral-500">{t('wmsHandout.declare.planHint')}</p>
+                  <h3 className="text-heading-md">{t('wmsHandout.declare.planTitle')}</h3>
+                  <p className="text-details text-neutral-500">{t('wmsHandout.declare.planHint')}</p>
                 </div>
                 <ul className="grid gap-2">
                   {rows.map((r) => (
@@ -214,7 +214,7 @@ function DeclareBody({
                         <span className="min-w-0 truncate">
                           {r.title} · <span className="font-medium">{bagKindLabel(t, r.size)}</span>
                         </span>
-                        <span className="text-[12px] text-neutral-500">{t('wmsHandout.declare.planTarget', { n: r.target })}</span>
+                        <span className="text-body-sm text-neutral-500">{t('wmsHandout.declare.planTarget', { n: r.target })}</span>
                       </div>
                       <QtyInput
                         label={`${r.title} · ${bagKindLabel(t, r.size) ?? ''}`}
@@ -237,7 +237,7 @@ function DeclareBody({
               </div>
             ) : null}
             {rows.length > 0 && options.length > 0 ? (
-              <h3 className="text-[13px] font-semibold">{t('wmsHandout.declare.planOther')}</h3>
+              <h3 className="text-body-md">{t('wmsHandout.declare.planOther')}</h3>
             ) : null}
             {templatesQ.isLoading ? null : options.length === 0 ? (
               rows.length > 0 ? null : <p className="text-sm text-neutral-500">{t('wmsHandout.declare.none')}</p>

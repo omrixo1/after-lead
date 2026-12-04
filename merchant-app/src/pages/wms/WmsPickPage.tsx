@@ -290,7 +290,7 @@ export function WmsPickPage() {
                   total: task.lines.length,
                 })}
               </p>
-              <p className="mt-1 font-mono text-2xl font-semibold">{nextLine.location?.code ?? '—'}</p>
+              <p className="mt-1 font-mono text-2xl font-medium">{nextLine.location?.code ?? '—'}</p>
               <p className="mt-3 text-sm font-medium">{pickLineTitle(nextLine)}</p>
               <p className="text-xs text-muted-foreground">
                 {nextLine.variant?.sku ?? nextLine.variant?.barcode ?? ''}
@@ -376,7 +376,7 @@ export function WmsPickPage() {
                   >
                     <span
                       className={cn(
-                        'flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums',
+                        'flex size-6 shrink-0 items-center justify-center rounded-full text-body-xs font-semibold tabular-nums',
                         nextLine?.id === l.id
                           ? 'bg-foreground text-background'
                           : 'bg-neutral-200 text-neutral-700 dark:bg-white/10 dark:text-neutral-200',

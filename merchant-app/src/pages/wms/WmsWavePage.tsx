@@ -230,7 +230,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
       back={{ to: '/app/wms/preparation', label: t('wmsWave.board.title') }}
       meta={
         wave ? (
-          <span className="font-mono text-[12px]">
+          <span className="font-mono text-body-sm">
             {wave.code} · {t(`wmsWave.kind.${wave.kind}` as MessageKey)} ·{' '}
             {t(`wmsWave.status.${wave.status}` as MessageKey)}
           </span>
@@ -265,28 +265,28 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
       ) : null}
 
       {lastPacked ? (
-        <p className="mb-3 text-[13px] text-emerald-700 dark:text-emerald-300">
+        <p className="mb-3 text-body-md text-emerald-700 dark:text-emerald-300">
           OK · {lastPacked.slice(-8)}
         </p>
       ) : null}
 
       {effectiveMode === 'pack' && wave?.kind === 'MONO' ? (
         <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
-          <p className="text-[14px] text-neutral-600 dark:text-neutral-300">{t('wmsWave.packMonoHint')}</p>
+          <p className="text-body-md text-neutral-600 dark:text-neutral-300">{t('wmsWave.packMonoHint')}</p>
           <label className="flex h-14 items-center gap-3 rounded-2xl border border-neutral-200 bg-white px-4 dark:border-neutral-700 dark:bg-neutral-900">
             <ScanBarcode className="size-6 text-neutral-400" />
             <input
               value={scan}
               onChange={(e) => setScan(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void onMonoScan()}
-              className="w-full bg-transparent text-[18px] outline-none"
+              className="w-full bg-transparent text-heading-lg outline-none"
               autoFocus
             />
           </label>
           <Button
             type="button"
             size="lg"
-            className="h-14 text-[16px]"
+            className="h-14 text-heading-lg"
             disabled={busy || !scan.trim()}
             onClick={() => void onMonoScan()}
           >
@@ -297,14 +297,14 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
 
       {effectiveMode === 'pack' && wave?.kind === 'MULTI' ? (
         <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
-          <p className="text-[14px] text-neutral-600 dark:text-neutral-300">{t('wmsWave.packToteHint')}</p>
+          <p className="text-body-md text-neutral-600 dark:text-neutral-300">{t('wmsWave.packToteHint')}</p>
           <label className="flex h-14 items-center gap-3 rounded-2xl border border-neutral-200 bg-white px-4 dark:border-neutral-700 dark:bg-neutral-900">
             <ScanBarcode className="size-6 text-neutral-400" />
             <input
               value={scan}
               onChange={(e) => setScan(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void onToteScan()}
-              className="w-full bg-transparent text-[18px] outline-none"
+              className="w-full bg-transparent text-heading-lg outline-none"
               autoFocus
               placeholder="1"
             />
@@ -312,7 +312,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
           <Button
             type="button"
             size="lg"
-            className="h-14 text-[16px]"
+            className="h-14 text-heading-lg"
             disabled={busy || !scan.trim()}
             onClick={() => void onToteScan()}
           >
@@ -321,8 +321,8 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
           {tote ? (
             <div className="rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
               <p className="font-medium">{t('wmsWave.tote', { n: tote.toteNumber })}</p>
-              <p className="mt-1 font-mono text-[12px] text-neutral-500">{tote.orderId?.slice(-10)}</p>
-              <ul className="mt-3 grid gap-1 text-[13px]">
+              <p className="mt-1 font-mono text-body-sm text-neutral-500">{tote.orderId?.slice(-10)}</p>
+              <ul className="mt-3 grid gap-1 text-body-md">
                 {tote.lines.map((l) => (
                   <li key={l.id}>
                     {l.variantId.slice(-6)} · {l.qtyPicked}/{l.qtyExpected}
@@ -345,7 +345,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
 
       {effectiveMode === 'pack' && wave?.kind === 'LABEL_ONLY' ? (
         <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
-          <p className="text-[14px] text-neutral-600 dark:text-neutral-300">{t('wmsWave.packLabelOnlyHint')}</p>
+          <p className="text-body-md text-neutral-600 dark:text-neutral-300">{t('wmsWave.packLabelOnlyHint')}</p>
           <label className="grid gap-1 text-[12.5px]">
             <span className="text-neutral-500">{t('wmsWave.field.labelScan')}</span>
             <span className="flex h-14 items-center gap-3 rounded-2xl border border-neutral-200 bg-white px-4 dark:border-neutral-700 dark:bg-neutral-900">
@@ -353,7 +353,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
               <input
                 value={labelScan}
                 onChange={(e) => setLabelScan(e.target.value)}
-                className="w-full bg-transparent text-[18px] outline-none"
+                className="w-full bg-transparent text-heading-lg outline-none"
                 autoFocus
               />
             </span>
@@ -366,14 +366,14 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
                 value={parcelScan}
                 onChange={(e) => setParcelScan(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && void onLabelOnlyPack()}
-                className="w-full bg-transparent text-[18px] outline-none"
+                className="w-full bg-transparent text-heading-lg outline-none"
               />
             </span>
           </label>
           <Button
             type="button"
             size="lg"
-            className="h-14 text-[16px]"
+            className="h-14 text-heading-lg"
             disabled={busy || !labelScan.trim() || !parcelScan.trim()}
             onClick={() => void onLabelOnlyPack()}
           >
@@ -385,7 +385,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
       {effectiveMode === 'pick' || effectiveMode === 'sort' ? (
         <div className="grid gap-3">
           {lines.length === 0 ? (
-            <p className="text-[13px] text-neutral-500">{t('wmsWave.empty')}</p>
+            <p className="text-body-md text-neutral-500">{t('wmsWave.empty')}</p>
           ) : (
             lines.map((line) => {
               const left = line.qtyExpected - line.qtyPicked
@@ -396,14 +396,14 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
                 >
                   <div className="min-w-0">
-                    <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
+                    <p className="text-heading-lg text-neutral-900 dark:text-neutral-100">
                       {t('wmsWave.pickLine', {
                         qty: line.qtyExpected,
                         product: line.variantTitle || line.variantSku || line.variantId.slice(-6),
                         location: line.locationCode || line.locationId.slice(-6),
                       })}
                     </p>
-                    <p className="mt-1 text-[12px] text-neutral-500">
+                    <p className="mt-1 text-body-sm text-neutral-500">
                       {line.qtyPicked}/{line.qtyExpected}
                     </p>
                   </div>

@@ -23,7 +23,7 @@ export function PrepackStockPill({ warehouseId, linkable }: { warehouseId: strin
     </>
   )
   const cls =
-    'inline-flex items-center gap-1 rounded-md bg-violet-100 px-1.5 py-0.5 text-xs font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200'
+    'inline-flex items-center gap-1 rounded-md bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900 dark:bg-violet-950/50 dark:text-violet-200'
   return linkable ? (
     <Link to="/app/wms/dotations?tab=parcels" className={`${cls} hover:underline`}>
       {body}

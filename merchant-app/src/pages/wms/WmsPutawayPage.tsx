@@ -144,7 +144,7 @@ export function WmsPutawayPage() {
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {t('wms.st.putaway.suggestion')}
             </p>
-            <p className="mt-1 font-mono text-2xl font-semibold">{suggestedCode ?? '—'}</p>
+            <p className="mt-1 font-mono text-2xl font-medium">{suggestedCode ?? '—'}</p>
             <p className="mt-3 text-sm font-medium">{nextLine.variant?.title ?? nextLine.variantId}</p>
             <p className="text-xs text-muted-foreground">
               {t('wms.st.putaway.fromRemaining', {

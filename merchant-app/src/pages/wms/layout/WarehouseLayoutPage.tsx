@@ -1079,7 +1079,7 @@ export function WarehouseLayoutPage() {
       data-tools-open={leftOpen && viewMode === 'design' ? 'true' : 'false'}
     >
       {conflict ? (
-        <div className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+        <div className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-body-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
           {t('wms.layout.conflict')}
           <Button type="button" size="sm" onClick={() => setLoadKey((k) => k + 1)}>
             {t('wms.layout.reload')}
@@ -1110,7 +1110,7 @@ export function WarehouseLayoutPage() {
               {removalShown.lines.map((line) => (
                 <li
                   key={line.locationId}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--settings-border)] px-2 py-1.5 text-[12px]"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--settings-border)] px-2 py-1.5 text-body-sm"
                 >
                   <span>
                     <span className="font-mono" dir="ltr">
@@ -1161,7 +1161,7 @@ export function WarehouseLayoutPage() {
         </ModalContent>
       </Modal>
       {diffSummary ? (
-        <p className="border-b border-[var(--settings-border)] bg-[var(--settings-primary-soft)] px-3 py-1.5 text-[12px]">
+        <p className="border-b border-[var(--settings-border)] bg-[var(--settings-primary-soft)] px-3 py-1.5 text-button">
           {diffSummary}
           <button type="button" className="ms-2 underline" onClick={() => setDiffSummary(null)}>
             {t('wms.layout.dismiss')}
@@ -1229,20 +1229,20 @@ export function WarehouseLayoutPage() {
 
         {leftOpen && viewMode === 'live' ? (
           <aside className="wms-floating absolute start-3 top-[72px] z-28 w-[220px] overflow-y-auto p-3">
-            <p className="mb-2 text-[12px] font-semibold">{t('wms.layout.liveFilters')}</p>
+            <p className="mb-2 text-body-sm">{t('wms.layout.liveFilters')}</p>
             <FilterSelect
-              className="h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+              className="h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
               value={zoneFilter}
               onValueChange={(next) => setZoneFilter(next)}
             >
               <FilterSelectItem value="ALL">{t('wms.layout.allAreas')}</FilterSelectItem>
               <FilterSelectItem value="STORAGE">{t('wms.layout.storageArea')}</FilterSelectItem>
             </FilterSelect>
-            <label className="mt-3 block text-[12px]">
+            <label className="mt-3 block text-label-sm">
               {t('wms.layout.wavePath')}
               <div className="mt-1 flex gap-1">
                 <input
-                  className="h-8 min-w-0 flex-1 rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
                   value={waveIdInput}
                   onChange={(e) => setWaveIdInput(e.target.value)}
                   placeholder={t('wms.layout.waveId')}
@@ -1379,7 +1379,7 @@ export function WarehouseLayoutPage() {
                   dir="ltr"
                   value={inlineLen.value}
                   onChange={(e) => setInlineLen({ ...inlineLen, value: e.target.value })}
-                  className="h-7 w-36 rounded-md border border-[var(--settings-border)] bg-transparent px-2 text-[12px]"
+                  className="h-7 w-36 rounded-md border border-[var(--settings-border)] bg-transparent px-2 text-label-sm"
                   aria-label={t('wms.layout.lengthAny')}
                 />
                 <Button type="submit" size="sm">
@@ -1394,7 +1394,7 @@ export function WarehouseLayoutPage() {
               >
                 <button
                   type="button"
-                  className="w-full rounded px-2 py-1 text-start text-[12px] hover:bg-[var(--settings-hover)]"
+                  className="w-full rounded px-2 py-1 text-start text-button hover:bg-[var(--settings-hover)]"
                   onClick={() => {
                     const index = cornerMenu.index
                     if (cornerMenu.target === 'room' && roomPoints.length > 3) {
@@ -1424,7 +1424,7 @@ export function WarehouseLayoutPage() {
           ) : viewMode === '3d' ? (
             <Suspense
               fallback={
-                <div className="grid h-full place-items-center text-[13px] text-[var(--settings-body)]">
+                <div className="grid h-full place-items-center text-body-md text-[var(--settings-body)]">
                   {t('wms.layout.loading3d')}
                 </div>
               }
@@ -1481,7 +1481,7 @@ export function WarehouseLayoutPage() {
           ) : null}
 
           {viewMode === 'design' && elements.length === 0 && !showWizard ? (
-            <p className="pointer-events-none absolute bottom-10 start-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--settings-border)] bg-[var(--card-bg)]/95 px-4 py-2 text-[12px] shadow">
+            <p className="pointer-events-none absolute bottom-10 start-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--settings-border)] bg-[var(--card-bg)]/95 px-4 py-2 text-body-sm shadow">
               {t('wms.layout.pressAdd', { keys: 'R · A · E' })}
             </p>
           ) : null}
@@ -1537,7 +1537,7 @@ export function WarehouseLayoutPage() {
           <aside className="wms-floating wms-floating--right">
             {viewMode === 'design' ? (
               <>
-                <div className="flex border-b border-[var(--settings-border)] text-[12px]">
+                <div className="flex border-b border-[var(--settings-border)] text-body-sm">
                   {(
                     [
                       ['inspector', 'wms.layout.inspector'],
@@ -1623,13 +1623,13 @@ export function WarehouseLayoutPage() {
                       />
                       ) : null}
                       {!primary ? (
-                      <label className="mb-2 block text-[12px] text-[var(--settings-body)]">
+                      <label className="mb-2 block text-label-sm text-[var(--settings-body)]">
                         {t('wms.layout.units')}
                         <select
                           disabled={!canEdit}
                           value={cadUnit}
                           onChange={(e) => setCadUnit(e.target.value as LengthUnit)}
-                          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
                         >
                           <option value="m">{t('wms.layout.unit.m')}</option>
                           <option value="cm">{t('wms.layout.unit.cm')}</option>
@@ -1691,10 +1691,10 @@ export function WarehouseLayoutPage() {
                       {primary ? (
                         <>
                           <InspectorSection title={t('wms.layout.general')}>
-                            <label className="block text-[12px]">
+                            <label className="block text-label-sm">
                               {t('wms.layout.name')}
                               <input
-                                className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                                className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
                                 value={localizeLayoutName(primary.name, t)}
                                 disabled={!canEdit}
                                 onChange={(e) => updatePrimary({ name: e.target.value })}
@@ -1711,12 +1711,12 @@ export function WarehouseLayoutPage() {
                                   ['H', 'height'],
                                 ] as const
                               ).map(([label, key]) => (
-                                <label key={key} className="text-[12px]">
+                                <label key={key} className="text-label-sm">
                                   {label} {t('wms.layout.metersShort')}
                                   <input
                                     type="number"
                                     step={0.1}
-                                    className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                                    className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
                                     value={primary[key]}
                                     disabled={!canEdit}
                                     dir="ltr"
@@ -1731,12 +1731,12 @@ export function WarehouseLayoutPage() {
                                   />
                                 </label>
                               ))}
-                              <label className="col-span-2 text-[12px]">
+                              <label className="col-span-2 text-label-sm">
                                 {t('wms.layout.angle')} {t('wms.layout.degreesShort')}
                                 <input
                                   type="number"
                                   step={15}
-                                  className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                                  className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
                                   value={primary.rotationDeg ?? 0}
                                   disabled={!canEdit}
                                   dir="ltr"
@@ -1749,10 +1749,10 @@ export function WarehouseLayoutPage() {
                           </InspectorSection>
                           {LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
                             <InspectorSection title={t('wms.layout.rack')}>
-                              <label className="block text-[12px]">
+                              <label className="block text-label-sm">
                                 {t('wms.layout.aisle')}
                                 <input
-                                  className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                                  className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-sm"
                                   value={String((primary.config as Record<string, unknown>)?.aisle ?? '')}
                                   disabled={!canEdit}
                                   dir="ltr"
@@ -1805,9 +1805,9 @@ export function WarehouseLayoutPage() {
                           />
                         </>
                       ) : roomSelected ? (
-                        <p className="p-2 text-[12px] text-[var(--settings-body)]">{t('wms.layout.outlineHint')}</p>
+                        <p className="p-2 text-details text-[var(--settings-body)]">{t('wms.layout.outlineHint')}</p>
                       ) : (
-                        <p className="p-2 text-[12px] text-[var(--settings-body)]">
+                        <p className="p-2 text-body-sm text-[var(--settings-body)]">
                           {t('wms.layout.selectHint', {
                             hint: isPlacementTool(tool)
                               ? t('wms.layout.selectHintPlace')
@@ -1817,8 +1817,8 @@ export function WarehouseLayoutPage() {
                       )}
                       {previewCodes.length ? (
                         <div className="rounded-lg border border-[var(--settings-border)] p-2">
-                          <p className="mb-1 text-[11px] font-medium">{t('wms.layout.codePreview')}</p>
-                          <ul className="max-h-28 space-y-0.5 overflow-y-auto font-mono text-[11px]" dir="ltr">
+                          <p className="mb-1 text-body-xs">{t('wms.layout.codePreview')}</p>
+                          <ul className="max-h-28 space-y-0.5 overflow-y-auto font-mono text-body-xs" dir="ltr">
                             {previewCodes.map((c) => (
                               <li key={c}>{c}</li>
                             ))}
@@ -1830,10 +1830,10 @@ export function WarehouseLayoutPage() {
                 </div>
               </>
             ) : (
-              <div className="overflow-y-auto p-3 text-[12px]">
+              <div className="overflow-y-auto p-3 text-body-sm">
                 {binDetail ? (
                   <div>
-                    <p className="font-semibold">{binDetail.location.code}</p>
+                    <p className="font-medium">{binDetail.location.code}</p>
                     <p className="text-[var(--settings-body)]">
                       {t('wms.layout.onHandCap', { n: binDetail.onHand, cap: binDetail.location.capacity ?? '—' })}
                     </p>
@@ -1912,8 +1912,8 @@ export function WarehouseLayoutPage() {
         }}
       />
       {shortcutsOpen ? (
-        <div className="fixed bottom-12 end-4 z-40 w-64 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 text-[12px] shadow-xl">
-          <p className="font-semibold">{t('wms.layout.shortcuts')}</p>
+        <div className="fixed bottom-12 end-4 z-40 w-64 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 text-body-sm shadow-xl">
+          <p className="font-medium">{t('wms.layout.shortcuts')}</p>
           <ul className="mt-2 space-y-1 text-[var(--settings-body)]" dir="ltr">
             <li>V · H · Space</li>
             <li>R · A · E · M · O</li>

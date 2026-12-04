@@ -284,7 +284,7 @@ function OpenBody({
               {!addingPacker ? (
                 <button
                   type="button"
-                  className="mt-1.5 text-[13px] font-medium text-sky-700 hover:underline dark:text-sky-300"
+                  className="mt-1.5 text-button text-sky-700 hover:underline dark:text-sky-300"
                   onClick={() => setAddingPacker(true)}
                 >
                   {t('wmsHandout.open.addPacker')}
@@ -342,7 +342,7 @@ function OpenBody({
           </div>
         ) : null}
         {existing ? (
-          <p className="text-[13px] text-sky-800 dark:text-sky-200">
+          <p className="text-body-md text-sky-800 dark:text-sky-200">
             {t('wmsHandout.open.existing', { name: existing.worker.name })}
           </p>
         ) : null}
@@ -366,7 +366,7 @@ function OpenBody({
                     <ImageThumb src={l.imageUrl ?? undefined} name={l.title} size={32} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{l.title}</p>
-                      {l.sku ? <p className="truncate text-[12px] text-neutral-500">{l.sku}</p> : null}
+                      {l.sku ? <p className="truncate text-body-sm text-neutral-500">{l.sku}</p> : null}
                     </div>
                     <Button
                       variant="ghost"
@@ -379,7 +379,7 @@ function OpenBody({
                   </div>
                   <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                     {locationsOff ? (
-                      <p className="text-[13px] tabular-nums text-neutral-500">
+                      <p className="text-body-md tabular-nums text-neutral-500">
                         {l.sources && !l.sources.length
                           ? t('wmsHandout.open.noSource')
                           : t('wmsHandout.open.stockOnly', { n: physical })}
@@ -488,7 +488,7 @@ function SplitRow({ line, onChange }: { line: Draft; onChange: (size: number, ba
   const loose = looseUnits(line.qty, line.counts)
   return (
     <div className="grid gap-2" role="group" aria-label={t('wmsHandout.plan.title')}>
-      <span className="text-[13px] font-medium">{t('wmsHandout.plan.bagsLabel')}</span>
+      <span className="text-label">{t('wmsHandout.plan.bagsLabel')}</span>
       <div className="flex flex-wrap items-end gap-3">
         {line.formats.map((size) => {
           const name = bagKindLabel(t, size) ?? ''
@@ -507,9 +507,9 @@ function SplitRow({ line, onChange }: { line: Draft; onChange: (size: number, ba
           )
         })}
       </div>
-      <p className="text-[12px] text-neutral-500">{t('wmsHandout.plan.optional')}</p>
+      <p className="text-body-sm text-neutral-500">{t('wmsHandout.plan.optional')}</p>
       <p
-        className={cn('text-[12px] tabular-nums', loose < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500')}
+        className={cn('text-body-sm tabular-nums', loose < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500')}
         aria-live="polite"
       >
         {loose < 0

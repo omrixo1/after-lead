@@ -45,7 +45,7 @@ export function Counter({
         active ? 'border-primary/60 bg-primary/[0.03]' : 'border-neutral-200 dark:border-white/10',
       )}
     >
-      <label htmlFor={id} className="text-[13px] font-medium text-neutral-700 dark:text-neutral-200">
+      <label htmlFor={id} className="text-label text-neutral-700 dark:text-neutral-200">
         {label}
       </label>
       <div className="flex items-center justify-between gap-2">
@@ -73,7 +73,7 @@ export function Counter({
             if (digits) onChange(clamp(Number.parseInt(digits, 10)))
           }}
           onBlur={() => setDraft(null)}
-          className="h-14 min-w-0 flex-1 rounded-xl text-center text-[30px] font-semibold tabular-nums md:text-[30px]"
+          className="h-14 min-w-0 flex-1 rounded-xl text-center text-display-md tabular-nums md:text-display-md"
         />
         <Button
           type="button"
@@ -154,11 +154,11 @@ export function TypeGrid({
               labels={false}
               demo
             />
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold leading-4">
+            <span className="flex items-center gap-1.5 text-body-md leading-4">
               <Icon className="size-3.5 shrink-0 text-neutral-500" />
               <span className="min-w-0">{t(RACK_TYPE_META[rt].label)}</span>
             </span>
-            <span className="text-[11px] leading-4 text-neutral-500">{t(RACK_TYPE_META[rt].hint)}</span>
+            <span className="text-body-xs text-neutral-500">{t(RACK_TYPE_META[rt].hint)}</span>
           </Button>
         )
       })}
@@ -210,7 +210,7 @@ export function AislePicker({
     return (
       <span
         className={cn(
-          'absolute -end-1 -top-1 min-w-5 rounded-full px-1 text-[10px] font-semibold leading-4 tabular-nums',
+          'absolute -end-1 -top-1 min-w-5 rounded-full px-1 text-body-xs font-semibold leading-4 tabular-nums',
           active ? 'bg-white text-primary' : 'bg-emerald-500 text-white',
         )}
       >
@@ -247,12 +247,12 @@ export function AislePicker({
             aria-label={label}
             placeholder={t('wms.shelves.wiz.aisle.custom.placeholder')}
             onChange={(e) => onChange(normalizeAisle(e.target.value))}
-            className="h-12 w-40 rounded-xl text-center font-mono text-[22px] font-bold uppercase"
+            className="h-12 w-40 rounded-xl text-center font-mono text-display-sm uppercase"
           />
-          <p className="text-[12px] text-neutral-500">{t('wms.shelves.wiz.aisle.custom.help')}</p>
+          <p className="text-body-sm text-neutral-500">{t('wms.shelves.wiz.aisle.custom.help')}</p>
           {customUsed.length ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[12px] text-neutral-500">{t('wms.shelves.wiz.aisle.existing')}</span>
+              <span className="text-body-sm text-neutral-500">{t('wms.shelves.wiz.aisle.existing')}</span>
               {customUsed.map((a) => (
                 <Button
                   key={a}
@@ -293,8 +293,8 @@ export function AislePicker({
                 title={usage ? t('wms.shelves.wiz.aisle.usedCount', { n: usage.places + usage.unorganized }) : undefined}
                 onClick={() => onChange(a)}
                 className={cn(
-                  'relative aspect-square h-auto rounded-xl border-2 p-0 font-bold tabular-nums transition-all duration-150',
-                  mode === 'numbers' ? 'text-[15px]' : 'text-[18px]',
+                  'relative aspect-square h-auto rounded-xl border-2 p-0 font-semibold tabular-nums transition-all duration-150',
+                  mode === 'numbers' ? 'text-heading-lg' : 'text-heading-lg',
                   active
                     ? 'border-primary scale-105 bg-primary text-white shadow-md hover:bg-primary hover:text-white dark:hover:bg-primary'
                     : usage

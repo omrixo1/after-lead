@@ -58,7 +58,7 @@ export function LayersPanel({
           if (from >= 0 && to >= 0 && from !== to) onReorder(from, to)
         }}
         className={cn(
-          'group flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px]',
+          'group flex items-center gap-1 rounded-md px-1.5 py-1 text-body-sm',
           indent && 'ms-3',
           selected ? 'bg-[var(--settings-primary-soft)]' : 'hover:bg-[var(--settings-hover)]',
         )}
@@ -69,7 +69,7 @@ export function LayersPanel({
           onClick={() => onSelect(el.clientKey)}
         >
           <input
-            className="w-full bg-transparent text-[12px] outline-none"
+            className="w-full bg-transparent text-body-sm outline-none"
             value={el.name == null ? el.kind : localizeLayoutName(el.name, t)}
             onChange={(e) => onRename(el.clientKey, e.target.value)}
             onClick={(e) => e.stopPropagation()}
@@ -104,10 +104,10 @@ export function LayersPanel({
   return (
     <div className="space-y-3 p-2 text-[var(--settings-label)]">
       <div>
-        <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+        <p className="mb-1 px-1 text-body-xs text-[var(--settings-nav-group)]">
           {t('wms.layout.room')}
         </p>
-        <div className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] hover:bg-[var(--settings-hover)]">
+        <div className="flex items-center gap-1 rounded-md px-1.5 py-1 text-body-sm hover:bg-[var(--settings-hover)]">
           <span className="flex-1">{t('wms.layout.roomOutline')}</span>
           <button
             type="button"
@@ -124,7 +124,7 @@ export function LayersPanel({
       </div>
       {areas.length ? (
         <div>
-          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+          <p className="mb-1 px-1 text-body-xs text-[var(--settings-nav-group)]">
             {t('wms.layout.areas')}
           </p>
           {areas.map((el) => row(el))}
@@ -132,7 +132,7 @@ export function LayersPanel({
       ) : null}
       {racks.length ? (
         <div>
-          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+          <p className="mb-1 px-1 text-body-xs text-[var(--settings-nav-group)]">
             {t('wms.layout.racks')}
           </p>
           {racks.map((el) => row(el, true))}
@@ -140,7 +140,7 @@ export function LayersPanel({
       ) : null}
       {other.length ? (
         <div>
-          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+          <p className="mb-1 px-1 text-body-xs text-[var(--settings-nav-group)]">
             {t('wms.layout.structure')}
           </p>
           {other.map((el) => row(el))}

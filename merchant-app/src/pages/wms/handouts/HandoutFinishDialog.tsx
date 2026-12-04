@@ -254,7 +254,7 @@ function FinishBody({
         onClose={close}
       />
       <ModalBody>
-        <p className="text-[13px] text-neutral-500">{t('wmsHandout.finish.intro')}</p>
+        <p className="text-body-md text-neutral-500">{t('wmsHandout.finish.intro')}</p>
         {lines.length === 0 ? (
           <p className="text-sm text-emerald-800 dark:text-emerald-200">{t('wmsHandout.finish.nothingLeft')}</p>
         ) : null}
@@ -265,7 +265,7 @@ function FinishBody({
                 <ImageThumb src={l.variant?.imageUrl ?? undefined} name={l.variant?.title ?? ''} size={32} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{l.variant?.title ?? l.variantId}</p>
-                  <p className="text-[12px] text-neutral-500">
+                  <p className="text-body-sm text-neutral-500">
                     {t('wmsHandout.finish.sorti', { taken: l.taken, done: rec.alreadyDone })}
                   </p>
                 </div>
@@ -466,7 +466,7 @@ function Recon({ gap }: { gap: number }) {
     )
   }
   return (
-    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400">
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400">
       <CircleAlert className="size-3.5" />
       {gap > 0 ? t('wmsHandout.finish.gapMissing', { n: gap }) : t('wmsHandout.finish.gapExtra', { n: -gap })}
     </span>

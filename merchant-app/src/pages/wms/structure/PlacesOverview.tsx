@@ -51,18 +51,18 @@ export function GeneralStockCard({
           <Inbox className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id="general-stock-title" className="text-[15px] font-semibold">
+          <h2 id="general-stock-title" className="text-heading-lg">
             {t('wms.shelves.general.title')}
           </h2>
-          <p className="text-[13px] text-neutral-500">{t('wms.shelves.general.body')}</p>
+          <p className="text-heading-md text-neutral-500">{t('wms.shelves.general.body')}</p>
         </div>
-        <span dir="ltr" className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300">
+        <span dir="ltr" className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-body-xs text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300">
           {general.code}
         </span>
       </div>
-      <p className="text-[30px] font-semibold leading-9 tabular-nums">
+      <p className="text-display-md leading-9 tabular-nums">
         {general.onHand}
-        <span className="ms-1.5 text-[14px] font-normal text-neutral-500">{t('wms.shelves.units')}</span>
+        <span className="ms-1.5 text-body-md font-normal text-neutral-500">{t('wms.shelves.units')}</span>
       </p>
       <div className="mt-auto flex flex-wrap gap-2">
         <Button variant="secondary" size="sm" onClick={() => onOpen(general.locationId)}>
@@ -120,13 +120,13 @@ export function UnorganizedCard({
         onClick={() => onOpen(p.locationId)}
         className="h-auto w-full justify-between gap-3 rounded-none px-3 py-2 text-start font-normal"
       >
-        <span dir="ltr" className="font-mono text-[12px]">
+        <span dir="ltr" className="font-mono text-body-sm">
           {p.code}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-500">
+        <span className="min-w-0 flex-1 truncate text-body-sm text-neutral-500">
           <DetectedWhere place={p} />
         </span>
-        <span className="text-[12px] tabular-nums text-neutral-600 dark:text-neutral-300">
+        <span className="text-body-sm tabular-nums text-neutral-600 dark:text-neutral-300">
           {p.onHand}
         </span>
       </Button>
@@ -140,17 +140,17 @@ export function UnorganizedCard({
           <Shuffle className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id="unorganized-title" className="text-[15px] font-semibold">
+          <h2 id="unorganized-title" className="text-heading-lg">
             {t('wms.shelves.unorg.title')}
           </h2>
-          <p className="text-[13px] text-neutral-500">
+          <p className="text-heading-md text-neutral-500">
             {t('wms.shelves.unorg.body', { n: unorganized.count, detected })}
           </p>
         </div>
       </div>
-      <p className="text-[30px] font-semibold leading-9 tabular-nums">
+      <p className="text-display-md leading-9 tabular-nums">
         {unorganized.count}
-        <span className="ms-1.5 text-[14px] font-normal text-neutral-500">
+        <span className="ms-1.5 text-body-md font-normal text-neutral-500">
           {t('wms.shelves.unorg.count', { units: unorganized.onHand })}
         </span>
       </p>

@@ -27,7 +27,7 @@ const COLS: { key: MessageKey; value: (l: HandoutLine) => number }[] = [
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="border-t border-surface-border px-5 py-4">
-      <h3 className="mb-2 text-sm font-semibold">{title}</h3>
+      <h3 className="mb-2 text-sm font-medium">{title}</h3>
       {children}
     </section>
   )
@@ -214,7 +214,7 @@ export function HandoutDrawer({
                         </td>
                       </tr>
                     ))}
-                    <tr className="border-t border-neutral-200 font-semibold dark:border-white/[0.1]">
+                    <tr className="border-t border-neutral-200 font-medium dark:border-white/[0.1]">
                       <td className="py-1.5">{t('wmsHandout.total')}</td>
                       <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.taken}</td>
                       <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.prepacked}</td>

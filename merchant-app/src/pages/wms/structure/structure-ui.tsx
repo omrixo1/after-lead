@@ -36,7 +36,7 @@ export function FillBar({
           style={{ width: `${fill === 'empty' ? 0 : Math.max(4, percent)}%` }}
         />
       </div>
-      <span className="w-9 text-end text-[11px] tabular-nums text-neutral-500">{percent}%</span>
+      <span className="w-9 text-end text-body-xs tabular-nums text-neutral-500">{percent}%</span>
     </div>
   )
 }
@@ -122,7 +122,7 @@ function PromptForm({
           value={value}
           onChange={(e) => setValue(transform ? transform(e.target.value) : e.target.value)}
         />
-        {error ? <p className="text-[12px] text-destructive">{error}</p> : null}
+        {error ? <p className="text-body-sm text-destructive">{error}</p> : null}
       </ModalBody>
       <ModalFooter
         cancelLabel={t('common.cancel')}

@@ -151,7 +151,7 @@ export function ShelfFront({
         </div>
       ))}
       {hidden > 0 ? (
-        <span className="shrink-0 self-center text-[11px] font-medium tabular-nums text-neutral-500">+{hidden}</span>
+        <span className="shrink-0 self-center text-body-xs tabular-nums text-neutral-500">+{hidden}</span>
       ) : null}
     </div>
   )
@@ -242,9 +242,9 @@ export function ShelfIllustration({
                 animate={{ opacity: 1 }}
                 transition={MOTION_TRANSITION.base}
                 className={cn(
-                  'flex w-5 items-center justify-center rounded text-[11px] tabular-nums transition-colors',
+                  'flex w-5 items-center justify-center rounded text-body-xs tabular-nums transition-colors',
                   focus === 'levels'
-                    ? 'bg-violet-500/10 font-semibold text-violet-600 dark:text-violet-300'
+                    ? 'bg-violet-500/10 font-medium text-violet-600 dark:text-violet-300'
                     : 'text-neutral-400',
                 )}
                 style={{ height: levelH }}
@@ -252,7 +252,7 @@ export function ShelfIllustration({
                 {i + 1}
               </motion.span>
             ))}
-            {extraLevels > 0 ? <span className="text-center text-[10px] text-neutral-400">+{extraLevels}</span> : null}
+            {extraLevels > 0 ? <span className="text-center text-body-xs text-neutral-400">+{extraLevels}</span> : null}
           </div>
         ) : null}
 
@@ -345,7 +345,7 @@ export function ShelfIllustration({
               {labels ? (
                 <span
                   className={cn(
-                    'mt-1 rounded text-center font-mono text-[11px] tabular-nums transition-colors',
+                    'mt-1 rounded text-center font-mono text-body-xs tabular-nums transition-colors',
                     !col.ghost && strong('units') ? 'font-semibold text-sky-600 dark:text-sky-300' : 'text-neutral-400',
                     !col.ghost && focus === 'units' && 'bg-sky-500/10',
                   )}
@@ -358,13 +358,13 @@ export function ShelfIllustration({
         </AnimatePresence>
 
         {extraUnits > 0 ? (
-          <span className="mb-6 shrink-0 self-center rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+          <span className="mb-6 shrink-0 self-center rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs tabular-nums text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
             +{extraUnits}
           </span>
         ) : null}
       </div>
       {extraPlaces > 0 && labels && placesOverflowLabel ? (
-        <span className="mt-1 text-[11px] tabular-nums text-neutral-400">{placesOverflowLabel(extraPlaces)}</span>
+        <span className="mt-1 text-body-xs tabular-nums text-neutral-400">{placesOverflowLabel(extraPlaces)}</span>
       ) : null}
     </div>
   )
@@ -373,7 +373,7 @@ export function ShelfIllustration({
 /** Legend dots for the fill colours. */
 export function FillLegend({ items }: { items: Array<{ fill: StructureBinFill; label: string }> }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 text-[11px] text-neutral-500">
+    <div className="flex flex-wrap items-center gap-3 text-body-xs text-neutral-500">
       {items.map((i) => (
         <span key={i.fill} className="inline-flex items-center gap-1.5">
           <span className={cn('inline-block size-2.5 rounded-[3px]', FILL_BOX[i.fill])} />

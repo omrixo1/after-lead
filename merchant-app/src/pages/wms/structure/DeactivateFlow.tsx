@@ -119,14 +119,14 @@ export function DeactivateFlow({
             {result.conflicts.map((c) => (
               <li key={c.locationId} className="flex items-start gap-3 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="font-mono text-[13px] font-medium">{c.code}</p>
-                  <p className="truncate text-[12px] text-neutral-500">
+                  <p className="font-mono text-body-md">{c.code}</p>
+                  <p className="truncate text-body-sm text-neutral-500">
                     {c.products.length
                       ? c.products.map((p) => `${p.sku ?? p.title} × ${p.onHand}`).join(' · ')
                       : t('wms.structure.blocked.openTasks')}
                   </p>
                   {c.reserved > 0 ? (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                    <p className="text-body-xs text-amber-700 dark:text-amber-300">
                       {t('wms.structure.blocked.reserved', { n: c.reserved })}
                     </p>
                   ) : null}

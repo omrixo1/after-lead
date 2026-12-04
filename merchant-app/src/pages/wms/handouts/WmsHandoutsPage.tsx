@@ -134,7 +134,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         />
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-foreground">{t('wmsHandout.title')}</h2>
+          <h2 className="text-base font-medium text-foreground">{t('wmsHandout.title')}</h2>
           <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>
             <Plus className="size-4" />
             {t('wmsHandout.new')}

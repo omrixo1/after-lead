@@ -344,13 +344,13 @@ export function WmsStructurePage() {
             <ShelfIllustration type="SHELVING" units={3} levels={3} places={3} height={170} labels={false} demo />
           </div>
           <div className="space-y-2">
-            <h2 className="text-[24px] font-semibold leading-8">{t('wms.shelves.empty.title')}</h2>
-            <p className="text-[14px] text-neutral-500">
+            <h2 className="text-display-sm leading-8">{t('wms.shelves.empty.title')}</h2>
+            <p className="text-heading-md text-neutral-500">
               {canEdit ? t('wms.shelves.empty.body') : t('wms.structure.emptyReadOnly')}
             </p>
           </div>
           {canEdit ? (
-            <Button size="lg" className="h-12 rounded-xl px-6 text-[15px]" onClick={() => openWizard()}>
+            <Button size="lg" className="h-12 rounded-xl px-6 text-heading-lg" onClick={() => openWizard()}>
               <Plus className="size-5" />
               {t('wms.shelves.empty.cta')}
             </Button>
@@ -379,8 +379,8 @@ export function WmsStructurePage() {
                 <ShelfIllustration type="SHELVING" units={3} levels={3} places={3} height={110} labels={false} demo />
               </div>
               <div className="space-y-1">
-                <h2 className="text-[17px] font-semibold">{t('wms.shelves.first.title')}</h2>
-                <p className="text-[13px] text-neutral-500">{t('wms.shelves.first.body')}</p>
+                <h2 className="text-heading-lg">{t('wms.shelves.first.title')}</h2>
+                <p className="text-heading-md text-neutral-500">{t('wms.shelves.first.body')}</p>
               </div>
               {canEdit ? (
                 <Button onClick={() => openWizard()}>
@@ -399,8 +399,8 @@ export function WmsStructurePage() {
                 key={s.label}
                 className="rounded-2xl border border-surface-border bg-surface-2 shadow-card px-5 py-4"
               >
-                <p className="text-[13px] text-neutral-500">{s.label}</p>
-                <TweenNumber value={s.value} className={cn('mt-0.5 block text-[30px] font-semibold leading-9 tabular-nums', s.tone)} />
+                <p className="text-label text-neutral-500">{s.label}</p>
+                <TweenNumber value={s.value} className={cn('mt-0.5 block text-display-md leading-9 tabular-nums', s.tone)} />
               </div>
             ))}
           </div>
@@ -409,8 +409,8 @@ export function WmsStructurePage() {
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/30 bg-primary/[0.06] px-4 py-3 animate-in fade-in-0 slide-in-from-top-2">
               <PartyPopper className="size-5 shrink-0 text-primary" />
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-semibold">{t('wms.shelves.tip.title', { aisle: activeTip.aisle })}</p>
-                <p className="text-[13px] text-neutral-600 dark:text-neutral-300">{t('wms.shelves.tip.body')}</p>
+                <p className="text-heading-md">{t('wms.shelves.tip.title', { aisle: activeTip.aisle })}</p>
+                <p className="text-heading-md text-neutral-600 dark:text-neutral-300">{t('wms.shelves.tip.body')}</p>
               </div>
               <Button
                 disabled={!tipIds.length || printing}
@@ -439,7 +439,7 @@ export function WmsStructurePage() {
               <section key={zone.areaId ?? 'none'} className="space-y-3">
                 {showZones ? (
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+                    <h2 className="flex items-center gap-2 text-heading-lg">
                       {zoneName}
                       {area ? <AreaFlagIcons area={area} /> : null}
                     </h2>
@@ -497,7 +497,7 @@ export function WmsStructurePage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[13px] text-neutral-500">{t('wms.structure.tree.zoneEmpty')}</p>
+                  <p className="text-body-md text-neutral-500">{t('wms.structure.tree.zoneEmpty')}</p>
                 )}
               </section>
             )

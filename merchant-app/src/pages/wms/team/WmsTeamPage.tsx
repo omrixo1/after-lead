@@ -50,7 +50,7 @@ import { WmsTeamWorkersTable } from './WmsTeamWorkersTable'
 
 const PERIODS: WmsTeamPeriod[] = ['today', 'yesterday', '7d', 'custom']
 const SHIFTS: WmsTeamShift[] = ['all', 'morning', 'afternoon']
-const FILTER_CLASS = 'h-9 min-w-[9rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-[13px]'
+const FILTER_CLASS = 'h-9 min-w-[9rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-body-md'
 
 function isPeriod(v: string | null): v is WmsTeamPeriod {
   return PERIODS.includes(v as WmsTeamPeriod)
@@ -191,14 +191,14 @@ export function WmsTeamPage() {
           <>
             <Input
               type="date"
-              className="h-9 w-auto text-[13px]"
+              className="h-9 w-auto text-label"
               aria-label={t('wmsTeam.filter.from')}
               value={filters.from ?? ''}
               onChange={(e) => set({ from: e.target.value || null })}
             />
             <Input
               type="date"
-              className="h-9 w-auto text-[13px]"
+              className="h-9 w-auto text-label"
               aria-label={t('wmsTeam.filter.to')}
               value={filters.to ?? ''}
               min={filters.from}
@@ -249,7 +249,7 @@ export function WmsTeamPage() {
       </div>
 
       {boardQ.isError && !board ? (
-        <div role="alert" className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
+        <div role="alert" className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
           {t('wmsTeam.error')}
           <Button size="sm" variant="secondary" onClick={() => void boardQ.refetch()}>
             {t('wmsTeam.retry')}
@@ -314,7 +314,7 @@ export function WmsTeamPage() {
               </div>
 
               {board.late.orders.length > 0 ? (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
                   <p className="mb-1 font-medium">{t('wmsTeam.late.title', { h: settings.lateAfterHours })}</p>
                   <ul className="flex flex-wrap gap-1.5">
                     {board.late.orders.map((o) => (

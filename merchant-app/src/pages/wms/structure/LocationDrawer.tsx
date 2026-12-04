@@ -101,7 +101,7 @@ export function LocationDrawer({
             <ModalHeader
               className="border-b border-neutral-200 dark:border-white/[0.08]"
               title={
-                <span className="font-mono text-[18px]" title={position ?? undefined}>
+                <span className="font-mono text-heading-lg" title={position ?? undefined}>
                   {loc!.code}
                 </span>
               }
@@ -116,7 +116,7 @@ export function LocationDrawer({
                 <Section title={t('wms.shelves.drawer.where')}>
                   <div className="flex items-end gap-4 rounded-xl bg-neutral-50 p-4 dark:bg-white/[0.03]">
                     <ShelfFront units={[rackToView(rack)]} size="md" highlightId={loc!.id} className="w-28 shrink-0" />
-                    <p className="flex flex-wrap gap-x-2 gap-y-1 text-[13px] font-medium">
+                    <p className="flex flex-wrap gap-x-2 gap-y-1 text-body-md">
                       {positionParts.map(([part, key, v]) => (
                         <span key={part} className={PART_COLOR[part]}>
                           {t(key, { v: v! })}
@@ -134,11 +134,11 @@ export function LocationDrawer({
                 ].map((k) => (
                   <div key={k.label} className="rounded-lg bg-neutral-50 px-3 py-2 dark:bg-white/[0.04]">
                     <p className={typo.meta}>{k.label}</p>
-                    <p className="text-[18px] font-semibold tabular-nums">{k.value}</p>
+                    <p className="text-heading-lg tabular-nums">{k.value}</p>
                   </div>
                 ))}
               </div>
-              <p className="flex items-center gap-2 text-[12px] text-neutral-600 dark:text-neutral-300">
+              <p className="flex items-center gap-2 text-body-sm text-neutral-600 dark:text-neutral-300">
                 <FillDot fill={fill} />
                 {t(FILL_LABEL[fill])}
               </p>
@@ -190,10 +190,10 @@ export function LocationDrawer({
                     {d.contents.map((c) => (
                       <li key={c.variantId} className="flex items-center gap-3 px-3 py-2">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13px] font-medium">{c.title}</p>
-                          <p className="truncate font-mono text-[11px] text-neutral-500">{c.sku ?? c.barcode ?? '—'}</p>
+                          <p className="truncate text-heading-md">{c.title}</p>
+                          <p className="truncate font-mono text-body-xs text-neutral-500">{c.sku ?? c.barcode ?? '—'}</p>
                         </div>
-                        <span className="text-[13px] font-semibold tabular-nums">{c.onHand}</span>
+                        <span className="text-body-md font-semibold tabular-nums">{c.onHand}</span>
                       </li>
                     ))}
                   </ul>
@@ -208,7 +208,7 @@ export function LocationDrawer({
                     {d.fifoLayers.map((l, i) => (
                       <li
                         key={l.id}
-                        className="flex items-center gap-3 rounded-lg bg-neutral-50 px-3 py-2 text-[12px] dark:bg-white/[0.04]"
+                        className="flex items-center gap-3 rounded-lg bg-neutral-50 px-3 py-2 text-body-sm dark:bg-white/[0.04]"
                       >
                         <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-semibold tabular-nums dark:bg-white/10">
                           {i + 1}
@@ -230,7 +230,7 @@ export function LocationDrawer({
                     {d.recentMovements.map((m) => {
                       const incoming = m.toCode === loc!.code
                       return (
-                        <li key={m.id} className="flex items-start gap-3 text-[12px]">
+                        <li key={m.id} className="flex items-start gap-3 text-body-sm">
                           <span
                             className={cn(
                               'mt-0.5 w-10 shrink-0 text-end font-semibold tabular-nums',

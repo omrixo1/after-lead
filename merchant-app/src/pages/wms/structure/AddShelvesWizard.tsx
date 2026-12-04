@@ -395,7 +395,7 @@ function WizardBody({
       >
         <div className="flex items-center gap-3">
           <WizardProgress segments value={index + 1} total={STEPS.length} className="flex-1" />
-          <span className="shrink-0 text-[12px] tabular-nums text-neutral-500">
+          <span className="shrink-0 text-body-sm tabular-nums text-neutral-500">
             {t('wms.shelves.wiz.step', { n: index + 1, total: STEPS.length })}
           </span>
         </div>
@@ -404,10 +404,10 @@ function WizardBody({
       <ModalBody className="flex min-h-0 flex-1 flex-col gap-5 p-5 md:px-8 md:py-6">
         <WizardStep stepKey={step} index={index} className="flex shrink-0 flex-col gap-4">
           <div className="space-y-1">
-            <h2 className="text-[22px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50">
+            <h2 className="text-display-sm leading-7 text-neutral-900 dark:text-neutral-50">
               {t(question[step])}
             </h2>
-            {help[step] ? <p className="text-[13px] text-neutral-500">{t(help[step])}</p> : null}
+            {help[step] ? <p className="text-body-md text-neutral-500">{t(help[step])}</p> : null}
           </div>
 
           {step === 'type' ? (
@@ -425,7 +425,7 @@ function WizardBody({
           {step === 'where' ? (
             <div className="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <div className="space-y-3">
-                <Label className="text-[13px]">{t('wms.shelves.wiz.aisle.label')}</Label>
+                <Label className="text-label">{t('wms.shelves.wiz.aisle.label')}</Label>
                 <AislePicker
                   mode={aisleMode}
                   onModeChange={changeMode}
@@ -435,7 +435,7 @@ function WizardBody({
                   label={t('wms.shelves.wiz.aisle.label')}
                 />
                 {existingAisle ? (
-                  <p className="rounded-xl bg-sky-500/10 px-3.5 py-2.5 text-[13px] text-sky-800 dark:text-sky-200">
+                  <p className="rounded-xl bg-sky-500/10 px-3.5 py-2.5 text-body-md text-sky-800 dark:text-sky-200">
                     {t('wms.shelves.wiz.aisle.append', {
                       aisle,
                       n: existingAisle.units,
@@ -443,19 +443,19 @@ function WizardBody({
                     })}
                   </p>
                 ) : legacyOnAisle ? (
-                  <p className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-900 dark:text-amber-100">
+                  <p className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-body-md text-amber-900 dark:text-amber-100">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                     {t('wms.shelves.wiz.aisle.legacy', { aisle, n: legacyOnAisle })}
                   </p>
                 ) : null}
               </div>
               <div className="space-y-3">
-                <Label htmlFor="wiz-zone" className="inline-flex items-center gap-1.5 text-[13px]">
+                <Label htmlFor="wiz-zone" className="inline-flex items-center gap-1.5 text-label">
                   {t('wms.shelves.wiz.zone.label')}
                   <HelpTip text={t('wms.shelves.wiz.zone.tip')} />
                 </Label>
                 {existingAisle ? (
-                  <p className="rounded-xl bg-neutral-100 px-3.5 py-2.5 text-[13px] text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300">
+                  <p className="rounded-xl bg-neutral-100 px-3.5 py-2.5 text-body-md text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300">
                     {existingAisle.zoneName
                       ? t('wms.shelves.wiz.zone.locked', { zone: existingAisle.zoneName })
                       : t('wms.structure.zone.none')}
@@ -490,7 +490,7 @@ function WizardBody({
                   onActivate={() => setEditing('units')}
                 />
                 {preset.fixedLevels ? (
-                  <div className="flex items-center rounded-2xl border-2 border-dashed border-neutral-200 p-4 text-[13px] text-neutral-500 dark:border-white/10">
+                  <div className="flex items-center rounded-2xl border-2 border-dashed border-neutral-200 p-4 text-body-md text-neutral-500 dark:border-white/10">
                     {t('wms.shelves.wiz.size.fixedLevels')}
                   </div>
                 ) : (
@@ -530,7 +530,7 @@ function WizardBody({
                 <Collapsible open={moreOpen}>
                   <CollapsibleContent>
                     <div className="flex flex-wrap items-center gap-3 border-t border-neutral-200 px-3.5 py-3 dark:border-white/10">
-                      <Label htmlFor="wiz-capacity" className="text-[13px]">
+                      <Label htmlFor="wiz-capacity" className="text-label">
                         {t('wms.shelves.wiz.capacity')}
                       </Label>
                       <Input
@@ -542,7 +542,7 @@ function WizardBody({
                         onChange={(e) => setCapacity(e.target.value.replace(/\D/g, '').slice(0, 7))}
                         className="w-40 tabular-nums"
                       />
-                      <p className="text-[12px] text-neutral-500">{t('wms.shelves.wiz.capacityHelp')}</p>
+                      <p className="text-body-sm text-neutral-500">{t('wms.shelves.wiz.capacityHelp')}</p>
                     </div>
                   </CollapsibleContent>
                 </Collapsible>
@@ -553,7 +553,7 @@ function WizardBody({
           {step === 'review' ? (
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-4">
-                <dl className="divide-y divide-neutral-200 rounded-2xl border border-neutral-200 text-[13px] dark:divide-white/10 dark:border-white/10">
+                <dl className="divide-y divide-neutral-200 rounded-2xl border border-neutral-200 text-body-md dark:divide-white/10 dark:border-white/10">
                   {[
                     {
                       k: t('wms.shelves.wiz.review.type'),
@@ -589,15 +589,15 @@ function WizardBody({
                   ))}
                   <div className="flex items-center justify-between gap-3 bg-neutral-50 px-4 py-2.5 dark:bg-white/[0.03]">
                     <dt className="font-medium">{t('wms.shelves.wiz.review.total')}</dt>
-                    <dd className="text-[18px] font-semibold tabular-nums text-primary">{total}</dd>
+                    <dd className="text-heading-lg tabular-nums text-primary">{total}</dd>
                   </div>
                 </dl>
                 <fieldset className="space-y-2">
-                  <legend className="mb-1 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+                  <legend className="mb-1 text-th uppercase tracking-wide text-neutral-500">
                     {t('wms.shelves.wiz.review.flags')}
                   </legend>
                   {AREA_FLAG_KEYS.map((k) => (
-                    <label key={k} className="flex items-center justify-between gap-3 text-[13px]">
+                    <label key={k} className="flex items-center justify-between gap-3 text-label">
                       <span className={cn(!zoneName && 'text-neutral-400')}>{t(`wms.shelves.wiz.flag.${k}`)}</span>
                       <Switch
                         checked={Boolean(flags[k])}
@@ -607,13 +607,13 @@ function WizardBody({
                     </label>
                   ))}
                   {!zoneName ? (
-                    <p className="text-[12px] text-neutral-500">{t('wms.shelves.wiz.review.flagsNeedZone')}</p>
+                    <p className="text-body-sm text-neutral-500">{t('wms.shelves.wiz.review.flagsNeedZone')}</p>
                   ) : null}
                 </fieldset>
               </div>
               <div className="space-y-4">
                 <div className="rounded-2xl border-2 border-dashed border-neutral-300 bg-white p-4 dark:border-white/15 dark:bg-white/[0.02]">
-                  <p className="mb-3 flex items-center justify-center gap-1.5 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+                  <p className="mb-3 flex items-center justify-center gap-1.5 text-th uppercase tracking-wide text-neutral-500">
                     {t('wms.shelves.wiz.ready.example')}
                     <HelpTip text={t('wms.shelves.wiz.ready.exampleTip')} />
                   </p>
@@ -625,13 +625,13 @@ function WizardBody({
                 </div>
                 {warnings.length ? (
                   <div className="space-y-2" role="status">
-                    <p className="text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+                    <p className="text-th uppercase tracking-wide text-neutral-500">
                       {t('wms.shelves.wiz.review.warnings')}
                     </p>
                     {warnings.map((w) => (
                       <p
                         key={w}
-                        className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-900 dark:text-amber-100"
+                        className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-body-md text-amber-900 dark:text-amber-100"
                       >
                         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                         {w}
@@ -659,7 +659,7 @@ function WizardBody({
                             <span
                               key={code}
                               className={cn(
-                                'rounded-md px-1.5 py-0.5 font-mono text-[11px]',
+                                'rounded-md px-1.5 py-0.5 font-mono text-body-xs',
                                 conflicts.includes(code)
                                   ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
                                   : 'bg-neutral-100 text-neutral-700 dark:bg-white/[0.06] dark:text-neutral-200',
@@ -677,7 +677,7 @@ function WizardBody({
             </div>
           ) : null}
 
-          {stepError ? <p className="text-[13px] text-destructive">{t(stepError, { detail: '' })}</p> : null}
+          {stepError ? <p className="text-body-md text-destructive">{t(stepError, { detail: '' })}</p> : null}
         </WizardStep>
 
         <div
@@ -686,7 +686,7 @@ function WizardBody({
         >
           <div className="absolute inset-x-5 top-3 flex items-start justify-between gap-3">
             {step === 'type' ? (
-              <span className="inline-flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1 text-[13px] font-medium shadow-sm">
+              <span className="inline-flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1 text-body-md shadow-sm">
                 <TypeIcon className="size-4 text-neutral-500" />
                 {t(RACK_TYPE_META[type].label)}
               </span>
@@ -698,10 +698,10 @@ function WizardBody({
                   step === 'where' ? 'border-primary' : 'border-neutral-200 dark:border-white/10',
                 )}
               >
-                <span className="text-[12px] text-neutral-500">{t('wms.shelves.wiz.aisle.label')}</span>
-                <span className="font-mono text-[20px] font-bold leading-7">{input.aisle || '?'}</span>
+                <span className="text-label-sm text-neutral-500">{t('wms.shelves.wiz.aisle.label')}</span>
+                <span className="font-mono text-chart-value leading-7">{input.aisle || '?'}</span>
                 {zoneName ? (
-                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
                     {zoneName}
                   </span>
                 ) : null}
@@ -710,7 +710,7 @@ function WizardBody({
             {step === 'review' ? (
               <span
                 dir="ltr"
-                className="animate-pulse rounded-lg bg-primary px-2.5 py-1 font-mono text-[13px] font-semibold text-white"
+                className="animate-pulse rounded-lg bg-primary px-2.5 py-1 font-mono text-body-md text-white"
               >
                 {exampleCode}
               </span>
@@ -733,7 +733,7 @@ function WizardBody({
             />
           </div>
           {step === 'size' || step === 'review' ? (
-            <p className="mt-2 text-center text-[14px] font-medium tabular-nums text-neutral-600 dark:text-neutral-300">
+            <p className="mt-2 text-center text-body-md tabular-nums text-neutral-600 dark:text-neutral-300">
               <bdi>{t('wms.structure.tree.aisle', { aisle: input.aisle || '?' })}</bdi>
               <span className="mx-2 text-neutral-400 dark:text-neutral-500">·</span>
               <bdi>
@@ -748,7 +748,7 @@ function WizardBody({
         <Button type="button" variant="ghost" disabled={index === 0 || Boolean(busy)} onClick={() => go(-1)}>
           {t('wms.shelves.wiz.back')}
         </Button>
-        <span className="hidden text-[12px] text-neutral-400 md:inline">{t('wms.shelves.wiz.kbd')}</span>
+        <span className="hidden text-button text-neutral-400 md:inline">{t('wms.shelves.wiz.kbd')}</span>
         {step === 'review' ? (
           <div className="flex items-center gap-2">
             <Button

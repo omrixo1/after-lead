@@ -37,8 +37,8 @@ export function WmsTeamWorkersTable({
   const { t } = useI18n()
   return (
     <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card" style={dtFont}>
-      <table className="w-full min-w-[1440px] text-start text-[13px]">
-        <thead className="border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 dark:border-white/[0.08] dark:bg-neutral-900/85">
+      <table className="w-full min-w-[1440px] text-start text-body-md">
+        <thead className="border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 dark:border-white/[0.08] dark:bg-neutral-900/85">
           <tr>
             <th className="sticky start-0 z-10 bg-inherit px-3 py-2 text-start">{t('wmsTeam.col.worker')}</th>
             <th className="px-3 py-2 text-start">{t('wmsTeam.col.first')}</th>

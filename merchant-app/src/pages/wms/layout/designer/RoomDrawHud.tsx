@@ -88,12 +88,12 @@ export function RoomDrawHud({
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wide text-[var(--settings-body)]">
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-body-xs uppercase tracking-wide text-[var(--settings-body)]">
         <span>{t('wms.layout.wallN', { n: pointCount || 1 })}</span>
         <span>Σ {formatLength(runningPerimeterM, unit)}</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <label className="flex flex-1 flex-col gap-0.5 text-[10px] text-[var(--settings-body)]">
+        <label className="flex flex-1 flex-col gap-0.5 text-body-xs text-[var(--settings-body)]">
           {t('wms.layout.length')}
           <input
             ref={lenRef}
@@ -110,11 +110,11 @@ export function RoomDrawHud({
                 commitLen()
               }
             }}
-            className="h-8 rounded-md border border-[var(--settings-border)] px-2 text-[13px] font-semibold text-[var(--settings-title)]"
+            className="h-8 rounded-md border border-[var(--settings-border)] px-2 text-heading-md text-[var(--settings-title)]"
             placeholder={`12 / 350cm / 3m50`}
           />
         </label>
-        <label className="flex w-[72px] flex-col gap-0.5 text-[10px] text-[var(--settings-body)]">
+        <label className="flex w-[72px] flex-col gap-0.5 text-body-xs text-[var(--settings-body)]">
           {t('wms.layout.angle')}
           <input
             ref={angRef}
@@ -132,12 +132,12 @@ export function RoomDrawHud({
                 commitLen()
               }
             }}
-            className="h-8 rounded-md border border-[var(--settings-border)] px-2 text-[13px] text-[var(--settings-title)]"
+            className="h-8 rounded-md border border-[var(--settings-border)] px-2 text-heading-md text-[var(--settings-title)]"
             placeholder="0"
           />
         </label>
       </div>
-      <p className="mt-1 text-[10px] text-[var(--settings-body)]">
+      <p className="mt-1 text-body-xs text-[var(--settings-body)]">
         {t('wms.layout.hudHint', {
           len: formatLength(lengthM, unit),
           ang: formatAngle(angleDeg),

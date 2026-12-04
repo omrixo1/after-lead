@@ -46,12 +46,12 @@ export function PrintLabelsDialog({ request, onClose }: { request: PrintRequest;
                     : 'border-neutral-200 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.04]',
                 )}
               >
-                <span className="text-[15px] font-semibold tabular-nums">{label(f)}</span>
-                <span className="text-[11px] text-neutral-500">{t(f === 'A4' ? 'wms.labels.dialog.sheet' : 'wms.labels.dialog.roll')}</span>
+                <span className="text-heading-lg tabular-nums">{label(f)}</span>
+                <span className="text-body-xs text-neutral-500">{t(f === 'A4' ? 'wms.labels.dialog.sheet' : 'wms.labels.dialog.roll')}</span>
               </Button>
             ))}
           </div>
-          <p className="text-[12px] text-neutral-500">{t('wms.labels.dialog.remember')}</p>
+          <p className="text-button text-neutral-500">{t('wms.labels.dialog.remember')}</p>
         </ModalBody>
         <ModalFooter
           cancelLabel={t('common.cancel')}

@@ -72,18 +72,18 @@ export function ArchiveEmptyDialog({
                   {data.archivable.slice(0, SHOW_CODES).map((a) => (
                     <span
                       key={a.locationId}
-                      className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/[0.06]"
+                      className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-body-xs dark:bg-white/[0.06]"
                     >
                       {a.code}
                     </span>
                   ))}
                   {Math.max(0, n - SHOW_CODES) > 0 ? (
-                    <span className="px-1 text-[11px] text-neutral-500">{`+${n - SHOW_CODES}`}</span>
+                    <span className="px-1 text-body-xs text-neutral-500">{`+${n - SHOW_CODES}`}</span>
                   ) : null}
                 </div>
               ) : null}
               {data.blocked.length ? (
-                <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-100">
+                <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-body-md text-amber-900 dark:text-amber-100">
                   {t('wms.shelves.archive.blocked', { n: data.blocked.length })}
                 </p>
               ) : null}

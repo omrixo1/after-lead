@@ -148,13 +148,13 @@ export function WmsLocationsPanel({ warehouse }: Props) {
   if (external) {
     return (
       <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-5">
-        <h3 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+        <h3 className="text-heading-lg text-neutral-900 dark:text-neutral-50">
           {warehouse.name}
         </h3>
-        <p className="mt-1 text-[13px] text-neutral-600 dark:text-neutral-300">
+        <p className="mt-1 text-body-md text-neutral-600 dark:text-neutral-300">
           {t('wms.locations.externalMirror')}
         </p>
-        <dl className="mt-4 grid gap-2 text-[13px]">
+        <dl className="mt-4 grid gap-2 text-body-md">
           <div className="flex justify-between gap-3">
             <dt className="text-neutral-500">{t('products.locations.col.type')}</dt>
             <dd className="font-medium">
@@ -177,10 +177,10 @@ export function WmsLocationsPanel({ warehouse }: Props) {
     <div className="flex min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+          <h3 className="text-heading-lg text-neutral-900 dark:text-neutral-50">
             {warehouse.name}
           </h3>
-          <p className="text-[12px] text-neutral-500">{t('wms.locations.subtitle')}</p>
+          <p className="text-body-sm text-neutral-500">{t('wms.locations.subtitle')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => setBulkOpen(true)}>
@@ -210,7 +210,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
       ) : (
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[220px_1fr]">
           <aside className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-3 text-sm">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+            <p className="mb-2 text-body-xs uppercase tracking-wide text-neutral-500">
               {t('wms.locations.tree')}
             </p>
             <ul className="space-y-0.5">
@@ -239,8 +239,8 @@ export function WmsLocationsPanel({ warehouse }: Props) {
                           <button
                             type="button"
                             className={cn(
-                              'font-mono text-[12px] text-neutral-600 hover:text-primary dark:text-neutral-300',
-                              selected.has(l.id) && 'font-semibold text-primary',
+                              'font-mono text-body-sm text-neutral-600 hover:text-primary dark:text-neutral-300',
+                              selected.has(l.id) && 'font-medium text-primary',
                             )}
                             onClick={() => toggle(l.id)}
                             onDoubleClick={() => void openStock(l.id)}
@@ -254,14 +254,14 @@ export function WmsLocationsPanel({ warehouse }: Props) {
                 </li>
               ))}
               {zones.length === 0 ? (
-                <li className="text-[12px] text-neutral-500">{t('wms.locations.empty')}</li>
+                <li className="text-body-sm text-neutral-500">{t('wms.locations.empty')}</li>
               ) : null}
             </ul>
           </aside>
 
           <div className="overflow-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 border-b bg-neutral-50 text-[11px] uppercase text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
+              <thead className="sticky top-0 border-b bg-neutral-50 text-body-xs uppercase text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
                 <tr>
                   <th className="w-8 px-3 py-2" />
                   <th className="px-3 py-2">{t('wms.structure.col.code')}</th>

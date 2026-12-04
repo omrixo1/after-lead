@@ -41,7 +41,7 @@ export function MyHandoutStrip() {
     <div className="mb-3 flex w-full max-w-2xl flex-wrap items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-950 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-100">
       <Hand className="size-4 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">{t('wmsHandout.mine.title')}</p>
+        <p className="font-medium">{t('wmsHandout.mine.title')}</p>
         <p className="text-xs opacity-80">
           {t('wmsHandout.mine.held', { n: h.totals.held })} · {t('wmsHandout.mine.parcels', { n: parcels })}
         </p>

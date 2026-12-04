@@ -321,7 +321,7 @@ export function WmsStructureLocationsPage() {
               {q && productHits.length ? (
                 <div className="space-y-1.5 border-b border-neutral-200 bg-sky-50/60 px-4 py-3 dark:border-white/[0.08] dark:bg-sky-500/10">
                   {productHits.map((h) => (
-                    <p key={h.label} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+                    <p key={h.label} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label">
                       <MapPin className="size-3.5 text-sky-600 dark:text-sky-300" />
                       <span className="font-medium">
                         {t('wms.structure.locations.found', { product: h.label, n: h.bins.length, units: h.total })}
@@ -329,7 +329,7 @@ export function WmsStructureLocationsPage() {
                       {h.bins.slice(0, 8).map((b) => (
                         <span
                           key={b.code}
-                          className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] shadow-[0_0_0_1px_rgba(0,0,0,0.06)]"
+                          className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-body-xs shadow-[0_0_0_1px_rgba(0,0,0,0.06)]"
                         >
                           {b.code} · {b.qty}
                         </span>
@@ -399,7 +399,7 @@ export function WmsStructureLocationsPage() {
                       )}
                     />
                     {isAisle ? (
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-[16px] font-bold text-primary">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-heading-lg text-primary">
                         {groupAisle}
                       </span>
                     ) : (
@@ -414,9 +414,9 @@ export function WmsStructureLocationsPage() {
                         <GroupIcon className="size-4" />
                       </span>
                     )}
-                    <span className="text-[13px] font-semibold">{groupTitle}</span>
+                    <span className="text-heading-md">{groupTitle}</span>
                     {views ? <ShelfFront units={views} size="xs" maxUnits={10} className="w-40" /> : null}
-                    <span className="ms-auto text-[12px] tabular-nums text-neutral-500">
+                    <span className="ms-auto text-body-sm tabular-nums text-neutral-500">
                       {t(groupRows.length === 1 ? 'wms.shelves.loc.groupCountOne' : 'wms.shelves.loc.groupCount', { n: groupRows.length })}
                       {' · '}
                       {t(used <= 1 ? 'wms.shelves.loc.groupUsedOne' : 'wms.shelves.loc.groupUsed', { n: used })}
@@ -438,9 +438,9 @@ export function WmsStructureLocationsPage() {
                     />
                   </DataTableCell>
                   <DataTableCell>
-                    <span className="font-mono text-[13px] font-medium">{r.code}</span>
+                    <span className="font-mono text-body-md">{r.code}</span>
                     {r.isSystem ? (
-                      <span className="ms-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-500 dark:bg-white/10">
+                      <span className="ms-2 rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-500 dark:bg-white/10">
                         {t('wms.structure.locations.system')}
                       </span>
                     ) : null}
@@ -459,17 +459,17 @@ export function WmsStructureLocationsPage() {
                   </DataTableCell>
                   <DataTableCell>
                     {r.matches.length ? (
-                      <span className="truncate text-[12px] font-medium text-sky-700 dark:text-sky-300">
+                      <span className="truncate text-body-sm text-sky-700 dark:text-sky-300">
                         {r.matches.map((m) => `${m.sku ?? m.title} × ${m.qty}`).join(' · ')}
                       </span>
                     ) : (
-                      <span className={cn('text-[12px]', r.productCount ? '' : 'text-neutral-400')}>
+                      <span className={cn('text-body-sm', r.productCount ? '' : 'text-neutral-400')}>
                         {t('wms.structure.locations.productCount', { n: r.productCount })}
                       </span>
                     )}
                   </DataTableCell>
                   <DataTableCell>
-                    <span className="inline-flex items-center gap-1.5 text-[12px]">
+                    <span className="inline-flex items-center gap-1.5 text-body-sm">
                       <FillDot fill={r.fill} />
                       {t(FILL_LABEL[r.fill])}
                     </span>

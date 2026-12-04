@@ -69,7 +69,7 @@ function RoomShapeForm({ unit, onApply, onClose }: RoomShapeDialogProps) {
       <input
         value={draft[key] ?? formatLength(dims[key] ?? 0, unit).replace(` ${unit}`, '')}
         onChange={(e) => setField(key, e.target.value)}
-        className="h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
+        className="h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-body-md"
         dir="ltr"
         placeholder={`e.g. 20 or 2000cm`}
       />
@@ -84,7 +84,7 @@ function RoomShapeForm({ unit, onApply, onClose }: RoomShapeDialogProps) {
         onClose={onClose}
       />
       <ModalBody className="text-[var(--settings-body)]">
-        <p className="text-[12px]">{t('wms.layout.shapeBody', { unit })}</p>
+        <p className="text-body-sm">{t('wms.layout.shapeBody', { unit })}</p>
         <div className="flex flex-wrap gap-1.5">
           {SHAPE_KEYS.map((s) => (
             <button
@@ -95,9 +95,9 @@ function RoomShapeForm({ unit, onApply, onClose }: RoomShapeDialogProps) {
                 setDims(DEFAULT_SHAPE_DIMS[s.id])
                 setDraft({})
               }}
-              className={`rounded-full px-3 py-1 text-[12px] ${
+              className={`rounded-full px-3 py-1 text-body-sm ${
                 id === s.id
-                  ? 'bg-[var(--settings-primary-soft)] font-semibold text-[var(--settings-title)]'
+                  ? 'bg-[var(--settings-primary-soft)] font-medium text-[var(--settings-title)]'
                   : 'bg-[var(--settings-hover)] text-[var(--settings-body)]'
               }`}
             >

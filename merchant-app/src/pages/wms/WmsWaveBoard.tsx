@@ -99,19 +99,19 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
     return <WmsStationSkeleton withHeader={false} />
   }
 
-  const waveTableClass = 'w-full min-w-[720px] text-left text-[13px]'
+  const waveTableClass = 'w-full min-w-[720px] text-left text-body-md'
   const waveHeadClass =
-    'border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-400 dark:border-neutral-800'
+    'border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-800'
   const waveThClass = 'px-3 py-2 font-medium'
 
   return (
     <StickyTableShell className="min-h-0 flex-1" contentClassName="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[17px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+          <h2 className="text-heading-lg tracking-tight text-neutral-900 dark:text-neutral-100">
             {t('wmsWave.board.title')}
           </h2>
-          <p className="mt-0.5 text-[13px] text-neutral-500">{t('wmsWave.board.subtitle')}</p>
+          <p className="mt-0.5 text-heading-md text-neutral-500">{t('wmsWave.board.subtitle')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="secondary" size="sm" onClick={() => void reload()} disabled={busy}>
@@ -131,7 +131,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </p>
       ) : null}
@@ -154,11 +154,11 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
       ) : null}
 
       <section>
-        <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+        <h3 className="mb-2 text-th uppercase tracking-wide text-neutral-500">
           {t('wmsWave.suggestions')}
         </h3>
         {suggestions.length === 0 ? (
-          <p className="text-[13px] text-neutral-500">{t('wmsWave.noSuggestions')}</p>
+          <p className="text-body-md text-neutral-500">{t('wmsWave.noSuggestions')}</p>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {suggestions.slice(0, 9).map((s) => (
@@ -177,10 +177,10 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
                 }
                 className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-left transition hover:border-neutral-300 hover:shadow-sm dark:border-neutral-800 dark:bg-neutral-900"
               >
-                <span className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">
+                <span className="text-body-xs uppercase tracking-wide text-neutral-400">
                   {t(`wmsWave.kind.${s.kind}` as MessageKey)}
                 </span>
-                <span className="mt-1 block text-[14px] font-medium text-neutral-900 dark:text-neutral-100">
+                <span className="mt-1 block text-heading-md text-neutral-900 dark:text-neutral-100">
                   {s.title}
                 </span>
               </button>
@@ -190,11 +190,11 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
       </section>
 
       <section>
-        <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+        <h3 className="mb-2 text-th uppercase tracking-wide text-neutral-500">
           {t('wmsWave.list')}
         </h3>
         {waves.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-10 text-center text-[13px] text-neutral-500 dark:border-neutral-800">
+          <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-10 text-center text-body-md text-neutral-500 dark:border-neutral-800">
             {t('wmsWave.empty')}
           </p>
         ) : (
@@ -206,7 +206,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
                   ref={chrome.toolbarRowRef}
                   className="border-b border-neutral-200 bg-card px-3 py-2 dark:border-neutral-800"
                 >
-                  <span className="text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+                  <span className="text-th uppercase tracking-wide text-neutral-500">
                     {t('wmsWave.list')}
                   </span>
                 </div>
@@ -255,7 +255,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
                               style={{ width: `${Math.min(100, w.progressPct)}%` }}
                             />
                           </div>
-                          <span className="text-[11px] text-neutral-500">{w.progressPct}%</span>
+                          <span className="text-body-xs text-neutral-500">{w.progressPct}%</span>
                         </div>
                       </td>
                     </tr>
@@ -269,14 +269,14 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
 
       {kpis && kpis.workload.length > 0 ? (
         <section>
-          <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+          <h3 className="mb-2 text-th uppercase tracking-wide text-neutral-500">
             {t('wmsWave.workload')}
           </h3>
           <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {kpis.workload.map((w) => (
               <li
                 key={w.userId}
-                className="rounded-lg border border-neutral-200 px-3 py-2 text-[13px] dark:border-neutral-800"
+                className="rounded-lg border border-neutral-200 px-3 py-2 text-body-md dark:border-neutral-800"
               >
                 <span className="font-medium text-neutral-800 dark:text-neutral-100">
                   {w.name || w.userId.slice(-6)}
@@ -398,7 +398,7 @@ function StatusPill({
   return (
     <span
       className={cn(
-        'rounded-full px-2 py-0.5 text-[11px] font-medium',
+        'rounded-full px-2 py-0.5 text-body-xs',
         status === 'DONE' && 'bg-green-50 text-green-700',
         status === 'PICKING' && 'bg-sky-50 text-sky-700',
         status === 'SORTING' && 'bg-amber-50 text-amber-800',

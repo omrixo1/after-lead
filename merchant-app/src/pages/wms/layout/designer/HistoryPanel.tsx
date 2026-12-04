@@ -10,7 +10,7 @@ export function HistoryPanel({
   const { t } = useI18n()
   if (!labels.length) {
     return (
-      <p className="p-3 text-[12px] text-[var(--settings-body)]">{t('wms.layout.historyEmpty')}</p>
+      <p className="p-3 text-label-sm text-[var(--settings-body)]">{t('wms.layout.historyEmpty')}</p>
     )
   }
   return (
@@ -19,7 +19,7 @@ export function HistoryPanel({
         <li key={`${label}-${i}`}>
           <button
             type="button"
-            className="w-full rounded-md px-2 py-1.5 text-start text-[12px] text-[var(--settings-label)] hover:bg-[var(--settings-hover)]"
+            className="w-full rounded-md px-2 py-1.5 text-start text-button text-[var(--settings-label)] hover:bg-[var(--settings-hover)]"
             onClick={() => onUndoTo?.(i)}
           >
             {label}

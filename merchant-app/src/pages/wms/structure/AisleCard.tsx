@@ -77,7 +77,7 @@ function UnitDetail({
   return (
     <div className="flex min-w-[220px] max-w-[420px] flex-1 flex-col rounded-xl border border-surface-border bg-surface-2 shadow-card p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
+        <span className="inline-flex items-center gap-1.5 text-body-md">
           <TypeIcon className="size-3.5 text-sky-500" />
           {unitLabel}
         </span>
@@ -123,7 +123,7 @@ function UnitDetail({
             className="group/level flex items-stretch gap-1.5 border-b-4 border-neutral-300 px-1.5 pb-1.5 pt-2 dark:border-neutral-600"
           >
             <div className="flex w-14 shrink-0 flex-col justify-center">
-              <span className="text-[11px] font-semibold text-violet-600 dark:text-violet-300">
+              <span className="text-body-xs text-violet-600 dark:text-violet-300">
                 {t('wms.structure.tree.level', { n: level.levelNo })}
               </span>
               {canEdit ? (
@@ -151,14 +151,14 @@ function UnitDetail({
                     onClick={() => onAction({ type: 'openBin', locationId: bin.locationId })}
                     title={`${bin.code} — ${explain({ aisle, rackNo: rack.rackNo, levelNo: level.levelNo, binNo: bin.binNo }, rack.rackType)}`}
                     className={cn(
-                      'h-11 min-w-10 flex-1 basis-10 flex-col gap-0 rounded-md px-0 text-[11px] leading-3 hover:-translate-y-0.5 hover:shadow-md',
+                      'h-11 min-w-10 flex-1 basis-10 flex-col gap-0 rounded-md px-0 text-body-xs leading-3 hover:-translate-y-0.5 hover:shadow-md',
                       FILL_BOX[bin.fill],
                       FILL_BOX_HOVER[bin.fill],
                       bin.fill === 'empty' ? 'text-neutral-500 hover:text-neutral-700' : 'text-neutral-900 hover:text-neutral-900',
                     )}
                   >
                     <span className="font-semibold tabular-nums">{pad2(bin.binNo)}</span>
-                    {bin.onHand > 0 ? <span className="text-[10px] tabular-nums opacity-80">{bin.onHand}</span> : null}
+                    {bin.onHand > 0 ? <span className="text-body-xs tabular-nums opacity-80">{bin.onHand}</span> : null}
                   </Button>
                 ))}
             </div>
@@ -219,13 +219,13 @@ export function AisleCard({
           aria-expanded={expanded}
           className="h-auto min-w-0 flex-1 justify-start gap-4 whitespace-normal p-0 text-start font-normal hover:bg-transparent aria-expanded:bg-transparent active:not-aria-[haspopup]:scale-100 dark:hover:bg-transparent dark:aria-expanded:bg-transparent"
         >
-          <span className="relative flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-[34px] font-bold leading-none text-primary">
+          <span className="relative flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-display-lg leading-none text-primary">
             {aisle.aisle}
             {highlight ? <Celebrate /> : null}
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-2.5">
             <ShelfFront units={views} size="sm" maxUnits={expanded ? 16 : 8} className="h-full max-w-[360px]" />
-            <span className="text-[13px] text-neutral-600 dark:text-neutral-300">
+            <span className="text-body-md text-neutral-600 dark:text-neutral-300">
               {t('wms.shelves.aisle.counts', {
                 units: aisle.racks.length,
                 places: aisle.stats.bins,

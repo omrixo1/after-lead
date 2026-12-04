@@ -899,7 +899,7 @@ export function LayoutStage(props: Props) {
 
       {hoverTip ? (
         <div
-          className="pointer-events-none absolute z-20 rounded-md border border-[var(--settings-border)] bg-[var(--card-bg)] px-2 py-1 text-[11px] shadow-md transition-opacity duration-150"
+          className="pointer-events-none absolute z-20 rounded-md border border-[var(--settings-border)] bg-[var(--card-bg)] px-2 py-1 text-body-xs shadow-md transition-opacity duration-150"
           style={{ left: hoverTip.x + 12, top: hoverTip.y + 12 }}
         >
           {hoverTip.text}

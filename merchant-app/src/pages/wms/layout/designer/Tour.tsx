@@ -68,7 +68,7 @@ function TourSteps({ onClose }: { onClose: () => void }) {
           fillClassName="bg-[var(--brand-accent,#f05a28)]"
         />
         <WizardStep stepKey={step} index={step}>
-          <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">
+          <p className="text-body-xs text-[var(--settings-nav-group)]">
             {t('wms.layout.wizard.stepOf', { n: step + 1, total: STEPS.length })}
           </p>
           <ModalHeader
@@ -80,7 +80,7 @@ function TourSteps({ onClose }: { onClose: () => void }) {
         <div className="mt-5 flex justify-between gap-2 pb-1">
           <button
             type="button"
-            className="text-[12px] text-[var(--settings-body)]"
+            className="text-button text-[var(--settings-body)]"
             onClick={() => {
               markTourDone()
               onClose()
