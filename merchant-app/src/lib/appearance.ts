@@ -240,9 +240,9 @@ export function applyAppearance(prefs: Appearance) {
   root.dataset.motion = prefs.motion
   root.dataset.numerals = prefs.numerals
 
-  // Barre latérale : largeurs exactes 200 / 240 / 280 px (+ rail replié).
+  // Barre latérale : Shopify 2026 default 220; prefs narrow/wide = 200 / 280 (+ rail replié).
   const sidebarPx =
-    prefs.sidebarWidth === 'narrow' ? 200 : prefs.sidebarWidth === 'wide' ? 280 : 240
+    prefs.sidebarWidth === 'narrow' ? 200 : prefs.sidebarWidth === 'wide' ? 280 : 220
   root.style.setProperty('--erp-sidebar-expanded-width', `${sidebarPx}px`)
   root.style.setProperty('--sidebar-width', `${sidebarPx}px`)
   root.style.setProperty('--erp-sidebar-collapsed-width', '64px')

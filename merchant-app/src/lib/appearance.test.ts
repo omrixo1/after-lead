@@ -109,7 +109,7 @@ describe('applyAppearance + cache (boot)', () => {
     expect(root.style.getPropertyValue('--radius')).toBe('0.875rem')
     expect(root.dataset.motion).toBe('reduced')
     expect(root.getAttribute('data-ui-density')).toBe('spacious')
-    expect(root.style.getPropertyValue('--sidebar-width')).toBe('240px')
+    expect(root.style.getPropertyValue('--sidebar-width')).toBe('220px')
   })
 
   it('échelle texte : rem root = 16×scale (pas 13×scale)', () => {

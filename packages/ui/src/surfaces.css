@@ -1,53 +1,69 @@
 /**
- * Elevation scale — Polaris-feel §1 / §5.
- *   surface-0  app frame + sidebar (dark)
- *   surface-1  page / panel interior
- *   surface-2  cards, tables, panels
+ * Elevation scale — Shopify admin 2026 (docs/design/style-spec-shopify-2026.md §1 / §5).
+ *   surface-0  shell + sidebar (#0a0a0a)
+ *   surface-1  main panel interior
+ *   surface-2  cards, tables
  *   surface-3  menus, popovers, toasts
  * Utilities: bg-surface-0..3, bg-surface-hover, border-surface-border(-strong),
  * shadow-card, shadow-pop, shadow-modal.
  */
 :root {
-  --surface-0: #1a1a1a;
+  --surface-0: #0a0a0a;
   --surface-1: #ffffff;
   --surface-2: #ffffff;
   --al-pill-mix: #ffffff;
   --surface-3: #ffffff;
   --surface-hover: #f7f7f7;
+  --surface-active: #f2f2f2;
   --surface-secondary: #f7f7f7;
+  --surface-tertiary: #f2f2f2;
   --surface-fill: #f2f2f2;
+  --surface-fill-hover: #ebebeb;
+  --surface-fill-active: #dddddd;
+  --surface-fill-secondary: #ebebeb;
   --surface-border: #dddddd;
-  --surface-border-strong: #ebebeb;
-  --surface-border-subtle: #ebebeb;
+  --surface-border-strong: #c0c0c0;
+  --surface-border-subtle: #f2f2f2;
   --dt-selected: #fff4ec;
   --dt-header-bg: #f7f7f7;
-  --dt-header-fg: #616161;
-  --segment-active: #ebebeb;
-  --elevation-card: 0 1px 0 0 #1a1a1a12, inset 0 1px 0 0 #ffffff0d, 0 0 0 1px #0000000f;
-  --elevation-pop: 0 4px 6px -2px #1a1a1a33, 0 0 0 1px #0000000f;
-  --elevation-modal: 0 20px 20px -8px #1a1a1a47, 0 0 0 1px #0000000f;
+  --dt-header-fg: #4a4a4a;
+  --segment-active: #dddddd;
+  /* Card §5 — no border line; glow stack */
+  --elevation-card:
+    0 0 2px rgba(0, 0, 0, 0.24),
+    0 2px 12px rgba(0, 0, 0, 0.02),
+    0 4px 16px rgba(0, 0, 0, 0.02),
+    0 4px 48px rgba(0, 0, 0, 0.02);
+  /* Popover / menu §5 */
+  --elevation-pop: 0 0 2px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --elevation-modal: 0 0 2px rgba(0, 0, 0, 0.24), 0 16px 48px rgba(0, 0, 0, 0.16);
 }
 
 .dark,
 [data-theme='dark'] {
-  --surface-0: #0f0f0f;
-  --surface-1: #1a1a1a;
-  --surface-2: #1a1a1a;
-  --al-pill-mix: #1a1a1a;
-  --surface-3: #212121;
-  --surface-hover: #212121;
-  --surface-secondary: #212121;
-  --surface-fill: #212121;
-  --surface-border: rgba(255, 255, 255, 0.08);
-  --surface-border-strong: rgba(255, 255, 255, 0.12);
-  --surface-border-subtle: rgba(255, 255, 255, 0.08);
+  --surface-0: #050505;
+  --surface-1: #141414;
+  --surface-2: #1c1c1c;
+  --al-pill-mix: #1c1c1c;
+  --surface-3: #232323;
+  --surface-hover: #1c1c1c;
+  --surface-active: #232323;
+  --surface-secondary: #1c1c1c;
+  --surface-tertiary: #232323;
+  --surface-fill: #232323;
+  --surface-fill-hover: #2b2b2b;
+  --surface-fill-active: #333333;
+  --surface-fill-secondary: #2b2b2b;
+  --surface-border: rgba(255, 255, 255, 0.1);
+  --surface-border-strong: rgba(255, 255, 255, 0.14);
+  --surface-border-subtle: rgba(255, 255, 255, 0.06);
   --dt-selected: #2b211b;
-  --dt-header-bg: #212121;
-  --dt-header-fg: #a8a8a8;
-  --segment-active: #333333;
-  --elevation-card: 0 1px 0 0 #00000066, inset 0 1px 0 0 #ffffff0a, 0 0 0 1px #ffffff14;
-  --elevation-pop: 0 4px 6px -2px #00000080, 0 0 0 1px #ffffff14;
-  --elevation-modal: 0 20px 20px -8px #00000099, 0 0 0 1px #ffffff14;
+  --dt-header-bg: #1c1c1c;
+  --dt-header-fg: #a3a3a3;
+  --segment-active: #2b2b2b;
+  --elevation-card: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 24px rgba(0, 0, 0, 0.4);
+  --elevation-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --elevation-modal: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.55);
 }
 
 @theme inline {
@@ -56,8 +72,12 @@
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
   --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
   --color-surface-secondary: var(--surface-secondary);
+  --color-surface-tertiary: var(--surface-tertiary);
   --color-surface-fill: var(--surface-fill);
+  --color-surface-fill-hover: var(--surface-fill-hover);
+  --color-surface-fill-active: var(--surface-fill-active);
   --color-surface-border: var(--surface-border);
   --color-surface-border-strong: var(--surface-border-strong);
   --color-surface-border-subtle: var(--surface-border-subtle);

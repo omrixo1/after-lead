@@ -24,13 +24,16 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  /* Controls */
-  --control-h: 2.5rem; /* 40 */
-  --control-h-compact: 2rem; /* 32 */
-  --radius-control: 0.625rem; /* 10 */
+  /* Controls — Shopify 2026 §3 / §5 */
+  --control-h: 1.75rem; /* 28 button */
+  --control-h-compact: 1.75rem;
+  --radius-control: 9999px;
+  --radius-badge: 0.5rem; /* 8 */
   --radius-md: 0.5rem;
-  --radius-lg: 0.75rem; /* 12 cards */
-  --radius-pill: 999px;
+  --radius-lg: 1.25rem; /* 20 cards */
+  --radius-panel: 1rem; /* 16 */
+  --radius-nav: 13px;
+  --radius-pill: 9999px;
 
   /* Surfaces — aliases of the elevation scale in surfaces.css */
   --page-bg: var(--surface-1);

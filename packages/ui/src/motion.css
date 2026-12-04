@@ -7,23 +7,31 @@
   --motion-duration-micro: 120ms;
   --motion-duration-fast: 150ms;
   --motion-duration-base: 200ms;
+  --motion-duration-control: 400ms;
   --motion-duration-slow: 450ms;
   --motion-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --motion-ease-enter: cubic-bezier(0.19, 0.91, 0.38, 1);
+  --motion-ease-enter: cubic-bezier(0.2, 0.8, 0, 1);
   --motion-ease-emphasized: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-control: cubic-bezier(0.2, 0.8, 0, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-press-scale: 0.97;
 }
 
-/* Boutons : survol 120 ms, pression 0.97 (ressort simulé par la courbe). */
+/* Boutons §9 : 400ms cubic-bezier(.2,.8,0,1), press scale(.97). */
 .motion-press {
   transition:
-    transform var(--motion-duration-fast) var(--motion-ease-standard),
-    background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    color var(--motion-duration-fast) var(--motion-ease-standard),
-    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+    transform var(--motion-duration-control, 400ms) var(--motion-ease-control, cubic-bezier(0.2, 0.8, 0, 1)),
+    background-color var(--motion-duration-control, 400ms) var(--motion-ease-control, cubic-bezier(0.2, 0.8, 0, 1)),
+    color var(--motion-duration-control, 400ms) var(--motion-ease-control, cubic-bezier(0.2, 0.8, 0, 1)),
+    box-shadow var(--motion-duration-control, 400ms) var(--motion-ease-control, cubic-bezier(0.2, 0.8, 0, 1));
 }
 .motion-press:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(var(--motion-press-scale, 0.97));
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-press:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 /*
