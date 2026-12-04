@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
@@ -261,7 +261,11 @@ export function OrderArticlesCell({
           <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
         </Button>
       </HoverCardTrigger>
-      <HoverCardContent align="start" className="w-72 p-2" onClick={(e) => e.stopPropagation()}>
+      <HoverCardContent
+        align="start"
+        className="min-w-[20rem] w-[min(100vw-2rem,26.25rem)] max-w-[26.25rem] p-2"
+        onClick={(e) => e.stopPropagation()}
+      >
         <p className={cn('px-1 pb-1.5 text-[11px] font-medium tracking-[0.04em] uppercase', dt.secondary)}>
           {t('ordersUi.list.itemsTitle', { count: units })}
         </p>
@@ -270,9 +274,13 @@ export function OrderArticlesCell({
             <li key={`${p.name}-${i}`} className="flex items-center gap-2.5 rounded-md px-1 py-0.5">
               <ImageThumb src={p.imageUrl} name={p.name} size={32} />
               <span className="min-w-0 flex-1">
-                <span className={cn('block text-[13px] font-medium', dt.truncate, dt.primary)}>{p.name}</span>
+                <span className={cn('block text-[13px] font-medium leading-4 line-clamp-2', dt.primary)}>
+                  {p.name}
+                </span>
                 {variantSuffix(p.variant) ? (
-                  <span className={cn('block text-[11px]', dt.truncate, dt.secondary)}>{variantSuffix(p.variant)}</span>
+                  <span className={cn('mt-0.5 block text-[11px] leading-4', dt.truncate, dt.secondary)}>
+                    {variantSuffix(p.variant)}
+                  </span>
                 ) : null}
               </span>
               <span className="shrink-0 text-end">
@@ -488,25 +496,78 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
 }
 
 /**
- * Alertes de la ligne : room for `max` badges; when there are more, show 1 badge + « +N »
- * (full list in the tooltip) so the sticky ⋯ column is never overlapped.
+ * Alertes: measure the cell width — show up to 2 badges when they fit; otherwise 1 + « +N ».
+ * Never clip (« En retard » + « Pas appelé » must not overflow the column).
  */
 export function OrderFlagsCell({ flags, max = 2 }: { flags: OrderFlag[]; max?: number }) {
-  if (!flags.length) return <span className={cn('text-[12px]', dt.tertiary)}>—</span>
+  const hostRef = useRef<HTMLSpanElement>(null)
+  const measureRef = useRef<HTMLSpanElement>(null)
+  const [fit, setFit] = useState(Math.min(max, flags.length || 1))
   // State badges (« Imprimée ») come first so they are never pushed into the « +N » overflow.
   const ordered = [...flags.filter((f) => f.showLabel), ...flags.filter((f) => !f.showLabel)]
-  const overflow = ordered.length > max
-  const visible = overflow ? ordered.slice(0, 1) : ordered.slice(0, max)
-  const hidden = overflow ? ordered.slice(1) : []
+
+  useLayoutEffect(() => {
+    if (!ordered.length) return
+    const measure = () => {
+      const host = hostRef.current
+      const row = measureRef.current
+      if (!host || !row) return
+      const avail = host.clientWidth
+      if (avail <= 0) return
+      const chips = [...row.querySelectorAll<HTMLElement>('[data-flag-measure]')]
+      if (!chips.length) return
+      const gap = 4
+      const plusW = 28
+      const w0 = chips[0]?.getBoundingClientRect().width ?? 0
+      const w1 = chips[1]?.getBoundingClientRect().width ?? 0
+      let next = 1
+      if (ordered.length === 1) {
+        next = 1
+      } else if (w0 + gap + w1 <= avail + 0.5) {
+        // Two fit — show at most `max`, then +N for the rest.
+        next = Math.min(max, ordered.length)
+        if (ordered.length > max) {
+          // Ensure +N still fits beside the two badges.
+          if (w0 + gap + w1 + gap + plusW > avail + 0.5) next = 1
+        }
+      } else {
+        // Two don't fit → 1 + +N (never clip).
+        next = 1
+      }
+      setFit((prev) => (prev === next ? prev : next))
+    }
+    measure()
+    const host = hostRef.current
+    if (!host) return
+    const ro = new ResizeObserver(measure)
+    ro.observe(host)
+    return () => ro.disconnect()
+  }, [ordered, max])
+
+  if (!flags.length) return <span className={cn('text-[12px]', dt.tertiary)}>—</span>
+  const visible = ordered.slice(0, fit)
+  const hidden = ordered.slice(fit)
   return (
-    <span className="flex min-w-[9.75rem] flex-nowrap items-center gap-1 whitespace-nowrap">
+    <span ref={hostRef} className="relative flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-hidden whitespace-nowrap">
+      {/* Offscreen measure of every badge at full width. */}
+      <span
+        ref={measureRef}
+        aria-hidden
+        className="pointer-events-none absolute flex h-0 overflow-hidden opacity-0"
+      >
+        {ordered.map((flag) => (
+          <span key={flag.id} data-flag-measure className="inline-flex shrink-0">
+            <OrderFlagChip flag={flag} />
+          </span>
+        ))}
+      </span>
       {visible.map((flag) => (
         <OrderFlagChip key={flag.id} flag={flag} />
       ))}
       {hidden.length ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span tabIndex={0} className={cn('text-[11px] font-medium outline-none', dt.secondary, dt.nums)}>
+            <span tabIndex={0} className={cn('shrink-0 text-[11px] font-medium outline-none', dt.secondary, dt.nums)}>
               +{hidden.length}
             </span>
           </TooltipTrigger>

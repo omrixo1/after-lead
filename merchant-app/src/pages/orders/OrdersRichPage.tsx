@@ -3829,38 +3829,46 @@ export function OrdersRichPage() {
     const ids = nodes.map((n) => n.dataset.measureTab ?? '')
     const widths = nodes.map((n) => n.getBoundingClientRect().width)
     const gap = 4
-    const activeIdx = activeTabId ? ids.indexOf(activeTabId) : -1
+    /** Priority when space is short: active → Toutes → En attente → En livraison → Prêt → rest. */
+    const stripRank = (id: string, index: number) => {
+      if (id && id === activeTabId) return 0
+      if (id === 'all') return 1
+      const step = orderedTabs[index]
+      const ui = String(step?.ui ?? id)
+      if (ui === 'pending' || id === 'pending' || id === 'toConfirm' || ui === 'toConfirm') return 2
+      if (
+        id === 'inDelivery' ||
+        ui === 'inDelivery' ||
+        ui === 'shipped' ||
+        ui === 'delivering' ||
+        id === 'shipped' ||
+        id === 'delivering'
+      ) {
+        return 3
+      }
+      if (id === 'ready' || ui === 'ready' || id === 'toShip' || ui === 'toShip' || id === 'toLabel' || ui === 'toLabel') {
+        return 4
+      }
+      return 50 + index
+    }
+    const ranked = ids
+      .map((id, i) => ({ id, i, rank: stripRank(id, i) }))
+      .sort((a, b) => a.rank - b.rank || a.i - b.i)
     let used = 0
-    const fit: number[] = []
-    for (let i = 0; i < widths.length; i++) {
-      const w = widths[i] ?? 0
-      const need = w + (fit.length ? gap : 0)
-      if (used + need > avail + 0.5) break
-      fit.push(i)
+    const fit = new Set<number>()
+    for (const item of ranked) {
+      const w = widths[item.i] ?? 0
+      const need = w + (fit.size ? gap : 0)
+      if (used + need > avail + 0.5) continue
+      fit.add(item.i)
       used += need
     }
-    if (activeIdx >= 0 && !fit.includes(activeIdx)) {
-      while (fit.length > 0) {
-        const last = fit[fit.length - 1]!
-        const lastW = widths[last] ?? 0
-        used -= lastW + (fit.length > 1 ? gap : 0)
-        fit.pop()
-        const needActive = (widths[activeIdx] ?? 0) + (fit.length ? gap : 0)
-        if (used + needActive <= avail + 0.5) {
-          fit.push(activeIdx)
-          break
-        }
-      }
-      if (!fit.includes(activeIdx) && (widths[activeIdx] ?? 0) <= avail) {
-        fit.length = 0
-        fit.push(activeIdx)
-      }
-    }
-    const nextIds = fit.map((i) => ids[i]!).filter(Boolean)
+    // Keep display order (left-to-right) among the tabs that fit.
+    const nextIds = ids.filter((_, i) => fit.has(i))
     setStripTabIds((prev) =>
       prev && prev.length === nextIds.length && prev.every((id, i) => id === nextIds[i]) ? prev : nextIds,
     )
-  }, [activeTabId])
+  }, [activeTabId, orderedTabs])
 
   useLayoutEffect(() => {
     measureStripFit()
@@ -4494,15 +4502,15 @@ export function OrdersRichPage() {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <div className="ms-auto flex shrink-0 items-center gap-1.5 ps-2">
-            <label className="flex h-7 w-[16.25rem] items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
+          <div className="ms-auto flex min-w-0 shrink items-center gap-1.5 ps-2">
+            <label className="flex h-7 w-[16.25rem] min-w-[180px] shrink items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
               <Search className="size-3.5 shrink-0" />
               <input
                 ref={searchRef}
                 value={qDraft}
                 onChange={(e) => setQDraft(e.target.value)}
                 placeholder={t('orders.searchClient')}
-                className="w-full bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+                className="w-full min-w-0 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
                 style={{ fontSize: 13 }}
               />
             </label>
