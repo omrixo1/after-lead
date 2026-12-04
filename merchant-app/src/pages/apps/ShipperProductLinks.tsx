@@ -124,7 +124,7 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
         <div className="min-w-0 flex-1">
           <h3 className={sx.label}>{t('shipperProducts.title')}</h3>
           <p className="mt-1 text-[12.5px] leading-5 text-neutral-500">{t('shipperProducts.hint')}</p>
-          <p className="mt-1 text-[12px] text-neutral-500">
+          <p className="mt-1 text-details text-neutral-500">
             {data?.lastProductSyncAt
               ? t('shipperProducts.lastSync', { date: formatDate(data.lastProductSyncAt) })
               : data
@@ -143,7 +143,7 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
       {tableQ.isPending ? (
         <ShipperProductLinksSkeleton />
       ) : tableQ.isError ? (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {t('shipperProducts.loadError')}
         </p>
       ) : (
@@ -182,9 +182,9 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
 
           {data && data.rows.length ? (
             <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2">
-              <table className="w-full min-w-[640px] text-start text-[13px]">
+              <table className="w-full min-w-[640px] text-start text-body-md">
                 <thead>
-                  <tr className="border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-400 dark:border-white/[0.06]">
+                  <tr className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-white/[0.06]">
                     <th className="px-3 py-2 text-start font-medium">{t('shipperProducts.col.product')}</th>
                     <th className="px-3 py-2 text-start font-medium">{t('shipperProducts.col.sku')}</th>
                     <th className="px-3 py-2 text-start font-medium">{t('shipperProducts.col.shipper')}</th>
@@ -206,7 +206,7 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
               </table>
             </div>
           ) : (
-            <p className="rounded-xl border border-dashed border-neutral-300 px-3.5 py-6 text-center text-[13px] text-neutral-500 dark:border-neutral-600">
+            <p className="rounded-xl border border-dashed border-neutral-300 px-3.5 py-6 text-center text-body-md text-neutral-500 dark:border-neutral-600">
               {t('shipperProducts.empty')}
             </p>
           )}
@@ -268,9 +268,9 @@ function LinkRow({
     <tr className="border-b border-neutral-100 last:border-b-0 dark:border-white/[0.06]">
       <td className="px-3 py-2.5 align-top">
         <div className="font-medium text-neutral-900 dark:text-neutral-100">{row.productTitle}</div>
-        {row.variantTitle ? <div className="text-[12px] text-neutral-500">{row.variantTitle}</div> : null}
+        {row.variantTitle ? <div className="text-body-sm text-neutral-500">{row.variantTitle}</div> : null}
       </td>
-      <td className="px-3 py-2.5 align-top font-mono text-[12px]" dir="ltr">
+      <td className="px-3 py-2.5 align-top font-mono text-body-sm" dir="ltr">
         {row.sku || '—'}
       </td>
       <td className="px-3 py-2.5 align-top">
@@ -297,7 +297,7 @@ function LinkRow({
           <span>{row.shipper ? [row.shipper.name, row.shipper.sku].filter(Boolean).join(' · ') : '—'}</span>
         )}
         {row.shipper?.manual ? (
-          <div className="mt-1 text-[11px] font-medium text-neutral-500">{t('shipperProducts.link.manual')}</div>
+          <div className="mt-1 text-body-xs text-neutral-500">{t('shipperProducts.link.manual')}</div>
         ) : null}
       </td>
       <td className="px-3 py-2.5 align-top">

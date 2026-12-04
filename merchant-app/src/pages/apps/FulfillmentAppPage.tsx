@@ -131,13 +131,13 @@ function ShipperConnectPanel() {
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[18px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+              <h1 className="text-heading-lg tracking-tight text-neutral-900 dark:text-neutral-100">
                 Shipper
               </h1>
               <InfoTip text={t('shippingUi.app.howItWorksTip')} />
               <span
                 className={cn(
-                  'rounded-md px-1.5 py-0.5 text-[11px] font-medium',
+                  'rounded-md px-1.5 py-0.5 text-body-xs',
                   account?.connected
                     ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
                     : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
@@ -150,12 +150,12 @@ function ShipperConnectPanel() {
         </header>
 
         {error ? (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
             {error}
           </div>
         ) : null}
         {notice ? (
-          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-body-md text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
             {notice}
           </div>
         ) : null}
@@ -166,22 +166,22 @@ function ShipperConnectPanel() {
           <div className="space-y-4">
             <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
               <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
-                <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                <h2 className="text-body-md text-neutral-900 dark:text-neutral-100">
                   {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
                 </h2>
               </div>
               <div className="p-5">
                 {account?.connected ? (
                   <div className="space-y-5">
-                    <dl className="grid grid-cols-2 gap-3 text-[13px]">
+                    <dl className="grid grid-cols-2 gap-3 text-body-md">
                       <div>
-                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{t('shippingUi.app.organisation')}</dt>
+                        <dt className="text-body-xs uppercase tracking-wide text-neutral-400">{t('shippingUi.app.organisation')}</dt>
                         <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
                           {account.orgName || 'Shipper'}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">
+                        <dt className="text-body-xs uppercase tracking-wide text-neutral-400">
                           {account.serviceMode === 'DELIVERY_ONLY'
                             ? t('shippingUi.app.serviceMode')
                             : t('shippingUi.app.warehouse')}
@@ -270,8 +270,8 @@ function ShipperConnectPanel() {
                     }}
                   >
                     <label className="block">
-                      <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{t('shippingUi.app.apiKey')}</span>
-                      <span className="mt-1 block text-[12px] leading-4 text-neutral-500">
+                      <span className="text-label text-neutral-800 dark:text-neutral-100">{t('shippingUi.app.apiKey')}</span>
+                      <span className="mt-1 block text-body-sm text-neutral-500">
                         {t('shippingUi.app.apiKeyHint')}
                       </span>
                       <span className="relative mt-2 block">
@@ -298,7 +298,7 @@ function ShipperConnectPanel() {
                     </Button>
                   </form>
                 ) : (
-                  <p className="text-[13px] text-neutral-500">{t('shippingUi.app.ownerOnly')}</p>
+                  <p className="text-body-md text-neutral-500">{t('shippingUi.app.ownerOnly')}</p>
                 )}
               </div>
             </div>
@@ -306,7 +306,7 @@ function ShipperConnectPanel() {
             <SettingsAdvanced>
               <Link
                 to="/app/settings/workflow/transporteurs"
-                className="text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
+                className="text-body-md text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
               >
                 {t('settings.carrierStages.customizeLink')}
               </Link>
@@ -325,7 +325,7 @@ function IntigoAppPage() {
       <ShippingBreadcrumb name="Intigo" />
       <Link
         to="/app/settings/livraison?tab=transporteurs"
-        className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
+        className="mb-5 inline-flex items-center gap-1.5 text-button text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
       >
         <ArrowLeft className="size-3.5" />
         {t('settings.shipping.tab.carriers')}
@@ -390,19 +390,19 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
           <Truck className="size-6 text-neutral-700 dark:text-neutral-200" />
         </div>
         <div>
-          <h1 className="text-[18px] font-semibold text-neutral-900 dark:text-neutral-50">{meta.displayName}</h1>
+          <h1 className="text-heading-lg text-neutral-900 dark:text-neutral-50">{meta.displayName}</h1>
         </div>
       </div>
 
       {meta.comingSoon ? (
-        <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-[13px] text-neutral-500">
+        <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-body-md text-neutral-500">
           {t('shippingUi.app.comingSoon')}
         </p>
       ) : loading ? (
-        <p className="text-[13px] text-neutral-500">{t('common.loading')}</p>
+        <p className="text-body-md text-neutral-500">{t('common.loading')}</p>
       ) : (
         <div className="max-w-2xl space-y-3">
-          <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3 text-[13px]">
+          <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3 text-body-md">
             <p className="text-neutral-500">{t('shippingUi.app.status')}</p>
             <p className="mt-1 font-medium text-neutral-900 dark:text-neutral-50">
               {accounts.some((row) => row.active) ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
@@ -427,8 +427,8 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
               )}
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">{acc.name}</p>
-                <p className="text-[12px] text-neutral-500">
+                <p className="truncate text-body-md text-neutral-900 dark:text-neutral-50">{acc.name}</p>
+                <p className="text-body-sm text-neutral-500">
                   {acc.isDefault ? `${t('orderActions.accountDefault')} · ` : ''}
                   {acc.active ? t('orderActions.accountActive') : t('orderActions.accountInactive')}
                   {acc.warehouseName ? ` · ${acc.warehouseName}` : ''}
@@ -494,7 +494,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
           <SettingsAdvanced>
             <Link
               to="/app/settings/workflow/transporteurs"
-              className="text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
+              className="text-body-md text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
             >
               {t('settings.carrierStages.customizeLink')}
             </Link>

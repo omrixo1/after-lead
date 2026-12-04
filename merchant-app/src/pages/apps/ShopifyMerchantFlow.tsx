@@ -244,20 +244,20 @@ export function StoreCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+            <p className="truncate text-body-md text-neutral-900 dark:text-neutral-100">
               {store.name || store.externalAccountId}
             </p>
             <span
               className={cn(
-                'inline-flex shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium',
+                'inline-flex shrink-0 rounded-md px-2 py-0.5 text-badge',
                 pill.className,
               )}
             >
               {t(pill.label)}
             </span>
           </div>
-          <p className="mt-0.5 truncate text-[12px] text-neutral-500">{store.externalAccountId}</p>
-          <p className="mt-1 text-[12px] text-neutral-600 dark:text-neutral-400">
+          <p className="mt-0.5 truncate text-body-sm text-neutral-500">{store.externalAccountId}</p>
+          <p className="mt-1 text-body-sm text-neutral-600 dark:text-neutral-400">
             {t('apps.flow.shopify.lastUpdated', {
               when: store.lastUpdatedAt
                 ? formatRelativeAgoIso(store.lastUpdatedAt, locale)
@@ -275,7 +275,7 @@ export function StoreCard({
 
       <p
         className={cn(
-          'text-[12px]',
+          'text-body-sm',
           store.health === 'ok'
             ? 'text-emerald-700 dark:text-emerald-300'
             : store.health === 'sync_slow'
@@ -401,7 +401,7 @@ function Stepper({ active, error = false }: { active: number; error?: boolean })
             <div className="flex min-w-0 flex-col items-center gap-1.5">
               <span
                 className={cn(
-                  'inline-flex size-7 items-center justify-center rounded-full text-[11px] font-semibold transition-[background-color,color,box-shadow] duration-300',
+                  'inline-flex size-7 items-center justify-center rounded-full text-body-xs transition-[background-color,color,box-shadow] duration-300',
                   isFinalError && 'bg-red-600 text-white ring-4 ring-red-600/15 dark:bg-red-500',
                   isFinalDone && 'bg-emerald-600 text-white dark:bg-emerald-500',
                   done && !isFinalDone && !isFinalError && 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900',
@@ -413,7 +413,7 @@ function Stepper({ active, error = false }: { active: number; error?: boolean })
               </span>
               <span
                 className={cn(
-                  'max-w-full truncate text-[11px] font-medium',
+                  'max-w-full truncate text-body-xs',
                   current || done ? 'text-neutral-800 dark:text-neutral-200' : 'text-neutral-400',
                 )}
               >
@@ -451,14 +451,14 @@ function Field({
   return (
     <label className="flex flex-col gap-1.5">
       <span className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{label}</span>
-        {hint ? <span className="text-[11px] text-neutral-400">{hint}</span> : null}
+        <span className="text-label text-neutral-800 dark:text-neutral-100">{label}</span>
+        {hint ? <span className="text-body-xs text-neutral-400">{hint}</span> : null}
       </span>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] outline-none transition-colors placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04] dark:focus:border-white/25"
+        className="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-body-md outline-none transition-colors placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04] dark:focus:border-white/25"
       />
     </label>
   )
@@ -484,8 +484,8 @@ function StatusBlock({
   return (
     <div className={cn('flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3', tones[tone])}>
       <div className="min-w-0">
-        <p className="truncate text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">{title}</p>
-        <p className="mt-0.5 truncate text-[12px] text-neutral-600 dark:text-neutral-400">{meta}</p>
+        <p className="truncate text-heading-md text-neutral-900 dark:text-neutral-100">{title}</p>
+        <p className="mt-0.5 truncate text-body-sm text-neutral-600 dark:text-neutral-400">{meta}</p>
       </div>
       {actions}
     </div>
@@ -493,14 +493,14 @@ function StatusBlock({
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="text-center text-[13px] text-neutral-500">{children}</p>
+  return <p className="text-center text-label text-neutral-500">{children}</p>
 }
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-neutral-200 px-2.5 py-2 dark:border-white/10">
-      <div className="text-[10px] leading-tight text-neutral-500">{label}</div>
-      <div className="mt-0.5 text-[16px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">
+      <div className="text-body-xs text-neutral-500">{label}</div>
+      <div className="mt-0.5 text-heading-lg tabular-nums text-neutral-900 dark:text-neutral-100">
         {value}
       </div>
     </div>

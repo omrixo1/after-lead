@@ -146,7 +146,7 @@ export function AppsDetailPage() {
     >
       <Link
         to={base}
-        className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
+        className="mb-5 inline-flex items-center gap-1.5 text-body-md text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
       >
         <ArrowLeft className="size-3.5" />
         {t('settings.shipping.tab.carriers')}
@@ -158,11 +158,11 @@ export function AppsDetailPage() {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+            <h1 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-100">
               {meta?.displayName ?? provider}
             </h1>
             {meta && !isShopify && meta.category in CATEGORY_KEY ? (
-              <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+              <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
                 {t(CATEGORY_KEY[meta.category as keyof typeof CATEGORY_KEY])}
               </span>
             ) : null}
@@ -171,7 +171,7 @@ export function AppsDetailPage() {
       </header>
 
       {error ? (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       ) : null}
@@ -224,13 +224,13 @@ export function AppsDetailPage() {
 
           {meta?.comingSoon ? (
             <Panel title={t('apps.setup')}>
-              <p className="text-[13px] text-neutral-500">{t('apps.flow.comingSoon')}</p>
+              <p className="text-heading-md text-neutral-500">{t('apps.flow.comingSoon')}</p>
             </Panel>
           ) : null}
 
           {!isGuided && !meta?.comingSoon ? (
             <Panel title={t('apps.setup')}>
-              <p className="text-[13px] text-neutral-500">{t('apps.setupLead')}</p>
+              <p className="text-heading-md text-neutral-500">{t('apps.setupLead')}</p>
             </Panel>
           ) : null}
         </div>
@@ -256,7 +256,7 @@ export function AppsDetailPage() {
                         <StatusPill status={row.status} label={t(STATUS_LABEL[row.status])} />
                       </DataTableCell>
                       <DataTableCell>
-                        <span className={cn('block truncate text-[12px]', tone.secondary)} title={row.lastSyncAt ? formatAppDateTime(row.lastSyncAt) : undefined}>
+                        <span className={cn('block truncate text-body-sm', tone.secondary)} title={row.lastSyncAt ? formatAppDateTime(row.lastSyncAt) : undefined}>
                           {row.lastSyncAt
                             ? new Date(row.lastSyncAt).toLocaleString(currentAppDateLocale(), {
                                 day: '2-digit',
@@ -354,9 +354,9 @@ function Panel({
   return (
     <div className={cn('min-w-0 overflow-hidden rounded-xl border', tone.headerLine, tone.surface)}>
       <div className="flex items-center justify-between gap-2 border-b border-neutral-100 px-4 py-2.5 dark:border-white/[0.06]">
-        <h2 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">{title}</h2>
+        <h2 className="text-heading-md text-neutral-900 dark:text-neutral-100">{title}</h2>
         {meta != null ? (
-          <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+          <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs tabular-nums text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
             {meta}
           </span>
         ) : null}
@@ -370,7 +370,7 @@ function StatusPill({ status, label }: { status: AppConnectionRow['status']; lab
   return (
     <span
       className={cn(
-        'inline-flex max-w-full truncate whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-medium',
+        'inline-flex max-w-full truncate whitespace-nowrap rounded-md px-2 py-0.5 text-body-sm',
         status === 'CONNECTED' && 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
         status === 'PENDING' && 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
         status === 'ERROR' && 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300',

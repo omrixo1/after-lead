@@ -39,7 +39,7 @@ function statusLabelKey(status: OrderStatusApi): MessageKey {
 }
 
 const SELECT_CLASS =
-  'h-9 w-auto min-w-[220px] rounded-lg border border-neutral-300 bg-surface-2 px-2 text-[13px] text-neutral-800 outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/10 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-100 dark:focus:ring-white/15'
+  'h-9 w-auto min-w-[220px] rounded-lg border border-neutral-300 bg-surface-2 px-2 text-body-md text-neutral-800 outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/10 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-100 dark:focus:ring-white/15'
 
 export type CarrierMappingAccount = { id: string; label: string }
 
@@ -116,17 +116,17 @@ export function CarrierStageMappingSection({ token, accounts, canManage }: Props
   return (
     <div className="space-y-4">
       {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       ) : null}
 
       <section className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
         <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
-          <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+          <h2 className="text-body-md text-neutral-900 dark:text-neutral-100">
             {t('settings.carrierStages.defaultTitle')}
           </h2>
-          <p className="mt-0.5 text-[12px] text-neutral-500">{t('settings.carrierStages.defaultHelp')}</p>
+          <p className="mt-0.5 text-body-sm text-neutral-500">{t('settings.carrierStages.defaultHelp')}</p>
         </div>
         <div className="px-2 py-1">
           {CARRIER_STATUSES.map((status) => (
@@ -198,11 +198,11 @@ function StageSummaryRow({
           className="size-2 shrink-0 rounded-full"
           style={{ backgroundColor: statusColors[status] ?? resulting?.color ?? '#a3a3a3' }}
         />
-        <span className="whitespace-nowrap text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+        <span className="whitespace-nowrap text-label text-neutral-800 dark:text-neutral-100">
           {t(statusLabelKey(status))}
         </span>
       </span>
-      <span className="min-w-0 flex-1 whitespace-nowrap text-[13px] text-neutral-500 dark:text-neutral-400">
+      <span className="min-w-0 flex-1 whitespace-nowrap text-body-md text-neutral-500 dark:text-neutral-400">
         {resulting ? (
           <>→ {stageLabel(resulting)}</>
         ) : (
@@ -251,7 +251,7 @@ function StageSummaryRow({
           ) : null}
         </>
       ) : resulting ? (
-        <span className="shrink-0 whitespace-nowrap text-[12px] text-neutral-400 dark:text-neutral-500">
+        <span className="shrink-0 whitespace-nowrap text-body-sm text-neutral-400 dark:text-neutral-500">
           {t('settings.carrierStages.onlyStage')}
         </span>
       ) : null}
@@ -298,10 +298,10 @@ function AccountSection({
         aria-expanded={open}
       >
         <span>
-          <span className="block text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+          <span className="block text-body-md text-neutral-900 dark:text-neutral-100">
             {t('settings.carrierStages.mappingTitle', { account: account.label })}
           </span>
-          <span className="mt-0.5 block text-[12px] font-normal text-neutral-500">
+          <span className="mt-0.5 block text-label-sm font-normal text-neutral-500">
             {overrides.length > 0
               ? t('settings.carrierStages.exceptionsCount', { count: overrides.length })
               : t('settings.carrierStages.inheritsDefault')}
@@ -315,7 +315,7 @@ function AccountSection({
       <Collapsible open={open}>
         <CollapsibleContent>
           <div className="border-t border-neutral-100 dark:border-white/[0.06]">
-            <p className="px-5 pt-3 text-[12px] text-neutral-500">{t('settings.carrierStages.mappingHelp')}</p>
+            <p className="px-5 pt-3 text-body-sm text-neutral-500">{t('settings.carrierStages.mappingHelp')}</p>
             {overrides.length > 0 ? (
               <div className="px-2 py-1">
                 {overrides.map((status) => (
@@ -328,7 +328,7 @@ function AccountSection({
                 ))}
               </div>
             ) : (
-              <p className="px-5 py-3 text-[13px] text-neutral-500">{t('settings.carrierStages.noExceptions')}</p>
+              <p className="px-5 py-3 text-body-md text-neutral-500">{t('settings.carrierStages.noExceptions')}</p>
             )}
 
             {canManage && addableStatuses.length > 0 ? (
@@ -398,10 +398,10 @@ function AccountSection({
             ) : null}
 
             <div className="border-t border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-              <h3 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
+              <h3 className="text-body-md text-neutral-900 dark:text-neutral-100">
                 {t('settings.carrierStages.advancedTitle')}
               </h3>
-              <p className="mt-0.5 text-[12px] text-neutral-500">{t('settings.carrierStages.advancedHelp')}</p>
+              <p className="mt-0.5 text-body-sm text-neutral-500">{t('settings.carrierStages.advancedHelp')}</p>
               {rawMappings.length > 0 ? (
                 <ul className="mt-3 space-y-1.5">
                   {rawMappings.map((row) => (

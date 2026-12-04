@@ -106,7 +106,7 @@ export function ShipperSettingsSection({
             tip={`${t('shippingUi.app.modeDeliveryHint')} ${t('shippingUi.app.carrierReady')}`}
           />
         ) : (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-body-md text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
             <p className="font-medium">{t('shippingUi.app.mode3plTitle')}</p>
             <p className="mt-1 text-[12.5px] leading-5">{t('shippingUi.app.mode3plBody')}</p>
             <Button

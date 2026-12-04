@@ -33,14 +33,14 @@ export function WooCommerceMerchantFlow({
 
   if (!manageApps) {
     return (
-      <p className="text-[13px] text-neutral-600">
+      <p className="text-body-md text-neutral-600">
         {connected ? t('apps.flow.woo.connected') : t('apps.flow.woo.adminManaged')}
       </p>
     )
   }
 
   if (connected) {
-    return <p className="text-[13px] text-green-700">{t('apps.flow.woo.connected')}</p>
+    return <p className="text-body-md text-green-700">{t('apps.flow.woo.connected')}</p>
   }
 
   async function testAndConnect() {
@@ -69,7 +69,7 @@ export function WooCommerceMerchantFlow({
           <li
             key={label}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium',
+              'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-body-xs',
               i + 1 <= step ? 'bg-teal-50 text-teal-800' : 'bg-neutral-100 text-neutral-500',
             )}
           >
@@ -83,7 +83,7 @@ export function WooCommerceMerchantFlow({
         {step === 1 ? (
           <div className="space-y-3">
             <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">{t('apps.flow.woo.siteUrl')}</span>
+              <span className="text-label">{t('apps.flow.woo.siteUrl')}</span>
               <input
                 value={form.siteUrl}
                 onChange={(e) => setForm((f) => ({ ...f, siteUrl: e.target.value }))}
@@ -92,7 +92,7 @@ export function WooCommerceMerchantFlow({
               />
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">{t('apps.flow.woo.name')}</span>
+              <span className="text-label">{t('apps.flow.woo.name')}</span>
               <input
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -106,7 +106,7 @@ export function WooCommerceMerchantFlow({
         ) : null}
 
         {step === 2 ? (
-          <div className="space-y-3 text-[13px] text-neutral-600">
+          <div className="space-y-3 text-body-md text-neutral-600">
             <p className="font-medium text-neutral-800">{t('apps.flow.woo.keysTitle')}</p>
             <ol className="list-decimal space-y-2 ps-5">
               <li>{t('apps.flow.woo.keysStep1')}</li>
@@ -127,7 +127,7 @@ export function WooCommerceMerchantFlow({
         {step === 3 ? (
           <div className="space-y-3">
             <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">{t('apps.flow.woo.consumerKey')}</span>
+              <span className="text-label">{t('apps.flow.woo.consumerKey')}</span>
               <input
                 value={form.consumerKey}
                 onChange={(e) => setForm((f) => ({ ...f, consumerKey: e.target.value }))}
@@ -135,7 +135,7 @@ export function WooCommerceMerchantFlow({
               />
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">{t('apps.flow.woo.consumerSecret')}</span>
+              <span className="text-label">{t('apps.flow.woo.consumerSecret')}</span>
               <input
                 type="password"
                 value={form.consumerSecret}
@@ -168,4 +168,4 @@ export function WooCommerceMerchantFlow({
 const WOO_STEPS: MessageKey[] = ['apps.flow.woo.step.site', 'apps.flow.woo.step.keys', 'apps.flow.woo.step.connect']
 
 const inputClass =
-  'h-9 w-full rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] outline-none dark:border-neutral-700'
+  'h-9 w-full rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-body-md outline-none dark:border-neutral-700'
