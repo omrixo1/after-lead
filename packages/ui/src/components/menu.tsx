@@ -195,7 +195,7 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         align={align}
         className={cn(
-          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-[10px] border border-surface-border bg-surface-3 p-1 text-[13px] text-neutral-800 shadow-pop',
+          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border-0 bg-surface-3 p-1 text-[13px] text-[#101010] shadow-pop',
           'dark:text-neutral-100',
           className,
         )}

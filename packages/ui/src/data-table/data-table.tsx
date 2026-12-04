@@ -46,7 +46,7 @@ export type DataColumn = {
   empty?: boolean
 }
 
-const DensityCtx = createContext<TableDensity>('comfortable')
+const DensityCtx = createContext<TableDensity>('compact')
 /** Indexes of the rendered columns, or null when every column is shown. */
 const VisibleColumnsCtx = createContext<readonly number[] | null>(null)
 
@@ -137,7 +137,7 @@ export function DataTable({
   children,
   label,
   bare = false,
-  density = 'comfortable',
+  density = 'compact',
   renderSkeletonCell,
   columnsKey,
   hideEmptyColumns = true,
@@ -223,7 +223,7 @@ export function DataTable({
       <div
         className={cn(
           'relative',
-          !bare && 'overflow-hidden rounded-xl border shadow-card',
+          !bare && 'overflow-hidden rounded-xl shadow-card',
           !bare && dt.headerLine,
           dt.surface,
         )}
@@ -286,6 +286,8 @@ export function DataTable({
                       dt.headerLine,
                       dt.headerBg,
                       dt.nowrap,
+                      index === 0 && 'rounded-ss-lg',
+                      index === shownColumns.length - 1 && 'rounded-se-lg',
                       column.align === 'end' && 'text-end',
                       column.sticky && 'z-30',
                       pickable.length > 0 && index === shownColumns.length - 1 && 'pe-11',

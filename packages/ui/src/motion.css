@@ -4,11 +4,13 @@
  * Durées : fast 120 ms · base 200 ms · slow 300 ms.
  */
 :root {
-  --motion-duration-fast: 120ms;
+  --motion-duration-micro: 120ms;
+  --motion-duration-fast: 150ms;
   --motion-duration-base: 200ms;
-  --motion-duration-slow: 300ms;
-  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --motion-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+  --motion-duration-slow: 450ms;
+  --motion-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --motion-ease-enter: cubic-bezier(0.19, 0.91, 0.38, 1);
+  --motion-ease-emphasized: cubic-bezier(0.2, 0.8, 0, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
@@ -48,8 +50,9 @@
   [data-al-pop][data-side='right'] {
     --al-pop-x: -4px;
   }
+  /* Enter §7: 200ms ease-out from opacity 0 + translateY(4px) / scale(.98) */
   [data-al-pop]:not([data-state='closed']) {
-    animation: al-pop-in var(--motion-duration-fast) var(--motion-ease-standard);
+    animation: al-pop-in var(--motion-duration-base) var(--motion-ease-enter, var(--motion-ease-standard));
   }
   [data-al-pop][data-state='closed'] {
     animation: al-pop-out 100ms var(--motion-ease-exit) forwards;
@@ -79,9 +82,9 @@
     animation: al-fade-out var(--motion-duration-base) var(--motion-ease-exit) forwards;
   }
 
-  /* Modales : fondu + échelle 0.96 → 1, fermeture inverse. */
+  /* Modales §7 : 200ms ease-enter, opacity + scale(.98). */
   [data-al-dialog]:not([data-state='closed']) {
-    animation: al-dialog-in var(--motion-duration-base) var(--motion-ease-standard);
+    animation: al-dialog-in var(--motion-duration-base) var(--motion-ease-enter, var(--motion-ease-standard));
   }
   [data-al-dialog][data-state='closed'] {
     animation: al-dialog-out 150ms var(--motion-ease-exit) forwards;
@@ -208,13 +211,13 @@
 @keyframes al-pop-in {
   from {
     opacity: 0;
-    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0);
+    transform: translate3d(var(--al-pop-x), calc(var(--al-pop-y) + 4px), 0) scale(0.98);
   }
 }
 @keyframes al-pop-out {
   to {
     opacity: 0;
-    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0);
+    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0) scale(0.98);
   }
 }
 @keyframes al-item-in {
@@ -226,13 +229,13 @@
 @keyframes al-dialog-in {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.98);
   }
 }
 @keyframes al-dialog-out {
   to {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.98);
   }
 }
 /* Pas de `from` en sortie : le panneau repart de sa position glissée au doigt. */

@@ -5,8 +5,8 @@ import { cn } from '../cn'
 import { softTone, type SoftTone } from '../theme/tokens'
 
 /**
- * Pastille soft universelle : fond 10%, bordure 25%, texte plus foncé, point 6px.
- * Chevron uniquement au survol si `interactive`.
+ * Pastille soft universelle (§6): h-20px, radius 8px, 12px 550, 12px icon left.
+ * Always shows a status shape (dot / check / custom icon) — colour alone is not enough.
  */
 export function StatusPill({
   label,
@@ -32,7 +32,7 @@ export function StatusPill({
     <span
       title={title}
       className={cn(
-        'al-status-crossfade group/pill inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-[12px] leading-none font-medium',
+        'al-status-crossfade group/pill inline-flex h-5 max-w-full items-center gap-1 rounded-lg border border-transparent px-2 text-[12px] leading-none font-semibold',
         !color && soft.wrap,
         interactive && 'cursor-pointer',
         className,
@@ -44,11 +44,11 @@ export function StatusPill({
       }
     >
       {icon === 'check' ? (
-        <span className="text-[10px]" aria-hidden>
+        <span className="inline-flex size-3 shrink-0 items-center justify-center text-[10px]" aria-hidden>
           ✓
         </span>
       ) : icon ? (
-        <span aria-hidden className="inline-flex shrink-0 [&_svg]:size-3 [&_svg]:stroke-[2.25]">
+        <span aria-hidden className="inline-flex size-3 shrink-0 [&_svg]:size-3 [&_svg]:stroke-[2.25]">
           {icon}
         </span>
       ) : (

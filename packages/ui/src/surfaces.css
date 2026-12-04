@@ -1,35 +1,37 @@
 /**
- * Elevation scale — one source of truth for app depth (light + dark).
- *   surface-0  app frame + sidebar (darkest)
- *   surface-1  page background (one step lighter)
- *   surface-2  cards, tables, panels, drawers, dialogs (elevated: 1px border + soft shadow)
- *   surface-3  menus, popovers, toasts (top layer)
+ * Elevation scale — Polaris-feel §1 / §5.
+ *   surface-0  app frame + sidebar (dark)
+ *   surface-1  page / panel interior
+ *   surface-2  cards, tables, panels
+ *   surface-3  menus, popovers, toasts
  * Utilities: bg-surface-0..3, bg-surface-hover, border-surface-border(-strong),
- * shadow-card, shadow-pop.
+ * shadow-card, shadow-pop, shadow-modal.
  */
 :root {
-  --surface-0: #0d0d0d;
-  --surface-1: #f4f5f7;
+  --surface-0: #1a1a1a;
+  --surface-1: #ffffff;
   --surface-2: #ffffff;
   --surface-3: #ffffff;
-  --surface-hover: #f8f9fa;
-  --surface-border: #e6e8eb;
-  --surface-border-strong: #d6d9de;
-  --elevation-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
-  --elevation-pop: 0 12px 32px -8px rgba(16, 24, 40, 0.16), 0 2px 6px rgba(16, 24, 40, 0.06);
+  --surface-hover: #f7f7f7;
+  --surface-border: #dddddd;
+  --surface-border-strong: #ebebeb;
+  --elevation-card: 0 1px 0 0 #1a1a1a12, inset 0 1px 0 0 #ffffff0d, 0 0 0 1px #0000000f;
+  --elevation-pop: 0 4px 6px -2px #1a1a1a33, 0 0 0 1px #0000000f;
+  --elevation-modal: 0 20px 20px -8px #1a1a1a47, 0 0 0 1px #0000000f;
 }
 
 .dark,
 [data-theme='dark'] {
-  --surface-0: #0d0d0d;
-  --surface-1: #161616;
-  --surface-2: #1f1f1f;
-  --surface-3: #292929;
-  --surface-hover: #262626;
-  --surface-border: rgba(255, 255, 255, 0.07);
+  --surface-0: #0f0f0f;
+  --surface-1: #1a1a1a;
+  --surface-2: #1a1a1a;
+  --surface-3: #212121;
+  --surface-hover: #212121;
+  --surface-border: rgba(255, 255, 255, 0.08);
   --surface-border-strong: rgba(255, 255, 255, 0.12);
-  --elevation-card: 0 1px 2px rgba(0, 0, 0, 0.45);
-  --elevation-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --elevation-card: 0 1px 0 0 #00000066, inset 0 1px 0 0 #ffffff0a, 0 0 0 1px #ffffff14;
+  --elevation-pop: 0 4px 6px -2px #00000080, 0 0 0 1px #ffffff14;
+  --elevation-modal: 0 20px 20px -8px #00000099, 0 0 0 1px #ffffff14;
 }
 
 @theme inline {
@@ -42,4 +44,5 @@
   --color-surface-border-strong: var(--surface-border-strong);
   --shadow-card: var(--elevation-card);
   --shadow-pop: var(--elevation-pop);
+  --shadow-modal: var(--elevation-modal);
 }

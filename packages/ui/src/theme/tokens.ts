@@ -5,13 +5,12 @@
  */
 
 export const typo = {
-  pageTitle: 'text-[22px] leading-7 font-semibold text-neutral-900 dark:text-neutral-50',
-  sectionTitle: 'text-[15px] leading-5 font-semibold text-neutral-900 dark:text-neutral-50',
-  body: 'text-[14px] leading-5 font-normal text-neutral-900 dark:text-neutral-50',
-  secondary: 'text-[13px] leading-5 font-normal text-neutral-500 dark:text-neutral-400',
-  meta: 'text-[12px] leading-4 font-normal text-neutral-500 dark:text-neutral-400',
-  tableHeader:
-    'text-[11px] leading-4 font-medium tracking-[0.04em] uppercase text-neutral-500 dark:text-neutral-400',
+  pageTitle: 'text-[14px] leading-5 font-semibold text-[#101010] dark:text-[#f1f1f1]',
+  sectionTitle: 'text-[13px] leading-5 font-semibold text-[#101010] dark:text-[#f1f1f1]',
+  body: 'text-[13px] leading-5 font-normal text-[#101010] dark:text-[#f1f1f1]',
+  secondary: 'text-[13px] leading-5 font-normal text-[#4a4a4a] dark:text-[#a8a8a8]',
+  meta: 'text-[12px] leading-4 font-normal text-[#8a8a8a] dark:text-[#a8a8a8]',
+  tableHeader: 'text-[12px] leading-4 font-medium text-[#4a4a4a] dark:text-[#a8a8a8]',
   mono: 'font-mono tabular-nums',
   nums: 'tabular-nums [font-feature-settings:"tnum"]',
 } as const
@@ -21,13 +20,16 @@ export const surface = {
   frame: 'bg-surface-0',
   /** surface-1: page background, one step lighter than the sidebar. */
   page: 'bg-surface-1',
-  /** surface-2: card / table / panel (elevated). */
-  card: 'rounded-xl border border-surface-border bg-surface-2 shadow-card',
-  cardFlat: 'rounded-xl border border-surface-border bg-surface-2',
-  /** surface-3: menus, popovers, toasts. */
-  overlay: 'rounded-[10px] border border-surface-border bg-surface-3 shadow-pop',
-  inset: 'bg-neutral-50 dark:bg-white/[0.04]',
-  divider: 'border-surface-border',
+  /**
+   * Card §5: bg white, radius 12, padding via consumer, shadow-100 (no separate border line —
+   * elevation includes 0 0 0 1px #0000000f).
+   */
+  card: 'rounded-xl bg-surface-2 p-4 shadow-card',
+  cardFlat: 'rounded-xl bg-surface-2',
+  /** surface-3: menus, popovers, toasts — radius 12, shadow-300. */
+  overlay: 'rounded-xl bg-surface-3 shadow-pop',
+  inset: 'bg-[#f7f7f7] dark:bg-[#212121]',
+  divider: 'border-[#ebebeb] dark:border-white/[0.08]',
 } as const
 
 export const space = {
@@ -35,10 +37,10 @@ export const space = {
 } as const
 
 export const control = {
-  height: 'h-10',
-  heightCompact: 'h-8',
-  radius: 'rounded-[10px]',
-  radiusPill: 'rounded-full',
+  height: 'h-7',
+  heightCompact: 'h-7',
+  radius: 'rounded-lg',
+  radiusPill: 'rounded-lg',
   radiusCard: 'rounded-xl',
 } as const
 
@@ -70,7 +72,10 @@ export function initialsOf(name: string): string {
   return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase()
 }
 
-/** Soft status pill: tint ~10%, border ~25%, darker text, colored dot. */
+/**
+ * Soft status pill tones — Polaris-feel §6 solid fills (not translucent).
+ * Every badge renders with a 12px icon / 6px dot (StatusPill).
+ */
 export type SoftTone =
   | 'amber'
   | 'blue'
@@ -87,97 +92,128 @@ export type SoftTone =
   | 'stone'
   | 'teal'
   | 'neutral'
+  | 'attention'
+  | 'info'
+  | 'success'
+  | 'critical'
+  | 'warning'
 
 export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
-  amber: {
-    wrap: 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300',
-    dot: 'bg-amber-700 dark:bg-amber-400',
-  },
-  blue: {
-    wrap: 'border-blue-500/25 bg-blue-500/10 text-blue-800 dark:text-blue-300',
-    dot: 'bg-blue-700 dark:bg-blue-400',
-  },
-  violet: {
-    wrap: 'border-violet-500/25 bg-violet-500/10 text-violet-800 dark:text-violet-300',
-    dot: 'bg-violet-700 dark:bg-violet-400',
-  },
-  indigo: {
-    wrap: 'border-indigo-500/25 bg-indigo-500/10 text-indigo-800 dark:text-indigo-300',
-    dot: 'bg-indigo-700 dark:bg-indigo-400',
-  },
-  sky: {
-    wrap: 'border-sky-500/25 bg-sky-500/10 text-sky-800 dark:text-sky-300',
-    dot: 'bg-sky-700 dark:bg-sky-400',
-  },
-  cyan: {
-    wrap: 'border-cyan-500/25 bg-cyan-500/10 text-cyan-800 dark:text-cyan-300',
-    dot: 'bg-cyan-700 dark:bg-cyan-400',
-  },
-  green: {
-    wrap: 'border-green-500/25 bg-green-500/10 text-green-800 dark:text-green-300',
-    dot: 'bg-green-700 dark:bg-green-400',
-  },
-  emerald: {
-    wrap: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-900 dark:text-emerald-300',
-    dot: 'bg-emerald-800 dark:bg-emerald-400',
-  },
-  red: {
-    wrap: 'border-red-500/25 bg-red-500/10 text-red-800 dark:text-red-300',
-    dot: 'bg-red-700 dark:bg-red-400',
-  },
-  orange: {
-    wrap: 'border-orange-500/25 bg-orange-500/10 text-orange-800 dark:text-orange-300',
-    dot: 'bg-orange-700 dark:bg-orange-400',
-  },
-  rose: {
-    wrap: 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-300',
-    dot: 'bg-rose-700 dark:bg-rose-400',
+  /** neutral — Livrée / Archivée */
+  neutral: {
+    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#f1f1f1]',
+    dot: 'bg-[#303030] dark:bg-[#f1f1f1]',
   },
   slate: {
-    wrap: 'border-slate-500/25 bg-slate-500/10 text-slate-700 dark:text-slate-300',
-    dot: 'bg-slate-600 dark:bg-slate-400',
+    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#f1f1f1]',
+    dot: 'bg-[#303030] dark:bg-[#f1f1f1]',
   },
   stone: {
-    wrap: 'border-stone-500/25 bg-stone-500/10 text-stone-700 dark:text-stone-300',
-    dot: 'bg-stone-600 dark:bg-stone-400',
+    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#f1f1f1]',
+    dot: 'bg-[#303030] dark:bg-[#f1f1f1]',
+  },
+  /** attention — En attente */
+  attention: {
+    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
+    dot: 'bg-[#5e4200]',
+  },
+  amber: {
+    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
+    dot: 'bg-[#5e4200]',
+  },
+  orange: {
+    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
+    dot: 'bg-[#5e4200]',
+  },
+  /** info / in progress — En cours, Expédiée */
+  info: {
+    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+    dot: 'bg-[#00425f]',
+  },
+  blue: {
+    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+    dot: 'bg-[#00425f]',
+  },
+  sky: {
+    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+    dot: 'bg-[#00425f]',
+  },
+  cyan: {
+    wrap: 'border-transparent bg-[#7ce3ff] text-[#00425f]',
+    dot: 'bg-[#00425f]',
+  },
+  indigo: {
+    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+    dot: 'bg-[#00425f]',
+  },
+  violet: {
+    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+    dot: 'bg-[#00425f]',
   },
   teal: {
-    wrap: 'border-teal-500/25 bg-teal-500/10 text-teal-800 dark:text-teal-300',
-    dot: 'bg-teal-700 dark:bg-teal-400',
+    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+    dot: 'bg-[#00425f]',
   },
-  neutral: {
-    wrap: 'border-neutral-500/25 bg-neutral-500/10 text-neutral-700 dark:text-neutral-300',
-    dot: 'bg-neutral-600 dark:bg-neutral-400',
+  /** success — Confirmée, Payée */
+  success: {
+    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
+    dot: 'bg-[#0c5132]',
+  },
+  green: {
+    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
+    dot: 'bg-[#0c5132]',
+  },
+  emerald: {
+    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
+    dot: 'bg-[#0c5132]',
+  },
+  /** critical — Annulée, Retour */
+  critical: {
+    wrap: 'border-transparent bg-[#fed1d7] text-[#8e0b21]',
+    dot: 'bg-[#8e0b21]',
+  },
+  red: {
+    wrap: 'border-transparent bg-[#fed1d7] text-[#8e0b21]',
+    dot: 'bg-[#8e0b21]',
+  },
+  /** warning — Injoignable */
+  warning: {
+    wrap: 'border-transparent bg-[#ffeb78] text-[#4f4700]',
+    dot: 'bg-[#4f4700]',
+  },
+  rose: {
+    wrap: 'border-transparent bg-[#ffeb78] text-[#4f4700]',
+    dot: 'bg-[#4f4700]',
   },
 }
 
 /** Map registre lifecycle → soft tone (source unique). */
 export const LIFECYCLE_SOFT_TONE: Record<string, SoftTone> = {
-  PENDING: 'amber',
-  POSTPONED: 'orange',
-  CONFIRMED: 'green',
-  AWAITING_STOCK: 'amber',
-  PACKING: 'blue',
-  PREPARING: 'blue',
-  READY: 'violet',
-  READY_TO_SHIP: 'violet',
-  SHIPPED: 'blue',
-  OUT_FOR_DELIVERY: 'sky',
-  DELIVERY_FAILED: 'red',
-  DELIVERED: 'emerald',
-  PAID: 'emerald',
-  CANCELLED: 'red',
-  RETURN_IN_TRANSIT: 'orange',
-  RETURNED: 'red',
-  UNREACHABLE: 'rose',
-  AT_FULFILLMENT: 'indigo',
-  ON_HOLD: 'stone',
-  ACTIVE: 'green',
+  PENDING: 'attention',
+  POSTPONED: 'attention',
+  CONFIRMED: 'success',
+  AWAITING_STOCK: 'attention',
+  PACKING: 'info',
+  PREPARING: 'info',
+  READY: 'info',
+  READY_TO_SHIP: 'info',
+  SHIPPED: 'info',
+  OUT_FOR_DELIVERY: 'info',
+  DELIVERY_FAILED: 'critical',
+  DELIVERED: 'neutral',
+  PAID: 'success',
+  CANCELLED: 'critical',
+  RETURN_IN_TRANSIT: 'attention',
+  RETURNED: 'critical',
+  UNREACHABLE: 'warning',
+  AT_FULFILLMENT: 'info',
+  ON_HOLD: 'neutral',
+  ACTIVE: 'success',
   DISABLED: 'neutral',
-  CONNECTED: 'green',
-  ERROR: 'red',
-  OPEN: 'blue',
-  CLOSED: 'slate',
-  HANDED_OVER: 'violet',
-  DONE: 'emerald',
+  CONNECTED: 'success',
+  ERROR: 'critical',
+  OPEN: 'info',
+  CLOSED: 'neutral',
+  HANDED_OVER: 'info',
+  DONE: 'success',
 }

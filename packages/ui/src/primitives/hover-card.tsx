@@ -31,7 +31,7 @@ function HoverCardContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 origin-(--radix-hover-card-content-transform-origin) rounded-[10px] border border-surface-border bg-surface-3 p-1 text-[13px] text-neutral-800 shadow-pop outline-none dark:text-neutral-100",
+          "z-50 origin-(--radix-hover-card-content-transform-origin) rounded-xl border-0 bg-surface-3 p-1 text-[13px] text-[#101010] shadow-pop outline-none dark:text-[#f1f1f1]",
           className,
         )}
         {...props}

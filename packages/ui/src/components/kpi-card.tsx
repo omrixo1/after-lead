@@ -26,19 +26,19 @@ function KpiCard({
   return (
     <div
       className={cn(
-        'flex h-full flex-col rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card transition-shadow duration-[120ms] hover:shadow-sm',
+        'flex h-full flex-col rounded-xl bg-surface-2 p-4 shadow-card transition-shadow duration-[120ms]',
         className,
       )}
     >
-      <p className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">{label}</p>
+      <p className="text-[13px] font-semibold text-[#4a4a4a] dark:text-[#a8a8a8]">{label}</p>
       <p
-        className="mt-1 text-[24px] font-semibold leading-8 tabular-nums text-neutral-900 dark:text-neutral-50"
+        className="mt-1 text-[20px] font-semibold leading-7 tabular-nums text-[#101010] dark:text-[#f1f1f1]"
         title={valueTitle}
       >
         {typeof value === 'number' ? <TweenNumber value={value} format={format} /> : value}
       </p>
       {hint ? (
-        <div className="mt-1 min-w-0 truncate text-[12px] text-neutral-500 dark:text-neutral-400">
+        <div className="mt-1 min-w-0 truncate text-[12px] text-[#8a8a8a] dark:text-[#a8a8a8]">
           {hint}
         </div>
       ) : null}

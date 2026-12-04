@@ -6,32 +6,39 @@ export const dtFont = {
 
 export type TableDensity = 'compact' | 'comfortable' | 'relaxed'
 
+/**
+ * Table density §3:
+ * header strip 30px, body rows 33px (compact = default Polaris-feel).
+ * comfortable/relaxed keep two-line room without zebra striping.
+ */
 export const dtDensity = {
-  /** 40px compact */
-  compact: { row: 'h-10', cell: 'h-10', header: 'h-9' },
-  /** 52px comfortable */
-  comfortable: { row: 'h-[52px]', cell: 'h-[52px]', header: 'h-10' },
-  /** 56px: two-line cells (name + phone) without crowding. */
-  relaxed: { row: 'h-14', cell: 'h-14', header: 'h-10' },
+  /** 33px rows / 30px header — default */
+  compact: { row: 'h-[33px]', cell: 'h-[33px]', header: 'h-[30px]' },
+  /** Slightly taller for single-line + badge comfort */
+  comfortable: { row: 'h-10', cell: 'h-10', header: 'h-[30px]' },
+  /** Two-line cells (name + phone) without crowding. */
+  relaxed: { row: 'h-14', cell: 'h-14', header: 'h-[30px]' },
 } as const
 
 export const dt = {
   nums: 'tabular-nums [font-feature-settings:"tnum"]',
   nowrap: 'whitespace-nowrap',
   truncate: 'truncate whitespace-nowrap',
-  primary: 'text-neutral-900 dark:text-neutral-50',
-  secondary: 'text-neutral-500 dark:text-neutral-400',
-  tertiary: 'text-neutral-400 dark:text-neutral-500',
-  meta: 'text-neutral-700 dark:text-neutral-300',
-  header:
-    'text-[11px] leading-4 font-medium tracking-[0.04em] text-neutral-500 uppercase dark:text-neutral-400',
-  line: 'border-neutral-100 dark:border-white/[0.06]',
-  headerLine: 'border-surface-border',
-  hover: 'hover:bg-surface-hover',
-  selected: 'bg-blue-500/[0.06] dark:bg-blue-400/[0.08]',
-  surface: 'border-surface-border bg-surface-2',
-  headerBg: 'bg-surface-2/85 backdrop-blur-md supports-[backdrop-filter]:bg-surface-2/75',
-  count: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
+  primary: 'text-[#101010] dark:text-[#f1f1f1]',
+  secondary: 'text-[#4a4a4a] dark:text-[#a8a8a8]',
+  tertiary: 'text-[#8a8a8a] dark:text-[#a8a8a8]',
+  meta: 'text-[#4a4a4a] dark:text-[#a8a8a8]',
+  /** Header: 12px 500 #4a4a4a — no uppercase tracking (§3) */
+  header: 'text-[12px] leading-4 font-medium text-[#4a4a4a] dark:text-[#a8a8a8]',
+  /** Row divider #ebebeb — NO zebra */
+  line: 'border-[#ebebeb] dark:border-white/[0.08]',
+  headerLine: 'border-[#ebebeb] dark:border-white/[0.08]',
+  hover: 'hover:bg-[#f7f7f7] dark:hover:bg-[#212121]',
+  selected: 'bg-[#f2f2f2] dark:bg-white/[0.06]',
+  surface: 'bg-surface-2',
+  /** Header strip bg #f7f7f7, 8px radius on the strip via parent */
+  headerBg: 'bg-[#f7f7f7] dark:bg-[#212121]',
+  count: 'bg-[#f2f2f2] text-[#4a4a4a] dark:bg-[#212121] dark:text-[#a8a8a8]',
   /**
    * Fond opaque obligatoire (pas bg-inherit) : sinon le scroll horizontal
    * fait apparaître le texte des colonnes sous les sticky.
@@ -39,25 +46,25 @@ export const dt = {
    * Pas de divider vertical (ombre) — la sticky reste invisible.
    */
   stickyCell:
-    'sticky z-[2] bg-surface-2 group-hover:bg-surface-hover group-data-[state=selected]:bg-blue-500/[0.06] dark:group-data-[state=selected]:bg-blue-400/[0.08] group-focus-visible:bg-surface-hover',
+    'sticky z-[2] bg-surface-2 group-hover:bg-[#f7f7f7] group-data-[state=selected]:bg-[#f2f2f2] dark:group-hover:bg-[#212121] dark:group-data-[state=selected]:bg-white/[0.06] group-focus-visible:bg-[#f7f7f7]',
 } as const
 
-/** Soft status map (10% bg / 25% border) — préférer StatusPill. */
+/** Soft status map — préférer StatusPill / softTone (§6). */
 export const softStatusTone = {
-  amber: 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300',
-  blue: 'border-blue-500/25 bg-blue-500/10 text-blue-800 dark:text-blue-300',
-  violet: 'border-violet-500/25 bg-violet-500/10 text-violet-800 dark:text-violet-300',
-  indigo: 'border-indigo-500/25 bg-indigo-500/10 text-indigo-800 dark:text-indigo-300',
-  sky: 'border-sky-500/25 bg-sky-500/10 text-sky-800 dark:text-sky-300',
-  cyan: 'border-cyan-500/25 bg-cyan-500/10 text-cyan-800 dark:text-cyan-300',
-  green: 'border-green-500/25 bg-green-500/10 text-green-800 dark:text-green-300',
-  emerald: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-900 dark:text-emerald-300',
-  red: 'border-red-500/25 bg-red-500/10 text-red-800 dark:text-red-300',
-  orange: 'border-orange-500/25 bg-orange-500/10 text-orange-800 dark:text-orange-300',
-  rose: 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-300',
-  slate: 'border-slate-500/25 bg-slate-500/10 text-slate-700 dark:text-slate-300',
-  stone: 'border-stone-500/25 bg-stone-500/10 text-stone-700 dark:text-stone-300',
-  teal: 'border-teal-500/25 bg-teal-500/10 text-teal-800 dark:text-teal-300',
+  amber: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
+  blue: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+  violet: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+  indigo: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+  sky: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+  cyan: 'border-transparent bg-[#7ce3ff] text-[#00425f]',
+  green: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
+  emerald: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
+  red: 'border-transparent bg-[#fed1d7] text-[#8e0b21]',
+  orange: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
+  rose: 'border-transparent bg-[#ffeb78] text-[#4f4700]',
+  slate: 'border-transparent bg-[#e3e3e3] text-[#303030]',
+  stone: 'border-transparent bg-[#e3e3e3] text-[#303030]',
+  teal: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
 } as const
 
 /** @deprecated Prefer softStatusTone / StatusPill — kept for callers still using solid fills. */

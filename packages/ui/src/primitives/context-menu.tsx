@@ -23,7 +23,7 @@ function ContextMenuContent({
         data-slot="context-menu-content"
         data-al-pop=""
         className={cn(
-          'z-50 min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-lg border border-surface-border bg-popover p-1 text-popover-foreground shadow-pop',
+          'z-50 min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-xl border-0 bg-popover p-1 text-popover-foreground shadow-pop',
           className,
         )}
         {...props}

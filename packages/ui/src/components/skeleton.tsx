@@ -25,8 +25,8 @@ export function Skeleton({
       style={style}
       className={cn(
         'motion-shimmer relative overflow-hidden bg-[var(--skeleton-bg,#f2f2f2)] dark:bg-[var(--skeleton-bg,#212121)]',
-        variant === 'line' && 'h-3 rounded',
-        variant === 'block' && 'rounded-md',
+        variant === 'line' && 'h-3 rounded-[var(--skeleton-radius,6px)]',
+        variant === 'block' && 'rounded-[var(--skeleton-radius,6px)]',
         variant === 'circle' && 'rounded-full',
         variant === 'avatar' && 'rounded-full',
         className,
@@ -83,7 +83,7 @@ export function SkeletonCard({
     <div
       aria-hidden
       className={cn(
-        'rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card',
+        'rounded-xl bg-surface-2 p-4 shadow-card',
         className,
       )}
     >
@@ -103,7 +103,7 @@ export function SkeletonKpi({ className }: { className?: string }) {
     <div
       aria-hidden
       className={cn(
-        'rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card',
+        'rounded-xl bg-surface-2 p-4 shadow-card',
         className,
       )}
     >
@@ -175,7 +175,7 @@ export type SkeletonCellKind =
   | 'date'
 
 function cellFor(kind: SkeletonCellKind, key: string) {
-  if (kind === 'badge') return <Skeleton key={key} className="h-5 w-20 max-w-full rounded-full" />
+  if (kind === 'badge') return <Skeleton key={key} className="h-5 w-20 max-w-full rounded-lg" />
   if (kind === 'icon') return <Skeleton key={key} className="mx-auto size-8 max-w-full rounded-md" />
   if (kind === 'money') return <Skeleton key={key} className="ml-auto h-4 w-24 max-w-full" />
   if (kind === 'date') return <Skeleton key={key} className="ml-auto h-4 w-28 max-w-full" />
@@ -247,7 +247,7 @@ export function SkeletonTable({
 
   const inner = (
     <div
-      className="rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card"
+      className="rounded-xl bg-surface-2 p-3 shadow-card"
       style={minWidth != null ? { minWidth } : undefined}
       aria-hidden
     >
@@ -259,7 +259,7 @@ export function SkeletonTable({
     return (
       <div
         className={cn(
-          'w-full max-w-full overflow-x-auto rounded-xl ring-1 ring-slate-900/[0.06] dark:ring-neutral-700',
+          'w-full max-w-full overflow-x-auto rounded-xl shadow-card',
           className,
         )}
         aria-hidden
@@ -272,7 +272,7 @@ export function SkeletonTable({
   return (
     <div
       className={cn(
-        'rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card',
+        'rounded-xl bg-surface-2 p-3 shadow-card',
         className,
       )}
       aria-hidden
@@ -287,7 +287,7 @@ export function SkeletonListRow({ className }: { className?: string }) {
     <div
       aria-hidden
       className={cn(
-        'flex items-start gap-3 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card',
+        'flex items-start gap-3 rounded-xl bg-surface-2 p-3 shadow-card',
         className,
       )}
     >
