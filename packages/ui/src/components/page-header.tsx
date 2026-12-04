@@ -49,7 +49,7 @@ function PageHeader({
       <div className="min-w-0">
         {breadcrumb?.length ? (
           <nav aria-label={strings.breadcrumb} className="mb-1">
-            <ol className="flex flex-wrap items-center gap-1 text-[12px] leading-4 text-muted-foreground">
+            <ol className="text-body-sm flex flex-wrap items-center gap-1 text-muted-foreground">
               {breadcrumb.map((crumb, index) => (
                 <Fragment key={index}>
                   <li className="min-w-0 truncate [&_a:hover]:text-foreground">
@@ -69,12 +69,12 @@ function PageHeader({
               {icon}
             </span>
           ) : null}
-          <h1 className="text-[14px] font-semibold leading-5 text-foreground">
+          <h1 className="text-page-title text-foreground">
             {title}
           </h1>
           {help ? <HelpTooltip text={help} side="bottom" /> : null}
           {meta ? (
-            <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+            <div className="text-body-md flex items-center gap-2 text-muted-foreground">
               {meta}
             </div>
           ) : null}

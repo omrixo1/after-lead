@@ -35,14 +35,14 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-2.5 text-sm whitespace-nowrap transition-colors outline-none",
+        "text-input flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-2.5 whitespace-nowrap transition-colors outline-none",
         "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
         "disabled:cursor-not-allowed disabled:opacity-50",
         "data-[placeholder]:text-muted-foreground",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         "dark:bg-input/30",
         size === "default" && "h-10",
-        size === "sm" && "h-9 min-w-[8rem] text-sm",
+        size === "sm" && "h-9 min-w-[8rem]",
         className,
       )}
       {...props}

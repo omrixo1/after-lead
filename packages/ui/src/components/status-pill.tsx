@@ -32,7 +32,7 @@ export function StatusPill({
     <span
       title={title}
       className={cn(
-        'al-status-crossfade group/pill inline-flex h-5 max-w-full items-center gap-1 rounded-lg border border-transparent py-px pe-1.5 text-[12px] leading-[18px] font-medium tracking-[-0.12px]',
+        'al-status-crossfade group/pill text-badge inline-flex h-5 max-w-full items-center gap-1 rounded-lg border border-transparent py-px pe-1.5',
         hasLeadingIcon ? 'ps-1' : 'ps-1.5',
         !color && soft.wrap,
         interactive && 'cursor-pointer',

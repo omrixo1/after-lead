@@ -30,15 +30,15 @@ function KpiCard({
         className,
       )}
     >
-      <p className="text-[13px] font-semibold text-muted-foreground">{label}</p>
+      <p className="text-kpi-label text-muted-foreground">{label}</p>
       <p
-        className="mt-1 text-[20px] font-semibold leading-7 tabular-nums text-foreground"
+        className="text-kpi-value nums mt-1 text-foreground"
         title={valueTitle}
       >
         {typeof value === 'number' ? <TweenNumber value={value} format={format} /> : value}
       </p>
       {hint ? (
-        <div className="mt-1 min-w-0 truncate text-[12px] text-muted-foreground">
+        <div className="text-body-sm mt-1 min-w-0 truncate text-muted-foreground">
           {hint}
         </div>
       ) : null}

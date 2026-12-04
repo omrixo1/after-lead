@@ -11,7 +11,7 @@ import { cn } from "../cn"
  * Default size sm = 28px pill. lg 40px : auth, POS, file de confirmation.
  */
 const buttonVariants = cva(
-  "group/button motion-press relative inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-[12px] leading-4 font-medium tracking-[-0.12px] whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 disabled:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button motion-press text-button relative inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 disabled:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -40,9 +40,9 @@ const buttonVariants = cva(
         /** 28px alias kept for toolbars that still request md */
         md: "h-7 gap-1.5 px-3 [&_svg:not([class*='size-'])]:size-3.5",
         /** 40px — auth, POS, file confirmation */
-        lg: "h-10 gap-2 rounded-full px-4 text-[13px] leading-5 [&_svg:not([class*='size-'])]:size-4",
+        lg: "text-body-md h-10 gap-2 rounded-full px-4 [&_svg:not([class*='size-'])]:size-4",
         /** Legacy alias — mappe vers lg pour file d’appels / scan */
-        xl: "h-10 gap-2 rounded-full px-4 text-[14px] leading-5 [&_svg:not([class*='size-'])]:size-4",
+        xl: "text-body-lg h-10 gap-2 rounded-full px-4 [&_svg:not([class*='size-'])]:size-4",
         /** Icon 28×28 pill (§3) */
         icon: "size-7 rounded-full [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "size-7 rounded-full [&_svg:not([class*='size-'])]:size-3.5",

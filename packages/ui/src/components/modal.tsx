@@ -94,6 +94,7 @@ function ModalHeader({
   className,
   children,
   truncateDescription = false,
+  titleSize = "default",
 }: {
   icon?: React.ReactNode
   title: React.ReactNode
@@ -104,6 +105,8 @@ function ModalHeader({
   children?: React.ReactNode
   /** When true, clamp the subtitle to one truncated line (default: wrap, never clip amounts). */
   truncateDescription?: boolean
+  /** `display` — larger title for lg modal shells (§10). */
+  titleSize?: "default" | "display"
 }) {
   return (
     <div
@@ -129,7 +132,10 @@ function ModalHeader({
       <div className="min-w-0 flex-1">
         <DialogPrimitive.Title
           data-slot="dialog-title"
-          className="text-[16px] font-semibold leading-5 tracking-[-0.01em] text-neutral-950 dark:text-[#f4f4f5]"
+          className={cn(
+            titleSize === "display" ? "text-display-sm" : "text-heading-lg",
+            "text-neutral-950 dark:text-[#f4f4f5]",
+          )}
         >
           {title}
         </DialogPrimitive.Title>
@@ -137,7 +143,7 @@ function ModalHeader({
           <DialogPrimitive.Description
             data-slot="dialog-description"
             className={cn(
-              "mt-[3px] text-[13px] leading-5 text-neutral-500 dark:text-[#a1a1aa]",
+              "text-body-md mt-[3px] text-neutral-500 dark:text-[#a1a1aa]",
               truncateDescription ? "truncate" : "break-words",
             )}
           >
@@ -228,7 +234,7 @@ function ModalFooter({
       {...props}
     >
       {hint != null ? (
-        <span className="me-auto max-w-[50%] text-[12px] leading-4 text-neutral-500 dark:text-[#71717a]">
+        <span className="text-body-sm me-auto max-w-[50%] text-neutral-500 dark:text-[#71717a]">
           {hint}
         </span>
       ) : (
@@ -288,7 +294,7 @@ function ModalFieldLabel({
       htmlFor={htmlFor}
       className={cn(
         // Stay in-column (min-w-0 parent): never truncate, never spill into the next field.
-        "mb-1.5 block text-[13px] font-medium leading-4 text-neutral-900 dark:text-neutral-100",
+        "text-label mb-1.5 block text-neutral-900 dark:text-neutral-100",
         className,
       )}
     >
@@ -315,7 +321,7 @@ function ModalFieldHelp({
   return (
     <p
       className={cn(
-        "mt-1.5 text-[12px] leading-4",
+        "text-body-sm mt-1.5",
         error ? "text-red-500" : "text-neutral-500 dark:text-[#71717a]",
         className,
       )}

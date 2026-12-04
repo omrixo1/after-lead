@@ -125,9 +125,9 @@ export function ShellTopbar() {
       <div className="flex min-w-0 items-center gap-2">
         <Icon className="size-4 shrink-0 text-neutral-500" />
         {isHome ? (
-          <h1 className="truncate text-[14px] font-semibold">{t('nav.home')}</h1>
+          <h1 className="text-page-title truncate">{t('nav.home')}</h1>
         ) : match ? (
-          <h1 className="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-semibold">
+          <h1 className="text-page-title flex min-w-0 items-center gap-1.5 truncate">
             <span className={sameModulePage ? undefined : 'text-neutral-500'}>{moduleLabel}</span>
             {!sameModulePage ? (
               <>
@@ -137,7 +137,7 @@ export function ShellTopbar() {
             ) : null}
           </h1>
         ) : (
-          <h1 className="truncate text-[14px] font-semibold">After Lead</h1>
+          <h1 className="text-page-title truncate">After Lead</h1>
         )}
         {onWms ? (
           <>

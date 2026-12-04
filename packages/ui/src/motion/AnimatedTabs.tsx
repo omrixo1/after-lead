@@ -94,17 +94,17 @@ export function AnimatedTabs({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(item.id)}
             className={cn(
-              'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium outline-none transition-colors duration-200',
+              'text-button relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap outline-none transition-colors duration-200',
               'focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
               underline
                 ? cn(
-                    'rounded-t-md px-3.5 py-2.5 text-[13.5px] tracking-[-0.01em]',
+                    'text-body-md rounded-t-md px-3.5 py-2.5',
                     active
                       ? 'text-neutral-950 dark:text-white'
                       : 'text-neutral-500 hover:bg-neutral-50 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-white/[0.04] dark:hover:text-neutral-100',
                   )
                 : cn(
-                    'rounded-full px-2.5 py-1 text-[12px]',
+                    'rounded-full px-2.5 py-1',
                     active
                       ? 'text-white dark:text-neutral-900'
                       : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white',

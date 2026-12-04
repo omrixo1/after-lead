@@ -22,7 +22,7 @@ export const dtDensity = {
 } as const
 
 export const dt = {
-  nums: 'tabular-nums [font-feature-settings:"tnum"]',
+  nums: 'nums',
   nowrap: 'whitespace-nowrap',
   truncate: 'truncate whitespace-nowrap',
   primary: 'text-foreground',
@@ -30,7 +30,7 @@ export const dt = {
   tertiary: 'text-muted-foreground',
   meta: 'text-muted-foreground',
   /** Header: 12px 500 — no uppercase tracking (§7) */
-  header: 'text-[12px] leading-4 font-medium tracking-[-0.12px] text-[color:var(--dt-header-fg,#4a4a4a)]',
+  header: 'text-th text-[color:var(--dt-header-fg,#4a4a4a)]',
   /** Row divider — Shopify tables use no body dividers */
   line: 'border-transparent',
   headerLine: 'border-transparent',

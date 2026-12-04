@@ -584,7 +584,7 @@ export function NavTreeGroupHeader({
       title={title}
       onClick={onToggle}
       className={cn(
-        'h-[30px] w-full justify-start gap-2 rounded-[13px] bg-transparent px-[8px] text-[13px] font-[450] leading-[20px] tracking-[-0.13px] active:scale-100',
+        'text-nav h-[30px] w-full justify-start gap-2 rounded-[13px] bg-transparent px-[8px] active:scale-100',
         // Le ghost du Button peint `dark:aria-expanded:bg-white/10` : à neutraliser
         // explicitement avec le même préfixe, sinon fond permanent en thème sombre.
         tone === 'dark'
@@ -631,18 +631,18 @@ export const navTreeChildrenClass = 'navtree-children flex flex-col gap-[2px]'
  * classes `.navtree-child-*` de index.css (tokens de la maquette).
  */
 export const navTreeChildClass =
-  'navtree-child-auto relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] text-[13px] font-[450] leading-[20px] tracking-[-0.13px] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none'
+  'text-nav-sub navtree-child-auto relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none'
 export const navTreeChildActiveClass = 'navtree-active'
 
 /** Enfant de groupe sur surface toujours sombre (sidebar principale). */
 export const navTreeChildDarkClass =
-  'navtree-child-on-dark relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] text-[13px] font-[450] leading-[20px] tracking-[-0.13px] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none'
+  'text-nav-sub navtree-child-on-dark relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none'
 export const navTreeChildDarkActiveClass = 'navtree-active'
 
 /** Small sub-heading between child rows on the dark sidebar; not registered, so no tree branch. */
 export function NavTreeHeading({ children }: { children: ReactNode }) {
   return (
-    <p className="px-2.5 pb-0.5 pt-2 text-xs font-semibold uppercase leading-4 tracking-wider text-neutral-500">
+    <p className="text-nav-section px-2.5 pb-0.5 pt-2 text-neutral-500">
       {children}
     </p>
   )

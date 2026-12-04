@@ -94,7 +94,7 @@ export const shopifyFont = {
 /** Primary sidebar row — Shopify 2026 §6 (30×13px pill, #dcdcdc). */
 export function shellNavClass({ isActive, collapsed }: { isActive: boolean; collapsed?: boolean }) {
   return cn(
-    'relative flex h-[30px] items-center rounded-[13px] px-[8px] text-[13px] font-[450] leading-[20px] tracking-[-0.13px] text-[#dcdcdc] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none',
+    'text-nav relative flex h-[30px] items-center rounded-[13px] px-[8px] text-[#dcdcdc] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none',
     'hover:bg-white/[0.06] hover:text-[#dcdcdc] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-[#dcdcdc]',
     collapsed ? 'justify-center px-0' : 'gap-[8px]',
     isActive && 'sidebar-row-active',

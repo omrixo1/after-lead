@@ -151,7 +151,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-[16px] font-semibold tracking-[-0.01em] text-neutral-950 dark:text-[#f4f4f5]", className)}
+      className={cn("text-heading-lg text-neutral-950 dark:text-[#f4f4f5]", className)}
       {...props}
     />
   )
@@ -164,7 +164,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-[13px] text-neutral-500 dark:text-[#a1a1aa]", className)}
+      className={cn("text-body-md text-neutral-500 dark:text-[#a1a1aa]", className)}
       {...props}
     />
   )

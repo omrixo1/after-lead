@@ -93,7 +93,7 @@ export function KpiStrip({
         const labelEl = (
           <span
             className={cn(
-              'inline-block whitespace-nowrap text-erp-caption font-semibold leading-[1.385] text-foreground',
+              'text-kpi-label inline-block whitespace-nowrap text-foreground',
               item.definition && 'cursor-help border-b border-dashed border-surface-border',
             )}
           >
@@ -127,7 +127,7 @@ export function KpiStrip({
                 labelEl
               )}
               <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="text-sm font-semibold tabular-nums text-foreground">
+                <span className="text-kpi-value nums text-foreground">
                   <ValueShimmer loading={loading}>{item.value}</ValueShimmer>
                 </span>
                 {delta ? (
@@ -135,7 +135,7 @@ export function KpiStrip({
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <span
-                          className="cursor-default text-xs font-semibold tabular-nums"
+                          className="text-delta nums cursor-default"
                           style={{ color: delta.color }}
                         >
                           <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
@@ -144,7 +144,7 @@ export function KpiStrip({
                       <TooltipContent side="bottom">{item.deltaTooltip}</TooltipContent>
                     </Tooltip>
                   ) : (
-                    <span className="text-xs font-semibold tabular-nums" style={{ color: delta.color }}>
+                    <span className="text-delta nums" style={{ color: delta.color }}>
                       <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
                     </span>
                   )

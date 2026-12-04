@@ -74,10 +74,10 @@ function Pagination({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 min-w-0 px-2 font-medium text-[#4a4a4a] shadow-none hover:bg-black/[0.06] dark:text-[#a3a3a3]"
+            className="h-8 min-w-0 px-2 text-[#4a4a4a] shadow-none hover:bg-black/[0.06] dark:text-[#a3a3a3]"
             aria-haspopup="listbox"
           >
-            <span className="truncate tabular-nums">{label}</span>
+            <span className="nums truncate">{label}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="center" className="max-h-64 min-w-[8rem]" searchable={false}>
@@ -85,7 +85,7 @@ function Pagination({
             item === '…' ? (
               <div
                 key={`g-${i}`}
-                className="px-2 py-1 text-center text-[12px] text-muted-foreground"
+                className="text-body-sm px-2 py-1 text-center text-muted-foreground"
                 aria-hidden
               >
                 …
@@ -104,7 +104,7 @@ function Pagination({
         </DropdownMenuContent>
       </DropdownMenu>
     ) : (
-      <span className="px-2 text-[12px] leading-4 font-medium text-[#4a4a4a] tabular-nums dark:text-[#a3a3a3]">
+      <span className="text-button nums px-2 text-[#4a4a4a] dark:text-[#a3a3a3]">
         {label}
       </span>
     )

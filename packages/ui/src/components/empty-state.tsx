@@ -32,9 +32,9 @@ function EmptyState({
       >
         <Icon className="size-5 shrink-0 text-neutral-400 dark:text-neutral-500" strokeWidth={1.5} />
         <div className="min-w-0">
-          <p className="text-[13px] font-medium text-neutral-700 dark:text-neutral-200">{title}</p>
+          <p className="text-heading-md text-neutral-700 dark:text-neutral-200">{title}</p>
           {description ? (
-            <p className="text-[12px] leading-[18px] text-neutral-500 dark:text-neutral-400">{description}</p>
+            <p className="text-body-sm text-neutral-500 dark:text-neutral-400">{description}</p>
           ) : null}
         </div>
         {action ? <div className="ms-auto shrink-0">{action}</div> : null}
@@ -51,9 +51,9 @@ function EmptyState({
       <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 al-empty-in dark:bg-white/[0.06] dark:text-neutral-500">
         <Icon className="size-7" strokeWidth={1.5} />
       </span>
-      <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">{title}</p>
+      <p className="text-display-sm text-neutral-900 dark:text-neutral-50">{title}</p>
       {description ? (
-        <p className="mt-1 max-w-sm text-[13px] leading-5 text-neutral-500 dark:text-neutral-400">
+        <p className="text-body-md mt-1 max-w-sm text-neutral-500 dark:text-neutral-400">
           {description}
         </p>
       ) : null}

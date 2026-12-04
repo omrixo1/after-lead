@@ -140,27 +140,27 @@ export function ChartCard({
     <>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="inline-flex items-center gap-1 text-[13px] font-semibold text-foreground">
+          <h3 className="text-kpi-label inline-flex items-center gap-1 text-foreground">
             <span className={cn(titleHelp && 'border-b border-dotted border-muted-foreground')}>{title}</span>
             {titleHelp ? <HelpTooltip text={titleHelp} side="bottom" /> : null}
           </h3>
           {subtitle != null && subtitle !== '' ? (
-            <p className="mt-0.5 text-[12px] text-muted-foreground">{subtitle}</p>
+            <p className="text-body-sm mt-0.5 text-muted-foreground">{subtitle}</p>
           ) : null}
           {headline != null || (delta != null && Number.isFinite(delta)) ? (
             <div className="mt-1 flex flex-wrap items-baseline gap-2">
               {headline != null ? (
-                <p className="text-[20px] font-semibold leading-7 tabular-nums text-foreground">
+                <p className="text-chart-value nums text-foreground">
                   {headline}
                 </p>
               ) : null}
               {delta == null || !Number.isFinite(delta) ? (
-                <p className="text-[12px] font-semibold tabular-nums text-muted-foreground">—</p>
+                <p className="text-delta nums text-muted-foreground">—</p>
               ) : delta === 0 ? (
-                <p className="text-[12px] font-semibold tabular-nums text-muted-foreground">0%</p>
+                <p className="text-delta nums text-muted-foreground">0%</p>
               ) : (
                 <p
-                  className="text-[12px] font-semibold tabular-nums"
+                  className="text-delta nums"
                   style={{ color: delta > 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
                 >
                   {delta > 0 ? '↗' : '↘'} {Math.abs(delta)}%
