@@ -9,6 +9,8 @@ export type KpiStripItem = {
   key: string
   label: string
   value: ReactNode
+  /** Definition shown on dashed-underline label hover. */
+  definition?: string
   /**
    * Signed percent delta.
    * `null` / non-finite → "—" (previous period was 0 or unknown).
@@ -52,18 +54,14 @@ function ValueShimmer({ loading, children }: { loading?: boolean; children: Reac
   return (
     <span className="relative inline-block min-w-[2.5rem]">
       <span className="invisible">{children}</span>
-      <span
-        className="skeleton-shimmer absolute inset-0 rounded-md"
-        aria-hidden
-      />
+      <span className="skeleton-shimmer absolute inset-0 rounded-md" aria-hidden />
     </span>
   )
 }
 
 /**
- * List-page KPI strip §5/§8: one card, single horizontal row.
- * Optional `leading` cell (e.g. PeriodSelect) shares strip height.
- * Label alone on first line (no wrap — truncate + title); value + sparkline on second.
+ * List-page KPI strip (orders Polaris mockup):
+ * period cell + KPI cells; label (dashed) / value+delta one line / sparkline 72×24 right.
  */
 export function KpiStrip({
   items,
@@ -74,7 +72,6 @@ export function KpiStrip({
 }: {
   items: KpiStripItem[]
   leading?: ReactNode
-  /** Soft shimmer on values/sparklines while period refetch keeps previous data. */
   loading?: boolean
   className?: string
   'aria-label'?: string
@@ -83,76 +80,89 @@ export function KpiStrip({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={cn('mb-4 overflow-x-auto rounded-xl bg-card shadow-card', className)}
+      className={cn('flex items-stretch overflow-x-auto rounded-xl bg-card p-2 shadow-card', className)}
     >
-      <div className="flex min-w-max">
-        {leading ? <div className="flex shrink-0 items-stretch">{leading}</div> : null}
-        {items.map((item, i) => {
-          const Comp = item.onClick ? 'button' : 'div'
-          const delta = formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
-          return (
-            <Comp
-              key={item.key}
-              type={item.onClick ? 'button' : undefined}
-              onClick={item.onClick}
-              aria-pressed={item.onClick ? item.active : undefined}
-              className={cn(
-                'flex w-[200px] shrink-0 flex-col gap-1 px-4 py-3 text-start',
-                (i > 0 || Boolean(leading)) && 'border-s border-surface-border-subtle',
-                item.onClick && 'transition-colors hover:bg-surface-secondary',
-                item.active && 'bg-surface-secondary',
+      {leading ? <div className="me-2 flex shrink-0 items-stretch">{leading}</div> : null}
+      {items.map((item, i) => {
+        const Comp = item.onClick ? 'button' : 'div'
+        const delta = formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
+        const labelEl = (
+          <span
+            className={cn(
+              'inline-block whitespace-nowrap text-erp-caption font-semibold leading-[1.385] text-foreground',
+              item.definition && 'cursor-help border-b border-dashed border-surface-border',
+            )}
+          >
+            {item.label}
+          </span>
+        )
+        return (
+          <Comp
+            key={item.key}
+            type={item.onClick ? 'button' : undefined}
+            onClick={item.onClick}
+            aria-pressed={item.onClick ? item.active : undefined}
+            className={cn(
+              'flex min-w-36 flex-1 items-end justify-between gap-3 rounded-lg px-4 py-2 text-start transition-colors',
+              i > 0 && 'border-s border-surface-border-subtle',
+              'hover:bg-surface-hover',
+              item.active && 'bg-surface-hover',
+            )}
+          >
+            <div className="min-w-0">
+              {item.definition ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex">{labelEl}</span>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="max-w-64">
+                    {item.definition}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                labelEl
               )}
-            >
-              <p
-                className="truncate whitespace-nowrap text-[13px] font-semibold leading-5 text-foreground"
-                title={item.label}
-              >
-                {item.label}
-              </p>
-              <div className="flex items-end justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[20px] font-semibold leading-7 tabular-nums text-foreground">
-                    <ValueShimmer loading={loading}>{item.value}</ValueShimmer>
-                  </p>
-                  {delta ? (
-                    item.deltaTooltip ? (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <p
-                            className="mt-0.5 w-fit cursor-default text-[12px] font-semibold tabular-nums"
-                            style={{ color: delta.color }}
-                          >
-                            <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
-                          </p>
-                        </TooltipTrigger>
-                        <TooltipContent side="bottom">{item.deltaTooltip}</TooltipContent>
-                      </Tooltip>
-                    ) : (
-                      <p
-                        className="mt-0.5 text-[12px] font-semibold tabular-nums"
-                        style={{ color: delta.color }}
-                      >
-                        <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
-                      </p>
-                    )
-                  ) : null}
-                </div>
-                {item.sparkline && item.sparkline.length > 1 ? (
-                  <ValueShimmer loading={loading}>
-                    <Sparkline
-                      values={item.sparkline}
-                      compare={item.compareSparkline}
-                      className="mb-0.5 shrink-0"
-                    />
-                  </ValueShimmer>
-                ) : (
-                  <span className="mb-0.5 inline-block h-6 w-20 shrink-0" aria-hidden />
-                )}
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-sm font-semibold tabular-nums text-foreground">
+                  <ValueShimmer loading={loading}>{item.value}</ValueShimmer>
+                </span>
+                {delta ? (
+                  item.deltaTooltip ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span
+                          className="cursor-default text-xs font-semibold tabular-nums"
+                          style={{ color: delta.color }}
+                        >
+                          <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">{item.deltaTooltip}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <span className="text-xs font-semibold tabular-nums" style={{ color: delta.color }}>
+                      <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
+                    </span>
+                  )
+                ) : null}
               </div>
-            </Comp>
-          )
-        })}
-      </div>
+            </div>
+            {item.sparkline && item.sparkline.length > 1 ? (
+              <ValueShimmer loading={loading}>
+                <Sparkline
+                  values={item.sparkline}
+                  compare={item.compareSparkline}
+                  width={72}
+                  height={24}
+                  className="mb-0.5 shrink-0"
+                />
+              </ValueShimmer>
+            ) : (
+              <span className="mb-0.5 inline-block h-6 w-18 shrink-0" aria-hidden />
+            )}
+          </Comp>
+        )
+      })}
     </div>
   )
 }

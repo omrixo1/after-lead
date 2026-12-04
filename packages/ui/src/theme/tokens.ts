@@ -99,91 +99,91 @@ export type SoftTone =
   | 'warning'
 
 export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
-  /** neutral — Livrée / Archivée */
+  /** neutral — Imprimée / Archivée (mockup dark text #e3e3e3) */
   neutral: {
-    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#f1f1f1]',
-    dot: 'bg-[#303030] dark:bg-[#f1f1f1]',
+    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#e3e3e3]',
+    dot: 'bg-[#303030] dark:bg-[#e3e3e3]',
   },
   slate: {
-    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#f1f1f1]',
-    dot: 'bg-[#303030] dark:bg-[#f1f1f1]',
+    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#e3e3e3]',
+    dot: 'bg-[#303030] dark:bg-[#e3e3e3]',
   },
   stone: {
-    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#f1f1f1]',
-    dot: 'bg-[#303030] dark:bg-[#f1f1f1]',
+    wrap: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#e3e3e3]',
+    dot: 'bg-[#303030] dark:bg-[#e3e3e3]',
   },
   /** attention — En attente */
   attention: {
-    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
-    dot: 'bg-[#5e4200]',
+    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200] dark:bg-[#5e4200] dark:text-[#ffd6a4]',
+    dot: 'bg-[#5e4200] dark:bg-[#ffd6a4]',
   },
   amber: {
-    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
-    dot: 'bg-[#5e4200]',
+    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200] dark:bg-[#5e4200] dark:text-[#ffd6a4]',
+    dot: 'bg-[#5e4200] dark:bg-[#ffd6a4]',
   },
   orange: {
-    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
-    dot: 'bg-[#5e4200]',
+    wrap: 'border-transparent bg-[#ffd6a4] text-[#5e4200] dark:bg-[#5e4200] dark:text-[#ffd6a4]',
+    dot: 'bg-[#5e4200] dark:bg-[#ffd6a4]',
   },
-  /** info / in progress — En cours, Expédiée */
+  /** info / in progress — En cours, Expédiée (mockup cyan #c8f0ff) */
   info: {
-    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-    dot: 'bg-[#00425f]',
+    wrap: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+    dot: 'bg-[#00425f] dark:bg-[#c8f0ff]',
   },
   blue: {
-    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-    dot: 'bg-[#00425f]',
+    wrap: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+    dot: 'bg-[#00425f] dark:bg-[#c8f0ff]',
   },
   sky: {
-    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-    dot: 'bg-[#00425f]',
+    wrap: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+    dot: 'bg-[#00425f] dark:bg-[#c8f0ff]',
   },
   cyan: {
-    wrap: 'border-transparent bg-[#7ce3ff] text-[#00425f]',
-    dot: 'bg-[#00425f]',
+    wrap: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+    dot: 'bg-[#00425f] dark:bg-[#c8f0ff]',
   },
   indigo: {
-    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-    dot: 'bg-[#00425f]',
+    wrap: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+    dot: 'bg-[#00425f] dark:bg-[#c8f0ff]',
   },
   violet: {
-    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-    dot: 'bg-[#00425f]',
+    wrap: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+    dot: 'bg-[#00425f] dark:bg-[#c8f0ff]',
   },
   teal: {
-    wrap: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-    dot: 'bg-[#00425f]',
+    wrap: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+    dot: 'bg-[#00425f] dark:bg-[#c8f0ff]',
   },
-  /** success — Confirmée, Payée */
+  /** success — Confirmée, Payée, Livrée */
   success: {
-    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
-    dot: 'bg-[#0c5132]',
+    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132] dark:bg-[#0c5132] dark:text-[#cdfee1]',
+    dot: 'bg-[#0c5132] dark:bg-[#cdfee1]',
   },
   green: {
-    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
-    dot: 'bg-[#0c5132]',
+    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132] dark:bg-[#0c5132] dark:text-[#cdfee1]',
+    dot: 'bg-[#0c5132] dark:bg-[#cdfee1]',
   },
   emerald: {
-    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
-    dot: 'bg-[#0c5132]',
+    wrap: 'border-transparent bg-[#cdfee1] text-[#0c5132] dark:bg-[#0c5132] dark:text-[#cdfee1]',
+    dot: 'bg-[#0c5132] dark:bg-[#cdfee1]',
   },
-  /** critical — Annulée, Retour */
+  /** critical — Annulée, Retour, En retard */
   critical: {
-    wrap: 'border-transparent bg-[#fed1d7] text-[#8e0b21]',
-    dot: 'bg-[#8e0b21]',
+    wrap: 'border-transparent bg-[#fed1d7] text-[#8e0b21] dark:bg-[#6b0a1a] dark:text-[#fed1d7]',
+    dot: 'bg-[#8e0b21] dark:bg-[#fed1d7]',
   },
   red: {
-    wrap: 'border-transparent bg-[#fed1d7] text-[#8e0b21]',
-    dot: 'bg-[#8e0b21]',
+    wrap: 'border-transparent bg-[#fed1d7] text-[#8e0b21] dark:bg-[#6b0a1a] dark:text-[#fed1d7]',
+    dot: 'bg-[#8e0b21] dark:bg-[#fed1d7]',
   },
-  /** warning — Injoignable */
+  /** warning — Injoignable, À étiqueter, adresse */
   warning: {
-    wrap: 'border-transparent bg-[#ffeb78] text-[#4f4700]',
-    dot: 'bg-[#4f4700]',
+    wrap: 'border-transparent bg-[#ffeb78] text-[#4f4700] dark:bg-[#4f4700] dark:text-[#ffeb78]',
+    dot: 'bg-[#4f4700] dark:bg-[#ffeb78]',
   },
   rose: {
-    wrap: 'border-transparent bg-[#ffeb78] text-[#4f4700]',
-    dot: 'bg-[#4f4700]',
+    wrap: 'border-transparent bg-[#ffeb78] text-[#4f4700] dark:bg-[#4f4700] dark:text-[#ffeb78]',
+    dot: 'bg-[#4f4700] dark:bg-[#ffeb78]',
   },
 }
 

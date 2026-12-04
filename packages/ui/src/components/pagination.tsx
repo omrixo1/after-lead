@@ -22,7 +22,8 @@ export function paginationPages(current: number, total: number): Array<number | 
 }
 
 /**
- * List pagination: secondary 28px ‹ ›, page numbers between them, range label.
+ * List pagination (orders Polaris mockup):
+ * left = page size, center = ‹ pages ›, right = "1–25 sur N".
  */
 function Pagination({
   label,
@@ -63,12 +64,12 @@ function Pagination({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-center gap-3 border-t border-surface-border-subtle px-4 py-3',
+        'grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-surface-border-subtle px-3 py-2',
         className,
       )}
     >
-      {leading ? <div className="me-auto flex items-center gap-2">{leading}</div> : null}
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center justify-start">{leading}</div>
+      <div className="flex items-center justify-center gap-1">
         <IconButton
           variant="secondary"
           size="icon"
@@ -91,12 +92,15 @@ function Pagination({
                 <Button
                   key={item}
                   type="button"
-                  variant={item === page ? 'primary' : 'secondary'}
+                  variant="secondary"
                   size="icon"
                   aria-label={String(item + 1)}
                   aria-current={item === page ? 'page' : undefined}
                   onClick={() => onPageChange?.(item)}
-                  className="tabular-nums"
+                  className={cn(
+                    'tabular-nums shadow-none',
+                    item === page && 'bg-[var(--segment-active,#ebebeb)] text-foreground',
+                  )}
                 >
                   {item + 1}
                 </Button>
@@ -111,11 +115,10 @@ function Pagination({
           disabled={nextDisabled}
           onClick={onNext}
         />
-        <span className="ms-2 min-w-[7rem] text-center text-[13px] leading-5 text-muted-foreground tabular-nums">
-          {label}
-        </span>
       </div>
-      {leading ? <div className="ms-auto w-0 sm:invisible sm:w-auto sm:min-w-[1px]" aria-hidden /> : null}
+      <div className="flex min-w-0 items-center justify-end text-[12px] leading-4 text-muted-foreground tabular-nums">
+        {label}
+      </div>
     </div>
   )
 }

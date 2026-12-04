@@ -4,7 +4,7 @@ export const dtFont = {
   fontSynthesis: 'none',
 } as const
 
-export type TableDensity = 'compact' | 'comfortable' | 'relaxed'
+export type TableDensity = 'compact' | 'comfortable' | 'relaxed' | 'list'
 
 /**
  * Table density §3:
@@ -18,6 +18,8 @@ export const dtDensity = {
   comfortable: { row: 'h-10', cell: 'h-10', header: 'h-[30px]' },
   /** Two-line cells (name + phone) without crowding. */
   relaxed: { row: 'h-14', cell: 'h-14', header: 'h-[30px]' },
+  /** Orders list mockup: 40px rows, 32px header. */
+  list: { row: 'h-10', cell: 'h-10', header: 'h-8' },
 } as const
 
 export const dt = {
@@ -28,16 +30,17 @@ export const dt = {
   secondary: 'text-muted-foreground',
   tertiary: 'text-muted-foreground',
   meta: 'text-muted-foreground',
-  /** Header: 12px 500 — no uppercase tracking (§3) */
-  header: 'text-[12px] leading-4 font-medium text-muted-foreground',
+  /** Header: 12px 550 — no uppercase tracking (§3 / orders mockup) */
+  header: 'text-[12px] leading-4 font-medium text-[color:var(--dt-header-fg,var(--muted-foreground))]',
   /** Row divider — NO zebra */
   line: 'border-surface-border-subtle',
   headerLine: 'border-surface-border-subtle',
-  hover: 'hover:bg-surface-secondary',
-  selected: 'bg-surface-fill',
+  hover: 'hover:bg-surface-hover',
+  /** Orders Polaris mockup selection tint */
+  selected: 'bg-[var(--dt-selected,#fff4ec)] dark:bg-[var(--dt-selected,#2b211b)]',
   surface: 'bg-card',
-  /** Header strip, 8px radius on the strip via parent */
-  headerBg: 'bg-surface-secondary',
+  /** Header strip 32px */
+  headerBg: 'bg-[var(--dt-header-bg,var(--surface-hover))]',
   count: 'bg-surface-fill text-muted-foreground',
   /**
    * Fond opaque obligatoire (pas bg-inherit) : sinon le scroll horizontal
@@ -46,7 +49,7 @@ export const dt = {
    * Pas de divider vertical (ombre) — la sticky reste invisible.
    */
   stickyCell:
-    'sticky z-[2] bg-card group-hover:bg-surface-secondary group-data-[state=selected]:bg-surface-fill group-focus-visible:bg-surface-secondary',
+    'sticky z-[2] bg-card group-hover:bg-surface-hover group-data-[state=selected]:bg-[var(--dt-selected)] group-focus-visible:bg-surface-hover',
 } as const
 
 /** Soft status map — préférer StatusPill / softTone (§6). */

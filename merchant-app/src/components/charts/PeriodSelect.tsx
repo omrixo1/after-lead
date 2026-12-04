@@ -55,7 +55,7 @@ export function PeriodSelect({
           size="sm"
           aria-label={t('period.select')}
           className={cn(
-            'h-auto min-h-7 self-stretch shrink-0 gap-1.5 rounded-none px-3 shadow-none',
+            'h-auto min-h-10 self-stretch shrink-0 gap-2 rounded-lg border-0 bg-surface-secondary px-4 font-semibold text-foreground shadow-none hover:bg-surface-fill',
             className,
           )}
         >

@@ -7,7 +7,6 @@ import type { StageNameI18n } from '@afterlead/shared'
 
 import {
   AnimatedTabs,
-  LocationCell,
   MOTION_SPRING,
   PageShell,
   Pagination,
@@ -36,12 +35,10 @@ import {
   PhoneOff,
   Pin,
   PinOff,
-  Plus,
   Printer,
   PrinterCheck,
   RotateCcw,
   Rows3,
-  Rows4,
   ScanLine,
   Lock,
   Search,
@@ -54,7 +51,7 @@ import {
 import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { FloatingBar } from '@/components/layout/FloatingBar'
-import { TabBarActions } from '@/components/layout/UrlTabs'
+import { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
   CellDate,
@@ -126,12 +123,14 @@ import {
 } from '@/pages/orders/order-list-prefs'
 import {
   ORDER_ACTION_ICON,
+  OrderArticlesCell,
   OrderClientCell,
   OrderAgeCell,
   type OrderAgeTone,
   OrderFlagsCell,
   OrderTrackingCell,
-  OrderProductsCell,
+  OrderPhoneCell,
+  OrderRefCell,
   OrderSkeletonCell,
   OrderTotalCell,
   RowQuickActions,
@@ -267,7 +266,8 @@ import {
   type PreparePrintPrefs,
   type PrepareResumeState,
 } from '@/pages/orders/prepare-dialog-logic'
-import { appDateLocale } from '@/lib/date-format'
+import { appDateLocale, formatAppDateTime } from '@/lib/date-format'
+import { formatOrderListDate } from '@/lib/order-list-date'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { cn } from '@/lib/utils'
 import { fulfillmentProviderName } from '@/lib/wms-warehouse'
@@ -341,6 +341,7 @@ type OrderRow = {
   discountLabel: string | null
   discountText: string
   date: string
+  createdAt: string
   agoUnit: 'minutes' | 'hours' | 'days'
   agoCount: number
   sort: number
@@ -421,11 +422,11 @@ type OrderRow = {
 }
 
 const LS_PAGE = 'orders.pageSize'
-const LS_COLS_PREFIX = 'orders.visibleCols.v3.'
+/** v4 : colonnes mockup Polaris (réf / date / client / téléphone / articles…). */
+const LS_COLS_PREFIX = 'orders.visibleCols.v4.'
+const LS_COLS_PREFIX_V3 = 'orders.visibleCols.v3.'
 /** v2 : colonne Téléphone séparée, sans colonne Alertes (migré en v3). */
 const LS_COLS_PREFIX_V2 = 'orders.visibleCols.v2.'
-const LS_DENSITY = 'orders.tableDensity'
-const PREF_DENSITY = 'orders.density'
 const PREF_TABS = 'orders.tabs'
 const LS_COLLAPSED_LOTS = 'orders.collapsedLotKeys'
 const LS_LOT_COLLAPSE_SEEN = 'orders.lotCollapseSeen'
@@ -467,7 +468,8 @@ const STATUS_TONE: Record<Status, StatusTone> = {
   confirmed: 'blue',
   fulfillment: 'sky',
   stock: 'violet',
-  parcel: 'violet',
+  /** Mockup: À étiqueter = yellow / warning */
+  parcel: 'warning',
   packing: 'indigo',
   ready: 'indigo',
   rescheduled: 'orange',
@@ -498,6 +500,7 @@ const STAGE_SET = new Set<string>([
 type ToggleColId =
   | 'client'
   | 'ref'
+  | 'phone'
   | 'flags'
   | 'stockHold'
   | 'label'
@@ -529,10 +532,22 @@ type ToggleColId =
 
 /** Columns that stretch with the screen (weight) and the least width they keep (px). The rest keep their own width. */
 const FLEX_COLUMNS: Record<string, { weight: number; min: number }> = {
-  client: { weight: 23, min: 190 },
-  products: { weight: 21, min: 150 },
-  gov: { weight: 13, min: 100 },
+  client: { weight: 18, min: 120 },
+  products: { weight: 14, min: 108 },
+  gov: { weight: 13, min: 96 },
 }
+
+const MOCKUP_DEFAULT_COLS: ToggleColId[] = [
+  'ref',
+  'created',
+  'client',
+  'phone',
+  'products',
+  'gov',
+  'total',
+  'status',
+  'flags',
+]
 
 /** Pixel widths of the stretching columns for a table area of `boxW` px (`reservedPx` = select + actions columns). */
 function flexibleColumnWidths(cols: Array<{ id: string; width: string }>, boxW: number, reservedPx: number): Map<string, string> {
@@ -558,21 +573,22 @@ const TOGGLE_COLS: Array<{
   sticky?: boolean
   defaultOn: boolean
 }> = [
-  { id: 'client', key: 'orders.col.client', width: '23%', sticky: true, defaultOn: true },
-  { id: 'ref', key: 'orders.col.ref', width: '80px', defaultOn: false },
-  { id: 'products', key: 'orders.col.products', width: '21%', defaultOn: true },
+  { id: 'ref', key: 'orders.col.order', width: '96px', sticky: true, defaultOn: true },
+  { id: 'created', key: 'orders.col.date', width: '132px', defaultOn: true },
+  { id: 'client', key: 'orders.col.client', width: '14%', defaultOn: true },
+  { id: 'phone', key: 'orders.col.phone', width: '108px', defaultOn: true },
+  { id: 'products', key: 'orders.col.articles', width: '14%', defaultOn: true },
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
-  { id: 'stockHold', key: 'orders.col.stockHold', width: '136px', defaultOn: true },
-  { id: 'assignedCarrier', key: 'livreur.col', width: '188px', defaultOn: false },
-  { id: 'gov', key: 'orders.col.governorate', width: '13%', defaultOn: true },
+  { id: 'gov', key: 'orders.col.governorate', width: '12%', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
+  { id: 'status', key: 'orders.col.status', width: '148px', defaultOn: true },
+  { id: 'flags', key: 'ordersUi.col.flags', width: '220px', defaultOn: true },
+  { id: 'stockHold', key: 'orders.col.stockHold', width: '136px', defaultOn: false },
+  { id: 'assignedCarrier', key: 'livreur.col', width: '188px', defaultOn: false },
   { id: 'label', key: 'ship.col.label', width: '130px', defaultOn: false },
-  { id: 'status', key: 'orders.col.status', width: '164px', defaultOn: true },
-  { id: 'flags', key: 'ordersUi.col.flags', width: '232px', defaultOn: true },
   { id: 'carrier', key: 'orders.col.carrier', width: '150px', defaultOn: false },
   { id: 'lot', key: 'orders.col.lot', width: '120px', defaultOn: false },
   { id: 'brand', key: 'orders.col.brand', width: '110px', defaultOn: false },
-  { id: 'created', key: 'orders.col.createdAt', width: '80px', defaultOn: true },
   { id: 'source', key: 'orders.col.source', width: '100px', defaultOn: false },
   { id: 'createdBy', key: 'orders.col.createdBy', width: '110px', defaultOn: false },
   { id: 'updatedAt', key: 'orders.col.updatedAt', width: '90px', defaultOn: false },
@@ -590,9 +606,6 @@ const TOGGLE_COLS: Array<{
   { id: 'age', key: 'orders.col.age', width: '92px', defaultOn: false },
 ]
 
-/** Tabs from « Confirmé » onward (before the parcel leaves): the Livreur column is on by default. */
-const LIVREUR_COL_STAGES = new Set<Stage>(['confirmed', 'toLabel', 'ready', 'packing', 'toPack', 'stock', 'parcel', 'awaitingStock', 'awaitingParcel', 'toPrepare', 'notReleased', 'releaseBlocked'])
-
 /** Statuses where the livreur can still be changed (before the parcel leaves). */
 const LIVREUR_EDITABLE_STATUSES = new Set(['confirmed', 'stock', 'parcel', 'packing', 'ready', 'rescheduled', 'onHold'])
 
@@ -608,27 +621,26 @@ const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) =
  * (no horizontal scroll); tabs showing the Colis column drop Gouvernorat to make room.
  */
 const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
-  // Prêt à expédier: what the packer and the dispatcher read, in this order.
-  ready: ['client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'tracking', 'age'],
-  packing: ['client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'age'],
-  toPack: ['client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'age'],
-  confirmed: ['client', 'assignedCarrier', 'total', 'stockHold', 'flags', 'created'],
-  stock: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
-  parcel: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
-  awaitingStock: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
-  awaitingParcel: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
-  toPrepare: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
-  notReleased: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
-  releaseBlocked: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
-  toLabel: ['client', 'assignedCarrier', 'total', 'stockHold', 'flags', 'created'],
-  toConfirm: ['client', 'products', 'gov', 'total', 'flags', 'created'],
-  inDelivery: ['client', 'gov', 'total', 'carrier', 'flags', 'age'],
-  pending: ['client', 'products', 'gov', 'total', 'flags', 'created'],
-  rescheduled: ['client', 'products', 'gov', 'total', 'flags', 'created'],
-  shipped: ['client', 'gov', 'total', 'carrier', 'flags', 'age'],
-  delivering: ['client', 'gov', 'total', 'carrier', 'flags', 'age'],
-  deliveryFailed: ['client', 'gov', 'total', 'carrier', 'flags', 'age'],
-  returns: ['client', 'gov', 'total', 'flags', 'created'],
+  ready: ['ref', 'client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'tracking', 'age'],
+  packing: ['ref', 'client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'age'],
+  toPack: ['ref', 'client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'age'],
+  confirmed: ['ref', 'created', 'client', 'phone', 'assignedCarrier', 'total', 'stockHold', 'flags'],
+  stock: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
+  parcel: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
+  awaitingStock: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
+  awaitingParcel: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
+  toPrepare: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
+  notReleased: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
+  releaseBlocked: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
+  toLabel: ['ref', 'created', 'client', 'phone', 'assignedCarrier', 'total', 'stockHold', 'flags'],
+  toConfirm: [...MOCKUP_DEFAULT_COLS],
+  inDelivery: ['ref', 'created', 'client', 'phone', 'gov', 'total', 'carrier', 'status', 'flags', 'age'],
+  pending: [...MOCKUP_DEFAULT_COLS],
+  rescheduled: [...MOCKUP_DEFAULT_COLS],
+  shipped: ['ref', 'created', 'client', 'phone', 'gov', 'total', 'carrier', 'status', 'flags', 'age'],
+  delivering: ['ref', 'created', 'client', 'phone', 'gov', 'total', 'carrier', 'status', 'flags', 'age'],
+  deliveryFailed: ['ref', 'created', 'client', 'phone', 'gov', 'total', 'carrier', 'status', 'flags', 'age'],
+  returns: ['ref', 'created', 'client', 'phone', 'gov', 'total', 'status', 'flags'],
 }
 
 /** Former defaults that overflowed at 1366px: a tab still saved with exactly these moves to the new default. */
@@ -664,6 +676,7 @@ function isPreviousStageDefault(stage: Stage, cols: ReadonlySet<string>): boolea
   if ((PREVIOUS_STAGE_DEFAULT_COLS[stage] ?? []).some((previous) => same(previous, cols))) return true
   // The Statut column used to be part of every default; it now shows in « Toutes » only.
   const current = STAGE_DEFAULT_COLS[stage]
+  if (same(MOCKUP_DEFAULT_COLS, cols)) return true
   if (current && cols.has('status')) {
     const withoutStatus = new Set([...cols].filter((id) => id !== 'status'))
     if (same(current, withoutStatus)) return true
@@ -768,22 +781,6 @@ function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
   )
 }
 
-function shortDate(date: string, locale: string) {
-  const parsed = new Date(date)
-  if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toLocaleDateString(appDateLocale(locale === 'ar' ? 'ar' : locale === 'en' ? 'en' : 'fr'), {
-      day: 'numeric',
-      month: 'short',
-    })
-  }
-  const [day, month, year] = date.split(/[/\s]/).map(Number)
-  if (!day || !month || !year) return date
-  return new Date(year, month - 1, day).toLocaleDateString(appDateLocale(locale === 'ar' ? 'ar' : locale === 'en' ? 'en' : 'fr'), {
-    day: 'numeric',
-    month: 'short',
-  })
-}
-
 function agoFrom(iso: string): Pick<OrderRow, 'agoUnit' | 'agoCount'> {
   const ms = Math.max(0, Date.now() - new Date(iso).getTime())
   const minutes = Math.floor(ms / 60_000)
@@ -868,6 +865,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     discountLabel: item.discountLabel ?? null,
     discountText: (item.discount ?? 0) > 0 ? `−${moneyLabel(item.discount ?? 0, item.currency)}` : '—',
     date: formatListDate(item.createdAt),
+    createdAt: item.createdAt,
     ...ago,
     sort: new Date(item.createdAt).getTime(),
     carrier: orderCarrierName(item, '') || '—',
@@ -1155,12 +1153,6 @@ export function OrdersRichPage() {
   const [scope, setScope] = useState<Scope>('all')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [visibleCols, setVisibleCols] = useState<Set<ToggleColId>>(() => new Set(DEFAULT_VISIBLE))
-  const [tableDensity, setTableDensity] = useUserPref<'comfortable' | 'compact'>(
-    PREF_DENSITY,
-    queryScope,
-    'comfortable',
-    LS_DENSITY,
-  )
   const [tabPrefs, setTabPrefs] = useUserPref<TabPrefs>(PREF_TABS, queryScope, EMPTY_TAB_PREFS)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const colsStageRef = useRef<string | null>(null)
@@ -1488,23 +1480,33 @@ export function OrdersRichPage() {
     () => flowModel?.defs ?? flowTabsForMode(parcelOnly, warehouseReleaseMode),
     [flowModel, parcelOnly, warehouseReleaseMode],
   )
-  const tabSteps: FlowStep[] = useMemo(
-    () =>
-      flowModel
-        ? [...flowModel.strip, ...flowModel.filters]
-        : flowTabsForMode(parcelOnly, warehouseReleaseMode).map((tab) => ({
-            id: tab.id,
-            label: t(tab.labelKey!),
-            stageId: null,
-            ui: tab.id,
-            color: '',
-            flow: tab,
-            group: 'other' as const,
-            stageIds: [],
-            isFilter: tab.releaseBlocked === true,
-          })),
-    [flowModel, parcelOnly, warehouseReleaseMode, t],
-  )
+  const tabSteps: FlowStep[] = useMemo(() => {
+    const allTab: FlowStep = {
+      id: 'all',
+      label: t('orders.all'),
+      stageId: null,
+      ui: 'all',
+      color: '',
+      flow: null,
+      group: 'other',
+      stageIds: [],
+    }
+    const rest = flowModel
+      ? [...flowModel.strip, ...flowModel.filters]
+      : flowTabsForMode(parcelOnly, warehouseReleaseMode).map((tab) => ({
+          id: tab.id,
+          label: t(tab.labelKey!),
+          stageId: null,
+          ui: tab.id,
+          color: '',
+          flow: tab,
+          group: 'other' as const,
+          stageIds: [],
+          isFilter: tab.releaseBlocked === true,
+        }))
+    // Mockup: « Toutes » is always the first status pill.
+    return [allTab, ...rest.filter((s) => s.id !== 'all')]
+  }, [flowModel, parcelOnly, warehouseReleaseMode, t])
   const plusTabSteps: FlowStep[] = useMemo(() => {
     if (flowModel) return flowModel.more
     const stripIds = new Set<string>(['pending', 'ready', 'shipped', 'delivering', 'confirmed'])
@@ -1614,27 +1616,18 @@ export function OrdersRichPage() {
     const key = `${LS_COLS_PREFIX}${stage}`
     if (colsStageRef.current === key) return
     colsStageRef.current = key
-    const legacy = readLs<string[] | null>(`${LS_COLS_PREFIX_V2}${stage}`, null)
-    const saved =
-      readLs<ToggleColId[] | null>(key, null) ??
-      (legacy?.length
-        ? ([...legacy.filter((id) => id !== 'phone'), 'flags'] as ToggleColId[])
-        : null)
+    const saved = readLs<ToggleColId[] | null>(key, null)
     if (saved?.length) {
       const valid = saved.filter((id) => TOGGLE_COLS.some((c) => c.id === id))
       const next = new Set(valid)
       next.add('client')
-      // One-time: the Livreur column joins every view from « Confirmé » onward for lists saved before it existed.
-      if (LIVREUR_COL_STAGES.has(stage)) {
-        const seenKey = `orders.livreurColSeen.${stage}`
-        if (!localStorage.getItem(seenKey)) {
-          next.add('assignedCarrier')
-          localStorage.setItem(seenKey, '1')
-        }
-      }
+      next.add('ref')
       setVisibleCols(isPreviousStageDefault(stage, next) ? defaultColsForStage(stage) : next)
       return
     }
+    // v4: ignore v2/v3 prefs so Polaris mockup column defaults apply once.
+    void LS_COLS_PREFIX_V2
+    void LS_COLS_PREFIX_V3
     setVisibleCols(defaultColsForStage(stage))
   }, [stage])
 
@@ -2308,7 +2301,7 @@ export function OrdersRichPage() {
   const activeCols = toLabelTab
     ? (['client', 'stockHold', 'gov', 'total', 'label', 'assignedCarrier'] as ToggleColId[])
         .map((id) => TOGGLE_COLS.find((c) => c.id === id)!)
-    : TOGGLE_COLS.filter((c) => visibleCols.has(c.id) && (c.id !== 'status' || stage === 'all'))
+    : TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
   // Width of the table area: the flexible columns share what the fixed ones leave, never below their minimum
   // (more columns than fit = horizontal scroll, never a crushed client or product column).
   const tableBoxRef = useRef<HTMLDivElement | null>(null)
@@ -3665,10 +3658,7 @@ export function OrdersRichPage() {
   }
 
   function dateLabel(order: OrderRow) {
-    if (order.agoUnit === 'days' && order.agoCount > 7) return shortDate(order.date.includes('/') ? order.date : order.date, locale)
-    if (order.agoUnit === 'minutes') return t('orders.agoShortMin', { count: order.agoCount })
-    if (order.agoUnit === 'hours') return t('orders.agoShortHour', { count: order.agoCount })
-    return t('orders.agoShortDay', { count: order.agoCount })
+    return formatOrderListDate(order.createdAt, t)
   }
 
   function isUrgent(order: OrderRow) {
@@ -3729,7 +3719,14 @@ export function OrdersRichPage() {
               label: t('ordersUi.flag.unanswered', { count: order.attemptCount ?? 0 }),
               short: t('ordersUi.flagShort.unanswered', { count: order.attemptCount ?? 0 }),
             }
-          : { id: 'notCalled', icon: PhoneOff, tone: 'blue', label: t('ordersUi.flag.notCalled'), short: t('ordersUi.flagShort.notCalled') },
+          : {
+              id: 'notCalled',
+              icon: PhoneOff,
+              tone: 'blue',
+              ghost: true,
+              label: t('ordersUi.flag.notCalled'),
+              short: t('ordersUi.flagShort.notCalled'),
+            },
       )
     }
     if (order.districtFallback) {
@@ -4157,7 +4154,8 @@ export function OrdersRichPage() {
     return [
       {
         key: 'all',
-        label: t('orders.kpi.all'),
+        label: t('orders.kpi.orders'),
+        definition: t('orders.kpi.orders.def'),
         value: counts.all,
         delta: kpis?.orders.delta ?? null,
         deltaTooltip: tip(kpis?.orders.value ?? counts.all, kpis?.orders.previous),
@@ -4167,15 +4165,20 @@ export function OrdersRichPage() {
       {
         key: 'pending',
         label: t('orders.kpi.pending'),
+        definition: t('orders.kpi.pending.def'),
         value: counts.byStatus.PENDING ?? 0,
         delta: null as number | null,
         sparkline: spark('pending'),
         compareSparkline: compareSpark('pending'),
       },
       {
-        key: 'confirmed',
-        label: t('orders.kpi.confirmed'),
-        value: counts.byStatus.CONFIRMED ?? 0,
+        key: 'confirmationRate',
+        label: t('orders.kpi.confirmationRate'),
+        definition: t('orders.kpi.confirmationRate.def'),
+        value:
+          kpis?.confirmationRate != null
+            ? `${Math.round(kpis.confirmationRate)}%`
+            : '—',
         delta: kpis?.confirmed.delta ?? null,
         deltaTooltip: tip(kpis?.confirmed.value ?? 0, kpis?.confirmed.previous),
         sparkline: spark('confirmed'),
@@ -4184,6 +4187,7 @@ export function OrdersRichPage() {
       {
         key: 'delivered',
         label: t('orders.kpi.delivered'),
+        definition: t('orders.kpi.delivered.def'),
         value: counts.byStatus.DELIVERED ?? 0,
         delta: kpis?.delivered.delta ?? null,
         deltaTooltip: tip(kpis?.delivered.value ?? 0, kpis?.delivered.previous),
@@ -4193,6 +4197,7 @@ export function OrdersRichPage() {
       {
         key: 'returns',
         label: t('orders.kpi.returns'),
+        definition: t('orders.kpi.returns.def'),
         value: counts.returns,
         delta: kpis?.returned.delta ?? null,
         deltaTooltip: tip(kpis?.returned.value ?? 0, kpis?.returned.previous),
@@ -4204,7 +4209,7 @@ export function OrdersRichPage() {
   }, [countsQ.data, kpiDashQ.data, kpiPeriod, t])
 
   return (
-    <PageShell className={dt.primary} style={dtFont}>
+    <PageShell className={cn(dt.primary, 'gap-4 p-0')} style={dtFont}>
       {orderKpiItems.length > 0 ? (
         <KpiStrip
           items={orderKpiItems}
@@ -4213,8 +4218,7 @@ export function OrdersRichPage() {
           aria-label={t('orders.kpi.strip')}
         />
       ) : null}
-      {/* Top actions — on the tab bar row when inside Commandes tabs, own row otherwise */}
-      <TabBarActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
+      <OrdersHeaderActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -4223,51 +4227,31 @@ export function OrdersRichPage() {
                   <RefreshIcon spinning={listBusy || listQ.isFetching || countsQ.isFetching || exactQ.isFetching} />
                 }
                 label={t('orders.reload')}
-                variant="ghost"
+                variant="secondary"
                 size="icon"
                 onClick={reload}
-                className="text-neutral-500 dark:text-neutral-400"
               />
             </TooltipTrigger>
             <TooltipContent>{updatedAgoText}</TooltipContent>
           </Tooltip>
-          {!listBusy ? (
-            <span
-              className="hidden whitespace-nowrap text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400 min-[1100px]:inline"
-              aria-live="off"
-            >
-              {updatedAgoText}
-            </span>
-          ) : null}
+          <Button type="button" variant="secondary" onClick={() => undefined}>
+            {t('orders.export')}
+          </Button>
           <Button type="button" onClick={() => setCreateOpen(true)}>
-            <Plus />
             {t('orders.create')}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton
-                icon={<MoreHorizontal />}
-                label={t('orders.actionsCol')}
-                variant="secondary"
-                size="icon"
-              />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem>{t('orders.export')}</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
-      </TabBarActions>
+      </OrdersHeaderActions>
 
-      <SurfaceCard className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        {/* Tabs — défilement horizontal, fondus, épinglage / réorganisation par utilisateur */}
-        <div className="relative flex shrink-0 items-stretch border-b border-surface-border">
+      <SurfaceCard className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-0 shadow-card">
+        {/* Status pills + search/filters — one 44px toolbar row (mockup) */}
+        <div className="relative flex h-11 shrink-0 items-center gap-1 border-b border-surface-border-subtle px-2">
           <div className="relative min-w-0 flex-1">
             <div
               ref={tabScroll}
               role="tablist"
               onScroll={measureTabEdges}
-              className="flex items-center gap-0.5 overflow-x-auto scroll-smooth px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex items-center gap-1 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {orderedTabs.map((step, index) => {
                 const active = isTabActive(step)
@@ -4318,26 +4302,18 @@ export function OrdersRichPage() {
                           setDropTabId(null)
                         }}
                         className={cn(
-                          'relative inline-flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-[13px] leading-5 whitespace-nowrap transition-[color,opacity] duration-[120ms]',
+                          'relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] leading-5 whitespace-nowrap transition-[background-color,color,opacity] duration-[120ms]',
                           active
-                            ? 'font-semibold text-neutral-900 dark:text-neutral-50'
+                            ? 'bg-[var(--segment-active)] font-semibold text-foreground'
                             : zero
-                              ? 'font-medium text-neutral-400/70 dark:text-neutral-600'
-                              : 'font-medium text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
+                              ? 'font-semibold text-muted-foreground opacity-55'
+                              : 'font-semibold text-muted-foreground hover:bg-surface-fill',
                           dragTabId === step.id && 'opacity-40',
                           dropTabId === step.id &&
-                            'before:absolute before:inset-y-2.5 before:start-0 before:w-0.5 before:rounded-full before:bg-blue-500',
-                          lastPinned && 'me-1.5 after:absolute after:inset-y-3 after:-end-1 after:w-px after:bg-surface-border',
+                            'before:absolute before:inset-y-1 before:start-0 before:w-0.5 before:rounded-full before:bg-brand',
+                          lastPinned && 'me-1.5 after:absolute after:inset-y-1.5 after:-end-1 after:w-px after:bg-surface-border',
                         )}
                       >
-                        {active ? (
-                          <motion.span
-                            layoutId="orders-stage-underline"
-                            aria-hidden
-                            className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-blue-600 dark:bg-blue-400"
-                            transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-                          />
-                        ) : null}
                         {pinned ? <Pin className="size-3 shrink-0 text-neutral-400" aria-hidden /> : null}
                         {step.isFilter ? <ListFilter className="size-3 shrink-0 text-neutral-400" aria-hidden /> : null}
                         {step.color ? (
@@ -4347,12 +4323,7 @@ export function OrdersRichPage() {
                         <PulseCount
                           value={count}
                           className={cn(
-                            'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums',
-                            active
-                              ? 'bg-blue-600/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300'
-                              : zero
-                                ? 'bg-neutral-100 text-neutral-400 dark:bg-white/5 dark:text-neutral-600'
-                                : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-400',
+                            'text-erp-xs font-medium tabular-nums text-muted-foreground',
                           )}
                         />
                       </button>
@@ -4428,105 +4399,59 @@ export function OrdersRichPage() {
               </button>
             </div>
           </div>
-          <div className="flex shrink-0 items-center border-s border-surface-border px-1.5">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                className={cn(
-                  'inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium hover:bg-surface-hover data-[state=open]:bg-surface-hover',
-                  activePlusId
-                    ? 'bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900'
-                    : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
-                )}
-              >
-                {t('orders.tabsMore')}
-                <ChevronDown className="size-3.5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-auto">
-                <DropdownMenuLabel>{t('orders.tabsMore')}</DropdownMenuLabel>
-                {plusTabSteps.map((step) => (
-                  <DropdownMenuItem key={step.id} textValue={step.label} onSelect={() => openTab(step)}>
-                    {step.color ? (
-                      <span className="size-2 shrink-0 rounded-full" style={{ background: step.color }} />
-                    ) : (
-                      <LayoutGrid aria-hidden />
-                    )}
-                    <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-semibold')}>
-                      {step.label}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className={cn(
+                'inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[13px] font-semibold',
+                activePlusId
+                  ? 'bg-[var(--segment-active)] text-foreground'
+                  : 'text-muted-foreground hover:bg-surface-fill',
+              )}
+            >
+              {t('orders.tabsMore')}
+              <ChevronDown className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-auto">
+              <DropdownMenuLabel>{t('orders.tabsMore')}</DropdownMenuLabel>
+              {plusTabSteps.map((step) => (
+                <DropdownMenuItem key={step.id} textValue={step.label} onSelect={() => openTab(step)}>
+                  {step.color ? (
+                    <span className="size-2 shrink-0 rounded-full" style={{ background: step.color }} />
+                  ) : (
+                    <LayoutGrid aria-hidden />
+                  )}
+                  <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-semibold')}>
+                    {step.label}
+                  </span>
+                  <span className="ms-3 tabular-nums text-neutral-400">{tabCount(step)}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="ms-auto flex shrink-0 items-center gap-1.5 ps-2">
+            <label className="flex h-7 w-[16.25rem] items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
+              <Search className="size-3.5 shrink-0" />
+              <input
+                ref={searchRef}
+                value={qDraft}
+                onChange={(e) => setQDraft(e.target.value)}
+                placeholder={t('orders.searchClient')}
+                className="w-full bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+                style={{ fontSize: 13 }}
+              />
+            </label>
+            <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="secondary" size="sm" aria-expanded={filtersOpen}>
+                  <Filter />
+                  {t('orders.filters')}
+                  {filterChips.length ? (
+                    <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-neutral-200 px-1.5 text-[11px] font-semibold tabular-nums dark:bg-white/10">
+                      {filterChips.length}
                     </span>
-                    <span className="ms-3 tabular-nums text-neutral-400">{tabCount(step)}</span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-
-        {stage === 'stock' || stage === 'awaitingStock' ? (
-          <div className="flex shrink-0 flex-col gap-2 border-b border-neutral-200 px-3 py-2 dark:border-white/[0.08]">
-            <AnimatedTabs
-              ariaLabel={t('orders.stockChipAll')}
-              items={[
-                { id: 'all', label: t('orders.stockChipAll') },
-                { id: 'confirmed', label: t('orders.stockChipConfirmed') },
-                { id: 'uncalled', label: t('orders.stockChipUncalled') },
-              ]}
-              value={stockKind}
-              onChange={(id) =>
-                patchParams({ stockKind: id === 'all' ? null : id }, true)
-              }
-            />
-            {purchaseNeeds.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className={cn('font-medium', dt.secondary)}>{t('orders.purchaseNeeds')} :</span>
-                {purchaseNeeds.slice(0, 8).map((n) => (
-                  <span
-                    key={n.variantId}
-                    className="inline-flex items-center rounded-md bg-violet-50 px-1.5 py-0.5 font-medium text-violet-800 dark:bg-violet-950/40 dark:text-violet-200"
-                    title={`${n.title}${n.sku ? ` (${n.sku})` : ''}`}
-                  >
-                    {t(n.need > 1 ? 'ordersUi.purchaseNeedMany' : 'ordersUi.purchaseNeedOne', {
-                      title: n.title,
-                      available: n.available,
-                      need: n.need,
-                    })}
-                  </span>
-                ))}
-                {purchaseNeeds.length > 8 ? (
-                  <span className={dt.tertiary}>+{purchaseNeeds.length - 8}</span>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Toolbar */}
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-white/[0.08]">
-          <label className="flex h-8 min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]">
-            <Search className="size-3.5 shrink-0 text-neutral-400" />
-            <input
-              ref={searchRef}
-              value={qDraft}
-              onChange={(e) => setQDraft(e.target.value)}
-              placeholder={t('orders.searchClient')}
-              className="w-full bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
-            />
-          </label>
-          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant={filterChips.length ? 'primary' : 'secondary'}
-                aria-expanded={filtersOpen}
-              >
-                <Filter />
-                {t('orders.filters')}
-                {filterChips.length ? (
-                  <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] font-semibold tabular-nums dark:bg-black/10">
-                    {filterChips.length}
-                  </span>
-                ) : null}
-              </Button>
-            </PopoverTrigger>
+                  ) : null}
+                </Button>
+              </PopoverTrigger>
             <PopoverContent align="start" className="w-72 gap-2 p-3">
               <div className="text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
                 {t('orders.filters')}
@@ -4620,119 +4545,30 @@ export function OrdersRichPage() {
               </FilterSelect>
             </PopoverContent>
           </Popover>
-          {filterChips.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={chip.clear}
-              className="inline-flex h-7 max-w-[180px] items-center gap-1 truncate rounded-full bg-neutral-100 px-2 text-[12px] font-medium text-neutral-700 hover:bg-neutral-200 dark:bg-white/10 dark:text-neutral-200"
-              title={chip.label}
-            >
-              <span className="truncate">{chip.label}</span>
-              <X className="size-3 shrink-0" />
-            </button>
-          ))}
-          {filterChips.length > 1 ? (
-            <button
-              type="button"
-              className="h-7 text-[12px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-              onClick={() => {
-                for (const chip of filterChips) chip.clear()
-              }}
-            >
-              {t('orders.clearFilters')}
-            </button>
-          ) : null}
-          <div className="ms-auto flex shrink-0 items-center gap-1.5">
-            {parcelOnly && (stage === 'toLabel' || stage === 'confirmed') ? (
-              <Button type="button" variant="secondary" onClick={() => navigate('/app/orders/expedition')}>
-                <Truck />
-                {t('ship.button')}
-              </Button>
-            ) : null}
-            {stagePrimaryLabel() ? (
-              <Button
-                type="button"
-                disabled={
-                  ((stage === 'confirmed' ||
-                    stage === 'stock' ||
-                    stage === 'toPrepare' ||
-                    stage === 'notReleased' ||
-                    stage === 'releaseBlocked' ||
-                    stage === 'toLabel' ||
-                    stage === 'awaitingStock') &&
-                    shipBusy)
-                }
-                onClick={() => void runStagePrimaryAction()}
-              >
-                {(stage === 'packing' || stage === 'toPack') && <ScanLine />}
-                {stagePrimaryLabel()}
-                {(stage === 'packing' || stage === 'toPack') && scanBatchRows.length > 0 ? (
-                  <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
-                    {scanBatchRows.length}
-                  </span>
-                ) : null}
-              </Button>
-            ) : null}
-            <div
-              role="radiogroup"
-              aria-label={t('orders.density')}
-              className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-surface-border bg-surface-1 p-0.5"
-            >
-              {(
-                [
-                  { id: 'comfortable', icon: Rows3, label: t('ordersUi.density.comfortable') },
-                  { id: 'compact', icon: Rows4, label: t('ordersUi.density.compact') },
-                ] as const
-              ).map((option) => {
-                const on = tableDensity === option.id
-                const Icon = option.icon
-                return (
-                  <Tooltip key={option.id}>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        aria-label={option.label}
-                        onClick={() => setTableDensity(option.id)}
-                        className={cn(
-                          'inline-flex size-[26px] items-center justify-center rounded-md transition-colors duration-[120ms]',
-                          on
-                            ? 'bg-surface-2 text-neutral-900 shadow-card dark:text-neutral-50'
-                            : 'text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200',
-                        )}
-                      >
-                        <Icon className="size-3.5" aria-hidden />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>{option.label}</TooltipContent>
-                  </Tooltip>
-                )
-              })}
-            </div>
             <DropdownMenu>
-              <DropdownMenuTrigger
-                className="inline-flex size-8 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-400 dark:hover:bg-white/10"
-                aria-label={t('orders.viewMenu')}
-              >
-                <LayoutGrid className="size-3.5" />
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  icon={<LayoutGrid />}
+                  label={t('orders.viewMenu')}
+                  variant="secondary"
+                  size="icon"
+                />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 {toLabelTab ? null : (
-                <DropdownMenuItem
-                  onSelect={(e) => {
-                    e.preventDefault()
-                  }}
-                  className="cursor-default focus:bg-transparent"
-                >
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                    {t('orders.columnsVisible')}
-                  </span>
-                </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={(e) => {
+                      e.preventDefault()
+                    }}
+                    className="cursor-default focus:bg-transparent"
+                  >
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                      {t('orders.columnsVisible')}
+                    </span>
+                  </DropdownMenuItem>
                 )}
                 <div className="max-h-52 overflow-y-auto py-1">
-                  {(toLabelTab ? [] : TOGGLE_COLS.filter((col) => col.id !== 'status' || stage === 'all')).map((col) => (
+                  {(toLabelTab ? [] : TOGGLE_COLS).map((col) => (
                     <label
                       key={col.id}
                       className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5 text-[13px] text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.04]"
@@ -4750,14 +4586,119 @@ export function OrdersRichPage() {
                 </div>
               </DropdownMenuContent>
             </DropdownMenu>
+            <IconButton
+              icon={<Rows3 />}
+              label={t('orders.sortUpdated')}
+              variant="secondary"
+              size="icon"
+              onClick={() => patchParams({ sortDir: newestFirst ? 'asc' : 'desc' })}
+            />
           </div>
         </div>
+
+        {stage === 'stock' || stage === 'awaitingStock' ? (
+          <div className="flex shrink-0 flex-col gap-2 border-b border-surface-border-subtle px-3 py-2">
+            <AnimatedTabs
+              ariaLabel={t('orders.stockChipAll')}
+              items={[
+                { id: 'all', label: t('orders.stockChipAll') },
+                { id: 'confirmed', label: t('orders.stockChipConfirmed') },
+                { id: 'uncalled', label: t('orders.stockChipUncalled') },
+              ]}
+              value={stockKind}
+              onChange={(id) => patchParams({ stockKind: id === 'all' ? null : id }, true)}
+            />
+            {purchaseNeeds.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className={cn('font-medium', dt.secondary)}>{t('orders.purchaseNeeds')} :</span>
+                {purchaseNeeds.slice(0, 8).map((n) => (
+                  <span
+                    key={n.variantId}
+                    className="inline-flex items-center rounded-md bg-violet-50 px-1.5 py-0.5 font-medium text-violet-800 dark:bg-violet-950/40 dark:text-violet-200"
+                    title={`${n.title}${n.sku ? ` (${n.sku})` : ''}`}
+                  >
+                    {t(n.need > 1 ? 'ordersUi.purchaseNeedMany' : 'ordersUi.purchaseNeedOne', {
+                      title: n.title,
+                      available: n.available,
+                      need: n.need,
+                    })}
+                  </span>
+                ))}
+                {purchaseNeeds.length > 8 ? (
+                  <span className={dt.tertiary}>+{purchaseNeeds.length - 8}</span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {filterChips.length > 0 ||
+        stagePrimaryLabel() ||
+        (parcelOnly && (stage === 'toLabel' || stage === 'confirmed')) ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-surface-border-subtle px-3 py-2">
+            {filterChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={chip.clear}
+                className="inline-flex h-7 max-w-[180px] items-center gap-1 truncate rounded-full bg-neutral-100 px-2 text-[12px] font-medium text-neutral-700 hover:bg-neutral-200 dark:bg-white/10 dark:text-neutral-200"
+                title={chip.label}
+              >
+                <span className="truncate">{chip.label}</span>
+                <X className="size-3 shrink-0" />
+              </button>
+            ))}
+            {filterChips.length > 1 ? (
+              <button
+                type="button"
+                className="h-7 text-[12px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                onClick={() => {
+                  for (const chip of filterChips) chip.clear()
+                }}
+              >
+                {t('orders.clearFilters')}
+              </button>
+            ) : null}
+            <div className="ms-auto flex shrink-0 items-center gap-1.5">
+              {parcelOnly && (stage === 'toLabel' || stage === 'confirmed') ? (
+                <Button type="button" variant="secondary" onClick={() => navigate('/app/orders/expedition')}>
+                  <Truck />
+                  {t('ship.button')}
+                </Button>
+              ) : null}
+              {stagePrimaryLabel() ? (
+                <Button
+                  type="button"
+                  disabled={
+                    (stage === 'confirmed' ||
+                      stage === 'stock' ||
+                      stage === 'toPrepare' ||
+                      stage === 'notReleased' ||
+                      stage === 'releaseBlocked' ||
+                      stage === 'toLabel' ||
+                      stage === 'awaitingStock') &&
+                    shipBusy
+                  }
+                  onClick={() => void runStagePrimaryAction()}
+                >
+                  {(stage === 'packing' || stage === 'toPack') && <ScanLine />}
+                  {stagePrimaryLabel()}
+                  {(stage === 'packing' || stage === 'toPack') && scanBatchRows.length > 0 ? (
+                    <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+                      {scanBatchRows.length}
+                    </span>
+                  ) : null}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
         <NewOrdersBanner count={arrivals} onShow={showArrivals} />
         <div ref={tableBoxRef} className={cn('min-h-0 flex-1 overflow-auto', selected.size > 0 && 'pb-20')}>
         <DataTable
           bare
-          density={tableDensity === 'comfortable' ? 'relaxed' : 'compact'}
+          density="list"
           columns={columns}
           label={t('nav.orders.list')}
           loading={listBusy}
@@ -4893,6 +4834,7 @@ export function OrdersRichPage() {
                   groupKey && !rowExiting && motionEnabled && 'lot-row-enter',
                   rowExiting && motionEnabled && 'lot-row-exit',
                   rowLeaving && !motionEnabled && 'pointer-events-none opacity-40',
+                  'data-[state=selected]:bg-[var(--dt-selected)] data-[state=selected]:[&>td]:!bg-[var(--dt-selected)]',
                 )}
                 style={
                   groupKey && !rowExiting && motionEnabled
@@ -4930,16 +4872,18 @@ export function OrdersRichPage() {
                       <OrderClientCell
                         name={order.customer}
                         orderNumber={visibleCols.has('ref') ? undefined : order.id}
-                        channel={<ChannelMark kind={order.channelKind} />}
-                        phone={order.phone}
+                        channel={visibleCols.has('ref') ? undefined : <ChannelMark kind={order.channelKind} />}
                         className={cn(groupKey && 'ps-6')}
                         onOpen={() => openOrderDrawer(order.internalId)}
                       />
                     ) : col.id === 'ref' ? (
-                      <span className={cn('inline-flex items-center gap-1.5 font-mono text-[12px] font-medium', dt.nums, dt.secondary)}>
-                        <ChannelMark kind={order.channelKind} />
-                        <span>#{order.id}</span>
-                      </span>
+                      <OrderRefCell
+                        id={order.id}
+                        channel={<ChannelMark kind={order.channelKind} />}
+                        onOpen={() => openOrderDrawer(order.internalId)}
+                      />
+                    ) : col.id === 'phone' ? (
+                      <OrderPhoneCell phone={order.phone} />
                     ) : col.id === 'flags' ? (
                       <OrderFlagsCell flags={orderFlags(order)} />
                     ) : col.id === 'stockHold' ? (
@@ -5030,7 +4974,12 @@ export function OrdersRichPage() {
                         )
                       })()
                     ) : col.id === 'gov' ? (
-                      <LocationCell governorate={govLabel(order.governorate)} city={order.city} />
+                      <span
+                        className={cn('block max-w-full truncate text-[13px]', dt.primary)}
+                        title={[govLabel(order.governorate), order.city !== '—' ? order.city : null].filter(Boolean).join(' · ')}
+                      >
+                        {govLabel(order.governorate) || order.city}
+                      </span>
                     ) : col.id === 'total' ? (
                       <OrderTotalCell
                         amount={money.amount}
@@ -5039,24 +4988,7 @@ export function OrdersRichPage() {
                         cod={order.isCod !== false}
                       />
                     ) : col.id === 'products' ? (
-                      <OrderProductsCell
-                        items={productItems}
-                        count={order.products.length}
-                        trailing={
-                          order.hasNonPhysical ? (
-                            <span
-                              className="inline-flex h-5 shrink-0 items-center rounded-full bg-violet-100 px-1.5 text-[11px] font-medium text-violet-800 dark:bg-violet-500/15 dark:text-violet-200"
-                              title={
-                                order.nonPhysicalOnly
-                                  ? t('ordersUi.nonPhysicalOnlyTitle')
-                                  : t('ordersUi.nonPhysicalSomeTitle')
-                              }
-                            >
-                              {t('ordersUi.nonPhysical')}
-                            </span>
-                          ) : null
-                        }
-                      />
+                      <OrderArticlesCell items={productItems} count={order.products.length} />
                     ) : col.id === 'productNames' ? (
                       <span className={cn('text-[13px]', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
                         {order.products.length ? order.products.filter((p) => p.name !== '…').map((p) => p.name).join(', ') : '—'}
@@ -5100,7 +5032,10 @@ export function OrdersRichPage() {
                     ) : col.id === 'brand' ? (
                       <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.brand}>{order.brand}</span>
                     ) : col.id === 'created' || col.id === 'updatedAt' ? (
-                      <CellDate label={dateLabel(order)} title={order.date} urgent={col.id === 'created' && isUrgent(order)} />
+                      <CellDate
+                        label={col.id === 'created' ? dateLabel(order) : order.date}
+                        title={col.id === 'created' ? formatAppDateTime(order.createdAt) : order.date}
+                      />
                     ) : col.id === 'source' ? (
                       <span className={cn('text-[13px]', dt.truncate, dt.secondary)}>{order.source}</span>
                     ) : col.id === 'createdBy' ? (

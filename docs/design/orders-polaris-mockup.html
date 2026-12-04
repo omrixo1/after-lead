@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>After Lead — Commandes (référence visuelle)</title>
+<style>
+/* ===== Tokens (light) ===== */
+:root{
+  --shell:#1a1a1a; --shell-text:#e3e3e3; --shell-muted:#b5b5b5; --shell-hover:#2a2a2a; --shell-active:#303030;
+  --panel:#ffffff; --surface-2:#f7f7f7; --fill:#f2f2f2; --fill-hover:#ebebeb;
+  --border:#e3e3e3; --divider:#ebebeb;
+  --text:#303030; --text-strong:#101010; --text-2:#616161; --text-3:#8a8a8a;
+  --brand:#f26b1d;
+  --shadow-card:0 1px 0 0 rgba(26,26,26,.07), inset 0 1px 0 0 rgba(255,255,255,.05), 0 0 0 1px rgba(0,0,0,.06);
+  --shadow-pop:0 4px 6px -2px rgba(26,26,26,.2), 0 0 0 1px rgba(0,0,0,.06);
+  --btn2-shadow:0 -1px 0 0 #b5b5b5 inset, 0 0 0 1px rgba(0,0,0,.09) inset, 0 .5px 0 1.5px #fff inset;
+  --btn1-shadow:0 -1px 0 0 #000 inset, 0 0 0 1px #000 inset, 0 .5px 0 1.5px rgba(255,255,255,.25) inset;
+  --ease:cubic-bezier(.25,.1,.25,1);
+  /* badges */
+  --b-neutral-bg:#e3e3e3; --b-neutral-tx:#303030;
+  --b-att-bg:#ffd6a4; --b-att-tx:#5e4200;
+  --b-info-bg:#c8f0ff; --b-info-tx:#00425f;
+  --b-ok-bg:#cdfee1; --b-ok-tx:#0c5132;
+  --b-crit-bg:#fed1d7; --b-crit-tx:#8e0b21;
+  --b-warn-bg:#ffeb78; --b-warn-tx:#4f4700;
+  --spark:#13acf0; --spark-cmp:#8fd3f5; --up:#078d4e; --down:#c70a24;
+}
+html.dark{
+  --shell:#0f0f0f; --panel:#1a1a1a; --surface-2:#212121; --fill:#2a2a2a; --fill-hover:#333;
+  --border:#333; --divider:rgba(255,255,255,.07);
+  --text:#e3e3e3; --text-strong:#f7f7f7; --text-2:#a8a8a8; --text-3:#7a7a7a;
+  --shadow-card:0 0 0 1px rgba(255,255,255,.07);
+  --btn2-shadow:0 0 0 1px rgba(255,255,255,.1) inset, 0 1px 0 0 rgba(255,255,255,.06) inset;
+  --btn1-shadow:0 0 0 1px rgba(255,255,255,.9) inset;
+  --b-neutral-bg:#3a3a3a; --b-neutral-tx:#e3e3e3;
+  --b-att-bg:#5e4200; --b-att-tx:#ffd6a4;
+  --b-info-bg:#00425f; --b-info-tx:#c8f0ff;
+  --b-ok-bg:#0c5132; --b-ok-tx:#cdfee1;
+  --b-crit-bg:#6b0a1a; --b-crit-tx:#fed1d7;
+  --b-warn-bg:#4f4700; --b-warn-tx:#ffeb78;
+}
+*{box-sizing:border-box;margin:0}
+body{font:450 13px/20px Inter,system-ui,sans-serif;color:var(--text);background:var(--shell);font-feature-settings:'tnum' 1, 'cv11' 1;-webkit-font-smoothing:antialiased}
+.app{display:grid;grid-template-columns:240px 1fr;height:100vh}
+/* ===== Sidebar ===== */
+.side{padding:12px 8px;display:flex;flex-direction:column;gap:2px;color:var(--shell-text)}
+.logo{display:flex;align-items:center;gap:8px;padding:4px 8px 12px;font-weight:650;font-size:15px;color:#fff}
+.logo i{width:20px;height:16px;background:var(--brand);clip-path:polygon(0 100%,45% 0,100% 100%,70% 100%,45% 45%,25% 100%)}
+.ws{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#262626;margin-bottom:8px}
+.ws b{width:24px;height:24px;border-radius:6px;background:#6b8e23;display:grid;place-items:center;color:#fff;font-size:12px}
+.ws small{display:block;color:var(--shell-muted);font-size:11px;line-height:14px}
+.search{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;background:#2a2a2a;color:var(--shell-muted);margin-bottom:8px}
+.search kbd{margin-left:auto;font:500 11px Inter;background:#3a3a3a;border-radius:4px;padding:0 4px;color:#ccc}
+.nav a{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:8px;color:var(--shell-text);text-decoration:none;font-weight:550;transition:background .15s var(--ease)}
+.nav a:hover{background:var(--shell-hover)}
+.nav a.sub{padding-left:32px;font-weight:450;color:var(--shell-muted);height:28px}
+.nav a.on{background:var(--shell-active);color:#fff;position:relative}
+.nav a.on::before{content:"";position:absolute;left:-8px;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--brand)}
+.nav .cnt{margin-left:auto;font:550 11px Inter;background:#3a3a3a;color:#e3e3e3;border-radius:6px;padding:0 6px;line-height:18px}
+.ico{width:16px;height:16px;border:1.6px solid currentColor;border-radius:4px;opacity:.85;flex:none}
+/* ===== Panel ===== */
+.panel{background:var(--panel);margin:8px 8px 8px 0;border-radius:16px;overflow:auto;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:8px;height:56px;padding:0 20px;position:sticky;top:0;background:var(--panel);z-index:5}
+.top h1{font-size:14px;font-weight:650;color:var(--text-strong);display:flex;align-items:center;gap:8px}
+.seg{display:flex;gap:2px;margin-left:12px}
+.seg button{all:unset;cursor:pointer;height:28px;padding:0 10px;border-radius:8px;font-weight:550;color:var(--text-2);transition:background .15s var(--ease)}
+.seg button:hover{background:var(--fill)}
+.seg button.on{background:var(--fill-hover);color:var(--text-strong)}
+.sp{flex:1}
+.btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:8px;font-weight:550;font-size:12.5px;transition:background .12s var(--ease),transform .1s var(--ease)}
+.btn:active{transform:translateY(.5px)}
+.btn2{background:var(--panel);color:var(--text);box-shadow:var(--btn2-shadow)}
+.btn2:hover{background:var(--surface-2)}
+.btn1{background:#303030;color:#fff;box-shadow:var(--btn1-shadow)}
+.btn1:hover{background:#1a1a1a}
+html.dark .btn1{background:#f1f1f1;color:#101010}
+.btnI{width:28px;padding:0;justify-content:center}
+.content{padding:0 20px 20px;display:flex;flex-direction:column;gap:16px}
+/* ===== KPI strip ===== */
+.card{background:var(--panel);border-radius:12px;box-shadow:var(--shadow-card)}
+.kpis{display:flex;align-items:stretch;padding:8px}
+.period{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;padding:0 16px;margin-right:8px;border-radius:8px;background:var(--surface-2);font-weight:550;color:var(--text-strong);transition:background .15s var(--ease)}
+.period:hover{background:var(--fill)}
+.kpi{flex:1;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:8px 16px;border-left:1px solid var(--divider);border-radius:8px;cursor:pointer;transition:background .15s var(--ease)}
+.kpi:first-of-type{border-left:0}
+.kpi:hover{background:var(--surface-2)}
+.kpi .l{font-weight:650;color:var(--text-strong);border-bottom:1px dashed var(--border);display:inline-block;line-height:18px;white-space:nowrap}
+.kpi .v{display:flex;align-items:baseline;gap:6px;margin-top:4px;font-weight:650;color:var(--text-strong);font-size:14px}
+.d{font-size:12px;font-weight:600}
+.d.up{color:var(--up)} .d.dn{color:var(--down)} .d.nz{color:var(--text-3);font-weight:500}
+.kpi svg{flex:none}
+/* ===== Table card ===== */
+.tb{display:flex;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid var(--divider)}
+.tab{all:unset;cursor:pointer;height:28px;padding:0 10px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;font-weight:550;color:var(--text-2);white-space:nowrap;transition:background .15s var(--ease),color .15s var(--ease)}
+.tab:hover{background:var(--fill);color:var(--text)}
+.tab.on{background:var(--fill-hover);color:var(--text-strong)}
+.tab .n{font-size:11.5px;color:var(--text-3);font-weight:500}
+.tab.on .n{color:var(--text-2)}
+.tab.mute{opacity:.55}
+.sfield{display:flex;align-items:center;gap:6px;height:28px;width:260px;padding:0 10px;border-radius:8px;box-shadow:0 0 0 1px var(--border) inset;color:var(--text-3)}
+table{width:100%;border-collapse:separate;border-spacing:0}
+th{height:32px;text-align:left;font-size:12px;font-weight:550;color:var(--text-2);background:var(--surface-2);padding:0 12px;white-space:nowrap;border-bottom:1px solid var(--divider)}
+th.r,td.r{text-align:right}
+td{height:40px;padding:0 12px;border-bottom:1px solid var(--divider);white-space:nowrap;color:var(--text)}
+tr:last-child td{border-bottom:0}
+tbody tr{transition:background .12s var(--ease);cursor:pointer}
+tbody tr:hover td{background:var(--surface-2)}
+tbody tr.sel td{background:#fff4ec}
+html.dark tbody tr.sel td{background:#2b211b}
+.cb{width:16px;height:16px;border-radius:4px;box-shadow:0 0 0 1px #b5b5b5 inset;background:var(--panel)}
+.num{font-weight:650;color:var(--text-strong)}
+.muted{color:var(--text-2)}
+.phone{font-variant-numeric:tabular-nums;color:var(--text-2)}
+.items{display:inline-flex;align-items:center;gap:4px;color:var(--text)}
+.items::after{content:"";width:6px;height:6px;border-right:1.5px solid var(--text-2);border-bottom:1.5px solid var(--text-2);transform:rotate(45deg) translateY(-2px);margin-left:2px}
+.money{font-weight:550;color:var(--text-strong)}
+.money small{font-size:12px;color:var(--text-2);font-weight:500;margin-left:3px}
+/* badges */
+.bd{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px 0 6px;border-radius:8px;font-size:12px;font-weight:550;line-height:20px;white-space:nowrap}
+.bd i{width:10px;height:10px;border-radius:50%;flex:none}
+.bd.att{background:var(--b-att-bg);color:var(--b-att-tx)} .bd.att i{border:2px solid currentColor}
+.bd.info{background:var(--b-info-bg);color:var(--b-info-tx)} .bd.info i{border:2px solid currentColor;border-right-color:transparent}
+.bd.neu{background:var(--b-neutral-bg);color:var(--b-neutral-tx)} .bd.neu i{background:currentColor;opacity:.75}
+.bd.ok{background:var(--b-ok-bg);color:var(--b-ok-tx)} .bd.ok i{background:currentColor}
+.bd.crit{background:var(--b-crit-bg);color:var(--b-crit-tx)} .bd.crit i{background:currentColor}
+.bd.warn{background:var(--b-warn-bg);color:var(--b-warn-tx)} .bd.warn i{border:2px solid currentColor}
+.bd.ghost{background:transparent;color:var(--text-2);box-shadow:0 0 0 1px var(--border) inset}
+.alerts{display:flex;gap:4px}
+.age{display:inline-flex;align-items:center;gap:6px}
+.age i{width:6px;height:6px;border-radius:50%;background:#e8a33d}
+/* footer */
+.foot{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-top:1px solid var(--divider);color:var(--text-2);font-size:12px}
+.pg{display:flex;align-items:center;gap:4px}
+.pg .btn{height:28px;min-width:28px;padding:0 8px;justify-content:center}
+.pg .btn.on{background:var(--fill-hover);box-shadow:none;color:var(--text-strong)}
+.toggle{position:fixed;right:16px;bottom:16px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo"><i></i>After Lead</div>
+    <div class="ws"><b>V</b><div><div style="font-weight:600">Vea</div><small>afterlead-test.myshopify.com</small></div></div>
+    <div class="search">⌕ Rechercher<kbd>⌘K</kbd></div>
+    <nav class="nav">
+      <a><span class="ico"></span>Accueil</a>
+      <a><span class="ico"></span>Commandes<span class="cnt">4</span></a>
+      <a class="sub">Appels à confirmer<span class="cnt">4</span></a>
+      <a class="sub on">Commandes</a>
+      <a><span class="ico"></span>Entrepôt</a>
+      <a><span class="ico"></span>Expédition<span class="cnt">3</span></a>
+      <a><span class="ico"></span>Produits</a>
+      <a><span class="ico"></span>Finance</a>
+      <a><span class="ico"></span>Analytique</a>
+    </nav>
+  </aside>
+
+  <main class="panel">
+    <div class="top">
+      <h1><span class="ico" style="width:16px"></span>Commandes</h1>
+      <div class="seg"><button class="on">Liste</button><button>Suivi des agents</button></div>
+      <div class="sp"></div>
+      <button class="btn btn2 btnI" title="Actualiser">↻</button>
+      <button class="btn btn2">Exporter</button>
+      <button class="btn btn1">Créer une commande</button>
+    </div>
+
+    <div class="content">
+      <!-- KPI strip -->
+      <div class="card kpis">
+        <button class="period">▣ Aujourd’hui</button>
+        <div class="kpi"><div><span class="l">Commandes</span><div class="v">26 <span class="d up">↗ 18%</span></div></div>
+          <svg width="72" height="24"><polyline fill="none" stroke="var(--spark-cmp)" stroke-width="1.5" stroke-dasharray="2 3" points="0,20 12,18 24,19 36,15 48,17 60,14 72,16"/><polyline fill="none" stroke="var(--spark)" stroke-width="1.5" points="0,21 12,17 24,18 36,12 48,14 60,6 72,9"/></svg></div>
+        <div class="kpi"><div><span class="l">En attente</span><div class="v">4 <span class="d nz">—</span></div></div>
+          <svg width="72" height="24"><polyline fill="none" stroke="var(--spark-cmp)" stroke-width="1.5" stroke-dasharray="2 3" points="0,22 72,22"/><polyline fill="none" stroke="var(--spark)" stroke-width="1.5" points="0,22 20,22 34,14 48,18 60,10 72,12"/></svg></div>
+        <div class="kpi"><div><span class="l">Taux de confirmation</span><div class="v">62% <span class="d dn">↘ 4%</span></div></div>
+          <svg width="72" height="24"><polyline fill="none" stroke="var(--spark-cmp)" stroke-width="1.5" stroke-dasharray="2 3" points="0,8 18,9 36,7 54,8 72,8"/><polyline fill="none" stroke="var(--spark)" stroke-width="1.5" points="0,9 18,10 36,12 54,11 72,13"/></svg></div>
+        <div class="kpi"><div><span class="l">Livrées</span><div class="v">0 <span class="d nz">0%</span></div></div>
+          <svg width="72" height="24"><polyline fill="none" stroke="var(--spark)" stroke-width="1.5" points="0,22 72,22"/></svg></div>
+        <div class="kpi"><div><span class="l">Retours</span><div class="v">0 <span class="d nz">—</span></div></div>
+          <svg width="72" height="24"><polyline fill="none" stroke="var(--spark)" stroke-width="1.5" points="0,22 72,22"/></svg></div>
+      </div>
+
+      <!-- Orders table -->
+      <div class="card">
+        <div class="tb">
+          <button class="tab">Toutes <span class="n">26</span></button>
+          <button class="tab on">En attente <span class="n">4</span></button>
+          <button class="tab mute">Reportée <span class="n">0</span></button>
+          <button class="tab">Attente colis <span class="n">1</span></button>
+          <button class="tab">À étiqueter <span class="n">1</span></button>
+          <button class="tab">Prêt à expédier <span class="n">2</span></button>
+          <button class="tab">En livraison <span class="n">18</span></button>
+          <button class="tab">Plus ▾</button>
+          <div class="sp"></div>
+          <div class="sfield">⌕ Client, réf., téléphone</div>
+          <button class="btn btn2">Filtres</button>
+          <button class="btn btn2 btnI" title="Colonnes">▥</button>
+          <button class="btn btn2 btnI" title="Tri">⇅</button>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:36px"><div class="cb"></div></th>
+            <th>Commande</th><th>Date</th><th>Client</th><th>Téléphone</th><th>Articles</th><th>Gouvernorat</th>
+            <th class="r">Total</th><th>Statut</th><th>Alertes</th><th style="width:36px"></th>
+          </tr></thead>
+          <tbody>
+            <tr><td><div class="cb"></div></td><td class="num">#1065</td><td class="muted">Aujourd’hui à 9:11</td><td>Mohamed</td><td class="phone">54 576 576</td><td><span class="items">2 articles</span></td><td>Ariana</td><td class="r money">99,900<small>TND</small></td><td><span class="bd att"><i></i>En attente</span></td><td><div class="alerts"><span class="bd crit"><i></i>En retard</span><span class="bd ghost">Pas appelé</span></div></td><td class="muted">⋯</td></tr>
+            <tr class="sel"><td><div class="cb" style="background:#303030;box-shadow:none"></div></td><td class="num">#1064</td><td class="muted">Aujourd’hui à 8:38</td><td>Testing D</td><td class="phone">97 576 475</td><td><span class="items">1 article</span></td><td>Ariana Médina</td><td class="r money">49,950<small>TND</small></td><td><span class="bd att"><i></i>En attente</span></td><td><div class="alerts"><span class="bd crit"><i></i>En retard</span><span class="bd ghost">Pas appelé</span></div></td><td class="muted">⋯</td></tr>
+            <tr><td><div class="cb"></div></td><td class="num">#M19</td><td class="muted">Hier à 16:02</td><td>Test I6</td><td class="phone">98 111 008</td><td><span class="items">2 articles</span></td><td>Soukra</td><td class="r money">56,900<small>TND</small></td><td><span class="bd warn"><i></i>À étiqueter</span></td><td><div class="alerts"><span class="bd neu"><i></i>Imprimée ×2</span></div></td><td class="muted">⋯</td></tr>
+            <tr><td><div class="cb"></div></td><td class="num">#M18</td><td class="muted">Hier à 15:40</td><td>Test I5</td><td class="phone">98 111 007</td><td><span class="items">3 articles</span></td><td>Soukra</td><td class="r money">81,850<small>TND</small></td><td><span class="bd info"><i></i>Expédiée</span></td><td class="muted">—</td><td class="muted">⋯</td></tr>
+            <tr><td><div class="cb"></div></td><td class="num">#M17</td><td class="muted">Hier à 15:12</td><td>Test S3</td><td class="phone">98 111 006</td><td><span class="items">2 articles</span></td><td>Soukra</td><td class="r money">81,850<small>TND</small></td><td><span class="bd info"><i></i>Expédiée</span></td><td class="muted">—</td><td class="muted">⋯</td></tr>
+            <tr><td><div class="cb"></div></td><td class="num">#M16</td><td class="muted">2 déc. à 11:20</td><td>Test I4</td><td class="phone">98 111 005</td><td><span class="items">3 articles</span></td><td>Soukra</td><td class="r money">36,850<small>TND</small></td><td><span class="bd ok"><i></i>Livrée</span></td><td class="muted">—</td><td class="muted">⋯</td></tr>
+            <tr><td><div class="cb"></div></td><td class="num">#M15</td><td class="muted">2 déc. à 10:02</td><td>Test I3</td><td class="phone">98 111 004</td><td><span class="items">2 articles</span></td><td>Soukra</td><td class="r money">26,900<small>TND</small></td><td><span class="bd info"><i></i>Expédiée</span></td><td><div class="alerts"><span class="bd neu"><i></i>Réimprimée ×2</span></div></td><td class="muted">⋯</td></tr>
+            <tr><td><div class="cb"></div></td><td class="num">#M14</td><td class="muted">1 déc. à 18:44</td><td>Test I2</td><td class="phone">98 111 003</td><td><span class="items">2 articles</span></td><td>Soukra</td><td class="r money">26,900<small>TND</small></td><td><span class="bd crit"><i></i>Retour</span></td><td class="muted">—</td><td class="muted">⋯</td></tr>
+            <tr><td><div class="cb"></div></td><td class="num">#1057</td><td class="muted">26 nov. à 9:30</td><td>Dalii</td><td class="phone">98 475 625</td><td><span class="items">2 articles</span></td><td>Ariana</td><td class="r money">39,920<small>TND</small></td><td><span class="bd info"><i></i>Expédiée</span></td><td><div class="alerts"><span class="bd warn"><i></i>Adresse incomplète</span></div></td><td class="muted">⋯</td></tr>
+          </tbody>
+        </table>
+        <div class="foot">
+          <span>Par page <button class="btn btn2" style="height:24px;margin-left:6px">25 ▾</button></span>
+          <div class="pg"><button class="btn btn2">‹</button><button class="btn on">1</button><button class="btn btn2">2</button><button class="btn btn2">›</button></div>
+          <span>1–25 sur 26</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<button class="btn btn2 toggle" onclick="document.documentElement.classList.toggle('dark')">Clair / Sombre</button>
+</body>
+</html>
