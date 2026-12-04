@@ -106,7 +106,9 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
     })
   }
 
-  if (whLoading || (!listQ.data && listQ.isLoading)) return <WmsHandoutsSkeleton />
+  if (whLoading || (!listQ.data && listQ.isLoading)) {
+    return <WmsHandoutsSkeleton embedded={embedded} />
+  }
   const items = listQ.data?.items ?? []
   const packers = statsQ.data?.items ?? []
 

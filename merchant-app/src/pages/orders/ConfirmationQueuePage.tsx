@@ -451,12 +451,34 @@ function confirmBlockReason(
   return null
 }
 
+const confirmationPerfOrigin = { t0: 0 }
+
 function perfMark(kind: 'next' | 'carrier' | 'stock' | 'upsell', phase: 'start' | 'end') {
   try {
     const mark = `confirmation:${kind}:${phase}`
+    const now = performance.now()
+    if (phase === 'start' && kind === 'next' && confirmationPerfOrigin.t0 === 0) {
+      confirmationPerfOrigin.t0 = now
+    }
+    const since =
+      confirmationPerfOrigin.t0 > 0 ? Math.round(now - confirmationPerfOrigin.t0) : 0
     performance.mark(mark)
-    if (phase === 'end') {
-      performance.measure(`confirmation:${kind}`, `confirmation:${kind}:start`, mark)
+    if (phase === 'start') {
+      console.info(`[confirmation] ${kind}:start +${since}ms`)
+    } else {
+      let durationMs: number | null = null
+      try {
+        performance.measure(`confirmation:${kind}`, `confirmation:${kind}:start`, mark)
+        const entries = performance.getEntriesByName(`confirmation:${kind}`, 'measure')
+        const last = entries[entries.length - 1]
+        durationMs = last ? Math.round(last.duration) : null
+      } catch {
+        /* measure may fail if start missing */
+      }
+      console.info(
+        `[confirmation] ${kind}:end +${since}ms` +
+          (durationMs != null ? ` (took ${durationMs}ms)` : ''),
+      )
     }
   } catch {
     /* optional */
@@ -1295,13 +1317,17 @@ export function ConfirmationQueuePage() {
     if (!token) return
     let cancelled = false
     setLoading(true)
-    // Session d’abord → UI tout de suite ; sources/settings en parallèle (non bloquants).
+    confirmationPerfOrigin.t0 = performance.now()
+    console.info('[confirmation] boot:start +0ms')
+    // Keep the card skeleton until session + first /next resolve (no spinner flash in between).
     void refreshSession()
       .then(async (s) => {
         if (cancelled) return
         setError(null)
         setClaimLoadError(null)
-        setLoading(false)
+        console.info(
+          `[confirmation] session:end +${Math.round(performance.now() - confirmationPerfOrigin.t0)}ms state=${s?.state ?? 'null'}`,
+        )
         if (s?.state === 'ACTIVE') {
           try {
             if (!cancelled) setClaimingNext(true)
@@ -1321,8 +1347,11 @@ export function ConfirmationQueuePage() {
             if (!cancelled) {
               perfMark('next', 'end')
               setClaimingNext(false)
+              setLoading(false)
             }
           }
+        } else if (!cancelled) {
+          setLoading(false)
         }
       })
       .catch((err: unknown) => {
@@ -2608,6 +2637,8 @@ export function ConfirmationQueuePage() {
             {t('confirmationQueue.paused.waiting', { count: stats.waiting })}
           </p>
         </div>
+      ) : !order && claimingNext && !idle ? (
+        <ConfirmationQueueSkeleton />
       ) : !order ? (
         <QueueIdlePanel
           idle={idle}
@@ -2757,17 +2788,6 @@ export function ConfirmationQueuePage() {
             <div className="space-y-3 px-4 py-3">
               {/* Bloc client */}
               <div className="min-w-0">
-                {/* Fixed height: the store label never moves what is below it. */}
-                <div className="mb-1.5 flex h-4 items-center gap-1.5 text-[12px] font-medium leading-none text-neutral-500">
-                  {order.boutique ? (
-                    <>
-                      {order.boutique.logo ? (
-                        <img src={order.boutique.logo} alt="" className="size-4 rounded-sm object-cover" />
-                      ) : null}
-                      <span className="min-w-0 truncate">{order.boutique.name}</span>
-                    </>
-                  ) : null}
-                </div>
                 {order.boutique?.confirmationScript ? (
                   <details className="mb-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[13px] dark:border-white/10">
                     <summary className="cursor-pointer font-medium text-neutral-600 dark:text-neutral-300">

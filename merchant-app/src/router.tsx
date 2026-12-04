@@ -887,7 +887,7 @@ export const appRoutes: RouteObject[] = [
                       <PermissionGate
                         anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack', 'wms.handouts.manage']}
                       >
-                        <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={3} body="station" />}>
+                        <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={3} body="handouts" />}>
                           <WmsPreparationPage />
                         </LazyOutlet>
                       </PermissionGate>
@@ -1415,15 +1415,15 @@ export const appRoutes: RouteObject[] = [
                   },
                 ],
               },
+              {
+                path: '*',
+                element: (
+                  <Suspense fallback={withPagePad(<ShellSkeleton />)}>
+                    <NotFoundPage />
+                  </Suspense>
+                ),
+              },
             ],
-          },
-          {
-            path: '*',
-            element: (
-              <Suspense fallback={withPagePad(<ShellSkeleton />)}>
-                <NotFoundPage />
-              </Suspense>
-            ),
           },
             ],
           },

@@ -227,32 +227,42 @@ export function WmsTeamSkeleton() {
   )
 }
 
-/** Entrepôt › Dotations: header, date filter + handout list (worker, status, quantities, gap). */
-export function WmsHandoutsSkeleton() {
+/** Emballage / Remises: date bar + one list (matches WmsHandoutsPage). */
+export function WmsHandoutsSkeleton({ embedded = false }: { embedded?: boolean } = {}) {
   return (
-    <div aria-busy="true" className="space-y-3 p-3 sm:p-4">
-      <PageHeaderSkeleton actions={1} />
+    <div
+      aria-busy="true"
+      className={embedded ? 'space-y-3' : 'space-y-3 p-3 sm:p-4'}
+    >
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-8 w-36 rounded-lg" />
+        </div>
+      ) : (
+        <PageHeaderSkeleton actions={1} />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Skeleton className="h-9 w-40 rounded-lg" />
         <Skeleton className="h-9 w-36 rounded-lg" />
       </div>
       <SkeletonTable
         rows={6}
-        columns={8}
-        columnWidths={['1.6fr', '96px', '1fr', '72px', '72px', '72px', '72px', '88px']}
-        cellKinds={['medium', 'short', 'short', 'short', 'short', 'short', 'short', 'short']}
+        columns={5}
+        columnWidths={['1.6fr', '96px', '1fr', '88px', '72px']}
+        cellKinds={['medium', 'short', 'short', 'short', 'short']}
       />
     </div>
   )
 }
 
-/** Tabbed WMS / catalog / stock shells: tab strip + station body. */
+/** Tabbed WMS / catalog / stock shells: tab strip + station / table / hub / handouts body. */
 export function TabbedWorkspaceSkeleton({
   tabs = 3,
   body = 'station',
 }: {
   tabs?: number
-  body?: 'station' | 'table' | 'hub'
+  body?: 'station' | 'table' | 'hub' | 'handouts'
 }) {
   return (
     <div aria-busy="true" className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4">
@@ -261,6 +271,8 @@ export function TabbedWorkspaceSkeleton({
         <AnalyticsHubSkeleton />
       ) : body === 'table' ? (
         <TablePageSkeleton tabs={false} rows={8} />
+      ) : body === 'handouts' ? (
+        <WmsHandoutsSkeleton embedded />
       ) : (
         <WmsStationSkeleton withHeader />
       )}
@@ -721,29 +733,23 @@ export function AnalyticsPageSkeleton() {
   )
 }
 
-/** Analytique (vue d’ensemble) : en-tête + groupes titrés de cartes rapport (icône, titre, ligne, chiffre clé). */
+/** Analytique hub: flat 3-column report card grid (matches AnalyticsHubPage). */
 export function AnalyticsHubSkeleton() {
   return (
     <div aria-busy="true" className="space-y-6">
-      <PageHeaderSkeleton actions={0} />
-      {[2, 4, 3].map((cards, g) => (
-        <div key={g} className="space-y-2">
-          <Skeleton variant="line" className="w-20" />
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {Array.from({ length: cards }).map((_, i) => (
-              <div key={i} className="rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="size-9 rounded-xl" />
-                  <Skeleton variant="line" className="w-36" />
-                </div>
-                <Skeleton variant="line" className="mt-3 w-56 max-w-full" />
-                <Skeleton className="mt-4 h-7 w-24 rounded-md" />
-                <Skeleton variant="line" className="mt-1.5 w-28" />
-              </div>
-            ))}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-9 rounded-xl" />
+              <Skeleton variant="line" className="w-36" />
+            </div>
+            <Skeleton variant="line" className="mt-3 w-56 max-w-full" />
+            <Skeleton className="mt-4 h-7 w-24 rounded-md" />
+            <Skeleton variant="line" className="mt-1.5 w-28" />
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   )
 }

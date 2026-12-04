@@ -366,6 +366,33 @@ export function FinanceSkeleton() {
           <SkeletonKpi key={i} />
         ))}
       </div>
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card lg:col-span-3">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-3 w-56 max-w-full" />
+          <Skeleton className="h-52 w-full rounded-lg" />
+        </div>
+        <div className="space-y-4 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card lg:col-span-2">
+          <Skeleton className="h-4 w-28" />
+          <div className="space-y-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="flex items-center justify-between gap-3">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-3.5 w-16" />
+              </div>
+            ))}
+          </div>
+          <Skeleton className="h-4 w-32" />
+          <div className="space-y-2">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="flex items-center justify-between gap-3">
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-3.5 w-14" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

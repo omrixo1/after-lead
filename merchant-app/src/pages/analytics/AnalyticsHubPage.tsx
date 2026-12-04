@@ -9,7 +9,6 @@ import {
   Package,
   PhoneCall,
   ShoppingBag,
-  Tags,
   Truck,
   Users,
   Warehouse,
@@ -123,16 +122,6 @@ const CARDS: HubCard[] = [
     icon: Package,
     permission: 'analytics.view',
     value: (n) => n.hub && (n.hub.revenue == null ? '—' : formatMoneyTnCompact(n.hub.revenue)),
-  },
-  {
-    id: 'marques',
-    to: '/app/analytics?tab=marques',
-    labelKey: 'nav.tab.marques',
-    descKey: 'analytics.marques.desc',
-    metricKey: 'nav.tab.marques',
-    icon: Tags,
-    permission: 'analytics.view',
-    value: () => '—',
   },
 ]
 

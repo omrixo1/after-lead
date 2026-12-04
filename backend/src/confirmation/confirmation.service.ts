@@ -648,17 +648,16 @@ export class ConfirmationService {
         if (claimed.leanRow?.status) {
           const card = this.leanCardFromClaimRow(claimed.leanRow)
           const siblingIds = claimed.siblingOrderIds ?? []
-          // The store label is part of the first card (never popping in after it); stores are cached.
-          const boutique = claimed.leanRow.boutique_id
-            ? ((await boutiquesP).get(claimed.leanRow.boutique_id) ?? null)
-            : null
-          timer.mark('boutique')
+          // Boutique label is no longer shown on the card (one store per workspace).
+          // Warm the boutiques cache in the background; never block first paint on it.
+          void boutiquesP
+          timer.mark('leanCard')
           timer.done()
           return {
             ...card,
             order: {
               ...card.order,
-              boutique,
+              boutique: null,
               relatedOrders: siblingIds.map((id) => ({ id })),
               relatedCount: siblingIds.length,
             },
