@@ -9,11 +9,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './menu'
 import { useUiStrings } from './ui-strings'
 
 /**
- * En-tête de page universel : fil d’Ariane optionnel, titre 22px/600 avec (?) d’aide,
- * puis à droite : actions secondaires, menu « … » (moreActions), action primaire en dernier.
+ * Page header §9: icon + title left (14px/650); secondary then primary right; 16px padding via page shell.
  */
 function PageHeader({
   title,
+  icon,
   breadcrumb,
   help,
   meta,
@@ -24,6 +24,8 @@ function PageHeader({
   className,
 }: {
   title: ReactNode
+  /** Optional 16px icon left of the title (§3 / §9). */
+  icon?: ReactNode
   /** Parent pages, outermost first (links supplied by the app); the current page is the title. */
   breadcrumb?: ReactNode[]
   /** Page explanation, shown in a (?) tooltip instead of a paragraph. */
@@ -43,17 +45,17 @@ function PageHeader({
   const strings = useUiStrings()
   const hasActions = actions || secondaryActions || moreActions || primaryAction
   return (
-    <div className={cn('mb-5 flex flex-wrap items-start justify-between gap-3', className)}>
+    <div className={cn('mb-4 flex flex-wrap items-center justify-between gap-3', className)}>
       <div className="min-w-0">
         {breadcrumb?.length ? (
           <nav aria-label={strings.breadcrumb} className="mb-1">
-            <ol className="flex flex-wrap items-center gap-1 text-[12px] leading-4 text-neutral-500 dark:text-neutral-400">
+            <ol className="flex flex-wrap items-center gap-1 text-[12px] leading-4 text-[#8a8a8a]">
               {breadcrumb.map((crumb, index) => (
                 <Fragment key={index}>
-                  <li className="min-w-0 truncate [&_a:hover]:text-neutral-800 dark:[&_a:hover]:text-neutral-100">
+                  <li className="min-w-0 truncate [&_a:hover]:text-[#101010] dark:[&_a:hover]:text-[#f1f1f1]">
                     {crumb}
                   </li>
-                  <li aria-hidden className="text-neutral-300 dark:text-neutral-600">
+                  <li aria-hidden className="text-[#dddddd] dark:text-[#3a3a3a]">
                     <ChevronRight className="size-3 rtl:rotate-180" />
                   </li>
                 </Fragment>
@@ -62,11 +64,20 @@ function PageHeader({
           </nav>
         ) : null}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <h1 className="text-[22px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50">
+          {icon ? (
+            <span className="inline-flex size-4 shrink-0 items-center justify-center text-[#4a4a4a] [&_svg]:size-4">
+              {icon}
+            </span>
+          ) : null}
+          <h1 className="text-[14px] font-semibold leading-5 text-[#101010] dark:text-[#f1f1f1]">
             {title}
           </h1>
           {help ? <HelpTooltip text={help} side="bottom" /> : null}
-          {meta ? <div className="flex items-center gap-2 text-[13px] text-neutral-500 dark:text-neutral-400">{meta}</div> : null}
+          {meta ? (
+            <div className="flex items-center gap-2 text-[13px] text-[#4a4a4a] dark:text-[#a8a8a8]">
+              {meta}
+            </div>
+          ) : null}
         </div>
       </div>
       {hasActions ? (

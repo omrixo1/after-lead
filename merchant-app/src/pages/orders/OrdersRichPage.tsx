@@ -10,6 +10,7 @@ import {
   LocationCell,
   MOTION_SPRING,
   PageShell,
+  Pagination,
   SurfaceCard,
   useFreshIds,
   useMotionEnabled,
@@ -779,18 +780,6 @@ function shortDate(date: string, locale: string) {
     day: 'numeric',
     month: 'short',
   })
-}
-
-function paginationPages(current: number, total: number): Array<number | '…'> {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i)
-  const marks = new Set([0, total - 1, current, current - 1, current + 1].filter((i) => i >= 0 && i < total))
-  const sorted = [...marks].sort((a, b) => a - b)
-  const out: Array<number | '…'> = []
-  for (let i = 0; i < sorted.length; i++) {
-    if (i > 0 && sorted[i]! - sorted[i - 1]! > 1) out.push('…')
-    out.push(sorted[i]!)
-  }
-  return out
 }
 
 function agoFrom(iso: string): Pick<OrderRow, 'agoUnit' | 'agoCount'> {
@@ -5144,57 +5133,36 @@ export function OrdersRichPage() {
           </div>
         ) : null}
 
-        <div className={cn('flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-3 py-2 text-[13px] dark:border-white/[0.08]', dt.secondary)}>
-          <label className="inline-flex items-center gap-2">
-            <span className="text-[12px]">{t('orders.perPage')}</span>
-            <FilterSelect
-              aria-label={t('orders.perPage')}
-              value={pageSize}
-              onValueChange={(next) => patchParams({ pageSize: next }, true)}
-              className="h-8 rounded-md border border-neutral-200 bg-surface-2 px-2 text-[12px] font-medium dark:border-white/10"
-            >
-              {PAGE_SIZES.map((size) => <FilterSelectItem key={size} value={size}>{size}</FilterSelectItem>)}
-            </FilterSelect>
-          </label>
-          <div className="flex items-center gap-1.5">
-            {!listBusy ? (
-              <span className={cn('me-2 text-[12px]', dt.nums)}>
-                {t('orders.rangeOf', { from: rangeFrom, to: rangeTo, total })}
-              </span>
-            ) : null}
-            <PagerBtn disabled={page <= 0} onClick={() => patchParams({ page: String(page) })} label={t('common.previous')}>
-              <ChevronLeft className="size-4" />
-            </PagerBtn>
-            {paginationPages(page, pageCount).map((item, i) =>
-              item === '…' ? (
-                <span key={`g-${i}`} className="px-1 text-neutral-400">…</span>
-              ) : (
-                <button
-                  key={item}
-                  type="button"
-                  aria-current={item === page ? 'page' : undefined}
-                  onClick={() => patchParams({ page: String(item + 1) })}
-                  className={cn(
-                    'inline-flex size-8 items-center justify-center rounded-md border text-[12px] font-medium',
-                    dt.nums,
-                    item === page
-                      ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
-                      : 'border-neutral-200 bg-surface-2 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.06]',
-                  )}
-                >
-                  {item + 1}
-                </button>
-              ),
-            )}
-            <PagerBtn
-              disabled={page >= pageCount - 1}
-              onClick={() => patchParams({ page: String(page + 2) })}
-              label={t('common.next')}
-            >
-              <ChevronRight className="size-4" />
-            </PagerBtn>
-          </div>
-        </div>
+        <Pagination
+          label={
+            listBusy
+              ? '…'
+              : t('orders.rangeOf', { from: rangeFrom, to: rangeTo, total })
+          }
+          prevLabel={t('common.previous')}
+          nextLabel={t('common.next')}
+          prevDisabled={page <= 0}
+          nextDisabled={page >= pageCount - 1}
+          onPrev={() => patchParams({ page: String(page) })}
+          onNext={() => patchParams({ page: String(page + 2) })}
+          leading={
+            <label className="inline-flex items-center gap-2 text-[12px] text-[#4a4a4a]">
+              <span>{t('orders.perPage')}</span>
+              <FilterSelect
+                aria-label={t('orders.perPage')}
+                value={pageSize}
+                onValueChange={(next) => patchParams({ pageSize: next }, true)}
+                className="h-7 rounded-lg border-0 bg-white px-2 text-[12px] font-medium shadow-[var(--btn-secondary-shadow)]"
+              >
+                {PAGE_SIZES.map((size) => (
+                  <FilterSelectItem key={size} value={size}>
+                    {size}
+                  </FilterSelectItem>
+                ))}
+              </FilterSelect>
+            </label>
+          }
+        />
         <FloatingBar>
         <AnimatePresence>
           {selected.size > 0 ? (
@@ -6338,20 +6306,6 @@ export function OrdersRichPage() {
   )
 }
 
-
-function PagerBtn({ disabled, onClick, label, children }: { disabled: boolean; onClick: () => void; label: string; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="inline-flex size-8 items-center justify-center rounded-md border border-neutral-200 bg-surface-2 disabled:opacity-40 dark:border-white/10"
-    >
-      {children}
-    </button>
-  )
-}
 
 function BulkBtn({
   children,

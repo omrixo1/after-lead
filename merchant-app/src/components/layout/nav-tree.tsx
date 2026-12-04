@@ -579,7 +579,7 @@ export function NavTreeGroupHeader({
       title={title}
       onClick={onToggle}
       className={cn(
-        'h-[36px] w-full justify-start gap-2 rounded-[8px] bg-transparent px-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] active:scale-100',
+        'h-[32px] w-full justify-start gap-2 rounded-[8px] bg-transparent px-[8px] text-[13px] font-semibold leading-[20px] tracking-normal active:scale-100',
         // Le ghost du Button peint `dark:aria-expanded:bg-white/10` : à neutraliser
         // explicitement avec le même préfixe, sinon fond permanent en thème sombre.
         tone === 'dark'
@@ -627,12 +627,12 @@ export const navTreeChildrenClass = 'navtree-children flex flex-col gap-[2px]'
  * classes `.navtree-child-*` de index.css (tokens de la maquette).
  */
 export const navTreeChildClass =
-  'navtree-child-auto flex h-[34px] items-center gap-2 rounded-[8px] px-[10px] text-[14px] font-normal leading-[20px] tracking-[-0.01em] transition-colors duration-100'
+  'navtree-child-auto relative flex h-[32px] items-center gap-2 rounded-[8px] px-[8px] text-[13px] font-normal leading-[20px] tracking-normal transition-colors duration-100'
 export const navTreeChildActiveClass = 'navtree-active'
 
 /** Enfant de groupe sur surface toujours sombre (sidebar principale). */
 export const navTreeChildDarkClass =
-  'navtree-child-on-dark flex h-[34px] items-center gap-2 rounded-[8px] px-[10px] text-[14px] font-normal leading-[20px] tracking-[-0.01em] transition-colors duration-100'
+  'navtree-child-on-dark relative flex h-[32px] items-center gap-2 rounded-[8px] px-[8px] text-[13px] font-normal leading-[20px] tracking-normal transition-colors duration-100'
 export const navTreeChildDarkActiveClass = 'navtree-active'
 
 /** Small sub-heading between child rows on the dark sidebar; not registered, so no tree branch. */

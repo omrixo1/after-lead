@@ -85,7 +85,7 @@ export const shopifyFont = {
 
 export function shellNavClass({ isActive, collapsed }: { isActive: boolean; collapsed?: boolean }) {
   return cn(
-    'flex h-[32px] items-center rounded-[8px] text-[13px] font-[450] leading-[20px] tracking-normal text-neutral-300 hover:bg-white/[0.04] hover:text-neutral-100 [&_svg]:size-4 [&_svg]:shrink-0',
+    'relative flex h-[32px] items-center rounded-[8px] text-[13px] font-[450] leading-[20px] tracking-normal text-[#b5b5b5] hover:bg-white/[0.04] hover:text-[#e3e3e3] [&_svg]:size-4 [&_svg]:shrink-0',
     collapsed ? 'justify-center px-0' : 'gap-[8px] px-[8px]',
     isActive && 'font-[550] sidebar-row-active',
   )
@@ -181,13 +181,16 @@ export function ShellFrame({
         initial={false}
         animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH }}
         transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-surface-0 px-[8px] pb-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-white antialiased"
+        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-surface-0 px-[8px] pb-[8px] pt-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-[#e3e3e3] antialiased"
         style={shopifyFont}
       >
         {sidebar}
       </motion.aside>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] bg-surface-1">
-        {children}
+      {/* §9: white main panel radius 16px floating inside dark shell (8px gap) */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pe-2 pb-2 pt-2">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-surface-1 shadow-card">
+          {children}
+        </div>
       </div>
     </div>
   )

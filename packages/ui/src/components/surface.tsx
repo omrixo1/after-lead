@@ -17,8 +17,7 @@ export function PageShell({
     <section
       style={style}
       className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden px-4 py-3 antialiased',
-        surface.page,
+        'relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent p-4 antialiased',
         className,
       )}
     >

@@ -801,12 +801,24 @@ svg.lucide[class*='lucide-loader'] circle {
   color: #e4e4e7;
 }
 .navtree-child-on-dark.navtree-active {
-  background-color: #26282d;
-  color: #fafafa;
-  font-weight: 500;
+  background-color: #303030;
+  color: #ffffff;
+  font-weight: 550;
 }
 .navtree-child-on-dark.navtree-active:hover {
-  color: #fafafa;
+  color: #ffffff;
+}
+/* §9 active: orange 2px marker on the inline-start edge */
+.navtree-child-on-dark.navtree-active::before,
+.sidebar-row-active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--brand-orange, #fc5a31);
 }
 /* Connecteurs : teintes SOLIDES identiques actif/survol (pas d’alpha). */
 .navtree-lines {
@@ -828,11 +840,11 @@ svg.lucide[class*='lucide-loader'] circle {
 .navtree-hoverpill-on-dark {
   background-color: rgb(255 255 255 / 0.04);
 }
-/* Sidebar principale : une seule ligne surlignée (page courante), même teinte que l’enfant actif. */
+/* Sidebar principale §9 : actif = #303030 + blanc + marqueur orange. */
 .sidebar-row-active,
 .sidebar-row-active:hover {
-  background-color: #26282d;
-  color: #fafafa;
+  background-color: #303030;
+  color: #ffffff;
 }
 
 @keyframes drive-upload-progress {

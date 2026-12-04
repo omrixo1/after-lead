@@ -508,7 +508,7 @@ export function AppShell() {
                       end
                       className={({ isActive }) =>
                         cn(
-                          'flex h-[36px] items-center gap-2 rounded-[8px] px-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-300 hover:bg-white/[0.04] hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
+                          'relative flex h-[32px] items-center gap-2 rounded-[8px] px-[8px] text-[13px] font-semibold leading-[20px] tracking-normal text-[#b5b5b5] hover:bg-white/[0.04] hover:text-[#e3e3e3] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
                           isActive && 'sidebar-row-active',
                         )
                       }
