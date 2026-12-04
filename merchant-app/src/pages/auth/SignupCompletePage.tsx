@@ -32,7 +32,7 @@ type CompleteSignupResponse = {
 }
 
 const authSubmitButtonClass =
-  'h-10 w-full gap-2 bg-white text-sm font-semibold text-[#0a0a0a] hover:bg-white/90'
+  'h-10 w-full gap-2 bg-white text-sm font-medium text-[#0a0a0a] hover:bg-white/90'
 
 export default function SignupCompletePage() {
   const { t } = useI18n()

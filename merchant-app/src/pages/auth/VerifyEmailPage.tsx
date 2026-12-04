@@ -35,30 +35,30 @@ export function VerifyEmailPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface-1 px-4">
       <div className="w-full max-w-md rounded-2xl border border-surface-border bg-surface-2 p-8 text-center shadow-card">
-        <h1 className="text-[18px] font-semibold text-neutral-900 dark:text-neutral-50">
+        <h1 className="text-heading-lg text-neutral-900 dark:text-neutral-50">
           {t('settings.verify.title')}
         </h1>
         <div className="mt-6 flex flex-col items-center gap-3">
           {state === 'loading' ? (
             <>
               <Spinner className="size-8 text-neutral-400" />
-              <p className="text-[14px] text-neutral-600 dark:text-neutral-300">{t('settings.verify.loading')}</p>
+              <p className="text-body-md text-neutral-600 dark:text-neutral-300">{t('settings.verify.loading')}</p>
             </>
           ) : state === 'success' ? (
             <>
               <CheckCircle2 className="size-8 text-emerald-600 dark:text-emerald-400" />
-              <p className="text-[14px] text-neutral-700 dark:text-neutral-200">{t('settings.verify.success')}</p>
+              <p className="text-body-md text-neutral-700 dark:text-neutral-200">{t('settings.verify.success')}</p>
             </>
           ) : (
             <>
               <XCircle className="size-8 text-red-600 dark:text-red-400" />
-              <p className="text-[14px] text-neutral-700 dark:text-neutral-200">{t('settings.verify.error')}</p>
+              <p className="text-body-md text-neutral-700 dark:text-neutral-200">{t('settings.verify.error')}</p>
             </>
           )}
         </div>
         <Link
           to="/login"
-          className="mt-8 inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-[13px] font-medium text-primary-foreground hover:opacity-90"
+          className="mt-8 inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-body-md text-primary-foreground hover:opacity-90"
         >
           {t('settings.verify.back')}
         </Link>

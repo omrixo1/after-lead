@@ -11,7 +11,7 @@ export default function NoWorkspacePage() {
   return (
     <div className="flex min-h-svh flex-col items-center justify-center bg-[#080808] px-6 text-center">
       <div className="max-w-md space-y-4">
-        <h1 className="text-xl font-semibold text-white">{t('auth.noWorkspace.title')}</h1>
+        <h1 className="text-xl font-medium text-white">{t('auth.noWorkspace.title')}</h1>
         <p className="text-sm leading-relaxed text-white/60">
           {t('auth.noWorkspace.body')}
         </p>
