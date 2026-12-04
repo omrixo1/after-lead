@@ -42,9 +42,9 @@ export function CourierManifestPage() {
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-surface-1 pb-10">
       <header className="sticky top-0 z-10 border-b border-neutral-200 bg-surface-2 px-4 py-3 dark:border-white/10">
-        <p className="text-[11px] uppercase tracking-wide text-neutral-500">{t('courierUi.route')}</p>
-        <h1 className="text-[18px] font-semibold">{data.code}</h1>
-        <p className="text-[13px] text-neutral-500">
+        <p className="text-body-xs uppercase tracking-wide text-neutral-500">{t('courierUi.route')}</p>
+        <h1 className="text-heading-lg">{data.code}</h1>
+        <p className="text-page-title text-neutral-500">
           {data.carrier ?? t('courierUi.deliveryFallback')} ·{' '}
           {t('courierUi.parcelsCount', { count: data.items.length })}
         </p>
@@ -64,19 +64,19 @@ export function CourierManifestPage() {
                   <p className="font-medium text-neutral-900 dark:text-neutral-50">
                     {it.customerName}
                   </p>
-                  <p className="text-[13px] text-neutral-500">
+                  <p className="text-body-md text-neutral-500">
                     #{it.ref ?? it.orderId.slice(-6)} · {govLabel(it.gov) || it.city}
                   </p>
                 </div>
                 <div className="text-end">
                   {it.cancelled ? (
-                    <span className="text-[11px] font-bold text-red-600">{t('courierUi.cancelledBadge')}</span>
+                    <span className="text-badge text-red-600">{t('courierUi.cancelledBadge')}</span>
                   ) : (
-                    <span className="text-[13px] font-semibold text-red-700 tabular-nums">
+                    <span className="text-body-md font-semibold text-red-700 tabular-nums">
                       {formatMoney(it.total, it.currency)}
                     </span>
                   )}
-                  <p className="text-[11px] text-neutral-400">{statusLabel(it.status)}</p>
+                  <p className="text-body-xs text-neutral-400">{statusLabel(it.status)}</p>
                 </div>
               </div>
             </Link>
@@ -155,7 +155,7 @@ export function CourierOrderPage() {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-red-600 p-6 text-center text-white">
         <div>
-          <p className="text-3xl font-bold">{t('courierUi.cancelledBadge')}</p>
+          <p className="text-3xl font-medium">{t('courierUi.cancelledBadge')}</p>
           <p className="mt-2 text-lg">{t('courierUi.doNotDeliver')}</p>
           <Link to={`/courier/m/${token}`} className="mt-8 inline-block underline">
             {t('courierUi.backToRoute')}
@@ -176,11 +176,11 @@ export function CourierOrderPage() {
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-white pb-10 dark:bg-neutral-950">
       <div className="border-b border-neutral-200 px-4 py-4 dark:border-white/10">
-        <Link to={`/courier/m/${token}`} className="text-[12px] text-neutral-500">
+        <Link to={`/courier/m/${token}`} className="text-body-sm text-neutral-500">
           ← {order.ref ? `#${order.ref}` : t('courierUi.route')}
         </Link>
-        <h1 className="mt-1 text-[22px] font-semibold leading-tight">{order.customerName}</h1>
-        <p className="mt-1 text-[28px] font-bold tabular-nums tracking-tight">{order.phone}</p>
+        <h1 className="mt-1 text-page-title leading-tight">{order.customerName}</h1>
+        <p className="mt-1 text-display-sm tabular-nums tracking-tight">{order.phone}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="lg" asChild>
             <a href={`tel:${order.phone.replace(/\s/g, '')}`}>
@@ -195,10 +195,10 @@ export function CourierOrderPage() {
             </a>
           </Button>
         </div>
-        <p className="mt-3 text-[14px] text-neutral-600 dark:text-neutral-300">
+        <p className="mt-3 text-body-md text-neutral-600 dark:text-neutral-300">
           {[order.address, order.city, govLabel(order.gov)].filter(Boolean).join(' · ')}
         </p>
-        <p className="mt-2 text-[20px] font-bold">
+        <p className="mt-2 text-chart-value">
           <span className="text-red-700">
             {t('courierUi.cod', { amount: formatMoneyAmount(order.total), currency: order.currency })}
           </span>
@@ -207,21 +207,21 @@ export function CourierOrderPage() {
 
       {done ? (
         <div className="p-6 text-center">
-          <p className="text-[16px] font-semibold text-emerald-700">
+          <p className="text-heading-lg text-emerald-700">
             {t('courierUi.updated', { status: (t(`workflow.status.${done}` as MessageKey) as string | undefined) ?? done })}
           </p>
-          <Link to={`/courier/m/${token}`} className="mt-4 inline-block text-[14px] underline">
+          <Link to={`/courier/m/${token}`} className="mt-4 inline-block text-body-md underline">
             {t('courierUi.nextParcel')}
           </Link>
         </div>
       ) : (
         <div className="space-y-3 p-4">
-          {error ? <p className="text-[13px] text-red-600">{error}</p> : null}
+          {error ? <p className="text-button text-red-600">{error}</p> : null}
           <button
             type="button"
             disabled={busy}
             onClick={() => void submit('delivered')}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-emerald-600 text-[15px] font-semibold text-white disabled:opacity-50"
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-emerald-600 text-heading-lg text-white disabled:opacity-50"
           >
             {t('courierUi.delivered')}
           </button>
@@ -230,13 +230,13 @@ export function CourierOrderPage() {
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder={t('courierUi.failReasonPh')}
-              className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-transparent"
+              className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-button dark:border-white/10 dark:bg-transparent"
             />
             <button
               type="button"
               disabled={busy}
               onClick={() => void submit('failed')}
-              className="flex h-11 w-full items-center justify-center rounded-xl bg-red-600 text-[14px] font-semibold text-white disabled:opacity-50"
+              className="flex h-11 w-full items-center justify-center rounded-xl bg-red-600 text-body-md text-white disabled:opacity-50"
             >
               {t('courierUi.failed')}
             </button>
@@ -246,13 +246,13 @@ export function CourierOrderPage() {
               type="datetime-local"
               value={callbackAt}
               onChange={(e) => setCallbackAt(e.target.value)}
-              className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-transparent"
+              className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-button dark:border-white/10 dark:bg-transparent"
             />
             <button
               type="button"
               disabled={busy}
               onClick={() => void submit('postponed')}
-              className="flex h-11 w-full items-center justify-center rounded-xl border border-neutral-300 text-[14px] font-semibold dark:border-white/20"
+              className="flex h-11 w-full items-center justify-center rounded-xl border border-neutral-300 text-body-md dark:border-white/20"
             >
               {t('courierUi.postponed')}
             </button>
