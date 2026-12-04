@@ -19,6 +19,7 @@ import {
   toast,
 } from '@afterlead/ui'
 import { KpiStrip } from '@/components/charts'
+import { useDashboardOverviewQuery } from '@/lib/dashboard-queries'
 import {
   AlarmClock,
   ChevronDown,
@@ -1096,6 +1097,17 @@ export function OrdersRichPage() {
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
   const datePreset = parseDatePreset(searchParams.get('datePreset'))
   const queryScope = useQueryScope()
+  const kpiDashFilters = useMemo(
+    () => ({
+      preset: '30d' as const,
+      dateBase: 'created' as const,
+      memberIds: [] as string[],
+      connectionId: null as string | null,
+      provider: null as string | null,
+    }),
+    [],
+  )
+  const kpiDashQ = useDashboardOverviewQuery(token, queryScope, kpiDashFilters)
   const sourcesQ = useOrderSourcesQuery(token, queryScope)
   const confSettingsQ = useConfirmationSettingsQuery(token, queryScope)
   const channelsQ = useChannelOptionsQuery(token, queryScope)
@@ -4121,26 +4133,58 @@ export function OrdersRichPage() {
   const orderKpiItems = useMemo(() => {
     const counts = countsQ.data
     if (!counts) return []
+    const series = kpiDashQ.data?.series ?? []
+    const spark = (key: 'orders' | 'pending' | 'confirmed' | 'delivered' | 'cancelled') =>
+      series.map((p) => Number(p[key] ?? 0))
+    const halfDelta = (values: number[]): number | null => {
+      if (values.length < 4) return null
+      const mid = Math.floor(values.length / 2)
+      const avg = (arr: number[]) => arr.reduce((s, n) => s + n, 0) / Math.max(1, arr.length)
+      const a = avg(values.slice(0, mid))
+      const b = avg(values.slice(mid))
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return null
+      if (a === 0) return b === 0 ? 0 : 100
+      return Math.round(((b - a) / Math.abs(a)) * 100)
+    }
+    const kpis = kpiDashQ.data?.kpis
     return [
-      { key: 'all', label: t('orders.kpi.all'), value: counts.all },
+      {
+        key: 'all',
+        label: t('orders.kpi.all'),
+        value: counts.all,
+        delta: kpis?.orders.delta ?? halfDelta(spark('orders')),
+        sparkline: spark('orders'),
+      },
       {
         key: 'pending',
         label: t('orders.kpi.pending'),
         value: counts.byStatus.PENDING ?? 0,
+        delta: halfDelta(spark('pending')),
+        sparkline: spark('pending'),
       },
       {
         key: 'confirmed',
         label: t('orders.kpi.confirmed'),
         value: counts.byStatus.CONFIRMED ?? 0,
+        delta: kpis?.confirmed.delta ?? halfDelta(spark('confirmed')),
+        sparkline: spark('confirmed'),
       },
       {
         key: 'delivered',
         label: t('orders.kpi.delivered'),
         value: counts.byStatus.DELIVERED ?? 0,
+        delta: kpis?.delivered.delta ?? halfDelta(spark('delivered')),
+        sparkline: spark('delivered'),
       },
-      { key: 'returns', label: t('orders.kpi.returns'), value: counts.returns },
+      {
+        key: 'returns',
+        label: t('orders.kpi.returns'),
+        value: counts.returns,
+        delta: kpis?.returned.delta ?? halfDelta(spark('cancelled')),
+        sparkline: spark('cancelled'),
+      },
     ]
-  }, [countsQ.data, t])
+  }, [countsQ.data, kpiDashQ.data, t])
 
   return (
     <PageShell className={dt.primary} style={dtFont}>
@@ -5173,14 +5217,17 @@ export function OrdersRichPage() {
           nextDisabled={page >= pageCount - 1}
           onPrev={() => patchParams({ page: String(page) })}
           onNext={() => patchParams({ page: String(page + 2) })}
+          page={page}
+          pageCount={pageCount}
+          onPageChange={(next) => patchParams({ page: String(next + 1) })}
           leading={
-            <label className="inline-flex items-center gap-2 text-[12px] text-[#4a4a4a]">
+            <label className="inline-flex items-center gap-2 text-[12px] text-muted-foreground">
               <span>{t('orders.perPage')}</span>
               <FilterSelect
                 aria-label={t('orders.perPage')}
                 value={pageSize}
                 onValueChange={(next) => patchParams({ pageSize: next }, true)}
-                className="h-7 rounded-lg border-0 bg-white px-2 text-[12px] font-medium shadow-[var(--btn-secondary-shadow)]"
+                className="h-7 rounded-lg border-0 bg-card px-2 text-[12px] font-medium shadow-[var(--btn-secondary-shadow)]"
               >
                 {PAGE_SIZES.map((size) => (
                   <FilterSelectItem key={size} value={size}>

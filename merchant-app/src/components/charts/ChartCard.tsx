@@ -39,6 +39,8 @@ export type ChartCardProps = {
   title: string
   /** Optional definition tooltip (dotted underline on title §8). */
   titleHelp?: string
+  /** Short definition under the title (e.g. "Commandes livrées"). */
+  subtitle?: ReactNode
   /** Big header value 20px/650 (§8). */
   headline?: ReactNode
   /** Signed delta percent shown next to headline. */
@@ -68,6 +70,7 @@ export type ChartCardProps = {
 export function ChartCard({
   title,
   titleHelp,
+  subtitle,
   headline,
   delta,
   series,
@@ -137,14 +140,17 @@ export function ChartCard({
     <>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#101010] dark:text-[#f1f1f1]">
-            <span className={cn(titleHelp && 'border-b border-dotted border-[#8a8a8a]')}>{title}</span>
+          <h3 className="inline-flex items-center gap-1 text-[13px] font-semibold text-foreground">
+            <span className={cn(titleHelp && 'border-b border-dotted border-muted-foreground')}>{title}</span>
             {titleHelp ? <HelpTooltip text={titleHelp} side="bottom" /> : null}
           </h3>
+          {subtitle != null && subtitle !== '' ? (
+            <p className="mt-0.5 text-[12px] text-muted-foreground">{subtitle}</p>
+          ) : null}
           {headline != null || (delta != null && Number.isFinite(delta)) ? (
             <div className="mt-1 flex flex-wrap items-baseline gap-2">
               {headline != null ? (
-                <p className="text-[20px] font-semibold leading-7 tabular-nums text-[#101010] dark:text-[#f1f1f1]">
+                <p className="text-[20px] font-semibold leading-7 tabular-nums text-foreground">
                   {headline}
                 </p>
               ) : null}
@@ -242,7 +248,7 @@ export function ChartCard({
                     {s.label}
                   </span>
                   <span
-                    className="text-[12.5px] font-semibold tabular-nums text-[#101010] dark:text-[#f1f1f1]"
+                    className="text-[12.5px] font-semibold tabular-nums text-foreground"
                     title={money ? formatChartMoneyFull(total) : undefined}
                   >
                     {display}

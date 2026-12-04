@@ -464,19 +464,22 @@
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-    /* Spec §3: tabular figures wherever numbers align (TND, KPIs, tables). */
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: 'tnum' 1;
-    line-height: 20px;
-    font-weight: 450;
-  }
   html {
     @apply font-sans;
-    /* Spec §3: 13px base × optional appearance scale */
+    /*
+     * Rem root stays 16px × appearance scale so Tailwind rem utilities (h-7, p-4, text-sm)
+     * keep their designed sizes. Polaris 13/20 density lives on body, not on html.
+     */
+    font-size: calc(16px * var(--erp-font-scale));
+  }
+  body {
+    @apply bg-background text-foreground;
+    /* Spec §3: 13px/20px base × same appearance scale; tabular figures for money/KPIs. */
     font-size: calc(13px * var(--erp-font-scale));
     line-height: 20px;
+    font-weight: 450;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
   }
   /* Orange focus ring (§2) — replace default ring-offset look */
   :focus-visible {

@@ -13,8 +13,11 @@
   --surface-2: #ffffff;
   --surface-3: #ffffff;
   --surface-hover: #f7f7f7;
+  --surface-secondary: #f7f7f7;
+  --surface-fill: #f2f2f2;
   --surface-border: #dddddd;
   --surface-border-strong: #ebebeb;
+  --surface-border-subtle: #ebebeb;
   --elevation-card: 0 1px 0 0 #1a1a1a12, inset 0 1px 0 0 #ffffff0d, 0 0 0 1px #0000000f;
   --elevation-pop: 0 4px 6px -2px #1a1a1a33, 0 0 0 1px #0000000f;
   --elevation-modal: 0 20px 20px -8px #1a1a1a47, 0 0 0 1px #0000000f;
@@ -27,8 +30,11 @@
   --surface-2: #1a1a1a;
   --surface-3: #212121;
   --surface-hover: #212121;
+  --surface-secondary: #212121;
+  --surface-fill: #212121;
   --surface-border: rgba(255, 255, 255, 0.08);
   --surface-border-strong: rgba(255, 255, 255, 0.12);
+  --surface-border-subtle: rgba(255, 255, 255, 0.08);
   --elevation-card: 0 1px 0 0 #00000066, inset 0 1px 0 0 #ffffff0a, 0 0 0 1px #ffffff14;
   --elevation-pop: 0 4px 6px -2px #00000080, 0 0 0 1px #ffffff14;
   --elevation-modal: 0 20px 20px -8px #00000099, 0 0 0 1px #ffffff14;
@@ -40,8 +46,11 @@
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
   --color-surface-hover: var(--surface-hover);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-fill: var(--surface-fill);
   --color-surface-border: var(--surface-border);
   --color-surface-border-strong: var(--surface-border-strong);
+  --color-surface-border-subtle: var(--surface-border-subtle);
   --shadow-card: var(--elevation-card);
   --shadow-pop: var(--elevation-pop);
   --shadow-modal: var(--elevation-modal);

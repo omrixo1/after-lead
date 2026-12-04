@@ -48,28 +48,20 @@ export function AnalyticsSeriesCharts({
   const rangeDays = rangeDaysOf(series)
 
   const orderSeriesDefs: ChartSeriesDef[] = useMemo(
-    () => [
-      {
-        key: 'confirmed',
-        label: t('home.chart.confirmed'),
-        color: chartStatusColor(ORDER_SERIES_STATUS.confirmed),
-      },
-      {
-        key: 'pending',
-        label: t('home.chart.pending'),
-        color: chartStatusColor(ORDER_SERIES_STATUS.pending),
-      },
-      {
-        key: 'cancelled',
-        label: t('home.chart.cancelled'),
-        color: chartStatusColor(ORDER_SERIES_STATUS.cancelled),
-      },
-      {
-        key: 'delivered',
-        label: t('home.chart.delivered'),
-        color: chartStatusColor(ORDER_SERIES_STATUS.delivered),
-      },
-    ],
+    () =>
+      (['confirmed', 'delivered', 'pending', 'cancelled'] as const).map((key) => ({
+        key,
+        label: t(
+          key === 'confirmed'
+            ? 'home.chart.confirmed'
+            : key === 'delivered'
+              ? 'home.chart.delivered'
+              : key === 'pending'
+                ? 'home.chart.pending'
+                : 'home.chart.cancelled',
+        ),
+        color: chartStatusColor(ORDER_SERIES_STATUS[key]),
+      })),
     [t],
   )
 
@@ -78,7 +70,7 @@ export function AnalyticsSeriesCharts({
       {
         key: 'revenue',
         label: t('analytics.chart.revenue'),
-        color: chartStatusColor('DELIVERED'),
+        color: 'var(--chart-green)',
       },
     ],
     [t],

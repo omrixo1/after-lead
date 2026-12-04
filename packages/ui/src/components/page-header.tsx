@@ -49,13 +49,13 @@ function PageHeader({
       <div className="min-w-0">
         {breadcrumb?.length ? (
           <nav aria-label={strings.breadcrumb} className="mb-1">
-            <ol className="flex flex-wrap items-center gap-1 text-[12px] leading-4 text-[#8a8a8a]">
+            <ol className="flex flex-wrap items-center gap-1 text-[12px] leading-4 text-muted-foreground">
               {breadcrumb.map((crumb, index) => (
                 <Fragment key={index}>
-                  <li className="min-w-0 truncate [&_a:hover]:text-[#101010] dark:[&_a:hover]:text-[#f1f1f1]">
+                  <li className="min-w-0 truncate [&_a:hover]:text-foreground">
                     {crumb}
                   </li>
-                  <li aria-hidden className="text-[#dddddd] dark:text-[#3a3a3a]">
+                  <li aria-hidden className="text-border">
                     <ChevronRight className="size-3 rtl:rotate-180" />
                   </li>
                 </Fragment>
@@ -65,16 +65,16 @@ function PageHeader({
         ) : null}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {icon ? (
-            <span className="inline-flex size-4 shrink-0 items-center justify-center text-[#4a4a4a] [&_svg]:size-4">
+            <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
               {icon}
             </span>
           ) : null}
-          <h1 className="text-[14px] font-semibold leading-5 text-[#101010] dark:text-[#f1f1f1]">
+          <h1 className="text-[14px] font-semibold leading-5 text-foreground">
             {title}
           </h1>
           {help ? <HelpTooltip text={help} side="bottom" /> : null}
           {meta ? (
-            <div className="flex items-center gap-2 text-[13px] text-[#4a4a4a] dark:text-[#a8a8a8]">
+            <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
               {meta}
             </div>
           ) : null}

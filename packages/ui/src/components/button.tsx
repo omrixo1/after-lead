@@ -18,14 +18,14 @@ const buttonVariants = cva(
         primary:
           "border-transparent bg-[var(--btn-primary-bg,#303030)] text-[var(--btn-primary-fg,#fff)] shadow-[var(--btn-primary-shadow,0_-1px_0_0_#000_inset,0_0_0_1px_#000_inset,0_.5px_0_1.5px_#ffffff40_inset)] hover:bg-[var(--btn-primary-bg-hover,#1a1a1a)] active:translate-y-px active:shadow-[var(--btn-primary-shadow-active,0_2px_0_0_#000_inset)] focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 [&_svg]:text-current [&_svg]:![opacity:1]",
         secondary:
-          "border-transparent bg-white text-[#303030] shadow-[var(--btn-secondary-shadow,0_-1px_0_0_#b5b5b5_inset,0_0_0_1px_#00000017_inset,0_.5px_0_1.5px_#fff_inset)] hover:bg-[#f7f7f7] active:bg-[#f2f2f2] aria-expanded:bg-[#f7f7f7] dark:bg-[#212121] dark:text-[#f1f1f1] dark:hover:bg-[#2a2a2a] dark:aria-expanded:bg-[#2a2a2a] [&_svg]:![opacity:1]",
+          "border-transparent bg-card text-foreground shadow-[var(--btn-secondary-shadow)] hover:bg-surface-secondary active:bg-surface-fill aria-expanded:bg-surface-secondary dark:bg-surface-3 [&_svg]:![opacity:1]",
         ghost:
-          "bg-transparent text-[#303030] hover:bg-[color-mix(in_srgb,#000_5%,transparent)] aria-expanded:bg-[color-mix(in_srgb,#000_5%,transparent)] dark:text-[#f1f1f1] dark:hover:bg-white/10 dark:aria-expanded:bg-white/10",
+          "bg-transparent text-foreground hover:bg-surface-fill aria-expanded:bg-surface-fill",
         /** Alias of tertiary/ghost for segmented pills & quiet actions */
         subtle:
-          "bg-transparent text-[#303030] hover:bg-[color-mix(in_srgb,#000_5%,transparent)] dark:text-[#f1f1f1] dark:hover:bg-white/10 [&_svg]:![opacity:1]",
+          "bg-transparent text-foreground hover:bg-surface-fill [&_svg]:![opacity:1]",
         tertiary:
-          "bg-transparent text-[#303030] hover:bg-[color-mix(in_srgb,#000_5%,transparent)] aria-expanded:bg-[color-mix(in_srgb,#000_5%,transparent)] dark:text-[#f1f1f1] dark:hover:bg-white/10 dark:aria-expanded:bg-white/10",
+          "bg-transparent text-foreground hover:bg-surface-fill aria-expanded:bg-surface-fill",
         destructive:
           "bg-red-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.12)] hover:bg-red-700 hover:shadow-[0_2px_6px_rgba(0,0,0,0.14)] focus-visible:ring-red-600/40 [&_svg]:text-white [&_svg]:![opacity:1]",
         link: "text-primary underline-offset-4 hover:underline",

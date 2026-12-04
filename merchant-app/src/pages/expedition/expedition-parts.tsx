@@ -136,23 +136,23 @@ export function ExpeditionPipeline({
             aria-pressed={on}
             onClick={() => onPick(key)}
             className={cn(
-              'relative flex flex-col items-stretch gap-0.5 px-4 py-3 text-start transition-colors hover:bg-[#f7f7f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] dark:hover:bg-[#212121]',
-              i > 0 && 'border-s border-[#ebebeb] dark:border-white/[0.08]',
-              on && 'bg-[#f7f7f7] dark:bg-[#212121]',
+              'relative flex flex-col items-stretch gap-0.5 px-4 py-3 text-start transition-colors hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              i > 0 && 'border-s border-surface-border-subtle',
+              on && 'bg-surface-secondary',
             )}
           >
-            <div className="flex items-center justify-between gap-2 text-[13px] font-semibold text-[#101010] dark:text-[#f1f1f1]">
+            <div className="flex items-center justify-between gap-2 text-[13px] font-semibold text-foreground">
               <span>{t(COUNTER_LABEL[key])}</span>
-              {key === 'handed' ? <span className="text-[#078d4e]">✓</span> : null}
+              {key === 'handed' ? <span className="text-[var(--chart-delta-up)]">✓</span> : null}
             </div>
             {value == null ? (
               <Skeleton className="mt-1 h-7 w-10 rounded" />
             ) : (
-              <div className={cn('text-[20px] font-semibold tabular-nums leading-7', value > 0 ? COUNTER_TONE[key] : 'text-[#8a8a8a]')}>
+              <div className={cn('text-[20px] font-semibold tabular-nums leading-7', value > 0 ? COUNTER_TONE[key] : 'text-muted-foreground')}>
                 {value}
               </div>
             )}
-            <div className="text-[12px] tabular-nums text-[#8a8a8a]">{cods[key] ?? '—'}</div>
+            <div className="text-[12px] tabular-nums text-muted-foreground">{cods[key] ?? '—'}</div>
             {key === 'toPrint' && reprintNote ? (
               <p className="mt-0.5 text-[11px] font-medium leading-snug text-amber-800 dark:text-amber-200">{reprintNote}</p>
             ) : null}

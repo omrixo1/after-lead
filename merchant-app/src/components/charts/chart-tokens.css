@@ -11,16 +11,18 @@
   --chart-pink: #c55fd8;
   --chart-purple: #5c5fd8;
   --chart-teal: #0a6ebd;
-  --chart-green: #13acf0;
+  /* Semantic success green — never alias to blue */
+  --chart-green: #078d4e;
   --chart-muted: #8a8a8a;
   --chart-compare: #8fd3f5;
 
-  --chart-status-delivered: #13acf0;
-  --chart-status-return: #c55fd8;
+  /* Status breakdowns: Confirmées cyan, Livrées green, En attente orange, Annulées muted */
+  --chart-status-confirmed: #13acf0;
+  --chart-status-delivered: #078d4e;
+  --chart-status-pending: #f28c28;
   --chart-status-cancelled: #8a8a8a;
   --chart-status-inDelivery: #0a6ebd;
-  --chart-status-confirmed: #5c5fd8;
-  --chart-status-pending: #f28c28;
+  --chart-status-return: #c55fd8;
 
   --chart-grid: #ebebeb;
   --chart-tick: #616161;
@@ -46,16 +48,16 @@
   --chart-pink: #d98aeb;
   --chart-purple: #8b8ef0;
   --chart-teal: #8fd3f5;
-  --chart-green: #13acf0;
+  --chart-green: #078d4e;
   --chart-muted: #a8a8a8;
   --chart-compare: #4a90b0;
 
-  --chart-status-delivered: #13acf0;
-  --chart-status-return: #d98aeb;
+  --chart-status-confirmed: #13acf0;
+  --chart-status-delivered: #078d4e;
+  --chart-status-pending: #f5a85a;
   --chart-status-cancelled: #a8a8a8;
   --chart-status-inDelivery: #8fd3f5;
-  --chart-status-confirmed: #8b8ef0;
-  --chart-status-pending: #f5a85a;
+  --chart-status-return: #d98aeb;
 
   --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-tick: #a8a8a8;

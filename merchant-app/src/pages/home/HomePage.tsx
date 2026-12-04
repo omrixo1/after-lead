@@ -194,36 +194,28 @@ export function HomePage() {
   const series = data?.series ?? []
   const chartRangeDays = rangeDaysOf(series)
   const orderSeriesDefs: ChartSeriesDef[] = useMemo(
-    () => [
-      {
-        key: 'confirmed',
-        label: t('home.chart.confirmed'),
-        color: chartStatusColor(ORDER_SERIES_STATUS.confirmed),
-      },
-      {
-        key: 'pending',
-        label: t('home.chart.pending'),
-        color: chartStatusColor(ORDER_SERIES_STATUS.pending),
-      },
-      {
-        key: 'cancelled',
-        label: t('home.chart.cancelled'),
-        color: chartStatusColor(ORDER_SERIES_STATUS.cancelled),
-      },
-      {
-        key: 'delivered',
-        label: t('home.chart.delivered'),
-        color: chartStatusColor(ORDER_SERIES_STATUS.delivered),
-      },
-    ],
+    () =>
+      (['confirmed', 'delivered', 'pending', 'cancelled'] as const).map((key) => ({
+        key,
+        label: t(
+          key === 'confirmed'
+            ? 'home.chart.confirmed'
+            : key === 'delivered'
+              ? 'home.chart.delivered'
+              : key === 'pending'
+                ? 'home.chart.pending'
+                : 'home.chart.cancelled',
+        ),
+        color: chartStatusColor(ORDER_SERIES_STATUS[key]),
+      })),
     [t],
   )
   const revenueSeriesDefs: ChartSeriesDef[] = useMemo(
     () => [
       {
         key: 'revenue',
-        label: t('home.chart.revenueTitle'),
-        color: chartStatusColor('DELIVERED'),
+        label: t('home.chart.delivered'),
+        color: 'var(--chart-green)',
       },
     ],
     [t],
@@ -594,12 +586,13 @@ export function HomePage() {
 
               <ChartCard
                 title={t('home.chart.revenueTitle')}
+                subtitle={t('home.chart.revenueSubtitle')}
                 headline={
-                  data?.kpis.ordersAmount.value != null
-                    ? formatMoney(data.kpis.ordersAmount.value, 'TND')
+                  data?.kpis.revenue.value != null
+                    ? formatMoney(data.kpis.revenue.value, 'TND')
                     : undefined
                 }
-                delta={data?.kpis.ordersAmount.delta ?? null}
+                delta={data?.kpis.revenue.delta ?? null}
                 series={revenueSeriesDefs}
                 data={series as unknown as Array<Record<string, unknown>>}
                 money

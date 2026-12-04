@@ -5,12 +5,12 @@
  */
 
 export const typo = {
-  pageTitle: 'text-[14px] leading-5 font-semibold text-[#101010] dark:text-[#f1f1f1]',
-  sectionTitle: 'text-[13px] leading-5 font-semibold text-[#101010] dark:text-[#f1f1f1]',
-  body: 'text-[13px] leading-5 font-normal text-[#101010] dark:text-[#f1f1f1]',
-  secondary: 'text-[13px] leading-5 font-normal text-[#4a4a4a] dark:text-[#a8a8a8]',
-  meta: 'text-[12px] leading-4 font-normal text-[#8a8a8a] dark:text-[#a8a8a8]',
-  tableHeader: 'text-[12px] leading-4 font-medium text-[#4a4a4a] dark:text-[#a8a8a8]',
+  pageTitle: 'text-[14px] leading-5 font-semibold text-foreground',
+  sectionTitle: 'text-[13px] leading-5 font-semibold text-foreground',
+  body: 'text-[13px] leading-5 font-normal text-foreground',
+  secondary: 'text-[13px] leading-5 font-normal text-muted-foreground',
+  meta: 'text-[12px] leading-4 font-normal text-muted-foreground',
+  tableHeader: 'text-[12px] leading-4 font-medium text-muted-foreground',
   mono: 'font-mono tabular-nums',
   nums: 'tabular-nums [font-feature-settings:"tnum"]',
 } as const
@@ -21,15 +21,15 @@ export const surface = {
   /** surface-1: page background, one step lighter than the sidebar. */
   page: 'bg-surface-1',
   /**
-   * Card §5: bg white, radius 12, padding via consumer, shadow-100 (no separate border line —
-   * elevation includes 0 0 0 1px #0000000f).
+   * Card §5: radius 12, padding via consumer, shadow-100 (no separate border line —
+   * elevation includes 0 0 0 1px).
    */
-  card: 'rounded-xl bg-surface-2 p-4 shadow-card',
-  cardFlat: 'rounded-xl bg-surface-2',
+  card: 'rounded-xl bg-card p-4 shadow-card',
+  cardFlat: 'rounded-xl bg-card',
   /** surface-3: menus, popovers, toasts — radius 12, shadow-300. */
-  overlay: 'rounded-xl bg-surface-3 shadow-pop',
-  inset: 'bg-[#f7f7f7] dark:bg-[#212121]',
-  divider: 'border-[#ebebeb] dark:border-white/[0.08]',
+  overlay: 'rounded-xl bg-popover shadow-pop',
+  inset: 'bg-surface-secondary',
+  divider: 'border-surface-border-subtle',
 } as const
 
 export const space = {

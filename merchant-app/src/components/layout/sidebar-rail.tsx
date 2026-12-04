@@ -17,7 +17,7 @@ export function railItemClass(active: boolean) {
     'relative mx-auto flex size-[40px] shrink-0 items-center justify-center rounded-[10px] text-neutral-400 outline-none transition-colors duration-100',
     'hover:bg-white/[0.07] hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-white/30 [&_svg]:size-[20px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
     active &&
-      'bg-[#303030] text-white hover:bg-[#303030] before:absolute before:-start-[12px] before:inset-y-[8px] before:w-[2px] before:rounded-e-full before:bg-[var(--brand-orange,#fc5a31)]',
+      'bg-erp-surface-toolbar text-erp-text-on-toolbar hover:bg-erp-surface-toolbar before:absolute before:-start-[12px] before:inset-y-[8px] before:w-[2px] before:rounded-e-full before:bg-brand-orange',
   )
 }
 

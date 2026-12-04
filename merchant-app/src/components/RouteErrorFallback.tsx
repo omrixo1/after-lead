@@ -1,4 +1,5 @@
 import { isRouteErrorResponse, useRouteError } from 'react-router-dom'
+import { SurfaceCard } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { openBugReportDialog } from '@/lib/bug-report/open'
@@ -22,47 +23,49 @@ export function RouteErrorFallback() {
   )
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-lg flex-col items-center justify-center gap-4 px-6 text-center">
-      <h1 className="text-lg font-semibold text-[#1F2937] dark:text-foreground">
-        {t(isChunkLoad ? 'errors.appUpdate' : 'errors.unexpected')}
-      </h1>
-      <p className="text-sm leading-relaxed text-[#6B7280] dark:text-muted-foreground">
-        {isChunkLoad ? t('errors.chunkLoad') : message}
-      </p>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button
-          type="button"
-          onClick={() => {
-            clearChunkReloadFlag()
-            window.location.reload()
-          }}
-        >
-          {t('errors.reload')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            clearChunkReloadFlag()
-            window.location.href = '/dashboard'
-          }}
-        >
-          {t('errors.backToDashboard')}
-        </Button>
-        {!isChunkLoad ? (
+    <div className="flex min-h-svh items-center justify-center bg-surface-0 p-4">
+      <SurfaceCard className="mx-auto w-full max-w-lg text-center">
+        <h1 className="text-[14px] font-semibold text-foreground">
+          {t(isChunkLoad ? 'errors.appUpdate' : 'errors.unexpected')}
+        </h1>
+        <p className="mt-2 text-[13px] leading-5 text-muted-foreground">
+          {isChunkLoad ? t('errors.chunkLoad') : message}
+        </p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Button
             type="button"
-            variant="outline"
-            onClick={() =>
-              openBugReportDialog({
-                prefillsDescription: t('errors.pageErrorPrefill', { message: message.slice(0, 400) }),
-              })
-            }
+            onClick={() => {
+              clearChunkReloadFlag()
+              window.location.reload()
+            }}
           >
-            {t('bugReport.fromError')}
+            {t('errors.reload')}
           </Button>
-        ) : null}
-      </div>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              clearChunkReloadFlag()
+              window.location.href = '/dashboard'
+            }}
+          >
+            {t('errors.backToDashboard')}
+          </Button>
+          {!isChunkLoad ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() =>
+                openBugReportDialog({
+                  prefillsDescription: t('errors.pageErrorPrefill', { message: message.slice(0, 400) }),
+                })
+              }
+            >
+              {t('bugReport.fromError')}
+            </Button>
+          ) : null}
+        </div>
+      </SurfaceCard>
     </div>
   )
 }

@@ -15,28 +15,34 @@ export const CHART_CATEGORICAL = [
 /** Lighter comparison-period stroke (dotted under primary). */
 export const CHART_COMPARE = 'var(--chart-compare)'
 
-/** Semantic order statuses — same colour everywhere. */
+/**
+ * Semantic order statuses — same colour everywhere.
+ * Confirmées #13acf0 · Livrées #078d4e · En attente #f28c28 · Annulées #8a8a8a
+ */
 export const CHART_STATUS_COLOR: Record<string, string> = {
+  CONFIRMED: 'var(--chart-status-confirmed)',
+  confirmed: 'var(--chart-status-confirmed)',
   DELIVERED: 'var(--chart-status-delivered)',
   delivered: 'var(--chart-status-delivered)',
+  PENDING: 'var(--chart-status-pending)',
+  pending: 'var(--chart-status-pending)',
+  CANCELLED: 'var(--chart-status-cancelled)',
+  cancelled: 'var(--chart-status-cancelled)',
   RETURNED: 'var(--chart-status-return)',
   returned: 'var(--chart-status-return)',
   RETURN: 'var(--chart-status-return)',
-  CANCELLED: 'var(--chart-status-cancelled)',
-  cancelled: 'var(--chart-status-cancelled)',
   IN_DELIVERY: 'var(--chart-status-inDelivery)',
   inDelivery: 'var(--chart-status-inDelivery)',
   SHIPPED: 'var(--chart-status-inDelivery)',
-  CONFIRMED: 'var(--chart-status-confirmed)',
-  confirmed: 'var(--chart-status-confirmed)',
-  PENDING: 'var(--chart-status-pending)',
-  pending: 'var(--chart-status-pending)',
   other: 'var(--chart-muted)',
   OTHER: 'var(--chart-muted)',
 }
 
-/** Series keys used on Accueil / analytics stacked order charts. */
-export const ORDER_SERIES_KEYS = ['confirmed', 'pending', 'cancelled', 'delivered'] as const
+/**
+ * Series keys for Accueil / analytics stacked order charts.
+ * Primary (Confirmées / #13acf0) first so it reads as the main series.
+ */
+export const ORDER_SERIES_KEYS = ['confirmed', 'delivered', 'pending', 'cancelled'] as const
 
 export const ORDER_SERIES_STATUS: Record<(typeof ORDER_SERIES_KEYS)[number], string> = {
   confirmed: 'CONFIRMED',

@@ -111,6 +111,13 @@ describe('applyAppearance + cache (boot)', () => {
     expect(root.style.getPropertyValue('--sidebar-width')).toBe('240px')
   })
 
+  it('échelle texte : rem root = 16×scale (pas 13×scale)', () => {
+    applyAppearance({ ...cachedAppearance(), textSize: 'normal' })
+    expect(document.documentElement.style.getPropertyValue('--erp-font-scale')).toBe('0.875')
+    applyAppearance({ ...cachedAppearance(), textSize: 'small' })
+    expect(document.documentElement.style.getPropertyValue('--erp-font-scale')).toBe('0.8125')
+  })
+
   it('accent appliqué via --primary, retiré quand retour marque', () => {
     applyAppearance({ ...cachedAppearance(), accentColor: '#2563eb' })
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#2563eb')

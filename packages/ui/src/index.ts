@@ -18,7 +18,7 @@ export {
 export { Button, IconButton, ButtonKbd, buttonVariants, type ButtonProps } from './components/button'
 export { Checkbox } from './components/checkbox'
 export { PageHeader } from './components/page-header'
-export { Pagination } from './components/pagination'
+export { Pagination, paginationPages } from './components/pagination'
 export { HelpTooltip } from './components/help-tooltip'
 export { InfoTip } from './components/info-tip'
 export { UiStringsProvider, useUiStrings, type UiStrings } from './components/ui-strings'

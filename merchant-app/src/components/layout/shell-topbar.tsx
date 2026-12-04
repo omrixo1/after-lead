@@ -108,7 +108,7 @@ export function ShellTopbar() {
 
   return (
     <header
-      className="relative flex h-12 shrink-0 items-center gap-3 border-b border-[#ebebeb] bg-surface-1 px-4 dark:border-white/[0.08]"
+      className="relative flex h-12 shrink-0 items-center gap-3 border-b border-surface-border-subtle bg-surface-1 px-4"
       style={shopifyFont}
     >
       {accent ? (

@@ -24,21 +24,21 @@ export const dt = {
   nums: 'tabular-nums [font-feature-settings:"tnum"]',
   nowrap: 'whitespace-nowrap',
   truncate: 'truncate whitespace-nowrap',
-  primary: 'text-[#101010] dark:text-[#f1f1f1]',
-  secondary: 'text-[#4a4a4a] dark:text-[#a8a8a8]',
-  tertiary: 'text-[#8a8a8a] dark:text-[#a8a8a8]',
-  meta: 'text-[#4a4a4a] dark:text-[#a8a8a8]',
-  /** Header: 12px 500 #4a4a4a — no uppercase tracking (§3) */
-  header: 'text-[12px] leading-4 font-medium text-[#4a4a4a] dark:text-[#a8a8a8]',
-  /** Row divider #ebebeb — NO zebra */
-  line: 'border-[#ebebeb] dark:border-white/[0.08]',
-  headerLine: 'border-[#ebebeb] dark:border-white/[0.08]',
-  hover: 'hover:bg-[#f7f7f7] dark:hover:bg-[#212121]',
-  selected: 'bg-[#f2f2f2] dark:bg-white/[0.06]',
-  surface: 'bg-surface-2',
-  /** Header strip bg #f7f7f7, 8px radius on the strip via parent */
-  headerBg: 'bg-[#f7f7f7] dark:bg-[#212121]',
-  count: 'bg-[#f2f2f2] text-[#4a4a4a] dark:bg-[#212121] dark:text-[#a8a8a8]',
+  primary: 'text-foreground',
+  secondary: 'text-muted-foreground',
+  tertiary: 'text-muted-foreground',
+  meta: 'text-muted-foreground',
+  /** Header: 12px 500 — no uppercase tracking (§3) */
+  header: 'text-[12px] leading-4 font-medium text-muted-foreground',
+  /** Row divider — NO zebra */
+  line: 'border-surface-border-subtle',
+  headerLine: 'border-surface-border-subtle',
+  hover: 'hover:bg-surface-secondary',
+  selected: 'bg-surface-fill',
+  surface: 'bg-card',
+  /** Header strip, 8px radius on the strip via parent */
+  headerBg: 'bg-surface-secondary',
+  count: 'bg-surface-fill text-muted-foreground',
   /**
    * Fond opaque obligatoire (pas bg-inherit) : sinon le scroll horizontal
    * fait apparaître le texte des colonnes sous les sticky.
@@ -46,7 +46,7 @@ export const dt = {
    * Pas de divider vertical (ombre) — la sticky reste invisible.
    */
   stickyCell:
-    'sticky z-[2] bg-surface-2 group-hover:bg-[#f7f7f7] group-data-[state=selected]:bg-[#f2f2f2] dark:group-hover:bg-[#212121] dark:group-data-[state=selected]:bg-white/[0.06] group-focus-visible:bg-[#f7f7f7]',
+    'sticky z-[2] bg-card group-hover:bg-surface-secondary group-data-[state=selected]:bg-surface-fill group-focus-visible:bg-surface-secondary',
 } as const
 
 /** Soft status map — préférer StatusPill / softTone (§6). */

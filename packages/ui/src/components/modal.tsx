@@ -49,7 +49,7 @@ function ModalContent({
         data-modal-size={size}
         className={cn(
           // Mobile: bottom sheet full-bleed
-          "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(96dvh,100%)] w-full flex-col overflow-hidden rounded-t-2xl border-0 bg-white shadow-[var(--shadow-modal,0_20px_20px_-8px_#1a1a1a47,0_0_0_1px_#0000000f)] outline-none dark:bg-[#1a1a1a]",
+          "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(96dvh,100%)] w-full flex-col overflow-hidden rounded-t-2xl border-0 bg-card shadow-[var(--shadow-modal)] outline-none",
           // Desktop: centered card — radius 16, shadow-modal (§5)
           "sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[min(90vh,calc(100dvh-2rem))] sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl",
           SIZE_MAX[size],
