@@ -431,7 +431,7 @@ export function ExpeditionLotParcelsPage() {
                   key={String(f.id)}
                   type="button"
                   className={cn(
-                    'rounded-full px-2.5 py-1 text-[12px] font-semibold',
+                    'rounded-full px-2.5 py-1 text-body-sm',
                     active
                       ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
                       : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200',
@@ -451,7 +451,7 @@ export function ExpeditionLotParcelsPage() {
           : null}
       </div>
       {selectedCount > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-900 px-3 py-2 text-[13px] font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-900 px-3 py-2 text-body-md text-white dark:bg-neutral-100 dark:text-neutral-900">
           <span>
             {selectAllMatching
               ? t('exp.parcels.selectAllMatching', { count: total })
@@ -460,7 +460,7 @@ export function ExpeditionLotParcelsPage() {
           {!selectAllMatching && total > selectedCount ? (
             <button
               type="button"
-              className="font-semibold text-sky-300 underline-offset-2 hover:underline dark:text-sky-700"
+              className="font-medium text-sky-300 underline-offset-2 hover:underline dark:text-sky-700"
               onClick={() => setSelectAllMatching(true)}
             >
               {t('exp.parcels.selectAllN', { count: total })}
@@ -498,10 +498,10 @@ export function ExpeditionLotParcelsPage() {
 
   let listBody: ReactNode
   if (error) {
-    listBody = <p className="text-[13px] text-red-600">{t('exp.error.load')}</p>
+    listBody = <p className="text-body-md text-red-600">{t('exp.error.load')}</p>
   } else if (rows.length === 0) {
     listBody = (
-      <p className="rounded-xl border border-neutral-200 px-4 py-10 text-center text-[13px] text-neutral-500 dark:border-neutral-800">
+      <p className="rounded-xl border border-neutral-200 px-4 py-10 text-center text-body-md text-neutral-500 dark:border-neutral-800">
         {t('exp.parcels.empty')}
       </p>
     )
@@ -512,7 +512,7 @@ export function ExpeditionLotParcelsPage() {
           <div
             data-dt-column-header
             className={cn(
-              'grid gap-2 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900',
+              'grid gap-2 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-body-xs uppercase tracking-wide text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900',
               COLS,
             )}
           >
@@ -537,7 +537,7 @@ export function ExpeditionLotParcelsPage() {
               <div
                 key={row.orderId}
                 className={cn(
-                  'absolute left-0 top-0 grid w-full items-center gap-2 border-b border-neutral-100 px-3 text-[13px] dark:border-neutral-800',
+                  'absolute left-0 top-0 grid w-full items-center gap-2 border-b border-neutral-100 px-3 text-body-md dark:border-neutral-800',
                   COLS,
                   selected.has(row.orderId) || selectAllMatching ? 'bg-sky-50/80 dark:bg-sky-950/30' : 'bg-white dark:bg-neutral-950',
                   row.lastError && 'bg-red-50/60 dark:bg-red-950/20',
@@ -549,7 +549,7 @@ export function ExpeditionLotParcelsPage() {
                   onCheckedChange={() => toggleOne(row.orderId)}
                   aria-label={t('exp.parcels.selectOne')}
                 />
-                <Link to={`/app/orders?order=${encodeURIComponent(row.orderId)}`} className="font-mono font-bold hover:underline">
+                <Link to={`/app/orders?order=${encodeURIComponent(row.orderId)}`} className="font-mono font-medium hover:underline">
                   #{cleanRef(row.ref)}
                 </Link>
                 <span className="min-w-0 truncate font-medium">{row.customerName}</span>
@@ -558,7 +558,7 @@ export function ExpeditionLotParcelsPage() {
                 </span>
                 <span className="truncate text-neutral-500">{row.governorate ?? '—'}</span>
                 <span className="truncate text-neutral-500">{bagsFormat(t, row.bags ?? [])}</span>
-                <span className="truncate font-mono text-[12px] text-neutral-600 dark:text-neutral-300" dir="ltr">
+                <span className="truncate font-mono text-body-sm text-neutral-600 dark:text-neutral-300" dir="ltr">
                   {tracking || '—'}
                 </span>
                 <span className="truncate tabular-nums text-neutral-500">
@@ -567,12 +567,12 @@ export function ExpeditionLotParcelsPage() {
                 <span className="whitespace-nowrap text-end tabular-nums font-semibold">
                   {formatMoney(row.cod, row.currency)}
                 </span>
-                <span className={cn('truncate rounded-full px-2 py-0.5 text-[11px] font-semibold', chip.className)}>{t(chip.key)}</span>
+                <span className={cn('truncate rounded-full px-2 py-0.5 text-body-xs', chip.className)}>{t(chip.key)}</span>
               </div>
             )
           })}
         </div>
-        <footer className="border-t border-neutral-200 bg-neutral-50 px-3 py-2 text-[13px] font-semibold tabular-nums dark:border-neutral-800 dark:bg-neutral-900">
+        <footer className="border-t border-neutral-200 bg-neutral-50 px-3 py-2 text-body-md font-semibold tabular-nums dark:border-neutral-800 dark:bg-neutral-900">
           {t('exp.parcels.footerRange', {
             from: rows.length ? 1 : 0,
             to: rows.length,
@@ -590,18 +590,18 @@ export function ExpeditionLotParcelsPage() {
       scrollRef={scrollRef}
       contentClassName="mx-auto flex w-full max-w-[1600px] flex-col gap-3 p-3 sm:p-4"
     >
-      <nav className="flex flex-wrap items-center gap-1.5 text-[13px] text-neutral-500">
+      <nav className="flex flex-wrap items-center gap-1.5 text-nav text-neutral-500">
         <Link to="/app/orders/expedition" className="font-medium hover:underline">
           {t('exp.parcels.crumb')}
         </Link>
         {isLot && lotMeta?.carrier?.name ? (
           <>
             <span aria-hidden>/</span>
-            <span className="font-semibold text-neutral-700 dark:text-neutral-200">{lotMeta.carrier.name}</span>
+            <span className="font-medium text-neutral-700 dark:text-neutral-200">{lotMeta.carrier.name}</span>
           </>
         ) : null}
         <span aria-hidden>/</span>
-        <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-100" dir="ltr">
+        <span className="font-mono font-medium text-neutral-800 dark:text-neutral-100" dir="ltr">
           {isLot ? (lotMeta?.lotRef ?? '…') : (stationQ.data?.pages[0]?.title ?? t('exp.parcels.title'))}
         </span>
       </nav>
@@ -610,8 +610,8 @@ export function ExpeditionLotParcelsPage() {
         <header className="flex flex-wrap items-start gap-3 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
           <LivreurLogo carrierKey={lotMeta.carrier?.carrierKey ?? 'none'} size="md" />
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[17px] font-extrabold tracking-tight">{lotMeta.carrier?.name ?? lotMeta.lotRef}</h1>
-            <p className="text-[13px] text-neutral-500">
+            <h1 className="truncate text-page-title tracking-tight">{lotMeta.carrier?.name ?? lotMeta.lotRef}</h1>
+            <p className="text-page-title text-neutral-500">
               {lotMeta.day ? shortDate(lotMeta.day) : null}
               {lotMeta.day ? ' · ' : null}
               <span className="font-mono" dir="ltr">
@@ -620,22 +620,22 @@ export function ExpeditionLotParcelsPage() {
             </p>
             <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
-                <b className="block text-[16px] tabular-nums">{lotMeta.orderCount ?? lotMeta.total}</b>
-                <span className="text-[12px] text-neutral-500">{t('exp.livreur.colisLabel')}</span>
+                <b className="block text-heading-lg tabular-nums">{lotMeta.orderCount ?? lotMeta.total}</b>
+                <span className="text-label-sm text-neutral-500">{t('exp.livreur.colisLabel')}</span>
               </div>
               <div>
-                <b className="block text-[16px] tabular-nums">{formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency)}</b>
-                <span className="text-[12px] text-neutral-500">{t('exp.parcels.col.cod')}</span>
+                <b className="block text-heading-lg tabular-nums">{formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency)}</b>
+                <span className="text-body-sm text-neutral-500">{t('exp.parcels.col.cod')}</span>
               </div>
               <div>
-                <b className="block text-[16px] tabular-nums">
+                <b className="block text-heading-lg tabular-nums">
                   {lotMeta.scannedCount ?? lotMeta.orderCount ?? 0}/{lotMeta.orderCount ?? lotMeta.total}
                 </b>
-                <span className="text-[12px] text-neutral-500">{t('exp.station.sessionScanned')}</span>
+                <span className="text-body-sm text-neutral-500">{t('exp.station.sessionScanned')}</span>
               </div>
               <div>
-                <b className="block text-[16px] tabular-nums">{lotMeta.remisCount ?? 0}</b>
-                <span className="text-[12px] text-neutral-500">{t('exp.counter.handed')}</span>
+                <b className="block text-heading-lg tabular-nums">{lotMeta.remisCount ?? 0}</b>
+                <span className="text-badge text-neutral-500">{t('exp.counter.handed')}</span>
               </div>
             </div>
           </div>

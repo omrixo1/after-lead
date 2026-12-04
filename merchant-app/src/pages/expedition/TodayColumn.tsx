@@ -183,7 +183,7 @@ export function TodayColumn({
             const open = lateOpen.has(g.key)
             return (
               <div key={g.key} className="overflow-hidden rounded-xl border border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40">
-                <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-[13px] text-red-900 dark:text-red-100">
+                <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-body-md text-red-900 dark:text-red-100">
                   <LivreurLogo carrierKey={g.carrier.carrierKey} size="sm" />
                   <p className="min-w-0 flex-1 font-semibold">
                     {t(g.orderCount === 1 ? 'exp.late.banner.one' : 'exp.late.banner', {
@@ -194,7 +194,7 @@ export function TodayColumn({
                   </p>
                   <button
                     type="button"
-                    className="font-semibold underline-offset-2 hover:underline"
+                    className="font-medium underline-offset-2 hover:underline"
                     onClick={() =>
                       setLateOpen((prev) => {
                         const next = new Set(prev)
@@ -260,11 +260,11 @@ export function TodayColumn({
 
       {!hideTitle || filter ? (
         <div className="flex items-center justify-between gap-2">
-          {!hideTitle ? <h2 className="text-lg font-bold tracking-tight">{t('exp.today.title')}</h2> : <span />}
+          {!hideTitle ? <h2 className="text-lg font-medium tracking-tight">{t('exp.today.title')}</h2> : <span />}
           {filter ? (
             <button
               type="button"
-              className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-[12px] font-medium hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+              className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-body-sm hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
               onClick={onClearFilter}
             >
               {t('exp.today.filter', { label: t(filter === 'sent' ? 'exp.counter.sent' : 'exp.counter.handed') })}
@@ -282,7 +282,7 @@ export function TodayColumn({
           ))}
         </div>
       ) : groups.length === 0 && ghosts.length === 0 ? (
-        <p className={cn(CARD, 'px-4 py-8 text-center text-[13px] text-neutral-500')}>
+        <p className={cn(CARD, 'px-4 py-8 text-center text-body-md text-neutral-500')}>
           {filter ? t('exp.today.noMatch') : t('exp.today.empty')}
         </p>
       ) : (
@@ -316,8 +316,8 @@ export function TodayColumn({
                   <div className="flex min-w-0 items-center gap-2.5">
                     <LivreurLogo carrierKey={g.carrier.carrierKey} size="sm" />
                     <div className="min-w-0">
-                      <div className="truncate text-[13px] font-bold">{g.carrier.name}</div>
-                      <div className="text-[12px] text-neutral-500">
+                      <div className="truncate text-body-md">{g.carrier.name}</div>
+                      <div className="text-body-sm text-neutral-500">
                         {t(g.pickups.length === 1 ? 'exp.livreur.pickup.one' : 'exp.livreur.pickups', { n: g.pickups.length })}
                         {g.carrier.carrierKey !== 'internal' ? ` · ${t('exp.livreur.api')}` : ''}
                       </div>
@@ -336,17 +336,17 @@ export function TodayColumn({
                     </div>
                   </div>
                   <div className="text-end tabular-nums">
-                    <div className="text-[14px] font-bold">{g.orderCount}</div>
-                    <div className="text-[11px] text-neutral-500">{t('exp.livreur.colisLabel')}</div>
+                    <div className="text-body-md font-semibold">{g.orderCount}</div>
+                    <div className="text-body-xs text-neutral-500">{t('exp.livreur.colisLabel')}</div>
                   </div>
                   <div className="text-end tabular-nums">
-                    <div className="text-[14px] font-bold">{formatMoney(g.totalCod, g.currency).replace(/\s*TND$/, '')}</div>
-                    <div className="text-[11px] text-neutral-500">{t('exp.livreur.codLabel')}</div>
+                    <div className="text-body-md font-semibold">{formatMoney(g.totalCod, g.currency).replace(/\s*TND$/, '')}</div>
+                    <div className="text-body-xs text-neutral-500">{t('exp.livreur.codLabel')}</div>
                   </div>
                   <div className="flex justify-end">
                     <span
                       className={cn(
-                        'rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold',
+                        'rounded-full px-2.5 py-0.5 text-[11.5px] font-medium',
                         g.anyOpen
                           ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200'
                           : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200',
@@ -383,7 +383,7 @@ export function TodayColumn({
                           <li className="px-3 py-2.5">
                             <button
                               type="button"
-                              className="inline-flex w-full items-center gap-1.5 text-start text-[13px] font-semibold text-emerald-800 dark:text-emerald-200"
+                              className="inline-flex w-full items-center gap-1.5 text-start text-body-md text-emerald-800 dark:text-emerald-200"
                               aria-expanded={handedExpanded}
                               onClick={() =>
                                 setHandedOpen((prev) => {
@@ -464,8 +464,8 @@ export function TodayColumn({
             <article key={`pending-${g.carrierId}`} className="flex items-center gap-3 border-t border-neutral-100 p-3 dark:border-neutral-800">
               <LivreurLogo carrierKey={g.carrierKey} size="sm" />
               <div className="min-w-0 flex-1">
-                <h3 className="truncate text-[13px] font-bold tracking-tight">{g.name}</h3>
-                <p className="flex items-center gap-1 text-[12px] font-semibold text-amber-700 dark:text-amber-300">
+                <h3 className="truncate text-body-md tracking-tight">{g.name}</h3>
+                <p className="flex items-center gap-1 text-body-sm text-amber-700 dark:text-amber-300">
                   <Spinner className="size-3" />
                   {t('exp.card.inProgress', { count: g.count })}
                 </p>
@@ -545,21 +545,21 @@ function PickupRow({
     >
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+          <p className="text-body-md text-neutral-900 dark:text-neutral-50">
             {pickupN != null ? t('exp.pickup.n', { n: pickupN }) : card.ref}
             {meta ? <span className="ms-2 font-normal text-neutral-500">{meta}</span> : null}
           </p>
-          <p className="text-[12px] text-neutral-500">
+          <p className="text-body-sm text-neutral-500">
             {t(card.orderCount === 1 ? 'exp.card.meta.one' : 'exp.card.meta', {
               count: card.orderCount,
               amount: formatMoney(card.totalCod, card.currency),
             })}
           </p>
-          <p className="text-[12px] font-medium tabular-nums text-neutral-600 dark:text-neutral-300">
+          <p className="text-body-sm tabular-nums text-neutral-600 dark:text-neutral-300">
             {t('exp.card.progress', { scanned, total: card.orderCount, remis })}
           </p>
           {pickupN != null ? (
-            <p className="font-mono text-[11px] text-neutral-400" dir="ltr">
+            <p className="font-mono text-body-xs text-neutral-400" dir="ltr">
               {card.ref}
             </p>
           ) : null}
@@ -659,7 +659,7 @@ function HistorySection({
     <section className="mt-1">
       <button
         type="button"
-        className="flex w-full items-center gap-1.5 text-start text-[14px] font-semibold text-neutral-700 dark:text-neutral-200"
+        className="flex w-full items-center gap-1.5 text-start text-body-md text-neutral-700 dark:text-neutral-200"
         aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
       >
@@ -686,7 +686,7 @@ function HistorySection({
               aria-label={t('exp.history.from')}
               className="w-auto"
             />
-            <span className="text-[12px] text-neutral-500">{t('exp.history.rangeSep')}</span>
+            <span className="text-body-sm text-neutral-500">{t('exp.history.rangeSep')}</span>
             <Input
               type="date"
               value={to}
@@ -702,9 +702,9 @@ function HistorySection({
               ))}
             </div>
           ) : q.isError ? (
-            <p className="text-[13px] text-red-600">{t('exp.history.error')}</p>
+            <p className="text-body-md text-red-600">{t('exp.history.error')}</p>
           ) : rows.length === 0 ? (
-            <p className="text-[13px] text-neutral-500">{t('exp.history.empty')}</p>
+            <p className="text-body-md text-neutral-500">{t('exp.history.empty')}</p>
           ) : (
             <ul className="space-y-1.5">
               {rows.map((r) => (
@@ -718,13 +718,13 @@ function HistorySection({
                 >
                   <LivreurLogo carrierKey={r.carrier?.carrierKey ?? 'none'} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-                      <span className="truncate font-semibold">{r.carrier?.name ?? r.carrierLabel ?? '—'}</span>
-                      <span className="font-mono text-[11px] text-neutral-500" dir="ltr">
+                    <div className="flex flex-wrap items-baseline gap-x-2 text-body-md">
+                      <span className="truncate font-medium">{r.carrier?.name ?? r.carrierLabel ?? '—'}</span>
+                      <span className="font-mono text-body-xs text-neutral-500" dir="ltr">
                         {r.code}
                       </span>
                     </div>
-                    <div className="truncate text-[12px] tabular-nums text-neutral-500">
+                    <div className="truncate text-body-sm tabular-nums text-neutral-500">
                       {shortDate(r.day)} ·{' '}
                       {t(r.orderCount === 1 ? 'exp.card.meta.one' : 'exp.card.meta', {
                         count: r.orderCount,

@@ -885,14 +885,14 @@ export function ExpeditionPage() {
         {pageNetworkDown ? (
           <>
             <WifiOff className="size-6 text-amber-600" aria-hidden />
-            <p className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">{t('scanDispatch.offline')}</p>
+            <p className="text-body-md text-neutral-900 dark:text-neutral-50">{t('scanDispatch.offline')}</p>
           </>
         ) : (
           <>
-            <p className="text-[15px] font-semibold text-red-700 dark:text-red-300">{t('scanDispatch.serverError')}</p>
-            <p className="max-w-md text-[13px] text-neutral-600 dark:text-neutral-300">{t('scanDispatch.serverErrorDetail')}</p>
+            <p className="text-heading-lg text-red-700 dark:text-red-300">{t('scanDispatch.serverError')}</p>
+            <p className="max-w-md text-body-md text-neutral-600 dark:text-neutral-300">{t('scanDispatch.serverErrorDetail')}</p>
             {pageRequestRef ? (
-              <p className="font-mono text-[12px] text-neutral-400">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</p>
+              <p className="font-mono text-body-sm text-neutral-400">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</p>
             ) : null}
           </>
         )}
@@ -977,7 +977,7 @@ export function ExpeditionPage() {
         variant="underline"
         ariaLabel={t('exp.tab.livreurs')}
         className="px-2 pt-1"
-        itemClassName="px-2.5 py-2 text-[13px] font-semibold"
+        itemClassName="px-2.5 py-2 text-button"
         items={rightTabs.map((tab) => ({
           id: tab.id,
           label: t(tab.label),
@@ -1003,7 +1003,7 @@ export function ExpeditionPage() {
         {rightTab === 'toSend' ? (
           <div ref={listRef} className="space-y-3">
             {leftItems.length === 0 ? (
-              <p className="px-1 py-6 text-center text-[13px] text-neutral-500">
+              <p className="px-1 py-6 text-center text-body-md text-neutral-500">
                 {state && state.printedCount === 0 ? t('exp.toSend.needPrint') : t('exp.toSend.empty')}
               </p>
             ) : (
@@ -1032,7 +1032,7 @@ export function ExpeditionPage() {
         {rightTab === 'errors' ? (
           <div className="space-y-2">
             {errorItems.length === 0 ? (
-              <p className="px-1 py-6 text-center text-[13px] text-neutral-500">{t('exp.tab.errors.empty')}</p>
+              <p className="px-1 py-6 text-center text-button text-neutral-500">{t('exp.tab.errors.empty')}</p>
             ) : (
               errorItems.map((i) => recentLine(i))
             )}
@@ -1071,7 +1071,7 @@ export function ExpeditionPage() {
         help={t('exp.help')}
         meta={
           <span className="inline-flex items-center gap-2">
-            <span className="rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[12px] text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900">
+            <span className="rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-body-sm text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900">
               {t('exp.header.today', {
                 date: new Date().toLocaleDateString(currentAppDateLocale(), {
                   weekday: 'short',
@@ -1082,7 +1082,7 @@ export function ExpeditionPage() {
               })}
             </span>
             {testMode ? (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-body-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
                 {t('scanDispatch.testMode')}
               </span>
             ) : null}
@@ -1120,17 +1120,17 @@ export function ExpeditionPage() {
       />
 
       {offline ? (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-[13px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+        <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-body-md text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
           <WifiOff className="size-4" aria-hidden />
           {t('scanDispatch.offline')}
         </div>
       ) : null}
       {pageServerError ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
-          <span className="font-semibold">{t('scanDispatch.serverError')}</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-body-md text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
+          <span className="font-medium">{t('scanDispatch.serverError')}</span>
           <span className="text-red-800/80 dark:text-red-200/80">{t('scanDispatch.serverErrorDetail')}</span>
           {pageRequestRef ? (
-            <span className="font-mono text-[11px] opacity-70">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</span>
+            <span className="font-mono text-body-xs opacity-70">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</span>
           ) : null}
           <Button type="button" variant="secondary" size="sm" onClick={() => void pageQ.refetch()}>
             {t('scanDispatch.retry')}
@@ -1167,10 +1167,10 @@ export function ExpeditionPage() {
       {stationOn && lateOpen && lateCards.length > 0 ? (
         <ul className="-mt-2 mb-1 divide-y divide-red-100 rounded-[10px] border border-red-200 bg-white dark:divide-red-950 dark:border-red-900 dark:bg-neutral-900">
           {lateCards.map((card) => (
-            <li key={card.lotId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px]">
+            <li key={card.lotId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-body-md">
               <LivreurLogo carrierKey={card.carrier?.carrierKey ?? 'none'} size="sm" />
-              <span className="font-semibold">{card.carrier?.name ?? '—'}</span>
-              <span className="font-mono text-[12px] text-neutral-500" dir="ltr">
+              <span className="font-medium">{card.carrier?.name ?? '—'}</span>
+              <span className="font-mono text-body-sm text-neutral-500" dir="ltr">
                 {card.ref}
               </span>
               <span className="text-neutral-500">
@@ -1215,8 +1215,8 @@ export function ExpeditionPage() {
         {stationOn ? (
           <section className="sticky top-3 flex min-w-0 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
             <header className="flex items-center gap-2 border-b border-neutral-100 px-3.5 py-3 dark:border-neutral-800">
-              <h3 className="text-[14px] font-bold tracking-tight">{t('exp.station.title')}</h3>
-              <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11.5px] font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <h3 className="text-heading-md tracking-tight">{t('exp.station.title')}</h3>
+              <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11.5px] font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
                 ● {t('exp.station.ready')}
               </span>
             </header>
@@ -1254,7 +1254,7 @@ export function ExpeditionPage() {
                   {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
                 </Button>
               </form>
-              <p className="text-[12px] text-neutral-400">{t('exp.station.hint')}</p>
+              <p className="text-button text-neutral-400">{t('exp.station.hint')}</p>
               {cameraOn ? (
                 <QrCameraPane
                   active={cameraOn}
@@ -1271,48 +1271,48 @@ export function ExpeditionPage() {
                     TONE_PANEL[banner.tone],
                   )}
                 >
-                  <div className={cn('font-extrabold leading-tight tracking-tight', banner.tone === 'ok' ? 'text-[34px]' : 'text-2xl')}>
+                  <div className={cn('font-medium leading-tight tracking-tight', banner.tone === 'ok' ? 'text-display-lg' : 'text-2xl')}>
                     {banner.title}
                   </div>
-                  {banner.detail ? <div className="mt-1 text-[13px] font-medium opacity-80">{banner.detail}</div> : null}
+                  {banner.detail ? <div className="mt-1 text-body-md opacity-80">{banner.detail}</div> : null}
                   {banner.tone === 'ok' && addedCarrier ? (
-                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-[12px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-neutral-900 dark:text-emerald-200">
+                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-body-sm text-emerald-800 dark:border-emerald-800 dark:bg-neutral-900 dark:text-emerald-200">
                       {addedCarrier} · {t('exp.scan.added')}
                     </div>
                   ) : null}
                   {banner.link ? (
-                    <Link to={banner.link.to} className="mt-2 inline-block text-[13px] font-semibold underline underline-offset-2">
+                    <Link to={banner.link.to} className="mt-2 inline-block text-body-md underline underline-offset-2">
                       {banner.link.label}
                     </Link>
                   ) : null}
                 </div>
               ) : allClear ? (
-                <p className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-300">{t('exp.toSend.allSent')}</p>
+                <p className="text-body-md text-emerald-700 dark:text-emerald-300">{t('exp.toSend.allSent')}</p>
               ) : null}
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-950/50">
-                  <b className="block text-[16px] tabular-nums">{sessionStats.scanned}</b>
-                  <span className="text-[11px] text-neutral-500">{t('exp.station.sessionScanned')}</span>
+                  <b className="block text-heading-lg tabular-nums">{sessionStats.scanned}</b>
+                  <span className="text-body-xs text-neutral-500">{t('exp.station.sessionScanned')}</span>
                 </div>
                 <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-950/50">
-                  <b className="block text-[16px] tabular-nums">{sessionStats.dup}</b>
-                  <span className="text-[11px] text-neutral-500">{t('exp.station.sessionDup')}</span>
+                  <b className="block text-heading-lg tabular-nums">{sessionStats.dup}</b>
+                  <span className="text-body-xs text-neutral-500">{t('exp.station.sessionDup')}</span>
                 </div>
                 <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-950/50">
-                  <b className={cn('block text-[16px] tabular-nums', sessionStats.err > 0 && 'text-red-600')}>{sessionStats.err}</b>
-                  <span className="text-[11px] text-neutral-500">{t('exp.station.sessionErr')}</span>
+                  <b className={cn('block text-heading-lg tabular-nums', sessionStats.err > 0 && 'text-red-600')}>{sessionStats.err}</b>
+                  <span className="text-body-xs text-neutral-500">{t('exp.station.sessionErr')}</span>
                 </div>
               </div>
               <div aria-label={t('exp.station.recentScans')}>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                <p className="text-body-xs uppercase tracking-wide text-neutral-500">
                   {t('exp.station.recentScans')}
                 </p>
                 <ul className="mt-1 h-[7.5rem] space-y-0.5 overflow-y-auto">
                   {recentScans.map((entry, i) => (
-                    <li key={`${entry.at}-${i}`} className="flex min-w-0 items-center gap-2 text-[12px]">
+                    <li key={`${entry.at}-${i}`} className="flex min-w-0 items-center gap-2 text-body-sm">
                       <span
                         className={cn(
-                          'w-4 shrink-0 text-center text-[13px] font-bold',
+                          'w-4 shrink-0 text-center text-body-md',
                           entry.tone === 'ok' && 'text-emerald-600 dark:text-emerald-400',
                           entry.tone === 'warn' && 'text-amber-600 dark:text-amber-400',
                           entry.tone === 'err' && 'text-red-600 dark:text-red-400',
@@ -1327,7 +1327,7 @@ export function ExpeditionPage() {
                 </ul>
               </div>
               {resumedCount > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 text-[12px] text-neutral-500">
+                <div className="flex flex-wrap items-center gap-2 text-body-sm text-neutral-500">
                   {t(resumedCount === 1 ? 'exp.resume.one' : 'exp.resume', { count: resumedCount })}
                   <button
                     type="button"
@@ -1353,14 +1353,14 @@ export function ExpeditionPage() {
                     <div
                       key={i.orderId}
                       className={cn(
-                        'grid grid-cols-[18px_64px_minmax(0,1fr)_auto] items-center gap-2 border-b border-neutral-50 px-3.5 py-1.5 text-[12px] last:border-b-0 dark:border-neutral-800/80',
+                        'grid grid-cols-[18px_64px_minmax(0,1fr)_auto] items-center gap-2 border-b border-neutral-50 px-3.5 py-1.5 text-body-sm last:border-b-0 dark:border-neutral-800/80',
                         tone === 'err' && 'bg-red-50/70 dark:bg-red-950/30',
                         recentId === i.orderId && 'bg-emerald-50/50 dark:bg-emerald-950/20',
                       )}
                     >
                       <span
                         className={cn(
-                          'grid size-4 place-items-center rounded-full text-[10px] font-bold text-white',
+                          'grid size-4 place-items-center rounded-full text-[10px] font-medium text-white',
                           tone === 'ok' && 'bg-emerald-600',
                           tone === 'warn' && 'bg-amber-500',
                           tone === 'err' && 'bg-red-600',
@@ -1369,7 +1369,7 @@ export function ExpeditionPage() {
                       >
                         {tone === 'ok' ? '✓' : tone === 'warn' ? '!' : '✕'}
                       </span>
-                      <span className="font-mono font-semibold">#{cleanRef(i.ref)}</span>
+                      <span className="font-mono font-medium">#{cleanRef(i.ref)}</span>
                       <span className="min-w-0 truncate text-neutral-600 dark:text-neutral-300">
                         {i.issue
                           ? issueText(t, i.issue, i.carrier?.name ?? '')
@@ -1386,15 +1386,15 @@ export function ExpeditionPage() {
               </div>
             ) : null}
             <div className="mt-auto space-y-1.5 border-t border-neutral-100 bg-neutral-50/80 px-3.5 py-3 dark:border-neutral-800 dark:bg-neutral-950/40">
-              <p className="text-[12px] text-neutral-500">{t('exp.station.readyToSend')}</p>
+              <p className="text-body-sm text-neutral-500">{t('exp.station.readyToSend')}</p>
               {readyGroups.length === 0 && !sending ? (
-                <p className="text-[12px] text-neutral-400">{stationIdle ? t('exp.scan.hint') : t('exp.toSend.empty')}</p>
+                <p className="text-details text-neutral-400">{stationIdle ? t('exp.scan.hint') : t('exp.toSend.empty')}</p>
               ) : null}
               {readyGroups.map((g) => (
                 <div key={g.key} className="flex items-center gap-2 py-1">
                   <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" />
-                  <b className="min-w-0 truncate text-[13px]">{g.name}</b>
-                  <span className="shrink-0 text-[12px] text-neutral-500 tabular-nums">
+                  <b className="min-w-0 truncate text-body-md">{g.name}</b>
+                  <span className="shrink-0 text-body-sm text-neutral-500 tabular-nums">
                     {t('scanDispatch.group.meta', { count: g.summary.ready, amount: formatMoney(g.cod) })}
                   </span>
                   <Button
@@ -1410,12 +1410,12 @@ export function ExpeditionPage() {
               ))}
               {sending ? (
                 <div className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-2 dark:border-sky-900 dark:bg-sky-950/40" role="status">
-                  <div className="flex items-center gap-2 text-[13px] font-semibold">
+                  <div className="flex items-center gap-2 text-body-md">
                     <Spinner className="size-3.5" />
                     {progress
                       ? t('exp.group.sending', { done: progress.done, total: progress.total })
                       : t('ship.send.sending')}
-                    <span className="ms-auto text-[12px] font-normal text-neutral-500">
+                    <span className="ms-auto text-body-sm font-normal text-neutral-500">
                       {progress && progress.total ? `${progress.done} / ${progress.total}` : ''}
                     </span>
                   </div>
@@ -1429,7 +1429,7 @@ export function ExpeditionPage() {
               ) : null}
               {sendSummary && !sending ? (
                 <div className="space-y-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-900">
-                  <p className="text-[12px] font-semibold">
+                  <p className="text-body-sm">
                     {sendSummary.errors.length
                       ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })
                       : t('exp.group.sendSummary.ok', { sent: sendSummary.sent })}
@@ -1454,7 +1454,7 @@ export function ExpeditionPage() {
         ) : (
           <aside className="mx-auto w-full max-w-3xl min-w-0">
             {!parcelOnly && canStation ? (
-              <p className="mb-3 rounded-lg bg-neutral-100 px-3 py-2 text-[13px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+              <p className="mb-3 rounded-lg bg-neutral-100 px-3 py-2 text-body-md text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                 {t('exp.parcelOnlyOff')}
               </p>
             ) : null}
@@ -1555,14 +1555,14 @@ export function ExpeditionPage() {
               <p className="text-sm text-red-600">{t('exp.error.load')}</p>
             ) : (
               <>
-                <dl className="space-y-2 text-[13px]">
+                <dl className="space-y-2 text-body-md">
                   <div>
                     <dt className="text-neutral-500">{t('orders.col.client')}</dt>
-                    <dd className="font-semibold">{orderDetailQ.data.customerName}</dd>
+                    <dd className="font-medium">{orderDetailQ.data.customerName}</dd>
                   </div>
                   <div>
                     <dt className="text-neutral-500">{t('orders.deliveryStatus')}</dt>
-                    <dd className="font-semibold">{t(`workflow.status.${orderDetailQ.data.status}` as MessageKey)}</dd>
+                    <dd className="font-medium">{t(`workflow.status.${orderDetailQ.data.status}` as MessageKey)}</dd>
                   </div>
                   <div>
                     <dt className="text-neutral-500">COD</dt>
@@ -1573,7 +1573,7 @@ export function ExpeditionPage() {
                   {orderDetailQ.data.trackingNumber ? (
                     <div>
                       <dt className="text-neutral-500">{t('orders.primary.carrierTracking')}</dt>
-                      <dd className="font-mono text-[12px]" dir="ltr">
+                      <dd className="font-mono text-body-sm" dir="ltr">
                         {orderDetailQ.data.fulfillmentExternalId
                           ? `${orderDetailQ.data.fulfillmentExternalId} · ${orderDetailQ.data.trackingNumber}`
                           : orderDetailQ.data.trackingNumber}
@@ -1583,7 +1583,7 @@ export function ExpeditionPage() {
                 </dl>
                 <Link
                   to={`/app/orders?order=${encodeURIComponent(orderDetailQ.data.id)}`}
-                  className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-secondary px-3 text-[13px] font-semibold text-secondary-foreground hover:bg-secondary/80"
+                  className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-secondary px-3 text-body-md text-secondary-foreground hover:bg-secondary/80"
                 >
                   <ExternalLink className="size-4" aria-hidden />
                   {t('exp.order.open')}

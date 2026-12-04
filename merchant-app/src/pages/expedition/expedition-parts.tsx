@@ -56,7 +56,7 @@ export function LateStrip({
   return (
     <div
       id="exp-late-section"
-      className="mb-3 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-100"
+      className="mb-3 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2.5 text-body-md text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-100"
     >
       <div className="flex flex-wrap items-center gap-3">
         <span
@@ -141,37 +141,37 @@ export function ExpeditionPipeline({
               on && 'bg-surface-secondary',
             )}
           >
-            <div className="flex items-center justify-between gap-2 text-[13px] font-semibold text-foreground">
+            <div className="flex items-center justify-between gap-2 text-label text-foreground">
               <span>{t(COUNTER_LABEL[key])}</span>
               {key === 'handed' ? <span className="text-[var(--chart-delta-up)]">✓</span> : null}
             </div>
             {value == null ? (
               <Skeleton className="mt-1 h-7 w-10 rounded" />
             ) : (
-              <div className={cn('text-[20px] font-semibold tabular-nums leading-7', value > 0 ? COUNTER_TONE[key] : 'text-muted-foreground')}>
+              <div className={cn('text-chart-value tabular-nums leading-7', value > 0 ? COUNTER_TONE[key] : 'text-muted-foreground')}>
                 {value}
               </div>
             )}
-            <div className="text-[12px] tabular-nums text-muted-foreground">{cods[key] ?? '—'}</div>
+            <div className="text-body-sm tabular-nums text-muted-foreground">{cods[key] ?? '—'}</div>
             {key === 'toPrint' && reprintNote ? (
-              <p className="mt-0.5 text-[11px] font-medium leading-snug text-amber-800 dark:text-amber-200">{reprintNote}</p>
+              <p className="mt-0.5 text-body-xs leading-snug text-amber-800 dark:text-amber-200">{reprintNote}</p>
             ) : null}
             <div className="mt-2 min-h-[28px]">
               {key === 'toPrint' && onPrint && (value ?? 0) > 0 ? (
-                <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-[12px]" onClick={(e) => { e.stopPropagation(); onPrint() }}>
+                <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-button" onClick={(e) => { e.stopPropagation(); onPrint() }}>
                   {t('exp.banner.printAction')}
                 </Button>
               ) : null}
               {key === 'toScan' ? (
-                <span className="text-[12px] text-neutral-400">{t('exp.pipe.toScanHint')}</span>
+                <span className="text-details text-neutral-400">{t('exp.pipe.toScanHint')}</span>
               ) : null}
               {key === 'ready' && onSend && (value ?? 0) > 0 ? (
-                <Button type="button" size="sm" className="h-7 px-2 text-[12px]" onClick={(e) => { e.stopPropagation(); onSend() }}>
+                <Button type="button" size="sm" className="h-7 px-2 text-button" onClick={(e) => { e.stopPropagation(); onSend() }}>
                   {t('exp.group.send', { count: value ?? 0 })}
                 </Button>
               ) : null}
               {key === 'sent' ? (
-                <span className="text-[12px] text-neutral-400">{t('exp.pipe.sentHint')}</span>
+                <span className="text-details text-neutral-400">{t('exp.pipe.sentHint')}</span>
               ) : null}
             </div>
           </button>
@@ -205,8 +205,8 @@ export function SendGroup({
         )}
       >
         {group.name ? <LivreurLogo carrierKey={group.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" /> : null}
-        <h4 className="min-w-0 truncate text-[15px] font-extrabold tracking-tight">{group.name ?? t('scanDispatch.group.none')}</h4>
-        <span className="text-[13px] font-semibold tabular-nums opacity-80">
+        <h4 className="min-w-0 truncate text-heading-lg tracking-tight">{group.name ?? t('scanDispatch.group.none')}</h4>
+        <span className="text-body-md font-semibold tabular-nums opacity-80">
           {t('scanDispatch.group.meta', { count: group.count, amount: formatMoney(group.cod) })}
         </span>
         {group.name ? (
@@ -218,7 +218,7 @@ export function SendGroup({
       </header>
       {children}
       {errors > 0 ? (
-        <p className="px-1 text-[12px] font-semibold text-red-700 dark:text-red-300">
+        <p className="px-1 text-body-sm text-red-700 dark:text-red-300">
           {t(errors === 1 ? 'exp.group.errors.one' : 'exp.group.errors', { count: errors })}
         </p>
       ) : null}
@@ -259,13 +259,13 @@ export function ToPrintSheet({
             items.map((i) => (
               <div
                 key={i.orderId}
-                className="flex items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-[13px] dark:border-[#222227]"
+                className="flex items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-body-md dark:border-[#222227]"
               >
-                <span className="font-mono font-semibold">#{cleanRef(i.ref)}</span>
+                <span className="font-mono font-medium">#{cleanRef(i.ref)}</span>
                 <span className="min-w-0 flex-1 truncate">{i.customerName}</span>
                 <span className="text-neutral-500">{i.governorate ?? '—'}</span>
                 {i.reprint ? (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-body-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
                     {t('exp.drawer.print.redo')}
                   </span>
                 ) : null}
@@ -308,18 +308,18 @@ export function ToScanSection({
 }) {
   const { t } = useI18n()
   if (!loading && !error && total === 0) {
-    return <p className="px-1 py-6 text-center text-[13px] text-neutral-500">{t('scanDispatch.missing.empty')}</p>
+    return <p className="px-1 py-6 text-center text-body-md text-neutral-500">{t('scanDispatch.missing.empty')}</p>
   }
   const preview = items.slice(0, STATION_PREVIEW)
   const overflow = Math.max(total, items.length) > STATION_PREVIEW
   return (
     <section className={cn('scroll-mt-4 space-y-2', className)} aria-labelledby={hideHeading ? undefined : 'exp-to-scan-heading'}>
       {hideHeading ? null : (
-      <h2 id="exp-to-scan-heading" className="flex items-center gap-2 text-lg font-bold tracking-tight">
+      <h2 id="exp-to-scan-heading" className="flex items-center gap-2 text-lg font-medium tracking-tight">
         <ScanLine className="size-5" aria-hidden />
         {t('exp.toScan.title')}
         {total > 0 ? (
-          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[13px] font-semibold tabular-nums dark:bg-neutral-800">
+          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-md font-semibold tabular-nums dark:bg-neutral-800">
             {total}
           </span>
         ) : null}
@@ -332,22 +332,22 @@ export function ToScanSection({
           ))}
         </div>
       ) : error ? (
-        <p className="text-[13px] text-red-600">{t('scanDispatch.missing.error')}</p>
+        <p className="text-body-md text-red-600">{t('scanDispatch.missing.error')}</p>
       ) : items.length === 0 ? (
-        <p className="text-[13px] text-neutral-500">{t('scanDispatch.missing.empty')}</p>
+        <p className="text-body-md text-neutral-500">{t('scanDispatch.missing.empty')}</p>
       ) : (
         <>
           <ul className="space-y-1.5">
             {preview.map((m) => (
               <li
                 key={m.orderId}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-body-md dark:border-neutral-800 dark:bg-neutral-900"
               >
-                <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
+                <span className="font-mono font-medium">#{cleanRef(m.ref)}</span>
                 <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
                 <span className="text-neutral-500">{m.governorate ?? '—'}</span>
                 <span className="tabular-nums">{formatMoney(m.cod, m.currency)}</span>
-                {m.carrier?.name ? <span className="text-[12px] text-neutral-500">{m.carrier.name}</span> : null}
+                {m.carrier?.name ? <span className="text-body-sm text-neutral-500">{m.carrier.name}</span> : null}
               </li>
             ))}
           </ul>
@@ -393,9 +393,9 @@ export function MissingSheet({
             items.map((m) => (
               <div
                 key={m.orderId}
-                className="flex items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-[13px] dark:border-[#222227]"
+                className="flex items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-body-md dark:border-[#222227]"
               >
-                <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
+                <span className="font-mono font-medium">#{cleanRef(m.ref)}</span>
                 <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
                 <span className="text-neutral-500">{m.governorate ?? '—'}</span>
                 <span className="tabular-nums">{formatMoney(m.cod)}</span>
@@ -455,7 +455,7 @@ export function ReprintDialog({
             <p className="text-sm text-neutral-500">{t('ship.reprint.empty')}</p>
           ) : (
             <>
-              <label className="flex items-center gap-2 text-[13px] font-medium">
+              <label className="flex items-center gap-2 text-label">
                 <Checkbox
                   checked={picked.size === rows.length}
                   onCheckedChange={(on) => setPicked(on === true ? new Set(rows.map((r) => r.orderId)) : new Set())}
@@ -465,10 +465,10 @@ export function ReprintDialog({
               {rows.map((r) => (
                 <label
                   key={r.orderId}
-                  className="flex cursor-pointer items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-[13px] dark:border-[#222227]"
+                  className="flex cursor-pointer items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-body-md dark:border-[#222227]"
                 >
                   <Checkbox checked={picked.has(r.orderId)} onCheckedChange={(on) => toggle(r.orderId, on === true)} />
-                  <span className="font-mono font-semibold">#{cleanRef(r.ref)}</span>
+                  <span className="font-mono font-medium">#{cleanRef(r.ref)}</span>
                   <span className="min-w-0 flex-1 truncate">{r.customerName}</span>
                   <span className="text-neutral-500">{r.governorate ?? '—'}</span>
                   <span className="tabular-nums">{formatMoney(r.cod)}</span>
