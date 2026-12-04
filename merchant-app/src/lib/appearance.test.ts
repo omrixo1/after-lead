@@ -11,6 +11,7 @@ import {
   persistAppearanceCache,
   resolveTheme,
   sanitizeAppearance,
+  TEXT_SIZE_PX,
 } from './appearance'
 
 describe('mergeAppearance (personnel > espace de travail > application)', () => {
@@ -116,6 +117,30 @@ describe('applyAppearance + cache (boot)', () => {
     expect(document.documentElement.style.getPropertyValue('--erp-font-scale')).toBe('0.875')
     applyAppearance({ ...cachedAppearance(), textSize: 'small' })
     expect(document.documentElement.style.getPropertyValue('--erp-font-scale')).toBe('0.8125')
+  })
+
+  it('body = 0.9286rem → 13px at normal, 12/14/15 at small/large/xlarge', () => {
+    // happy-dom does not always recompute calc(16px * var(--erp-font-scale));
+    // set the rem root explicitly to the same contract as index.css, then assert body.
+    document.body.style.fontSize = '0.9286rem'
+
+    const cases: Array<{ size: 'small' | 'normal' | 'large' | 'xlarge'; px: number }> = [
+      { size: 'small', px: 12 },
+      { size: 'normal', px: 13 },
+      { size: 'large', px: 14 },
+      { size: 'xlarge', px: 15 },
+    ]
+    for (const { size, px } of cases) {
+      applyAppearance({ ...cachedAppearance(), textSize: size })
+      const scale = Number.parseFloat(
+        document.documentElement.style.getPropertyValue('--erp-font-scale'),
+      )
+      expect(scale).toBeCloseTo(TEXT_SIZE_PX[size] / 16, 5)
+      // Rem root contract: 16px × scale
+      document.documentElement.style.fontSize = `${16 * scale}px`
+      const bodyPx = Number.parseFloat(getComputedStyle(document.body).fontSize)
+      expect(bodyPx).toBeCloseTo(px, 0)
+    }
   })
 
   it('accent appliqué via --primary, retiré quand retour marque', () => {

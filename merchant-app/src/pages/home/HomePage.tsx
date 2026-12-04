@@ -454,7 +454,7 @@ export function HomePage() {
             <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
               {t('home.attention.title')}
             </h2>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
               {cardSteps.map((step) => {
                 const count = flowStepTotal(attention.counts, step)
                 const muted = count === 0

@@ -221,7 +221,7 @@ export function applyAppearance(prefs: Appearance) {
     // stockage indisponible
   }
 
-  // Taille de texte : rem root = 16px × scale; body type = 13px × scale (see index.css).
+  // Taille de texte : rem root = 16px × scale; body = 0.9286rem (13px at normal) — see index.css.
   root.style.setProperty('--erp-font-scale', String(TEXT_SIZE_PX[prefs.textSize] / 16))
   root.dataset.textSize = prefs.textSize
 

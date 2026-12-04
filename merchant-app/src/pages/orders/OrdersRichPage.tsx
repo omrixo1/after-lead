@@ -4143,7 +4143,8 @@ export function OrdersRichPage() {
       const a = avg(values.slice(0, mid))
       const b = avg(values.slice(mid))
       if (!Number.isFinite(a) || !Number.isFinite(b)) return null
-      if (a === 0) return b === 0 ? 0 : 100
+      // Previous period 0 → no meaningful % (strip shows "—", never ↗ 100%).
+      if (a === 0) return b === 0 ? 0 : null
       return Math.round(((b - a) / Math.abs(a)) * 100)
     }
     const kpis = kpiDashQ.data?.kpis
@@ -4181,6 +4182,7 @@ export function OrdersRichPage() {
         label: t('orders.kpi.returns'),
         value: counts.returns,
         delta: kpis?.returned.delta ?? halfDelta(spark('cancelled')),
+        deltaInvert: true,
         sparkline: spark('cancelled'),
       },
     ]

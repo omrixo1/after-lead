@@ -474,8 +474,11 @@
   }
   body {
     @apply bg-background text-foreground;
-    /* Spec §3: 13px/20px base × same appearance scale; tabular figures for money/KPIs. */
-    font-size: calc(13px * var(--erp-font-scale));
+    /*
+     * Spec §3 density relative to rem root (16px × scale):
+     * 0.9286rem ≈ 13/14 → normal(14)→13px, small(13)→12px, large(15)→14px, xl(16)→15px.
+     */
+    font-size: 0.9286rem;
     line-height: 20px;
     font-weight: 450;
     font-variant-numeric: tabular-nums;

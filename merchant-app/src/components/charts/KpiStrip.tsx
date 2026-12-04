@@ -8,19 +8,45 @@ export type KpiStripItem = {
   key: string
   label: string
   value: ReactNode
-  /** Signed percent or absolute delta; rendered with ↗/↘. */
+  /**
+   * Signed percent delta.
+   * `null` / non-finite → "—" (previous period was 0 or unknown).
+   * `0` → "0%" neutral, no arrow.
+   */
   delta?: number | null
   deltaLabel?: string
+  /**
+   * Invert colours: increase = red, decrease = green (Retours / Annulées).
+   */
+  deltaInvert?: boolean
   sparkline?: number[]
   compareSparkline?: number[]
   onClick?: () => void
   active?: boolean
 }
 
+function formatDelta(
+  delta: number | null | undefined,
+  invert: boolean,
+  suffix: string,
+): { text: string; color: string } | null {
+  if (delta == null || !Number.isFinite(delta)) {
+    return { text: '—', color: 'var(--muted-foreground, #8a8a8a)' }
+  }
+  if (delta === 0) {
+    return { text: `0${suffix}`, color: 'var(--muted-foreground, #8a8a8a)' }
+  }
+  const up = delta > 0
+  const good = invert ? !up : up
+  return {
+    text: `${up ? '↗' : '↘'} ${Math.abs(delta)}${suffix}`,
+    color: good ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown,
+  }
+}
+
 /**
  * List-page KPI strip §5/§8: one card, single horizontal row.
- * Narrow viewports scroll instead of wrapping.
- * Each item = label 13/650 + value + delta + 80×24 sparkline.
+ * Label alone on first line (no wrap — truncate + title); value + sparkline on second.
  */
 export function KpiStrip({
   items,
@@ -40,7 +66,7 @@ export function KpiStrip({
       <div className="flex min-w-max">
         {items.map((item, i) => {
           const Comp = item.onClick ? 'button' : 'div'
-          const delta = item.delta
+          const delta = formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
           return (
             <Comp
               key={item.key}
@@ -48,42 +74,42 @@ export function KpiStrip({
               onClick={item.onClick}
               aria-pressed={item.onClick ? item.active : undefined}
               className={cn(
-                'flex w-[180px] shrink-0 items-start justify-between gap-3 px-4 py-3 text-start',
+                'flex w-[200px] shrink-0 flex-col gap-1 px-4 py-3 text-start',
                 i > 0 && 'border-s border-surface-border-subtle',
                 item.onClick && 'transition-colors hover:bg-surface-secondary',
                 item.active && 'bg-surface-secondary',
               )}
             >
-              <div className="min-w-0">
-                <p className="text-[13px] font-semibold leading-5 text-foreground">{item.label}</p>
-                <p className="mt-0.5 text-[20px] font-semibold leading-7 tabular-nums text-foreground">
-                  {item.value}
-                </p>
-                {delta != null && Number.isFinite(delta) ? (
-                  <p
-                    className="mt-0.5 text-[12px] font-semibold tabular-nums"
-                    style={{
-                      color: delta >= 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown,
-                    }}
-                  >
-                    {delta >= 0 ? '↗' : '↘'} {Math.abs(delta)}
-                    {item.deltaLabel ?? '%'}
+              <p
+                className="truncate whitespace-nowrap text-[13px] font-semibold leading-5 text-foreground"
+                title={item.label}
+              >
+                {item.label}
+              </p>
+              <div className="flex items-end justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[20px] font-semibold leading-7 tabular-nums text-foreground">
+                    {item.value}
                   </p>
+                  {delta ? (
+                    <p
+                      className="mt-0.5 text-[12px] font-semibold tabular-nums"
+                      style={{ color: delta.color }}
+                    >
+                      {delta.text}
+                    </p>
+                  ) : null}
+                </div>
+                {item.sparkline && item.sparkline.length > 1 ? (
+                  <Sparkline
+                    values={item.sparkline}
+                    compare={item.compareSparkline}
+                    className="mb-0.5 shrink-0"
+                  />
                 ) : (
-                  <p className="mt-0.5 text-[12px] text-transparent" aria-hidden>
-                    —
-                  </p>
+                  <span className="mb-0.5 inline-block h-6 w-20 shrink-0" aria-hidden />
                 )}
               </div>
-              {item.sparkline && item.sparkline.length > 1 ? (
-                <Sparkline
-                  values={item.sparkline}
-                  compare={item.compareSparkline}
-                  className="mt-1 shrink-0"
-                />
-              ) : (
-                <span className="mt-1 inline-block h-6 w-20 shrink-0" aria-hidden />
-              )}
             </Comp>
           )
         })}

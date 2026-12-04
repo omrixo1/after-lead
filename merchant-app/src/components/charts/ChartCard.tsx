@@ -154,14 +154,18 @@ export function ChartCard({
                   {headline}
                 </p>
               ) : null}
-              {delta != null && Number.isFinite(delta) ? (
+              {delta == null || !Number.isFinite(delta) ? (
+                <p className="text-[12px] font-semibold tabular-nums text-muted-foreground">—</p>
+              ) : delta === 0 ? (
+                <p className="text-[12px] font-semibold tabular-nums text-muted-foreground">0%</p>
+              ) : (
                 <p
                   className="text-[12px] font-semibold tabular-nums"
-                  style={{ color: delta >= 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
+                  style={{ color: delta > 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
                 >
-                  {delta >= 0 ? '↗' : '↘'} {Math.abs(delta)}%
+                  {delta > 0 ? '↗' : '↘'} {Math.abs(delta)}%
                 </p>
-              ) : null}
+              )}
             </div>
           ) : null}
         </div>
