@@ -12,12 +12,12 @@ import { cn } from "../cn"
  * lg 40px : auth, POS, file de confirmation uniquement.
  */
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[transform,background-color,color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.2,0,0,1)] outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-blue-400 dark:focus-visible:ring-offset-neutral-950 active:not-aria-[haspopup]:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[transform,background-color,color,border-color,box-shadow] duration-[var(--motion-duration-fast,150ms)] ease-[var(--motion-ease-micro,cubic-bezier(0.25,0.1,0.25,1))] outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 disabled:pointer-events-none disabled:opacity-40 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         primary:
-          "border-transparent bg-neutral-900 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.12)] hover:bg-neutral-800 hover:shadow-[0_2px_6px_rgba(0,0,0,0.14)] dark:bg-neutral-50 dark:text-neutral-900 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_1px_2px_rgba(0,0,0,0.2)] dark:hover:bg-white dark:hover:shadow-[0_2px_6px_rgba(0,0,0,0.28)] [&_svg]:text-current [&_svg]:![opacity:1]",
+          "border-transparent bg-[var(--btn-primary-bg,#303030)] text-[var(--btn-primary-fg,#fff)] shadow-[var(--btn-primary-shadow,0_-1px_0_0_#000_inset,0_0_0_1px_#000_inset,0_.5px_0_1.5px_#ffffff40_inset)] hover:bg-[var(--btn-primary-bg-hover,#1a1a1a)] active:translate-y-px active:shadow-[var(--btn-primary-shadow-active,0_2px_0_0_#000_inset)] focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 [&_svg]:text-current [&_svg]:![opacity:1]",
         secondary:
           "border-neutral-200 bg-white text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-neutral-50 hover:text-neutral-900 aria-expanded:bg-neutral-50 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:aria-expanded:bg-neutral-800 [&_svg]:![opacity:1]",
         ghost:

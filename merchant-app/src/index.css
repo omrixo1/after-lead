@@ -133,17 +133,17 @@
   padding-right: 0.625rem;
 }
 
-/* Hauteur des contrôles selon la densité (formulaires, barres d’outils). */
+/* Hauteur des contrôles selon la densité (formulaires, barres d’outils). Spec §4 = 28px. */
 :root {
-  --erp-control-height: 2rem;
+  --erp-control-height: 1.75rem; /* 28px */
 }
 
 :root[data-ui-density='compact'] {
-  --erp-control-height: 1.75rem;
+  --erp-control-height: 1.5rem;
 }
 
 :root[data-ui-density='spacious'] {
-  --erp-control-height: 2.375rem;
+  --erp-control-height: 2rem;
 }
 
 /* Animations réduites (choix utilisateur ou préférence système). */
@@ -169,7 +169,8 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: 'Nunito Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Spec §3: Inter 13/20 — Nunito remains available via fonts-nunito for opt-in. */
+  --font-sans: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
   --font-brand: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -234,16 +235,72 @@
 }
 
 :root {
-  /* AfterLead brand palette */
+  /*
+   * Polaris-feel neutrals + After Lead brand (docs/design/style-spec-polaris-feel.md §1–§7).
+   * --brand-orange is accent-only (logo, active nav marker, focus ring, links, progress).
+   * Primary actions use near-black (--primary / --btn-primary-bg).
+   */
   --brand-orange: #fc5a31;
-  --brand-black: #0d0d0d;
-  --brand-navy: #1a1b2e;
   --brand-orange-light: #f07a5f;
-  --brand-white: #f8fafc;
-  --brand-muted: #94a3b8;
-  --brand-green: #3ebf7a;
-  --brand-red: #e84040;
-  --brand-canvas: #f5f6f8;
+  --brand-black: #101010;
+  --brand-navy: #1a1a1a;
+  --brand-white: #ffffff;
+  --brand-muted: #8a8a8a;
+  --brand-green: #078d4e;
+  --brand-red: #c70a24;
+  --brand-canvas: #ffffff;
+
+  /* Elevation surfaces — override packages/ui surfaces.css for merchant */
+  --surface-0: #1a1a1a;
+  --surface-1: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #ffffff;
+  --surface-hover: #f7f7f7;
+  --surface-secondary: #f7f7f7;
+  --surface-fill: #f2f2f2;
+  --surface-border: #dddddd;
+  --surface-border-strong: #dddddd;
+  --surface-border-subtle: #ebebeb;
+
+  /* Shadows §5 */
+  --elevation-card: 0 1px 0 0 #1a1a1a12, inset 0 1px 0 0 #ffffff0d, 0 0 0 1px #0000000f;
+  --elevation-pop: 0 4px 6px -2px #1a1a1a33, 0 0 0 1px #0000000f;
+  --elevation-modal: 0 20px 20px -8px #1a1a1a47, 0 0 0 1px #0000000f;
+  --shadow-card: var(--elevation-card);
+  --shadow-pop: var(--elevation-pop);
+  --shadow-modal: var(--elevation-modal);
+
+  /* Primary button near-black (§4) — not orange */
+  --btn-primary-bg: #303030;
+  --btn-primary-bg-hover: #1a1a1a;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-shadow: 0 -1px 0 0 #000 inset, 0 0 0 1px #000 inset, 0 0.5px 0 1.5px #ffffff40 inset;
+  --btn-primary-shadow-active: 0 2px 0 0 #000 inset;
+  --btn-secondary-shadow: 0 -1px 0 0 #b5b5b5 inset, 0 0 0 1px #00000017 inset, 0 0.5px 0 1.5px #fff inset;
+
+  /* Radii §3–§5 */
+  --radius: 0.5rem; /* 8px controls / badges */
+  --radius-card: 0.75rem; /* 12px */
+  --radius-panel: 1rem; /* 16px main panel / modals */
+  --radius-control: 0.5rem;
+
+  /* Motion §7 — overrides packages/ui/motion.css defaults */
+  --motion-duration-micro: 120ms;
+  --motion-duration-fast: 150ms;
+  --motion-duration-base: 200ms;
+  --motion-duration-slow: 450ms;
+  --motion-duration-layout: 450ms;
+  --motion-ease-micro: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --motion-ease-enter: cubic-bezier(0.19, 0.91, 0.38, 1);
+  --motion-ease-layout: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --motion-ease-emphasized: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Skeleton §7 */
+  --skeleton-bg: #f2f2f2;
+  --skeleton-radius: 6px;
+  --skeleton-shimmer-duration: 1.4s;
 
   /* AppTopbar — erpShellChromeHeaderRowClass (min-h-[52px] + py-2) */
   --topbar-height: 52px;
@@ -252,115 +309,155 @@
   --sidebar-width-collapsed: var(--erp-sidebar-collapsed-width);
   /* Idea dump compose : en-tête titre (~56px) + barre d’outils (~48px) */
   --idea-dump-compose-chrome-height: 6.5rem;
+
   --background: var(--surface-1);
-  --foreground: var(--brand-black);
+  --foreground: #101010;
   --card: var(--surface-2);
-  --card-foreground: var(--brand-black);
+  --card-foreground: #101010;
   --popover: var(--surface-3);
-  --popover-foreground: var(--brand-black);
-  --primary: var(--brand-orange);
-  --primary-foreground: #ffffff;
-  --secondary: #eef2f6;
-  --secondary-foreground: var(--brand-black);
-  --muted: #eef2f6;
-  --muted-foreground: var(--brand-muted);
-  --accent: rgba(252, 90, 49, 0.08);
-  --accent-foreground: var(--brand-black);
-  --destructive: var(--brand-red);
-  --success: var(--brand-green);
-  --success-foreground: var(--brand-white);
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: rgba(252, 90, 49, 0.35);
-  --chart-1: var(--brand-orange);
-  --chart-2: var(--brand-green);
-  --chart-3: var(--brand-muted);
-  --chart-4: #f07a5f;
-  --chart-5: var(--brand-navy);
-  --radius: 0.5rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: var(--brand-black);
+  --popover-foreground: #101010;
+  /* Near-black primary — orange is brand accent only (§2 / §4) */
+  --primary: var(--btn-primary-bg);
+  --primary-foreground: var(--btn-primary-fg);
+  --secondary: #f7f7f7;
+  --secondary-foreground: #303030;
+  --muted: #f7f7f7;
+  --muted-foreground: #8a8a8a;
+  --accent: color-mix(in srgb, var(--brand-orange) 10%, transparent);
+  --accent-foreground: #101010;
+  --destructive: #c70a24;
+  --success: #078d4e;
+  --success-foreground: #ffffff;
+  --border: #dddddd;
+  --input: #dddddd;
+  /* Focus ring: brand orange at 40% alpha (§2) */
+  --ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
+  --inverse: #1b1b1b;
+  --inverse-foreground: #ffffff;
+  --text-secondary: #4a4a4a;
+  --critical: #c70a24;
+
+  /* Chart series stay brand-agnostic until Phase 4 theme; keep placeholders. */
+  --chart-1: #13acf0;
+  --chart-2: #0a6ebd;
+  --chart-3: #5c5fd8;
+  --chart-4: #c55fd8;
+  --chart-5: #f28c28;
+
+  /* Dark sidebar chrome (§1 / §9) */
+  --sidebar: #1a1a1a;
+  --sidebar-foreground: #e3e3e3;
   --sidebar-primary: var(--brand-orange);
-  --sidebar-primary-foreground: var(--brand-white);
-  --sidebar-accent: #eef2f6;
-  --sidebar-accent-foreground: var(--brand-black);
-  --sidebar-border: #e2e8f0;
-  --sidebar-ring: rgba(252, 90, 49, 0.28);
-  /* ~10 % plus compact : typo (rem), espacements Tailwind, zone utile élargie. */
-  --erp-font-scale: 0.9;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #303030;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
+
+  /* Spec §3: 13px base — no prior 0.9 scale shrinkage */
+  --erp-font-scale: 1;
   --erp-sidebar-expanded-width: 240px;
   --erp-sidebar-collapsed-width: 64px;
   --erp-content-max-width: 1642px;
+  --erp-control-height: 1.75rem; /* 28px */
   /* Duotone Lucide */
   --erp-icon-fill-mix: 5%;
-  --erp-icon-stroke-from: var(--brand-black);
+  --erp-icon-stroke-from: #101010;
 
-  /*
-   * ERP semantic tokens — toolbar / data-page grays (Phase 0 aliases).
-   * Light values match legacy hex in className; use text-erp-strong, etc.
-   */
-  --erp-text-strong: #1f2937;
-  --erp-text-muted: #6b7280;
-  --erp-border-subtle: #e5e7eb;
-  --erp-surface-segmented: color-mix(in srgb, #fafafa 80%, transparent);
-  --erp-surface-segmented-70: color-mix(in srgb, #fafafa 70%, transparent);
-  --erp-surface-segmented-60: color-mix(in srgb, #fafafa 60%, transparent);
-  --erp-surface-faint: #fafafa;
-  /* Dark toolbar control surface (filter pills stay white; variant=toolbar uses this) */
-  --erp-surface-toolbar: var(--erp-text-strong);
+  --erp-text-strong: #101010;
+  --erp-text-muted: #8a8a8a;
+  --erp-border-subtle: #ebebeb;
+  --erp-surface-segmented: color-mix(in srgb, #f7f7f7 80%, transparent);
+  --erp-surface-segmented-70: color-mix(in srgb, #f7f7f7 70%, transparent);
+  --erp-surface-segmented-60: color-mix(in srgb, #f7f7f7 60%, transparent);
+  --erp-surface-faint: #f7f7f7;
+  --erp-surface-toolbar: #303030;
   --erp-text-on-toolbar: #ffffff;
   --erp-text-xs: 0.6875rem; /* 11px */
   --erp-text-caption: 0.75rem; /* 12px */
 }
 
 .dark {
-  --brand-canvas: var(--brand-black);
-  --background: var(--surface-1);
-  --foreground: var(--brand-white);
-  --card: var(--surface-2);
-  --card-foreground: var(--brand-white);
-  --popover: var(--surface-3);
-  --popover-foreground: var(--brand-white);
-  --primary: var(--brand-orange);
-  --primary-foreground: #ffffff;
-  --secondary: #161616;
-  --secondary-foreground: var(--brand-white);
-  --muted: #161616;
-  --muted-foreground: var(--brand-muted);
-  --accent: rgba(252, 90, 49, 0.14);
-  --accent-foreground: var(--brand-white);
-  --destructive: var(--brand-red);
-  --success: var(--brand-green);
-  --success-foreground: var(--brand-white);
-  --border: rgba(248, 250, 252, 0.1);
-  --input: rgba(248, 250, 252, 0.12);
-  --ring: rgba(252, 90, 49, 0.45);
-  --chart-1: var(--brand-orange);
-  --chart-2: var(--brand-green);
-  --chart-3: var(--brand-muted);
-  --chart-4: var(--brand-orange-light);
-  --chart-5: var(--brand-white);
-  --sidebar: var(--brand-black);
-  --sidebar-foreground: var(--brand-white);
-  --sidebar-primary: var(--brand-orange);
-  --sidebar-primary-foreground: var(--brand-white);
-  --sidebar-accent: #161616;
-  --sidebar-accent-foreground: var(--brand-white);
-  --sidebar-border: rgba(248, 250, 252, 0.08);
-  --sidebar-ring: rgba(252, 90, 49, 0.35);
-  --erp-icon-fill-mix: 4%;
-  --erp-icon-stroke-from: var(--brand-muted);
+  --brand-canvas: #1a1a1a;
+  --brand-muted: #a8a8a8;
+  --brand-white: #f1f1f1;
 
-  /* Match dark: pairs used with text-[#…] dark:text-foreground / dark:border-border */
-  --erp-text-strong: var(--foreground);
-  --erp-text-muted: var(--muted-foreground);
-  --erp-border-subtle: var(--border);
+  --surface-0: #0f0f0f;
+  --surface-1: #1a1a1a;
+  --surface-2: #1a1a1a;
+  --surface-3: #212121;
+  --surface-hover: #212121;
+  --surface-secondary: #212121;
+  --surface-fill: #212121;
+  --surface-border: rgba(255, 255, 255, 0.08);
+  --surface-border-strong: rgba(255, 255, 255, 0.12);
+  --surface-border-subtle: rgba(255, 255, 255, 0.08);
+
+  --elevation-card: 0 1px 0 0 #00000066, inset 0 1px 0 0 #ffffff0a, 0 0 0 1px #ffffff14;
+  --elevation-pop: 0 4px 6px -2px #00000080, 0 0 0 1px #ffffff14;
+  --elevation-modal: 0 20px 20px -8px #00000099, 0 0 0 1px #ffffff14;
+
+  --skeleton-bg: #212121;
+
+  --btn-primary-bg: #e3e3e3;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-fg: #101010;
+  --btn-primary-shadow: 0 -1px 0 0 #ffffff40 inset, 0 0 0 1px #ffffff22 inset, 0 0.5px 0 1.5px #ffffff18 inset;
+  --btn-primary-shadow-active: 0 2px 0 0 #00000040 inset;
+  --btn-secondary-shadow: 0 -1px 0 0 #ffffff22 inset, 0 0 0 1px #ffffff14 inset, 0 0.5px 0 1.5px #ffffff10 inset;
+
+  --background: var(--surface-1);
+  --foreground: #f1f1f1;
+  --card: var(--surface-2);
+  --card-foreground: #f1f1f1;
+  --popover: var(--surface-3);
+  --popover-foreground: #f1f1f1;
+  --primary: var(--btn-primary-bg);
+  --primary-foreground: var(--btn-primary-fg);
+  --secondary: #212121;
+  --secondary-foreground: #f1f1f1;
+  --muted: #212121;
+  --muted-foreground: #a8a8a8;
+  --accent: color-mix(in srgb, var(--brand-orange) 16%, transparent);
+  --accent-foreground: #f1f1f1;
+  --destructive: #fed1d7;
+  --success: #cdfee1;
+  --success-foreground: #0c5132;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
+  --inverse: #f1f1f1;
+  --inverse-foreground: #1b1b1b;
+  --text-secondary: #a8a8a8;
+  --critical: #fed1d7;
+
+  --chart-1: #13acf0;
+  --chart-2: #8fd3f5;
+  --chart-3: #5c5fd8;
+  --chart-4: #c55fd8;
+  --chart-5: #f28c28;
+
+  --sidebar: #0f0f0f;
+  --sidebar-foreground: #e3e3e3;
+  --sidebar-primary: var(--brand-orange);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #303030;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
+
+  --erp-icon-fill-mix: 4%;
+  --erp-icon-stroke-from: #a8a8a8;
+
+  --erp-text-strong: #f1f1f1;
+  --erp-text-muted: #a8a8a8;
+  --erp-border-subtle: rgba(255, 255, 255, 0.08);
   --erp-surface-segmented: color-mix(in srgb, var(--muted) 20%, transparent);
   --erp-surface-segmented-70: color-mix(in srgb, var(--muted) 20%, transparent);
   --erp-surface-segmented-60: color-mix(in srgb, var(--muted) 15%, transparent);
   --erp-surface-faint: color-mix(in srgb, var(--muted) 30%, transparent);
-  --erp-surface-toolbar: var(--secondary);
-  --erp-text-on-toolbar: var(--secondary-foreground);
+  --erp-surface-toolbar: #303030;
+  --erp-text-on-toolbar: #ffffff;
 }
 
 @layer base {
@@ -369,10 +466,22 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Spec §3: tabular figures wherever numbers align (TND, KPIs, tables). */
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+    line-height: 20px;
+    font-weight: 450;
   }
   html {
     @apply font-sans;
-    font-size: calc(16px * var(--erp-font-scale));
+    /* Spec §3: 13px base × optional appearance scale */
+    font-size: calc(13px * var(--erp-font-scale));
+    line-height: 20px;
+  }
+  /* Orange focus ring (§2) — replace default ring-offset look */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
   }
   .academy-shell select {
     appearance: none;
@@ -575,26 +684,37 @@ svg.lucide[class*='lucide-loader'] circle {
   }
 }
 
+.skeleton-shimmer {
+  background: var(--skeleton-bg, #f2f2f2);
+  border-radius: var(--skeleton-radius, 6px);
+}
+
 .skeleton-shimmer::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    90deg,
+    100deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0.45) 50%,
     transparent 100%
   );
-  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+  animation: skeleton-shimmer var(--skeleton-shimmer-duration, 1.4s) linear infinite;
 }
 
 .dark .skeleton-shimmer::after {
   background: linear-gradient(
-    90deg,
+    100deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.08) 50%,
     transparent 100%
   );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after {
+    animation: none;
+  }
 }
 
 /* Connecteurs NavTree : tronc scaleY + coudes stroke-dashoffset —

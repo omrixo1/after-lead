@@ -494,7 +494,8 @@
     rgb(255 255 255 / 0.045) 55%,
     transparent 100%
   );
-  animation: motion-shimmer 1.3s ease-in-out infinite;
+  animation: motion-shimmer var(--skeleton-shimmer-duration, 1.4s) linear infinite;
+  border-radius: inherit;
 }
 .dark .motion-shimmer::after {
   background: linear-gradient(
