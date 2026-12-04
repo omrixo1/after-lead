@@ -8,6 +8,8 @@
  * script de démarrage (index.html) qui l’applique avant premier paint.
  */
 
+import { ARABIC_FONT_STACKS, FONT_STACKS } from './appearance-fonts'
+
 export type AppearanceTheme = 'light' | 'dark' | 'system'
 export type AppearanceFont = 'inter' | 'system'
 /** Arabic companion font — Noto matches Shopify; IBM remains selectable. */
@@ -195,15 +197,6 @@ export function ensureAccentContrast(hex: string): AccentCheck {
 }
 
 /* ---------- Application (jetons CSS) ---------- */
-
-const FONT_STACKS: Record<AppearanceFont, string> = {
-  inter: `'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif`,
-  system: `ui-sans-serif, system-ui, 'Noto Sans Arabic', 'Inter Variable', sans-serif`,
-}
-const ARABIC_FONT_STACKS: Record<AppearanceArabicFont, string> = {
-  noto: `'Noto Sans Arabic', 'Inter Variable', ui-sans-serif, system-ui, sans-serif`,
-  ibm: `'IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Inter Variable', ui-sans-serif, system-ui, sans-serif`,
-}
 
 export const RADIUS_VALUES: Record<AppearanceRadius, string> = {
   square: '0rem',
