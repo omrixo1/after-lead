@@ -53,7 +53,8 @@ export function useOrdersListQuery(
       const prevFilters = prevQuery ? listFiltersFromKey(prevQuery.queryKey) : null
       return prev && prevFilters && listRowScope(prevFilters) === listRowScope(filters) ? prev : undefined
     },
-    refetchOnMount: true,
+    // SSE + tab prefetch refresh the list; avoid StrictMode / remount double GET /orders.
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
   })
 }
@@ -86,9 +87,10 @@ export function useOrderCountsQuery(
     enabled: Boolean(token && scope && enabled),
     staleTime: ORDERS_COUNTS_STALE_MS,
     gcTime: 30 * 60_000,
-    refetchOnMount: true,
+    // AppShell + OrdersRichPage share the same hook; remount must not triple GET /orders/counts.
+    refetchOnMount: false,
     // Recounted on window focus and every 30 s while the tab is visible (paused while it is hidden).
-    refetchOnWindowFocus: 'always',
+    refetchOnWindowFocus: true,
     refetchInterval: ORDERS_COUNTS_POLL_MS,
     refetchIntervalInBackground: false,
   })
@@ -124,8 +126,8 @@ export function useOrderExactCountQuery(
     enabled: Boolean(token && scope && exact),
     staleTime: ORDERS_COUNTS_STALE_MS,
     gcTime: 30 * 60_000,
-    refetchOnMount: true,
-    refetchOnWindowFocus: 'always',
+    refetchOnMount: false,
+    refetchOnWindowFocus: true,
     refetchInterval: ORDERS_COUNTS_POLL_MS,
     refetchIntervalInBackground: false,
   })

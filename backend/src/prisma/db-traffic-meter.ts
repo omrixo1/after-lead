@@ -33,8 +33,16 @@ class DbTrafficMeter {
     return v === '1' || v === 'true' || v === 'yes'
   }
 
-  /** Per-request query log. On in non-production unless DB_QUERY_LOG=0. */
+  /** LOG_REQ_TIMING=1 — Nest RequestTimingInterceptor + per-request DB counts (never in Jest). */
+  reqTimingEnabled(): boolean {
+    if (process.env.JEST_WORKER_ID) return false
+    const v = (process.env.LOG_REQ_TIMING ?? '').trim().toLowerCase()
+    return v === '1' || v === 'true' || v === 'yes'
+  }
+
+  /** Per-request query log. On in non-production unless DB_QUERY_LOG=0; on with LOG_REQ_TIMING. */
   perRequestLogEnabled(): boolean {
+    if (this.reqTimingEnabled()) return true
     const v = (process.env.DB_QUERY_LOG ?? '').trim().toLowerCase()
     if (v === '1' || v === 'true' || v === 'yes') return true
     if (v === '0' || v === 'false' || v === 'no') return false

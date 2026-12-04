@@ -300,10 +300,18 @@ export class OrdersService {
             AND i."orderId" = ANY(${lockIds}::text[]) AND i."status"::text IN ('SCANNED', 'SENDING', 'FAILED')
         `.catch(() => [])
       : Promise.resolve([] as Array<{ orderId: string; fullName: string | null; status: string }>)
-    // One round trip for both page enrichments (non-physical badge + probable duplicate).
-    let nonPhysicalRows: Array<{ id: string }> = []
-    let phonePeers: Array<{ id: string; customerPhone: string }> = []
-    if (pageVariantIds.length || pagePhones.length) {
+    // « Livreur » + enrichments in parallel (no N+1 — carriers resolve is batched).
+    const carriersPromise = this.carriersFor(
+      args.tenantId,
+      rows.filter((r) =>
+        LIVREUR_LIVE_STATUSES.has(r.status) ||
+        (r.assignedCarrierAccountId != null && !LIVREUR_NEVER_STATUSES.has(r.status)),
+      ),
+    )
+    const enrichPromise = (async () => {
+      if (!pageVariantIds.length && !pagePhones.length) {
+        return { nonPhysicalRows: [] as Array<{ id: string }>, phonePeers: [] as Array<{ id: string; customerPhone: string }> }
+      }
       const since = new Date(Date.now() - 48 * 60 * 60 * 1000)
       const [extra] = await this.prisma.$queryRaw<
         Array<{ nonPhysical: Array<{ id: string }>; peers: Array<{ id: string; customerPhone: string }> }>
@@ -322,9 +330,11 @@ export class OrdersService {
             ) p
           ), '[]'::json) AS peers
       `
-      nonPhysicalRows = extra?.nonPhysical ?? []
-      phonePeers = extra?.peers ?? []
-    }
+      return { nonPhysicalRows: extra?.nonPhysical ?? [], phonePeers: extra?.peers ?? [] }
+    })()
+    const [locks, carriers, enrich] = await Promise.all([locksPromise, carriersPromise, enrichPromise])
+    const nonPhysicalRows = enrich.nonPhysicalRows
+    const phonePeers = enrich.phonePeers
     const nonPhysicalVariantIds = new Set(nonPhysicalRows.map((v) => v.id))
     const peersByPhone = new Map<string, Set<string>>()
     for (const peer of phonePeers) {
@@ -333,15 +343,7 @@ export class OrdersService {
       peersByPhone.set(peer.customerPhone, ids)
     }
 
-    const scanLocks = new Map((await locksPromise).map((l) => [l.orderId, { by: l.fullName ?? '', status: l.status }]))
-    // « Livreur » column, from Confirmé onward: the assigned livreur (or what the rules / default would pick), no write.
-    const carriers = await this.carriersFor(
-      args.tenantId,
-      rows.filter((r) =>
-        LIVREUR_LIVE_STATUSES.has(r.status) ||
-        (r.assignedCarrierAccountId != null && !LIVREUR_NEVER_STATUSES.has(r.status)),
-      ),
-    )
+    const scanLocks = new Map(locks.map((l) => [l.orderId, { by: l.fullName ?? '', status: l.status }]))
     const items = rows.map((row) => {
       const peers = peersByPhone.get(row.customerPhone)
       return {

@@ -141,6 +141,8 @@ export class OrderCarrierService implements OnModuleInit {
   /**
    * The carrier of each order: the one assigned, else what the rules / defaults would pick right now (not persisted
    * here: reading never writes). Null = no carrier at all (« Choisir un transporteur »).
+   *
+   * Batch path: 1–3 queries total (accounts + rules + settings), then in-memory match — never N× resolveForOrder.
    */
   async resolveMany(
     tenantId: string,
@@ -149,45 +151,154 @@ export class OrderCarrierService implements OnModuleInit {
   ): Promise<Map<string, OrderCarrierRef | null>> {
     const out = new Map<string, OrderCarrierRef | null>()
     if (!orders.length) return out
-    const rows = await this.prisma.carrierAccount.findMany({
-      where: { tenantId, active: true },
-      select: { id: true, name: true, carrierKey: true, settingsJson: true },
-    })
+    const needInfer = orders.some((o) => !o.assignedCarrierAccountId)
+    const boutiqueIds = [
+      ...new Set(orders.map((o) => o.boutiqueId).filter((id): id is string => Boolean(id))),
+    ]
+    const [rows, rules, settings, boutiqueDefaults] = await Promise.all([
+      this.prisma.carrierAccount.findMany({
+        where: { tenantId, active: true },
+        select: {
+          id: true,
+          name: true,
+          carrierKey: true,
+          settingsJson: true,
+          credentialsEnc: true,
+          warehouseId: true,
+          isDefault: true,
+          createdAt: true,
+          active: true,
+        },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      }),
+      needInfer
+        ? this.prisma.carrierAssignmentRule
+            .findMany({
+              where: { tenantId, active: true },
+              orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
+              select: {
+                governorate: true,
+                delegation: true,
+                warehouseId: true,
+                boutiqueId: true,
+                targetNone: true,
+                carrierAccountId: true,
+              },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      needInfer
+        ? this.prisma.tenantShippingSettings.findUnique({
+            where: { tenantId },
+            select: { defaultCarrierAccountId: true },
+          })
+        : Promise.resolve(null),
+      needInfer && boutiqueIds.length
+        ? this.prisma.boutique.findMany({
+            where: { tenantId, id: { in: boutiqueIds } },
+            select: { id: true, defaultCarrierAccountId: true },
+          })
+        : Promise.resolve([] as Array<{ id: string; defaultCarrierAccountId: string | null }>),
+    ])
     const byId = new Map(rows.map((r) => [r.id, r]))
-    const cache = new Map<string, Promise<OrderCarrierRef | null>>()
+    const boutiqueDefault = new Map(
+      boutiqueDefaults.map((b) => [b.id, b.defaultCarrierAccountId]),
+    )
+    const usableFallback = rows.find((r) => isUsableCarrierAccount(r)) ?? null
+    const tenantDefault = settings?.defaultCarrierAccountId
+      ? byId.get(settings.defaultCarrierAccountId)
+      : null
+    const internal = rows.find((r) => r.carrierKey === 'internal') ?? null
+
+    const inferKey = (o: OrderForCarrier) =>
+      [o.warehouseId ?? '', o.shippingGov ?? '', o.shippingCity ?? '', o.boutiqueId ?? ''].join('|')
+    const inferred = new Map<string, OrderCarrierRef | null>()
+
     for (const o of orders) {
       const assigned = o.assignedCarrierAccountId ? byId.get(o.assignedCarrierAccountId) : undefined
       if (assigned) {
         out.set(o.id, this.ref(assigned))
         continue
       }
-      const key = [o.warehouseId ?? '', o.shippingGov ?? '', o.shippingCity ?? '', o.boutiqueId ?? ''].join('|')
-      let p = cache.get(key)
-      if (!p) {
-        p = this.accounts
-          .resolveForOrder(
-            tenantId,
-            o.warehouseId,
-            null,
-            {
-              warehouseId: o.warehouseId,
-              shippingGov: o.shippingGov,
-              shippingCity: o.shippingCity,
-              boutiqueId: o.boutiqueId,
-            },
-            { create: opts.create },
-          )
-          .then((a) => {
-            if (!a) return null
-            const row = byId.get(a.id) ?? (a.active ? a : undefined)
-            return row ? this.ref(row) : null
-          })
-          .catch(() => null)
-        cache.set(key, p)
+      const key = inferKey(o)
+      if (!inferred.has(key)) {
+        inferred.set(
+          key,
+          this.inferCarrierRef(o, {
+            byId,
+            rules,
+            boutiqueDefault,
+            tenantDefault: tenantDefault ?? null,
+            usableFallback,
+            internal,
+          }),
+        )
       }
-      out.set(o.id, await p)
+      out.set(o.id, inferred.get(key) ?? null)
+    }
+    if (opts.create) {
+      const missing = [...out.entries()].filter(([, ref]) => !ref).map(([id]) => id)
+      if (missing.length) {
+        const created = await this.accounts.ensureInternal(tenantId, { makeDefault: true })
+        const ref = this.ref(created)
+        for (const id of missing) out.set(id, ref)
+      }
     }
     return out
+  }
+
+  private inferCarrierRef(
+    o: OrderForCarrier,
+    ctx: {
+      byId: Map<string, AccountRow & { warehouseId: string | null; isDefault: boolean; createdAt: Date; active: boolean }>
+      rules: Array<{
+        governorate: string | null
+        delegation: string | null
+        warehouseId: string | null
+        boutiqueId: string | null
+        targetNone: boolean
+        carrierAccountId: string | null
+      }>
+      boutiqueDefault: Map<string, string | null>
+          tenantDefault: (AccountRow & { warehouseId: string | null; isDefault: boolean; createdAt: Date; active: boolean }) | null
+          usableFallback: (AccountRow & { warehouseId: string | null; isDefault: boolean; createdAt: Date; active: boolean }) | null
+          internal: (AccountRow & { warehouseId: string | null; isDefault: boolean; createdAt: Date; active: boolean }) | null
+        },
+  ): OrderCarrierRef | null {
+    const orderGov =
+      mapTnGovernorate(o.shippingGov) ??
+      ((o.shippingGov ?? '').trim().toLowerCase() || null)
+    const orderCity = (o.shippingCity ?? '').trim().toLowerCase()
+    for (const rule of ctx.rules) {
+      if (rule.governorate) {
+        const ruleGov = mapTnGovernorate(rule.governorate) ?? rule.governorate.trim().toLowerCase()
+        if (!orderGov || String(ruleGov).toLowerCase() !== String(orderGov).toLowerCase()) continue
+      }
+      if (rule.delegation) {
+        if (!orderCity || rule.delegation.trim().toLowerCase() !== orderCity) continue
+      }
+      if (rule.warehouseId && rule.warehouseId !== o.warehouseId) continue
+      if (rule.boutiqueId && rule.boutiqueId !== o.boutiqueId) continue
+      if (rule.targetNone) {
+        return ctx.internal ? this.ref(ctx.internal) : null
+      }
+      if (rule.carrierAccountId) {
+        const acc = ctx.byId.get(rule.carrierAccountId)
+        if (acc?.active) return this.ref(acc)
+      }
+    }
+    if (o.boutiqueId) {
+      const defId = ctx.boutiqueDefault.get(o.boutiqueId)
+      const def = defId ? ctx.byId.get(defId) : undefined
+      if (def?.active) return this.ref(def)
+    }
+    if (o.warehouseId) {
+      const byWh = [...ctx.byId.values()].find((a) => a.active && a.warehouseId === o.warehouseId)
+      if (byWh) return this.ref(byWh)
+    }
+    if (ctx.tenantDefault?.active) return this.ref(ctx.tenantDefault)
+    if (ctx.usableFallback) return this.ref(ctx.usableFallback)
+    return null
   }
 
   /** Persists the carrier of the orders that have none yet (on confirmation, at print, at scan). */

@@ -11,7 +11,10 @@ export class DbTrafficMiddleware implements NestMiddleware {
     if (trace) res.on('finish', () => perfLogRequest(trace, res.statusCode))
     const label = `${req.method} ${req.baseUrl}${req.path}`
     const t0 = Date.now()
-    const wantLog = dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled()
+    const wantLog =
+      dbTrafficMeter.enabled() ||
+      dbTrafficMeter.perRequestLogEnabled() ||
+      dbTrafficMeter.reqTimingEnabled()
     // als.run (not enterWith) so concurrent requests keep isolated stores.
     dbTrafficMeter.runWithRoute(label, () => {
       const store = dbTrafficMeter.currentStore()

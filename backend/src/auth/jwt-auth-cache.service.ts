@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common'
 
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
 
-const DEFAULT_TTL_MS = 10_000
+/** 30s in-memory cache per session id — avoids 1 SQL on every authenticated request. */
+const DEFAULT_TTL_MS = 30_000
 
 type CacheEntry = { at: number; value: JwtPayloadUser }
 

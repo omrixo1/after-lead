@@ -1667,27 +1667,48 @@ export class AuthService {
     audience?: TokenAudience,
     tokenTenantId?: string | null,
   ) {
-    const user = await this.prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: this.authUserSelect(),
-    })
+    const needMembership = audience !== TOKEN_AUDIENCE_ADMIN && Boolean(tokenTenantId)
+    // Wave 1: user + membership in parallel (JWT already has tenantId for app sessions).
+    const [user, membershipRow] = await Promise.all([
+      this.prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: this.authUserSelect(),
+      }),
+      needMembership
+        ? this.prisma.membership.findFirst({
+            where: { userId, tenantId: tokenTenantId!, disabledAt: null },
+            select: { tenantId: true, role: true },
+          })
+        : Promise.resolve(null),
+    ])
     const membership =
       audience !== TOKEN_AUDIENCE_ADMIN && !user.platformRole && !user.isSuperAdmin
-        ? tokenTenantId
-          ? await this.requireMembershipForTenant(userId, tokenTenantId)
-          : await this.requireActiveMembership(userId)
+        ? membershipRow ??
+          (tokenTenantId
+            ? await this.requireMembershipForTenant(userId, tokenTenantId)
+            : await this.requireActiveMembership(userId))
         : null
     let tenantMeta: { tenantName?: string; tenantLogo?: string | null; tenantSlug?: string } = {}
     if (membership) {
-      const tenant = await this.prisma.tenant.findUnique({
-        where: { id: membership.tenantId },
-        select: { name: true, slug: true },
-      })
+      // Wave 2: tenant + company logo in one parallel batch.
+      const [tenant, company] = await Promise.all([
+        this.prisma.tenant.findUnique({
+          where: { id: membership.tenantId },
+          select: { name: true, slug: true, logoUrl: true, appearanceDefaults: true },
+        }),
+        this.prisma.tenantCompany.findUnique({
+          where: { tenantId: membership.tenantId },
+          select: { logo: true },
+        }),
+      ])
       if (tenant) {
-        const logoMeta = await this.resolveTenantLogoMeta(membership.tenantId)
         tenantMeta = {
           tenantName: tenant.name,
-          tenantLogo: logoMeta.logo,
+          tenantLogo: pickWorkspaceLogo({
+            companyLogo: company?.logo,
+            tenantLogoUrl: tenant.logoUrl,
+            appearanceLogo: workspaceLogoFromAppearance(tenant.appearanceDefaults),
+          }),
           tenantSlug: tenant.slug,
         }
       }

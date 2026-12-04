@@ -21,6 +21,9 @@ jest.setTimeout(180_000)
 
 const prisma = new PrismaClient()
 const stamp = `${Date.now()}`
+// Global-unique TN phones (User.phone) — avoid hardcodes that collide with scan-dispatch e2e (maxWorkers:2).
+const qoPh = (n: number) =>
+  `+2162${String(Number(stamp) % 100000).padStart(5, '0')}${String(n).padStart(2, '0')}`.slice(0, 12)
 const password = 'QtyOffers!2026Aa'
 
 type Body = Record<string, unknown>
@@ -411,7 +414,7 @@ describe('Quantity offers', () => {
     })
 
     it('refuses to hand an offer out in a dotation', async () => {
-      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep QO', phone: '+21620001111' })
+      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep QO', phone: qoPh(1) })
       expect(worker.status).toBe(201)
       const res = await as(c, 'POST', '/inventory/wms/handouts', {
         warehouseId: c.warehouseId,
@@ -447,7 +450,7 @@ describe('Quantity offers', () => {
         ],
       })
       expect(applied.status).toBeLessThan(300)
-      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep QP', phone: '+21620002222' })
+      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep QP', phone: qoPh(2) })
       expect(worker.status).toBe(201)
       const opened = await as(c, 'POST', '/inventory/wms/handouts', {
         warehouseId: c.warehouseId,
@@ -542,7 +545,7 @@ describe('Quantity offers', () => {
         ],
       })
       expect(applied.status).toBeLessThan(300)
-      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep BM', phone: '+21620003333' })
+      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep BM', phone: qoPh(3) })
       expect(worker.status).toBe(201)
       workerId = String(worker.body.userId)
     })

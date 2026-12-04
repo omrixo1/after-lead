@@ -51,9 +51,14 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     // Jest: skip query metering/$extends unless DB_TRAFFIC_METER=1 — wrapping every
     // operation inside interactive TXs pushed stock e2e past the 30s TX timeout.
     const inJest = process.env.JEST_WORKER_ID != null && process.env.JEST_WORKER_ID !== ''
+    // Jest: only meter when DB_TRAFFIC_METER=1 — wrapping every op inside interactive TXs
+    // pushed stock e2e past the 30s TX timeout. LOG_REQ_TIMING is ignored under Jest.
     const meterOn =
       (!inJest || dbTrafficMeter.enabled()) &&
-      (dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled() || perfEnabled())
+      (dbTrafficMeter.enabled() ||
+        dbTrafficMeter.perRequestLogEnabled() ||
+        dbTrafficMeter.reqTimingEnabled() ||
+        perfEnabled())
     const transactionOptions = devTransactionOptions(process.env.NODE_ENV, process.env.PRISMA_TX_TIMEOUT_MS)
     super({
       ...(url ? { datasources: { db: { url } } } : {}),
@@ -247,8 +252,12 @@ function ensurePoolParams(url: string, kind: 'runtime' | 'session'): string {
       ? Math.max(1, Number(process.env.DEV_API_SESSION_CONNECTION_LIMIT || 3))
       : Math.max(1, Number(process.env.DEV_API_CONNECTION_LIMIT || 10))
   const existing = readConnectionLimit(url)
-  const limit = existing ?? defaultLimit
-  const timeout = Math.max(1, Number(process.env.DEV_API_POOL_TIMEOUT || 10))
+  // Transaction pooler (:6543): prefer at least 10 client slots (jobs stay capped separately).
+  const limit =
+    kind === 'runtime' && (info.mode === 'supabase_transaction' || info.pgbouncer)
+      ? Math.max(existing ?? defaultLimit, 10)
+      : (existing ?? defaultLimit)
+  const timeout = Math.max(1, Number(process.env.DEV_API_POOL_TIMEOUT || 20))
   return withPrismaPoolParams(url, {
     connectionLimit: limit,
     poolTimeoutSec: timeout,

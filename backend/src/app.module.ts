@@ -2,11 +2,12 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
-import { APP_GUARD } from '@nestjs/core'
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core'
 import { ConfigModule } from '@nestjs/config'
 import { ThrottlerModule } from '@nestjs/throttler'
 
 import { DbTrafficMiddleware } from './common/db-traffic.middleware'
+import { RequestTimingInterceptor } from './common/request-timing.interceptor'
 
 /** Charger `backend/.env` même si `process.cwd()` est la racine monorepo (ex. `nest start` depuis `ERP/`). */
 function resolveBackendEnvFile(): string {
@@ -90,6 +91,10 @@ import { MobileModule } from './mobile/mobile.module'
     MobileModule,
   ],
   providers: [
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: RequestTimingInterceptor,
+    },
     {
       provide: APP_GUARD,
       useClass: ApiKeyGuard,
