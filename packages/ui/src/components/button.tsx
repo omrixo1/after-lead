@@ -6,45 +6,47 @@ import { Slot } from "radix-ui"
 import { cn } from "../cn"
 
 /**
- * Bouton universel After Lead — le seul bouton autorisé dans les apps.
+ * Bouton universel After Lead — Shopify admin 2026 (style-spec §3).
  *
- * Default size sm = 28px (Polaris-feel §4). lg 40px : auth, POS, file de confirmation.
+ * Default size sm = 28px pill. lg 40px : auth, POS, file de confirmation.
  */
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[transform,background-color,color,border-color,box-shadow] duration-[var(--motion-duration-fast,150ms)] ease-[var(--motion-ease-micro,cubic-bezier(0.25,0.1,0.25,1))] outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 disabled:pointer-events-none disabled:opacity-40 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button motion-press relative inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-[12px] leading-4 font-medium tracking-[-0.12px] whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 disabled:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         primary:
-          "border-transparent bg-[var(--btn-primary-bg,#303030)] text-[var(--btn-primary-fg,#fff)] shadow-[var(--btn-primary-shadow,0_-1px_0_0_#000_inset,0_0_0_1px_#000_inset,0_.5px_0_1.5px_#ffffff40_inset)] hover:bg-[var(--btn-primary-bg-hover,#1a1a1a)] active:translate-y-px active:shadow-[var(--btn-primary-shadow-active,0_2px_0_0_#000_inset)] focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 [&_svg]:text-current [&_svg]:![opacity:1]",
+          "border-transparent text-[var(--btn-primary-fg,#fff)] shadow-[var(--btn-primary-shadow)] [background:var(--btn-primary-highlight),var(--btn-primary-bg,#101010)] hover:[background:var(--btn-primary-highlight),var(--btn-primary-bg-hover,#0a0a0a)] active:text-[var(--btn-primary-fg-active,#ddd)] disabled:bg-[var(--btn-disabled-bg)] disabled:text-white disabled:opacity-100 disabled:shadow-none disabled:[background-image:none] focus-visible:ring-[var(--ring)] focus-visible:ring-offset-0 [&_svg]:text-current [&_svg]:![opacity:1]",
+        brand:
+          "border-transparent text-white shadow-[var(--btn-primary-shadow)] [background:var(--btn-primary-highlight),var(--btn-brand-bg)] hover:[background:var(--btn-primary-highlight),color-mix(in_srgb,var(--btn-brand-bg)_90%,#000)] active:text-[var(--btn-primary-fg-active,#ddd)] disabled:bg-[var(--btn-disabled-bg)] disabled:text-white disabled:opacity-100 disabled:shadow-none disabled:[background-image:none] [&_svg]:text-current [&_svg]:![opacity:1]",
         secondary:
-          "border-transparent bg-card text-foreground shadow-[var(--btn-secondary-shadow)] hover:bg-surface-secondary active:bg-surface-fill aria-expanded:bg-surface-secondary dark:bg-surface-3 [&_svg]:![opacity:1]",
+          "border-transparent bg-[var(--btn-secondary-bg)] text-foreground shadow-[var(--btn-secondary-shadow)] hover:bg-[var(--btn-secondary-bg-hover)] hover:shadow-none active:bg-[var(--btn-secondary-bg-active)] active:shadow-none aria-expanded:bg-[var(--btn-secondary-bg-active)] aria-expanded:shadow-none disabled:opacity-40 dark:bg-[var(--btn-secondary-bg)] [&_svg]:![opacity:1]",
         ghost:
-          "bg-transparent text-foreground hover:bg-surface-fill aria-expanded:bg-surface-fill",
+          "bg-transparent text-foreground hover:bg-[var(--btn-tertiary-hover)] active:bg-[var(--btn-tertiary-active)] aria-expanded:bg-[var(--btn-tertiary-active)] [&_svg]:text-[var(--btn-icon-fg)] active:[&_svg]:text-[var(--btn-icon-fg-active)] [&_svg]:![opacity:1]",
         /** Alias of tertiary/ghost for segmented pills & quiet actions */
         subtle:
-          "bg-transparent text-foreground hover:bg-surface-fill [&_svg]:![opacity:1]",
+          "bg-transparent text-foreground hover:bg-[var(--btn-tertiary-hover)] active:bg-[var(--btn-tertiary-active)] [&_svg]:![opacity:1]",
         tertiary:
-          "bg-transparent text-foreground hover:bg-surface-fill aria-expanded:bg-surface-fill",
+          "bg-transparent text-foreground hover:bg-[var(--btn-tertiary-hover)] active:bg-[var(--btn-tertiary-active)] aria-expanded:bg-[var(--btn-tertiary-active)] [&_svg]:text-[var(--btn-icon-fg)] active:[&_svg]:text-[var(--btn-icon-fg-active)] [&_svg]:![opacity:1]",
         destructive:
-          "bg-red-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.12)] hover:bg-red-700 hover:shadow-[0_2px_6px_rgba(0,0,0,0.14)] focus-visible:ring-red-600/40 [&_svg]:text-white [&_svg]:![opacity:1]",
+          "bg-red-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.12)] hover:bg-red-700 hover:shadow-[0_2px_6px_rgba(0,0,0,0.14)] focus-visible:ring-red-600/40 disabled:opacity-40 [&_svg]:text-white [&_svg]:![opacity:1]",
         link: "text-primary underline-offset-4 hover:underline",
         toolbar:
           "border-erp-surface-toolbar bg-erp-surface-toolbar text-erp-text-on-toolbar shadow-xs hover:bg-erp-surface-toolbar/90 hover:text-erp-text-on-toolbar [&_svg]:text-erp-text-on-toolbar aria-expanded:bg-erp-surface-toolbar/90 aria-expanded:text-erp-text-on-toolbar",
       },
       size: {
-        /** 28px — default Polaris-feel control (§4) */
-        sm: "h-7 gap-1.5 px-3 text-[13px] font-semibold leading-4 [&_svg:not([class*='size-'])]:size-3.5",
+        /** 28px — default control (§3) */
+        sm: "h-7 gap-1.5 px-3 [&_svg:not([class*='size-'])]:size-3.5",
         /** 28px alias kept for toolbars that still request md */
-        md: "h-7 gap-1.5 px-3 text-[13px] font-semibold leading-4 [&_svg:not([class*='size-'])]:size-3.5",
+        md: "h-7 gap-1.5 px-3 [&_svg:not([class*='size-'])]:size-3.5",
         /** 40px — auth, POS, file confirmation */
-        lg: "h-10 gap-2 px-4 text-[13px] font-semibold leading-5 [&_svg:not([class*='size-'])]:size-4",
+        lg: "h-10 gap-2 rounded-full px-4 text-[13px] leading-5 [&_svg:not([class*='size-'])]:size-4",
         /** Legacy alias — mappe vers lg pour file d’appels / scan */
-        xl: "h-10 gap-2 px-4 text-[14px] font-semibold leading-5 [&_svg:not([class*='size-'])]:size-4",
-        /** Icon 28×28 (§4) */
-        icon: "size-7 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-sm": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-lg": "size-10 [&_svg:not([class*='size-'])]:size-4",
+        xl: "h-10 gap-2 rounded-full px-4 text-[14px] leading-5 [&_svg:not([class*='size-'])]:size-4",
+        /** Icon 28×28 pill (§3) */
+        icon: "size-7 rounded-full [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-sm": "size-7 rounded-full [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-lg": "size-10 rounded-full [&_svg:not([class*='size-'])]:size-4",
       },
     },
     defaultVariants: {

@@ -7,19 +7,18 @@ export const dtFont = {
 export type TableDensity = 'compact' | 'comfortable' | 'relaxed' | 'list'
 
 /**
- * Table density §3:
- * header strip 30px, body rows 33px (compact = default Polaris-feel).
- * comfortable/relaxed keep two-line room without zebra striping.
+ * Table density §7:
+ * header 31px, body rows 33px (compact / list = Commandes).
  */
 export const dtDensity = {
-  /** 33px rows / 30px header — default */
-  compact: { row: 'h-[33px]', cell: 'h-[33px]', header: 'h-[30px]' },
+  /** 33px rows / 31px header — default */
+  compact: { row: 'h-[33px]', cell: 'h-[33px]', header: 'h-[31px]' },
   /** Slightly taller for single-line + badge comfort */
-  comfortable: { row: 'h-10', cell: 'h-10', header: 'h-[30px]' },
+  comfortable: { row: 'h-10', cell: 'h-10', header: 'h-[31px]' },
   /** Two-line cells (name + phone) without crowding. */
-  relaxed: { row: 'h-14', cell: 'h-14', header: 'h-[30px]' },
-  /** Orders list mockup: 40px rows, 32px header. */
-  list: { row: 'h-10', cell: 'h-10', header: 'h-8' },
+  relaxed: { row: 'h-14', cell: 'h-14', header: 'h-[31px]' },
+  /** Orders list — same chrome as compact (33/31). */
+  list: { row: 'h-[33px]', cell: 'h-[33px]', header: 'h-[31px]' },
 } as const
 
 export const dt = {
@@ -30,13 +29,13 @@ export const dt = {
   secondary: 'text-muted-foreground',
   tertiary: 'text-muted-foreground',
   meta: 'text-muted-foreground',
-  /** Header: 12px 550 — no uppercase tracking (§3 / orders mockup) */
-  header: 'text-[12px] leading-4 font-medium text-[color:var(--dt-header-fg,var(--muted-foreground))]',
-  /** Row divider — NO zebra */
-  line: 'border-surface-border-subtle',
-  headerLine: 'border-surface-border-subtle',
-  hover: 'hover:bg-surface-hover',
-  /** Orders Polaris mockup selection tint */
+  /** Header: 12px 500 — no uppercase tracking (§7) */
+  header: 'text-[12px] leading-4 font-medium tracking-[-0.12px] text-[color:var(--dt-header-fg,#4a4a4a)]',
+  /** Row divider — Shopify tables use no body dividers */
+  line: 'border-transparent',
+  headerLine: 'border-transparent',
+  hover: 'group-hover:bg-surface-hover',
+  /** Orders selection tint */
   selected: 'bg-[var(--dt-selected,#fff4ec)] dark:bg-[var(--dt-selected,#2b211b)]',
   surface: 'bg-card',
   /** Header strip — light #f7f7f7 / dark surface-2 (opaque for sticky thead). */
@@ -46,7 +45,6 @@ export const dt = {
    * Fond opaque obligatoire (pas bg-inherit) : sinon le scroll horizontal
    * fait apparaître le texte des colonnes sous les sticky.
    * group-* aligne hover / sélection / focus avec la ligne.
-   * Pas de divider vertical (ombre) — la sticky reste invisible.
    */
   stickyCell:
     'sticky z-[2] bg-card group-hover:bg-surface-hover group-data-[state=selected]:bg-[var(--dt-selected)] group-focus-visible:bg-surface-hover',
@@ -54,29 +52,29 @@ export const dt = {
   stickyHeaderCell: 'sticky z-[2] bg-[var(--dt-header-bg,#f7f7f7)] dark:bg-surface-2',
 } as const
 
-/** Soft status map — filled Polaris pills (§6 / orders mockup). Prefer StatusPill / softTone. */
+/** Soft status map — Shopify 2026 §4 (filled pills in cells). */
 export const softStatusTone = {
-  amber: 'border-transparent bg-[#ffd6a4] text-[#5e4200] dark:bg-[#5e4200] dark:text-[#ffd6a4]',
-  blue: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
-  violet: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
-  indigo: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
-  sky: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
-  cyan: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
-  green: 'border-transparent bg-[#cdfee1] text-[#0c5132] dark:bg-[#0c5132] dark:text-[#cdfee1]',
-  emerald: 'border-transparent bg-[#cdfee1] text-[#0c5132] dark:bg-[#0c5132] dark:text-[#cdfee1]',
-  red: 'border-transparent bg-[#fed1d7] text-[#8e0b21] dark:bg-[#6b0a1a] dark:text-[#fed1d7]',
-  orange: 'border-transparent bg-[#ffd6a4] text-[#5e4200] dark:bg-[#5e4200] dark:text-[#ffd6a4]',
-  rose: 'border-transparent bg-[#ffeb78] text-[#4f4700] dark:bg-[#4f4700] dark:text-[#ffeb78]',
-  warning: 'border-transparent bg-[#ffeb78] text-[#4f4700] dark:bg-[#4f4700] dark:text-[#ffeb78]',
-  slate: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#e3e3e3]',
-  stone: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#e3e3e3]',
-  teal: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
-  /** Semantic aliases (StatusPill / mockup). */
-  neutral: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#e3e3e3]',
-  attention: 'border-transparent bg-[#ffd6a4] text-[#5e4200] dark:bg-[#5e4200] dark:text-[#ffd6a4]',
-  info: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
-  success: 'border-transparent bg-[#cdfee1] text-[#0c5132] dark:bg-[#0c5132] dark:text-[#cdfee1]',
-  critical: 'border-transparent bg-[#fed1d7] text-[#8e0b21] dark:bg-[#6b0a1a] dark:text-[#fed1d7]',
+  amber: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
+  blue: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
+  violet: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
+  indigo: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
+  sky: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
+  cyan: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
+  green: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
+  emerald: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
+  red: 'border-transparent bg-[#ffd0cc] text-[#7e100c] dark:bg-[#5c1512] dark:text-[#ffd0cc]',
+  orange: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
+  rose: 'border-transparent bg-[#ffe45c] text-[#574100] dark:bg-[#4d3d00] dark:text-[#ffe45c]',
+  warning: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
+  caution: 'border-transparent bg-[#ffe45c] text-[#574100] dark:bg-[#4d3d00] dark:text-[#ffe45c]',
+  slate: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
+  stone: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
+  teal: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
+  neutral: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
+  attention: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
+  info: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
+  success: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
+  critical: 'border-transparent bg-[#ffd0cc] text-[#7e100c] dark:bg-[#5c1512] dark:text-[#ffd0cc]',
 } as const
 
 /** @deprecated Prefer softStatusTone / StatusPill — kept for callers still using solid fills. */

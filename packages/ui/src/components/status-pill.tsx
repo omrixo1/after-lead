@@ -5,8 +5,7 @@ import { cn } from '../cn'
 import { softTone, type SoftTone } from '../theme/tokens'
 
 /**
- * Pastille soft universelle (§6): h-20px, radius 8px, 12px 550, 12px icon left.
- * Always shows a status shape (dot / check / custom icon) — colour alone is not enough.
+ * Soft status pill §4: h-20px, radius 8px, 12px/18px medium, 16px icon.
  */
 export function StatusPill({
   label,
@@ -22,17 +21,19 @@ export function StatusPill({
   /** Couleur custom (ex. étape workflow) — remplace le tone. */
   color?: string | null
   interactive?: boolean
-  /** `'check'` (legacy) or a 12px icon node shown instead of the dot. */
+  /** `'check'` (legacy) or a 16px icon node shown instead of the dot. */
   icon?: 'check' | ReactNode
   className?: string
   title?: string
 }) {
   const soft = softTone[tone]
+  const hasLeadingIcon = icon != null
   return (
     <span
       title={title}
       className={cn(
-        'al-status-crossfade group/pill inline-flex h-5 max-w-full items-center gap-1 rounded-lg border border-transparent px-2 text-[12px] leading-none font-semibold',
+        'al-status-crossfade group/pill inline-flex h-5 max-w-full items-center gap-1 rounded-lg border border-transparent py-px pe-1.5 text-[12px] leading-[18px] font-medium tracking-[-0.12px]',
+        hasLeadingIcon ? 'ps-1' : 'ps-1.5',
         !color && soft.wrap,
         interactive && 'cursor-pointer',
         className,
@@ -40,7 +41,6 @@ export function StatusPill({
       style={
         color
           ? {
-              // Filled pill (mockup): tinted solid bg + stage colour as text — not translucent wash.
               background: `color-mix(in srgb, ${color} 22%, var(--al-pill-mix, #ffffff))`,
               color,
               borderColor: 'transparent',
@@ -49,11 +49,11 @@ export function StatusPill({
       }
     >
       {icon === 'check' ? (
-        <span className="inline-flex size-3 shrink-0 items-center justify-center text-[10px]" aria-hidden>
+        <span className="inline-flex size-4 shrink-0 items-center justify-center text-[10px]" aria-hidden>
           ✓
         </span>
       ) : icon ? (
-        <span aria-hidden className="inline-flex size-3 shrink-0 [&_svg]:size-3 [&_svg]:stroke-[2.25]">
+        <span aria-hidden className="inline-flex size-4 shrink-0 [&_svg]:size-4 [&_svg]:stroke-[2.25]">
           {icon}
         </span>
       ) : (

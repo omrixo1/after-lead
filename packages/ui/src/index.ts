@@ -42,6 +42,7 @@ export { PageShell, SurfaceCard } from './components/surface'
 export { StatusPill } from './components/status-pill'
 export { Spinner, RefreshIcon } from './components/spinner'
 export { FilterSelect, FilterSelectItem, type FilterSelectProps } from './components/filter-select'
+export { FilterBar } from './components/filter-bar'
 export { ListToolbar } from './components/list-toolbar'
 export {
   StatusBadge,

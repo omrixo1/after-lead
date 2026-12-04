@@ -3,7 +3,13 @@ import type { ReactNode } from 'react'
 
 import { cn } from '../cn'
 
-import { Button, IconButton } from './button'
+import { Button } from './button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './menu'
 
 /** Sparse page index list (0-based) with ellipses for large page counts. */
 export function paginationPages(current: number, total: number): Array<number | '…'> {
@@ -22,8 +28,7 @@ export function paginationPages(current: number, total: number): Array<number | 
 }
 
 /**
- * List pagination (orders Polaris mockup):
- * left = page size, center = ‹ pages ›, right = "1–25 sur N".
+ * Shopify §5 pagination: centered pill h-40px, ‹ range › ; page picker in label menu.
  */
 function Pagination({
   label,
@@ -50,7 +55,7 @@ function Pagination({
   className?: string
   /** Optional left slot (page-size select). */
   leading?: ReactNode
-  /** 0-based current page (enables page-number strip). */
+  /** 0-based current page (enables page-number menu on label). */
   page?: number
   pageCount?: number
   /** 0-based page select. */
@@ -61,64 +66,82 @@ function Pagination({
       ? paginationPages(page, pageCount)
       : null
 
+  const labelControl =
+    pages && onPageChange ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 min-w-0 px-2 font-medium text-[#4a4a4a] shadow-none hover:bg-black/[0.06] dark:text-[#a3a3a3]"
+            aria-haspopup="listbox"
+          >
+            <span className="truncate tabular-nums">{label}</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="center" className="max-h-64 min-w-[8rem]" searchable={false}>
+          {pages.map((item, i) =>
+            item === '…' ? (
+              <div
+                key={`g-${i}`}
+                className="px-2 py-1 text-center text-[12px] text-muted-foreground"
+                aria-hidden
+              >
+                …
+              </div>
+            ) : (
+              <DropdownMenuItem
+                key={item}
+                aria-current={item === page ? 'page' : undefined}
+                onSelect={() => onPageChange(item)}
+                className={cn(item === page && 'bg-black/[0.06] font-medium dark:bg-white/[0.08]')}
+              >
+                {item + 1}
+              </DropdownMenuItem>
+            ),
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : (
+      <span className="px-2 text-[12px] leading-4 font-medium text-[#4a4a4a] tabular-nums dark:text-[#a3a3a3]">
+        {label}
+      </span>
+    )
+
   return (
-    <div
-      className={cn(
-        'grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-surface-border-subtle px-3 py-2',
-        className,
-      )}
-    >
-      <div className="flex min-w-0 items-center justify-start">{leading}</div>
-      <div className="flex items-center justify-center gap-1">
-        <IconButton
-          variant="secondary"
-          size="icon"
-          label={prevLabel}
-          icon={<ChevronLeft className="rtl:rotate-180" />}
+    <div className={cn('flex items-center justify-between gap-3 px-3 py-2', className)}>
+      <div className="flex min-w-0 flex-1 items-center justify-start">{leading}</div>
+      <div
+        className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full bg-card px-1 shadow-card"
+        role="navigation"
+        aria-label="Pagination"
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={prevLabel}
           disabled={prevDisabled}
           onClick={onPrev}
-        />
-        {pages
-          ? pages.map((item, i) =>
-              item === '…' ? (
-                <span
-                  key={`g-${i}`}
-                  className="px-1 text-[12px] text-muted-foreground"
-                  aria-hidden
-                >
-                  …
-                </span>
-              ) : (
-                <Button
-                  key={item}
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  aria-label={String(item + 1)}
-                  aria-current={item === page ? 'page' : undefined}
-                  onClick={() => onPageChange?.(item)}
-                  className={cn(
-                    'tabular-nums shadow-none',
-                    item === page && 'bg-[var(--segment-active,#ebebeb)] text-foreground',
-                  )}
-                >
-                  {item + 1}
-                </Button>
-              ),
-            )
-          : null}
-        <IconButton
-          variant="secondary"
-          size="icon"
-          label={nextLabel}
-          icon={<ChevronRight className="rtl:rotate-180" />}
+          className="shadow-none"
+        >
+          <ChevronLeft className="rtl:rotate-180" />
+        </Button>
+        {labelControl}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={nextLabel}
           disabled={nextDisabled}
           onClick={onNext}
-        />
+          className="shadow-none"
+        >
+          <ChevronRight className="rtl:rotate-180" />
+        </Button>
       </div>
-      <div className="flex min-w-0 items-center justify-end text-[12px] leading-4 text-muted-foreground tabular-nums">
-        {label}
-      </div>
+      <div className="min-w-0 flex-1" aria-hidden />
     </div>
   )
 }

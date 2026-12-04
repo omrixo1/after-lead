@@ -281,7 +281,7 @@ export function DataTable({
                   : null),
             }}
             className={cn(
-              'border-b px-4 text-start align-middle',
+              'px-3 text-start align-middle',
               // Unified chrome: parent is sticky — th only need horizontal stickiness.
               unified ? 'relative z-10' : 'sticky z-10',
               (column.sticky || column.stickyEnd) && (unified ? 'sticky z-20' : 'z-20'),
@@ -290,8 +290,8 @@ export function DataTable({
               dt.headerLine,
               dt.headerBg,
               dt.nowrap,
-              !bare && !unified && index === 0 && 'rounded-ss-lg',
-              !bare && !unified && index === shownColumns.length - 1 && 'rounded-se-lg',
+              !bare && index === 0 && 'rounded-s-lg',
+              !bare && index === shownColumns.length - 1 && 'rounded-e-lg',
               column.align === 'end' && 'text-end',
               (column.sticky || column.stickyEnd) && dt.stickyHeaderCell,
               column.stickyEnd && 'end-0 px-0',
@@ -315,7 +315,7 @@ export function DataTable({
     >
       {loading
         ? Array.from({ length: skeletonRows }, (_, index) => (
-            <tr key={index} className={cn(sizes.row, 'border-b', dt.line)}>
+            <tr key={index} className={cn(sizes.row, dt.line)}>
               {shownColumns.map((column, colIndex) => (
                 <td
                   key={column.id}
@@ -327,7 +327,7 @@ export function DataTable({
                         : undefined
                   }
                   className={cn(
-                    'px-4 align-middle',
+                    'px-3 align-middle',
                     sizes.cell,
                     (column.sticky || column.stickyEnd) && cn(dt.stickyCell, dt.surface),
                     column.stickyEnd && 'end-0 px-0',
@@ -351,7 +351,7 @@ export function DataTable({
         : isEmpty
           ? (
               <tr>
-                <td colSpan={shownColumns.length} className="px-4 py-16 text-center text-[13px] leading-5 text-neutral-500">
+                <td colSpan={shownColumns.length} className="px-3 py-16 text-center text-[13px] leading-5 text-neutral-500">
                   {empty}
                 </td>
               </tr>
@@ -483,7 +483,7 @@ export function DataTable({
             </div>
           </>
         )}
-        {footer ? <div className={cn('border-t px-4 py-2.5', dt.headerLine, dt.headerBg)}>{footer}</div> : null}
+        {footer ? <div className={cn('border-t border-transparent px-3 py-2.5', dt.headerBg)}>{footer}</div> : null}
       </div>
       </VisibleColumnsCtx.Provider>
     </DensityCtx.Provider>
@@ -569,12 +569,11 @@ export function DataTableRow({
       }}
       style={style}
       className={cn(
-        'group relative cursor-pointer bg-surface-2 outline-none transition-colors duration-[120ms] ease-out [&>td]:border-b [&>td]:border-neutral-100 focus-visible:bg-surface-hover focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:[&>td]:border-white/[0.06] dark:focus-visible:ring-neutral-600',
+        'group relative cursor-pointer outline-none transition-colors duration-[150ms] ease-[cubic-bezier(0.25,0.1,0.25,1)] [&>td]:bg-card [&>td]:transition-colors [&>td]:duration-[150ms] hover:[&>td]:bg-surface-hover focus-visible:[&>td]:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:focus-visible:ring-neutral-600 [&>td:first-child]:group-hover:rounded-s-lg [&>td:last-child]:group-hover:rounded-e-lg [&>td:first-child]:group-focus-visible:rounded-s-lg [&>td:last-child]:group-focus-visible:rounded-e-lg',
         sizes.row,
-        dt.hover,
         entering && !exiting && 'motion-row-enter motion-row-highlight',
         exiting && 'al-row-exit',
-        selected && dt.selected,
+        selected && '[&>td]:bg-[var(--dt-selected)]',
         selected &&
           // Sur le <tr>, un ::before devient une cellule anonyme (Chromium) et décale la ligne.
           '[&>td:first-child]:before:pointer-events-none [&>td:first-child]:before:absolute [&>td:first-child]:before:inset-y-0 [&>td:first-child]:before:start-0 [&>td:first-child]:before:z-[3] [&>td:first-child]:before:w-0.5 [&>td:first-child]:before:bg-blue-600 dark:[&>td:first-child]:before:bg-blue-400',
@@ -609,7 +608,7 @@ export function DataTableCell({
     <td
       style={stickyEnd ? { right: 0 } : sticky ? { left: stickyLeft ?? 0 } : undefined}
       className={cn(
-        'overflow-hidden px-4 align-middle',
+        'overflow-hidden px-3 align-middle',
         sizes.cell,
         dt.nowrap,
         align === 'end' && 'text-end',

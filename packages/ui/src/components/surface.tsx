@@ -26,7 +26,7 @@ export function PageShell({
   )
 }
 
-/** Carte / panneau principal (radius 12, bordure 1px, ombre soft). */
+/** Carte / panneau principal §5 (radius 20, sans bordure, shadow-card). */
 export function SurfaceCard({
   children,
   className,
@@ -36,5 +36,7 @@ export function SurfaceCard({
   className?: string
   flat?: boolean
 }) {
-  return <div className={cn(flat ? surface.cardFlat : surface.card, className)}>{children}</div>
+  return (
+    <div className={cn(flat ? surface.cardFlat : surface.card, 'border-0', className)}>{children}</div>
+  )
 }
