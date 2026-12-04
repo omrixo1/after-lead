@@ -54,20 +54,21 @@ export const dt = {
 
 /** Soft status map — préférer StatusPill / softTone (§6). */
 export const softStatusTone = {
-  amber: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
-  blue: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-  violet: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-  indigo: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-  sky: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
-  cyan: 'border-transparent bg-[#7ce3ff] text-[#00425f]',
-  green: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
-  emerald: 'border-transparent bg-[#cdfee1] text-[#0c5132]',
-  red: 'border-transparent bg-[#fed1d7] text-[#8e0b21]',
-  orange: 'border-transparent bg-[#ffd6a4] text-[#5e4200]',
-  rose: 'border-transparent bg-[#ffeb78] text-[#4f4700]',
-  slate: 'border-transparent bg-[#e3e3e3] text-[#303030]',
-  stone: 'border-transparent bg-[#e3e3e3] text-[#303030]',
-  teal: 'border-transparent bg-[#a8e8f9] text-[#00425f]',
+  amber: 'border-transparent bg-[#ffd6a4] text-[#5e4200] dark:bg-[#5e4200] dark:text-[#ffd6a4]',
+  blue: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+  violet: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+  indigo: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+  sky: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+  cyan: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
+  green: 'border-transparent bg-[#cdfee1] text-[#0c5132] dark:bg-[#0c5132] dark:text-[#cdfee1]',
+  emerald: 'border-transparent bg-[#cdfee1] text-[#0c5132] dark:bg-[#0c5132] dark:text-[#cdfee1]',
+  red: 'border-transparent bg-[#fed1d7] text-[#8e0b21] dark:bg-[#6b0a1a] dark:text-[#fed1d7]',
+  orange: 'border-transparent bg-[#ffd6a4] text-[#5e4200] dark:bg-[#5e4200] dark:text-[#ffd6a4]',
+  rose: 'border-transparent bg-[#ffeb78] text-[#4f4700] dark:bg-[#4f4700] dark:text-[#ffeb78]',
+  warning: 'border-transparent bg-[#ffeb78] text-[#4f4700] dark:bg-[#4f4700] dark:text-[#ffeb78]',
+  slate: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#e3e3e3]',
+  stone: 'border-transparent bg-[#e3e3e3] text-[#303030] dark:bg-[#3a3a3a] dark:text-[#e3e3e3]',
+  teal: 'border-transparent bg-[#c8f0ff] text-[#00425f] dark:bg-[#00425f] dark:text-[#c8f0ff]',
 } as const
 
 /** @deprecated Prefer softStatusTone / StatusPill — kept for callers still using solid fills. */
