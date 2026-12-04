@@ -35,7 +35,7 @@ const PRESET_KEY: Record<AnalyticsPreset, MessageKey> = {
 }
 
 const SELECT_CLASS =
-  'h-8 min-w-0 max-w-[160px] rounded-lg border border-neutral-300 bg-surface-2 px-2 text-[13px] text-neutral-800 dark:border-neutral-600 dark:text-neutral-100'
+  'h-8 min-w-0 max-w-[160px] rounded-lg border border-neutral-300 bg-surface-2 px-2 text-body-md text-neutral-800 dark:border-neutral-600 dark:text-neutral-100'
 
 export function AnalyticsFilterBar({
   filters,
@@ -95,7 +95,7 @@ export function AnalyticsFilterBar({
             </DropdownMenuItem>
             {filters.preset === 'custom' ? (
               <div className="flex flex-col gap-1.5 px-2 py-2">
-                <label className="flex items-center gap-2 text-[12px] text-neutral-500">
+                <label className="flex items-center gap-2 text-label-sm text-neutral-500">
                   {t('home.customFrom')}
                   <input
                     type="date"
@@ -104,7 +104,7 @@ export function AnalyticsFilterBar({
                     onChange={(e) => onChange({ ...filters, from: e.target.value })}
                   />
                 </label>
-                <label className="flex items-center gap-2 text-[12px] text-neutral-500">
+                <label className="flex items-center gap-2 text-label-sm text-neutral-500">
                   {t('home.customTo')}
                   <input
                     type="date"
@@ -136,7 +136,7 @@ export function AnalyticsFilterBar({
               variant="ghost"
               onClick={() => onChange({ ...filters, dateBase: opt.id })}
               className={cn(
-                'h-7 rounded-md px-2.5 text-[12px] font-medium shadow-none',
+                'h-7 rounded-md px-2.5 text-body-sm shadow-none',
                 filters.dateBase === opt.id
                   ? 'bg-neutral-200 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-50'
                   : 'text-neutral-500 hover:bg-transparent',
@@ -164,7 +164,7 @@ export function AnalyticsFilterBar({
                     : t('home.members.selected', { count: filters.memberIds.length })}
                 </span>
                 {selectedMembers.length ? (
-                  <span className="text-[11px] text-neutral-400">{selectedMembers[0]?.name}</span>
+                  <span className="text-body-xs text-neutral-400">{selectedMembers[0]?.name}</span>
                 ) : null}
               </Button>
             </DropdownMenuTrigger>
@@ -233,7 +233,7 @@ export function AnalyticsFilterBar({
                 </FilterSelectItem>
               ))}
             </FilterSelect>
-            <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 px-2 py-1.5 text-[12px] text-neutral-700 dark:border-neutral-600 dark:text-neutral-200">
+            <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 px-2 py-1.5 text-body-sm text-neutral-700 dark:border-neutral-600 dark:text-neutral-200">
               <input
                 type="checkbox"
                 className="size-3.5 accent-[var(--primary,#fc5a31)]"
@@ -259,7 +259,7 @@ export function AnalyticsFilterBar({
         ) : null}
 
         {updatedLabel ? (
-          <p className="ms-auto shrink-0 whitespace-nowrap text-[12px] tabular-nums text-neutral-400">
+          <p className="ms-auto shrink-0 whitespace-nowrap text-label-sm tabular-nums text-neutral-400">
             {updatedLabel}
           </p>
         ) : null}

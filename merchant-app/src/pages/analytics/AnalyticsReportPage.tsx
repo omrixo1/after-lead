@@ -166,7 +166,7 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-        <h1 className="text-[20px] font-semibold tracking-tight">
+        <h1 className="text-chart-value tracking-tight">
           {meta ? t(meta.titleKey as MessageKey) : reportId}
         </h1>
       </div>
@@ -533,7 +533,7 @@ function AgentsReport({
                 value={sell?.upsell?.amount ?? null}
                 kind="money"
                 hint={
-                  <span className="text-[11px] text-neutral-500">
+                  <span className="text-body-xs text-neutral-500">
                     {formatCount(sell?.upsell?.count ?? 0)} · {formatPct(sell?.upsell?.pct ?? null)}
                   </span>
                 }
@@ -543,7 +543,7 @@ function AgentsReport({
                 value={sell?.crossSell?.amount ?? null}
                 kind="money"
                 hint={
-                  <span className="text-[11px] text-neutral-500">
+                  <span className="text-body-xs text-neutral-500">
                     {formatCount(sell?.crossSell?.count ?? 0)} · {formatPct(sell?.crossSell?.pct ?? null)}
                   </span>
                 }
@@ -553,7 +553,7 @@ function AgentsReport({
                 value={sell?.upgrade?.amount ?? null}
                 kind="money"
                 hint={
-                  <span className="text-[11px] text-neutral-500">
+                  <span className="text-body-xs text-neutral-500">
                     {formatCount(sell?.upgrade?.count ?? 0)} · {formatPct(sell?.upgrade?.pct ?? null)}
                   </span>
                 }
@@ -564,7 +564,7 @@ function AgentsReport({
                 kind="money"
                 invert
                 hint={
-                  <span className="text-[11px] text-neutral-500">
+                  <span className="text-body-xs text-neutral-500">
                     {formatCount(sell?.downSell?.count ?? 0)} · {formatPct(sell?.downSell?.pct ?? null)}
                   </span>
                 }
@@ -652,8 +652,8 @@ function CountIconCard({
         <Icon className="size-4" aria-hidden />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[12px] text-neutral-500">{label}</p>
-        <p className="text-[20px] font-semibold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+        <p className="truncate text-label-sm text-neutral-500">{label}</p>
+        <p className="text-chart-value tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
           {formatCount(value)}
         </p>
       </div>
@@ -706,7 +706,7 @@ function ConfRateRing({
             return el
           })}
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[15px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+        <span className="absolute inset-0 flex items-center justify-center text-heading-lg tabular-nums text-neutral-900 dark:text-neutral-50">
           {formatPct2(value)}
         </span>
       </div>
@@ -729,11 +729,11 @@ function UpsellKpi({
 }) {
   return (
     <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-3">
-      <p className="mb-1 flex items-center gap-1 text-[12px] text-neutral-500">
+      <p className="mb-1 flex items-center gap-1 text-label-sm text-neutral-500">
         {label}
         <Tip text={tip} />
       </p>
-      <div className="text-[18px] font-semibold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+      <div className="text-heading-lg tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
         {children}
       </div>
     </div>
@@ -780,9 +780,9 @@ function PacksOffersSection({ t }: { t: TFn }) {
       </div>
       {rows.packs.length ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-[13px]">
+          <table className="w-full min-w-[560px] text-left text-body-md">
             <thead>
-              <tr className="border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
+              <tr className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
                 <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.pack')}</th>
                 <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.price')}</th>
                 <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.margin')}</th>
@@ -920,18 +920,18 @@ function ConfirmationsReport({
                     key={String(s.id)}
                     className="rounded-xl border border-neutral-200/80 p-3 dark:border-white/10"
                   >
-                    <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{label}</p>
-                    <div className="mt-2 grid grid-cols-3 gap-2 text-[12px] text-neutral-600 dark:text-neutral-300">
+                    <p className="text-label text-neutral-900 dark:text-neutral-100">{label}</p>
+                    <div className="mt-2 grid grid-cols-3 gap-2 text-label-sm text-neutral-600 dark:text-neutral-300">
                       <div>
-                        <p className="text-[11px] text-neutral-400">{t('analytics.conf.count.prospects')}</p>
+                        <p className="text-body-xs text-neutral-400">{t('analytics.conf.count.prospects')}</p>
                         <p className="font-medium tabular-nums">{formatCount(Number(s.prospects ?? 0))}</p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-neutral-400">{t('analytics.conf.source.rate')}</p>
+                        <p className="text-body-xs text-neutral-400">{t('analytics.conf.source.rate')}</p>
                         <p className="font-medium tabular-nums">{formatPct2(s.rate ?? null)}</p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-neutral-400">{t('analytics.conf.source.delay')}</p>
+                        <p className="text-body-xs text-neutral-400">{t('analytics.conf.source.delay')}</p>
                         <p className="font-medium tabular-nums">{delay}</p>
                       </div>
                     </div>
@@ -1016,11 +1016,11 @@ function ConfirmationsReport({
       <AnalyticsSection title={t('analytics.conf.section.speed')} onExport={() => onExport('speedBuckets')}>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="flex items-center gap-1 text-[12px] text-neutral-500">
+            <p className="flex items-center gap-1 text-body-sm text-neutral-500">
               {t('analytics.conf.speed.avgFirst')}
               <Tip text={t('analytics.conf.speed.avgFirst.tip')} />
             </p>
-            <p className="text-[22px] font-semibold tabular-nums">
+            <p className="text-display-sm tabular-nums">
               {formatDurationMs(speed.avgBeforeFirstCallMs ?? null)}
             </p>
           </div>
@@ -1053,7 +1053,7 @@ function ConfirmationsReport({
                 })()}
               </svg>
             </div>
-            <ul className="space-y-1 text-[12px]">
+            <ul className="space-y-1 text-body-sm">
               {buckets.map((b, i) => (
                 <li key={String(b.bucket)} className="flex items-center gap-2">
                   <span
@@ -1073,12 +1073,12 @@ function ConfirmationsReport({
       </AnalyticsSection>
 
       <AnalyticsSection title={t('analytics.conf.cancelReasons')} onExport={() => onExport('cancelReasons')}>
-        <p className="mb-2 text-[12px] text-neutral-500">
+        <p className="mb-2 text-body-sm text-neutral-500">
           {t('analytics.conf.cancelReasons.coverage')}: {formatPct2(coverage ?? null)}
         </p>
         <ul className="space-y-2">
           {visibleReasons.map((r) => (
-            <li key={String(r.reason)} className="flex items-center justify-between gap-2 text-[13px]">
+            <li key={String(r.reason)} className="flex items-center justify-between gap-2 text-body-md">
               <span className="truncate font-medium">{String(r.reason)}</span>
               <span className="shrink-0 tabular-nums text-neutral-500">
                 {formatCount(Number(r.count))}
@@ -1096,11 +1096,11 @@ function ConfirmationsReport({
             {showAllReasons ? '—' : t('analytics.conf.cancelReasons.seeMore')}
           </button>
         ) : null}
-        <p className="mt-3 text-[11px] text-neutral-400">{t('analytics.conf.cancelReasons.aiLater')}</p>
+        <p className="mt-3 text-body-xs text-neutral-400">{t('analytics.conf.cancelReasons.aiLater')}</p>
       </AnalyticsSection>
 
       <AnalyticsSection title={t('analytics.conf.leadToDelivered')} onExport={() => onExport('ratesExport')}>
-        <p className="mb-3 text-[22px] font-semibold tabular-nums">{formatDurationMs(lead.avgMs ?? null)}</p>
+        <p className="mb-3 text-display-sm tabular-nums">{formatDurationMs(lead.avgMs ?? null)}</p>
         <div className="mb-2 flex h-4 w-full overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
           {(lead.stages ?? []).map((s, i) => (
             <div
@@ -1128,11 +1128,11 @@ function ConfirmationsReport({
 
       <AnalyticsSection title={t('analytics.conf.costs')} onExport={() => onExport('ratesExport')}>
         <div className="mb-3 flex items-baseline gap-2">
-          <p className="text-[22px] font-semibold tabular-nums">
+          <p className="text-display-sm tabular-nums">
             {costs.avgPerDelivered == null ? '—' : formatMoneyTn(Number(costs.avgPerDelivered))}
           </p>
           {costs.estimated ? (
-            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
               {t('analytics.conf.costs.estimated')}
             </span>
           ) : null}
@@ -1148,8 +1148,8 @@ function ConfirmationsReport({
             ] as const
           ).map(([key, label]) => (
             <div key={key} className="rounded-lg bg-neutral-50 px-3 py-2 dark:bg-neutral-800/50">
-              <p className="text-[11px] text-neutral-500">{t(label)}</p>
-              <p className="text-[15px] font-semibold tabular-nums">
+              <p className="text-body-xs text-neutral-500">{t(label)}</p>
+              <p className="text-heading-lg tabular-nums">
                 {costs[key] == null || typeof costs[key] === 'boolean'
                   ? '—'
                   : formatMoneyTn(Number(costs[key]))}
@@ -1181,10 +1181,10 @@ function PresenceReport({
   return (
     <AnalyticsSection title={t('analytics.section.presenceHeatmap')} onExport={() => onExport('heatmap')}>
       {heatmap.length === 0 ? (
-        <p className="py-8 text-center text-[13px] text-neutral-500">{t('analytics.empty.presence')}</p>
+        <p className="py-8 text-center text-body-md text-neutral-500">{t('analytics.empty.presence')}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-[11px]">
+          <table className="w-full min-w-[640px] text-body-xs">
             <thead>
               <tr>
                 <th className="px-2 py-1 text-start font-medium text-neutral-500">{t('analytics.col.agent')}</th>

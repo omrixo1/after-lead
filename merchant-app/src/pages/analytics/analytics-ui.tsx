@@ -26,18 +26,18 @@ export function AnalyticsDeltaPill({
   const { t } = useI18n()
   const resolved = resolveDelta(delta ?? null, value)
   if (resolved.kind === 'none') {
-    return <span className="text-[11px] font-medium text-neutral-400">—</span>
+    return <span className="text-body-xs text-neutral-400">—</span>
   }
   if (resolved.kind === 'new') {
     return (
-      <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+      <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
         {t('home.delta.new')}
       </span>
     )
   }
   if (resolved.kind === 'zero') {
     return (
-      <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-neutral-500 dark:bg-neutral-800">
+      <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs font-semibold tabular-nums text-neutral-500 dark:bg-neutral-800">
         ±0 %
       </span>
     )
@@ -47,7 +47,7 @@ export function AnalyticsDeltaPill({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
+        'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-body-xs font-semibold tabular-nums',
         good
           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
           : 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
@@ -120,7 +120,7 @@ export function AnalyticsSection({
     <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
         <div className="min-w-0 flex flex-wrap items-center gap-1.5">
-          <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+          <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
             {title}
           </h2>
           {hint ? <InfoTip text={hint} /> : null}
@@ -219,19 +219,19 @@ export function FunnelChart({
     <div className="space-y-2">
       {steps.map((step, i) => (
         <div key={step.label} className="flex items-center gap-3">
-          <div className="w-28 shrink-0 text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+          <div className="w-28 shrink-0 text-label-sm font-medium text-neutral-600 dark:text-neutral-300">
             {step.label}
           </div>
           <div className="min-w-0 flex-1">
             <div
-              className="flex h-9 items-center rounded-lg bg-primary/90 px-3 text-[13px] font-semibold tabular-nums text-primary-foreground transition-[width]"
+              className="flex h-9 items-center rounded-lg bg-primary/90 px-3 text-body-md font-semibold tabular-nums text-primary-foreground transition-[width]"
               style={{ width: `${Math.max(12, (step.value / max) * 100)}%` }}
             >
               {formatCount(step.value)}
             </div>
           </div>
           {i > 0 && step.dropOff != null ? (
-            <span className="w-16 shrink-0 text-end text-[11px] tabular-nums text-red-600 dark:text-red-400">
+            <span className="w-16 shrink-0 text-end text-body-xs tabular-nums text-red-600 dark:text-red-400">
               −{formatPct(step.dropOff)}
             </span>
           ) : (
@@ -266,7 +266,7 @@ export function RatioTabs({
             type="button"
             onClick={() => setTab(opt.id)}
             className={cn(
-              'h-7 rounded-md px-2.5 text-[12px] font-medium',
+              'h-7 rounded-md px-2.5 text-button',
               tab === opt.id
                 ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
                 : 'text-neutral-500',
@@ -310,7 +310,7 @@ export function SortableTable({
   }, [rows, sort])
 
   if (!rows.length) {
-    return <p className="py-6 text-center text-[13px] text-neutral-500">—</p>
+    return <p className="py-6 text-center text-body-md text-neutral-500">—</p>
   }
 
   return (
@@ -381,7 +381,7 @@ export function SortableTable({
 export function EmptyHint({ messages }: { messages: string[] }) {
   if (!messages.length) return null
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-body-md text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
       {messages.map((m) => (
         <p key={m}>{m}</p>
       ))}

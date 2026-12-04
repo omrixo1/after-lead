@@ -178,7 +178,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
   const body = (
     <div className={cn('mx-auto flex max-w-[1400px] flex-col gap-6', !embedded && 'p-4 md:p-6')}>
       {reports.length === 0 ? (
-        <p className="py-12 text-center text-[13px] text-neutral-500">{t('analyticsHub.empty')}</p>
+        <p className="py-12 text-center text-body-md text-neutral-500">{t('analyticsHub.empty')}</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {reports.map((card) => (
@@ -199,7 +199,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-        <h1 className="flex flex-wrap items-center gap-1.5 text-[20px] font-semibold tracking-tight">
+        <h1 className="flex flex-wrap items-center gap-1.5 text-chart-value tracking-tight">
           {t('analyticsHub.title')}
           <InfoTip text={t('analyticsHub.subtitle')} />
         </h1>
@@ -229,21 +229,21 @@ function ReportCard({
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
           <Icon className="size-4" aria-hidden />
         </span>
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{t(card.labelKey)}</span>
+        <span className="min-w-0 flex-1 truncate text-heading-lg">{t(card.labelKey)}</span>
         <ChevronRight
           className="size-4 shrink-0 text-neutral-400 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
           aria-hidden
         />
       </span>
-      <span className="mt-2 truncate text-[13px] text-neutral-500">{t(card.descKey)}</span>
+      <span className="mt-2 truncate text-body-md text-neutral-500">{t(card.descKey)}</span>
       {value == null && !failed ? (
         <Skeleton className="mt-4 h-7 w-24 rounded-md" />
       ) : (
-        <span className="mt-4 text-[24px] font-semibold leading-7 tabular-nums tracking-tight">
+        <span className="mt-4 text-display-sm leading-7 tabular-nums tracking-tight">
           {failed ? '—' : value}
         </span>
       )}
-      <span className="mt-1 text-[12px] text-neutral-500">{t(card.metricKey)}</span>
+      <span className="mt-1 text-body-sm text-neutral-500">{t(card.metricKey)}</span>
     </Link>
   )
 }
