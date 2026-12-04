@@ -141,7 +141,7 @@ export function PosLayout() {
                         </span>
                         <span
                           className={cn(
-                            'max-w-full px-0.5 text-[10px] font-semibold leading-[1.15] tracking-tight',
+                            'max-w-full px-0.5 text-body-xs leading-[1.15] tracking-tight',
                             isActive ? 'text-white' : 'text-neutral-500 group-hover:text-neutral-300',
                           )}
                         >
@@ -173,7 +173,7 @@ export function PosLayout() {
                   <span className="flex size-10 items-center justify-center rounded-xl bg-white/[0.04] transition-colors group-hover:bg-white/[0.08]">
                     <LogOut className="size-[18px]" strokeWidth={1.75} />
                   </span>
-                  <span className="text-[10px] font-semibold leading-tight tracking-tight">
+                  <span className="text-body-xs leading-tight tracking-tight">
                     {t('pos.nav.quit')}
                   </span>
                 </button>
@@ -189,7 +189,7 @@ export function PosLayout() {
           {!online ? (
             <div
               role="status"
-              className="flex min-h-11 items-center justify-center gap-2 bg-amber-500 px-3 py-2 text-[13px] font-medium text-amber-950"
+              className="flex min-h-11 items-center justify-center gap-2 bg-amber-500 px-3 py-2 text-body-md text-amber-950"
             >
               <WifiOff className="size-4" />
               {t('pos.offlineBanner')}

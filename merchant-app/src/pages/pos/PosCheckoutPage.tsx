@@ -99,15 +99,15 @@ export function PosCheckoutPage() {
     <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-5 p-6">
       <button
         type="button"
-        className="self-start text-[13px] text-neutral-500 hover:text-neutral-800"
+        className="self-start text-button text-neutral-500 hover:text-neutral-800"
         onClick={() => navigate('/app/pos')}
       >
         ← {t('pos.backToSell')}
       </button>
 
       <div className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-        <p className="text-[13px] text-neutral-500">{t('pos.checkout.due')}</p>
-        <p className="mt-1 text-[32px] font-semibold tabular-nums tracking-tight">
+        <p className="text-body-md text-neutral-500">{t('pos.checkout.due')}</p>
+        <p className="mt-1 text-display-md tabular-nums tracking-tight">
           {formatPosMoney(total)}
         </p>
 
@@ -118,7 +118,7 @@ export function PosCheckoutPage() {
               type="button"
               onClick={() => setMethod(m)}
               className={cn(
-                'min-h-10 rounded-xl border-2 px-3 py-2 text-[13px] font-medium',
+                'min-h-10 rounded-xl border-2 px-3 py-2 text-body-md',
                 method === m
                   ? 'border-primary bg-primary/5'
                   : 'border-neutral-200 dark:border-neutral-700',
@@ -131,7 +131,7 @@ export function PosCheckoutPage() {
 
         {method === 'OTHER' ? (
           <input
-            className="mt-3 h-10 w-full rounded-xl border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
+            className="mt-3 h-10 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
             placeholder={t('pos.pay.otherNote')}
             value={otherNote}
             onChange={(e) => setOtherNote(e.target.value)}
@@ -139,9 +139,9 @@ export function PosCheckoutPage() {
         ) : (
           <div className="mt-4 space-y-3">
             <label className="block">
-              <span className="text-[12px] text-neutral-500">{t('pos.checkout.received')}</span>
+              <span className="text-label-sm text-neutral-500">{t('pos.checkout.received')}</span>
               <input
-                className="mt-1 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[16px] tabular-nums dark:border-neutral-700 dark:bg-neutral-950"
+                className="mt-1 h-11 w-full rounded-xl border border-neutral-200 px-3 text-heading-lg tabular-nums dark:border-neutral-700 dark:bg-neutral-950"
                 type="number"
                 step="0.001"
                 value={received}
@@ -153,14 +153,14 @@ export function PosCheckoutPage() {
                 <button
                   key={amt}
                   type="button"
-                  className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] tabular-nums dark:border-neutral-700"
+                  className="h-9 rounded-lg border border-neutral-200 px-3 text-body-md tabular-nums dark:border-neutral-700"
                   onClick={() => setCashReceived(amt === total ? total : amt)}
                 >
                   {amt === total ? t('pos.checkout.exact') : formatPosAmount(amt)}
                 </button>
               ))}
             </div>
-            <div className="flex justify-between text-[14px]">
+            <div className="flex justify-between text-body-md">
               <span className="text-neutral-500">{t('pos.checkout.change')}</span>
               <span className="font-semibold tabular-nums">{formatPosMoney(change)}</span>
             </div>
@@ -168,14 +168,14 @@ export function PosCheckoutPage() {
         )}
 
         {!online ? (
-          <p className="mt-3 text-[13px] text-amber-700">{t('pos.offlineBanner')}</p>
+          <p className="mt-3 text-body-md text-amber-700">{t('pos.offlineBanner')}</p>
         ) : null}
-        {error ? <p className="mt-3 text-[13px] text-red-600">{error}</p> : null}
+        {error ? <p className="mt-3 text-button text-red-600">{error}</p> : null}
 
         <Button
           type="button"
           variant="primary"
-          className="mt-5 h-12 w-full text-[15px]"
+          className="mt-5 h-12 w-full text-heading-lg"
           disabled={busy || !online || (method === 'OTHER' && !otherNote.trim())}
           onClick={() => void finalize()}
         >

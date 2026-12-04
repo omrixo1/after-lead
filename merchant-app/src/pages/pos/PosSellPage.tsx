@@ -374,7 +374,7 @@ export function PosSellPage() {
               className="hidden h-11 max-w-[220px] shrink-0 items-center rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-start transition hover:border-neutral-300 hover:bg-neutral-100 sm:flex dark:border-neutral-700 dark:bg-neutral-950 dark:hover:bg-neutral-800"
               title={t('pos.register.openSettings')}
             >
-              <span className="truncate text-[13px] font-medium leading-tight text-neutral-900 dark:text-neutral-100">
+              <span className="truncate text-body-md leading-tight text-neutral-900 dark:text-neutral-100">
                 {registerLabel}
               </span>
             </button>
@@ -384,7 +384,7 @@ export function PosSellPage() {
               <input
                 ref={searchRef}
                 autoFocus
-                className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 pe-12 ps-10 text-[15px] outline-none transition focus:border-primary focus:bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:focus:bg-neutral-900"
+                className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 pe-12 ps-10 text-heading-lg outline-none transition focus:border-primary focus:bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:focus:bg-neutral-900"
                 placeholder={t('pos.searchPlaceholder')}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
@@ -404,7 +404,7 @@ export function PosSellPage() {
             <div className="flex shrink-0 items-center gap-2">
               <div className="relative">
                 <div
-                  className="flex size-11 items-center justify-center rounded-full bg-neutral-200 text-[13px] font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100"
+                  className="flex size-11 items-center justify-center rounded-full bg-neutral-200 text-body-md text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100"
                   title={sellerLabel}
                 >
                   {initials(sellerLabel)}
@@ -483,19 +483,19 @@ export function PosSellPage() {
                     />
                   ) : (
                     <div
-                      className="flex size-full items-center justify-center text-[22px] font-semibold tracking-tight text-neutral-600/80 dark:text-neutral-300/80"
+                      className="flex size-full items-center justify-center text-display-sm tracking-tight text-neutral-600/80 dark:text-neutral-300/80"
                       style={{ background: tintFromName(group.name) }}
                     >
                       {initials(group.name)}
                     </div>
                   )}
                   {group.stockBadge === 'out' ? (
-                    <span className="absolute start-2 top-2 rounded-md bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    <span className="absolute start-2 top-2 rounded-md bg-red-600 px-1.5 py-0.5 text-body-xs text-white">
                       {t('pos.stock.out')}
                     </span>
                   ) : null}
                   {inCart > 0 ? (
-                    <span className="absolute end-2 top-2 flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground shadow-sm">
+                    <span className="absolute end-2 top-2 flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-body-xs text-primary-foreground shadow-sm">
                       {inCart}
                     </span>
                   ) : null}
@@ -508,26 +508,26 @@ export function PosSellPage() {
                   ) : null}
                 </div>
                 <div className="flex flex-1 flex-col gap-0.5 p-2.5">
-                  <p className="line-clamp-2 text-[14px] font-medium leading-[18px] text-neutral-900 dark:text-neutral-100">
+                  <p className="line-clamp-2 text-body-md leading-[18px] text-neutral-900 dark:text-neutral-100">
                     {group.name}
                   </p>
                   {multi ? (
-                    <p className="truncate text-[12px] text-neutral-500">
+                    <p className="truncate text-body-sm text-neutral-500">
                       {t('pos.variants.count', { count: group.variants.length })}
                     </p>
                   ) : group.variants[0]?.variantTitle ? (
-                    <p className="truncate text-[12px] text-neutral-500">
+                    <p className="truncate text-body-sm text-neutral-500">
                       {group.variants[0].variantTitle}
                     </p>
                   ) : (
                     <p className="h-[16px]" />
                   )}
-                  <p className="mt-1 text-[14px] font-bold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+                  <p className="mt-1 text-body-md font-semibold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
                     {priceLabel}
                   </p>
                   <p
                     className={cn(
-                      'text-[11px] font-medium',
+                      'text-badge',
                       group.stockBadge === 'out' && allowOos
                         ? 'text-amber-600'
                         : group.stockBadge === 'low'
@@ -600,7 +600,7 @@ export function PosSellPage() {
                     </div>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-72 p-3">
-                    <p className="mb-2 text-[13px] font-semibold">{t('pos.variants.pick')}</p>
+                    <p className="mb-2 text-body-md">{t('pos.variants.pick')}</p>
                     <div className="flex flex-col gap-1.5">
                       {group.variants.map((v) => {
                         const vBlocked =
@@ -617,16 +617,16 @@ export function PosSellPage() {
                             )}
                           >
                             <span className="min-w-0">
-                              <span className="block truncate text-[13px] font-medium">
+                              <span className="block truncate text-heading-md">
                                 {v.variantTitle || v.name}
                               </span>
-                              <span className="text-[11px] text-neutral-500">
+                              <span className="text-badge text-neutral-500">
                                 {v.stockBadge === 'out'
                                   ? t('pos.stock.out')
                                   : t('pos.stock.count', { count: v.available })}
                               </span>
                             </span>
-                            <span className="shrink-0 text-[13px] font-semibold tabular-nums">
+                            <span className="shrink-0 text-body-md font-semibold tabular-nums">
                               {formatPosMoney(v.price)}
                             </span>
                           </button>
@@ -663,12 +663,12 @@ export function PosSellPage() {
 
       <aside className="flex w-[380px] shrink-0 flex-col border-s border-neutral-200 bg-surface-2 dark:border-neutral-800">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-neutral-200 px-4 dark:border-neutral-800">
-          <h2 className="text-[15px] font-semibold tracking-tight">
+          <h2 className="text-heading-lg tracking-tight">
             {t('pos.cart.titleCount', { count: articleCount })}
           </h2>
           <button
             type="button"
-            className="min-h-11 px-2 text-[13px] font-medium text-neutral-500 transition hover:text-red-600 disabled:opacity-40"
+            className="min-h-11 px-2 text-button text-neutral-500 transition hover:text-red-600 disabled:opacity-40"
             onClick={clearCart}
             disabled={lines.length === 0}
           >
@@ -683,12 +683,12 @@ export function PosSellPage() {
                 <UserRound className="size-4 text-neutral-500" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-medium">{customerName}</p>
-                <p className="truncate text-[12px] text-neutral-500">{customerPhone}</p>
+                <p className="truncate text-body-md">{customerName}</p>
+                <p className="truncate text-body-sm text-neutral-500">{customerPhone}</p>
               </div>
               <button
                 type="button"
-                className="min-h-11 text-[12px] font-medium text-primary"
+                className="min-h-11 text-button text-primary"
                 onClick={() => setCustomerOpen(true)}
               >
                 {t('pos.customer.choose')}
@@ -700,7 +700,7 @@ export function PosSellPage() {
                 <UserRound className="size-4 text-neutral-500" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-medium">{walkIn}</p>
+                <p className="text-body-md">{walkIn}</p>
               </div>
               <Button
                 type="button"
@@ -721,7 +721,7 @@ export function PosSellPage() {
               <div className="flex size-14 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800">
                 <ShoppingBag className="size-7" />
               </div>
-              <p className="max-w-[220px] text-[13px] leading-5 text-neutral-500">
+              <p className="max-w-[220px] text-body-md text-neutral-500">
                 {t('pos.cart.emptyHint')}
               </p>
             </li>
@@ -739,7 +739,7 @@ export function PosSellPage() {
                         <img src={line.imageUrl} alt="" className="size-full object-contain p-0.5" />
                       ) : (
                         <div
-                          className="flex size-full items-center justify-center text-[11px] font-semibold text-neutral-600"
+                          className="flex size-full items-center justify-center text-body-xs text-neutral-600"
                           style={{ background: tintFromName(line.title) }}
                         >
                           {initials(line.title)}
@@ -749,12 +749,12 @@ export function PosSellPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate text-[13px] font-medium leading-4">{line.title}</p>
+                          <p className="truncate text-heading-md leading-4">{line.title}</p>
                           {line.variantTitle ? (
-                            <p className="truncate text-[11px] text-neutral-500">{line.variantTitle}</p>
+                            <p className="truncate text-body-xs text-neutral-500">{line.variantTitle}</p>
                           ) : null}
                           {nonPhysical ? (
-                            <span className="mt-0.5 inline-flex rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                            <span className="mt-0.5 inline-flex rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                               {t('pos.cart.nonPhysical')}
                             </span>
                           ) : null}
@@ -777,7 +777,7 @@ export function PosSellPage() {
                           >
                             <Minus className="size-3.5" />
                           </button>
-                          <span className="w-8 text-center text-[13px] font-medium tabular-nums">
+                          <span className="w-8 text-center text-button tabular-nums">
                             {line.quantity}
                           </span>
                           <button
@@ -791,7 +791,7 @@ export function PosSellPage() {
                         <div className="flex flex-col items-end gap-0.5">
                           {canPrice ? (
                             <input
-                              className="h-9 w-[7.5rem] rounded-lg border border-neutral-200 bg-transparent px-2 text-end text-[13px] tabular-nums dark:border-neutral-700"
+                              className="h-9 w-[7.5rem] rounded-lg border border-neutral-200 bg-transparent px-2 text-end text-body-md tabular-nums dark:border-neutral-700"
                               type="number"
                               step="0.001"
                               min="0"
@@ -808,11 +808,11 @@ export function PosSellPage() {
                               aria-label={formatPosMoney(line.unitPrice)}
                             />
                           ) : (
-                            <span className="text-[12px] tabular-nums text-neutral-500">
+                            <span className="text-body-sm tabular-nums text-neutral-500">
                               {formatPosMoney(line.unitPrice)}
                             </span>
                           )}
-                          <span className="text-[13px] font-semibold tabular-nums">
+                          <span className="text-body-md font-semibold tabular-nums">
                             {formatPosMoney(line.quantity * line.unitPrice)}
                           </span>
                         </div>
@@ -847,7 +847,7 @@ export function PosSellPage() {
               {t('pos.cart.discount')}
             </Button>
           </div>
-          <div className="space-y-1 text-[13px]">
+          <div className="space-y-1 text-button">
             <div className="flex justify-between">
               <span className="text-neutral-500">{t('pos.cart.subtotal')}</span>
               <span className="tabular-nums">{formatPosMoney(subtotal)}</span>
@@ -858,7 +858,7 @@ export function PosSellPage() {
                 <span className="tabular-nums">−{formatPosMoney(discountAmount)}</span>
               </div>
             ) : null}
-            <div className="flex items-baseline justify-between pt-1 text-[18px] font-semibold tracking-tight">
+            <div className="flex items-baseline justify-between pt-1 text-heading-lg tracking-tight">
               <span>{t('pos.cart.total')}</span>
               <span className="tabular-nums">{formatPosMoney(total)}</span>
             </div>
@@ -866,7 +866,7 @@ export function PosSellPage() {
           <Button
             type="button"
             variant="primary"
-            className="h-[52px] w-full text-[15px] font-semibold"
+            className="h-[52px] w-full text-heading-lg"
             disabled={lines.length === 0 || !online}
             onClick={() => navigate('/app/pos/encaisser')}
           >
@@ -877,7 +877,7 @@ export function PosSellPage() {
 
       <Modal open={customerOpen} title={t('pos.customer.choose')} description={t('pos.customer.chooseDesc')} onClose={() => setCustomerOpen(false)}>
         <input
-          className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           placeholder={t('pos.customer.search')}
           value={customerPhone}
           onChange={(e) => setCustomerPhone(e.target.value)}
@@ -885,7 +885,7 @@ export function PosSellPage() {
           autoFocus
         />
         <input
-          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           placeholder={t('pos.cart.customName')}
           value={customerName === walkIn ? '' : customerName}
           onChange={(e) => setCustomerName(e.target.value)}
@@ -896,7 +896,7 @@ export function PosSellPage() {
               <li key={c.phone}>
                 <button
                   type="button"
-                  className="flex min-h-11 w-full items-center justify-between px-3 py-2 text-start text-[13px] hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                  className="flex min-h-11 w-full items-center justify-between px-3 py-2 text-start text-body-md hover:bg-neutral-50 dark:hover:bg-neutral-800"
                   onClick={() => {
                     setCustomerName(c.name)
                     setCustomerPhone(c.phone)
@@ -938,13 +938,13 @@ export function PosSellPage() {
 
       <Modal open={customOpen} title={t('pos.cart.customItem')} description={t('pos.cart.customItemDesc')} onClose={() => setCustomOpen(false)}>
         <input
-          className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           placeholder={t('pos.cart.customName')}
           value={customName}
           onChange={(e) => setCustomName(e.target.value)}
         />
         <input
-          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           placeholder={t('pos.cart.customPrice')}
           type="number"
           step="0.001"
@@ -1002,7 +1002,7 @@ export function PosSellPage() {
           </Button>
         </div>
         <input
-          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           type="number"
           step="0.001"
           value={discountValue ?? ''}
@@ -1061,7 +1061,7 @@ function Chip({
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition',
+        'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-body-md transition',
         active
           ? 'bg-primary text-primary-foreground shadow-sm'
           : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700',

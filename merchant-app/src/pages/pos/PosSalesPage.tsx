@@ -62,7 +62,7 @@ export function PosSalesPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[18px] font-semibold">{t('pos.sales.title')}</h1>
+        <h1 className="text-heading-lg">{t('pos.sales.title')}</h1>
         <div className="flex flex-wrap gap-2">
           <FilterChip active={todayOnly} onClick={() => setTodayOnly((v) => !v)}>
             {t('pos.sales.today')}
@@ -77,7 +77,7 @@ export function PosSalesPage() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[720px] text-start text-[13px]">
+        <table className="w-full min-w-[720px] text-start text-body-md">
           <thead className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
             <tr>
               <th className="px-3 py-2 font-medium">{t('pos.sales.number')}</th>
@@ -110,7 +110,7 @@ export function PosSalesPage() {
           </tbody>
         </table>
         {items.length === 0 ? (
-          <p className="p-8 text-center text-[13px] text-neutral-500">{t('pos.sales.empty')}</p>
+          <p className="p-8 text-center text-body-md text-neutral-500">{t('pos.sales.empty')}</p>
         ) : null}
       </div>
 
@@ -120,7 +120,7 @@ export function PosSalesPage() {
             <>
             <ModalHeader title={t('pos.sales.close')} description={summaryShown.sessionDate} onClose={() => setCloseOpen(false)} />
             <ModalBody>
-            <dl className="space-y-2 text-[13px]">
+            <dl className="space-y-2 text-body-md">
               <div className="flex justify-between">
                 <dt>{t('pos.close.salesCount')}</dt>
                 <dd className="tabular-nums font-medium">{summaryShown.salesCount}</dd>
@@ -144,7 +144,7 @@ export function PosSalesPage() {
                 onChange={(e) => setCashCounted(e.target.value)}
               />
             </div>
-            <p className="mt-2 text-[13px]">
+            <p className="mt-2 text-body-md">
               {t('pos.close.difference')}:{' '}
               <strong className="tabular-nums">
                 {formatPosMoney(Number(cashCounted || 0) - summaryShown.cashExpected)}
@@ -199,18 +199,18 @@ export function PosSaleDetailPage() {
     <div className="mx-auto w-full max-w-lg p-6">
       <button
         type="button"
-        className="mb-4 text-[13px] text-neutral-500"
+        className="mb-4 text-button text-neutral-500"
         onClick={() => navigate('/app/pos/ventes')}
       >
         ← {t('pos.sales.title')}
       </button>
       <div className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-        <h1 className="text-[18px] font-semibold">{sale.number}</h1>
-        <p className="mt-1 text-[13px] text-neutral-500">
+        <h1 className="text-heading-lg">{sale.number}</h1>
+        <p className="mt-1 text-page-title text-neutral-500">
           {formatAppDateTime(sale.createdAt)} · {sale.customerName}
         </p>
-        <p className="mt-4 text-[28px] font-semibold tabular-nums">{formatPosMoney(sale.total)}</p>
-        <p className="text-[13px] text-neutral-500">
+        <p className="mt-4 text-display-sm tabular-nums">{formatPosMoney(sale.total)}</p>
+        <p className="text-body-md text-neutral-500">
           {sale.paymentMethod === 'CASH' ? t('pos.pay.cash') : t('pos.pay.other')}
           {sale.sellerName ? ` · ${sale.sellerName}` : ''}
         </p>
@@ -255,7 +255,7 @@ function FilterChip({
       type="button"
       onClick={onClick}
       className={cn(
-        'h-8 rounded-full px-3 text-[12px] font-medium',
+        'h-8 rounded-full px-3 text-body-sm',
         active
           ? 'bg-primary text-primary-foreground'
           : 'border border-neutral-200 bg-surface-2 dark:border-neutral-700',

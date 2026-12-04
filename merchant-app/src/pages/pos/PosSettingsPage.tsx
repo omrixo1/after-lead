@@ -75,13 +75,13 @@ export function PosSettingsPage() {
   return (
     <div className="mx-auto w-full max-w-xl space-y-5 p-6">
       <div>
-        <h1 className="text-[18px] font-semibold">{t('pos.settings.title')}</h1>
+        <h1 className="text-heading-lg">{t('pos.settings.title')}</h1>
       </div>
 
       <Field label={t('pos.settings.channel')}>
-        <p className="text-[14px] font-medium">
+        <p className="text-body-md">
           {reg.channelName}{' '}
-          <span className="ms-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] uppercase text-neutral-500 dark:bg-neutral-800">
+          <span className="ms-2 rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs uppercase text-neutral-500 dark:bg-neutral-800">
             {t('pos.settings.system')}
           </span>
         </p>
@@ -89,7 +89,7 @@ export function PosSettingsPage() {
 
       <Field label={t('pos.settings.boutique')}>
         <select
-          className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           value={reg.boutiqueId}
           onChange={(e) => setReg({ ...reg, boutiqueId: e.target.value })}
         >
@@ -103,7 +103,7 @@ export function PosSettingsPage() {
 
       <Field label={t('pos.settings.warehouse')}>
         <select
-          className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           value={reg.warehouseId}
           onChange={(e) => setReg({ ...reg, warehouseId: e.target.value })}
         >
@@ -117,7 +117,7 @@ export function PosSettingsPage() {
 
       <Field label={t('pos.settings.completionStage')}>
         <select
-          className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           value={reg.completionStageId ?? ''}
           onChange={(e) => setReg({ ...reg, completionStageId: e.target.value || null })}
         >
@@ -132,14 +132,14 @@ export function PosSettingsPage() {
 
       <Field label={t('pos.settings.defaultCustomer')}>
         <input
-          className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
+          className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           value={reg.defaultCustomerName}
           onChange={(e) => setReg({ ...reg, defaultCustomerName: e.target.value })}
         />
       </Field>
 
       <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-4 py-3 dark:border-neutral-700">
-        <p className="text-[13px] font-medium">{t('pos.settings.printReceipt')}</p>
+        <p className="text-body-md">{t('pos.settings.printReceipt')}</p>
         <Switch
           checked={reg.printReceipt}
           onCheckedChange={(v) => setReg({ ...reg, printReceipt: v })}
@@ -148,8 +148,8 @@ export function PosSettingsPage() {
 
       <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-4 py-3 dark:border-neutral-700">
         <div>
-          <p className="text-[13px] font-medium">{t('pos.settings.sellWithoutStock')}</p>
-          <p className="text-[12px] text-neutral-500">{t('pos.settings.sellWithoutStockHelp')}</p>
+          <p className="text-body-md">{t('pos.settings.sellWithoutStock')}</p>
+          <p className="text-body-sm text-neutral-500">{t('pos.settings.sellWithoutStockHelp')}</p>
         </div>
         <Switch
           checked={reg.allowSellWithoutStock}
@@ -175,7 +175,7 @@ export function PosSettingsPage() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[13px] font-medium">{label}</span>
+      <span className="mb-1.5 block text-label">{label}</span>
       {children}
     </label>
   )
