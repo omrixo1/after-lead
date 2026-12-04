@@ -24,11 +24,20 @@ import { cn } from '@/lib/utils'
 export function PosLayout() {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { loaded, can, access } = useMyAccess(token)
   const [online, setOnline] = useState(
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
+
+  useEffect(() => {
+    const tenant = user?.tenantName?.trim()
+    const prev = document.title
+    document.title = tenant ? t('app.documentTitle', { workspace: tenant }) : t('app.brand')
+    return () => {
+      document.title = prev
+    }
+  }, [user?.tenantName, t])
 
   useEffect(() => {
     const on = () => setOnline(true)

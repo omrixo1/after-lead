@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { formatMoney } from '@afterlead/shared'
+import { translateDiscountLabel } from '@/lib/discount-label'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import type { StageNameI18n } from '@afterlead/shared'
@@ -4147,12 +4148,14 @@ export function OrdersRichPage() {
             </TooltipTrigger>
             <TooltipContent>{updatedAgoText}</TooltipContent>
           </Tooltip>
-          <span
-            className="hidden whitespace-nowrap text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400 min-[1100px]:inline"
-            aria-live="off"
-          >
-            {updatedAgoText}
-          </span>
+          {!listBusy ? (
+            <span
+              className="hidden whitespace-nowrap text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400 min-[1100px]:inline"
+              aria-live="off"
+            >
+              {updatedAgoText}
+            </span>
+          ) : null}
           <Button type="button" onClick={() => setCreateOpen(true)}>
             <Plus />
             {t('orders.create')}
@@ -5126,7 +5129,9 @@ export function OrdersRichPage() {
               <div className={cn('mt-2 space-y-0.5 border-t border-neutral-100 pt-2 text-[12px] dark:border-white/[0.08]', dt.secondary)}>
                 <p className="flex justify-between"><span>{t('orderDrawer.subtotal')}</span><span className={dt.nums}>{hoverPreview.order.subtotalLabel}</span></p>
                 <p className="flex justify-between">
-                  <span>{t('orderDrawer.discount')}{hoverPreview.order.discountLabel ? ` (${hoverPreview.order.discountLabel})` : ''}</span>
+                  <span>
+                    {translateDiscountLabel(hoverPreview.order.discountLabel, t) ?? t('orderDrawer.discount')}
+                  </span>
                   <span className={dt.nums}>{hoverPreview.order.discountText}</span>
                 </p>
                 <p className="flex justify-between"><span>{t('orderDrawer.deliveryFee')}</span><span className={dt.nums}>{hoverPreview.order.fee}</span></p>
@@ -5152,9 +5157,11 @@ export function OrdersRichPage() {
             </FilterSelect>
           </label>
           <div className="flex items-center gap-1.5">
-            <span className={cn('me-2 text-[12px]', dt.nums)}>
-              {t('orders.rangeOf', { from: rangeFrom, to: rangeTo, total })}
-            </span>
+            {!listBusy ? (
+              <span className={cn('me-2 text-[12px]', dt.nums)}>
+                {t('orders.rangeOf', { from: rangeFrom, to: rangeTo, total })}
+              </span>
+            ) : null}
             <PagerBtn disabled={page <= 0} onClick={() => patchParams({ page: String(page) })} label={t('common.previous')}>
               <ChevronLeft className="size-4" />
             </PagerBtn>

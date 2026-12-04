@@ -20,11 +20,15 @@ export function WmsReceptionPage() {
     label: t(`nav.tab.${id}` as MessageKey),
   }))
 
+  const panel = tabs.length === 1 ? <ReceptionReceivePanel /> : null
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
-      <UrlTabs tabs={tabs}>
-        {(tab) => (tab === 'ranger' ? <WmsPutawayPage /> : <ReceptionReceivePanel />)}
-      </UrlTabs>
+      {panel ?? (
+        <UrlTabs tabs={tabs}>
+          {(tab) => (tab === 'ranger' ? <WmsPutawayPage /> : <ReceptionReceivePanel />)}
+        </UrlTabs>
+      )}
     </div>
   )
 }

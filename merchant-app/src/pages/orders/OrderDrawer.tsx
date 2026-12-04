@@ -46,6 +46,7 @@ import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { OrderPrepackChip } from '@/pages/wms/handouts/OrderPrepackChip'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
+import { translateDiscountLabel } from '@/lib/discount-label'
 import { useI18n } from '@/lib/i18n'
 import { AddressCard } from '@/components/address/AddressCard'
 import type { AddressValue } from '@/components/address/address-model'
@@ -103,6 +104,7 @@ type StockLine = {
   index: number
   tone?: 'green' | 'orange' | 'red' | string
   available?: number | null
+  shelfAvailable?: number | null
   label?: string | null
 }
 
@@ -295,8 +297,7 @@ export function OrderDrawer({
       stock: stockLines?.find((l) => l.index === i),
     })) ?? []
 
-  const storeName =
-    order?.boutiqueName || detail?.boutique?.name || order?.channelName || order?.source || ''
+  const discountLabelText = translateDiscountLabel(order?.discountLabel, t)
   // Same field as the list: the detail first, then the row; « Sans livreur » only when neither has a livreur
   // (the label used to win as soon as the detail had none, hiding the livreur the list showed).
   const carrierName =
@@ -349,12 +350,6 @@ export function OrderDrawer({
               </div>
             </ModalHeader>
             <div className="flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-2 text-[13px] dark:border-neutral-800">
-              <span
-                className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
-                title={order.channelName ?? order.source}
-              >
-                {storeName}
-              </span>
               {order.externalChangedAt || detail?.externalChangedAt ? (
                 <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
                   {t('orderDrawer.changedOnShop')}
@@ -595,7 +590,14 @@ export function OrderDrawer({
                                     {p.discountPct > 0 ? ` ${t('orderDrawer.lineDiscount', { pct: formatPct(p.discountPct) })}` : ''}
                                     {` · ${p.netTotal}`}
                                     {showStock && p.stock?.available != null
-                                      ? t('orderDrawer.available', { count: p.stock.available })
+                                      ? parcelOnly
+                                        ? p.stock.shelfAvailable != null
+                                          ? ` · ${t('orderDrawer.stockParcelShelf', {
+                                              parcels: p.stock.available,
+                                              stock: p.stock.shelfAvailable,
+                                            })}`
+                                          : ` · ${t('orderDrawer.available', { count: p.stock.available })}`
+                                        : ` · ${t('orderDrawer.available', { count: p.stock.available })}`
                                       : showStock && p.stock?.label
                                         ? ` · ${p.stock.label}`
                                         : ''}
@@ -627,8 +629,7 @@ export function OrderDrawer({
                         </div>
                         <div className="mt-1 flex justify-between text-[13px]">
                           <span className="text-neutral-500">
-                            {t('orderDrawer.discount')}
-                            {order.discountLabel ? ` (${order.discountLabel})` : ''}
+                            {discountLabelText ?? t('orderDrawer.discount')}
                           </span>
                           <span className={cn('text-emerald-700 dark:text-emerald-400', dt.nums)}>{order.discount}</span>
                         </div>

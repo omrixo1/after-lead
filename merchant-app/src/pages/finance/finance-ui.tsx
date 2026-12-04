@@ -9,7 +9,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { EmptyState, KpiCard, Skeleton, SkeletonKpi } from '@afterlead/ui'
+import { EmptyState, KpiCard, Skeleton, SkeletonKpi, SkeletonTabs } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { millimesToLabel } from '@/lib/finance-api'
@@ -358,14 +358,14 @@ export function FinanceTable({
 
 export function FinanceSkeleton() {
   return (
-    <div className="flex flex-col gap-4">
+    <div aria-busy="true" className="flex flex-col gap-4">
+      <SkeletonTabs count={6} />
+      <Skeleton className="h-36 w-full rounded-xl" />
       <div className={FINANCE_KPI_GRID}>
-        {Array.from({ length: 4 }).map((_, i) => (
+        {Array.from({ length: 8 }).map((_, i) => (
           <SkeletonKpi key={i} />
         ))}
       </div>
-      <Skeleton className="h-40 w-full rounded-xl" />
-      <Skeleton className="h-56 w-full rounded-xl" />
     </div>
   )
 }

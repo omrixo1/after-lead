@@ -16,6 +16,7 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.held.withAgent':
       '{count} commande en cours chez {agent}, libération dans {minutes} min',
     'confirmationQueue.searching.title': 'Recherche de la prochaine commande…',
+    'confirmationQueue.claiming.title': 'Attribution d’une commande…',
     'confirmationQueue.retryFailed': 'Serveur injoignable — nouvel essai automatique.',
     'confirmationQueue.claimError': 'Impossible de charger la prochaine commande. Réessayez.',
     'confirmationQueue.retry': 'Réessayer',
@@ -237,6 +238,7 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.held.withAgent':
       '{count} order in progress with {agent}, releases in {minutes} min',
     'confirmationQueue.searching.title': 'Finding your next order…',
+    'confirmationQueue.claiming.title': 'Reserving your next order…',
     'confirmationQueue.retryFailed': 'Can’t reach the server — retrying automatically.',
     'confirmationQueue.claimError': 'Couldn’t load the next order. Try again.',
     'confirmationQueue.retry': 'Retry now',
@@ -458,6 +460,7 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.held.withAgent':
       '{count} طلب قيد المعالجة لدى {agent}، التحرير خلال {minutes} د',
     'confirmationQueue.searching.title': 'جارٍ البحث عن الطلب التالي…',
+    'confirmationQueue.claiming.title': 'جارٍ تخصيص الطلب التالي…',
     'confirmationQueue.retryFailed': 'تعذّر الوصول إلى الخادم — إعادة المحاولة تلقائيًا.',
     'confirmationQueue.claimError': 'تعذّر تحميل الطلب التالي. أعد المحاولة.',
     'confirmationQueue.retry': 'إعادة المحاولة',

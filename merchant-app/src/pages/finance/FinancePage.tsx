@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SupplierCombobox } from '@/components/finance/SupplierCombobox'
 import { SupplierPaymentModal } from '@/components/finance/SupplierPaymentModal'
 import { useAuth } from '@/auth/auth-context'
+import { ContentFade } from '@/components/ui/content-fade'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
   buildFinancePayroll,
@@ -292,7 +293,7 @@ function OverviewPanel({
     overview.monthly.length > 0
 
   return (
-    <div className="flex flex-col gap-4">
+    <ContentFade className="flex flex-col gap-4">
       <FinanceNetHero
         netMillimes={k.net.amountMillimes}
         marginPct={k.marginPct}
@@ -385,7 +386,7 @@ function OverviewPanel({
           </div>
         </FinanceSection>
       </div>
-    </div>
+    </ContentFade>
   )
 }
 

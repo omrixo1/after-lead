@@ -17,29 +17,27 @@ export function ReturnsPage() {
   const [scanOpen, setScanOpen] = useState(false)
   const [rows, setRows] = useState<ScanBatchRow[]>([])
 
+  const scanButton = canReceive ? (
+    <Button type="button" onClick={() => setScanOpen(true)}>
+      <ScanLine />
+      {t('returnsUi.scan')}
+      {rows.length > 0 ? (
+        <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+          {rows.length}
+        </span>
+      ) : null}
+    </Button>
+  ) : null
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface-1">
-      {canReceive ? (
-        <div className="flex shrink-0 items-center gap-2 px-4 pt-3 md:px-6">
-          <Button type="button" onClick={() => setScanOpen(true)}>
-            <ScanLine />
-            {t('returnsUi.scan')}
-            {rows.length > 0 ? (
-              <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
-                {rows.length}
-              </span>
-            ) : null}
-          </Button>
-        </div>
-      ) : null}
-      <div className="min-h-0 flex-1">
-        <OrdersListView
-          title={t('nav.orders.returns')}
-          emptyKey="orders.returns.empty"
-          label={t('nav.orders.returns')}
-          status="RETURNED"
-        />
-      </div>
+      <OrdersListView
+        title={t('nav.orders.returns')}
+        emptyKey="orders.returns.empty"
+        label={t('nav.orders.returns')}
+        status="RETURNED"
+        headerActions={scanButton}
+      />
       {canReceive ? (
         <ScanBatchModal
           open={scanOpen}

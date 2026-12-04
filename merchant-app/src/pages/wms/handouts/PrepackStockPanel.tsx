@@ -68,7 +68,10 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
         className="rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-[13px] text-neutral-600 shadow-card dark:text-neutral-300"
         data-testid="prepack-summary"
       >
-        {t('wmsHandout.stock.summary', { total: sum('parcels'), free: sum('free'), reserved: sum('reserved') })}
+        {t(
+          sum('parcels') === 1 ? 'wmsHandout.stock.summary.one' : 'wmsHandout.stock.summary.other',
+          { total: sum('parcels'), free: sum('free'), reserved: sum('reserved') },
+        )}
       </p>
       {items.length === 0 ? (
         <EmptyState icon={PackageOpen} title={t('wmsHandout.stock.empty.title')} description={t('wmsHandout.stock.empty.body')} />
@@ -89,7 +92,12 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
               {grouped.rows.map((row) => (
                 <tr key={row.key} className="border-t border-neutral-100 dark:border-white/[0.06]">
                   <td className="px-3 py-2 font-medium">
-                    {row.product}
+                    <span>{row.product}</span>
+                    {row.sku ? (
+                      <span className="block text-xs font-normal text-neutral-500" dir="ltr">
+                        {row.sku}
+                      </span>
+                    ) : null}
                     {manyWarehouses ? <span className="block text-xs font-normal text-neutral-500">{row.warehouse}</span> : null}
                   </td>
                   {grouped.sizes.map((size) => {
@@ -338,7 +346,10 @@ export function unpackSummary(t: Translate, bags: number, unitsPerBag: number): 
  * listed products (`formatSizes`) plus any size that holds bags; mixed packs sit in their own row, « Unité » column.
  */
 export function groupPrepackStock(items: PrepackStockItem[], formatSizes: Array<{ variantId: string; sizes: number[] }> = []) {
-  const rows = new Map<string, { key: string; product: string; warehouse: string; cells: Map<number, PrepackStockItem> }>()
+  const rows = new Map<
+    string,
+    { key: string; product: string; sku: string | null; warehouse: string; cells: Map<number, PrepackStockItem> }
+  >()
   const sizes = new Set<number>([1])
   const offerSizes = new Map(formatSizes.map((f) => [f.variantId, f.sizes]))
   for (const i of items) {
@@ -348,6 +359,7 @@ export function groupPrepackStock(items: PrepackStockItem[], formatSizes: Array<
     const row = rows.get(key) ?? {
       key,
       product: single ? (line.variant?.title ?? i.template.name) : i.template.name,
+      sku: single ? line.variant?.sku ?? null : null,
       warehouse: i.warehouse.name,
       cells: new Map<number, PrepackStockItem>(),
     }

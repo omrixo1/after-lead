@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@afterlead/ui'
 import { dt } from '@/components/data-table'
 import type { ConfirmationOrderCard } from '@/lib/confirmation-api'
+import { translateDiscountLabel } from '@/lib/discount-label'
 import { useI18n } from '@/lib/i18n'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
@@ -97,6 +98,7 @@ export function OrderLinesEditor({
   const setAddOpen = onAddOpenChange ?? setOwnAddOpen
   const [feeEdit, setFeeEdit] = useState<string | null>(null)
   const products = cartProducts(lines)
+  const discountLabelText = translateDiscountLabel(totals.discountLabel, t)
 
   function saveFee() {
     if (feeEdit === null || !onFeeChange) return
@@ -241,8 +243,7 @@ export function OrderLinesEditor({
         {(totals.discount ?? 0) > 0 ? (
           <div className="flex items-center justify-between">
             <span className={dt.secondary}>
-              {t('confirmationQueue.totals.discount')}
-              {totals.discountLabel ? ` (${totals.discountLabel})` : ''}
+              {discountLabelText ?? t('confirmationQueue.totals.discount')}
             </span>
             <span className={cn('tabular-nums text-emerald-700 dark:text-emerald-400', dt.nums)}>
               −{money(totals.discount ?? 0, currency)}

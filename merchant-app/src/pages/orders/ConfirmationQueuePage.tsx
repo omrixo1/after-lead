@@ -144,6 +144,7 @@ import {
   zoneEditInvalid,
   type AddressValue,
 } from '@/components/address/address-model'
+import { translateDiscountLabel } from '@/lib/discount-label'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
@@ -437,6 +438,31 @@ const LINE_UNDO_MS = 6000
  * le chevron ouvre le menu des autres statuts (1–3 au clavier).
  * l’annulation garde ses motifs en puces inline sous la grille.
  */
+function confirmBlockReason(
+  emptyOrder: boolean,
+  address: AddressValue,
+  t: (key: MessageKey) => string,
+): string | null {
+  if (emptyOrder) return t('confirmationQueue.emptyOrderHint')
+  const issues = addressIssues(address, { requireDelegation: true })
+  if (issues.governorate) return t('address.missing.governorate')
+  if (issues.delegation) return t('address.missing.delegation')
+  if (issues.street) return t('address.missing.street')
+  return null
+}
+
+function perfMark(kind: 'next' | 'carrier' | 'stock' | 'upsell', phase: 'start' | 'end') {
+  try {
+    const mark = `confirmation:${kind}:${phase}`
+    performance.mark(mark)
+    if (phase === 'end') {
+      performance.measure(`confirmation:${kind}`, `confirmation:${kind}:start`, mark)
+    }
+  } catch {
+    /* optional */
+  }
+}
+
 function DecisionPanel(props: {
   okFlash?: boolean
   order: ConfirmationOrderCard
@@ -490,6 +516,8 @@ function DecisionPanel(props: {
   } = props
   const { t } = useI18n()
   const disabled = busy || !active
+  const confirmBlocked = emptyOrder || zoneMissing
+  const blockReason = confirmBlocked ? confirmBlockReason(emptyOrder, toAddressValue(order), t) : null
   const outcomeBtn =
     'inline-flex h-14 items-center justify-center gap-1.5 rounded-lg px-2 text-[14px] font-medium transition-colors disabled:opacity-50'
 
@@ -548,17 +576,15 @@ function DecisionPanel(props: {
         </p>
 
         <div
-          title={
-            emptyOrder
-              ? t('confirmationQueue.emptyOrderHint')
-              : zoneMissing
-                ? t('confirmationQueue.zoneRequired')
-                : undefined
-          }
           className={cn(
             'flex h-16 w-full overflow-hidden rounded-lg',
-            willAwaitStock ? 'bg-amber-600' : 'bg-emerald-600',
-            props.statusMenuOpen &&
+            confirmBlocked
+              ? 'bg-neutral-200 dark:bg-neutral-800'
+              : willAwaitStock
+                ? 'bg-amber-600'
+                : 'bg-emerald-600',
+            !confirmBlocked &&
+              props.statusMenuOpen &&
               (willAwaitStock
                 ? 'ring-2 ring-amber-300 ring-offset-1 dark:ring-offset-neutral-900'
                 : 'ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-neutral-900'),
@@ -566,11 +592,14 @@ function DecisionPanel(props: {
         >
           <button
             type="button"
-            disabled={disabled || emptyOrder || zoneMissing}
+            disabled={disabled || confirmBlocked}
             aria-label={t('confirmationQueue.confirmAria')}
             className={cn(
-              'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
-              willAwaitStock ? 'hover:bg-amber-700' : 'hover:bg-emerald-700',
+              'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-[16px] font-semibold transition-colors',
+              confirmBlocked
+                ? 'text-neutral-500 dark:text-neutral-400'
+                : 'text-white disabled:opacity-50',
+              !confirmBlocked && (willAwaitStock ? 'hover:bg-amber-700' : 'hover:bg-emerald-700'),
             )}
             title={
               emptyOrder
@@ -618,11 +647,14 @@ function DecisionPanel(props: {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                disabled={disabled || emptyOrder || zoneMissing}
+                disabled={disabled || confirmBlocked}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
-                  'inline-flex w-12 shrink-0 items-center justify-center border-s border-white/25 text-white transition-colors disabled:opacity-50',
-                  willAwaitStock ? 'hover:bg-amber-700' : 'hover:bg-emerald-700',
+                  'inline-flex w-12 shrink-0 items-center justify-center border-s transition-colors',
+                  confirmBlocked
+                    ? 'border-neutral-300 text-neutral-500 dark:border-neutral-700 dark:text-neutral-400'
+                    : 'border-white/25 text-white disabled:opacity-50',
+                  !confirmBlocked && (willAwaitStock ? 'hover:bg-amber-700' : 'hover:bg-emerald-700'),
                 )}
               >
                 <ChevronDown className="size-5 opacity-90" />
@@ -685,6 +717,11 @@ function DecisionPanel(props: {
           </DropdownMenuContent>
         </DropdownMenu>
         </div>
+        {blockReason ? (
+          <p className={cn('text-[12px] leading-snug', dt.secondary)} role="status">
+            {blockReason}
+          </p>
+        ) : null}
 
         <div className="grid grid-cols-2 gap-2">
           <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
@@ -931,6 +968,7 @@ export function ConfirmationQueuePage() {
   /** Re-arms the idle retry after every attempt (a failed /next must not stop the loop). */
   const [retryTick, setRetryTick] = useState(0)
   const [claimLoadError, setClaimLoadError] = useState<ClaimLoadErrorKind | null>(null)
+  const [claimingNext, setClaimingNext] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -986,7 +1024,10 @@ export function ConfirmationQueuePage() {
           `carrierPreview:${order?.id ?? ''}:${order?.shippingGov ?? ''}:${order?.shippingCity ?? ''}`,
         )
       : ['config', 'settings', 'carrierPreview', 'disabled'],
-    queryFn: () => fetchOrderCarrierPreview(token!, order!.id),
+    queryFn: () => {
+      perfMark('carrier', 'start')
+      return fetchOrderCarrierPreview(token!, order!.id).finally(() => perfMark('carrier', 'end'))
+    },
     enabled: Boolean(token && queryScope && order?.id),
     staleTime: 30_000,
     placeholderData: keepPreviousData,
@@ -1052,6 +1093,7 @@ export function ConfirmationQueuePage() {
       return
     }
     let cancelled = false
+    perfMark('stock', 'start')
     void previewOrderStock(
       token,
       order.lines.map((l) => ({
@@ -1068,6 +1110,9 @@ export function ConfirmationQueuePage() {
       })
       .catch(() => {
         if (!cancelled) setStockPreview(null)
+      })
+      .finally(() => {
+        if (!cancelled) perfMark('stock', 'end')
       })
     return () => {
       cancelled = true
@@ -1177,9 +1222,15 @@ export function ConfirmationQueuePage() {
   const loadNext = useCallback(
     async (opts?: { announce?: boolean; refreshSession?: boolean }) => {
       if (!token) return
+      setClaimingNext(true)
+      perfMark('next', 'start')
       try {
         const res = await fetchConfirmationNext(token)
         applyNextPayload(res, { announce: opts?.announce })
+        if (opts?.refreshSession !== false) {
+          // Soft: don't block; session counters are bumped locally on outcome.
+          void refreshSession()
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : ''
         if (/sortie de file|plus confirmable|déjà en /i.test(msg)) {
@@ -1188,10 +1239,9 @@ export function ConfirmationQueuePage() {
         } else {
           throw err
         }
-      }
-      if (opts?.refreshSession !== false) {
-        // Soft: don't block; session counters are bumped locally on outcome.
-        void refreshSession()
+      } finally {
+        perfMark('next', 'end')
+        setClaimingNext(false)
       }
     },
     [token, refreshSession, applyNextPayload],
@@ -1254,6 +1304,8 @@ export function ConfirmationQueuePage() {
         setLoading(false)
         if (s?.state === 'ACTIVE') {
           try {
+            if (!cancelled) setClaimingNext(true)
+            perfMark('next', 'start')
             const res = await fetchConfirmationNext(token)
             if (!cancelled) applyNextPayload(res)
           } catch (err) {
@@ -1265,6 +1317,11 @@ export function ConfirmationQueuePage() {
                 ? t('confirmationQueue.retryFailed')
                 : t('confirmationQueue.claimError'),
             )
+          } finally {
+            if (!cancelled) {
+              perfMark('next', 'end')
+              setClaimingNext(false)
+            }
           }
         }
       })
@@ -2143,12 +2200,16 @@ export function ConfirmationQueuePage() {
     }
     let cancelled = false
     const id = window.setTimeout(() => {
+      perfMark('upsell', 'start')
       void fetchUpsellPreview(token, order.id)
         .then((p) => {
           if (!cancelled) setUpsellPreview(p)
         })
         .catch(() => {
           if (!cancelled) setUpsellPreview(null)
+        })
+        .finally(() => {
+          if (!cancelled) perfMark('upsell', 'end')
         })
     }, 200)
     return () => {
@@ -2555,6 +2616,7 @@ export function ConfirmationQueuePage() {
           hasConnectedStore={stats.hasConnectedStore}
           closedLabel={closedLabel}
           busy={busy}
+          claiming={claimingNext}
           claimLoadError={claimLoadError}
           onRetry={() =>
             void run(async () => {
@@ -2788,7 +2850,13 @@ export function ConfirmationQueuePage() {
                     token={token}
                     currency={order.currency}
                     lines={order.lines ?? []}
-                    totals={{ subtotal: order.subtotal, discount, discountLabel: order.discountLabel, fee: cod.fee, total: cod.total }}
+                    totals={{
+                      subtotal: order.subtotal,
+                      discount,
+                      discountLabel: translateDiscountLabel(order.discountLabel, t),
+                      fee: cod.fee,
+                      total: cod.total,
+                    }}
                     onChangeOffer={changeLineOffer}
                     onRemove={removeLine}
                     onAdd={addProduct}
@@ -3126,17 +3194,14 @@ export function ConfirmationQueuePage() {
               <button
                 type="button"
                 disabled={busy || !active || (order.lines ?? []).length === 0 || zoneMissing}
-                title={
-                  (order.lines ?? []).length === 0
-                    ? t('confirmationQueue.emptyOrderHint')
-                    : zoneMissing
-                      ? t('confirmationQueue.zoneRequired')
-                      : undefined
-                }
                 onClick={() => void onOutcome('confirmed')}
                 className={cn(
-                  'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold text-white disabled:opacity-50',
-                  stockPreview?.willAwaitStock ? 'bg-amber-600' : 'bg-emerald-600',
+                  'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold disabled:opacity-50',
+                  (order.lines ?? []).length === 0 || zoneMissing
+                    ? 'bg-neutral-200 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
+                    : stockPreview?.willAwaitStock
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-emerald-600 text-white',
                 )}
               >
                 <CheckCircle2 className="size-4 shrink-0 max-[479px]:hidden" />
@@ -3345,7 +3410,7 @@ export function ConfirmationQueuePage() {
                   return {
                     subtotal: order.subtotal,
                     discount: resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total }),
-                    discountLabel: order.discountLabel,
+                    discountLabel: translateDiscountLabel(order.discountLabel, t),
                     fee: cod.fee,
                     total: cod.total,
                   }
@@ -3487,6 +3552,7 @@ function QueueIdlePanel({
   hasConnectedStore,
   closedLabel,
   busy,
+  claiming,
   claimLoadError,
   onRetry,
 }: {
@@ -3496,6 +3562,7 @@ function QueueIdlePanel({
   hasConnectedStore: boolean | undefined
   closedLabel: string
   busy: boolean
+  claiming?: boolean
   claimLoadError: ClaimLoadErrorKind | null
   onRetry: () => void
 }) {
@@ -3514,7 +3581,9 @@ function QueueIdlePanel({
     return (
       <div className={shell}>
         <Spinner className="mb-3 size-8 text-neutral-400" />
-        <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.searching.title')}</p>
+        <p className={cn('text-[16px] font-semibold', dt.primary)}>
+          {claiming ? t('confirmationQueue.claiming.title') : t('confirmationQueue.searching.title')}
+        </p>
         {claimLoadError ? retryButton : null}
       </div>
     )

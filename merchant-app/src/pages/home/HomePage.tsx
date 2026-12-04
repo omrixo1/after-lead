@@ -26,6 +26,7 @@ import {
   type ChartGroupBy,
   type ChartSeriesDef,
 } from '@/components/charts'
+import { ContentFade } from '@/components/ui/content-fade'
 import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { OverdueHandoutsBanner } from '@/components/wms/OverdueHandoutsBanner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -432,7 +433,7 @@ export function HomePage() {
             <RefreshIcon spinning={cardsLoading || refreshing} />
           </Button>
 
-          {stamp ? (
+          {stamp && !cardsLoading ? (
             <p className="ms-auto shrink-0 text-[12px] tabular-nums text-neutral-400">
               {t('home.updatedAgo', { ago: updatedLabel })}
             </p>
@@ -455,7 +456,7 @@ export function HomePage() {
       {cardsLoading ? (
         <HomePageSkeleton />
       ) : attention ? (
-        <div className="flex flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300">
+        <ContentFade className="flex flex-col gap-4">
           <div>
             <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
               {t('home.attention.title')}
@@ -640,7 +641,7 @@ export function HomePage() {
               {t('home.moreInAnalytics')}
             </Link>
           </p>
-        </div>
+        </ContentFade>
       ) : null}
     </section>
   )

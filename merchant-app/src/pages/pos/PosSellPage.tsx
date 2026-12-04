@@ -34,6 +34,8 @@ import {
 } from '@/lib/pos-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
+import { ContentFade } from '@/components/ui/content-fade'
+import { PosSellSkeleton } from '@/components/skeletons/page-skeletons'
 import { usePosDeviceKey } from '@/pages/pos/pos-device'
 
 function lineKey(item: { variantId?: string | null; custom?: boolean; title: string }) {
@@ -358,11 +360,11 @@ export function PosSellPage() {
     .join(' · ')
 
   if (loading) {
-    return <div className="flex flex-1 items-center justify-center text-sm">{t('common.loading')}</div>
+    return <PosSellSkeleton />
   }
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <ContentFade className="flex min-h-0 flex-1">
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="shrink-0 border-b border-neutral-200/90 bg-surface-2 px-3 py-2.5 dark:border-neutral-800">
           <div className="flex items-center gap-3">
@@ -504,25 +506,6 @@ export function PosSellPage() {
                       </span>
                     </span>
                   ) : null}
-                  <button
-                    type="button"
-                    className={cn(
-                      'absolute end-2 bottom-2 flex size-8 items-center justify-center rounded-full bg-white/90 text-neutral-400 shadow-sm backdrop-blur transition hover:text-amber-500 dark:bg-neutral-900/90',
-                      favorites.includes(group.productId) && 'text-amber-500',
-                    )}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      toggleFavorite(group.productId)
-                    }}
-                    aria-label={t('pos.favorites')}
-                  >
-                    <Star
-                      className={cn(
-                        'size-3.5',
-                        favorites.includes(group.productId) && 'fill-current',
-                      )}
-                    />
-                  </button>
                 </div>
                 <div className="flex flex-1 flex-col gap-0.5 p-2.5">
                   <p className="line-clamp-2 text-[14px] font-medium leading-[18px] text-neutral-900 dark:text-neutral-100">
@@ -566,6 +549,32 @@ export function PosSellPage() {
               </>
             )
 
+            const favoriteBtn = (
+              <button
+                type="button"
+                className={cn(
+                  'absolute end-2 bottom-2 z-10 flex size-8 items-center justify-center rounded-full bg-white/90 text-neutral-400 shadow-sm backdrop-blur transition hover:text-amber-500 dark:bg-neutral-900/90',
+                  favorites.includes(group.productId) && 'text-amber-500',
+                )}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleFavorite(group.productId)
+                }}
+                aria-label={t('pos.favorites')}
+              >
+                <Star
+                  className={cn('size-3.5', favorites.includes(group.productId) && 'fill-current')}
+                />
+              </button>
+            )
+
+            const cardClass = cn(
+              'group relative flex min-w-[160px] flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-surface-2 text-start shadow-card transition duration-200 dark:border-neutral-800',
+              'hover:-translate-y-0.5 hover:shadow-md',
+              blocked && 'pointer-events-none opacity-45 grayscale-[0.35]',
+              pulseId === group.productId && 'animate-[posPulse_0.4s_ease]',
+            )
+
             if (multi) {
               return (
                 <Popover
@@ -574,18 +583,21 @@ export function PosSellPage() {
                   onOpenChange={(open) => setVariantPicker(open ? group.productId : null)}
                 >
                   <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      disabled={blocked}
-                      className={cn(
-                        'group relative flex min-w-[160px] flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-surface-2 text-start shadow-card transition duration-200 dark:border-neutral-800',
-                        'hover:-translate-y-0.5 hover:shadow-md',
-                        blocked && 'pointer-events-none opacity-45 grayscale-[0.35]',
-                        pulseId === group.productId && 'animate-[posPulse_0.4s_ease]',
-                      )}
+                    <div
+                      role="button"
+                      tabIndex={blocked ? -1 : 0}
+                      className={cardClass}
+                      onKeyDown={(e) => {
+                        if (blocked) return
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setVariantPicker(group.productId)
+                        }
+                      }}
                     >
                       {cardInner}
-                    </button>
+                      {favoriteBtn}
+                    </div>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-72 p-3">
                     <p className="mb-2 text-[13px] font-semibold">{t('pos.variants.pick')}</p>
@@ -627,20 +639,23 @@ export function PosSellPage() {
             }
 
             return (
-              <button
+              <div
                 key={group.productId}
-                type="button"
-                disabled={blocked}
-                onClick={() => addItem(group.variants[0]!)}
-                className={cn(
-                  'group relative flex min-w-[160px] flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-surface-2 text-start shadow-card transition duration-200 dark:border-neutral-800',
-                  'hover:-translate-y-0.5 hover:shadow-md',
-                  blocked && 'pointer-events-none opacity-45 grayscale-[0.35]',
-                  pulseId === group.productId && 'animate-[posPulse_0.4s_ease]',
-                )}
+                role="button"
+                tabIndex={blocked ? -1 : 0}
+                className={cardClass}
+                onClick={() => !blocked && addItem(group.variants[0]!)}
+                onKeyDown={(e) => {
+                  if (blocked) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    addItem(group.variants[0]!)
+                  }
+                }}
               >
                 {cardInner}
-              </button>
+                {favoriteBtn}
+              </div>
             )
           })}
         </div>
@@ -1028,7 +1043,7 @@ export function PosSellPage() {
           to { opacity: 1; transform: translateX(0); }
         }
       `}</style>
-    </div>
+    </ContentFade>
   )
 }
 

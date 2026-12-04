@@ -84,6 +84,8 @@ export type StockLinePreview = {
   mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN'
   tone: 'green' | 'orange' | 'red'
   available: number | null
+  /** Loose shelf units (PARCEL_ONLY preview when exposed by the API). */
+  shelfAvailable?: number | null
   need: number
   reorderPoint: number | null
   label: string

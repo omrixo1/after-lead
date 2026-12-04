@@ -2893,6 +2893,8 @@ export class StockService {
       mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN'
       tone: 'green' | 'orange' | 'red'
       available: number | null
+      /** Shelf units available (onHand − reserved) for the physical variant — shown next to colis prêts. */
+      shelfAvailable: number | null
       need: number
       reorderPoint: number | null
       label: string
@@ -2913,6 +2915,7 @@ export class StockService {
       formats: Array<{ id: string; size: number }>
       perWh: Map<string, { name: string; free: Map<string, number> }>
       variantId: string
+      physicalId: string
     }> = []
 
     for (let index = 0; index < lines.length; index++) {
@@ -2924,6 +2927,7 @@ export class StockService {
           mappingStatus: 'UNMAPPED',
           tone: 'orange',
           available: null,
+          shelfAvailable: null,
           need: line.quantity,
           reorderPoint: null,
           label: 'Custom',
@@ -2946,6 +2950,7 @@ export class StockService {
           mappingStatus,
           tone: 'red',
           available: null,
+          shelfAvailable: null,
           need: line.quantity,
           reorderPoint: null,
           label: 'Non lié',
@@ -3002,6 +3007,7 @@ export class StockService {
           mappingStatus: 'MAPPED',
           tone: 'red',
           available: 0,
+          shelfAvailable: null,
           need,
           reorderPoint: null,
           label: 'Sans modèle',
@@ -3035,13 +3041,14 @@ export class StockService {
         mappingStatus: 'MAPPED',
         tone: 'green',
         available: 0,
+        shelfAvailable: null,
         need,
         reorderPoint: null,
         label: 'Colis prêts',
         warehouseId: defaultWh,
         byWarehouse: [],
       })
-      parcelSims.push({ slot, line, need, units, plain, formats, perWh, variantId })
+      parcelSims.push({ slot, line, need, units, plain, formats, perWh, variantId, physicalId })
     }
     if (parcelSims.length) {
       // For each warehouse: walk the lines in order; a line that fits takes its bags, one that doesn't takes nothing.
@@ -3087,6 +3094,29 @@ export class StockService {
           })
         }
       })
+      // Shelf Disponible (onHand − reserved) alongside colis prêts free count.
+      const physicalIds = [...new Set(parcelSims.map((p) => p.physicalId))]
+      if (physicalIds.length) {
+        const shelfRows = await this.prisma.inventoryLevel.groupBy({
+          by: ['variantId'],
+          where: {
+            variantId: { in: physicalIds },
+            warehouse: { tenantId },
+          },
+          _sum: { onHand: true, reserved: true },
+        })
+        const shelfByVariant = new Map(
+          shelfRows.map((r) => {
+            const onHand = r._sum?.onHand ?? 0
+            const reserved = r._sum?.reserved ?? 0
+            return [r.variantId, Math.max(0, onHand - reserved)] as const
+          }),
+        )
+        for (const p of parcelSims) {
+          const preview = linePreviews[p.slot.index]!
+          preview.shelfAvailable = shelfByVariant.get(p.physicalId) ?? 0
+        }
+      }
     }
     if (hasUnmappedBlocking) willAwaitStock = true
     return {

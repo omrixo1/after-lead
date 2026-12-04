@@ -93,6 +93,9 @@ const ExpeditionLotParcelsPage = lazy(() =>
 const ReturnsPage = lazy(() =>
   import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
 )
+const NotFoundPage = lazy(() =>
+  import('@/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+)
 const CatalogWorkspacePage = lazy(() =>
   import('@/pages/products/CatalogWorkspacePage').then((m) => ({ default: m.CatalogWorkspacePage })),
 )
@@ -1414,7 +1417,14 @@ export const appRoutes: RouteObject[] = [
               },
             ],
           },
-          { path: '*', element: <HomeRedirect /> },
+          {
+            path: '*',
+            element: (
+              <Suspense fallback={withPagePad(<ShellSkeleton />)}>
+                <NotFoundPage />
+              </Suspense>
+            ),
+          },
             ],
           },
         ],

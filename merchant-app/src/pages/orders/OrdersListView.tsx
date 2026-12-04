@@ -1,5 +1,5 @@
 import { formatMoneyAmount } from '@afterlead/shared'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -12,18 +12,14 @@ import {
   DataTableRow,
   statusTone,
 } from '@/components/data-table'
-import {
-  API_TO_UI_STATUS,
-  fetchOrders,
-  fetchOrderSources,
-  type OrderListItem,
-} from '@/lib/orders-api'
+import { fetchOrders, fetchOrderSources, type OrderListItem } from '@/lib/orders-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { cn } from '@/lib/utils'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 
 const STATUS_TONE: Record<string, keyof typeof statusTone> = {
   PENDING: 'amber',
@@ -50,12 +46,22 @@ type EmptyKey =
   | 'orders.returns.empty'
   | 'orders.manifests.empty'
 
+function returnsCountLabel(
+  count: number,
+  t: (key: 'orders.returns.count.zero' | 'orders.returns.count.one' | 'orders.returns.count.other', vars?: Record<string, number>) => string,
+) {
+  if (count === 0) return t('orders.returns.count.zero')
+  if (count === 1) return t('orders.returns.count.one')
+  return t('orders.returns.count.other', { count })
+}
+
 type Props = {
   title: string
   emptyKey: EmptyKey
   label: string
   /** Filtre OrderStatus Prisma ; omis = toutes. */
   status?: string
+  headerActions?: ReactNode
 }
 
 function formatDate(iso: string) {
@@ -72,7 +78,7 @@ function formatDate(iso: string) {
   }
 }
 
-export function OrdersListView({ title, emptyKey, label, status }: Props) {
+export function OrdersListView({ title, emptyKey, label, status, headerActions }: Props) {
   const { t } = useI18n()
   const govLabel = useGovernorateLabel()
   const { token } = useAuth()
@@ -83,6 +89,9 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
   const [q, setQ] = useState('')
   const [source, setSource] = useState('')
   const [sources, setSources] = useState<string[]>([])
+
+  const countSubtitle =
+    status === 'RETURNED' ? returnsCountLabel(total, t) : t('orders.shown').replace('{count}', String(total))
 
   useEffect(() => {
     if (!token) return
@@ -130,23 +139,23 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
   }, [token, status, source, q])
 
   const columns = [
-    { id: 'ref', header: t('orders.clientRef'), width: '18%' },
-    { id: 'contact', header: t('orders.contact'), width: '16%' },
-    { id: 'location', header: t('orders.location'), width: '12%' },
-    { id: 'status', header: t('settings.status'), width: '12%' },
-    { id: 'amount', header: t('orders.amount'), width: '12%', align: 'end' as const },
-    { id: 'source', header: t('orders.sourceStatus'), width: '14%' },
-    { id: 'date', header: t('orders.sortUpdated'), width: '16%' },
+    { id: 'ref', header: t('orders.clientRef'), width: '20%' },
+    { id: 'contact', header: t('orders.contact'), width: '18%' },
+    { id: 'location', header: t('orders.location'), width: '14%' },
+    { id: 'status', header: t('settings.status'), width: '14%' },
+    { id: 'amount', header: t('orders.amount'), width: '14%', align: 'end' as const },
+    { id: 'date', header: t('orders.sortUpdated'), width: '20%' },
   ]
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-4 md:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {t('orders.shown').replace('{count}', String(total))}
-          </p>
+        <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">{countSubtitle}</p>
+          </div>
+          {headerActions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{headerActions}</div> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative">
@@ -190,7 +199,6 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
         >
           {items.map((row) => {
             const tone = STATUS_TONE[row.status] ?? 'slate'
-            const uiStatus = API_TO_UI_STATUS[row.status] ?? row.status
             const location = govLabel(row.governorate) || row.city || '—'
             return (
               <DataTableRow key={row.id}>
@@ -220,16 +228,11 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
                       statusTone[tone],
                     )}
                   >
-                    {uiStatus}
+                    {t(orderStatusLabelKey(row.status))}
                   </span>
                 </DataTableCell>
                 <DataTableCell align="end">
                   <CellAmount value={formatMoneyAmount(Number(row.total))} currency={row.currency} />
-                </DataTableCell>
-                <DataTableCell>
-                  <span className="truncate text-[13px] text-neutral-500">
-                    {row.connection?.name || row.source}
-                  </span>
                 </DataTableCell>
                 <DataTableCell>
                   <CellDate

@@ -36,7 +36,7 @@ export function PageHeaderSkeleton({ actions = 2 }: { actions?: number }) {
   )
 }
 
-/** Accueil : filtres + 4 KPI + 1 graphique. */
+/** Accueil : filtres + 4 cartes attention + 2 graphiques. */
 export function HomePageSkeleton() {
   return (
     <div aria-busy="true" className="space-y-4">
@@ -48,7 +48,7 @@ export function HomePageSkeleton() {
         <Skeleton className="ms-auto h-3 w-28 shrink-0" />
       </div>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
-        {Array.from({ length: 8 }).map((_, i) => (
+        {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-24 rounded-xl" />
         ))}
       </div>
@@ -60,7 +60,6 @@ export function HomePageSkeleton() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Skeleton className="h-72 w-full rounded-xl" />
         <Skeleton className="h-72 w-full rounded-xl" />
-        <Skeleton className="h-72 w-full rounded-xl xl:col-span-2" />
       </div>
     </div>
   )
@@ -877,19 +876,29 @@ export function SkuConflictsSkeleton({ cards = 3 }: { cards?: number }) {
   )
 }
 
-/** Drawer / dialogue qui charge ses données : en-tête + formulaire. */
+/** Drawer commande : onglets, téléphone, adresse, lignes. */
 export function DrawerSkeleton() {
   return (
-    <div aria-busy="true" className="space-y-5 p-5">
-      <div className="flex items-center gap-3">
-        <SkeletonAvatar size={44} />
-        <div className="flex-1 space-y-2">
-          <Skeleton variant="line" className="w-40" />
-          <Skeleton variant="line" className="w-56 max-w-full" />
-        </div>
+    <div aria-busy="true" className="space-y-4 px-4 py-3">
+      <div className="flex gap-1 border-b border-neutral-100 pb-2 dark:border-white/[0.06]">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-8 w-20 rounded-t-lg" />
+        ))}
       </div>
-      <SkeletonForm fields={4} />
-      <SkeletonText lines={3} />
+      <div className="rounded-xl border border-neutral-200 p-3 dark:border-white/10">
+        <Skeleton variant="line" className="mb-2 w-32" />
+        <Skeleton variant="line" className="w-48" />
+      </div>
+      <div className="rounded-xl border border-neutral-200 p-3 dark:border-white/10">
+        <Skeleton variant="line" className="mb-2 w-24" />
+        <SkeletonText lines={2} />
+      </div>
+      <div className="space-y-2">
+        <Skeleton variant="line" className="w-28" />
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-14 w-full rounded-lg" />
+        ))}
+      </div>
     </div>
   )
 }

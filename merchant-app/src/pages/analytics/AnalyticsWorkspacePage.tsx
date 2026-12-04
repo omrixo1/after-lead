@@ -1,6 +1,3 @@
-import { EmptyState } from '@afterlead/ui'
-import { Tags } from 'lucide-react'
-
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -19,7 +16,6 @@ const REPORT_TABS = [
   'entrepot',
   'livraison',
   'produits',
-  'marques',
 ] as const
 
 const REPORT_LABEL: Record<(typeof REPORT_TABS)[number], MessageKey> = {
@@ -32,7 +28,6 @@ const REPORT_LABEL: Record<(typeof REPORT_TABS)[number], MessageKey> = {
   entrepot: 'nav.tab.entrepot',
   livraison: 'nav.analytics.delivery',
   produits: 'nav.analytics.products',
-  marques: 'nav.tab.marques',
 }
 
 /** Analytique — one hub; reports as ?tab=. */
@@ -44,7 +39,7 @@ export function AnalyticsWorkspacePage() {
   const canWarehouse = can('wms.team.view') || can('wms.all_warehouses')
 
   const tabs = REPORT_TABS.filter((id) => {
-    if (id === 'overview' || id === 'marques') return true
+    if (id === 'overview') return true
     if (id === 'entrepot') return canWarehouse
     return canReports
   }).map((id) => ({ id, label: t(REPORT_LABEL[id]) }))
@@ -55,15 +50,6 @@ export function AnalyticsWorkspacePage() {
         {(tab) => {
           if (tab === 'overview') return <AnalyticsHubPage embedded />
           if (tab === 'entrepot') return <WmsTeamPage />
-          if (tab === 'marques') {
-            return (
-              <EmptyState
-                icon={Tags}
-                title={t('analytics.marques.title')}
-                description={t('analytics.marques.hint')}
-              />
-            )
-          }
           return <AnalyticsReportPage reportPath={tab} />
         }}
       </UrlTabs>

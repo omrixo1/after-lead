@@ -8,10 +8,11 @@ import {
   EmptyState,
   FilterSelect,
   FilterSelectItem,
-  Input,
   PageHeader,
   StatusBadge,
 } from '@afterlead/ui'
+
+import { DatePicker } from '@/components/ui/date-picker'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsHandoutsSkeleton } from '@/components/skeletons/page-skeletons'
@@ -186,12 +187,10 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
             ))}
           </FilterSelect>
         ) : null}
-        <Input
-          type="date"
+        <DatePicker
           className="h-9 w-auto text-sm"
-          aria-label={t('wmsHandout.date')}
           value={date || listQ.data?.date || ''}
-          onChange={(e) => set({ date: e.target.value || null })}
+          onChange={(next) => set({ date: next || null })}
         />
       </div>
 
