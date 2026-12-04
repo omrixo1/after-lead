@@ -1,17 +1,12 @@
+import type { AuthUser } from '@/auth/types'
+
 /** Clé partagée : localStorage si « se souvenir », sinon sessionStorage uniquement */
 const STORAGE_KEY = 'erp_access_token'
 const REFRESH_KEY = 'erp_refresh_token'
 const USER_KEY = 'erp_auth_user'
 
-type CachedAuthUser = {
-  id: string
-  email: string
-  isSuperAdmin: boolean
-  roles: Array<{ id: string; slug: string; name: string }>
-  fullName?: string
-  phone?: string
-  sessionId?: string
-}
+/** Persisted auth user — full AuthUser so soft workspace switch can remount from storage. */
+type CachedAuthUser = AuthUser
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY)

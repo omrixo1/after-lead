@@ -25,12 +25,18 @@ import {
   setStoredToken,
 } from '@/auth/token-storage'
 import { apiFetch } from '@/lib/api'
-import { ensureCacheScope, onLogoutWipe } from '@/lib/cache-lifecycle'
+import { appNavigate } from '@/lib/app-navigate'
+import { ensureCacheScope, onLogoutWipe, wipeClientCaches } from '@/lib/cache-lifecycle'
 import { useI18n } from '@/lib/i18n'
 import {
   consumeWorkspaceSwitchToast,
   installWorkspaceSwitchListener,
+  stashWorkspaceSwitchToast,
 } from '@/lib/workspace-sync'
+import {
+  beginWorkspaceSwitchOverlay,
+  isWorkspaceSwitchInFlight,
+} from '@/lib/workspace-switch-state'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -44,19 +50,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const meQ = useAuthMeQuery(token)
+  const bootstrapping = Boolean(token && (meQ.isPending || meQ.isFetching) && !meQ.data)
 
-  // Other tabs switched workspace → hard-reload (shared localStorage tokens).
+  const applySession = useCallback(
+    (res: LoginResponse, rememberMe = true) => {
+      setStoredToken(res.access_token, rememberMe)
+      if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
+      setStoredAuthUser(res.user, rememberMe)
+      queryClient.setQueryData(authMeQueryKey(res.access_token), res.user)
+      setToken(res.access_token)
+      setUser(res.user)
+      setStatus('authenticated')
+    },
+    [queryClient],
+  )
+
+  // Other tabs switched workspace → soft remount (shared localStorage tokens).
   useEffect(() => {
     if (!token) return
-    return installWorkspaceSwitchListener({})
-  }, [token])
+    return installWorkspaceSwitchListener({
+      onSwitch: (msg) => {
+        beginWorkspaceSwitchOverlay({
+          tenantId: msg.tenantId,
+          name: msg.name,
+          logo: null,
+        })
+        stashWorkspaceSwitchToast(msg.name)
+        wipeClientCaches(queryClient)
+        const nextToken = getStoredToken()
+        const nextUser = getStoredAuthUser()
+        if (!nextToken || !nextUser?.tenantId) {
+          window.location.reload()
+          return
+        }
+        queryClient.setQueryData(authMeQueryKey(nextToken), nextUser)
+        setToken(nextToken)
+        setUser(nextUser)
+        setStatus('authenticated')
+        appNavigate('/app')
+      },
+    })
+  }, [token, queryClient])
 
-  // Toast after a cross-tab reload into the new workspace.
+  // Toast after legacy hard reload only — soft switch toasts from WorkspaceSwitchOverlayHost.
   useEffect(() => {
+    if (isWorkspaceSwitchInFlight()) return
     const name = consumeWorkspaceSwitchToast()
     if (!name) return
-    toast.success(t('workspace.changedToast', { name }))
-  }, [t])
+    toast.success(t('workspace.changedToast', { name }), { durationMs: 2000 })
+  }, [t, user?.tenantId])
 
   // Silent refresh writes storage only — sync React state so queries/SSE stop replaying a dead JWT.
   useEffect(() => onAccessTokenChange((next) => {
@@ -103,19 +145,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [meQ.error, queryClient])
 
-  const applySessionFromLoginResponse = useCallback(
-    (res: LoginResponse, rememberMe: boolean) => {
-      setStoredToken(res.access_token, rememberMe)
-      if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
-      setStoredAuthUser(res.user, rememberMe)
-      queryClient.setQueryData(authMeQueryKey(res.access_token), res.user)
-      setToken(res.access_token)
-      setUser(res.user)
-      setStatus('authenticated')
-    },
-    [queryClient],
-  )
-
   const login = useCallback(
     async (email: string, password: string, cfTurnstileToken: string, rememberMe = true) => {
       const res = await apiFetch<LoginResponse | { requiresTotp: true; challengeToken: string }>(
@@ -128,10 +157,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if ('requiresTotp' in res && res.requiresTotp) {
         throw new TotpRequiredError(res.challengeToken)
       }
-      applySessionFromLoginResponse(res as LoginResponse, rememberMe)
+      applySession(res as LoginResponse, rememberMe)
       return (res as LoginResponse).user
     },
-    [applySessionFromLoginResponse],
+    [applySession],
   )
 
   const loginTotp = useCallback(
@@ -140,10 +169,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         body: JSON.stringify({ challengeToken, code }),
       })
-      applySessionFromLoginResponse(res, rememberMe)
+      applySession(res, rememberMe)
       return res.user
     },
-    [applySessionFromLoginResponse],
+    [applySession],
   )
 
   const register = useCallback(
@@ -163,16 +192,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         body: JSON.stringify(body),
       })
-      applySessionFromLoginResponse(res, rememberMe)
+      applySession(res, rememberMe)
       return res.user
     },
-    [applySessionFromLoginResponse],
+    [applySession],
   )
 
   const logout = useCallback(() => {
-    const t = token ?? getStoredToken()
-    if (t) {
-      void apiFetch('/auth/logout', { method: 'POST', token: t }).catch(() => undefined)
+    const tkn = token ?? getStoredToken()
+    if (tkn) {
+      void apiFetch('/auth/logout', { method: 'POST', token: tkn }).catch(() => undefined)
     }
     onLogoutWipe(queryClient)
     clearStoredToken()
@@ -183,11 +212,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [token, queryClient])
 
   const refreshUser = useCallback(async () => {
-    const t = token ?? getStoredToken()
-    if (!t) return
+    const tkn = token ?? getStoredToken()
+    if (!tkn) return
     try {
       const me = await queryClient.fetchQuery({
-        ...authMeQueryOptions(queryClient, t),
+        ...authMeQueryOptions(queryClient, tkn),
         staleTime: AUTH_ME_STALE_MS,
       })
       setUser(me)
@@ -198,8 +227,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [token, queryClient])
 
   const value = useMemo(
-    () => ({ token, user, status, login, loginTotp, register, logout, refreshUser }),
-    [token, user, status, login, loginTotp, register, logout, refreshUser],
+    () => ({
+      token,
+      user,
+      status,
+      bootstrapping,
+      login,
+      loginTotp,
+      register,
+      logout,
+      refreshUser,
+      applySession,
+    }),
+    [
+      token,
+      user,
+      status,
+      bootstrapping,
+      login,
+      loginTotp,
+      register,
+      logout,
+      refreshUser,
+      applySession,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

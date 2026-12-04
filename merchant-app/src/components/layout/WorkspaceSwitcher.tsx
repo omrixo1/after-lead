@@ -97,7 +97,7 @@ function rowSubline(
 
 /**
  * Sidebar workspace switcher: lists Memberships, switches via
- * POST /auth/switch-workspace (full client wipe + hard nav), and « + Créer un espace ».
+ * POST /auth/switch-workspace (soft remount, no hard reload), and « + Créer un espace ».
  */
 export function WorkspaceSwitcher({
   className,
@@ -107,7 +107,7 @@ export function WorkspaceSwitcher({
   compact?: boolean
 }) {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token, user, applySession } = useAuth()
   const qc = useQueryClient()
   const listId = useId()
   const [open, setOpen] = useState(false)
@@ -166,7 +166,7 @@ export function WorkspaceSwitcher({
 
   const switchMut = useMutation({
     mutationFn: (row: WorkspaceRow) => switchWorkspace(token!, row.tenantId),
-    onSuccess: (res) => applyWorkspaceSwitch(qc, res),
+    onSuccess: (res) => applyWorkspaceSwitch(qc, res, applySession),
     onError: (_err, row) => {
       abortWorkspaceSwitchOverlay()
       toast.error(t('workspace.switchError', { name: row.name }))
@@ -175,12 +175,17 @@ export function WorkspaceSwitcher({
 
   const createMut = useMutation({
     mutationFn: () => createWorkspace(token!, { name: name.trim(), logo }),
-    onSuccess: (res) => applyWorkspaceSwitch(qc, res),
-    onError: () => toast.error(t('workspace.createError')),
+    onSuccess: (res) => applyWorkspaceSwitch(qc, res, applySession),
+    onError: () => {
+      abortWorkspaceSwitchOverlay()
+      toast.error(t('workspace.createError'))
+    },
   })
 
-  const busy =
-    switchMut.isPending || createMut.isPending || isWorkspaceSwitchInFlight()
+  // Overlay owns the blocking UI for the whole switch. Do not tie `disabled` to
+  // mutation isPending — soft remount can leave a stale pending observer and
+  // lock the trigger after the overlay has already cleared.
+  const busy = isWorkspaceSwitchInFlight()
   const label = active?.name ?? user?.tenantName ?? t('workspace.switcher')
   const activeLogo = active?.logo ?? user?.tenantLogo
   const roleForClosed =
@@ -439,7 +444,15 @@ export function WorkspaceSwitcher({
             confirmLabel={busy ? t('workspace.switching') : t('workspace.createSubmit')}
             confirmDisabled={busy || name.trim().length < 2}
             confirmLoading={busy}
-            onConfirm={() => createMut.mutate()}
+            onConfirm={() => {
+              const trimmed = name.trim()
+              beginWorkspaceSwitchOverlay({
+                tenantId: 'creating',
+                name: trimmed,
+                logo,
+              })
+              createMut.mutate()
+            }}
           />
         </ModalContent>
       </Modal>

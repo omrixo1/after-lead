@@ -24,7 +24,7 @@ export function Skeleton({
       aria-hidden
       style={style}
       className={cn(
-        'motion-shimmer relative overflow-hidden bg-neutral-200 dark:bg-neutral-700',
+        'motion-shimmer relative overflow-hidden bg-neutral-200/90 dark:bg-neutral-800',
         variant === 'line' && 'h-3 rounded',
         variant === 'block' && 'rounded-md',
         variant === 'circle' && 'rounded-full',

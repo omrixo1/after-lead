@@ -79,8 +79,8 @@
       })()
     </script>
     <script>
-      // Workspace switch: paint the same blocking overlay before React boots so
-      // the hard reload never flashes the previous workspace chrome.
+      // Soft remount rarely needs this; kept for leftover switch flags / crash recovery.
+      // Matches the AppShell skeleton (not a black modal): orange top bar + surface chrome.
       (function () {
         try {
           var raw = sessionStorage.getItem('erp_workspace_switching_v1')
@@ -93,50 +93,70 @@
           el.setAttribute('role', 'alertdialog')
           el.setAttribute('aria-busy', 'true')
           el.style.cssText =
-            'position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);pointer-events:all;' +
-            (dark
-              ? 'background:rgba(10,10,12,0.92);color:#fafafa;'
-              : 'background:rgba(255,255,255,0.88);color:#171717;')
-          var mark = document.createElement('div')
-          mark.style.cssText =
-            'width:56px;height:56px;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;font:600 20px/1 system-ui,sans-serif;color:#fff;background:#6366f1;flex-shrink:0;'
+            'position:fixed;inset:0;z-index:300;pointer-events:all;' +
+            (dark ? 'background:#0f0f11;color:#fafafa;' : 'background:#f6f6f7;color:#171717;')
+          var progress = document.createElement('div')
+          progress.style.cssText =
+            'position:absolute;left:0;top:0;height:2px;width:40%;background:linear-gradient(90deg,#fc5a31,#ff9a6b);box-shadow:0 0 10px #fc5a31;animation:erpWsBar 4s cubic-bezier(.2,.7,.2,1) infinite;transform-origin:left;'
+          var style = document.createElement('style')
+          style.textContent =
+            '@keyframes erpWsBar{0%{width:0;opacity:1}10%{width:35%}55%{width:78%}70%{width:100%;opacity:1}78%,100%{width:100%;opacity:0}}@media (prefers-reduced-motion:reduce){.erp-ws-spin{animation:none!important}#erp-ws-switch-boot [data-bar]{animation:none!important;width:60%;opacity:1}}'
+          progress.setAttribute('data-bar', '1')
+          var shell = document.createElement('div')
+          shell.style.cssText = 'display:grid;grid-template-columns:230px 1fr;height:100%;'
+          var side = document.createElement('aside')
+          side.style.cssText =
+            'padding:14px 12px;border-right:1px solid ' +
+            (dark ? '#26262b' : '#e3e3e3') +
+            ';' +
+            (dark ? 'background:#0b0b0d;' : 'background:#111;')
+          var ws = document.createElement('div')
+          ws.style.cssText =
+            'display:flex;gap:9px;align-items:center;padding:7px;border-radius:9px;border:1px solid ' +
+            (dark ? '#26262b' : 'rgba(255,255,255,.12)') +
+            ';background:rgba(255,255,255,.04);color:#fff;'
+          var av = document.createElement('div')
+          av.style.cssText =
+            'width:30px;height:30px;border-radius:7px;display:grid;place-items:center;font:800 12px/1 system-ui;color:#fff;background:#b07a2e;flex-shrink:0;overflow:hidden;'
           if (typeof s.logo === 'string' && s.logo) {
             var img = document.createElement('img')
             img.src = s.logo
             img.alt = ''
-            img.width = 56
-            img.height = 56
-            img.style.cssText = 'width:56px;height:56px;object-fit:cover;display:block;'
-            mark.appendChild(img)
+            img.width = 30
+            img.height = 30
+            img.style.cssText = 'width:30px;height:30px;object-fit:cover;display:block;'
+            av.appendChild(img)
           } else {
-            mark.textContent = (s.name.trim().slice(0, 1) || '?').toUpperCase()
+            av.textContent = (s.name.trim().slice(0, 1) || '?').toUpperCase()
           }
-          var label = document.createElement('p')
-          label.style.cssText =
-            'margin:0;max-width:min(90vw,22rem);padding:0 1rem;text-align:center;font:500 15px/1.4 system-ui,sans-serif;letter-spacing:-0.01em;'
+          var meta = document.createElement('div')
+          meta.style.cssText = 'min-width:0;flex:1;'
+          var b = document.createElement('b')
+          b.style.cssText = 'display:block;font:600 13px/1.2 system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
+          b.textContent = s.name
+          var small = document.createElement('small')
+          small.style.cssText = 'color:#a1a1aa;font:12px/1.2 system-ui;'
           var locale = document.documentElement.lang || 'fr'
-          var opening =
-            locale.indexOf('ar') === 0
-              ? 'جارٍ فتح ' + s.name + '…'
-              : locale.indexOf('en') === 0
-                ? 'Opening ' + s.name + '…'
-                : 'Ouverture de ' + s.name + '…'
-          label.textContent = opening
-          var track = document.createElement('div')
-          track.style.cssText =
-            'height:2px;width:160px;border-radius:999px;overflow:hidden;' +
-            (dark ? 'background:rgba(255,255,255,0.12);' : 'background:#e5e5e5;')
-          var bar = document.createElement('div')
-          bar.style.cssText =
-            'height:100%;width:33%;border-radius:999px;background:#f97316;animation:erpWsSwitchBar 1.1s ease-in-out infinite;'
-          track.appendChild(bar)
-          var style = document.createElement('style')
-          style.textContent =
-            '@keyframes erpWsSwitchBar{0%{transform:translateX(-120%)}100%{transform:translateX(360%)}}'
+          small.textContent =
+            locale.indexOf('ar') === 0 ? 'جارٍ الفتح…' : locale.indexOf('en') === 0 ? 'Opening…' : 'Ouverture…'
+          meta.appendChild(b)
+          meta.appendChild(small)
+          var spin = document.createElement('div')
+          spin.className = 'erp-ws-spin'
+          spin.style.cssText =
+            'width:14px;height:14px;border:2px solid #3f3f46;border-top-color:#fc5a31;border-radius:50%;margin-left:auto;animation:erpWsSpin .8s linear infinite;flex-shrink:0;'
+          style.textContent += '@keyframes erpWsSpin{to{transform:rotate(360deg)}}'
+          ws.appendChild(av)
+          ws.appendChild(meta)
+          ws.appendChild(spin)
+          side.appendChild(ws)
+          var main = document.createElement('section')
+          main.style.cssText = 'padding:18px 22px;'
+          shell.appendChild(side)
+          shell.appendChild(main)
           el.appendChild(style)
-          el.appendChild(mark)
-          el.appendChild(label)
-          el.appendChild(track)
+          el.appendChild(progress)
+          el.appendChild(shell)
           document.documentElement.appendChild(el)
         } catch (e) {}
       })()

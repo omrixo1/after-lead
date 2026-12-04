@@ -68,20 +68,11 @@ describe('workspace-sync cross-tab', () => {
     bc.close()
   })
 
-  it('other tab listener hard-reloads; switching tab ignores via sessionStorage', () => {
-    // Simulate other tab (no self flag).
-    const reloadOther = vi.fn()
-    const unsubOther = installWorkspaceSwitchListener({ onReload: reloadOther })
-
-    // Switching tab sets SELF_KEY then broadcasts — other tab still receives.
-    sessionStorage.clear() // other tab's storage is separate; in this unit test we install first
-    // Re-install "other" without self flag:
-    unsubOther()
+  it('other tab listener soft-switches; switching tab ignores via sessionStorage', () => {
     sessionStorage.clear()
-    const reloadPeer = vi.fn()
-    const unsubPeer = installWorkspaceSwitchListener({ onReload: reloadPeer })
+    const onSwitchPeer = vi.fn()
+    const unsubPeer = installWorkspaceSwitchListener({ onSwitch: onSwitchPeer })
 
-    // Peer receives a storage-style / channel message without having set SELF.
     const payload = {
       type: 'workspace-switch',
       tenantId: 't-b',
@@ -91,26 +82,27 @@ describe('workspace-sync cross-tab', () => {
     }
     const bc = new BroadcastChannel('afterlead-workspace')
     bc.postMessage(payload)
-    expect(reloadPeer).toHaveBeenCalledWith('WMS Demo (test)')
+    expect(onSwitchPeer).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 't-b', name: 'WMS Demo (test)' }),
+    )
     unsubPeer()
     bc.close()
 
-    // Switching tab: SELF_KEY set → ignore own broadcast.
     sessionStorage.setItem(WORKSPACE_SWITCH_SELF_KEY, '1')
-    const reloadSelf = vi.fn()
-    const unsubSelf = installWorkspaceSwitchListener({ onReload: reloadSelf })
+    const onSwitchSelf = vi.fn()
+    const unsubSelf = installWorkspaceSwitchListener({ onSwitch: onSwitchSelf })
     broadcastWorkspaceSwitch({
       tenantId: 't-b',
       name: 'WMS Demo (test)',
       sessionId: 'sid-new',
     })
-    expect(reloadSelf).not.toHaveBeenCalled()
+    expect(onSwitchSelf).not.toHaveBeenCalled()
     unsubSelf()
   })
 
-  it('storage event also triggers reload for other tabs', () => {
-    const reload = vi.fn()
-    const unsub = installWorkspaceSwitchListener({ onReload: reload })
+  it('storage event also triggers soft switch for other tabs', () => {
+    const onSwitch = vi.fn()
+    const unsub = installWorkspaceSwitchListener({ onSwitch })
 
     const payload = {
       type: 'workspace-switch',
@@ -126,8 +118,23 @@ describe('workspace-sync cross-tab', () => {
         newValue: JSON.stringify(payload),
       }),
     )
-    expect(reload).toHaveBeenCalledWith('Espace B')
+    expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ name: 'Espace B' }))
     unsub()
+  })
+
+  it('legacy onReload still works when onSwitch is absent', () => {
+    const reload = vi.fn()
+    const unsub = installWorkspaceSwitchListener({ onReload: reload })
+    const bc = new BroadcastChannel('afterlead-workspace')
+    bc.postMessage({
+      type: 'workspace-switch',
+      tenantId: 't-b',
+      name: 'Legacy',
+      at: Date.now(),
+    })
+    expect(reload).toHaveBeenCalledWith('Legacy')
+    unsub()
+    bc.close()
   })
 
   it('consumeWorkspaceSwitchToast reads once', () => {

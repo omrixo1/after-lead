@@ -35,6 +35,7 @@ const authStub: AuthContextValue = {
     roles: [],
   },
   status: 'authenticated',
+  bootstrapping: false,
   login: async () => {
     throw new Error('not used')
   },
@@ -46,6 +47,7 @@ const authStub: AuthContextValue = {
   },
   logout: () => undefined,
   refreshUser: async () => undefined,
+  applySession: () => undefined,
 }
 
 function Shell() {

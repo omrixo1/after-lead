@@ -1,8 +1,7 @@
 /**
- * Cross-reload workspace switch UI state.
- * Survives the hard nav after POST /auth/switch-workspace so the new page
- * can keep showing the same full-screen overlay until me + workspaces + first
- * page data are ready (or ~10 s max).
+ * Workspace switch UI state (soft remount).
+ * Kept in sessionStorage so the AppShell skeleton stays up across the remount
+ * until me + workspaces + first page data are ready (or ~10 s max).
  */
 
 export const WORKSPACE_SWITCHING_KEY = 'erp_workspace_switching_v1'

@@ -1,13 +1,16 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
-import { ShellSkeleton } from '@/components/platform/platform-skeletons'
+import { WorkspaceColdBootSkeleton } from '@/components/layout/WorkspaceSwitchOverlay'
+import { isWorkspaceSwitchInFlight } from '@/lib/workspace-switch-state'
 
 export function RequireAuth() {
-  const { status } = useAuth()
+  const { status, bootstrapping } = useAuth()
   const location = useLocation()
 
-  if (status === 'loading') return <ShellSkeleton />
+  if (status === 'loading' || (status === 'authenticated' && bootstrapping && !isWorkspaceSwitchInFlight())) {
+    return <WorkspaceColdBootSkeleton />
+  }
 
   if (status !== 'authenticated') {
     return <Navigate to="/login" replace state={{ from: location }} />

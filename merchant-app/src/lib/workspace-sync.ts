@@ -1,7 +1,7 @@
 /**
  * Cross-tab workspace switch sync.
- * When one tab switches workspace (shared localStorage tokens), other tabs must
- * hard-reload into the new workspace — never keep A data with a B token (or vice versa).
+ * When one tab switches workspace (shared localStorage tokens), other tabs soft-
+ * remount into the new workspace — never keep A data with a B token (or vice versa).
  *
  * Self-ignore uses sessionStorage (per-tab). Do NOT key on sessionId: same-browser tabs
  * share one AuthSession until the switch, so sessionId cannot tell switcher from peers.
@@ -9,7 +9,7 @@
 
 export const WORKSPACE_SWITCH_STORAGE_KEY = 'erp_workspace_switch'
 export const WORKSPACE_SWITCH_TOAST_KEY = 'erp_workspace_switch_toast'
-/** Per-tab flag: this tab initiated the switch and must not reload on its own broadcast. */
+/** Per-tab flag: this tab initiated the switch and must not re-apply its own broadcast. */
 export const WORKSPACE_SWITCH_SELF_KEY = 'erp_workspace_switch_self'
 const CHANNEL_NAME = 'afterlead-workspace'
 
@@ -43,7 +43,15 @@ function isSelfSwitchingTab(): boolean {
   }
 }
 
-/** Call from the switching tab AFTER writing new tokens, BEFORE hard nav. */
+export function clearWorkspaceSwitchSelf(): void {
+  try {
+    sessionStorage.removeItem(WORKSPACE_SWITCH_SELF_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Call from the switching tab AFTER writing new tokens, BEFORE soft remount. */
 export function broadcastWorkspaceSwitch(input: {
   tenantId: string
   name: string
@@ -75,44 +83,42 @@ export function broadcastWorkspaceSwitch(input: {
   }
 }
 
-function scheduleHardReload(workspaceName: string, tenantId?: string) {
-  try {
-    sessionStorage.setItem(WORKSPACE_SWITCH_TOAST_KEY, workspaceName)
-  } catch {
-    /* ignore */
-  }
-  try {
-    // Same overlay as the initiating tab so peers never flash the old workspace.
-    sessionStorage.setItem(
-      'erp_workspace_switching_v1',
-      JSON.stringify({
-        tenantId: tenantId || 'peer',
-        name: workspaceName,
-        logo: null,
-        startedAt: Date.now(),
-      }),
-    )
-  } catch {
-    /* ignore */
-  }
-  // Hard reload so in-memory JWT / React Query / SSE cannot keep the old workspace.
-  window.location.reload()
-}
-
 /**
- * Other tabs: on BroadcastChannel or storage event, hard-reload into the new workspace.
+ * Other tabs: on BroadcastChannel or storage event, soft-remount into the new workspace.
  * The switching tab sets WORKSPACE_SWITCH_SELF_KEY and ignores its own events.
  */
 export function installWorkspaceSwitchListener(opts: {
+  /** Soft remount (preferred). Receives the broadcast payload. */
+  onSwitch?: (msg: WorkspaceSwitchBroadcast) => void
+  /** @deprecated Prefer onSwitch. Kept for tests / fallback. */
   onReload?: (name: string) => void
 }): () => void {
   const handle = (msg: WorkspaceSwitchBroadcast) => {
     if (isSelfSwitchingTab()) return
+    if (opts.onSwitch) {
+      opts.onSwitch(msg)
+      return
+    }
     if (opts.onReload) {
       opts.onReload(msg.name)
       return
     }
-    scheduleHardReload(msg.name, msg.tenantId)
+    // Last-resort fallback if no soft handler was registered.
+    try {
+      sessionStorage.setItem(WORKSPACE_SWITCH_TOAST_KEY, msg.name)
+      sessionStorage.setItem(
+        'erp_workspace_switching_v1',
+        JSON.stringify({
+          tenantId: msg.tenantId || 'peer',
+          name: msg.name,
+          logo: null,
+          startedAt: Date.now(),
+        }),
+      )
+    } catch {
+      /* ignore */
+    }
+    window.location.reload()
   }
 
   let bc: BroadcastChannel | null = null
@@ -147,7 +153,7 @@ export function installWorkspaceSwitchListener(opts: {
   }
 }
 
-/** After reload, show “Espace changé : X” once. */
+/** After peer soft remount / legacy reload, show “Vous êtes dans X” once. */
 export function consumeWorkspaceSwitchToast(): string | null {
   try {
     const name = sessionStorage.getItem(WORKSPACE_SWITCH_TOAST_KEY)
@@ -156,5 +162,13 @@ export function consumeWorkspaceSwitchToast(): string | null {
     return name
   } catch {
     return null
+  }
+}
+
+export function stashWorkspaceSwitchToast(name: string): void {
+  try {
+    sessionStorage.setItem(WORKSPACE_SWITCH_TOAST_KEY, name)
+  } catch {
+    /* ignore */
   }
 }

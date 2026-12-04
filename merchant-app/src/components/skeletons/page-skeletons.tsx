@@ -36,30 +36,44 @@ export function PageHeaderSkeleton({ actions = 2 }: { actions?: number }) {
   )
 }
 
-/** Accueil : filtres + 4 cartes attention + 2 graphiques. */
+/** Accueil : filtre chips + cartes attention + 2 graphiques (même grille que HomePage). */
 export function HomePageSkeleton() {
   return (
     <div aria-busy="true" className="space-y-4">
-      <div className="flex flex-nowrap items-center gap-2 overflow-hidden">
-        <Skeleton className="h-8 w-72 shrink-0 rounded-lg" />
-        <Skeleton className="h-8 w-28 shrink-0 rounded-lg" />
-        <Skeleton className="h-8 w-24 shrink-0 rounded-lg" />
-        <Skeleton className="size-8 shrink-0 rounded-lg" />
-        <Skeleton className="ms-auto h-3 w-28 shrink-0" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-7 w-[76px] rounded-lg" />
+        <Skeleton className="h-7 w-14 rounded-lg" />
+        <Skeleton className="h-7 w-16 rounded-lg" />
+        <Skeleton className="h-7 w-[70px] rounded-lg" />
+        <Skeleton className="h-7 w-[90px] rounded-lg" />
       </div>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-24 rounded-xl" />
+      <Skeleton className="h-3 w-[90px]" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div
+            key={i}
+            className="space-y-2.5 rounded-xl border border-surface-border bg-surface-2 p-3.5 shadow-card"
+          >
+            <Skeleton className="h-2.5 w-[70px]" />
+            <Skeleton className="h-6 w-10 rounded-md" />
+            <Skeleton className="h-2 w-[100px]" />
+          </div>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-8 w-32 rounded-lg" />
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div
+            key={i}
+            className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-3.5 shadow-card"
+          >
+            <Skeleton className="h-3 w-36" />
+            <div className="flex h-40 items-end gap-2">
+              {[20, 35, 28, 55, 42, 70, 60, 85].map((h, j) => (
+                <Skeleton key={j} className="min-w-0 flex-1 rounded-t" style={{ height: `${h}%` }} />
+              ))}
+            </div>
+          </div>
         ))}
-      </div>
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Skeleton className="h-72 w-full rounded-xl" />
-        <Skeleton className="h-72 w-full rounded-xl" />
       </div>
     </div>
   )

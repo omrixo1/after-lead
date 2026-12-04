@@ -13,7 +13,10 @@ import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { AuthProvider } from '@/auth/auth-provider'
 import { RequireAuth } from '@/auth/RequireAuth'
-import { WorkspaceSwitchOverlayHost } from '@/components/layout/WorkspaceSwitchOverlay'
+import {
+  WorkspaceColdBootSkeleton,
+  WorkspaceSwitchOverlayHost,
+} from '@/components/layout/WorkspaceSwitchOverlay'
 import { setAppNavigate } from '@/lib/app-navigate'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -410,22 +413,35 @@ function LazySettings({
   )
 }
 
+function WorkspaceRemountBoundary({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  // Soft workspace switch: remount Ask AI + AppShell + SSE so nothing from the
+  // previous tenant survives in React memory (tokens already swapped).
+  return (
+    <div key={user?.tenantId ?? 'boot'} className="contents">
+      {children}
+    </div>
+  )
+}
+
 function AuthProviderLayout() {
   return (
     <AuthProvider>
-      {/* Blocks the old workspace UI for the whole switch → hard-reload cycle. */}
+      {/* Full-app skeleton while switch is in flight (old UI stays under until success). */}
       <WorkspaceSwitchOverlayHost />
       {/* Above AppShell so HMR/remount of the shell never drops the bug-report bus. */}
       <BugReportProvider>
-        <Outlet />
+        <WorkspaceRemountBoundary>
+          <Outlet />
+        </WorkspaceRemountBoundary>
       </BugReportProvider>
     </AuthProvider>
   )
 }
 
 function HomeRedirect() {
-  const { user, status } = useAuth()
-  if (status === 'loading') return <ShellSkeleton />
+  const { user, status, bootstrapping } = useAuth()
+  if (status === 'loading' || bootstrapping) return <WorkspaceColdBootSkeleton />
   if (isPlatformUser(user)) return <Navigate to="/use-admin-portal" replace />
   return <Navigate to={homePathForUser(user)} replace />
 }

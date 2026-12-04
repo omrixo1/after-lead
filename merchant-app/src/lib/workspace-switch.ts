@@ -6,6 +6,7 @@ import {
   setStoredRefreshToken,
   setStoredToken,
 } from '@/auth/token-storage'
+import { appNavigate } from '@/lib/app-navigate'
 import { wipeClientCaches } from '@/lib/cache-lifecycle'
 import { broadcastWorkspaceSwitch } from '@/lib/workspace-sync'
 import {
@@ -26,19 +27,29 @@ const SESSION_KEYS_TO_CLEAR = [
   'erp_confirmation_sound',
 ] as const
 
-/** Session keys kept across the wipe so the overlay survives hard nav. */
+/** Session keys kept so the switch skeleton survives the soft remount. */
 const SESSION_KEYS_TO_KEEP = new Set([WORKSPACE_SWITCHING_KEY])
 
+export type ApplyWorkspaceSession = (res: LoginResponse, rememberMe: boolean) => void
+
 /**
- * After POST /auth/switch-workspace (or create): replace tokens, wipe all client
- * state, notify other tabs, then hard-navigate so no previous workspace data stays in memory.
+ * After POST /auth/switch-workspace (or create): replace tokens, wipe client
+ * state, notify other tabs, apply session in React, soft-navigate to /app.
+ * Remount is driven by key={tenantId} on the app tree — no hard reload.
  */
-export function applyWorkspaceSwitch(queryClient: QueryClient, res: LoginResponse, rememberMe = true) {
+export function applyWorkspaceSwitch(
+  queryClient: QueryClient,
+  res: LoginResponse,
+  applySession: ApplyWorkspaceSession,
+  rememberMe = true,
+) {
+  const t0 = performance.now()
   const pending = readWorkspaceSwitching()
   const overlayName = res.user.tenantName?.trim() || pending?.name || res.user.tenantId || ''
   const overlayLogo = pending?.logo ?? res.user.tenantLogo ?? null
   const overlayStartedAt = pending?.startedAt ?? Date.now()
 
+  console.info(`[workspace-switch] wipe:start +${Math.round(performance.now() - t0)}ms`)
   wipeClientCaches(queryClient)
   for (const key of SESSION_KEYS_TO_CLEAR) {
     try {
@@ -48,7 +59,6 @@ export function applyWorkspaceSwitch(queryClient: QueryClient, res: LoginRespons
       /* ignore */
     }
   }
-  // Expedition board drafts are keyed per path — clear any erp_* session leftovers that look like scans.
   try {
     const doomed: string[] = []
     for (let i = 0; i < sessionStorage.length; i++) {
@@ -65,19 +75,24 @@ export function applyWorkspaceSwitch(queryClient: QueryClient, res: LoginRespons
   } catch {
     /* ignore */
   }
+  console.info(`[workspace-switch] wipe:end +${Math.round(performance.now() - t0)}ms`)
 
   setStoredToken(res.access_token, rememberMe)
   if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
   setStoredAuthUser(res.user, rememberMe)
 
   if (res.user.tenantId) {
-    // Re-assert overlay flag after wipe so the next document paint keeps it.
     writeWorkspaceSwitching({
       tenantId: res.user.tenantId,
       name: overlayName || res.user.tenantId,
       logo: overlayLogo,
       startedAt: overlayStartedAt,
     })
+    try {
+      window.dispatchEvent(new Event('erp-workspace-switching'))
+    } catch {
+      /* ignore */
+    }
     broadcastWorkspaceSwitch({
       tenantId: res.user.tenantId,
       name: overlayName || res.user.tenantId,
@@ -85,6 +100,12 @@ export function applyWorkspaceSwitch(queryClient: QueryClient, res: LoginRespons
     })
   }
 
-  // Hard navigation tears down SSE / React trees; Accueil = /app.
-  window.location.assign('/app')
+  console.info(`[workspace-switch] session:apply +${Math.round(performance.now() - t0)}ms`)
+  applySession(res, rememberMe)
+  // Soft land on Accueil; remount key={tenantId} tears down old SSE / React trees.
+  appNavigate('/app')
+  console.info(`[workspace-switch] navigate +${Math.round(performance.now() - t0)}ms`)
+  console.info(
+    `[workspace-switch] click→applied ${Math.round(Date.now() - overlayStartedAt)}ms (tenant=${res.user.tenantId})`,
+  )
 }
