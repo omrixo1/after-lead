@@ -71,7 +71,7 @@ const TXT = {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-5">
-      <h2 className="mb-4 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
+      <h2 className="mb-4 text-heading-md text-neutral-900 dark:text-neutral-50">
         {title}
       </h2>
       {children}
@@ -166,11 +166,11 @@ export function UiGalleryPage() {
 
         <Section title={TXT.controls}>
           <div className="flex flex-wrap items-center gap-6">
-            <label className="flex items-center gap-2 text-[13px]">
+            <label className="flex items-center gap-2 text-label">
               <Switch checked={on} onCheckedChange={setOn} />
               {TXT.checked}
             </label>
-            <label className="flex items-center gap-2 text-[13px]">
+            <label className="flex items-center gap-2 text-label">
               <Checkbox checked={checked} onCheckedChange={(v) => setChecked(v === true)} />
               {TXT.option}
             </label>
@@ -275,7 +275,7 @@ export function UiGalleryPage() {
           <div className="mt-4 max-w-sm">
             <FieldError error={fieldErr}>
               <input
-                className="h-9 w-full rounded-lg border border-neutral-300 px-3 text-[13px]"
+                className="h-9 w-full rounded-lg border border-neutral-300 px-3 text-body-md"
                 placeholder="Email"
                 aria-invalid={Boolean(fieldErr)}
                 onChange={() => setFieldErr(null)}
