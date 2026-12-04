@@ -68,7 +68,7 @@ const PRESET_KEY: Record<DashboardPreset, MessageKey> = {
 
 const CARD = 'rounded-xl border border-surface-border bg-surface-2 shadow-card p-4'
 const SELECT =
-  'h-8 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2 text-[13px] text-neutral-800 dark:border-neutral-600 dark:text-neutral-100'
+  'h-8 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2 text-body-md text-neutral-800 dark:border-neutral-600 dark:text-neutral-100'
 
 /** Oldest-order age (hours) of a card, from the per-status ages the attention endpoint returns. */
 function stepAgeHours(attention: DashboardAttention, step: FlowStep): number | null {
@@ -286,7 +286,7 @@ export function HomePage() {
                 type="button"
                 onClick={() => setPreset(p)}
                 className={cn(
-                  'h-7 shrink-0 rounded-md px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors',
+                  'h-7 shrink-0 rounded-md px-2.5 text-body-sm whitespace-nowrap transition-colors',
                   preset === p
                     ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
                     : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
@@ -325,7 +325,7 @@ export function HomePage() {
                 <Filter className="size-3.5" aria-hidden />
                 {t('home.filters')}
                 {filterCount > 0 ? (
-                  <span className="ms-1 rounded-full bg-brand-orange/15 px-1.5 text-[11px] font-semibold text-brand-orange">
+                  <span className="ms-1 rounded-full bg-brand-orange/15 px-1.5 text-body-xs text-brand-orange">
                     {filterCount}
                   </span>
                 ) : null}
@@ -334,14 +334,14 @@ export function HomePage() {
             <PopoverContent align="start" className="w-72 gap-3 p-3">
               {preset === 'custom' ? (
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[12px] text-neutral-500">{t('home.customFrom')}</label>
+                  <label className="text-label-sm text-neutral-500">{t('home.customFrom')}</label>
                   <input
                     type="date"
                     className={SELECT}
                     value={customFrom}
                     onChange={(e) => setCustomFrom(e.target.value)}
                   />
-                  <label className="text-[12px] text-neutral-500">{t('home.customTo')}</label>
+                  <label className="text-label-sm text-neutral-500">{t('home.customTo')}</label>
                   <input
                     type="date"
                     className={SELECT}
@@ -351,7 +351,7 @@ export function HomePage() {
                 </div>
               ) : null}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] text-neutral-500">{t('home.shop')}</label>
+                <label className="text-label-sm text-neutral-500">{t('home.shop')}</label>
                 <FilterSelect
                   className={SELECT}
                   value={shopId ?? ''}
@@ -366,7 +366,7 @@ export function HomePage() {
                 </FilterSelect>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] text-neutral-500">{t('home.channel')}</label>
+                <label className="text-label-sm text-neutral-500">{t('home.channel')}</label>
                 <FilterSelect
                   className={SELECT}
                   value={channel ?? ''}
@@ -382,14 +382,14 @@ export function HomePage() {
               </div>
               {!restricted ? (
                 <div className="flex flex-col gap-1.5">
-                  <p className="text-[12px] text-neutral-500">{t('home.members')}</p>
+                  <p className="text-body-sm text-neutral-500">{t('home.members')}</p>
                   <div className="max-h-40 overflow-auto rounded-lg border border-neutral-200 dark:border-neutral-700">
                     {(data?.filtersData.members ?? []).map((m) => {
                       const checked = memberIds.includes(m.id)
                       return (
                         <label
                           key={m.id}
-                          className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-[13px] hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                          className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-body-md hover:bg-neutral-50 dark:hover:bg-neutral-800"
                         >
                           <input
                             type="checkbox"
@@ -427,7 +427,7 @@ export function HomePage() {
           </Button>
 
           {stamp && !cardsLoading ? (
-            <p className="ms-auto shrink-0 text-[12px] tabular-nums text-neutral-400">
+            <p className="ms-auto shrink-0 text-body-sm tabular-nums text-neutral-400">
               {t('home.updatedAgo', { ago: updatedLabel })}
             </p>
           ) : (
@@ -437,12 +437,12 @@ export function HomePage() {
       </div>
 
       {restricted ? (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-body-md text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
           {t('home.restrictedNote')}
         </p>
       ) : null}
 
-      {error ? <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p> : null}
+      {error ? <p className="text-body-md text-red-600 dark:text-red-400">{error}</p> : null}
 
       <OverdueHandoutsBanner inline />
 
@@ -451,7 +451,7 @@ export function HomePage() {
       ) : attention ? (
         <ContentFade className="flex flex-col gap-4">
           <div>
-            <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+            <h2 className="mb-2 text-body-md uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
               {t('home.attention.title')}
             </h2>
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
@@ -469,26 +469,26 @@ export function HomePage() {
                       muted && 'opacity-45',
                     )}
                   >
-                    <p className="flex items-center gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+                    <p className="flex items-center gap-1 text-body-sm text-neutral-500 dark:text-neutral-400">
                       <span>{step.label}</span>
                     </p>
-                    <p className="mt-1 text-[22px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+                    <p className="mt-1 text-display-sm tabular-nums text-neutral-900 dark:text-neutral-50">
                       {numFmt.format(count)}
                     </p>
                     {age ? (
-                      <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-neutral-400">
+                      <p className="mt-1 inline-flex items-center gap-1 text-body-xs text-neutral-400">
                         <Clock className="size-3" aria-hidden />
                         {age}
                       </p>
                     ) : (
-                      <p className="mt-1 text-[11px] text-transparent">—</p>
+                      <p className="mt-1 text-body-xs text-transparent">—</p>
                     )}
                   </Link>
                 )
               })}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+              <span className="flex items-center gap-1 text-body-sm text-neutral-500 dark:text-neutral-400">
                 <Filter className="size-3.5" aria-hidden />
                 {t('home.filters.title')}
                 <InfoTip text={t('home.filters.tip')} />
@@ -498,7 +498,7 @@ export function HomePage() {
                   key={chip.key}
                   to={chip.href}
                   className={cn(
-                    'inline-flex h-8 items-center gap-2 rounded-lg border border-dashed border-surface-border bg-surface-2 px-2.5 text-[12px] font-medium text-neutral-600 transition-opacity hover:border-brand-orange/40 dark:text-neutral-300',
+                    'inline-flex h-8 items-center gap-2 rounded-lg border border-dashed border-surface-border bg-surface-2 px-2.5 text-body-sm text-neutral-600 transition-opacity hover:border-brand-orange/40 dark:text-neutral-300',
                     chip.count === 0 && 'opacity-45',
                   )}
                 >
@@ -645,7 +645,7 @@ export function HomePage() {
             </ChartGrid>
           )}
 
-          <p className="text-[12px] text-neutral-500 dark:text-neutral-400">
+          <p className="text-body-sm text-neutral-500 dark:text-neutral-400">
             <Link
               to="/app/analytics"
               className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"

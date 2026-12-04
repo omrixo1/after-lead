@@ -42,8 +42,8 @@ export function PackerStationsHome() {
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 p-4 sm:p-6">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">{t('home.stations.title')}</h1>
-        <p className="text-[14px] text-neutral-500">{t('home.stations.subtitle')}</p>
+        <h1 className="text-page-title tracking-tight">{t('home.stations.title')}</h1>
+        <p className="text-page-title text-neutral-500">{t('home.stations.subtitle')}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {STATIONS.map((s) => {
@@ -61,8 +61,8 @@ export function PackerStationsHome() {
                 <Icon className="size-5" aria-hidden />
               </span>
               <span>
-                <span className="block text-[18px] font-semibold tracking-tight">{t(s.labelKey)}</span>
-                <span className="mt-1 block text-[13px] text-neutral-500">{t(s.descKey)}</span>
+                <span className="block text-heading-lg tracking-tight">{t(s.labelKey)}</span>
+                <span className="mt-1 block text-label text-neutral-500">{t(s.descKey)}</span>
               </span>
             </Link>
           )
