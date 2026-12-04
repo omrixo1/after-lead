@@ -1,0 +1,203 @@
+/**
+ * Shopify admin 2026 typography utilities — style-spec §10.
+ * Sizes scale with --erp-font-scale via the same rem contract as body
+ * (0.9286rem ≈ 13px at normal text size).
+ *
+ * Usage: text-body-md, text-page-title, text-button, … + .nums for tabular figures.
+ */
+
+:root {
+  /* Body rem unit at any text-size setting (see merchant-app index.css). */
+  --type-body-rem: 0.9286rem;
+  --type-dense: -0.005em;
+  --type-denser: -0.01em;
+  --type-densest: -0.02em;
+}
+
+/* Tabular numbers — money / counts / KPIs / table numeric cells only (not body). */
+@utility nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'calt' 0;
+}
+
+@utility text-display-lg {
+  font-size: calc(var(--type-body-rem) * 29 / 13);
+  line-height: calc(var(--type-body-rem) * 36 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-densest);
+}
+
+@utility text-display-md {
+  font-size: calc(var(--type-body-rem) * 26 / 13);
+  line-height: calc(var(--type-body-rem) * 32 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-densest);
+}
+
+@utility text-display-sm {
+  font-size: calc(var(--type-body-rem) * 22 / 13);
+  line-height: calc(var(--type-body-rem) * 28 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-densest);
+}
+
+@utility text-heading-lg {
+  font-size: calc(var(--type-body-rem) * 15 / 13);
+  line-height: calc(var(--type-body-rem) * 22 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-heading-md {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-heading-sm {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 18 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-dense);
+}
+
+@utility text-page-title {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 28 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-densest);
+}
+
+@utility text-body-lg {
+  font-size: calc(var(--type-body-rem) * 15 / 13);
+  line-height: calc(var(--type-body-rem) * 22 / 13);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+@utility text-body-md {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 400;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-body-sm {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 18 / 13);
+  font-weight: 400;
+  letter-spacing: var(--type-dense);
+}
+
+@utility text-body-xs {
+  font-size: calc(var(--type-body-rem) * 11 / 13);
+  line-height: calc(var(--type-body-rem) * 14 / 13);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+@utility text-details {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 16 / 13);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+@utility text-button {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 16 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-label {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+@utility text-label-sm {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 16 / 13);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+@utility text-input {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 400;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-badge {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 18 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-th {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 18 / 13);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+@utility text-nav {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 450;
+  letter-spacing: -0.01em;
+}
+
+@utility text-nav-sub {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 450;
+  letter-spacing: 0;
+}
+
+@utility text-nav-section {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 16 / 13);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+@utility text-kpi-label {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 16 / 13);
+  font-weight: 600;
+  letter-spacing: -0.13px;
+}
+
+@utility text-kpi-value {
+  font-size: var(--type-body-rem);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 600;
+  letter-spacing: var(--type-dense);
+}
+
+@utility text-chart-value {
+  font-size: calc(var(--type-body-rem) * 20 / 13);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 600;
+  letter-spacing: -0.1px;
+}
+
+@utility text-delta {
+  font-size: calc(var(--type-body-rem) * 11 / 13);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+@utility text-period {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 400;
+  letter-spacing: 0;
+}

@@ -10,6 +10,8 @@
 
 export type AppearanceTheme = 'light' | 'dark' | 'system'
 export type AppearanceFont = 'inter' | 'system'
+/** Arabic companion font — Noto matches Shopify; IBM remains selectable. */
+export type AppearanceArabicFont = 'noto' | 'ibm'
 export type AppearanceTextSize = 'small' | 'normal' | 'large' | 'xlarge'
 export type AppearanceWeight = 'normal' | 'strong'
 export type AppearanceDensity = 'compact' | 'comfortable' | 'spacious'
@@ -24,6 +26,7 @@ export type Appearance = {
   /** null = accent de marque (défaut produit). */
   accentColor: string | null
   fontFamily: AppearanceFont
+  arabicFont: AppearanceArabicFont
   textSize: AppearanceTextSize
   fontWeight: AppearanceWeight
   density: AppearanceDensity
@@ -43,6 +46,7 @@ export const APP_APPEARANCE_DEFAULTS: Appearance = {
   theme: 'system',
   accentColor: null,
   fontFamily: 'inter',
+  arabicFont: 'noto',
   textSize: 'normal',
   fontWeight: 'normal',
   density: 'comfortable',
@@ -77,6 +81,7 @@ export const TEXT_SIZE_PX: Record<AppearanceTextSize, number> = {
 const ENUMS: Record<string, readonly string[]> = {
   theme: ['light', 'dark', 'system'],
   fontFamily: ['inter', 'system'],
+  arabicFont: ['noto', 'ibm'],
   textSize: ['small', 'normal', 'large', 'xlarge'],
   fontWeight: ['normal', 'strong'],
   density: ['compact', 'comfortable', 'spacious'],
@@ -192,10 +197,13 @@ export function ensureAccentContrast(hex: string): AccentCheck {
 /* ---------- Application (jetons CSS) ---------- */
 
 const FONT_STACKS: Record<AppearanceFont, string> = {
-  inter: `'Inter Variable', 'IBM Plex Sans Arabic', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif`,
-  system: `ui-sans-serif, system-ui, 'IBM Plex Sans Arabic', 'Noto Sans Arabic', sans-serif`,
+  inter: `'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif`,
+  system: `ui-sans-serif, system-ui, 'Noto Sans Arabic', 'Inter Variable', sans-serif`,
 }
-const ARABIC_FONT_STACK = `'IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Inter Variable', ui-sans-serif, system-ui, sans-serif`
+const ARABIC_FONT_STACKS: Record<AppearanceArabicFont, string> = {
+  noto: `'Noto Sans Arabic', 'Inter Variable', ui-sans-serif, system-ui, sans-serif`,
+  ibm: `'IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Inter Variable', ui-sans-serif, system-ui, sans-serif`,
+}
 
 export const RADIUS_VALUES: Record<AppearanceRadius, string> = {
   square: '0rem',
@@ -225,12 +233,15 @@ export function applyAppearance(prefs: Appearance) {
   root.style.setProperty('--erp-font-scale', String(TEXT_SIZE_PX[prefs.textSize] / 16))
   root.dataset.textSize = prefs.textSize
 
-  // Police : Inter (défaut) ou Système ; appariement arabe automatique en AR.
+  // Police : Inter (défaut) ou Système ; AR → Noto (défaut) ou IBM (Apparence).
   root.style.setProperty(
     '--font-sans',
-    prefs.locale === 'ar' ? ARABIC_FONT_STACK : FONT_STACKS[prefs.fontFamily],
+    prefs.locale === 'ar'
+      ? ARABIC_FONT_STACKS[prefs.arabicFont ?? 'noto']
+      : FONT_STACKS[prefs.fontFamily],
   )
   root.dataset.fontFamily = prefs.fontFamily
+  root.dataset.arabicFont = prefs.arabicFont ?? 'noto'
 
   // Graisse, densité, coins, animations, chiffres : attributs data-*.
   root.dataset.fontWeight = prefs.fontWeight

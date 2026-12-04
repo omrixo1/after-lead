@@ -5,16 +5,16 @@
  */
 
 export const typo = {
-  pageTitle: 'text-[14px] leading-5 font-semibold tracking-[-0.13px] text-foreground',
-  sectionTitle: 'text-[13px] leading-4 font-semibold tracking-[-0.13px] text-foreground',
-  body: 'text-[13px] leading-5 font-normal tracking-[-0.13px] text-foreground',
-  secondary: 'text-[13px] leading-5 font-normal tracking-[-0.13px] text-muted-foreground',
-  meta: 'text-[12px] leading-4 font-normal tracking-[-0.12px] text-muted-foreground',
-  tableHeader: 'text-[12px] leading-[31px] font-medium tracking-[-0.12px] text-[#4a4a4a] dark:text-[#a3a3a3]',
-  button: 'text-[12px] leading-4 font-medium tracking-[-0.12px]',
-  badge: 'text-[12px] leading-[18px] font-medium tracking-[-0.12px]',
-  mono: 'font-mono tabular-nums',
-  nums: 'tabular-nums [font-feature-settings:"tnum"]',
+  pageTitle: 'text-page-title text-foreground',
+  sectionTitle: 'text-heading-md text-foreground',
+  body: 'text-body-md text-foreground',
+  secondary: 'text-body-md text-muted-foreground',
+  meta: 'text-body-sm text-muted-foreground',
+  tableHeader: 'text-th text-[#4a4a4a] dark:text-[#a3a3a3]',
+  button: 'text-button',
+  badge: 'text-badge',
+  mono: 'font-mono nums',
+  nums: 'nums',
 } as const
 
 export const surface = {

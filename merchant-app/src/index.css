@@ -7,6 +7,7 @@
 @import './fonts-appearance.css';
 @import '@afterlead/ui/tokens.css';
 @import '@afterlead/ui/surfaces.css';
+@import '@afterlead/ui/typography.css';
 @import '@afterlead/ui/motion.css';
 @import '../../packages/ui/src/feedback/feedback.css';
 @import './components/charts/chart-tokens.css';
@@ -169,8 +170,8 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  /* Spec §3: Inter 13/20 — Nunito remains available via fonts-nunito for opt-in. */
-  --font-sans: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  /* §10: Inter Variable + Noto Sans Arabic (IBM Plex kept selectable in Apparence). */
+  --font-sans: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
   --font-brand: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -428,8 +429,9 @@
   --erp-text-on-toolbar: #ffffff;
   --erp-text-xs: 0.6875rem; /* 11px */
   --erp-text-caption: 0.75rem; /* 12px */
-  --erp-letter-spacing-body: -0.13px;
-  --erp-letter-spacing-control: -0.12px;
+  --erp-letter-spacing-body: -0.01em;
+  --erp-letter-spacing-control: -0.01em;
+  --type-body-rem: 0.9286rem;
 }
 
 .dark {
@@ -559,21 +561,24 @@
   body {
     @apply bg-background text-foreground;
     /*
-     * Spec §2: 13px/20px 400, letter-spacing -0.13px.
-     * 0.9286rem ≈ 13/14 relative to rem root (16px × appearance scale).
+     * §10: 13px/20px 400, letter-spacing -0.01em.
+     * 0.9286rem ≈ 13/14 of rem root (16px × --erp-font-scale) so text-size prefs scale all tokens.
+     * Tabular nums live on .nums / money / KPI cells — not on body.
      */
-    font-size: 0.9286rem;
-    line-height: 20px;
+    font-size: var(--type-body-rem, 0.9286rem);
+    line-height: calc(var(--type-body-rem, 0.9286rem) * 20 / 13);
     font-weight: 400;
-    letter-spacing: var(--erp-letter-spacing-body, -0.13px);
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: 'tnum' 1, 'cv11' 1;
+    letter-spacing: var(--erp-letter-spacing-body, -0.01em);
+    font-feature-settings: 'calt' 0;
+    font-variant-numeric: normal;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
   button,
   [data-slot='badge'],
   .al-badge {
-    letter-spacing: var(--erp-letter-spacing-control, -0.12px);
+    letter-spacing: var(--erp-letter-spacing-control, -0.01em);
   }
   /* Orange focus ring (§2) — replace default ring-offset look */
   :focus-visible {

@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./tokens.css": "./src/tokens.css",
     "./surfaces.css": "./src/surfaces.css",
+    "./typography.css": "./src/typography.css",
     "./motion.css": "./src/motion.css",
     "./primitives/*": "./src/primitives/*.tsx"
   },

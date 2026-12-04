@@ -11,6 +11,7 @@ import {
   persistAppearanceCache,
   sanitizeAppearance,
   type Appearance,
+  type AppearanceArabicFont,
   type AppearanceDensity,
   type AppearanceTextSize,
   type AppearanceTheme,
@@ -544,19 +545,35 @@ export function SettingsAppearancePage() {
               </label>
 
               {appliedLocale === 'ar' ? (
-                <div className="border-b border-neutral-200 py-2.5 dark:border-neutral-700/60">
-                  <span className={sx.label}>{t('settings.appearance.numerals')}</span>
-                  <div className="mt-1.5">
-                    <SegmentedControl
-                      items={[
-                        { id: 'latin', label: t('settings.appearance.numeralsLatin') },
-                        { id: 'arab', label: t('settings.appearance.numeralsArab') },
-                      ]}
-                      value={displayNumerals}
-                      onChange={(id) => setUserKey('numerals', id as Appearance['numerals'])}
-                    />
+                <>
+                  <div className="border-b border-neutral-200 py-2.5 dark:border-neutral-700/60">
+                    <span className={sx.label}>{t('settings.appearance.arabicFont')}</span>
+                    <p className="mt-0.5 text-body-sm text-muted-foreground">{t('settings.appearance.arabicFontHelp')}</p>
+                    <div className="mt-1.5">
+                      <SegmentedControl
+                        items={[
+                          { id: 'noto', label: t('settings.appearance.arabicFontNoto') },
+                          { id: 'ibm', label: t('settings.appearance.arabicFontIbm') },
+                        ]}
+                        value={(userDraft.arabicFont ?? effective.arabicFont ?? 'noto') as AppearanceArabicFont}
+                        onChange={(id) => setUserKey('arabicFont', id as AppearanceArabicFont)}
+                      />
+                    </div>
                   </div>
-                </div>
+                  <div className="border-b border-neutral-200 py-2.5 dark:border-neutral-700/60">
+                    <span className={sx.label}>{t('settings.appearance.numerals')}</span>
+                    <div className="mt-1.5">
+                      <SegmentedControl
+                        items={[
+                          { id: 'latin', label: t('settings.appearance.numeralsLatin') },
+                          { id: 'arab', label: t('settings.appearance.numeralsArab') },
+                        ]}
+                        value={displayNumerals}
+                        onChange={(id) => setUserKey('numerals', id as Appearance['numerals'])}
+                      />
+                    </div>
+                  </div>
+                </>
               ) : null}
 
               <InfoRow

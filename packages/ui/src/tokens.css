@@ -3,8 +3,8 @@
  * Admin accent (teal) vs merchant primary (coral) pour éviter toute confusion.
  */
 :root {
-  --font-sans: 'Geist Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Typography scale */
