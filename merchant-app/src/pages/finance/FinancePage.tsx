@@ -173,13 +173,13 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                     <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
                       <PanelIcon className="size-4" aria-hidden />
                     </span>
-                    <h1 className="text-[22px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                    <h1 className="text-page-title tracking-tight text-neutral-900 dark:text-neutral-50">
                       {t(panelMeta.key)}
                     </h1>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     {isOwner && panelPath === 'salaires' ? (
-                      <label className="flex items-center gap-2.5 rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-[13px] shadow-card">
+                      <label className="flex items-center gap-2.5 rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-body-md shadow-card">
                         <Switch
                           checked={adminsPayroll}
                           onCheckedChange={async (next) => {
@@ -214,7 +214,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                 contentClassName="mx-auto flex w-full max-w-[1400px] flex-col gap-4 pt-3"
               >
                 {error ? (
-                  <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-body-md text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
                     {error}
                   </div>
                 ) : null}
@@ -401,11 +401,11 @@ function BreakdownList({
 }) {
   const max = Math.max(1, ...items.map((i) => i.millimes))
   if (items.length === 0) {
-    return <p className="text-[13px] text-neutral-400">—</p>
+    return <p className="text-body-md text-neutral-400">—</p>
   }
   return (
     <div>
-      <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
+      <p className="mb-2 text-th uppercase tracking-[0.04em] text-neutral-500">
         {title}
       </p>
       <ul className="space-y-2.5">
@@ -541,7 +541,7 @@ function RemittancesPanel({
                   ref={chrome.toolbarRowRef}
                   className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
                 >
-                  <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                  <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
                     {remittanceTitle}
                   </h2>
                 </div>
@@ -645,13 +645,13 @@ function ExpensesPanel({
       <div className="grid gap-3 sm:grid-cols-2">
         <FinanceMoneyKpi label={t('finance.kpi.expenses')} millimes={total} />
         <div className="flex h-full flex-col rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
-          <p className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+          <p className="text-body-sm text-neutral-500 dark:text-neutral-400">
             {t('finance.col.category')}
           </p>
-          <p className="mt-1 text-[24px] font-semibold leading-8 tabular-nums text-neutral-900 dark:text-neutral-50">
+          <p className="mt-1 text-display-sm leading-8 tabular-nums text-neutral-900 dark:text-neutral-50">
             {categories.length}
           </p>
-          <p className="mt-1 text-[12px] text-neutral-500">{rows.length} écritures</p>
+          <p className="mt-1 text-body-sm text-neutral-500">{rows.length} écritures</p>
         </div>
       </div>
 
@@ -695,10 +695,10 @@ function ExpensesPanel({
                   className="-mx-4 -mt-4 flex flex-wrap items-start justify-between gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
                 >
                   <div className="min-w-0">
-                    <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                    <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
                       {expensesTitle}
                     </h2>
-                    <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">{expensesDesc}</p>
+                    <p className="mt-0.5 text-body-sm text-neutral-500 dark:text-neutral-400">{expensesDesc}</p>
                   </div>
                   {canManage ? (
                     <div className="flex flex-wrap items-center gap-2">
@@ -976,21 +976,21 @@ function PayrollPanel({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
+                    <p className="text-body-md text-neutral-900 dark:text-neutral-50">
                       {String(e.fullName)}
                     </p>
-                    <p className="mt-0.5 text-[12px] text-neutral-500">
+                    <p className="mt-0.5 text-label-sm text-neutral-500">
                       {String(e.roleLabel ?? '—')}
                     </p>
                   </div>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-neutral-600 shadow-sm dark:bg-neutral-800 dark:text-neutral-300">
+                  <span className="rounded-full bg-white px-2 py-0.5 text-body-xs text-neutral-600 shadow-sm dark:bg-neutral-800 dark:text-neutral-300">
                     {e.active === false ? t('financeUi.inactive') : t('financeUi.active')}
                   </span>
                 </div>
-                <p className="mt-3 text-[20px] font-semibold tabular-nums tracking-tight">
+                <p className="mt-3 text-chart-value tabular-nums tracking-tight">
                   {millimesToLabel(Number(e.monthlySalaryMillimes) || 0)}
                 </p>
-                <p className="text-[11px] text-neutral-500">{t('finance.payroll.salary')}</p>
+                <p className="text-body-xs text-neutral-500">{t('finance.payroll.salary')}</p>
               </div>
             ))}
           </div>
@@ -1009,7 +1009,7 @@ function PayrollPanel({
                   ref={chrome.toolbarRowRef}
                   className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
                 >
-                  <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                  <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
                     {payrollSheetTitle}
                   </h2>
                 </div>
@@ -1043,7 +1043,7 @@ function PayrollPanel({
                     {millimesToLabel(Number(line.bonusMillimes) || 0)}
                     {hasUpsell ? (
                       <span
-                        className="mt-0.5 block text-[10px] font-normal text-neutral-500"
+                        className="mt-0.5 block text-body-xs font-normal text-neutral-500"
                         title={t('finance.payroll.upsellBonusHint')}
                       >
                         {t('finance.payroll.upsellBonusHint')}
@@ -1167,7 +1167,7 @@ function PayablesPanel({
                   ref={chrome.toolbarRowRef}
                   className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
                 >
-                  <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                  <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
                     {payablesTitle}
                   </h2>
                 </div>
@@ -1297,12 +1297,12 @@ function ReportsPanel({ token, t }: { token: string; t: TFn }) {
             <FlowBar label={t('finance.reports.cashOutSalaries')} value={cash.outSalaries.amountMillimes} max={Math.max(cash.in.amountMillimes, outTotal, 1)} color="#525252" />
           </div>
           <div className="flex flex-col justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50/50 p-6 dark:border-neutral-700 dark:bg-neutral-950/30">
-            <p className="text-[12px] font-medium uppercase tracking-[0.05em] text-neutral-500">
+            <p className="text-th uppercase tracking-[0.05em] text-neutral-500">
               {t('finance.reports.cashNet')}
             </p>
             <p
               className={cn(
-                'mt-2 text-[28px] font-semibold tabular-nums tracking-tight',
+                'mt-2 text-display-sm tabular-nums tracking-tight',
                 cash.net.amountMillimes >= 0
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-red-600 dark:text-red-400',

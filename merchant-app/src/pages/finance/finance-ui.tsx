@@ -40,11 +40,11 @@ export function FinanceSection({
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800">
         <div className="min-w-0">
-          <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+          <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
             {title}
           </h2>
           {description ? (
-            <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">{description}</p>
+            <p className="mt-0.5 text-body-sm text-neutral-500 dark:text-neutral-400">{description}</p>
           ) : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -107,12 +107,12 @@ export function FinanceNetHero({
     >
       <div className="relative z-[1] flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-neutral-500 dark:text-neutral-400">
+          <p className="text-th uppercase tracking-[0.06em] text-neutral-500 dark:text-neutral-400">
             {revenueLabel}
           </p>
           <p
             className={cn(
-              'mt-1 text-[32px] font-semibold leading-none tracking-tight tabular-nums sm:text-[40px]',
+              'mt-1 text-display-md leading-none tracking-tight tabular-nums sm:text-display-lg',
               positive
                 ? 'text-emerald-800 dark:text-emerald-300'
                 : 'text-red-800 dark:text-red-300',
@@ -121,7 +121,7 @@ export function FinanceNetHero({
             {millimesToLabel(netMillimes)}
           </p>
           {marginPct != null ? (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-neutral-600 dark:text-neutral-300">
+            <p className="mt-2 inline-flex items-center gap-1.5 text-body-md text-neutral-600 dark:text-neutral-300">
               {positive ? (
                 <ArrowUpRight className="size-4 text-emerald-600" aria-hidden />
               ) : (
@@ -158,7 +158,7 @@ export function FinanceMonthlyBars({
     <div className="space-y-3">
       {rows.map((row) => (
         <div key={row.month} className="grid grid-cols-[72px_1fr] items-center gap-3">
-          <span className="text-[12px] font-medium tabular-nums text-neutral-500">{row.month}</span>
+          <span className="text-body-sm tabular-nums text-neutral-500">{row.month}</span>
           <div className="space-y-1">
             <BarRow color="#16a34a" value={row.revenue} max={max} />
             <BarRow color="#a3a3a3" value={row.costs} max={max} />
@@ -166,7 +166,7 @@ export function FinanceMonthlyBars({
           </div>
         </div>
       ))}
-      <div className="flex flex-wrap gap-4 pt-1 text-[11px] text-neutral-500">
+      <div className="flex flex-wrap gap-4 pt-1 text-body-xs text-neutral-500">
         <LegendDot color="#16a34a" label={t('financeUi.legend.revenue')} />
         <LegendDot color="#a3a3a3" label={t('financeUi.legend.costs')} />
         <LegendDot color="#0f766e" label={t('financeUi.legend.net')} />
@@ -213,7 +213,7 @@ export function FinanceMatchBadge({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold',
+        'inline-flex items-center rounded-full px-2 py-0.5 text-body-xs',
         tone === 'emerald' &&
           'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
         tone === 'amber' &&
@@ -251,10 +251,10 @@ export function FinanceAgingBars({
             className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4"
           >
             <div className="flex items-baseline justify-between gap-2">
-              <p className="text-[12px] font-medium text-neutral-500">
+              <p className="text-label-sm font-medium text-neutral-500">
                 {label} {b.key}
               </p>
-              <p className="text-[22px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+              <p className="text-display-sm tabular-nums text-neutral-900 dark:text-neutral-50">
                 {n}
               </p>
             </div>
@@ -282,14 +282,14 @@ export function FinanceField({
 }) {
   return (
     <label className={cn('flex min-w-[140px] flex-1 flex-col gap-1.5', className)}>
-      <span className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">{label}</span>
+      <span className="text-label-sm font-medium text-neutral-500 dark:text-neutral-400">{label}</span>
       {children}
     </label>
   )
 }
 
 export const financeInputClass =
-  'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none transition-[border,box-shadow] placeholder:text-neutral-400 focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10 dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100 dark:focus:border-neutral-400 dark:focus:ring-neutral-100/10'
+  'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-body-md text-neutral-900 outline-none transition-[border,box-shadow] placeholder:text-neutral-400 focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10 dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100 dark:focus:border-neutral-400 dark:focus:ring-neutral-100/10'
 
 export function FinanceEmpty({
   title,
@@ -345,7 +345,7 @@ export function FinanceTable({
   if (empty) return null
   const unified = stickyAddon != null
   const thClass =
-    'px-1 py-2.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-neutral-500 first:ps-0 last:pe-0'
+    'px-1 py-2.5 text-body-xs uppercase tracking-[0.04em] text-neutral-500 first:ps-0 last:pe-0'
   const thead = (
     <thead data-dt-column-header>
       <tr className="border-b border-neutral-100 dark:border-neutral-800">
@@ -366,7 +366,7 @@ export function FinanceTable({
   if (!unified) {
     return (
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-[13px]">
+        <table className="min-w-full text-left text-body-md">
           {thead}
           {tbody}
         </table>
@@ -389,11 +389,11 @@ export function FinanceTable({
       >
         {stickyAddon}
         <div className="overflow-x-auto overflow-y-clip">
-          <table className="min-w-full text-left text-[13px]">{thead}</table>
+          <table className="min-w-full text-left text-body-md">{thead}</table>
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-[13px]">{tbody}</table>
+        <table className="min-w-full text-left text-body-md">{tbody}</table>
       </div>
     </div>
   )
