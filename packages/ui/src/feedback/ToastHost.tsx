@@ -118,7 +118,7 @@ function ToastCard({
           {item.action ? (
             <button
               type="button"
-              className="ms-2 font-semibold underline-offset-2 hover:underline"
+              className="ms-2 font-medium underline-offset-2 hover:underline"
               onClick={() => {
                 item.action?.onClick()
                 dismissToast(item.id)

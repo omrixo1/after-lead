@@ -121,16 +121,30 @@ function transform(src, file) {
   )
 
   // Weights: bold/extrabold → medium (or semibold only near KPI/number context)
+  const keepSemibold = (ctx) =>
+    /kpi|chart.?value|delta|tabular|\.nums|nums\b|money|total|count|order.?#|orderNumber|order-number|font-variant-numeric/.test(
+      ctx,
+    )
+
   text = text.replace(/\bfont-extrabold\b/g, (m, offset) => {
     weightHits++
-    const ctx = text.slice(Math.max(0, offset - 60), offset + 40).toLowerCase()
-    if (/kpi|chart.?value|delta|tabular|nums|money|total|count/.test(ctx)) return 'font-semibold'
+    const ctx = text.slice(Math.max(0, offset - 80), offset + 60).toLowerCase()
+    if (keepSemibold(ctx)) return 'font-semibold'
     return 'font-medium'
   })
   text = text.replace(/\bfont-bold\b/g, (m, offset) => {
     weightHits++
-    const ctx = text.slice(Math.max(0, offset - 60), offset + 40).toLowerCase()
-    if (/kpi|chart.?value|delta|tabular|nums|money|total|count/.test(ctx)) return 'font-semibold'
+    const ctx = text.slice(Math.max(0, offset - 80), offset + 60).toLowerCase()
+    if (keepSemibold(ctx)) return 'font-semibold'
+    return 'font-medium'
+  })
+  // Demote leftover font-semibold → medium unless KPI / numeric / order #
+  text = text.replace(/\bfont-semibold\b/g, (m, offset) => {
+    const ctx = text.slice(Math.max(0, offset - 80), offset + 60).toLowerCase()
+    if (keepSemibold(ctx)) return m
+    // Keep if already next to a utility that owns 600 (kpi-value, chart-value, delta)
+    if (/text-(?:kpi-value|chart-value|delta|display)/.test(ctx)) return m
+    weightHits++
     return 'font-medium'
   })
 
@@ -158,7 +172,7 @@ const files = walk(path.resolve(root))
 let totals = { files: 0, changed: 0, sizeHits: 0, weightHits: 0, skipped: 0 }
 for (const file of files) {
   const src = fs.readFileSync(file, 'utf8')
-  if (!/text-\[\d+px\]|font-bold|font-extrabold/.test(src)) continue
+  if (!/text-\[\d+px\]|font-bold|font-extrabold|font-semibold/.test(src)) continue
   totals.files++
   const r = transform(src, file)
   if (r.changed) totals.changed++

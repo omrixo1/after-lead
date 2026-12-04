@@ -54,7 +54,7 @@ function Avatar({
         <span
           aria-hidden
           className={cn(
-            'flex items-center justify-center rounded-full font-semibold',
+            'flex items-center justify-center rounded-full font-medium',
             sizeClass,
             hue.bg,
             hue.text,
@@ -102,7 +102,7 @@ function AvatarGroup({
         />
       ))}
       {extra > 0 ? (
-        <span className="-ms-2 flex size-7 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-semibold text-neutral-700 ring-2 ring-white dark:bg-neutral-700 dark:text-neutral-200 dark:ring-neutral-900">
+        <span className="-ms-2 flex size-7 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-medium text-neutral-700 ring-2 ring-white dark:bg-neutral-700 dark:text-neutral-200 dark:ring-neutral-900">
           +{extra}
         </span>
       ) : null}

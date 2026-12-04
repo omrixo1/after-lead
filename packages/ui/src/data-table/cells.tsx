@@ -26,7 +26,7 @@ export function CellPrimarySecondary({
         title={primary}
         className={cn(
           dt.truncate,
-          'leading-5 font-semibold',
+          'leading-5 font-medium',
           primarySize === 'sm' ? 'text-body-md' : 'text-body-md',
           dt.primary,
         )}
@@ -58,7 +58,7 @@ export function CellAmount({
   return (
     <div className={cn('text-end', dt.nums, dt.nowrap)}>
       <div className={cn('inline-flex items-baseline gap-0.5 leading-5', zero ? dt.tertiary : dt.primary)}>
-        <span className={zero ? 'text-body-md font-normal' : 'text-body-md font-semibold'}>{value}</span>
+        <span className={zero ? 'text-body-md font-normal' : 'text-body-md'}>{value}</span>
         {currency ? (
           <span className={cn('text-body-xs font-normal', zero ? dt.tertiary : dt.secondary)}>{currency}</span>
         ) : null}
@@ -237,7 +237,7 @@ export function ImageThumb({
     <span
       style={style}
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[6px] border border-neutral-200 bg-neutral-100 text-[9px] font-semibold text-neutral-500 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300',
+        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[6px] border border-neutral-200 bg-neutral-100 text-[9px] font-medium text-neutral-500 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300',
         dim,
         className,
       )}
