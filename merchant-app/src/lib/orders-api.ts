@@ -73,7 +73,14 @@ export type OrderListItem = {
     hasNonPhysical?: boolean
     nonPhysicalOnly?: boolean
     /** Lignes (plafonnées) pour le survol « +N ». */
-    items?: Array<{ title: string; qty: number; imageUrl?: string | null; nonPhysical?: boolean }>
+    items?: Array<{
+      title: string
+      variantTitle?: string | null
+      qty: number
+      unitPrice?: number
+      imageUrl?: string | null
+      nonPhysical?: boolean
+    }>
   }
   status: OrderStatusApi
   stageId?: string | null

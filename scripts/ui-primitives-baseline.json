@@ -7,5 +7,11 @@
   },
   "merchant-app/src/components/layout/shell-frame.tsx": {
     "layoutAnimation": 1
+  },
+  "merchant-app/src/pages/orders/OrdersRichPage.tsx": {
+    "handTabs": 1
+  },
+  "merchant-app/src/pages/orders/OrdersWorkspacePage.tsx": {
+    "handTabs": 1
   }
 }

@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { formatMoney } from '@afterlead/shared'
 import { translateDiscountLabel } from '@/lib/discount-label'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -31,6 +40,7 @@ import {
   ListFilter,
   MapPinOff,
   MoreHorizontal,
+  Package,
   PhoneMissed,
   PhoneOff,
   Pin,
@@ -307,6 +317,7 @@ type ProductLine = {
   name: string
   variant?: string
   qty: number
+  /** Formatted unit price (articles popover). */
   price: string
   imageUrl?: string
   variantId?: string
@@ -360,6 +371,8 @@ type OrderRow = {
   /** Canal pour le logo à côté de la ref. */
   channelKind?: 'shopify' | 'woocommerce' | 'manual' | 'pos' | 'other'
   products: ProductLine[]
+  /** Total units (sum of line quantities) for the Articles cell. */
+  unitsCount: number
   /** Paiement à la livraison (sinon déjà payée en ligne). */
   isCod?: boolean
   /** Appels sans contact (confirmation). */
@@ -582,7 +595,7 @@ const TOGGLE_COLS: Array<{
   { id: 'gov', key: 'orders.col.governorate', width: '12%', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
   { id: 'status', key: 'orders.col.status', width: '148px', defaultOn: true },
-  { id: 'flags', key: 'ordersUi.col.flags', width: '220px', defaultOn: true },
+  { id: 'flags', key: 'ordersUi.col.flags', width: '168px', defaultOn: true },
   { id: 'stockHold', key: 'orders.col.stockHold', width: '136px', defaultOn: false },
   { id: 'assignedCarrier', key: 'livreur.col', width: '188px', defaultOn: false },
   { id: 'label', key: 'ship.col.label', width: '130px', defaultOn: false },
@@ -818,8 +831,9 @@ function mapListItem(item: OrderListItem): OrderRow {
     for (const [index, line] of lineItems.entries()) {
       products.push({
         name: displayProductTitle(line.title) || '—',
+        variant: line.variantTitle ?? undefined,
         qty: line.qty || 1,
-        price: '',
+        price: line.unitPrice != null ? moneyLabel(line.unitPrice, item.currency) : '',
         imageUrl: line.imageUrl ?? undefined,
         variantId: index === 0 ? item.linesSummary.variantId ?? undefined : undefined,
         nonPhysical: Boolean(line.nonPhysical),
@@ -841,6 +855,9 @@ function mapListItem(item: OrderListItem): OrderRow {
       products.push({ name: '…', qty: 1, price: '' })
     }
   }
+  const unitsCount =
+    item.linesSummary.qty ||
+    products.reduce((sum, p) => sum + (p.name === '…' ? 0 : p.qty || 0), 0)
   return {
     id: displayOrderId(item),
     internalId: item.id,
@@ -880,6 +897,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     sourceRaw: item.source || null,
     channelKind: resolveChannelKind(item),
     products,
+    unitsCount,
     isCod: item.isCod,
     attemptCount: item.attemptCount ?? 0,
     probableDuplicate: Boolean(item.probableDuplicate),
@@ -1643,28 +1661,10 @@ export function OrdersRichPage() {
     const step = tabById.get(id)
     return step ? [step] : []
   })
-  const [tabEdges, setTabEdges] = useState({ start: false, end: false })
   const [dragTabId, setDragTabId] = useState<string | null>(null)
   const [dropTabId, setDropTabId] = useState<string | null>(null)
-
-  const measureTabEdges = useCallback(() => {
-    const el = tabScroll.current
-    if (!el) return
-    const max = el.scrollWidth - el.clientWidth
-    const pos = Math.abs(el.scrollLeft)
-    const start = Math.round(pos) > 2
-    const end = Math.round(max - pos) > 2
-    setTabEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }))
-  }, [])
-
-  useEffect(() => {
-    const el = tabScroll.current
-    if (!el) return
-    measureTabEdges()
-    const ro = new ResizeObserver(measureTabEdges)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [measureTabEdges, tabIdsKey])
+  const tabMeasureRef = useRef<HTMLDivElement>(null)
+  const [stripTabIds, setStripTabIds] = useState<string[] | null>(null)
 
   // Sync TanStack list → local rows (keeps highlight / optimistic helpers working).
   useEffect(() => {
@@ -2314,7 +2314,7 @@ export function OrdersRichPage() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const columnPx = flexibleColumnWidths(activeCols, tableBoxW, 52 + 48)
+  const columnPx = flexibleColumnWidths(activeCols, tableBoxW, 52 + 36)
   /** Colonne select un peu plus large quand groupé, pour décaler les checkboxes enfant sans clip. */
   const selectColWidthPx = readyLotGroups ? 52 : 40
   const columns: DataColumn[] = [
@@ -2339,7 +2339,12 @@ export function OrdersRichPage() {
             ? t(toLabelTab || stage === 'ready' || stage === 'packing' || stage === 'toPack' ? 'ship.col.pack' : parcelOnly ? 'orders.col.colis' : 'orders.col.stockHold')
             : t(c.key),
     })),
-    { id: 'actions', width: '48px', header: <span className="sr-only">{t('orders.actionsCol')}</span> },
+    {
+      id: 'actions',
+      width: '36px',
+      stickyEnd: true,
+      header: <span className="sr-only">{t('orders.actionsCol')}</span>,
+    },
   ]
 
   function toggleAll() {
@@ -3773,6 +3778,16 @@ export function OrdersRichPage() {
         short: t('ordersUi.flagShort.note'),
       })
     }
+    if (order.nonPhysicalOnly) {
+      flags.push({
+        id: 'noShip',
+        icon: Package,
+        tone: 'neutral',
+        showLabel: true,
+        label: t('ordersUi.flag.noShip'),
+        short: t('ordersUi.flagShort.noShip'),
+      })
+    }
     return flags
   }
 
@@ -3803,14 +3818,79 @@ export function OrdersRichPage() {
     return false
   }
   const activeTabId = orderedTabs.find((step) => isTabActive(step))?.id ?? null
-  const activePlusId = plusTabSteps.find((step) => isTabActive(step))?.id ?? null
-  // Only when the active tab changes: re-scrolling on every render fights the user's own scroll.
-  useEffect(() => {
-    if (!activeTabId) return
-    tabScroll.current
-      ?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(activeTabId)}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+
+  const measureStripFit = useCallback(() => {
+    const strip = tabScroll.current
+    const measure = tabMeasureRef.current
+    if (!strip || !measure) return
+    const avail = strip.clientWidth
+    const nodes = [...measure.querySelectorAll<HTMLElement>('[data-measure-tab]')]
+    if (!nodes.length) return
+    const ids = nodes.map((n) => n.dataset.measureTab ?? '')
+    const widths = nodes.map((n) => n.getBoundingClientRect().width)
+    const gap = 4
+    const activeIdx = activeTabId ? ids.indexOf(activeTabId) : -1
+    let used = 0
+    const fit: number[] = []
+    for (let i = 0; i < widths.length; i++) {
+      const w = widths[i] ?? 0
+      const need = w + (fit.length ? gap : 0)
+      if (used + need > avail + 0.5) break
+      fit.push(i)
+      used += need
+    }
+    if (activeIdx >= 0 && !fit.includes(activeIdx)) {
+      while (fit.length > 0) {
+        const last = fit[fit.length - 1]!
+        const lastW = widths[last] ?? 0
+        used -= lastW + (fit.length > 1 ? gap : 0)
+        fit.pop()
+        const needActive = (widths[activeIdx] ?? 0) + (fit.length ? gap : 0)
+        if (used + needActive <= avail + 0.5) {
+          fit.push(activeIdx)
+          break
+        }
+      }
+      if (!fit.includes(activeIdx) && (widths[activeIdx] ?? 0) <= avail) {
+        fit.length = 0
+        fit.push(activeIdx)
+      }
+    }
+    const nextIds = fit.map((i) => ids[i]!).filter(Boolean)
+    setStripTabIds((prev) =>
+      prev && prev.length === nextIds.length && prev.every((id, i) => id === nextIds[i]) ? prev : nextIds,
+    )
   }, [activeTabId])
+
+  useLayoutEffect(() => {
+    measureStripFit()
+    const strip = tabScroll.current
+    if (!strip) return
+    const ro = new ResizeObserver(() => measureStripFit())
+    ro.observe(strip)
+    return () => ro.disconnect()
+  }, [measureStripFit, tabIdsKey, orderedTabs.length])
+
+  const stripTabs = useMemo(() => {
+    if (!stripTabIds) return orderedTabs
+    const allow = new Set(stripTabIds)
+    return orderedTabs.filter((step) => allow.has(step.id))
+  }, [orderedTabs, stripTabIds])
+
+  const moreMenuTabs = useMemo(() => {
+    const inStrip = new Set(stripTabs.map((s) => s.id))
+    const overflow = orderedTabs.filter((s) => !inStrip.has(s.id))
+    const seen = new Set<string>()
+    const out: FlowStep[] = []
+    for (const step of [...overflow, ...plusTabSteps]) {
+      if (seen.has(step.id)) continue
+      seen.add(step.id)
+      out.push(step)
+    }
+    return out
+  }, [orderedTabs, stripTabs, plusTabSteps])
+
+  const activePlusId = moreMenuTabs.find((step) => isTabActive(step))?.id ?? null
   /** Tooltip of a tab: filters say they are filters; the merged In delivery tab lists both counts. */
   function tabTip(step: TabStep): string | null {
     if (step.isFilter) return t('orders.flow.filterTip')
@@ -3869,13 +3949,6 @@ export function OrdersRichPage() {
       true,
     )
   }
-  function scrollTabs(direction: -1 | 1) {
-    const el = tabScroll.current
-    if (!el) return
-    const rtl = getComputedStyle(el).direction === 'rtl'
-    el.scrollBy({ left: direction * (rtl ? -1 : 1) * Math.max(160, el.clientWidth * 0.6), behavior: 'smooth' })
-  }
-
   /** Actions rapides au survol : confirmer, appeler, imprimer (selon le statut et le rôle). */
   const QUICK_ACTION_IDS = ['reprint', 'view'] as const
   function quickActions(order: OrderRow) {
@@ -4132,8 +4205,20 @@ export function OrdersRichPage() {
   const orderKpiItems = useMemo(() => {
     const counts = countsQ.data
     if (!counts) return []
-    const series = kpiDashQ.data?.series ?? []
+    const period = kpiDashQ.data?.period
+    const seriesRaw = kpiDashQ.data?.series ?? []
     const compare = kpiDashQ.data?.compareSeries ?? []
+    // Cut the current-period series at "now" so today's sparkline does not flat-line into future hours.
+    const series = (() => {
+      if (!seriesRaw.length || !period) return seriesRaw
+      const fromMs = Date.parse(period.from)
+      const toMs = Date.parse(period.to)
+      if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return seriesRaw
+      const hourly = (seriesRaw[0]?.day ?? '').includes('T')
+      const stepMs = hourly ? 3_600_000 : 86_400_000
+      const n = Math.min(seriesRaw.length, Math.max(1, Math.floor((toMs - fromMs) / stepMs) + 1))
+      return seriesRaw.slice(0, n)
+    })()
     const spark = (key: 'orders' | 'pending' | 'confirmed' | 'delivered' | 'cancelled') =>
       series.map((p) => Number(p[key] ?? 0))
     const compareSpark = (key: 'orders' | 'pending' | 'confirmed' | 'delivered' | 'cancelled') =>
@@ -4156,9 +4241,9 @@ export function OrdersRichPage() {
         key: 'all',
         label: t('orders.kpi.orders'),
         definition: t('orders.kpi.orders.def'),
-        value: counts.all,
+        value: kpis?.orders.value ?? 0,
         delta: kpis?.orders.delta ?? null,
-        deltaTooltip: tip(kpis?.orders.value ?? counts.all, kpis?.orders.previous),
+        deltaTooltip: tip(kpis?.orders.value ?? 0, kpis?.orders.previous),
         sparkline: spark('orders'),
         compareSparkline: compareSpark('orders'),
       },
@@ -4167,9 +4252,7 @@ export function OrdersRichPage() {
         label: t('orders.kpi.pending'),
         definition: t('orders.kpi.pending.def'),
         value: counts.byStatus.PENDING ?? 0,
-        delta: null as number | null,
-        sparkline: spark('pending'),
-        compareSparkline: compareSpark('pending'),
+        // Live backlog — not a period metric (no delta / sparkline).
       },
       {
         key: 'confirmationRate',
@@ -4188,7 +4271,7 @@ export function OrdersRichPage() {
         key: 'delivered',
         label: t('orders.kpi.delivered'),
         definition: t('orders.kpi.delivered.def'),
-        value: counts.byStatus.DELIVERED ?? 0,
+        value: kpis?.delivered.value ?? 0,
         delta: kpis?.delivered.delta ?? null,
         deltaTooltip: tip(kpis?.delivered.value ?? 0, kpis?.delivered.previous),
         sparkline: spark('delivered'),
@@ -4198,7 +4281,7 @@ export function OrdersRichPage() {
         key: 'returns',
         label: t('orders.kpi.returns'),
         definition: t('orders.kpi.returns.def'),
-        value: counts.returns,
+        value: kpis?.returned.value ?? 0,
         delta: kpis?.returned.delta ?? null,
         deltaTooltip: tip(kpis?.returned.value ?? 0, kpis?.returned.previous),
         deltaInvert: true,
@@ -4247,19 +4330,42 @@ export function OrdersRichPage() {
         {/* Status pills + search/filters — one 44px toolbar row (mockup) */}
         <div className="relative flex h-11 shrink-0 items-center gap-1 border-b border-surface-border-subtle px-2">
           <div className="relative min-w-0 flex-1">
+            {/* Offscreen measure row: exact chip widths for fit → Plus overflow. */}
+            <div
+              ref={tabMeasureRef}
+              aria-hidden
+              className="pointer-events-none absolute flex h-0 overflow-hidden opacity-0"
+            >
+              {orderedTabs.map((step) => {
+                const count = tabCount(step)
+                const pinned = isPinned(tabPrefs, step.id)
+                return (
+                  <span
+                    key={step.id}
+                    data-measure-tab={step.id}
+                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] leading-5 font-semibold whitespace-nowrap"
+                  >
+                    {pinned ? <Pin className="size-3 shrink-0" aria-hidden /> : null}
+                    {step.isFilter ? <ListFilter className="size-3 shrink-0" aria-hidden /> : null}
+                    {step.color ? <span className="size-1.5 rounded-full" /> : null}
+                    {step.label}
+                    <span className="text-erp-xs font-medium tabular-nums">{count}</span>
+                  </span>
+                )
+              })}
+            </div>
             <div
               ref={tabScroll}
               role="tablist"
-              onScroll={measureTabEdges}
-              className="flex items-center gap-1 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex items-center gap-1 overflow-hidden"
             >
-              {orderedTabs.map((step, index) => {
+              {stripTabs.map((step, index) => {
                 const active = isTabActive(step)
                 const count = tabCount(step)
                 const zero = count === 0
                 const pinned = isPinned(tabPrefs, step.id)
                 const movable = true
-                const lastPinned = pinned && !isPinned(tabPrefs, orderedTabs[index + 1]?.id ?? '')
+                const lastPinned = pinned && !isPinned(tabPrefs, stripTabs[index + 1]?.id ?? '')
                 return (
                   <ContextMenu key={step.id}>
                     <TabTip tip={tabTip(step)}>
@@ -4358,46 +4464,6 @@ export function OrdersRichPage() {
                 )
               })}
             </div>
-            <div
-              aria-hidden={!tabEdges.start}
-              className={cn(
-                'pointer-events-none absolute inset-y-0 start-0 flex w-12 items-center bg-gradient-to-r from-surface-2 via-surface-2/80 to-transparent transition-opacity duration-[160ms] rtl:bg-gradient-to-l',
-                tabEdges.start ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={t('ordersUi.tabs.scrollStart')}
-                onClick={() => scrollTabs(-1)}
-                className={cn(
-                  'ms-1 inline-flex size-6 items-center justify-center rounded-md text-neutral-500 hover:bg-surface-hover hover:text-neutral-900 dark:hover:text-neutral-100',
-                  tabEdges.start && 'pointer-events-auto',
-                )}
-              >
-                <ChevronLeft className="size-4 rtl:rotate-180" />
-              </button>
-            </div>
-            <div
-              aria-hidden={!tabEdges.end}
-              className={cn(
-                'pointer-events-none absolute inset-y-0 end-0 flex w-12 items-center justify-end bg-gradient-to-l from-surface-2 via-surface-2/80 to-transparent transition-opacity duration-[160ms] rtl:bg-gradient-to-r',
-                tabEdges.end ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={t('ordersUi.tabs.scrollEnd')}
-                onClick={() => scrollTabs(1)}
-                className={cn(
-                  'me-1 inline-flex size-6 items-center justify-center rounded-md text-neutral-500 hover:bg-surface-hover hover:text-neutral-900 dark:hover:text-neutral-100',
-                  tabEdges.end && 'pointer-events-auto',
-                )}
-              >
-                <ChevronRight className="size-4 rtl:rotate-180" />
-              </button>
-            </div>
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -4413,7 +4479,7 @@ export function OrdersRichPage() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-auto">
               <DropdownMenuLabel>{t('orders.tabsMore')}</DropdownMenuLabel>
-              {plusTabSteps.map((step) => (
+              {moreMenuTabs.map((step) => (
                 <DropdownMenuItem key={step.id} textValue={step.label} onSelect={() => openTab(step)}>
                   {step.color ? (
                     <span className="size-2 shrink-0 rounded-full" style={{ background: step.color }} />
@@ -4803,7 +4869,17 @@ export function OrdersRichPage() {
             }
             const order = item.order
             const money = splitMoney(order.total)
-            const productItems = order.products.filter((p) => p.name !== '…')
+            const productItems = order.products
+              .filter((p) => p.name !== '…')
+              .map((p) => ({
+                name: p.name,
+                qty: p.qty,
+                imageUrl: p.imageUrl,
+                variant: p.variant,
+                unitPrice: p.price || undefined,
+                nonPhysical: p.nonPhysical,
+              }))
+            const articlesMixed = Boolean(order.hasNonPhysical && !order.nonPhysicalOnly)
             const highlighted = highlightedIds.has(order.internalId)
             const fresh = freshRowIds.has(order.internalId)
             const groupKey = item.groupKey
@@ -4988,7 +5064,26 @@ export function OrdersRichPage() {
                         cod={order.isCod !== false}
                       />
                     ) : col.id === 'products' ? (
-                      <OrderArticlesCell items={productItems} count={order.products.length} />
+                      articlesMixed ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex min-w-0">
+                              <OrderArticlesCell
+                                items={productItems}
+                                count={order.unitsCount}
+                                lineCount={order.products.length}
+                              />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>{t('ordersUi.list.mixedPhysical')}</TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        <OrderArticlesCell
+                          items={productItems}
+                          count={order.unitsCount}
+                          lineCount={order.products.length}
+                        />
+                      )
                     ) : col.id === 'productNames' ? (
                       <span className={cn('text-[13px]', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
                         {order.products.length ? order.products.filter((p) => p.name !== '…').map((p) => p.name).join(', ') : '—'}
@@ -5002,7 +5097,6 @@ export function OrdersRichPage() {
                               : t(STATUS_KEY[order.status])
                           }
                           title={t(STATUS_KEY[order.status])}
-                          color={order.stageColor}
                           tone={STATUS_TONE[order.status]}
                           status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
                           next={nextStatuses(order)}
@@ -5069,8 +5163,11 @@ export function OrdersRichPage() {
                     ) : null}
                   </DataTableCell>
                 ))}
-                <DataTableCell className={cn(dt.stickyCell, 'end-0 overflow-visible px-2 text-end align-middle')}>
-                  <div className="relative inline-flex">
+                <DataTableCell
+                  stickyEnd
+                  className="z-[4] w-9 min-w-9 max-w-9 overflow-visible px-0 text-end align-middle"
+                >
+                  <div className="relative inline-flex w-full justify-center">
                     <RowQuickActions
                       actions={quickActions(order)}
                       onRun={(a) => executeOrderAction(a, order.internalId)}

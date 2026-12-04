@@ -85,7 +85,11 @@ export function KpiStrip({
       {leading ? <div className="me-2 flex shrink-0 items-stretch">{leading}</div> : null}
       {items.map((item, i) => {
         const Comp = item.onClick ? 'button' : 'div'
-        const delta = formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
+        // `undefined` → hide delta (live backlog KPIs); `null` → show "—".
+        const delta =
+          item.delta === undefined
+            ? null
+            : formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
         const labelEl = (
           <span
             className={cn(

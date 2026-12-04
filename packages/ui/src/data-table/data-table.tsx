@@ -36,6 +36,8 @@ export type DataColumn = {
   width: string
   align?: 'end'
   sticky?: boolean
+  /** Stick to the inline-end (⋯ actions). Mutually exclusive with `sticky`. */
+  stickyEnd?: boolean
   /** Label in the column picker when `header` is not plain text. */
   pickerLabel?: string
   /** Can be hidden from the column picker (default: true unless sticky or without a header label). */
@@ -73,7 +75,7 @@ function columnLabel(column: DataColumn): string {
 }
 
 function isHideable(column: DataColumn): boolean {
-  return column.hideable ?? (!column.sticky && columnLabel(column) !== '')
+  return column.hideable ?? (!column.sticky && !column.stickyEnd && columnLabel(column) !== '')
 }
 
 /** True when `value` has nothing to show for every row (null, undefined, '', '—', empty array). */
@@ -278,7 +280,13 @@ export function DataTable({
                   <th
                     key={column.id}
                     scope="col"
-                    style={column.sticky ? { left: stickyOffsets[index] ?? 0 } : undefined}
+                    style={
+                      column.stickyEnd
+                        ? { right: 0 }
+                        : column.sticky
+                          ? { left: stickyOffsets[index] ?? 0 }
+                          : undefined
+                    }
                     className={cn(
                       'sticky top-0 z-20 border-b px-4 text-start align-middle',
                       sizes.header,
@@ -289,7 +297,8 @@ export function DataTable({
                       index === 0 && 'rounded-ss-lg',
                       index === shownColumns.length - 1 && 'rounded-se-lg',
                       column.align === 'end' && 'text-end',
-                      column.sticky && 'z-30',
+                      (column.sticky || column.stickyEnd) && 'z-30',
+                      column.stickyEnd && cn(dt.stickyCell, 'end-0 px-0'),
                       pickable.length > 0 && index === shownColumns.length - 1 && 'pe-11',
                     )}
                   >
@@ -311,11 +320,18 @@ export function DataTable({
                       {shownColumns.map((column, colIndex) => (
                         <td
                           key={column.id}
-                          style={column.sticky ? { left: stickyOffsets[colIndex] ?? 0 } : undefined}
+                          style={
+                            column.stickyEnd
+                              ? { right: 0 }
+                              : column.sticky
+                                ? { left: stickyOffsets[colIndex] ?? 0 }
+                                : undefined
+                          }
                           className={cn(
                             'px-4 align-middle',
                             sizes.cell,
-                            column.sticky && cn(dt.stickyCell, dt.surface),
+                            (column.sticky || column.stickyEnd) && cn(dt.stickyCell, dt.surface),
+                            column.stickyEnd && 'end-0 px-0',
                           )}
                         >
                           {renderSkeletonCell ? (
@@ -462,12 +478,14 @@ export function DataTableCell({
   align,
   className,
   sticky,
+  stickyEnd,
   stickyLeft,
   children,
 }: {
   align?: 'end'
   className?: string
   sticky?: boolean
+  stickyEnd?: boolean
   stickyLeft?: number
   children: ReactNode
 }) {
@@ -475,13 +493,14 @@ export function DataTableCell({
   const sizes = dtDensity[density]
   return (
     <td
-      style={sticky ? { left: stickyLeft ?? 0 } : undefined}
+      style={stickyEnd ? { right: 0 } : sticky ? { left: stickyLeft ?? 0 } : undefined}
       className={cn(
         'overflow-hidden px-4 align-middle',
         sizes.cell,
         dt.nowrap,
         align === 'end' && 'text-end',
-        sticky && dt.stickyCell,
+        (sticky || stickyEnd) && dt.stickyCell,
+        stickyEnd && 'end-0',
         className,
       )}
     >

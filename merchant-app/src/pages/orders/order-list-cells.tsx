@@ -208,25 +208,38 @@ export function OrderPhoneCell({ phone }: { phone: string }) {
   )
 }
 
-export type OrderProductItem = { name: string; qty: number; imageUrl?: string; variant?: string; nonPhysical?: boolean }
+export type OrderProductItem = {
+  name: string
+  qty: number
+  imageUrl?: string
+  variant?: string
+  /** Formatted unit price for the articles popover. */
+  unitPrice?: string
+  nonPhysical?: boolean
+}
 
 function variantSuffix(variant?: string) {
   return variant && !/^default(\s*title)?$/i.test(variant.trim()) ? variant : null
 }
 
-/** Articles : « N articles ▾ » avec vignettes au survol. */
+/** Articles : « N articles ▾ » (units) avec vignettes / prix unitaire au survol. */
 export function OrderArticlesCell({
   items,
   count,
+  lineCount,
 }: {
   items: OrderProductItem[]
+  /** Total units (sum of quantities). */
   count: number
+  /** Total lines when the API truncated `items`. */
+  lineCount?: number
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
-  const n = Math.max(count, items.length)
-  if (n === 0) return <span className={cn('text-[13px]', dt.tertiary)}>—</span>
-  const label = n === 1 ? t('ordersUi.list.oneArticle') : t('ordersUi.list.nArticles', { count: n })
+  const units = Math.max(count, items.reduce((s, p) => s + (p.qty || 0), 0))
+  const lines = lineCount ?? items.length
+  if (units === 0) return <span className={cn('text-[13px]', dt.tertiary)}>—</span>
+  const label = units === 1 ? t('ordersUi.list.oneArticle') : t('ordersUi.list.nArticles', { count: units })
   return (
     <HoverCard open={open} onOpenChange={setOpen} openDelay={120} closeDelay={80}>
       <HoverCardTrigger asChild>
@@ -250,7 +263,7 @@ export function OrderArticlesCell({
       </HoverCardTrigger>
       <HoverCardContent align="start" className="w-72 p-2" onClick={(e) => e.stopPropagation()}>
         <p className={cn('px-1 pb-1.5 text-[11px] font-medium tracking-[0.04em] uppercase', dt.secondary)}>
-          {t('ordersUi.list.itemsTitle', { count: n })}
+          {t('ordersUi.list.itemsTitle', { count: units })}
         </p>
         <ul className="flex flex-col gap-1.5">
           {items.map((p, i) => (
@@ -262,12 +275,17 @@ export function OrderArticlesCell({
                   <span className={cn('block text-[11px]', dt.truncate, dt.secondary)}>{variantSuffix(p.variant)}</span>
                 ) : null}
               </span>
-              <span className={cn('shrink-0 text-[12px] font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
+              <span className="shrink-0 text-end">
+                <span className={cn('block text-[12px] font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
+                {p.unitPrice ? (
+                  <span className={cn('block text-[11px]', dt.nums, dt.secondary)}>{p.unitPrice}</span>
+                ) : null}
+              </span>
             </li>
           ))}
-          {count > items.length ? (
+          {lines > items.length ? (
             <li className={cn('px-1 text-[11px]', dt.tertiary)}>
-              {t('ordersUi.list.moreItems', { count: count - items.length })}
+              {t('ordersUi.list.moreItems', { count: lines - items.length })}
             </li>
           ) : null}
         </ul>
@@ -469,15 +487,19 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
   )
 }
 
-/** Alertes de la ligne : au plus `max` pastilles de texte, puis « +N » (liste complète au survol). */
+/**
+ * Alertes de la ligne : room for `max` badges; when there are more, show 1 badge + « +N »
+ * (full list in the tooltip) so the sticky ⋯ column is never overlapped.
+ */
 export function OrderFlagsCell({ flags, max = 2 }: { flags: OrderFlag[]; max?: number }) {
   if (!flags.length) return <span className={cn('text-[12px]', dt.tertiary)}>—</span>
   // State badges (« Imprimée ») come first so they are never pushed into the « +N » overflow.
   const ordered = [...flags.filter((f) => f.showLabel), ...flags.filter((f) => !f.showLabel)]
-  const visible = ordered.slice(0, max)
-  const hidden = ordered.slice(max)
+  const overflow = ordered.length > max
+  const visible = overflow ? ordered.slice(0, 1) : ordered.slice(0, max)
+  const hidden = overflow ? ordered.slice(1) : []
   return (
-    <span className="flex min-w-0 flex-nowrap items-center gap-1 whitespace-nowrap">
+    <span className="flex min-w-[9.75rem] flex-nowrap items-center gap-1 whitespace-nowrap">
       {visible.map((flag) => (
         <OrderFlagChip key={flag.id} flag={flag} />
       ))}

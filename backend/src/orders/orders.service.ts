@@ -1445,12 +1445,19 @@ export class OrdersService {
         // Produits non physiques (carte cadeau…) présents / seuls dans la commande.
         hasNonPhysical: lines.some(isNonPhysical),
         nonPhysicalOnly: lines.length > 0 && lines.every(isNonPhysical),
-        items: lines.slice(0, LIST_LINE_ITEMS_MAX).map((l) => ({
-          title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
-          qty: Number(l.quantity) || 0,
-          imageUrl: l.catalogImageUrl || l.imageUrl || null,
-          nonPhysical: isNonPhysical(l),
-        })),
+        items: lines.slice(0, LIST_LINE_ITEMS_MAX).map((l) => {
+          const rawVariant = (l.variantTitle ?? '').trim()
+          const variantTitle =
+            !rawVariant || /^(Default( Title)?|D[ée]faut)$/i.test(rawVariant) ? null : rawVariant
+          return {
+            title: displayProductTitle(l.catalogTitle || l.title),
+            variantTitle,
+            qty: Number(l.quantity) || 0,
+            unitPrice: Number(l.unitPrice) || 0,
+            imageUrl: l.catalogImageUrl || l.imageUrl || null,
+            nonPhysical: isNonPhysical(l),
+          }
+        }),
       },
       status: row.status,
       stageId: (row.stageId as string | null | undefined) ?? null,

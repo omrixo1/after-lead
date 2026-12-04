@@ -31,11 +31,11 @@ describe('Button universel', () => {
     expect(c.dataset.variant).toBe('primary')
   })
 
-  it('défaut = primary taille md (32 px)', () => {
+  it('défaut = primary taille sm (28 px Polaris)', () => {
     const host = render(<Button>Enregistrer</Button>)
     const btn = host.querySelector('button')!
-    expect(btn.dataset.size).toBe('md')
-    expect(btn.className).toContain('h-8')
+    expect(btn.dataset.size).toBe('sm')
+    expect(btn.className).toContain('h-7')
   })
 
   it('loading : spinner, aria-busy, bouton désactivé, libellé conservé', () => {
@@ -69,7 +69,7 @@ describe('Button universel', () => {
       </Button>,
     )
     const btn = host.querySelector('button')!
-    expect(btn.querySelector('[data-al-indicator]')!.className).toContain('start-3')
+    expect(btn.querySelector('[data-al-indicator]')!.className).toContain('start-2.5')
     expect(btn.className).toContain('[&>svg:first-of-type]:opacity-0')
   })
 

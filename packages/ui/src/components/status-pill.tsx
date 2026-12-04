@@ -39,7 +39,12 @@ export function StatusPill({
       )}
       style={
         color
-          ? { background: `${color}1a`, borderColor: `${color}40`, color }
+          ? {
+              // Filled pill (mockup): tinted solid bg + stage colour as text — not translucent wash.
+              background: `color-mix(in srgb, ${color} 22%, var(--al-pill-mix, #ffffff))`,
+              color,
+              borderColor: 'transparent',
+            }
           : undefined
       }
     >
