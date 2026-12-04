@@ -99,7 +99,7 @@ export function OutlineHarnessPage() {
           onAddDoor={() => undefined}
           onClear={() => setEdge(null)}
         />
-        <label className="mt-3 block text-[12px]">
+        <label className="mt-3 block text-label-sm">
           length
           <input
             data-testid="wall-length"
