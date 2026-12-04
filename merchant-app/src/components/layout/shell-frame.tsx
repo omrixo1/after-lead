@@ -1,7 +1,7 @@
 import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { motion } from 'motion/react'
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { RailTooltip } from '@/components/layout/sidebar-rail'
@@ -16,7 +16,15 @@ const SIDEBAR_COLLAPSED_KEY = 'erp-sidebar-collapsed'
 
 /** Width of the collapsed icon rail (px). */
 export const SIDEBAR_RAIL_WIDTH = 64
-const SIDEBAR_WIDTH = 240
+/** Fallback when `--erp-sidebar-expanded-width` is unset (Shopify 2026 default). */
+const SIDEBAR_WIDTH_FALLBACK = 220
+
+function readExpandedSidebarWidth(): number {
+  if (typeof document === 'undefined') return SIDEBAR_WIDTH_FALLBACK
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--erp-sidebar-expanded-width').trim()
+  const n = parseFloat(raw)
+  return Number.isFinite(n) && n > 0 ? n : SIDEBAR_WIDTH_FALLBACK
+}
 
 function storageKey(userId: string | null | undefined) {
   return userId ? `${SIDEBAR_COLLAPSED_KEY}:${userId}` : SIDEBAR_COLLAPSED_KEY
@@ -83,11 +91,13 @@ export const shopifyFont = {
   fontSynthesis: 'none',
 } as const
 
+/** Primary sidebar row — Shopify 2026 §6 (30×13px pill, #dcdcdc). */
 export function shellNavClass({ isActive, collapsed }: { isActive: boolean; collapsed?: boolean }) {
   return cn(
-    'relative flex h-[32px] items-center rounded-[8px] text-[13px] font-[450] leading-[20px] tracking-normal text-[#b5b5b5] hover:bg-white/[0.04] hover:text-[#e3e3e3] [&_svg]:size-4 [&_svg]:shrink-0',
-    collapsed ? 'justify-center px-0' : 'gap-[8px] px-[8px]',
-    isActive && 'font-[550] sidebar-row-active',
+    'relative flex h-[30px] items-center rounded-[13px] px-[8px] text-[13px] font-[450] leading-[20px] tracking-[-0.13px] text-[#dcdcdc] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none',
+    'hover:bg-white/[0.06] hover:text-[#dcdcdc] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-[#dcdcdc]',
+    collapsed ? 'justify-center px-0' : 'gap-[8px]',
+    isActive && 'sidebar-row-active',
   )
 }
 
@@ -174,21 +184,32 @@ export function ShellFrame({
   collapsed?: boolean
 }) {
   const motionEnabled = useMotionEnabled()
+  const [expandedWidth, setExpandedWidth] = useState(readExpandedSidebarWidth)
+
+  useEffect(() => {
+    const sync = () => setExpandedWidth(readExpandedSidebarWidth())
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+    return () => observer.disconnect()
+  }, [])
 
   return (
     <div className={cn(academyShell, 'flex h-svh bg-surface-0')}>
       <motion.aside
         initial={false}
-        animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH }}
+        animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : expandedWidth }}
         transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-surface-0 px-[8px] pb-[8px] pt-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-[#e3e3e3] antialiased"
+        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-[13px] leading-[20px] font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased"
         style={shopifyFont}
       >
         {sidebar}
       </motion.aside>
-      {/* §9: white main panel radius 16px floating inside dark shell (8px gap) */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pe-2 pb-2 pt-2">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-surface-1 shadow-card">
+      {/* §5: main panel radius 16px, 4px inset on top/end/bottom (0 toward sidebar) */}
+      <div
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[var(--panel-inset)] pt-[var(--panel-inset)] pe-[var(--panel-inset)]"
+      >
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-surface-1 shadow-card">
           {children}
         </div>
       </div>

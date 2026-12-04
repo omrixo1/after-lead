@@ -208,7 +208,7 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
       ) : (
         <div className="relative">
           <Search
-            className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#8a8a8a]"
+            className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-[#a6a6a6]"
             aria-hidden
           />
           <input
@@ -222,8 +222,15 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
             onKeyDown={onSearchKeyDown}
             onFocus={() => setOpen(true)}
             placeholder={t('nav.search')}
-            className="h-9 w-full rounded-[8px] border-0 bg-neutral-900 pe-2 ps-8 text-[13px] text-neutral-100 outline-none ring-1 ring-white/10 placeholder:text-[#8a8a8a] focus:ring-white/20"
+            aria-keyshortcuts={SEARCH_ARIA}
+            className="h-[36px] w-full rounded-[13px] border-0 bg-[rgba(255,255,255,0.12)] pe-[52px] ps-8 text-[13px] font-[450] tracking-[-0.13px] text-[#dcdcdc] outline-none placeholder:text-[#a6a6a6] focus-visible:ring-2 focus-visible:ring-white/20"
           />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute end-2 top-1/2 flex -translate-y-1/2 items-center rounded-[8px] bg-[rgba(255,255,255,0.1)] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[#a6a6a6]"
+          >
+            ⌘K
+          </span>
         </div>
       )}
       {collapsed ? null : results}

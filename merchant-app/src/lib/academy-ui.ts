@@ -103,9 +103,9 @@ export const academySuccessFocusRing =
 export const academySuccessInteractiveChip =
   'inline-flex w-auto max-w-full min-w-0 shrink-0 cursor-pointer items-center justify-center gap-1.5 border-2 border-[var(--brand-green)]/40 bg-card px-2.5 text-[11px] font-semibold text-[#1f7a4f] shadow-sm transition-[background-color,box-shadow,transform] hover:bg-[color-mix(in_srgb,var(--brand-green)_10%,white)] hover:shadow-md active:translate-y-px dark:border-[var(--brand-green)]/42 dark:bg-card dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)] dark:hover:bg-[color-mix(in_srgb,var(--brand-green)_16%,var(--brand-navy))]'
 
-/** Badge menu latéral (pastille) */
+/** Counter pill on dark sidebar — Shopify 2026 §6 */
 export const academyNavBadge =
-  'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-md bg-[#F3F4F6] px-1 text-[10px] font-semibold tabular-nums text-[#6B7280] dark:bg-muted dark:text-muted-foreground'
+  'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[8px] bg-[rgba(255,255,255,0.15)] px-1.5 text-[12px] font-medium tabular-nums text-[#dcdcdc]'
 
 export const academyPill =
   'inline-flex w-fit rounded-md border-0 bg-[color-mix(in_srgb,var(--brand-green)_12%,white)] px-3 py-1 text-xs font-normal text-[#1f7a4f] dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)]'

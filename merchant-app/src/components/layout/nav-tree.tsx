@@ -65,6 +65,8 @@ const TIP_GAP = 2
  * → pillX = trunkX + RADIUS + HORIZONTAL_RUN + TIP_GAP
  */
 const HORIZONTAL_RUN = 14
+/** Shopify 2026 §6 — sub-item indent on dark sidebar (px). */
+const DARK_SUBITEM_INDENT_PX = 28
 const BEZIER_K = 0.45
 const PILL_MS = 160
 const LINE_IN_MS = 180
@@ -211,8 +213,11 @@ export function NavTreeGroup({
 
     // --trunk-x : centre horizontal de l’icône du groupe.
     const trunkX = snapCenter(iRect.left + iRect.width / 2 - cRect.left)
-    // --pill-x : bord pastille dérivé des constantes (tronc + r + run + gap).
-    const pillX = snapHalf(trunkX + s * (RADIUS + HORIZONTAL_RUN + TIP_GAP))
+    // --pill-x : bord pastille (§6 : 28 px sur sidebar sombre, sinon tronc + coude).
+    const pillX =
+      tone === 'dark'
+        ? snapHalf(DARK_SUBITEM_INDENT_PX)
+        : snapHalf(trunkX + s * (RADIUS + HORIZONTAL_RUN + TIP_GAP))
     const startY = snapHalf(iRect.bottom - cRect.top + 4)
 
     // Variables partagées SVG ↔ padding enfants (pas de guesses).
@@ -252,7 +257,7 @@ export function NavTreeGroup({
       rtl,
       items,
     })
-  }, [anchorRef, open, publishGeometry])
+  }, [anchorRef, open, publishGeometry, tone])
 
   useLayoutEffect(() => {
     if (!open) {
@@ -461,7 +466,7 @@ export function NavTreeGroup({
               ref={pillRef}
               aria-hidden
               className={cn(
-                'navtree-hoverpill pointer-events-none absolute left-0 top-0 z-0 rounded-[8px] opacity-0 will-change-transform',
+                'navtree-hoverpill pointer-events-none absolute left-0 top-0 z-0 rounded-[13px] opacity-0 will-change-transform',
                 tone === 'dark' && 'navtree-hoverpill-on-dark',
                 pillClassName,
               )}
@@ -579,15 +584,14 @@ export function NavTreeGroupHeader({
       title={title}
       onClick={onToggle}
       className={cn(
-        'h-[32px] w-full justify-start gap-2 rounded-[8px] bg-transparent px-[8px] text-[13px] font-semibold leading-[20px] tracking-normal active:scale-100',
+        'h-[30px] w-full justify-start gap-2 rounded-[13px] bg-transparent px-[8px] text-[13px] font-[450] leading-[20px] tracking-[-0.13px] active:scale-100',
         // Le ghost du Button peint `dark:aria-expanded:bg-white/10` : à neutraliser
         // explicitement avec le même préfixe, sinon fond permanent en thème sombre.
         tone === 'dark'
           ? cn(
-              'group/navhead hover:bg-white/[0.06] aria-expanded:bg-transparent aria-expanded:hover:bg-white/[0.06] dark:aria-expanded:bg-transparent dark:hover:bg-white/[0.06] dark:aria-expanded:hover:bg-white/[0.06]',
-              active
-                ? 'text-white hover:text-white aria-expanded:text-white aria-expanded:hover:text-white dark:hover:text-white dark:aria-expanded:text-white'
-                : 'text-neutral-300 hover:text-neutral-100 aria-expanded:text-neutral-300 aria-expanded:hover:text-neutral-100 dark:hover:text-neutral-100 dark:aria-expanded:text-neutral-300 dark:aria-expanded:hover:text-neutral-100',
+              'group/navhead text-[#dcdcdc] hover:bg-white/[0.06] hover:text-[#dcdcdc] aria-expanded:bg-transparent aria-expanded:text-[#dcdcdc] aria-expanded:hover:bg-white/[0.06] dark:aria-expanded:bg-transparent dark:hover:bg-white/[0.06] dark:aria-expanded:hover:bg-white/[0.06]',
+              active &&
+                'text-[#fcfcfc] hover:text-[#fcfcfc] aria-expanded:text-[#fcfcfc] aria-expanded:hover:text-[#fcfcfc] dark:hover:text-[#fcfcfc] dark:aria-expanded:text-[#fcfcfc]',
             )
           : 'group/navhead text-neutral-900 hover:bg-neutral-100 hover:text-neutral-900 aria-expanded:bg-transparent aria-expanded:text-neutral-900 aria-expanded:hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100 dark:aria-expanded:bg-transparent dark:aria-expanded:text-neutral-100 dark:aria-expanded:hover:bg-neutral-800',
         className,
@@ -595,7 +599,7 @@ export function NavTreeGroupHeader({
     >
       <span
         aria-hidden
-        className={cn('flex shrink-0 items-center [&_svg]:size-[18px]! [&_svg]:[stroke-width:1.75]')}
+        className={cn('flex shrink-0 items-center [&_svg]:size-4! [&_svg]:text-[#dcdcdc] [&_svg]:[stroke-width:1.75]')}
       >
         {icon}
       </span>
@@ -627,12 +631,12 @@ export const navTreeChildrenClass = 'navtree-children flex flex-col gap-[2px]'
  * classes `.navtree-child-*` de index.css (tokens de la maquette).
  */
 export const navTreeChildClass =
-  'navtree-child-auto relative flex h-[32px] items-center gap-2 rounded-[8px] px-[8px] text-[13px] font-normal leading-[20px] tracking-normal transition-colors duration-100'
+  'navtree-child-auto relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] text-[13px] font-[450] leading-[20px] tracking-[-0.13px] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none'
 export const navTreeChildActiveClass = 'navtree-active'
 
 /** Enfant de groupe sur surface toujours sombre (sidebar principale). */
 export const navTreeChildDarkClass =
-  'navtree-child-on-dark relative flex h-[32px] items-center gap-2 rounded-[8px] px-[8px] text-[13px] font-normal leading-[20px] tracking-normal transition-colors duration-100'
+  'navtree-child-on-dark relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] text-[13px] font-[450] leading-[20px] tracking-[-0.13px] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none'
 export const navTreeChildDarkActiveClass = 'navtree-active'
 
 /** Small sub-heading between child rows on the dark sidebar; not registered, so no tree branch. */

@@ -55,7 +55,7 @@
           root.dataset.radius = p.radius
           root.dataset.motion = p.motion
           root.dataset.numerals = p.numerals
-          var sb = p.sidebarWidth === 'narrow' ? 200 : p.sidebarWidth === 'wide' ? 280 : 240
+          var sb = p.sidebarWidth === 'narrow' ? 200 : p.sidebarWidth === 'wide' ? 280 : 220
           root.style.setProperty('--erp-sidebar-expanded-width', sb + 'px')
           root.style.setProperty('--sidebar-width', sb + 'px')
           if (typeof p.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.accentColor)) {

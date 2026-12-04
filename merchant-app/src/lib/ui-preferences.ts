@@ -39,7 +39,7 @@ export function applyUiPreferences(input: Partial<UiPreferencesInput> | null | u
   const fontScale = (FONT_PX[p.fontScale] ?? 14) / 16
   const sx = GLOBAL_UI_SCALE
   const sidebarExpanded =
-    p.sidebarSize === 'small' ? '200px' : p.sidebarSize === 'wide' ? '280px' : '240px'
+    p.sidebarSize === 'small' ? '200px' : p.sidebarSize === 'wide' ? '280px' : '220px'
   const sidebarCollapsed = '64px'
   /** Wider defaults — main column uses full width up to these caps (Settings → largeur du contenu). */
   const contentMax =

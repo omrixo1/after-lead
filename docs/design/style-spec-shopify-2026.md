@@ -102,3 +102,45 @@ legend dots, delta 11px 650 green #078d4e / red, card title 13/16 600 with dotte
 - Hover-only colour changes on rows/nav: 150ms cubic-bezier(.25,.1,.25,1).
 - Width changes: 250ms cubic-bezier(.25,.1,.25,1).
 - prefers-reduced-motion: no scale, keep colour fades.
+
+## 10. Typography — exact scale (measured from Shopify admin tokens + rendered elements)
+Font: Shopify uses "ShopifyInter" = their build of Inter, variable weight 100–900. We use **Inter Variable**
+(@fontsource-variable/inter, already installed) — same design; do NOT download/hotlink Shopify's font files.
+Arabic: Shopify falls back to **Noto Sans Arabic** (installed: @fontsource/noto-sans-arabic) → use it instead of IBM Plex Sans Arabic
+so Arabic customer names in tables match the Latin rhythm.
+Global rendering: `font-feature-settings: "calt" 0` (contextual alternates OFF), `-webkit-font-smoothing: antialiased`,
+`-moz-osx-font-smoothing: grayscale`, `text-rendering: optimizeLegibility`. Tabular numbers only where numbers align
+(money, counts, KPIs, tables): `font-variant-numeric: tabular-nums` on those elements, not globally.
+
+Semantic tokens (size / line-height / weight / letter-spacing):
+| token | value | used for |
+|---|---|---|
+| display-large | 29px / 36px / 500 / -0.02em | rare hero numbers |
+| display-medium | 26px / 32px / 500 / -0.02em | — |
+| display-small | 22px / 28px / 500 / -0.02em | empty-state titles, big modal titles |
+| heading-large | 15px / 22px / 500 / -0.01em | settings section titles, modal titles |
+| heading-medium | 13px / 20px / 500 / -0.01em | card titles, sub-headings |
+| heading-small | 12px / 18px / 500 / -0.005em | small group labels |
+| page title (h1) | 13px / 28px / 500 / -0.02em (-0.26px) | "Commandes", "Analytique" (yes: page titles are 13px) |
+| body-large | 15px / 22px / 400 / 0 | long text, onboarding |
+| body-medium (DEFAULT) | 13px / 20px / 400 / -0.01em (-0.13px) | table cells, forms, paragraphs, order #, money |
+| body-small | 12px / 18px / 400 / -0.005em | secondary lines, helper text |
+| body-x-small | 11px / 14px / 400 / 0 | timestamps in dense places |
+| details-text | 12px / 16px / 400 | captions, footnotes |
+| button-label | 12px / 16px / 500 / -0.01em (-0.12px) | every button, segmented tabs, filter pills |
+| input-label | 13px / 20px / 500 | form labels |
+| input-label-small | 12px / 16px / 400 | compact labels |
+| input-value | 13px / 20px / 400 | inputs, selects, search |
+| badge | 12px / 18px / 500 / -0.01em | badges, counters |
+| table header | 12px / 18px / 500 / 0, colour #4a4a4a | column headers |
+| nav item | 13px / 20px / 450 / -1%, #dcdcdc → active 500 #fcfcfc | sidebar |
+| nav sub-item | 13px / 20px / 450, #a6a6a6 | sidebar children |
+| nav section label | 12px / 16px / 500, #a6a6a6 | "Canaux de vente", "Apps" |
+| KPI label | 13px / 16px / 600 / -0.13px + dotted underline | KPI strip, chart card titles |
+| KPI value (strip) | 13px / 20px / 600 / -0.005em | KPI strip values |
+| chart big value | 20px / 20px / 600 / -0.1px | chart card headline value |
+| delta | 11px / 20px / 650 / 0, green #078d4e / red | ↗ 12% |
+| period / small control | 12px / 20px / 400 | "Aujourd'hui" selector |
+Weights used: 400 regular, 450 nav, 500 medium (headings, buttons, labels), 600 semibold (KPI/chart titles, numbers), 650 deltas only.
+NEVER use 700/800 anywhere in the app UI. Order numbers in tables are 400 (not bold) in Shopify; After Lead keeps 500 for #ref (scan-friendly) — one exception.
+Letter-spacing densities: dense -0.005em, denser -0.01em, densest -0.02em.

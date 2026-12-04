@@ -165,7 +165,7 @@ function SidebarSection({
             <span className="flex min-w-0 items-center gap-2">
               <span className="truncate">{title}</span>
               {badge ? (
-                <span className="shrink-0 rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-[18px] tabular-nums text-primary-foreground">
+                <span className={cn(academyNavBadge, 'shrink-0')}>
                   {badge}
                 </span>
               ) : null}
@@ -488,7 +488,7 @@ export function AppShell() {
             <div className={cn('mb-2 shrink-0', collapsed ? 'flex justify-center' : 'px-1')}>
               <WorkspaceSwitcher compact={collapsed} />
             </div>
-            <div className="sticky top-0 z-20 shrink-0 bg-surface-0 pb-1">
+            <div className="sticky top-0 z-20 shrink-0 bg-sidebar pb-1">
               <SidebarSearch collapsed={collapsed} />
             </div>
             <div className="relative min-h-0 flex-1">
@@ -503,16 +503,7 @@ export function AppShell() {
                   {collapsed ? (
                     <RailLink to="/app" end icon={<Home />} label={t('nav.home')} />
                   ) : (
-                    <NavLink
-                      to="/app"
-                      end
-                      className={({ isActive }) =>
-                        cn(
-                          'relative flex h-[32px] items-center gap-2 rounded-[8px] px-[8px] text-[13px] font-semibold leading-[20px] tracking-normal text-[#b5b5b5] hover:bg-white/[0.04] hover:text-[#e3e3e3] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
-                          isActive && 'sidebar-row-active',
-                        )
-                      }
-                    >
+                    <NavLink to="/app" end className={({ isActive }) => shellNavClass({ isActive })}>
                       <Home />
                       <span className={sidebarFadeClass(false)}>{t('nav.home')}</span>
                     </NavLink>
