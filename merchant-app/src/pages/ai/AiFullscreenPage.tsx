@@ -179,7 +179,7 @@ export function AiFullscreenPage() {
           className="ask-ai-panel ask-ai-fullscreen max-w-lg items-center justify-center border-[var(--ask-ai-border)] p-8 text-center shadow-2xl"
         >
           <DialogTitle className="sr-only">{t('assistant.fullscreen.brand')}</DialogTitle>
-          <DialogDescription className="max-w-md text-[15px] text-[var(--ask-ai-muted)]">
+          <DialogDescription className="max-w-md text-heading-lg text-[var(--ask-ai-muted)]">
             {status.comingSoonMessage || t('assistant.comingSoonHint')}
           </DialogDescription>
         </ModalContent>
@@ -222,7 +222,7 @@ export function AiFullscreenPage() {
           {!sidebarCollapsed ? (
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <AskAiMark3d size="sm" />
-              <p className="truncate text-[14px] font-semibold tracking-tight">
+              <p className="truncate text-body-md tracking-tight">
                 {t('assistant.fullscreen.brand')}
               </p>
             </div>
@@ -259,7 +259,7 @@ export function AiFullscreenPage() {
             type="button"
             onClick={() => void onNew()}
             className={cn(
-              'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-[var(--ask-ai-fg)] hover:bg-[var(--ask-ai-card-hover)]',
+              'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-body-md text-[var(--ask-ai-fg)] hover:bg-[var(--ask-ai-card-hover)]',
               sidebarCollapsed && 'justify-center px-0',
             )}
           >
@@ -278,7 +278,7 @@ export function AiFullscreenPage() {
                 }}
                 placeholder={t('assistant.fullscreen.searchPlaceholder')}
                 aria-label={t('assistant.fullscreen.searchPlaceholder')}
-                className="h-9 w-full rounded-lg border border-[var(--ask-ai-border)] bg-[var(--ask-ai-composer)] pe-3 ps-8 text-[13px] outline-none placeholder:text-[var(--ask-ai-muted)] focus:border-[color-mix(in_srgb,var(--brand-orange)_40%,var(--ask-ai-border))]"
+                className="h-9 w-full rounded-lg border border-[var(--ask-ai-border)] bg-[var(--ask-ai-composer)] pe-3 ps-8 text-body-md outline-none placeholder:text-[var(--ask-ai-muted)] focus:border-[color-mix(in_srgb,var(--brand-orange)_40%,var(--ask-ai-border))]"
               />
             </div>
           ) : (
@@ -286,7 +286,7 @@ export function AiFullscreenPage() {
               type="button"
               onClick={focusSearch}
               className={cn(
-                'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]',
+                'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-body-md text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]',
                 sidebarCollapsed && 'justify-center px-0',
               )}
             >
@@ -304,7 +304,7 @@ export function AiFullscreenPage() {
                 if (!rows.length) return null
                 return (
                   <div key={period} className="mb-3">
-                    <p className="px-2.5 pb-1.5 text-[12px] font-medium text-[var(--ask-ai-muted)]">
+                    <p className="px-2.5 pb-1.5 text-body-sm text-[var(--ask-ai-muted)]">
                       {t(PERIOD_KEYS[period])}
                     </p>
                     <ul className="space-y-0.5">
@@ -314,7 +314,7 @@ export function AiFullscreenPage() {
                             type="button"
                             onClick={() => void openConversation(h.id)}
                             className={cn(
-                              'w-full truncate rounded-lg px-2.5 py-2 pe-16 text-start text-[13px] text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]',
+                              'w-full truncate rounded-lg px-2.5 py-2 pe-16 text-start text-body-md text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]',
                               h.id === session.conversationId &&
                                 'bg-[var(--ask-ai-card-hover)] font-medium text-[var(--ask-ai-fg)]',
                             )}
@@ -358,7 +358,7 @@ export function AiFullscreenPage() {
               },
             )}
             {!filteredHistory.length ? (
-              <p className="px-2.5 py-4 text-[12px] text-[var(--ask-ai-muted)]">
+              <p className="px-2.5 py-4 text-body-sm text-[var(--ask-ai-muted)]">
                 {searchQ
                   ? t('assistant.fullscreen.noSearchResults')
                   : t('assistant.fullscreen.emptyHistoryMuted')}
@@ -515,7 +515,7 @@ function WelcomeBlock({
     <div className="flex w-full flex-col items-center">
       <AskAiMark3d size="md" className="mb-5" />
       <div className="ask-ai-hero-copy relative z-10 flex flex-col items-center">
-        <h1 className="text-center text-[26px] font-semibold leading-tight tracking-tight">
+        <h1 className="text-center text-display-md leading-tight tracking-tight">
           {t('assistant.subtitle')}
         </h1>
         <AskAiScopeChip scopes={scopeLabels} />
@@ -524,7 +524,7 @@ function WelcomeBlock({
       <div className="mt-8 w-full">
         {quotaBlockMessage ? (
           <p
-            className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
+            className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
             role="status"
           >
             {quotaBlockMessage}
@@ -563,10 +563,10 @@ function WelcomeBlock({
                     <s.icon className="size-3.5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12px] font-medium leading-4">
+                    <span className="block truncate text-body-sm leading-4">
                       {t(s.titleKey)}
                     </span>
-                    <span className="block truncate text-[11px] leading-4 text-[var(--ask-ai-muted)]">
+                    <span className="block truncate text-body-xs text-[var(--ask-ai-muted)]">
                       {t(s.descKey)}
                     </span>
                   </span>
@@ -590,17 +590,17 @@ function WelcomeBlock({
         <section className="mt-14 w-full">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-[16px] font-semibold tracking-tight">
+              <h2 className="text-heading-lg tracking-tight">
                 {t('assistant.fullscreen.resumeTitle')}
               </h2>
-              <p className="mt-0.5 text-[13px] text-[var(--ask-ai-muted)]">
+              <p className="mt-0.5 text-heading-md text-[var(--ask-ai-muted)]">
                 {t('assistant.fullscreen.resumeSubtitle')}
               </p>
             </div>
             <button
               type="button"
               onClick={onSearchAll}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ask-ai-border)] bg-transparent px-3 text-[12px] font-medium text-[var(--ask-ai-fg)] hover:bg-[var(--ask-ai-card-hover)]"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ask-ai-border)] bg-transparent px-3 text-body-sm text-[var(--ask-ai-fg)] hover:bg-[var(--ask-ai-card-hover)]"
             >
               <Search className="size-3.5 text-[var(--ask-ai-muted)]" />
               {t('assistant.fullscreen.searchAll')}
@@ -614,10 +614,10 @@ function WelcomeBlock({
                 onClick={() => onOpenRecent(r.id)}
                 className="flex items-center gap-3 rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3.5 py-3.5 text-start transition hover:bg-[var(--ask-ai-card-hover)]"
               >
-                <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                <span className="min-w-0 flex-1 truncate text-heading-md">
                   {localizeConversationTitle(r.title, t)}
                 </span>
-                <span className="shrink-0 text-[12px] tabular-nums text-[var(--ask-ai-muted)]">
+                <span className="shrink-0 text-body-sm tabular-nums text-[var(--ask-ai-muted)]">
                   {relativeAge(r.updatedAt, locale)}
                 </span>
               </button>
