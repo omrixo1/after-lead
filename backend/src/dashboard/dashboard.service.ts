@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { OrderStatus, Prisma } from '@prisma/client'
 
+import { zonedDateTime, zonedParts } from '../confirmation/confirmation-schedule'
 import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-sla'
 import { PrismaService } from '../prisma/prisma.service'
 import { orderToCollectMillimes, TO_COLLECT_STATUSES } from '../finance/finance-math'
@@ -65,51 +66,117 @@ export type DashboardFilters = {
   productId?: string | null
   /** Exclure leads tagués doublon / faux numéro (dénominateurs). */
   excludeDupFake?: boolean
+  /** Like-for-like previous window (from resolvePeriod). */
+  prevFrom?: Date
+  prevTo?: Date
+  /** Workspace timezone for day/hour series buckets (default Africa/Tunis). */
+  timeZone?: string
 }
 
 const DAY_MS = 86_400_000
+const HOUR_MS = 3_600_000
+export const DEFAULT_DASHBOARD_TZ = 'Africa/Tunis'
 
-/** Résout une période + la période précédente équivalente (pour les deltas). */
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** Start of calendar day in `timeZone`. */
+export function startOfZonedDay(d: Date, timeZone: string): Date {
+  const p = zonedParts(d, timeZone)
+  return zonedDateTime(timeZone, p.year, p.month, p.day, 0, 0)
+}
+
+/** Shift a zoned instant by whole calendar days, keeping clock time. */
+export function addZonedCalendarDays(d: Date, timeZone: string, days: number): Date {
+  const p = zonedParts(d, timeZone)
+  const noon = zonedDateTime(timeZone, p.year, p.month, p.day, 12, 0)
+  const shifted = new Date(noon.getTime() + days * DAY_MS)
+  const s = zonedParts(shifted, timeZone)
+  return zonedDateTime(timeZone, s.year, s.month, s.day, p.hour, p.minute)
+}
+
+function daysInZonedMonth(year: number, month: number, timeZone: string): number {
+  const nextMonth = month === 12 ? 1 : month + 1
+  const nextYear = month === 12 ? year + 1 : year
+  const firstNext = zonedDateTime(timeZone, nextYear, nextMonth, 1, 12, 0)
+  return zonedParts(new Date(firstNext.getTime() - DAY_MS), timeZone).day
+}
+
+/** Bucket key in workspace TZ — day `YYYY-MM-DD` or hour `YYYY-MM-DDTHH:00`. */
+export function seriesBucketKey(d: Date, timeZone: string, mode: 'day' | 'hour'): string {
+  const p = zonedParts(d, timeZone)
+  const day = `${p.year}-${pad2(p.month)}-${pad2(p.day)}`
+  return mode === 'hour' ? `${day}T${pad2(p.hour)}:00` : day
+}
+
+/**
+ * Like-for-like period up to `now` in the workspace timezone.
+ * Previous window mirrors the same clock length (today → yesterday to same time, etc.).
+ */
 export function resolvePeriod(
   preset: PeriodPreset,
   customFrom?: Date | null,
   customTo?: Date | null,
   now: Date = new Date(),
+  timeZone: string = DEFAULT_DASHBOARD_TZ,
 ): { from: Date; to: Date; prevFrom: Date; prevTo: Date } {
-  const startOfDay = (d: Date) => {
-    const c = new Date(d)
-    c.setHours(0, 0, 0, 0)
-    return c
-  }
+  const tz = timeZone || DEFAULT_DASHBOARD_TZ
+  const sod = (d: Date) => startOfZonedDay(d, tz)
   let from: Date
   let to: Date
+  let prevFrom: Date
+  let prevTo: Date
+
   switch (preset) {
-    case 'today':
-      from = startOfDay(now)
-      to = new Date(from.getTime() + DAY_MS)
+    case 'today': {
+      from = sod(now)
+      to = now
+      prevFrom = addZonedCalendarDays(from, tz, -1)
+      prevTo = addZonedCalendarDays(to, tz, -1)
       break
+    }
     case '7d':
-      to = new Date(startOfDay(now).getTime() + DAY_MS)
-      from = new Date(to.getTime() - 7 * DAY_MS)
+    case '30d': {
+      const n = preset === '7d' ? 7 : 30
+      to = now
+      from = sod(addZonedCalendarDays(now, tz, -(n - 1)))
+      prevTo = addZonedCalendarDays(to, tz, -n)
+      prevFrom = addZonedCalendarDays(from, tz, -n)
       break
-    case '30d':
-      to = new Date(startOfDay(now).getTime() + DAY_MS)
-      from = new Date(to.getTime() - 30 * DAY_MS)
+    }
+    case 'month': {
+      const p = zonedParts(now, tz)
+      from = zonedDateTime(tz, p.year, p.month, 1, 0, 0)
+      to = now
+      const prevMonthAnchor = addZonedCalendarDays(from, tz, -1)
+      const pm = zonedParts(prevMonthAnchor, tz)
+      prevFrom = zonedDateTime(tz, pm.year, pm.month, 1, 0, 0)
+      const dim = daysInZonedMonth(pm.year, pm.month, tz)
+      const day = Math.min(p.day, dim)
+      prevTo = zonedDateTime(tz, pm.year, pm.month, day, p.hour, p.minute)
       break
-    case 'month':
-      from = new Date(now.getFullYear(), now.getMonth(), 1)
-      to = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    }
+    case 'lastMonth': {
+      const p = zonedParts(now, tz)
+      const thisMonthStart = zonedDateTime(tz, p.year, p.month, 1, 0, 0)
+      to = thisMonthStart
+      const prevMonthAnchor = addZonedCalendarDays(thisMonthStart, tz, -1)
+      const pm = zonedParts(prevMonthAnchor, tz)
+      from = zonedDateTime(tz, pm.year, pm.month, 1, 0, 0)
+      const duration = to.getTime() - from.getTime()
+      prevFrom = new Date(from.getTime() - duration)
+      prevTo = from
       break
-    case 'lastMonth':
-      from = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-      to = new Date(now.getFullYear(), now.getMonth(), 1)
+    }
+    default: {
+      from = customFrom ? sod(customFrom) : sod(now)
+      to = customTo ? new Date(sod(customTo).getTime() + DAY_MS) : new Date(from.getTime() + DAY_MS)
+      const duration = to.getTime() - from.getTime()
+      prevFrom = new Date(from.getTime() - duration)
+      prevTo = from
       break
-    default:
-      from = customFrom ? startOfDay(customFrom) : startOfDay(now)
-      to = customTo ? new Date(startOfDay(customTo).getTime() + DAY_MS) : new Date(from.getTime() + DAY_MS)
+    }
   }
-  const duration = to.getTime() - from.getTime()
-  return { from, to, prevFrom: new Date(from.getTime() - duration), prevTo: from }
+  return { from, to, prevFrom, prevTo }
 }
 
 export function rate(num: number, den: number): number | null {
@@ -191,7 +258,51 @@ type PeriodBundle = {
 const ATTENTION_REUSE_MS = 5_000
 
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? 0 : Number(v))
-const dayKey = (d: Date) => d.toISOString().slice(0, 10)
+
+function emptySeriesPoint(day: string): DashboardSeriesPoint {
+  return {
+    day,
+    orders: 0,
+    confirmed: 0,
+    pending: 0,
+    cancelled: 0,
+    delivered: 0,
+    other: 0,
+    revenue: 0,
+    toCollect: 0,
+    collected: 0,
+  }
+}
+
+/** Empty series skeleton for the window (hourly for `today`, else daily). */
+export function emptySeriesBuckets(
+  from: Date,
+  to: Date,
+  preset: PeriodPreset,
+  timeZone: string,
+): Map<string, DashboardSeriesPoint> {
+  const tz = timeZone || DEFAULT_DASHBOARD_TZ
+  const days = new Map<string, DashboardSeriesPoint>()
+  if (preset === 'today') {
+    const start = startOfZonedDay(from, tz)
+    for (let h = 0; h < 24; h++) {
+      const instant = new Date(start.getTime() + h * HOUR_MS)
+      const key = seriesBucketKey(instant, tz, 'hour')
+      days.set(key, emptySeriesPoint(key))
+    }
+    return days
+  }
+  const start = startOfZonedDay(from, tz)
+  const endMs = Math.max(to.getTime(), start.getTime() + 1)
+  for (let t = start.getTime(); t < endMs; t += DAY_MS) {
+    const key = seriesBucketKey(new Date(t), tz, 'day')
+    if (!days.has(key)) days.set(key, emptySeriesPoint(key))
+  }
+  // Ensure the partial last day is present when `to` is mid-day.
+  const lastKey = seriesBucketKey(new Date(Math.max(to.getTime() - 1, start.getTime())), tz, 'day')
+  if (!days.has(lastKey)) days.set(lastKey, emptySeriesPoint(lastKey))
+  return days
+}
 
 @Injectable()
 export class DashboardService {
@@ -207,6 +318,16 @@ export class DashboardService {
     const out = await fn()
     this.logger.log(`[timing] ${label}: ${Date.now() - t0} ms`)
     return out
+  }
+
+  /** Tenant confirmation timezone, else Africa/Tunis. */
+  async tenantTimezone(tenantId: string): Promise<string> {
+    const row = await this.prisma.tenantConfirmationSettings.findUnique({
+      where: { tenantId },
+      select: { timezone: true },
+    })
+    const tz = row?.timezone?.trim()
+    return tz || DEFAULT_DASHBOARD_TZ
   }
 
   /**
@@ -242,14 +363,18 @@ export class DashboardService {
     if (hit && Date.now() - hit.at < 60_000) return hit.data
 
     const { from, to } = filters
-    const duration = to.getTime() - from.getTime()
-    const prevFrom = new Date(from.getTime() - duration)
+    const resolved =
+      filters.prevFrom && filters.prevTo
+        ? { prevFrom: filters.prevFrom, prevTo: filters.prevTo }
+        : resolvePeriod(filters.preset, from, to, to, filters.timeZone || DEFAULT_DASHBOARD_TZ)
+    const prevFrom = resolved.prevFrom
+    const prevTo = resolved.prevTo
     // Sequential periods: parallel computePeriod fan-out (6+ queries each × 2 + attention)
     // exhausted Supabase session/txn pools (Accueil → pool timeout / EMAXCONNSESSION).
     // Attention is also available via GET /dashboard/attention for fast Accueil cards.
     const period = await this.computePeriod(args.tenantId, filters, from, to)
     const [previous, attention] = await Promise.all([
-      this.computePeriod(args.tenantId, filters, prevFrom, from, true),
+      this.computePeriod(args.tenantId, filters, prevFrom, prevTo, true),
       this.sharedAttention(args.tenantId, filters),
     ])
 
@@ -257,13 +382,19 @@ export class DashboardService {
       value: number,
       prev: number,
       money = false,
-    ): { value: number; delta: number | null } => ({
+    ): { value: number; delta: number | null; previous: number } => ({
       value: money ? Math.round(value * 100) / 100 : value,
       delta: deltaPct(value, prev),
+      previous: money ? Math.round(prev * 100) / 100 : prev,
     })
 
     const data = {
-      period: { from: from.toISOString(), to: to.toISOString(), prevFrom: prevFrom.toISOString() },
+      period: {
+        from: from.toISOString(),
+        to: to.toISOString(),
+        prevFrom: prevFrom.toISOString(),
+        prevTo: prevTo.toISOString(),
+      },
       dateBase: filters.dateBase,
       restricted,
       kpis: {
@@ -319,6 +450,7 @@ export class DashboardService {
         },
       },
       series: period.series,
+      compareSeries: previous.series,
       attention,
       calls: period.calls,
       agents: period.agents,
@@ -862,6 +994,56 @@ export class DashboardService {
     }
   }
 
+  /** Minimal order rows for sparkline buckets (previous period) — raw SQL only. */
+  private async fetchSparkOrders(
+    tenantId: string,
+    f: DashboardFilters,
+    from: Date,
+    to: Date,
+  ): Promise<Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null }>> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null }>
+    >(Prisma.sql`
+      SELECT o."createdAt", o."status", o."confirmedAt"
+      FROM "Order" o
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
+        ${this.filterSql(f)}
+      /* spark_series */
+    `)
+    return rows
+  }
+
+  private buildSparkSeries(
+    orders: Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null }>,
+    from: Date,
+    to: Date,
+    f: DashboardFilters,
+  ): DashboardSeriesPoint[] {
+    const tz = f.timeZone || DEFAULT_DASHBOARD_TZ
+    const mode: 'day' | 'hour' = f.preset === 'today' ? 'hour' : 'day'
+    const days = emptySeriesBuckets(from, to, f.preset, tz)
+    const isConfirmedStatus = (o: { status: OrderStatus; confirmedAt: Date | null }) =>
+      o.confirmedAt != null ||
+      SHIPPED_STATUSES.includes(o.status) ||
+      o.status === OrderStatus.CONFIRMED ||
+      o.status === OrderStatus.PACKING ||
+      o.status === OrderStatus.READY_TO_SHIP
+    for (const o of orders) {
+      const row = days.get(seriesBucketKey(o.createdAt, tz, mode))
+      if (!row) continue
+      row.orders += 1
+      if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
+      else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
+      else if (isConfirmedStatus(o)) row.confirmed += 1
+      else {
+        row.pending += 1
+        row.other += 1
+      }
+    }
+    return [...days.values()]
+  }
+
   private async computePeriod(
     tenantId: string,
     f: DashboardFilters,
@@ -870,11 +1052,15 @@ export class DashboardService {
     light = false,
   ) {
     if (light) {
-      // Période précédente : agrégats SQL seuls (voir computeCountsOnly).
-      const counts = await this.computeCountsOnly(tenantId, f, from, to)
+      // Previous period: SQL aggregates + light sparkline series.
+      const [counts, sparkOrders] = await Promise.all([
+        this.computeCountsOnly(tenantId, f, from, to),
+        this.fetchSparkOrders(tenantId, f, from, to),
+      ])
+      const series = this.buildSparkSeries(sparkOrders, from, to, f)
       return {
         counts,
-        series: [],
+        series,
         calls: { total: 0, ordersTreated: 0, tiles: [] },
         agents: [],
         logistics: [],
@@ -885,7 +1071,7 @@ export class DashboardService {
         filtersData: { shops: [], channels: [], members: [] },
       } as {
         counts: typeof counts
-        series: never[]
+        series: DashboardSeriesPoint[]
         calls: { total: number; ordersTreated: number; tiles: never[] }
         agents: never[]
         logistics: never[]
@@ -1004,31 +1190,18 @@ export class DashboardService {
       deliveryCostPerSale: shipped ? deliveryCost / shipped : 0,
     }
 
-    // Séries quotidiennes (stacked orders + à encaisser vs encaissé).
+    // Séries (horaire pour « today », sinon quotidienne) — buckets dans le TZ workspace.
+    const tz = f.timeZone || DEFAULT_DASHBOARD_TZ
+    const seriesMode: 'day' | 'hour' = f.preset === 'today' ? 'hour' : 'day'
     const isConfirmedStatus = (o: OrderRow) =>
       o.confirmedAt != null ||
       SHIPPED_STATUSES.includes(o.status) ||
       o.status === OrderStatus.CONFIRMED ||
       o.status === OrderStatus.PACKING ||
       o.status === OrderStatus.READY_TO_SHIP
-    const days = new Map<string, DashboardSeriesPoint>()
-    for (let t = from.getTime(); t < to.getTime(); t += DAY_MS) {
-      const key = dayKey(new Date(t))
-      days.set(key, {
-        day: key,
-        orders: 0,
-        confirmed: 0,
-        pending: 0,
-        cancelled: 0,
-        delivered: 0,
-        other: 0,
-        revenue: 0,
-        toCollect: 0,
-        collected: 0,
-      })
-    }
+    const days = emptySeriesBuckets(from, to, f.preset, tz)
     for (const o of orders) {
-      const row = days.get(dayKey(o.createdAt))
+      const row = days.get(seriesBucketKey(o.createdAt, tz, seriesMode))
       if (!row) continue
       row.orders += 1
       row.toCollect += orderToCollectMillimes(o) / 1000
@@ -1049,22 +1222,22 @@ export class DashboardService {
     }
     for (const h of history) {
       if (DELIVERED_STATUSES.includes(h.toStatus)) {
-        const row = days.get(dayKey(h.enteredAt))
+        const row = days.get(seriesBucketKey(h.enteredAt, tz, seriesMode))
         const total = deliveredTotalById.get(h.orderId)
         if (row && total != null) row.revenue += total
       }
       if (h.toStatus === OrderStatus.PAID) {
-        const row = days.get(dayKey(h.enteredAt))
+        const row = days.get(seriesBucketKey(h.enteredAt, tz, seriesMode))
         const amount = paidAmountById.get(h.orderId)
         if (row && amount != null) row.collected += amount
       }
     }
-    // Fallback: if history did not attribute any PAID, bucket PAID by created day.
+    // Fallback: if history did not attribute any PAID, bucket PAID by created day/hour.
     const collectedViaHistory = [...days.values()].reduce((s, d) => s + d.collected, 0)
     if (collectedViaHistory === 0) {
       for (const o of orders) {
         if (o.status !== OrderStatus.PAID) continue
-        const row = days.get(dayKey(o.createdAt))
+        const row = days.get(seriesBucketKey(o.createdAt, tz, seriesMode))
         if (row) row.collected += num(o.codCollectedAmount) || num(o.total)
       }
     }

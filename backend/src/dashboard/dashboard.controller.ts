@@ -93,10 +93,13 @@ export class DashboardController {
     const preset = PRESETS.includes(presetRaw as PeriodPreset)
       ? (presetRaw as PeriodPreset)
       : '30d'
+    const timeZone = await this.dashboard.tenantTimezone(tenantId)
     const period = resolvePeriod(
       preset,
       fromRaw ? new Date(fromRaw) : null,
       toRaw ? new Date(toRaw) : null,
+      new Date(),
+      timeZone,
     )
     return this.dashboard.getOverview({
       tenantId,
@@ -104,6 +107,9 @@ export class DashboardController {
         preset,
         from: period.from,
         to: period.to,
+        prevFrom: period.prevFrom,
+        prevTo: period.prevTo,
+        timeZone,
         dateBase: dateBaseRaw === 'action' ? ('action' as DateBase) : 'created',
         memberIds: (membersRaw ?? '')
           .split(',')

@@ -18,7 +18,7 @@ import {
   Skeleton,
   toast,
 } from '@afterlead/ui'
-import { KpiStrip } from '@/components/charts'
+import { KpiStrip, PeriodSelect, useKpiPeriod } from '@/components/charts'
 import { useDashboardOverviewQuery } from '@/lib/dashboard-queries'
 import {
   AlarmClock,
@@ -1097,17 +1097,19 @@ export function OrdersRichPage() {
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
   const datePreset = parseDatePreset(searchParams.get('datePreset'))
   const queryScope = useQueryScope()
+  const [kpiPeriod, setKpiPeriod] = useKpiPeriod()
   const kpiDashFilters = useMemo(
     () => ({
-      preset: '30d' as const,
+      preset: kpiPeriod,
       dateBase: 'created' as const,
       memberIds: [] as string[],
       connectionId: null as string | null,
       provider: null as string | null,
     }),
-    [],
+    [kpiPeriod],
   )
   const kpiDashQ = useDashboardOverviewQuery(token, queryScope, kpiDashFilters)
+  const kpiRefreshing = kpiDashQ.isFetching && kpiDashQ.isPlaceholderData
   const sourcesQ = useOrderSourcesQuery(token, queryScope)
   const confSettingsQ = useConfirmationSettingsQuery(token, queryScope)
   const channelsQ = useChannelOptionsQuery(token, queryScope)
@@ -4134,64 +4136,82 @@ export function OrdersRichPage() {
     const counts = countsQ.data
     if (!counts) return []
     const series = kpiDashQ.data?.series ?? []
+    const compare = kpiDashQ.data?.compareSeries ?? []
     const spark = (key: 'orders' | 'pending' | 'confirmed' | 'delivered' | 'cancelled') =>
       series.map((p) => Number(p[key] ?? 0))
-    const halfDelta = (values: number[]): number | null => {
-      if (values.length < 4) return null
-      const mid = Math.floor(values.length / 2)
-      const avg = (arr: number[]) => arr.reduce((s, n) => s + n, 0) / Math.max(1, arr.length)
-      const a = avg(values.slice(0, mid))
-      const b = avg(values.slice(mid))
-      if (!Number.isFinite(a) || !Number.isFinite(b)) return null
-      // Previous period 0 → no meaningful % (strip shows "—", never ↗ 100%).
-      if (a === 0) return b === 0 ? 0 : null
-      return Math.round(((b - a) / Math.abs(a)) * 100)
-    }
+    const compareSpark = (key: 'orders' | 'pending' | 'confirmed' | 'delivered' | 'cancelled') =>
+      compare.map((p) => Number(p[key] ?? 0))
+    const tooltipKey =
+      kpiPeriod === 'today'
+        ? 'orders.kpi.deltaTooltip.today'
+        : kpiPeriod === '7d'
+          ? 'orders.kpi.deltaTooltip.7d'
+          : kpiPeriod === '30d'
+            ? 'orders.kpi.deltaTooltip.30d'
+            : 'orders.kpi.deltaTooltip.month'
+    const tip = (current: number, previous: number | undefined) =>
+      previous == null
+        ? undefined
+        : t(tooltipKey, { current, previous })
     const kpis = kpiDashQ.data?.kpis
     return [
       {
         key: 'all',
         label: t('orders.kpi.all'),
         value: counts.all,
-        delta: kpis?.orders.delta ?? halfDelta(spark('orders')),
+        delta: kpis?.orders.delta ?? null,
+        deltaTooltip: tip(kpis?.orders.value ?? counts.all, kpis?.orders.previous),
         sparkline: spark('orders'),
+        compareSparkline: compareSpark('orders'),
       },
       {
         key: 'pending',
         label: t('orders.kpi.pending'),
         value: counts.byStatus.PENDING ?? 0,
-        delta: halfDelta(spark('pending')),
+        delta: null as number | null,
         sparkline: spark('pending'),
+        compareSparkline: compareSpark('pending'),
       },
       {
         key: 'confirmed',
         label: t('orders.kpi.confirmed'),
         value: counts.byStatus.CONFIRMED ?? 0,
-        delta: kpis?.confirmed.delta ?? halfDelta(spark('confirmed')),
+        delta: kpis?.confirmed.delta ?? null,
+        deltaTooltip: tip(kpis?.confirmed.value ?? 0, kpis?.confirmed.previous),
         sparkline: spark('confirmed'),
+        compareSparkline: compareSpark('confirmed'),
       },
       {
         key: 'delivered',
         label: t('orders.kpi.delivered'),
         value: counts.byStatus.DELIVERED ?? 0,
-        delta: kpis?.delivered.delta ?? halfDelta(spark('delivered')),
+        delta: kpis?.delivered.delta ?? null,
+        deltaTooltip: tip(kpis?.delivered.value ?? 0, kpis?.delivered.previous),
         sparkline: spark('delivered'),
+        compareSparkline: compareSpark('delivered'),
       },
       {
         key: 'returns',
         label: t('orders.kpi.returns'),
         value: counts.returns,
-        delta: kpis?.returned.delta ?? halfDelta(spark('cancelled')),
+        delta: kpis?.returned.delta ?? null,
+        deltaTooltip: tip(kpis?.returned.value ?? 0, kpis?.returned.previous),
         deltaInvert: true,
         sparkline: spark('cancelled'),
+        compareSparkline: compareSpark('cancelled'),
       },
     ]
-  }, [countsQ.data, kpiDashQ.data, t])
+  }, [countsQ.data, kpiDashQ.data, kpiPeriod, t])
 
   return (
     <PageShell className={dt.primary} style={dtFont}>
       {orderKpiItems.length > 0 ? (
-        <KpiStrip items={orderKpiItems} aria-label={t('orders.kpi.strip')} />
+        <KpiStrip
+          items={orderKpiItems}
+          leading={<PeriodSelect value={kpiPeriod} onChange={setKpiPeriod} />}
+          loading={kpiRefreshing}
+          aria-label={t('orders.kpi.strip')}
+        />
       ) : null}
       {/* Top actions — on the tab bar row when inside Commandes tabs, own row otherwise */}
       <TabBarActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">

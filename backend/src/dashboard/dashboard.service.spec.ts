@@ -1,21 +1,66 @@
 import { OrderStatus } from '@prisma/client'
 
+import { zonedDateTime, zonedParts } from '../confirmation/confirmation-schedule'
 import { computePl } from '../finance/finance-math'
-import { DashboardService, deltaPct, rate, resolvePeriod } from './dashboard.service'
+import {
+  DashboardService,
+  DEFAULT_DASHBOARD_TZ,
+  addZonedCalendarDays,
+  deltaPct,
+  rate,
+  resolvePeriod,
+  startOfZonedDay,
+} from './dashboard.service'
+
+const TZ = DEFAULT_DASHBOARD_TZ
 
 describe('resolvePeriod / rate / deltaPct', () => {
-  it('7d = 7 jours, période précédente équivalente collée', () => {
-    const now = new Date('2026-10-22T15:00:00')
-    const p = resolvePeriod('7d', null, null, now)
-    expect((p.to.getTime() - p.from.getTime()) / 86_400_000).toBe(7)
-    expect(p.prevTo.getTime()).toBe(p.from.getTime())
-    expect((p.prevTo.getTime() - p.prevFrom.getTime()) / 86_400_000).toBe(7)
+  it('today at 10:00 compares to yesterday 00:00–10:00', () => {
+    const now = zonedDateTime(TZ, 2026, 10, 22, 10, 0)
+    const p = resolvePeriod('today', null, null, now, TZ)
+    expect(p.from.getTime()).toBe(zonedDateTime(TZ, 2026, 10, 22, 0, 0).getTime())
+    expect(p.to.getTime()).toBe(now.getTime())
+    expect(p.prevFrom.getTime()).toBe(zonedDateTime(TZ, 2026, 10, 21, 0, 0).getTime())
+    expect(p.prevTo.getTime()).toBe(zonedDateTime(TZ, 2026, 10, 21, 10, 0).getTime())
   })
 
-  it('mois dernier = mois calendaire complet', () => {
-    const p = resolvePeriod('lastMonth', null, null, new Date('2026-10-22T12:00:00'))
-    expect(p.from.getMonth()).toBe(8)
-    expect(p.to.getMonth()).toBe(9)
+  it('server in UTC still gives Tunis day boundaries', () => {
+    // 2026-10-21 23:30 UTC = 2026-10-22 00:30 Africa/Tunis
+    const now = new Date('2026-10-21T23:30:00.000Z')
+    const p = resolvePeriod('today', null, null, now, TZ)
+    const fromParts = zonedParts(p.from, TZ)
+    expect(fromParts).toMatchObject({ year: 2026, month: 10, day: 22, hour: 0, minute: 0 })
+    expect(p.to.getTime()).toBe(now.getTime())
+    const prevFromParts = zonedParts(p.prevFrom, TZ)
+    expect(prevFromParts).toMatchObject({ year: 2026, month: 10, day: 21, hour: 0, minute: 0 })
+    const prevToParts = zonedParts(p.prevTo, TZ)
+    expect(prevToParts).toMatchObject({ year: 2026, month: 10, day: 21, hour: 0, minute: 30 })
+  })
+
+  it('month on the 31st clamps previous to last day of a 30-day month', () => {
+    // March 31 → February 2026 has 28 days
+    const now = zonedDateTime(TZ, 2026, 3, 31, 15, 0)
+    const p = resolvePeriod('month', null, null, now, TZ)
+    expect(p.from.getTime()).toBe(zonedDateTime(TZ, 2026, 3, 1, 0, 0).getTime())
+    expect(p.to.getTime()).toBe(now.getTime())
+    expect(p.prevFrom.getTime()).toBe(zonedDateTime(TZ, 2026, 2, 1, 0, 0).getTime())
+    expect(p.prevTo.getTime()).toBe(zonedDateTime(TZ, 2026, 2, 28, 15, 0).getTime())
+  })
+
+  it('7d = like-for-like window shifted back 7 calendar days', () => {
+    const now = zonedDateTime(TZ, 2026, 10, 22, 15, 0)
+    const p = resolvePeriod('7d', null, null, now, TZ)
+    expect(p.to.getTime()).toBe(now.getTime())
+    expect(p.from.getTime()).toBe(startOfZonedDay(addZonedCalendarDays(now, TZ, -6), TZ).getTime())
+    expect(p.prevTo.getTime()).toBe(addZonedCalendarDays(now, TZ, -7).getTime())
+    expect(p.prevFrom.getTime()).toBe(addZonedCalendarDays(p.from, TZ, -7).getTime())
+    expect(p.to.getTime() - p.from.getTime()).toBe(p.prevTo.getTime() - p.prevFrom.getTime())
+  })
+
+  it('mois dernier = mois calendaire complet (TZ)', () => {
+    const p = resolvePeriod('lastMonth', null, null, zonedDateTime(TZ, 2026, 10, 22, 12, 0), TZ)
+    expect(zonedParts(p.from, TZ)).toMatchObject({ year: 2026, month: 9, day: 1 })
+    expect(zonedParts(p.to, TZ)).toMatchObject({ year: 2026, month: 10, day: 1, hour: 0 })
   })
 
   it('taux et deltas', () => {
@@ -161,9 +206,20 @@ function makeService() {
           },
         ]
       }
-      // 3 — previous-period counts.
+      // 3 — previous-period spark series.
+      if (text.includes('spark_series')) {
+        return ORDERS.map((o) => ({
+          createdAt: o.createdAt,
+          status: o.status,
+          confirmedAt: o.confirmedAt,
+        }))
+      }
+      // 4 — previous-period counts.
       return [{ b: { agg: aggregate(), flags: FLAGS, sums: null } }]
     }),
+    tenantConfirmationSettings: {
+      findUnique: jest.fn(async () => ({ timezone: TZ })),
+    },
   }
   return new DashboardService(prisma as never)
 }

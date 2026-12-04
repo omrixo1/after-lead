@@ -6,6 +6,8 @@ export { ChartLegend } from './ChartLegend'
 export { ChartDonut, type DonutSlice } from './ChartDonut'
 export { Sparkline } from './Sparkline'
 export { KpiStrip, type KpiStripItem } from './KpiStrip'
+export { PeriodSelect } from './PeriodSelect'
+export { useKpiPeriod, KPI_PERIODS, type KpiPeriod } from './use-kpi-period'
 export {
   downloadChartCsv,
   downloadChartPng,

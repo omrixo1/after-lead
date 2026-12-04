@@ -21,7 +21,7 @@ export type DashboardQuery = {
   boutiqueId?: string | null
 }
 
-export type KpiValue = { value: number; delta: number | null }
+export type KpiValue = { value: number; delta: number | null; previous?: number }
 export type RateValue = { value: number | null; num: number; den: number }
 
 export type AttentionTile = { count: number; oldestAgeHours: number | null }
@@ -88,6 +88,8 @@ export type DashboardOverview = {
     conversion?: RateValue
   }
   series: DashboardSeriesPoint[]
+  /** Previous-period series aligned for sparkline comparison (dotted). */
+  compareSeries?: DashboardSeriesPoint[]
   calls: {
     total: number
     ordersTreated: number

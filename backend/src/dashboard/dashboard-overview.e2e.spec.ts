@@ -104,8 +104,9 @@ it('overview: same numbers as the multi-query version, in 3 statements', async (
   }
 
   const created = await run('created', [])
-  // The three statements: bundle + previous-period counts + attention. Nothing else touches the DB.
-  expect(rawSpy).toHaveBeenCalledTimes(3)
+  // Four statements: bundle + previous-period counts + previous spark series + attention.
+  // Nothing else touches the DB via Prisma model delegates.
+  expect(rawSpy).toHaveBeenCalledTimes(4)
   expect(modelSpies.reduce((n, spy) => n + spy.mock.calls.length, 0)).toBe(0)
   expect(created.kpis).toMatchObject({
     orders: { value: 9, delta: 125 },
