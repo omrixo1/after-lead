@@ -668,14 +668,21 @@ export function AppShell() {
         {location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           {/*
-            Commandes owns its own scrollport (sticky header + toolbar + thead).
-            Keep main from becoming a second vertical scroller on that route.
+            List pages own a StickyTableShell / orders scrollport.
+            Keep main from becoming a second vertical scroller on those routes.
           */}
           <main
             ref={mainRef}
             className={cn(
               'relative min-h-0 min-w-0 flex-1',
-              location.pathname === '/app/orders' ? 'overflow-hidden' : 'overflow-auto',
+              location.pathname === '/app/orders' ||
+                location.pathname.startsWith('/app/products') ||
+                location.pathname.startsWith('/app/orders/returns') ||
+                location.pathname.startsWith('/app/orders/expedition') ||
+                location.pathname.startsWith('/app/finance') ||
+                location.pathname.startsWith('/app/wms')
+                ? 'overflow-hidden'
+                : 'overflow-auto',
             )}
           >
             <MotionPage routeKey={location.pathname} className="h-full min-h-0">

@@ -21,6 +21,11 @@ import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { cn } from '@/lib/utils'
 import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
 import { formatAppDateTime } from '@/lib/date-format'
+import {
+  StickyChromeFrame,
+  StickyTableShell,
+  useStickyTableChrome,
+} from '@/components/layout/StickyTableShell'
 
 const MOVE_FILTER_TYPES = [
   'RECEIVE',
@@ -162,13 +167,12 @@ export function MovementsPage() {
   }
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const chrome = useStickyTableChrome()
 
   return (
-    <section
-      className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden bg-surface-1 px-4 py-3 antialiased',
-        dt.primary,
-      )}
+    <StickyTableShell
+      className={cn('relative min-h-0 flex-1 bg-surface-1 antialiased', dt.primary)}
+      contentClassName="gap-0 px-4 py-3"
       style={dtFont}
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
@@ -183,105 +187,9 @@ export function MovementsPage() {
         </button>
       </div>
 
-      <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
-          <input
-            className={cn(searchField, 'ps-8')}
-            placeholder={t('products.movements.searchPlaceholder')}
-            value={qDraft}
-            onChange={(e) => setQDraft(e.target.value)}
-          />
-        </div>
-        <FilterSelect
-          className={filterSelect}
-          value={type}
-          onValueChange={(next) => {
-            setType(next)
-            setPage(1)
-          }}
-        >
-          <FilterSelectItem value="">{t('stock.movementType.all')}</FilterSelectItem>
-          {MOVE_FILTER_TYPES.map((id) => (
-            <FilterSelectItem key={id} value={id}>
-              {movementTypeLabel(t, id)}
-            </FilterSelectItem>
-          ))}
-        </FilterSelect>
-        <FilterSelect
-          className={filterSelect}
-          value={warehouseId}
-          aria-label={t('products.movements.filter.location')}
-          onValueChange={(next) => {
-            setWarehouseId(next)
-            setPage(1)
-          }}
-        >
-          <FilterSelectItem value="">{t('products.movements.allWarehouses')}</FilterSelectItem>
-          {warehouses.map((w) => (
-            <FilterSelectItem key={w.id} value={w.id}>
-              {w.name}
-              {isProviderManaged(w) && w.fulfillmentProvider
-                ? ` · ${t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })}`
-                : ''}
-            </FilterSelectItem>
-          ))}
-        </FilterSelect>
-        <FilterSelect
-          className={filterSelect}
-          value={categoryId}
-          aria-label={t('products.movements.filter.category')}
-          onValueChange={(next) => {
-            setCategoryId(next)
-            setPage(1)
-          }}
-        >
-          <FilterSelectItem value="">{t('products.movements.filter.allCategories')}</FilterSelectItem>
-          {categories.map((c) => (
-            <FilterSelectItem key={c.id} value={c.id}>
-              {c.name}
-            </FilterSelectItem>
-          ))}
-        </FilterSelect>
-        {variantId ? (
-          <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-neutral-900 bg-neutral-900 ps-3 pe-1.5 text-[12px] font-medium text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900">
-            {t('products.movements.variantChip', { label: variantLabel })}
-            <button
-              type="button"
-              aria-label={t('common.close')}
-              className="inline-flex size-5 items-center justify-center rounded-full hover:bg-white/20 dark:hover:bg-black/10"
-              onClick={() => {
-                setVariantId('')
-                setPage(1)
-              }}
-            >
-              <X className="size-3" />
-            </button>
-          </span>
-        ) : null}
-        <input
-          type="date"
-          className={filterSelect}
-          value={from}
-          onChange={(e) => {
-            setFrom(e.target.value)
-            setPage(1)
-          }}
-        />
-        <input
-          type="date"
-          className={filterSelect}
-          value={to}
-          onChange={(e) => {
-            setTo(e.target.value)
-            setPage(1)
-          }}
-        />
-      </div>
-
       {error ? <p className="mb-2 text-[13px] text-red-600">{error}</p> : null}
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+      <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">
         {loading ? (
           <div className="p-3">
             <SkeletonTable
@@ -291,21 +199,131 @@ export function MovementsPage() {
             />
           </div>
         ) : (
-          <table className="w-full text-start text-[12.5px]">
-            <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#2a2a2a]">
-              <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
-                <th className="px-3.5 py-2.5 font-semibold">{t('products.movements.col.date')}</th>
-                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.product')}</th>
-                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.warehouse')}</th>
-                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.type')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('products.movements.col.qty')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('products.movements.col.stockAfter')}</th>
-                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.reason')}</th>
-                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.user')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('products.movements.col.order')}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <StickyChromeFrame
+              chrome={chrome}
+              toolbar={
+                <div
+                  ref={chrome.toolbarRowRef}
+                  className="flex flex-wrap items-center gap-2 border-b border-neutral-200 bg-card px-3 py-2.5 dark:border-white/[0.08]"
+                >
+                  <div className="relative min-w-[200px] flex-1">
+                    <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
+                    <input
+                      className={cn(searchField, 'ps-8')}
+                      placeholder={t('products.movements.searchPlaceholder')}
+                      value={qDraft}
+                      onChange={(e) => setQDraft(e.target.value)}
+                    />
+                  </div>
+                  <FilterSelect
+                    className={filterSelect}
+                    value={type}
+                    onValueChange={(next) => {
+                      setType(next)
+                      setPage(1)
+                    }}
+                  >
+                    <FilterSelectItem value="">{t('stock.movementType.all')}</FilterSelectItem>
+                    {MOVE_FILTER_TYPES.map((id) => (
+                      <FilterSelectItem key={id} value={id}>
+                        {movementTypeLabel(t, id)}
+                      </FilterSelectItem>
+                    ))}
+                  </FilterSelect>
+                  <FilterSelect
+                    className={filterSelect}
+                    value={warehouseId}
+                    aria-label={t('products.movements.filter.location')}
+                    onValueChange={(next) => {
+                      setWarehouseId(next)
+                      setPage(1)
+                    }}
+                  >
+                    <FilterSelectItem value="">{t('products.movements.allWarehouses')}</FilterSelectItem>
+                    {warehouses.map((w) => (
+                      <FilterSelectItem key={w.id} value={w.id}>
+                        {w.name}
+                        {isProviderManaged(w) && w.fulfillmentProvider
+                          ? ` · ${t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })}`
+                          : ''}
+                      </FilterSelectItem>
+                    ))}
+                  </FilterSelect>
+                  <FilterSelect
+                    className={filterSelect}
+                    value={categoryId}
+                    aria-label={t('products.movements.filter.category')}
+                    onValueChange={(next) => {
+                      setCategoryId(next)
+                      setPage(1)
+                    }}
+                  >
+                    <FilterSelectItem value="">{t('products.movements.filter.allCategories')}</FilterSelectItem>
+                    {categories.map((c) => (
+                      <FilterSelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </FilterSelectItem>
+                    ))}
+                  </FilterSelect>
+                  {variantId ? (
+                    <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-neutral-900 bg-neutral-900 ps-3 pe-1.5 text-[12px] font-medium text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900">
+                      {t('products.movements.variantChip', { label: variantLabel })}
+                      <button
+                        type="button"
+                        aria-label={t('common.close')}
+                        className="inline-flex size-5 items-center justify-center rounded-full hover:bg-white/20 dark:hover:bg-black/10"
+                        onClick={() => {
+                          setVariantId('')
+                          setPage(1)
+                        }}
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  ) : null}
+                  <input
+                    type="date"
+                    className={filterSelect}
+                    value={from}
+                    onChange={(e) => {
+                      setFrom(e.target.value)
+                      setPage(1)
+                    }}
+                  />
+                  <input
+                    type="date"
+                    className={filterSelect}
+                    value={to}
+                    onChange={(e) => {
+                      setTo(e.target.value)
+                      setPage(1)
+                    }}
+                  />
+                </div>
+              }
+            >
+              <div className="overflow-x-auto overflow-y-clip">
+                <table className="w-full text-start text-[12.5px]">
+                  <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
+                    <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
+                      <th className="px-3.5 py-2.5 font-semibold">{t('products.movements.col.date')}</th>
+                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.product')}</th>
+                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.warehouse')}</th>
+                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.type')}</th>
+                      <th className="px-3 py-2.5 text-end font-semibold">{t('products.movements.col.qty')}</th>
+                      <th className="px-3 py-2.5 text-end font-semibold">{t('products.movements.col.stockAfter')}</th>
+                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.reason')}</th>
+                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.user')}</th>
+                      <th className="px-3.5 py-2.5 font-semibold">{t('products.movements.col.order')}</th>
+                    </tr>
+                  </thead>
+                </table>
+              </div>
+            </StickyChromeFrame>
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-[12.5px]">
+                <tbody>
               {items.map((r) => (
                 <tr
                   key={r.id}
@@ -381,8 +399,10 @@ export function MovementsPage() {
                   </td>
                 </tr>
               ) : null}
-            </tbody>
-          </table>
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -407,6 +427,6 @@ export function MovementsPage() {
           </button>
         </div>
       </div>
-    </section>
+    </StickyTableShell>
   )
 }

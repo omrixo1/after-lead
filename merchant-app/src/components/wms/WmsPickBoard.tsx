@@ -10,6 +10,7 @@ import {
   dt,
 } from '@afterlead/ui'
 
+import { useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { WmsTaskTable } from '@/components/wms/WmsStation'
 import { Button } from '@/components/ui/button'
 import { appDateLocale } from '@/lib/date-format'
@@ -54,6 +55,8 @@ export function WmsPickBoard({
 }) {
   const { t, locale } = useI18n()
   const navigate = useNavigate()
+  const allChrome = useStickyTableChrome()
+  const withoutChrome = useStickyTableChrome()
   const mine = board.tasks.filter((task) => meId && task.assignee?.id === meId)
   const dateFmt = new Intl.DateTimeFormat(appDateLocale(locale), {
     dateStyle: 'short',
@@ -79,10 +82,20 @@ export function WmsPickBoard({
       </section>
 
       <section className="flex flex-col gap-2">
-        <SectionTitle>{t('wms.st.pickBoard.all')}</SectionTitle>
         <DataTable
           label={t('wms.st.pickBoard.all')}
           density="compact"
+          stickyTop={allChrome.stickyTop}
+          stickyChromeRef={allChrome.stickyChromeRef}
+          stickyChromeStuck={allChrome.stickyChromeStuck}
+          stickyAddon={
+            <div
+              ref={allChrome.toolbarRowRef}
+              className="border-b border-surface-border-subtle bg-card px-3 py-2"
+            >
+              <SectionTitle>{t('wms.st.pickBoard.all')}</SectionTitle>
+            </div>
+          }
           isEmpty={board.tasks.length === 0}
           empty={
             <EmptyState
@@ -192,10 +205,20 @@ export function WmsPickBoard({
 
       {board.ordersWithoutTask.length > 0 ? (
         <section className="flex flex-col gap-2">
-          <SectionTitle>{t('wms.st.pickBoard.withoutTask')}</SectionTitle>
           <DataTable
             label={t('wms.st.pickBoard.withoutTask')}
             density="compact"
+            stickyTop={withoutChrome.stickyTop}
+            stickyChromeRef={withoutChrome.stickyChromeRef}
+            stickyChromeStuck={withoutChrome.stickyChromeStuck}
+            stickyAddon={
+              <div
+                ref={withoutChrome.toolbarRowRef}
+                className="border-b border-surface-border-subtle bg-card px-3 py-2"
+              >
+                <SectionTitle>{t('wms.st.pickBoard.withoutTask')}</SectionTitle>
+              </div>
+            }
             isEmpty={false}
             empty={<EmptyState icon={PackageSearch} title="" size="compact" />}
             columns={[

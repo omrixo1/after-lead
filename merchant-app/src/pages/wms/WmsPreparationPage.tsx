@@ -42,7 +42,7 @@ export function WmsPreparationPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
       <OverdueHandoutsBanner warehouseId={warehouseId} inline />
       <UrlTabs
         tabs={tabs}

@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Building2, ChevronRight, Plus, FileDown, Send, PackageCheck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { GovernorateCombobox } from '@/components/address/GovernorateCombobox'
 import { DelegationCombobox } from '@/components/address/DelegationCombobox'
 import { Button, FilterSelect, FilterSelectItem, SegmentedControl, initialsOf } from '@afterlead/ui'
@@ -308,6 +309,7 @@ export function SuppliersPage() {
       : firstName.trim().length > 0 && lastName.trim().length > 0
 
   const mfBlocksCreate = Boolean(mfCheck?.conflict && !mfCheck.archived)
+  const chrome = useStickyTableChrome()
 
   if (!ok) return <Navigate to="/app" replace />
   if (loading && rows.length === 0 && !summary) return <FinanceSkeleton />
@@ -321,7 +323,7 @@ export function SuppliersPage() {
     )
 
   return (
-    <div className="flex flex-col gap-3">
+    <StickyTableShell className="min-h-0 flex-1" contentClassName="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {manage ? (
           <>
@@ -377,63 +379,121 @@ export function SuppliersPage() {
 
       <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <div className="p-4">
-        <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-neutral-100 pb-3 dark:border-neutral-800">
-          <Input
-            className="h-9 max-w-[300px] flex-1 text-[13px]"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t('supplier.search')}
-          />
-          <button type="button" className={chipClass(listChip === 'all')} onClick={() => setListChip('all')}>
-            {t('supplier.filter.chipAll')} {summary?.activeCount != null ? summary.activeCount : ''}
-          </button>
-          <button type="button" className={chipClass(listChip === 'owed')} onClick={() => setListChip('owed')}>
-            {t('supplier.filter.chipOwed')} {summary?.owedCount != null ? summary.owedCount : ''}
-          </button>
-          <button type="button" className={chipClass(listChip === 'archived')} onClick={() => setListChip('archived')}>
-            {t('supplier.filter.chipArchived')} {summary?.archivedCount != null ? summary.archivedCount : ''}
-          </button>
-          <div className="ms-auto flex flex-wrap items-center gap-2">
-            <FilterSelect
-              value={activiteFilter}
-              onValueChange={setActiviteFilter}
-              aria-label={t('supplier.filter.activite')}
-              placeholder={t('supplier.filter.activite')}
-              className="w-[150px]"
-            >
-              <FilterSelectItem value="">{t('supplier.filter.activite')}</FilterSelectItem>
-              {SUPPLIER_ACTIVITIES.map((a) => (
-                <FilterSelectItem key={a} value={a}>
-                  {supplierActivityLabel(t, a)}
-                </FilterSelectItem>
-              ))}
-            </FilterSelect>
-            <div className="w-[160px]">
-              <GovernorateCombobox
-                id={govFilterId}
-                value={governorateFilter}
-                onChange={setGovernorateFilter}
-                placeholder={t('supplier.filter.governorate')}
-              />
-            </div>
-          </div>
-        </div>
-
         {rows.length === 0 ? (
-          <FinanceEmpty
-            title={t('supplier.empty.list')}
-            description={t('supplier.empty.listDesc')}
-            action={
-              manage ? (
-                <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-                  <Plus className="size-3.5" />
-                  {t('supplier.new')}
-                </Button>
-              ) : undefined
-            }
-          />
+          <>
+            <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-neutral-100 pb-3 dark:border-neutral-800">
+              <Input
+                className="h-9 max-w-[300px] flex-1 text-[13px]"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={t('supplier.search')}
+              />
+              <button type="button" className={chipClass(listChip === 'all')} onClick={() => setListChip('all')}>
+                {t('supplier.filter.chipAll')} {summary?.activeCount != null ? summary.activeCount : ''}
+              </button>
+              <button type="button" className={chipClass(listChip === 'owed')} onClick={() => setListChip('owed')}>
+                {t('supplier.filter.chipOwed')} {summary?.owedCount != null ? summary.owedCount : ''}
+              </button>
+              <button
+                type="button"
+                className={chipClass(listChip === 'archived')}
+                onClick={() => setListChip('archived')}
+              >
+                {t('supplier.filter.chipArchived')} {summary?.archivedCount != null ? summary.archivedCount : ''}
+              </button>
+              <div className="ms-auto flex flex-wrap items-center gap-2">
+                <FilterSelect
+                  value={activiteFilter}
+                  onValueChange={setActiviteFilter}
+                  aria-label={t('supplier.filter.activite')}
+                  placeholder={t('supplier.filter.activite')}
+                  className="w-[150px]"
+                >
+                  <FilterSelectItem value="">{t('supplier.filter.activite')}</FilterSelectItem>
+                  {SUPPLIER_ACTIVITIES.map((a) => (
+                    <FilterSelectItem key={a} value={a}>
+                      {supplierActivityLabel(t, a)}
+                    </FilterSelectItem>
+                  ))}
+                </FilterSelect>
+                <div className="w-[160px]">
+                  <GovernorateCombobox
+                    id={govFilterId}
+                    value={governorateFilter}
+                    onChange={setGovernorateFilter}
+                    placeholder={t('supplier.filter.governorate')}
+                  />
+                </div>
+              </div>
+            </div>
+            <FinanceEmpty
+              title={t('supplier.empty.list')}
+              description={t('supplier.empty.listDesc')}
+              action={
+                manage ? (
+                  <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+                    <Plus className="size-3.5" />
+                    {t('supplier.new')}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </>
         ) : (
           <FinanceTable
+            stickyTop={chrome.stickyTop}
+            stickyChromeRef={chrome.stickyChromeRef}
+            stickyChromeStuck={chrome.stickyChromeStuck}
+            stickyAddon={
+              <div
+                ref={chrome.toolbarRowRef}
+                className="-mx-4 -mt-4 flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
+              >
+                <Input
+                  className="h-9 max-w-[300px] flex-1 text-[13px]"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder={t('supplier.search')}
+                />
+                <button type="button" className={chipClass(listChip === 'all')} onClick={() => setListChip('all')}>
+                  {t('supplier.filter.chipAll')} {summary?.activeCount != null ? summary.activeCount : ''}
+                </button>
+                <button type="button" className={chipClass(listChip === 'owed')} onClick={() => setListChip('owed')}>
+                  {t('supplier.filter.chipOwed')} {summary?.owedCount != null ? summary.owedCount : ''}
+                </button>
+                <button
+                  type="button"
+                  className={chipClass(listChip === 'archived')}
+                  onClick={() => setListChip('archived')}
+                >
+                  {t('supplier.filter.chipArchived')} {summary?.archivedCount != null ? summary.archivedCount : ''}
+                </button>
+                <div className="ms-auto flex flex-wrap items-center gap-2">
+                  <FilterSelect
+                    value={activiteFilter}
+                    onValueChange={setActiviteFilter}
+                    aria-label={t('supplier.filter.activite')}
+                    placeholder={t('supplier.filter.activite')}
+                    className="w-[150px]"
+                  >
+                    <FilterSelectItem value="">{t('supplier.filter.activite')}</FilterSelectItem>
+                    {SUPPLIER_ACTIVITIES.map((a) => (
+                      <FilterSelectItem key={a} value={a}>
+                        {supplierActivityLabel(t, a)}
+                      </FilterSelectItem>
+                    ))}
+                  </FilterSelect>
+                  <div className="w-[160px]">
+                    <GovernorateCombobox
+                      id={govFilterId}
+                      value={governorateFilter}
+                      onChange={setGovernorateFilter}
+                      placeholder={t('supplier.filter.governorate')}
+                    />
+                  </div>
+                </div>
+              </div>
+            }
             headers={[
               t('supplier.col.supplier'),
               t('supplier.col.activite'),
@@ -763,7 +823,7 @@ export function SuppliersPage() {
           </form>
         </ModalContent>
       </Modal>
-    </div>
+    </StickyTableShell>
   )
 }
 
@@ -828,16 +888,17 @@ export function PurchaseOrdersPage() {
     return linesTotal + extra
   }, [lines, transport, customs, other])
 
+  const chrome = useStickyTableChrome()
+  const poListTitle = t('nav.products.purchaseOrders')
+
   if (!ok) return <Navigate to="/app" replace />
   if (loading) return <FinanceSkeleton />
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-6">
+    <StickyTableShell className="min-h-0 flex-1" contentClassName="flex flex-col gap-4 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">
-            {t('nav.products.purchaseOrders')}
-          </h1>
+          <h1 className="text-[22px] font-semibold tracking-tight">{poListTitle}</h1>
         </div>
         {manage ? (
           <Button type="button" onClick={() => setCreating((v) => !v)}>
@@ -1079,21 +1140,37 @@ export function PurchaseOrdersPage() {
         </FinanceSection>
       ) : null}
 
-      <FinanceSection title={t('nav.products.purchaseOrders')}>
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <FinanceSection title={poListTitle}>
           <FinanceEmpty title={t('procurement.po.empty')} />
-        ) : (
-          <FinanceTable
-            headers={[
-              t('procurement.po.number'),
-              t('finance.purchases.supplier'),
-              t('procurement.po.status'),
-              t('procurement.po.qty'),
-              t('procurement.po.total'),
-              '',
-            ]}
-          >
-            {rows.map((p) => (
+        </FinanceSection>
+      ) : (
+        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <div className="p-4">
+            <FinanceTable
+              stickyTop={chrome.stickyTop}
+              stickyChromeRef={chrome.stickyChromeRef}
+              stickyChromeStuck={chrome.stickyChromeStuck}
+              stickyAddon={
+                <div
+                  ref={chrome.toolbarRowRef}
+                  className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
+                >
+                  <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {poListTitle}
+                  </h2>
+                </div>
+              }
+              headers={[
+                t('procurement.po.number'),
+                t('finance.purchases.supplier'),
+                t('procurement.po.status'),
+                t('procurement.po.qty'),
+                t('procurement.po.total'),
+                '',
+              ]}
+            >
+              {rows.map((p) => (
               <tr key={String(p.id)}>
                 <td className="py-3 pe-3 font-medium">{String(p.number ?? '—')}</td>
                 <td className="py-3 pe-3">
@@ -1152,11 +1229,12 @@ export function PurchaseOrdersPage() {
                   </div>
                 </td>
               </tr>
-            ))}
-          </FinanceTable>
-        )}
-      </FinanceSection>
-    </div>
+              ))}
+            </FinanceTable>
+          </div>
+        </section>
+      )}
+    </StickyTableShell>
   )
 }
 

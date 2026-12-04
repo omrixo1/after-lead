@@ -107,8 +107,6 @@ export function ShellTopbar() {
   /** Avoid « Commandes / Commandes » when module and page share the same label. */
   const sameModulePage =
     Boolean(match) && (match!.moduleKey === match!.pageKey || moduleLabel === pageLabel)
-  /** Orders workspace owns its 56px title + Liste/Suivi pills — hide duplicate breadcrumb. */
-  const ordersOwnsTitle = pathname === '/app/orders'
   const onWms = pathname.startsWith('/app/wms')
   const accent = boutique?.color || null
 
@@ -125,25 +123,21 @@ export function ShellTopbar() {
         />
       ) : null}
       <div className="flex min-w-0 items-center gap-2">
-        {ordersOwnsTitle ? null : (
-          <>
-            <Icon className="size-4 shrink-0 text-neutral-500" />
-            {isHome ? (
-              <h1 className="truncate text-[14px] font-semibold">{t('nav.home')}</h1>
-            ) : match ? (
-              <h1 className="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-semibold">
-                <span className={sameModulePage ? undefined : 'text-neutral-500'}>{moduleLabel}</span>
-                {!sameModulePage ? (
-                  <>
-                    <span className="font-normal text-neutral-400">/</span>
-                    <span>{pageLabel}</span>
-                  </>
-                ) : null}
-              </h1>
-            ) : (
-              <h1 className="truncate text-[14px] font-semibold">After Lead</h1>
-            )}
-          </>
+        <Icon className="size-4 shrink-0 text-neutral-500" />
+        {isHome ? (
+          <h1 className="truncate text-[14px] font-semibold">{t('nav.home')}</h1>
+        ) : match ? (
+          <h1 className="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-semibold">
+            <span className={sameModulePage ? undefined : 'text-neutral-500'}>{moduleLabel}</span>
+            {!sameModulePage ? (
+              <>
+                <span className="font-normal text-neutral-400">/</span>
+                <span>{pageLabel}</span>
+              </>
+            ) : null}
+          </h1>
+        ) : (
+          <h1 className="truncate text-[14px] font-semibold">After Lead</h1>
         )}
         {onWms ? (
           <>

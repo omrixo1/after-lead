@@ -36,6 +36,7 @@ import {
   dtFont,
   type DataColumn,
 } from '@/components/data-table'
+import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -417,13 +418,12 @@ export function ProductsPage() {
 
   const filteredEmpty = !loading && items.length === 0 && (q || stockFilter !== 'all' || unmappedOnly || connectionId || categoryFilter)
   const trulyEmpty = !loading && items.length === 0 && !filteredEmpty && !error
+  const chrome = useStickyTableChrome()
 
   return (
-    <section
-      className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden bg-surface-1 px-4 py-3 antialiased',
-        dt.primary,
-      )}
+    <StickyTableShell
+      className={cn('relative min-h-0 flex-1 bg-surface-1 antialiased', dt.primary)}
+      contentClassName="gap-0 pb-3"
       style={dtFont}
     >
       {/* Toolbar L1 — une seule ligne compacte */}
@@ -593,13 +593,83 @@ export function ProductsPage() {
 
       <div
         className={cn(
-          'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none',
+          'flex min-h-0 flex-1 flex-col overflow-visible rounded-xl border shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none',
           dt.headerLine,
           dt.surface,
         )}
       >
-        {/* Search + filter chips */}
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-white/[0.08]">
+
+        {error ? (
+          <div className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
+            <span>{error}</span>
+            <button type="button" className={btnSecondary} onClick={() => void reload()}>
+              {t('productsUi.retry')}
+            </button>
+          </div>
+        ) : null}
+
+        {loading ? (
+          <div className="min-h-0 flex-1">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="flex h-14 items-center gap-3 border-b border-neutral-100 px-3 dark:border-white/[0.06]"
+              >
+                <div className="size-10 animate-pulse rounded-lg bg-neutral-200 dark:bg-white/10" />
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <div className="h-3.5 w-2/5 animate-pulse rounded bg-neutral-200 dark:bg-white/10" />
+                  <div className="h-3 w-1/5 animate-pulse rounded bg-neutral-100 dark:bg-white/[0.06]" />
+                </div>
+                <div className="h-3.5 w-16 animate-pulse rounded bg-neutral-100 dark:bg-white/[0.06]" />
+              </div>
+            ))}
+          </div>
+        ) : trulyEmpty ? (
+          <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-16', dt.secondary)}>
+            <Package className="size-8 opacity-40" />
+            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('products.empty')}</p>
+            <p className="max-w-sm text-center text-[12px]">{t('productsUi.emptyHint')}</p>
+            {canManage && connections.length ? (
+              <button type="button" className={btnPrimary} onClick={() => openSyncDialog()}>
+                <RefreshCw className="size-3.5" />
+                {t('productsUi.emptyAction')}
+              </button>
+            ) : null}
+          </div>
+        ) : filteredEmpty ? (
+          <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-16', dt.secondary)}>
+            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('productsUi.emptyFiltered')}</p>
+            <button
+              type="button"
+              className={btnSecondary}
+              onClick={() => {
+                setQDraft('')
+                setQ('')
+                setStockFilter('all')
+                setUnmappedOnly(false)
+                setConnectionId('')
+                setCategoryFilter('')
+                setPage(1)
+              }}
+            >
+              {t('productsUi.resetFilters')}
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="min-w-0">
+            <DataTable
+              bare
+              stickyTop={chrome.stickyTop}
+              stickyChromeRef={chrome.stickyChromeRef}
+              stickyChromeStuck={chrome.stickyChromeStuck}
+              stickyAddon={
+                <>
+        {/* Search + filter chips — sticky with column header */}
+        <div
+          ref={chrome.toolbarRowRef}
+          className="flex flex-wrap items-center gap-2 border-b border-neutral-200 bg-card px-3 py-2.5 dark:border-white/[0.08]"
+        >
           <label className={cn(searchField, 'h-8 max-w-[260px] min-w-[180px] shrink-0')}>
             <Search className="size-3.5 shrink-0 text-neutral-400" />
             <input
@@ -699,69 +769,8 @@ export function ProductsPage() {
             ) : null}
           </button>
         </div>
-
-        {error ? (
-          <div className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
-            <span>{error}</span>
-            <button type="button" className={btnSecondary} onClick={() => void reload()}>
-              {t('productsUi.retry')}
-            </button>
-          </div>
-        ) : null}
-
-        {loading ? (
-          <div className="min-h-0 flex-1 overflow-auto">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div
-                key={i}
-                className="flex h-14 items-center gap-3 border-b border-neutral-100 px-3 dark:border-white/[0.06]"
-              >
-                <div className="size-10 animate-pulse rounded-lg bg-neutral-200 dark:bg-white/10" />
-                <div className="flex flex-1 flex-col gap-1.5">
-                  <div className="h-3.5 w-2/5 animate-pulse rounded bg-neutral-200 dark:bg-white/10" />
-                  <div className="h-3 w-1/5 animate-pulse rounded bg-neutral-100 dark:bg-white/[0.06]" />
-                </div>
-                <div className="h-3.5 w-16 animate-pulse rounded bg-neutral-100 dark:bg-white/[0.06]" />
-              </div>
-            ))}
-          </div>
-        ) : trulyEmpty ? (
-          <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-16', dt.secondary)}>
-            <Package className="size-8 opacity-40" />
-            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('products.empty')}</p>
-            <p className="max-w-sm text-center text-[12px]">{t('productsUi.emptyHint')}</p>
-            {canManage && connections.length ? (
-              <button type="button" className={btnPrimary} onClick={() => openSyncDialog()}>
-                <RefreshCw className="size-3.5" />
-                {t('productsUi.emptyAction')}
-              </button>
-            ) : null}
-          </div>
-        ) : filteredEmpty ? (
-          <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-16', dt.secondary)}>
-            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('productsUi.emptyFiltered')}</p>
-            <button
-              type="button"
-              className={btnSecondary}
-              onClick={() => {
-                setQDraft('')
-                setQ('')
-                setStockFilter('all')
-                setUnmappedOnly(false)
-                setConnectionId('')
-                setCategoryFilter('')
-                setPage(1)
-              }}
-            >
-              {t('productsUi.resetFilters')}
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="min-w-0">
-            <DataTable
-              bare
-              stickyTop={0}
+                </>
+              }
               columns={columns}
               label={t('productsUi.kpi.products')}
               density="comfortable"
@@ -1493,6 +1502,6 @@ export function ProductsPage() {
         }}
         onUpdated={() => void reload({ soft: true })}
       />
-    </section>
+    </StickyTableShell>
   )
 }

@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import { ShoppingCart } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -15,10 +14,9 @@ import { OrdersPage } from '@/pages/orders/OrdersPage'
 export { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
 
 /**
- * Commandes workspace — Polaris mockup header (56px) with Liste / Suivi pills.
- * Shell topbar keeps AI / lang / theme only on this route.
+ * Commandes workspace — Liste / Suivi pills + actions under the shell topbar title.
  *
- * One vertical scrollport (`data-orders-scroll`): sticky page header + page body.
+ * One vertical scrollport (`data-orders-scroll`): sticky page chrome + page body.
  * Nested pages must not introduce another overflow-auto for the list.
  * Sticky offsets come from `useStickyStack` (real measured heights, no magic numbers).
  */
@@ -65,14 +63,10 @@ export function OrdersWorkspacePage() {
         <header
           ref={headerRef}
           data-orders-page-header
-          className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-surface-border-subtle bg-surface-1 px-5"
+          className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-surface-border-subtle bg-surface-1 px-5"
         >
-          <h1 className="flex items-center gap-2 text-[14px] font-semibold text-foreground">
-            <ShoppingCart className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {t('nav.orders')}
-          </h1>
           {tabs ? (
-            <div role="tablist" aria-label={t('nav.orders')} className="ms-3 flex items-center gap-0.5">
+            <div role="tablist" aria-label={t('nav.orders')} className="flex items-center gap-0.5">
               {tabs.map((tab) => {
                 const on = tab.id === activeTab
                 return (

@@ -142,17 +142,17 @@ export function CatalogWorkspacePage() {
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
-      <UrlTabs tabs={tabs}>
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1 px-3 pt-3 sm:px-4 sm:pt-4">
+      <UrlTabs tabs={tabs} className="min-h-0 flex-1 gap-3">
         {(tab) => {
           if (tab === 'packs') return <PacksPage />
           if (tab === 'categories') return <CategoriesPage />
           if (tab === 'a-lier')
             return (
-              <>
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {banner}
                 <CatalogSyncPage />
-              </>
+              </div>
             )
           if (tab === 'offres' && token) {
             return (
@@ -163,10 +163,10 @@ export function CatalogWorkspacePage() {
             return <SkuConflictsPage token={token} canManage={canManage} onChanged={() => void refreshAll()} />
           }
           return (
-            <>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {banner}
               <ProductsPage />
-            </>
+            </div>
           )
         }}
       </UrlTabs>

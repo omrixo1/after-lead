@@ -1,15 +1,18 @@
 /* i18n-ignore-file — dev-only console diagnostics, never rendered in UI */
 import { useLayoutEffect, type RefObject } from 'react'
 
+const SCROLL_SEL = '[data-sticky-scroll], [data-orders-scroll]'
+const HEADER_SEL = '[data-sticky-page-header], [data-orders-page-header]'
+
 type StickyStackOpts = {
-  /** Scrollport that owns vertical sticky (e.g. `[data-orders-scroll]`). */
+  /** Scrollport that owns vertical sticky (`[data-sticky-scroll]` / orders). */
   rootRef?: RefObject<HTMLElement | null>
-  /** Page chrome that sticks at top:0 (Commandes title row). */
+  /** Optional in-page sticky header (tabs). Absent → `--sticky-header-h: 0`. */
   headerRef?: RefObject<HTMLElement | null>
   /**
    * Sticky block under the page header (toolbar + column header chrome).
-   * When set without root/header refs, discovers `[data-orders-scroll]` /
-   * `[data-orders-page-header]` from this element.
+   * When set without root/header refs, discovers the scroll root / page header
+   * from this element.
    */
   toolbarRef?: RefObject<HTMLElement | null>
 }
@@ -29,13 +32,9 @@ export function useStickyStack({ rootRef, headerRef, toolbarRef }: StickyStackOp
     const resolve = () => {
       const toolbar = toolbarRef?.current ?? null
       const root =
-        rootRef?.current ??
-        (toolbar?.closest('[data-orders-scroll]') as HTMLElement | null) ??
-        null
+        rootRef?.current ?? (toolbar?.closest(SCROLL_SEL) as HTMLElement | null) ?? null
       const header =
-        headerRef?.current ??
-        (root?.querySelector('[data-orders-page-header]') as HTMLElement | null) ??
-        null
+        headerRef?.current ?? (root?.querySelector(HEADER_SEL) as HTMLElement | null) ?? null
       return { root, header, toolbar }
     }
 
@@ -53,6 +52,9 @@ export function useStickyStack({ rootRef, headerRef, toolbarRef }: StickyStackOp
       if (header) {
         writeVar(root, '--sticky-header-h', header.getBoundingClientRect().height)
         ensureObserved(header)
+      } else if (headerRef === undefined && !root.querySelector(HEADER_SEL)) {
+        // No in-page header: chrome sticks at the top of the scrollport (under shell topbar).
+        writeVar(root, '--sticky-header-h', 0)
       }
       if (toolbar) {
         writeVar(root, '--sticky-toolbar-h', toolbar.getBoundingClientRect().height)
@@ -110,8 +112,8 @@ export function useStickyGapDevCheck(opts: {
         (opts.toolbar.current?.closest('[data-dt-sticky-chrome]') as HTMLElement | null)
       const root =
         opts.scrollRoot.current ??
-        (chrome?.closest('[data-orders-scroll]') as HTMLElement | null) ??
-        (opts.toolbar.current?.closest('[data-orders-scroll]') as HTMLElement | null)
+        (chrome?.closest(SCROLL_SEL) as HTMLElement | null) ??
+        (opts.toolbar.current?.closest(SCROLL_SEL) as HTMLElement | null)
       const toolbar = opts.toolbar.current
       const header =
         opts.columnHeader.current ??
@@ -151,8 +153,7 @@ export function useStickyGapDevCheck(opts: {
     }
 
     const root =
-      opts.scrollRoot.current ??
-      (opts.toolbar.current?.closest('[data-orders-scroll]') as HTMLElement | null)
+      opts.scrollRoot.current ?? (opts.toolbar.current?.closest(SCROLL_SEL) as HTMLElement | null)
     root?.addEventListener('scroll', check, { passive: true })
     const ro = new ResizeObserver(check)
     if (opts.toolbar.current) ro.observe(opts.toolbar.current)

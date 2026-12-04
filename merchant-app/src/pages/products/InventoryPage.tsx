@@ -73,6 +73,11 @@ import {
   searchField,
 } from '@/pages/products/products-ui'
 import { currentAppDateLocale, formatAppDateTime } from '@/lib/date-format'
+import {
+  StickyChromeFrame,
+  StickyTableShell,
+  useStickyTableChrome,
+} from '@/components/layout/StickyTableShell'
 
 type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
@@ -469,13 +474,14 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   }, [invSettings, t])
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const chrome = useStickyTableChrome()
+  const tableToolbarBorder =
+    'border-b border-neutral-200 bg-card dark:border-white/[0.08]'
 
   return (
-    <section
-      className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden bg-surface-1 px-4 py-3 antialiased',
-        dt.primary,
-      )}
+    <StickyTableShell
+      className={cn('relative min-h-0 flex-1 bg-surface-1 antialiased', dt.primary)}
+      contentClassName="gap-0 px-4 py-3"
       style={dtFont}
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
@@ -637,166 +643,77 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         ))}
       </div>
 
-      <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
-        <div className={cn('relative min-w-[200px] flex-1', stockFilter === 'qc' && 'hidden')}>
-          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
-          <input
-            className={cn(searchField, 'ps-8')}
-            placeholder={t('productsUi.searchPh')}
-            value={qDraft}
-            onChange={(e) => setQDraft(e.target.value)}
-          />
-        </div>
-        {stockFilter === 'qc' ? null : (
-          [
-            ['all', t('productsUi.filter.all')],
-            ['in', t('productsUi.filter.inStock')],
-            ['low', t('productsUi.kpi.lowStock')],
-            ['out', t('productsUi.kpi.outOfStock')],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className={cn(
-              'inline-flex h-8 items-center rounded-full border px-2.5 text-[12px] font-medium',
-              stockFilter === id
-                ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
-                : 'border-neutral-200 bg-white text-neutral-600 dark:border-white/10 dark:bg-white/[0.04]',
-            )}
-            onClick={() => {
-              setStockFilter(id)
-              setPage(1)
-            }}
-          >
-            {label}
-          </button>
-        ))}
-        {stockFilter !== 'qc' ? (
-        <>
-        <FilterSelect
-          className={filterSelect}
-          value={connectionId}
-          onValueChange={(next) => {
-            setConnectionId(next)
-            setPage(1)
-          }}
-        >
-          <FilterSelectItem value="">{t('productsUi.inv.allChannels')}</FilterSelectItem>
-          {connections.map((c) => (
-            <FilterSelectItem key={c.id} value={c.id}>
-              {c.name}
-            </FilterSelectItem>
-          ))}
-        </FilterSelect>
-        <FilterSelect
-          className={filterSelect}
-          value={sort}
-          onValueChange={(next) => {
-            setSort(next as SortKey)
-            setPage(1)
-          }}
-        >
-          <FilterSelectItem value="name">{t('productsUi.inv.sort.name')}</FilterSelectItem>
-          <FilterSelectItem value="available">{t('productsUi.inv.sort.available')}</FilterSelectItem>
-          <FilterSelectItem value="lastMovement">{t('productsUi.inv.sort.lastMovement')}</FilterSelectItem>
-        </FilterSelect>
-        </>
-        ) : null}
-        <label className={cn('inline-flex cursor-pointer items-center gap-2 text-[12px] text-neutral-600 dark:text-neutral-300', stockFilter === 'qc' && 'hidden')}>
-          <input
-            type="checkbox"
-            checked={includeNonPhysical}
-            onChange={(e) => {
-              setIncludeNonPhysical(e.target.checked)
-              setPage(1)
-            }}
-          />
-          {t('productsUi.inv.showNonPhysical')}
-        </label>
-      </div>
-
-      {stockFilter !== 'qc' && selected.size > 0 && canManage && !channelLocked ? (
-        <div className="mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[12px] dark:border-white/10">
-          <span className="font-medium">{t('productsUi.inv.selectedCount', { count: selected.size })}</span>
-          <button type="button" className={btnSecondary} onClick={() => openBulk('receive')}>
-            {t('productsUi.inv.receive')}
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => openBulk('adjust')}>
-            {t('productsUi.inv.adjustment')}
-          </button>
-          {canTransfer ? (
-            <button type="button" className={btnSecondary} onClick={() => openBulk('transfer')}>
-              {t('productsUi.inv.transfer')}
-            </button>
-          ) : null}
-          <button type="button" className={btnGhostIcon} onClick={() => setSelected(new Set())}>
-            {t('common.cancel')}
-          </button>
-        </div>
-      ) : null}
-
       {error ? <p className="mb-2 text-[13px] text-red-600">{error}</p> : null}
 
-      {stockFilter === 'qc' ? (
-        <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
-          <span className={cn('text-[12px]', dt.secondary)}>
-            {qcData
-              ? t('inventory.qc.summary', { qty: qcData.totalQty, hours: qcData.thresholdHours })
-              : ''}
-          </span>
-          {qcSelected.size > 0 && canManage && !channelLocked ? (
-            <>
-              <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
-              <span className="text-[12px] font-medium">
-                {t('inventory.qc.selectedCount', { count: qcSelected.size })}
-              </span>
-              <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('DISPONIBLE', t('inventory.qc.resell'))}>
-                {t('inventory.qc.resell')}
-              </button>
-              <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('ENDOMMAGE', t('inventory.qc.damaged'))}>
-                {t('inventory.qc.damaged')}
-              </button>
-              <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('RETIRE', t('inventory.qc.scrap'))}>
-                {t('inventory.qc.scrap')}
-              </button>
-              <button type="button" className={btnGhostIcon} disabled={qcBusy} onClick={() => setQcSelected(new Set())}>
-                {t('common.cancel')}
-              </button>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+      <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">
         {stockFilter === 'qc' ? (
           qcData == null ? (
             <SkeletonTable rows={6} columns={5} className="p-4" />
           ) : (
-            <table className="async-boundary-enter w-full text-left text-[12.5px]">
-              <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#2a2a2a]">
-                <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
-                  <th className="w-10 px-3 py-2.5">
-                    <input
-                      type="checkbox"
-                      aria-label={t('settings.workflow.selectAll')}
-                      checked={qcVisible.length > 0 && qcVisible.every((item) => qcSelected.has(qcKey(item)))}
-                      onChange={(event) =>
-                        setQcSelected(
-                          event.target.checked ? new Set(qcVisible.map((item) => qcKey(item))) : new Set(),
-                        )
-                      }
-                    />
-                  </th>
-                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.product')}</th>
-                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.sku')}</th>
-                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.warehouse')}</th>
-                  <th className="px-3 py-2.5 text-end font-semibold">{t('inventory.qc.col.qty')}</th>
-                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.since')}</th>
-                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.orders')}</th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              <StickyChromeFrame
+                chrome={chrome}
+                toolbar={
+                  <div
+                    ref={chrome.toolbarRowRef}
+                    className={cn('flex flex-wrap items-center gap-2 px-3 py-2.5', tableToolbarBorder)}
+                  >
+                    <span className={cn('text-[12px]', dt.secondary)}>
+                      {t('inventory.qc.summary', { qty: qcData.totalQty, hours: qcData.thresholdHours })}
+                    </span>
+                    {qcSelected.size > 0 && canManage && !channelLocked ? (
+                      <>
+                        <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
+                        <span className="text-[12px] font-medium">
+                          {t('inventory.qc.selectedCount', { count: qcSelected.size })}
+                        </span>
+                        <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('DISPONIBLE', t('inventory.qc.resell'))}>
+                          {t('inventory.qc.resell')}
+                        </button>
+                        <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('ENDOMMAGE', t('inventory.qc.damaged'))}>
+                          {t('inventory.qc.damaged')}
+                        </button>
+                        <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('RETIRE', t('inventory.qc.scrap'))}>
+                          {t('inventory.qc.scrap')}
+                        </button>
+                        <button type="button" className={btnGhostIcon} disabled={qcBusy} onClick={() => setQcSelected(new Set())}>
+                          {t('common.cancel')}
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                }
+              >
+                <div className="overflow-x-auto overflow-y-clip">
+                  <table className="async-boundary-enter w-full text-left text-[12.5px]">
+                    <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
+                      <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
+                        <th className="w-10 px-3 py-2.5">
+                          <input
+                            type="checkbox"
+                            aria-label={t('settings.workflow.selectAll')}
+                            checked={qcVisible.length > 0 && qcVisible.every((item) => qcSelected.has(qcKey(item)))}
+                            onChange={(event) =>
+                              setQcSelected(
+                                event.target.checked ? new Set(qcVisible.map((item) => qcKey(item))) : new Set(),
+                              )
+                            }
+                          />
+                        </th>
+                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.product')}</th>
+                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.sku')}</th>
+                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.warehouse')}</th>
+                        <th className="px-3 py-2.5 text-end font-semibold">{t('inventory.qc.col.qty')}</th>
+                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.since')}</th>
+                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.orders')}</th>
+                      </tr>
+                    </thead>
+                  </table>
+                </div>
+              </StickyChromeFrame>
+              <div className="overflow-x-auto">
+                <table className="async-boundary-enter w-full text-left text-[12.5px]">
+                  <tbody>
                 {qcVisible.map((item) => (
                   <tr key={qcKey(item)} className="border-t border-neutral-100 dark:border-white/[0.06]">
                     <td className="px-3 py-2.5">
@@ -852,8 +769,10 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     </td>
                   </tr>
                 ) : null}
-              </tbody>
-            </table>
+                  </tbody>
+                </table>
+              </div>
+            </>
           )
         ) : loading ? (
           <div className="p-3">
@@ -865,24 +784,131 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             />
           </div>
         ) : (
-          <table className="w-full text-left text-[12.5px]">
-            <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#2a2a2a]">
-              <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
-                <th className="w-10 px-3 py-2.5">
-                  <input type="checkbox" checked={allSelected} onChange={toggleAll} />
-                </th>
-                <th className="px-3 py-2.5 font-semibold">{t('productsUi.col.product')}</th>
-                <th className="px-3 py-2.5 font-semibold">SKU</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.onHand')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.committed')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('products.inventory.col.unavailable')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.available')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.reorder')}</th>
-                <th className="w-10 px-2 py-2.5" aria-label={t('products.inventory.history')} />
-                <th className="w-10 px-2 py-2.5" />
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <StickyChromeFrame
+              chrome={chrome}
+              toolbar={
+                <div ref={chrome.toolbarRowRef} className={cn('px-3 py-2.5', tableToolbarBorder)}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[200px] flex-1">
+                      <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
+                      <input
+                        className={cn(searchField, 'ps-8')}
+                        placeholder={t('productsUi.searchPh')}
+                        value={qDraft}
+                        onChange={(e) => setQDraft(e.target.value)}
+                      />
+                    </div>
+                    {(
+                      [
+                        ['all', t('productsUi.filter.all')],
+                        ['in', t('productsUi.filter.inStock')],
+                        ['low', t('productsUi.kpi.lowStock')],
+                        ['out', t('productsUi.kpi.outOfStock')],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={cn(
+                          'inline-flex h-8 items-center rounded-full border px-2.5 text-[12px] font-medium',
+                          stockFilter === id
+                            ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
+                            : 'border-neutral-200 bg-white text-neutral-600 dark:border-white/10 dark:bg-white/[0.04]',
+                        )}
+                        onClick={() => {
+                          setStockFilter(id)
+                          setPage(1)
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <FilterSelect
+                      className={filterSelect}
+                      value={connectionId}
+                      onValueChange={(next) => {
+                        setConnectionId(next)
+                        setPage(1)
+                      }}
+                    >
+                      <FilterSelectItem value="">{t('productsUi.inv.allChannels')}</FilterSelectItem>
+                      {connections.map((c) => (
+                        <FilterSelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </FilterSelectItem>
+                      ))}
+                    </FilterSelect>
+                    <FilterSelect
+                      className={filterSelect}
+                      value={sort}
+                      onValueChange={(next) => {
+                        setSort(next as SortKey)
+                        setPage(1)
+                      }}
+                    >
+                      <FilterSelectItem value="name">{t('productsUi.inv.sort.name')}</FilterSelectItem>
+                      <FilterSelectItem value="available">{t('productsUi.inv.sort.available')}</FilterSelectItem>
+                      <FilterSelectItem value="lastMovement">{t('productsUi.inv.sort.lastMovement')}</FilterSelectItem>
+                    </FilterSelect>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-neutral-600 dark:text-neutral-300">
+                      <input
+                        type="checkbox"
+                        checked={includeNonPhysical}
+                        onChange={(e) => {
+                          setIncludeNonPhysical(e.target.checked)
+                          setPage(1)
+                        }}
+                      />
+                      {t('productsUi.inv.showNonPhysical')}
+                    </label>
+                  </div>
+                  {selected.size > 0 && canManage && !channelLocked ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[12px] dark:border-white/10">
+                      <span className="font-medium">{t('productsUi.inv.selectedCount', { count: selected.size })}</span>
+                      <button type="button" className={btnSecondary} onClick={() => openBulk('receive')}>
+                        {t('productsUi.inv.receive')}
+                      </button>
+                      <button type="button" className={btnSecondary} onClick={() => openBulk('adjust')}>
+                        {t('productsUi.inv.adjustment')}
+                      </button>
+                      {canTransfer ? (
+                        <button type="button" className={btnSecondary} onClick={() => openBulk('transfer')}>
+                          {t('productsUi.inv.transfer')}
+                        </button>
+                      ) : null}
+                      <button type="button" className={btnGhostIcon} onClick={() => setSelected(new Set())}>
+                        {t('common.cancel')}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              }
+            >
+              <div className="overflow-x-auto overflow-y-clip">
+                <table className="w-full text-left text-[12.5px]">
+                  <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
+                    <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
+                      <th className="w-10 px-3 py-2.5">
+                        <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+                      </th>
+                      <th className="px-3 py-2.5 font-semibold">{t('productsUi.col.product')}</th>
+                      <th className="px-3 py-2.5 font-semibold">SKU</th>
+                      <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.onHand')}</th>
+                      <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.committed')}</th>
+                      <th className="px-3 py-2.5 text-end font-semibold">{t('products.inventory.col.unavailable')}</th>
+                      <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.available')}</th>
+                      <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.reorder')}</th>
+                      <th className="w-10 px-2 py-2.5" aria-label={t('products.inventory.history')} />
+                      <th className="w-10 px-2 py-2.5" />
+                    </tr>
+                  </thead>
+                </table>
+              </div>
+            </StickyChromeFrame>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[12.5px]">
+                <tbody>
               {items.map((r) => {
                 const sub = variantSubtitle(r.variantTitle)
                 return (
@@ -1078,8 +1104,10 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                   </td>
                 </tr>
               ) : null}
-            </tbody>
-          </table>
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -1190,7 +1218,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         }}
         onUpdated={() => void reload()}
       />
-    </section>
+    </StickyTableShell>
   )
 }
 

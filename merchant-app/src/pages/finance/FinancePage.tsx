@@ -19,6 +19,7 @@ import { SupplierCombobox } from '@/components/finance/SupplierCombobox'
 import { SupplierPaymentModal } from '@/components/finance/SupplierPaymentModal'
 import { useAuth } from '@/auth/auth-context'
 import { ContentFade } from '@/components/ui/content-fade'
+import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
   buildFinancePayroll,
@@ -158,15 +159,15 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
     .map((s) => ({ id: s.path, label: t(s.key) }))
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
-      <UrlTabs tabs={tabDefs}>
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
+      <UrlTabs tabs={tabDefs} className="min-h-0 flex-1 gap-3">
         {(tab) => {
           const panelPath = tab
           const panelMeta = sections.find((x) => x.path === panelPath) ?? sections[0]!
           const PanelIcon = panelMeta.icon
           return (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="border-b border-neutral-200 px-1 pb-3 dark:border-neutral-800 sm:px-2">
+            <div className="flex h-full min-h-0 flex-1 flex-col">
+              <div className="shrink-0 border-b border-neutral-200 px-1 pb-3 dark:border-neutral-800 sm:px-2">
                 <div className="mx-auto flex max-w-[1400px] flex-wrap items-start justify-between gap-4">
                   <div className="flex items-center gap-2.5">
                     <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
@@ -208,32 +209,33 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-auto pt-3">
-                <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
-                  {error ? (
-                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-                      {error}
-                    </div>
-                  ) : null}
+              <StickyTableShell
+                className="min-h-0 flex-1"
+                contentClassName="mx-auto flex w-full max-w-[1400px] flex-col gap-4 pt-3"
+              >
+                {error ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                    {error}
+                  </div>
+                ) : null}
 
-                  {panelPath === 'vue-ensemble' ? (
-                    <OverviewPanel overview={overview} loading={loading} t={t} />
-                  ) : null}
-                  {panelPath === 'encaissements' && token ? (
-                    <RemittancesPanel token={token} canManage={canManage} t={t} />
-                  ) : null}
-                  {panelPath === 'depenses' && token ? (
-                    <ExpensesPanel token={token} canManage={canManage} t={t} />
-                  ) : null}
-                  {panelPath === 'salaires' && token ? (
-                    <PayrollPanel token={token} canManage={canManage} t={t} />
-                  ) : null}
-                  {(panelPath === 'fournisseurs-a-payer' || panelPath === 'achats') && token ? (
-                    <PayablesPanel token={token} canManage={canManage} t={t} />
-                  ) : null}
-                  {panelPath === 'rapports' && token ? <ReportsPanel token={token} t={t} /> : null}
-                </div>
-              </div>
+                {panelPath === 'vue-ensemble' ? (
+                  <OverviewPanel overview={overview} loading={loading} t={t} />
+                ) : null}
+                {panelPath === 'encaissements' && token ? (
+                  <RemittancesPanel token={token} canManage={canManage} t={t} />
+                ) : null}
+                {panelPath === 'depenses' && token ? (
+                  <ExpensesPanel token={token} canManage={canManage} t={t} />
+                ) : null}
+                {panelPath === 'salaires' && token ? (
+                  <PayrollPanel token={token} canManage={canManage} t={t} />
+                ) : null}
+                {(panelPath === 'fournisseurs-a-payer' || panelPath === 'achats') && token ? (
+                  <PayablesPanel token={token} canManage={canManage} t={t} />
+                ) : null}
+                {panelPath === 'rapports' && token ? <ReportsPanel token={token} t={t} /> : null}
+              </StickyTableShell>
             </div>
           )
         }}
@@ -461,6 +463,8 @@ function RemittancesPanel({
   }, [reload])
 
   const aging = (summary?.aging ?? {}) as Record<string, number>
+  const chrome = useStickyTableChrome()
+  const remittanceTitle = t('finance.remittances.title')
 
   return (
     <div className="flex flex-col gap-4">
@@ -517,41 +521,58 @@ function RemittancesPanel({
         </FinanceSection>
       ) : null}
 
-      <FinanceSection title={t('finance.remittances.title')}>
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <FinanceSection title={remittanceTitle}>
           <FinanceEmpty
             icon="banknote"
             title={t('finance.empty.remittances')}
             description={t('finance.empty.remittancesDesc')}
           />
-        ) : (
-          <FinanceTable
-            headers={[
-              t('finance.col.date'),
-              t('finance.col.amount'),
-              t('finance.col.reference'),
-              t('finance.col.status'),
-            ]}
-          >
-            {rows.map((r) => (
-              <tr key={String(r.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
-                <td className="py-3 pe-3 tabular-nums text-neutral-600 dark:text-neutral-300">
-                  {String(r.date).slice(0, 10)}
-                </td>
-                <td className="py-3 pe-3 font-medium tabular-nums">
-                  {millimesToLabel(Number(r.amountMillimes) || 0)}
-                </td>
-                <td className="py-3 pe-3 text-neutral-600 dark:text-neutral-300">
-                  {String(r.reference ?? '—')}
-                </td>
-                <td className="py-3">
-                  <FinanceMatchBadge status={String(r.matchStatus)} />
-                </td>
-              </tr>
-            ))}
-          </FinanceTable>
-        )}
-      </FinanceSection>
+        </FinanceSection>
+      ) : (
+        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <div className="p-4">
+            <FinanceTable
+              stickyTop={chrome.stickyTop}
+              stickyChromeRef={chrome.stickyChromeRef}
+              stickyChromeStuck={chrome.stickyChromeStuck}
+              stickyAddon={
+                <div
+                  ref={chrome.toolbarRowRef}
+                  className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
+                >
+                  <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {remittanceTitle}
+                  </h2>
+                </div>
+              }
+              headers={[
+                t('finance.col.date'),
+                t('finance.col.amount'),
+                t('finance.col.reference'),
+                t('finance.col.status'),
+              ]}
+            >
+              {rows.map((r) => (
+                <tr key={String(r.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
+                  <td className="py-3 pe-3 tabular-nums text-neutral-600 dark:text-neutral-300">
+                    {String(r.date).slice(0, 10)}
+                  </td>
+                  <td className="py-3 pe-3 font-medium tabular-nums">
+                    {millimesToLabel(Number(r.amountMillimes) || 0)}
+                  </td>
+                  <td className="py-3 pe-3 text-neutral-600 dark:text-neutral-300">
+                    {String(r.reference ?? '—')}
+                  </td>
+                  <td className="py-3">
+                    <FinanceMatchBadge status={String(r.matchStatus)} />
+                  </td>
+                </tr>
+              ))}
+            </FinanceTable>
+          </div>
+        </section>
+      )}
     </div>
   )
 }
@@ -615,6 +636,10 @@ function ExpensesPanel({
     if (categories[0]) setCategoryId(categories[0].id)
   }
 
+  const chrome = useStickyTableChrome()
+  const expensesTitle = t('finance.expenses.title')
+  const expensesDesc = t('finance.expenses.metaHook')
+
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -630,19 +655,19 @@ function ExpensesPanel({
         </div>
       </div>
 
-      <FinanceSection
-        title={t('finance.expenses.title')}
-        description={t('finance.expenses.metaHook')}
-        actions={
-          canManage ? (
-            <Button type="button" size="sm" onClick={() => setOpen(true)}>
-              <Plus className="size-3.5" />
-              {t('finance.expenses.add')}
-            </Button>
-          ) : null
-        }
-      >
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <FinanceSection
+          title={expensesTitle}
+          description={expensesDesc}
+          actions={
+            canManage ? (
+              <Button type="button" size="sm" onClick={() => setOpen(true)}>
+                <Plus className="size-3.5" />
+                {t('finance.expenses.add')}
+              </Button>
+            ) : null
+          }
+        >
           <FinanceEmpty
             icon="receipt"
             title={t('finance.empty.expenses')}
@@ -656,30 +681,58 @@ function ExpensesPanel({
               ) : undefined
             }
           />
-        ) : (
-          <FinanceTable
-            headers={[
-              t('finance.col.date'),
-              t('finance.col.category'),
-              t('finance.col.amount'),
-              t('finance.col.note'),
-            ]}
-          >
-            {rows.map((r) => (
-              <tr key={String(r.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
-                <td className="py-3 pe-3 tabular-nums text-neutral-600">{String(r.date).slice(0, 10)}</td>
-                <td className="py-3 pe-3 font-medium">
-                  {String((r.category as { nameFr?: string } | undefined)?.nameFr ?? '')}
-                </td>
-                <td className="py-3 pe-3 tabular-nums font-medium">
-                  {millimesToLabel(Number(r.amountMillimes) || 0)}
-                </td>
-                <td className="py-3 text-neutral-500">{String(r.note ?? '—')}</td>
-              </tr>
-            ))}
-          </FinanceTable>
-        )}
-      </FinanceSection>
+        </FinanceSection>
+      ) : (
+        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <div className="p-4">
+            <FinanceTable
+              stickyTop={chrome.stickyTop}
+              stickyChromeRef={chrome.stickyChromeRef}
+              stickyChromeStuck={chrome.stickyChromeStuck}
+              stickyAddon={
+                <div
+                  ref={chrome.toolbarRowRef}
+                  className="-mx-4 -mt-4 flex flex-wrap items-start justify-between gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
+                >
+                  <div className="min-w-0">
+                    <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                      {expensesTitle}
+                    </h2>
+                    <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">{expensesDesc}</p>
+                  </div>
+                  {canManage ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="button" size="sm" onClick={() => setOpen(true)}>
+                        <Plus className="size-3.5" />
+                        {t('finance.expenses.add')}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              }
+              headers={[
+                t('finance.col.date'),
+                t('finance.col.category'),
+                t('finance.col.amount'),
+                t('finance.col.note'),
+              ]}
+            >
+              {rows.map((r) => (
+                <tr key={String(r.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
+                  <td className="py-3 pe-3 tabular-nums text-neutral-600">{String(r.date).slice(0, 10)}</td>
+                  <td className="py-3 pe-3 font-medium">
+                    {String((r.category as { nameFr?: string } | undefined)?.nameFr ?? '')}
+                  </td>
+                  <td className="py-3 pe-3 tabular-nums font-medium">
+                    {millimesToLabel(Number(r.amountMillimes) || 0)}
+                  </td>
+                  <td className="py-3 text-neutral-500">{String(r.note ?? '—')}</td>
+                </tr>
+              ))}
+            </FinanceTable>
+          </div>
+        </section>
+      )}
 
       <Sheet
         open={open}
@@ -816,6 +869,8 @@ function PayrollPanel({
   }, [reload])
 
   const lines = (run?.lines as Array<Record<string, unknown>> | undefined) ?? []
+  const chrome = useStickyTableChrome()
+  const payrollSheetTitle = t('finance.payroll.sheet')
 
   return (
     <div className="flex flex-col gap-4">
@@ -943,18 +998,32 @@ function PayrollPanel({
       </FinanceSection>
 
       {lines.length > 0 ? (
-        <FinanceSection title={t('finance.payroll.sheet')}>
-          <FinanceTable
-            headers={[
-              t('finance.payroll.name'),
-              t('finance.payroll.base'),
-              t('finance.payroll.commissions'),
-              t('finance.payroll.bonus'),
-              t('finance.payroll.advances'),
-              t('finance.payroll.net'),
-            ]}
-          >
-            {lines.map((line) => {
+        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <div className="p-4">
+            <FinanceTable
+              stickyTop={chrome.stickyTop}
+              stickyChromeRef={chrome.stickyChromeRef}
+              stickyChromeStuck={chrome.stickyChromeStuck}
+              stickyAddon={
+                <div
+                  ref={chrome.toolbarRowRef}
+                  className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
+                >
+                  <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {payrollSheetTitle}
+                  </h2>
+                </div>
+              }
+              headers={[
+                t('finance.payroll.name'),
+                t('finance.payroll.base'),
+                t('finance.payroll.commissions'),
+                t('finance.payroll.bonus'),
+                t('finance.payroll.advances'),
+                t('finance.payroll.net'),
+              ]}
+            >
+              {lines.map((line) => {
               const emp = line.employee as { fullName?: string } | undefined
               const breakdown = line.breakdownJson as
                 | { upsellPoints?: number; upsellBonusMillimes?: number }
@@ -992,9 +1061,10 @@ function PayrollPanel({
                   </td>
                 </tr>
               )
-            })}
-          </FinanceTable>
-        </FinanceSection>
+              })}
+            </FinanceTable>
+          </div>
+        </section>
       ) : null}
     </div>
   )
@@ -1024,6 +1094,9 @@ function PayablesPanel({
   useEffect(() => {
     void reload()
   }, [reload])
+
+  const chrome = useStickyTableChrome()
+  const payablesTitle = t('finance.payables.title')
 
   if (!payables) return <FinanceSkeleton />
 
@@ -1074,23 +1147,39 @@ function PayablesPanel({
         </div>
       ) : null}
 
-      <FinanceSection title={t('finance.payables.title')}>
-        {suppliers.length === 0 ? (
+      {suppliers.length === 0 ? (
+        <FinanceSection title={payablesTitle}>
           <FinanceEmpty
             icon="package"
             title={t('finance.empty.suppliers')}
             description={t('finance.empty.suppliersDesc')}
           />
-        ) : (
-          <FinanceTable
-            headers={[
-              t('finance.purchases.supplier'),
-              t('finance.payables.received'),
-              t('finance.purchases.paid'),
-              t('finance.purchases.owed'),
-            ]}
-          >
-            {suppliers.map((s) => {
+        </FinanceSection>
+      ) : (
+        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <div className="p-4">
+            <FinanceTable
+              stickyTop={chrome.stickyTop}
+              stickyChromeRef={chrome.stickyChromeRef}
+              stickyChromeStuck={chrome.stickyChromeStuck}
+              stickyAddon={
+                <div
+                  ref={chrome.toolbarRowRef}
+                  className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
+                >
+                  <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {payablesTitle}
+                  </h2>
+                </div>
+              }
+              headers={[
+                t('finance.purchases.supplier'),
+                t('finance.payables.received'),
+                t('finance.purchases.paid'),
+                t('finance.purchases.owed'),
+              ]}
+            >
+              {suppliers.map((s) => {
               const owedMillimes =
                 Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0
               return (
@@ -1128,10 +1217,11 @@ function PayablesPanel({
                   </td>
                 </tr>
               )
-            })}
-          </FinanceTable>
-        )}
-      </FinanceSection>
+              })}
+            </FinanceTable>
+          </div>
+        </section>
+      )}
 
       {canManage ? (
         <SupplierPaymentModal

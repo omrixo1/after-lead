@@ -1,6 +1,7 @@
 import { PackageCheck } from 'lucide-react'
 import { DataTable, DataTableCell, DataTableRow, EmptyState, StatusBadge, dt } from '@afterlead/ui'
 
+import { useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { Button } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import type { WmsPackQueuePickState, WmsPackQueueRow } from '@/lib/inventory-api'
@@ -31,10 +32,24 @@ export function WmsPackQueue({
   onStart: (orderId: string) => void
 }) {
   const { t } = useI18n()
+  const chrome = useStickyTableChrome()
   return (
     <DataTable
       label={t('wms.st.packQueue.title')}
       density="compact"
+      stickyTop={chrome.stickyTop}
+      stickyChromeRef={chrome.stickyChromeRef}
+      stickyChromeStuck={chrome.stickyChromeStuck}
+      stickyAddon={
+        <div
+          ref={chrome.toolbarRowRef}
+          className="border-b border-surface-border-subtle bg-card px-3 py-2"
+        >
+          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {t('wms.st.packQueue.title')}
+          </span>
+        </div>
+      }
       isEmpty={rows.length === 0}
       empty={
         <EmptyState

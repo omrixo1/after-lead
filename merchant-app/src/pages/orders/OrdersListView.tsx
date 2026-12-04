@@ -12,6 +12,7 @@ import {
   DataTableRow,
   statusTone,
 } from '@/components/data-table'
+import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { fetchOrders, fetchOrderSources, type OrderListItem } from '@/lib/orders-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
@@ -82,6 +83,7 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
   const { t } = useI18n()
   const govLabel = useGovernorateLabel()
   const { token } = useAuth()
+  const chrome = useStickyTableChrome()
   const [items, setItems] = useState<OrderListItem[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -148,7 +150,7 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
   ]
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 p-4 md:p-6">
+    <StickyTableShell contentClassName="gap-4 p-4 md:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
           <div>
@@ -156,30 +158,6 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
             <p className="mt-0.5 text-sm text-muted-foreground">{countSubtitle}</p>
           </div>
           {headerActions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{headerActions}</div> : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t('orders.searchClient')}
-              className="h-9 w-[220px] rounded-md border border-border bg-background pl-8 pr-3 text-sm outline-none focus:ring-1 focus:ring-ring"
-            />
-          </label>
-          <FilterSelect
-            value={source}
-            onValueChange={(next) => setSource(next)}
-            className="h-9 rounded-md border border-border bg-background px-2 text-sm"
-            aria-label={t('orders.filterSource')}
-          >
-            <FilterSelectItem value="">{t('orders.filterAllSources')}</FilterSelectItem>
-            {sources.map((s) => (
-              <FilterSelectItem key={s} value={s}>
-                {s === 'manual' ? t('orders.source.manual') : s}
-              </FilterSelectItem>
-            ))}
-          </FilterSelect>
         </div>
       </div>
 
@@ -189,9 +167,41 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
         </p>
       ) : null}
 
-      <div className="min-w-0">
+      <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-card shadow-card">
         <DataTable
-          stickyTop={0}
+          bare
+          stickyTop={chrome.stickyTop}
+          stickyChromeRef={chrome.stickyChromeRef}
+          stickyChromeStuck={chrome.stickyChromeStuck}
+          stickyAddon={
+            <div
+              ref={chrome.toolbarRowRef}
+              className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle bg-card px-3 py-2.5"
+            >
+              <label className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder={t('orders.searchClient')}
+                  className="h-9 w-[220px] rounded-md border border-border bg-background pl-8 pr-3 text-sm outline-none focus:ring-1 focus:ring-ring"
+                />
+              </label>
+              <FilterSelect
+                value={source}
+                onValueChange={(next) => setSource(next)}
+                className="h-9 rounded-md border border-border bg-background px-2 text-sm"
+                aria-label={t('orders.filterSource')}
+              >
+                <FilterSelectItem value="">{t('orders.filterAllSources')}</FilterSelectItem>
+                {sources.map((s) => (
+                  <FilterSelectItem key={s} value={s}>
+                    {s === 'manual' ? t('orders.source.manual') : s}
+                  </FilterSelectItem>
+                ))}
+              </FilterSelect>
+            </div>
+          }
           label={label}
           columns={columns}
           loading={loading}
@@ -220,12 +230,12 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
                   />
                 </DataTableCell>
                 <DataTableCell>
-                  <span className="text-[13px] text-neutral-500">{location}</span>
+                  <span className="text-[13px]">{location}</span>
                 </DataTableCell>
                 <DataTableCell>
                   <span
                     className={cn(
-                      'inline-flex h-[22px] items-center rounded-md px-2 text-[12px] font-medium',
+                      'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
                       statusTone[tone],
                     )}
                   >
@@ -233,19 +243,16 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
                   </span>
                 </DataTableCell>
                 <DataTableCell align="end">
-                  <CellAmount value={formatMoneyAmount(Number(row.total))} currency={row.currency} />
+                  <CellAmount value={formatMoneyAmount(row.total)} currency={row.currency} />
                 </DataTableCell>
                 <DataTableCell>
-                  <CellDate
-                    label={formatDate(row.updatedAt || row.createdAt)}
-                    title={row.updatedAt || row.createdAt}
-                  />
+                  <CellDate label={formatDate(row.updatedAt)} title={formatDate(row.updatedAt)} />
                 </DataTableCell>
               </DataTableRow>
             )
           })}
         </DataTable>
       </div>
-    </div>
+    </StickyTableShell>
   )
 }

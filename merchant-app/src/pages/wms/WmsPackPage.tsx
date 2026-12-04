@@ -9,6 +9,7 @@ import { WmsPackStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { WmsMyStats } from '@/components/wms/WmsMyStats'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
+import { StickyTableShell } from '@/components/layout/StickyTableShell'
 import { WmsPackQueue } from '@/components/wms/WmsPackQueue'
 import { WmsStation } from '@/components/wms/WmsStation'
 import { useWmsPackSession } from '@/components/wms/useWmsPackSession'
@@ -166,14 +167,16 @@ export function WmsPackPage() {
         queueQ.isLoading || whLoading ? (
           <WmsPackStationSkeleton withHeader={false} withScan={false} />
         ) : (
-          <WmsPackQueue
-            rows={queueQ.data ?? []}
-            busyId={openingId}
-            onStart={(id) => {
-              setOpeningId(id)
-              void startOrder(id).finally(() => setOpeningId(null))
-            }}
-          />
+          <StickyTableShell className="min-h-0 flex-1">
+            <WmsPackQueue
+              rows={queueQ.data ?? []}
+              busyId={openingId}
+              onStart={(id) => {
+                setOpeningId(id)
+                void startOrder(id).finally(() => setOpeningId(null))
+              }}
+            />
+          </StickyTableShell>
         )
       ) : null}
 

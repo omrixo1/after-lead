@@ -33,8 +33,8 @@ export function StockWorkspacePage() {
   }))
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
-      <UrlTabs tabs={tabs}>
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1 px-3 pt-3 sm:px-4 sm:pt-4">
+      <UrlTabs tabs={tabs} className="min-h-0 flex-1 gap-3">
         {(active) => {
           if (active === 'mouvements') return <MovementsPage />
           if (active === 'comptage') return <InventoryPage key="counts" mode="counts" />

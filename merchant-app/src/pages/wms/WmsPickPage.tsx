@@ -7,6 +7,7 @@ import { toast } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import { WmsPickBoardSkeleton, WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { WmsMyStats } from '@/components/wms/WmsMyStats'
+import { StickyTableShell } from '@/components/layout/StickyTableShell'
 import { WmsPickBoard } from '@/components/wms/WmsPickBoard'
 import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
@@ -215,7 +216,7 @@ export function WmsPickPage() {
       ) : loading || whLoading ? (
         <WmsStationSkeleton withHeader={false} />
       ) : !taskId ? (
-        <div className="flex flex-col gap-3">
+        <StickyTableShell className="min-h-0 flex-1" contentClassName="gap-3">
           {waveIds.length > 0 ? (
             <div className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
               <p className="text-xs text-muted-foreground">{t('wms.st.pick.openWaves')}</p>
@@ -245,7 +246,7 @@ export function WmsPickPage() {
               onCreateTask={onCreateTask}
             />
           ) : null}
-        </div>
+        </StickyTableShell>
       ) : task && task.warehouseId !== warehouseId ? (
         <WmsOtherWarehouseNotice warehouseId={task.warehouseId} backTo="/app/wms/pick" />
       ) : task ? (

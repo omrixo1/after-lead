@@ -7,6 +7,7 @@ import { AnimatedTabs, Checkbox, EmptyState, ListToolbar, PageHeader, typo } fro
 
 import { useAuth } from '@/auth/auth-context'
 import { DataTable, DataTableCell, DataTableRow, type DataColumn } from '@/components/data-table'
+import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { WMS_LOCATIONS_SKELETON, WmsLocationsSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -43,6 +44,7 @@ export function WmsStructureLocationsPage() {
   const scope = useQueryScope()
   const qc = useQueryClient()
   const { t } = useI18n()
+  const chrome = useStickyTableChrome()
   const canEdit = useCanEditStructure()
   const { warehouseId, warehouses, loading: whLoading } = useWmsWarehouse()
   const [params, setParams] = useSearchParams()
@@ -236,102 +238,108 @@ export function WmsStructureLocationsPage() {
   const filterCount = [areaId !== ALL, aisle !== ALL, Boolean(fill)].filter(Boolean).length
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-5">
+    <StickyTableShell className="h-full min-h-0" contentClassName="flex flex-col gap-4 p-4 md:p-5">
       {header}
 
-      <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <ListToolbar
-          search={search}
-          onSearchChange={(v) => {
-            setSearch(v)
-            setFilterParam('q', v.trim())
-          }}
-          searchPlaceholder={t('wms.structure.locations.search')}
-          filterCount={filterCount}
-          trailing={
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Select
-                value={areaId}
-                onValueChange={(v) => {
-                  setAreaId(v)
-                  setFilterParam('zone', v)
-                }}
-              >
-                <SelectTrigger size="sm" className="h-10 w-40" aria-label={t('wms.structure.col.zone')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>{t('wms.structure.locations.allZones')}</SelectItem>
-                  {structure?.areas.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {localizeLayoutName(a.name, t)}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value={NO_ZONE}>{t('wms.structure.zone.none')}</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select
-                value={aisle}
-                onValueChange={(v) => {
-                  setAisle(v)
-                  setFilterParam('aisle', v)
-                }}
-              >
-                <SelectTrigger size="sm" className="h-10 w-36" aria-label={t('wms.structure.form.aisle')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>{t('wms.structure.locations.allAisles')}</SelectItem>
-                  {structure?.aisles.map((a) => (
-                    <SelectItem key={a} value={a}>
-                      {t('wms.structure.tree.aisle', { aisle: a })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <AnimatedTabs
-                ariaLabel={t('wms.structure.col.status')}
-                value={fill || 'all'}
-                onChange={(id) => {
-                  const v = id === 'all' ? '' : (id as 'empty' | 'partial' | 'full')
-                  setFill(v)
-                  setFilterParam('fill', v)
-                }}
-                items={[
-                  { id: 'all', label: t('wms.structure.locations.all') },
-                  { id: 'empty', label: t(FILL_LABEL.empty) },
-                  { id: 'partial', label: t(FILL_LABEL.partial) },
-                  { id: 'full', label: t(FILL_LABEL.full) },
-                ]}
-              />
-            </div>
-          }
-        />
-
-        {q && productHits.length ? (
-          <div className="space-y-1.5 border-b border-neutral-200 bg-sky-50/60 px-4 py-3 dark:border-white/[0.08] dark:bg-sky-500/10">
-            {productHits.map((h) => (
-              <p key={h.label} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                <MapPin className="size-3.5 text-sky-600 dark:text-sky-300" />
-                <span className="font-medium">
-                  {t('wms.structure.locations.found', { product: h.label, n: h.bins.length, units: h.total })}
-                </span>
-                {h.bins.slice(0, 8).map((b) => (
-                  <span
-                    key={b.code}
-                    className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] shadow-[0_0_0_1px_rgba(0,0,0,0.06)]"
-                  >
-                    {b.code} · {b.qty}
-                  </span>
-                ))}
-              </p>
-            ))}
-          </div>
-        ) : null}
-
+      <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <DataTable
           bare
           label={t('nav.warehouse.locations')}
+          stickyTop={chrome.stickyTop}
+          stickyChromeRef={chrome.stickyChromeRef}
+          stickyChromeStuck={chrome.stickyChromeStuck}
+          stickyAddon={
+            <div ref={chrome.toolbarRowRef}>
+              <ListToolbar
+                search={search}
+                onSearchChange={(v) => {
+                  setSearch(v)
+                  setFilterParam('q', v.trim())
+                }}
+                searchPlaceholder={t('wms.structure.locations.search')}
+                filterCount={filterCount}
+                trailing={
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Select
+                      value={areaId}
+                      onValueChange={(v) => {
+                        setAreaId(v)
+                        setFilterParam('zone', v)
+                      }}
+                    >
+                      <SelectTrigger size="sm" className="h-10 w-40" aria-label={t('wms.structure.col.zone')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ALL}>{t('wms.structure.locations.allZones')}</SelectItem>
+                        {structure?.areas.map((a) => (
+                          <SelectItem key={a.id} value={a.id}>
+                            {localizeLayoutName(a.name, t)}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value={NO_ZONE}>{t('wms.structure.zone.none')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Select
+                      value={aisle}
+                      onValueChange={(v) => {
+                        setAisle(v)
+                        setFilterParam('aisle', v)
+                      }}
+                    >
+                      <SelectTrigger size="sm" className="h-10 w-36" aria-label={t('wms.structure.form.aisle')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ALL}>{t('wms.structure.locations.allAisles')}</SelectItem>
+                        {structure?.aisles.map((a) => (
+                          <SelectItem key={a} value={a}>
+                            {t('wms.structure.tree.aisle', { aisle: a })}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <AnimatedTabs
+                      ariaLabel={t('wms.structure.col.status')}
+                      value={fill || 'all'}
+                      onChange={(id) => {
+                        const v = id === 'all' ? '' : (id as 'empty' | 'partial' | 'full')
+                        setFill(v)
+                        setFilterParam('fill', v)
+                      }}
+                      items={[
+                        { id: 'all', label: t('wms.structure.locations.all') },
+                        { id: 'empty', label: t(FILL_LABEL.empty) },
+                        { id: 'partial', label: t(FILL_LABEL.partial) },
+                        { id: 'full', label: t(FILL_LABEL.full) },
+                      ]}
+                    />
+                  </div>
+                }
+              />
+
+              {q && productHits.length ? (
+                <div className="space-y-1.5 border-b border-neutral-200 bg-sky-50/60 px-4 py-3 dark:border-white/[0.08] dark:bg-sky-500/10">
+                  {productHits.map((h) => (
+                    <p key={h.label} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+                      <MapPin className="size-3.5 text-sky-600 dark:text-sky-300" />
+                      <span className="font-medium">
+                        {t('wms.structure.locations.found', { product: h.label, n: h.bins.length, units: h.total })}
+                      </span>
+                      {h.bins.slice(0, 8).map((b) => (
+                        <span
+                          key={b.code}
+                          className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] shadow-[0_0_0_1px_rgba(0,0,0,0.06)]"
+                        >
+                          {b.code} · {b.qty}
+                        </span>
+                      ))}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          }
           columns={columns}
           loading={listQ.isLoading}
           isEmpty={!listQ.isLoading && rows.length === 0}
@@ -486,6 +494,6 @@ export function WmsStructureLocationsPage() {
       />
       <DeactivateFlow warehouseId={warehouseId} request={deactivate} onClose={closeDeactivate} onDone={refresh} />
       <PrintLabelsDialog request={printReq} onClose={() => setPrintReq(null)} />
-    </div>
+    </StickyTableShell>
   )
 }
