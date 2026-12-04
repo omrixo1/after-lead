@@ -81,7 +81,7 @@ export function SettingsConfirmationPriorisationPage() {
               <option value="priority">{t('settings.confirmation.priority.orderPriority')}</option>
             </select>
           </SettingsField>
-          <p className="mb-3 mt-2 text-[13px] text-neutral-500 dark:text-neutral-400">
+          <p className="mb-3 mt-2 text-body-md text-neutral-500 dark:text-neutral-400">
             {t('settings.confirmation.priority.fileHintPrefix')}{' '}
             <Link
               to="/app/settings/confirmation/file"
@@ -105,7 +105,7 @@ export function SettingsConfirmationPriorisationPage() {
           />
           <button
             type="button"
-            className="mt-2 text-[12px] text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
+            className="mt-2 text-button text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
             onClick={() =>
               setSettings((s) =>
                 s

@@ -213,7 +213,7 @@ export function SettingsCompanyPage() {
       {returnPrepare ? (
         <div
           role="status"
-          className="mb-5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[13px] text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100"
+          className="mb-5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-body-md text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100"
         >
           {t('settings.companyPage.returnPrepare')}
         </div>
@@ -222,7 +222,7 @@ export function SettingsCompanyPage() {
       {!draft.senderReady ? (
         <div
           role="status"
-          className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+          className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
         >
           {t('settings.companyPage.missingForPrint', {
             fields: missingSenderFieldLabels(draft, t, { allWhenEmpty: true }).join(', '),
@@ -284,7 +284,7 @@ export function SettingsCompanyPage() {
                   className="size-14 rounded-lg border border-neutral-200 object-contain dark:border-neutral-700"
                 />
               ) : (
-                <div className="flex size-14 items-center justify-center rounded-lg border border-dashed border-neutral-300 text-[11px] text-neutral-400 dark:border-neutral-600">
+                <div className="flex size-14 items-center justify-center rounded-lg border border-dashed border-neutral-300 text-body-xs text-neutral-400 dark:border-neutral-600">
                   {t('settings.companyPage.noLogo')}
                 </div>
               )}

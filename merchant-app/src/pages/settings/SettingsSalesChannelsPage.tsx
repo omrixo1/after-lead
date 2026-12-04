@@ -86,7 +86,7 @@ function StatePill({
       ? formatActionRequiredLine(t, inferActionRequiredReason({ lastError }) ?? (lastError?.trim() ? 'sync_error' : null))
       : connectionStateLabel(state, t)
   const classes = cn(
-    'rounded-full px-2 py-0.5 text-[11px] font-medium',
+    'rounded-full px-2 py-0.5 text-body-xs',
     state === 'connected' && 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300',
     state === 'action_required' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
     (state === 'pending' || state === 'soon' || state === 'none') &&
@@ -360,14 +360,14 @@ export function SettingsSalesChannelsPage() {
   }
 
   const selectClass =
-    'h-9 w-full rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal outline-none dark:border-white/10'
+    'h-9 w-full rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-body-md font-normal outline-none dark:border-white/10'
 
   return (
     <div>
       {/* Canal par défaut */}
       <div className={cn(sx.card, 'mb-4 flex flex-wrap items-center gap-3')}>
         <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-semibold text-neutral-900 dark:text-neutral-50">
+          <p className="text-[13.5px] font-medium text-neutral-900 dark:text-neutral-50">
             {t('channelsUi.sales.defaultTitle')}
           </p>
           <p className="text-[12.5px] text-neutral-500 dark:text-neutral-400">
@@ -411,7 +411,7 @@ export function SettingsSalesChannelsPage() {
             value={showArchived ? 'archived' : 'active'}
             onChange={(id) => setShowArchived(id === 'archived')}
           />
-          <p className="hidden text-[13px] text-neutral-500 lg:block dark:text-neutral-400">
+          <p className="hidden text-body-md text-neutral-500 lg:block dark:text-neutral-400">
             {t('channelsUi.sales.oneChannel')}
           </p>
         </div>
@@ -425,14 +425,14 @@ export function SettingsSalesChannelsPage() {
               connectionId: '',
             })
           }
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:opacity-90"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-body-md text-white hover:opacity-90"
         >
           <Plus className="size-4" /> {t('channelsUi.sales.new')}
         </button>
       </div>
 
       <div className={cn(sx.card, 'overflow-hidden p-0')}>
-        <table className="w-full text-[13px]">
+        <table className="w-full text-body-md">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11.5px] uppercase tracking-wide text-neutral-400 dark:border-white/10">
               <th className="px-4 py-2.5 font-medium">{t('channelsUi.sales.col.channel')}</th>
@@ -467,22 +467,22 @@ export function SettingsSalesChannelsPage() {
                     </span>
                     <span className="font-medium text-neutral-900 dark:text-neutral-50">{c.name}</span>
                     {c.archivedAt ? (
-                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
+                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
                         {t('channelsUi.sales.badge.archived')}
                       </span>
                     ) : null}
                     {c.isDefault ? (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
                         {t('channelsUi.shops.default')}
                       </span>
                     ) : null}
                     {c.isSystem ? (
-                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-body-xs text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
                         {t('channelsUi.sales.badge.system')}
                       </span>
                     ) : null}
                     {c.hiddenFromFilters ? (
-                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
+                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
                         {t('channelsUi.sales.badge.hidden')}
                       </span>
                     ) : null}
@@ -661,7 +661,7 @@ export function SettingsSalesChannelsPage() {
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   placeholder={t('channelsUi.sales.namePh')}
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </label>
               <label className="grid gap-1 text-[12.5px] font-medium">
@@ -712,7 +712,7 @@ export function SettingsSalesChannelsPage() {
                         <img src={appLogoSrc(choice.id)} alt="" className="size-full object-contain" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-medium">
+                        <span className="block text-label">
                           {integrationLabel(choice.id, t)}
                           {choice.soon ? (
                             <span className="ml-2 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10.5px] font-medium text-neutral-500 dark:bg-white/[0.06]">
@@ -756,7 +756,7 @@ export function SettingsSalesChannelsPage() {
                   <button
                     type="button"
                     onClick={() => navigate('/app/settings/integrations')}
-                    className="justify-self-start text-[12px] font-medium text-primary underline-offset-2 hover:underline"
+                    className="justify-self-start text-body-sm text-primary underline-offset-2 hover:underline"
                   >
                     {t('channelsUi.sales.connectNew')}
                   </button>
@@ -766,7 +766,7 @@ export function SettingsSalesChannelsPage() {
                 <button
                   type="button"
                   onClick={() => setDraft(null)}
-                  className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-white/10"
+                  className="h-9 rounded-lg border border-neutral-200 px-3 text-body-md dark:border-white/10"
                 >
                   {t('common.cancel')}
                 </button>
@@ -807,7 +807,7 @@ export function SettingsSalesChannelsPage() {
             <ModalBody className="space-y-3">
               {deleteState.channel.isDefault ? (
                 <>
-                  <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+                  <p className="text-body-md text-neutral-600 dark:text-neutral-300">
                     {t('channelsUi.sales.setOtherDefaultFirst')}
                   </p>
                   <div>
@@ -834,7 +834,7 @@ export function SettingsSalesChannelsPage() {
               ) : (
                 <>
                   {deleteState.channel.ordersCount === 0 && !deleteState.channel.connection ? (
-                    <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+                    <p className="text-body-md text-neutral-600 dark:text-neutral-300">
                       {t('channelsUi.sales.deleteForever', {
                         name: deleteState.channel.name,
                         integration: integrationLabel(deleteState.channel.integration, t),
@@ -861,13 +861,13 @@ export function SettingsSalesChannelsPage() {
                           className="mt-0.5 accent-neutral-900"
                         />
                         <span>
-                          <span className="block text-[13px] font-medium">
+                          <span className="block text-body-md">
                             {t('channelsUi.sales.archiveOption')}
                             <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
                               {t('channelsUi.sales.recommended')}
                             </span>
                           </span>
-                          <span className="mt-0.5 block text-[12px] leading-relaxed text-neutral-500">
+                          <span className="mt-0.5 block text-body-sm text-neutral-500">
                             {t('channelsUi.sales.archiveHelp')}
                           </span>
                         </span>
@@ -888,10 +888,10 @@ export function SettingsSalesChannelsPage() {
                           className="mt-0.5 accent-neutral-900"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] font-medium">
+                          <span className="block text-body-md">
                             {t('channelsUi.sales.transferOption')}
                           </span>
-                          <span className="mt-0.5 block text-[12px] leading-relaxed text-neutral-500">
+                          <span className="mt-0.5 block text-body-sm text-neutral-500">
                             {t('channelsUi.sales.transferHelp')}
                           </span>
                           {deleteState.mode === 'transfer' ? (

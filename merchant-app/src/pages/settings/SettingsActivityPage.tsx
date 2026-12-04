@@ -335,20 +335,20 @@ export function SettingsActivityPage() {
         <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
           <PopoverTrigger
             className={cn(
-              'inline-flex h-10 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium dark:border-white/10 dark:bg-white/[0.04]',
+              'inline-flex h-10 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-body-md dark:border-white/10 dark:bg-white/[0.04]',
               chips.length ? 'border-neutral-900 dark:border-white' : '',
             )}
           >
             <Filter className="size-3.5" />
             {t('activity.filters')}
             {chips.length ? (
-              <span className="rounded-full bg-neutral-900 px-1.5 text-[10px] text-white dark:bg-white dark:text-neutral-900">
+              <span className="rounded-full bg-neutral-900 px-1.5 text-body-xs text-white dark:bg-white dark:text-neutral-900">
                 {chips.length}
               </span>
             ) : null}
           </PopoverTrigger>
           <PopoverContent align="start" className="w-[320px] space-y-3 p-3">
-            <label className="block text-[12px] font-medium text-neutral-600">
+            <label className="block text-label-sm font-medium text-neutral-600">
               {t('activity.filter.period')}
               <div className="mt-1 flex gap-2">
                 <input
@@ -375,7 +375,7 @@ export function SettingsActivityPage() {
                 />
               </div>
             </label>
-            <label className="block text-[12px] font-medium text-neutral-600">
+            <label className="block text-label-sm font-medium text-neutral-600">
               {t('activity.filter.actorType')}
               <FilterSelect
                 className={cn(sx.control, 'mt-1')}
@@ -390,7 +390,7 @@ export function SettingsActivityPage() {
                 <FilterSelectItem value="PLATFORM_STAFF">{t('activity.actor.PLATFORM_STAFF')}</FilterSelectItem>
               </FilterSelect>
             </label>
-            <label className="block text-[12px] font-medium text-neutral-600">
+            <label className="block text-label-sm font-medium text-neutral-600">
               {t('activity.filter.category')}
               <FilterSelect
                 className={cn(sx.control, 'mt-1')}
@@ -405,7 +405,7 @@ export function SettingsActivityPage() {
                 ))}
               </FilterSelect>
             </label>
-            <label className="block text-[12px] font-medium text-neutral-600">
+            <label className="block text-label-sm font-medium text-neutral-600">
               {t('activity.filter.result')}
               <FilterSelect
                 className={cn(sx.control, 'mt-1')}
@@ -422,7 +422,7 @@ export function SettingsActivityPage() {
         <button
           type="button"
           onClick={() => void onExport()}
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium dark:border-white/10 dark:bg-white/[0.04]"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-body-md dark:border-white/10 dark:bg-white/[0.04]"
         >
           <Download className="size-3.5" />
           {t('activity.export')}
@@ -454,7 +454,7 @@ export function SettingsActivityPage() {
               key={c.id}
               type="button"
               onClick={c.clear}
-              className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2 py-0.5 text-[12px] dark:border-white/10 dark:bg-white/[0.04]"
+              className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2 py-0.5 text-label-sm dark:border-white/10 dark:bg-white/[0.04]"
             >
               {c.label}
               <X className="size-3" />
@@ -462,7 +462,7 @@ export function SettingsActivityPage() {
           ))}
           <button
             type="button"
-            className="text-[12px] text-neutral-500 underline"
+            className="text-button text-neutral-500 underline"
             onClick={() => setFilters(emptyFilters())}
           >
             {t('activity.clearFilters')}
@@ -477,8 +477,8 @@ export function SettingsActivityPage() {
         skeleton={<SettingsPageSkeleton />}
       >
         <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <table className="w-full text-start text-[13px]">
-            <thead className="border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10">
+          <table className="w-full text-start text-body-md">
+            <thead className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/10">
               <tr>
                 <th className="px-3 py-2 font-medium">{t('activity.col.when')}</th>
                 <th className="px-3 py-2 font-medium">{t('activity.col.actor')}</th>
@@ -526,7 +526,7 @@ export function SettingsActivityPage() {
                               {row.actorName || t(`activity.actor.${row.actorType}` as never)}
                             </div>
                             {row.actorRole ? (
-                              <div className="truncate text-[11px] text-neutral-500">{row.actorRole}</div>
+                              <div className="truncate text-body-xs text-neutral-500">{row.actorRole}</div>
                             ) : null}
                           </div>
                         </div>
@@ -536,13 +536,13 @@ export function SettingsActivityPage() {
                           {summarize(row, t as never)}
                         </div>
                         {row.result === 'FAILURE' ? (
-                          <span className="mt-0.5 inline-flex rounded bg-red-100 px-1 text-[10px] font-semibold text-red-800">
+                          <span className="mt-0.5 inline-flex rounded bg-red-100 px-1 text-body-xs text-red-800">
                             {t('activity.result.FAILURE')}
                           </span>
                         ) : null}
                       </td>
                       <td className="hidden px-3 py-2.5 align-top md:table-cell">
-                        <span className="font-mono text-[12px] text-neutral-600 dark:text-neutral-300">
+                        <span className="font-mono text-body-sm text-neutral-600 dark:text-neutral-300">
                           {row.entityRef || row.entityId || '—'}
                         </span>
                       </td>
@@ -567,7 +567,7 @@ export function SettingsActivityPage() {
           </table>
           {total > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 px-3 py-2 dark:border-white/10">
-              <span className="text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
+              <span className="text-body-sm tabular-nums text-neutral-500 dark:text-neutral-400">
                 {t('activity.pagination.range', {
                   from: (page - 1) * pageSize + 1,
                   to: Math.min(page * pageSize, total),
@@ -577,7 +577,7 @@ export function SettingsActivityPage() {
               <div className="flex items-center gap-2">
                 <FilterSelect
                   aria-label={t('activity.pagination.perPageLabel')}
-                  className={cn(sx.control, 'h-8 w-auto py-0 text-[12px]')}
+                  className={cn(sx.control, 'h-8 w-auto py-0 text-label-sm')}
                   value={pageSize}
                   disabled={loading}
                   onValueChange={(next) => {
@@ -592,18 +592,18 @@ export function SettingsActivityPage() {
                 </FilterSelect>
                 <button
                   type="button"
-                  className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
+                  className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-2.5 text-body-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
                   disabled={loading || page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                 >
                   {t('activity.pagination.prev')}
                 </button>
-                <span className="text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                <span className="text-button tabular-nums text-neutral-500 dark:text-neutral-400">
                   {t('activity.pagination.pageOf', { page, pageCount })}
                 </span>
                 <button
                   type="button"
-                  className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
+                  className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-2.5 text-body-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
                   disabled={loading || page >= pageCount}
                   onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
                 >
@@ -619,24 +619,24 @@ export function SettingsActivityPage() {
         <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
           <ModalHeader title={t('activity.detailTitle')} onClose={() => setDetailOpen(false)} />
           {detail ? (
-            <ModalBody className="space-y-4 text-[13px]">
-              <p className="text-[15px] font-medium leading-snug text-neutral-900 dark:text-neutral-50">
+            <ModalBody className="space-y-4 text-body-md">
+              <p className="text-heading-lg leading-snug text-neutral-900 dark:text-neutral-50">
                 {summarize(detail, t as never)}
               </p>
               <div className="grid grid-cols-2 gap-2 text-neutral-600 dark:text-neutral-300">
                 <div>
-                  <div className="text-[11px] uppercase text-neutral-400">{t('activity.col.when')}</div>
+                  <div className="text-body-xs uppercase text-neutral-400">{t('activity.col.when')}</div>
                   {formatAppDateTime(detail.occurredAt)}
                 </div>
                 <div>
-                  <div className="text-[11px] uppercase text-neutral-400">{t('activity.col.actor')}</div>
+                  <div className="text-body-xs uppercase text-neutral-400">{t('activity.col.actor')}</div>
                   {detail.actorName || detail.actorType}
                 </div>
               </div>
               {detail.changes && Object.keys(detail.changes).length ? (
                 <div>
-                  <h3 className="mb-2 font-semibold">{t('activity.diffTitle')}</h3>
-                  <table className="w-full border-collapse text-[12px]">
+                  <h3 className="mb-2 font-medium">{t('activity.diffTitle')}</h3>
+                  <table className="w-full border-collapse text-body-sm">
                     <thead>
                       <tr className="border-b text-neutral-500">
                         <th className="py-1 text-start font-medium">{t('activity.diff.field')}</th>
@@ -658,7 +658,7 @@ export function SettingsActivityPage() {
               ) : null}
               {detail.related.length ? (
                 <div>
-                  <h3 className="mb-2 font-semibold">{t('activity.relatedTitle')}</h3>
+                  <h3 className="mb-2 font-medium">{t('activity.relatedTitle')}</h3>
                   <ul className="space-y-1.5">
                     {detail.related.map((r) => (
                       <li key={r.id}>
@@ -676,7 +676,7 @@ export function SettingsActivityPage() {
               ) : null}
               <details className="rounded-lg border border-neutral-200 p-3 dark:border-white/10">
                 <summary className="cursor-pointer font-medium">{t('activity.techInfo')}</summary>
-                <dl className="mt-2 space-y-1 font-mono text-[11px] text-neutral-600 dark:text-neutral-300">
+                <dl className="mt-2 space-y-1 font-mono text-body-xs text-neutral-600 dark:text-neutral-300">
                   <div>id: {detail.id}</div>
                   <div>requestId: {detail.requestId || '—'}</div>
                   <div>entityId: {detail.entityId || '—'}</div>
@@ -686,7 +686,7 @@ export function SettingsActivityPage() {
                 </dl>
                 <button
                   type="button"
-                  className="mt-2 text-[12px] font-medium underline"
+                  className="mt-2 text-button underline"
                   onClick={() => void navigator.clipboard.writeText(detail.id)}
                 >
                   {t('activity.copyId')}
@@ -729,18 +729,18 @@ export function ActivityHistoryPanel({
       .finally(() => setLoading(false))
   }, [token, entityType, entityId])
 
-  if (loading) return <p className="text-[13px] text-neutral-500">{t('activity.loading')}</p>
-  if (!items.length) return <p className="text-[13px] text-neutral-500">{t('activity.empty')}</p>
+  if (loading) return <p className="text-body-md text-neutral-500">{t('activity.loading')}</p>
+  if (!items.length) return <p className="text-body-md text-neutral-500">{t('activity.empty')}</p>
   return (
     <ul className="space-y-2">
       {items.map((row) => (
         <li key={row.id} className="rounded-lg border border-neutral-100 px-3 py-2 dark:border-white/10">
-          <div className="text-[12px] text-neutral-500">{relativeTime(row.occurredAt, locale)}</div>
-          <div className="text-[13px]">{summarize(row, t as never)}</div>
+          <div className="text-body-sm text-neutral-500">{relativeTime(row.occurredAt, locale)}</div>
+          <div className="text-body-md">{summarize(row, t as never)}</div>
           {typeof row.summaryParams?.manifestId === 'string' ? (
             <Link
               to={`/app/orders/expedition?manifest=${encodeURIComponent(row.summaryParams.manifestId)}`}
-              className="mt-1 inline-block text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+              className="mt-1 inline-block text-body-sm text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
             >
               {t('scanDispatch.history.openManifest', { code: String(row.summaryParams.code ?? '') })}
             </Link>

@@ -161,7 +161,7 @@ export function ShippingTariffPanel({
   const body = (
     <>
       {error ? (
-        <p className="mb-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>
+        <p className="mb-2 text-body-sm text-red-600 dark:text-red-400">{error}</p>
       ) : null}
       <SettingsField
         label={t('settings.shipping.tariff.baseFee')}
@@ -178,7 +178,7 @@ export function ShippingTariffPanel({
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+          <p className="text-body-md text-neutral-800 dark:text-neutral-100">
             {t('settings.shipping.tariff.zones')}
           </p>
           {canManage ? (
@@ -186,7 +186,7 @@ export function ShippingTariffPanel({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 gap-1 text-[12px]"
+              className="h-8 gap-1 text-body-sm"
               onClick={() =>
                 setDraft((d) => ({
                   ...d,
@@ -200,7 +200,7 @@ export function ShippingTariffPanel({
           ) : null}
         </div>
         {draft.zones.length === 0 ? (
-          <p className="text-[12px] text-neutral-500">{t('settings.shipping.tariff.noZones')}</p>
+          <p className="text-body-sm text-neutral-500">{t('settings.shipping.tariff.noZones')}</p>
         ) : (
           <ul className="space-y-2">
             {draft.zones.map((z, i) => (

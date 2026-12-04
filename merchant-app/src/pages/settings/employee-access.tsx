@@ -117,7 +117,7 @@ export function PasswordField({
           {copied ? t('settings.users.copied') : t('settings.employee.copyPassword')}
         </Button>
       </div>
-      <p className="mt-1 text-[12px] text-neutral-500">{t('settings.employee.passwordHelp')}</p>
+      <p className="mt-1 text-button text-neutral-500">{t('settings.employee.passwordHelp')}</p>
     </div>
   )
 }
@@ -133,8 +133,8 @@ export function MustChangeToggle({ checked, onChange }: { checked: boolean; onCh
         onChange={(event) => onChange(event.target.checked)}
       />
       <span className="min-w-0">
-        <span className="block text-[13px] font-medium">{t('settings.employee.mustChange')}</span>
-        <span className="mt-0.5 block text-[12px] leading-5 text-neutral-500">{t('settings.employee.mustChangeHelp')}</span>
+        <span className="block text-body-md">{t('settings.employee.mustChange')}</span>
+        <span className="mt-0.5 block text-body-sm text-neutral-500">{t('settings.employee.mustChangeHelp')}</span>
       </span>
     </label>
   )
@@ -203,7 +203,7 @@ export function ResetPasswordDialog({
               } onClose={close} />
               <SettingsModalBody>
                 {result.temporaryPassword ? (
-                  <p className="select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[14px] dark:bg-neutral-800">
+                  <p className="select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-body-md dark:bg-neutral-800">
                     {result.temporaryPassword}
                   </p>
                 ) : null}
@@ -225,7 +225,7 @@ export function ResetPasswordDialog({
                 <PasswordField value={password} onChange={setPassword} autoFocus />
                 <MustChangeToggle checked={mustChange} onChange={setMustChange} />
                 {error ? (
-                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{error}</p>
+                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800">{error}</p>
                 ) : null}
               </SettingsModalBody>
               <SettingsModalFooter>
@@ -318,7 +318,7 @@ export function GrantAccessDialog({
                   placeholder={t('settings.employee.phonePlaceholder')}
                   onChange={(event) => setPhone(event.target.value)}
                 />
-                <span className="mt-1 block text-[12px] text-neutral-500">{t('settings.employee.phoneHelp')}</span>
+                <span className="mt-1 block text-body-sm text-neutral-500">{t('settings.employee.phoneHelp')}</span>
               </div>
               <div>
                 <ModalFieldLabel htmlFor="grant-email">{t('settings.employee.email')}</ModalFieldLabel>
@@ -339,7 +339,7 @@ export function GrantAccessDialog({
               </div>
               <MustChangeToggle checked={mustChange} onChange={setMustChange} />
               {error ? (
-                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{error}</p>
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800">{error}</p>
               ) : null}
             </SettingsModalBody>
             <SettingsModalFooter>

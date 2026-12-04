@@ -271,12 +271,12 @@ export function SettingsShippingPage() {
           tip={t('shippingUi.settings.senderHelp')}
         >
           <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-3 dark:border-neutral-700 dark:bg-neutral-950/60">
-            <p className="text-[13px] text-neutral-800 dark:text-neutral-100">
+            <p className="text-body-md text-neutral-800 dark:text-neutral-100">
               {t('shippingUi.settings.senderLine', { sender: senderSummary })}
             </p>
             <Link
               to="/app/settings/entreprise"
-              className="mt-1.5 inline-block text-[13px] font-medium text-primary hover:underline"
+              className="mt-1.5 inline-block text-body-md text-primary hover:underline"
             >
               {t('shippingUi.settings.editInCompany')}
             </Link>
@@ -284,7 +284,7 @@ export function SettingsShippingPage() {
           {!senderReady ? (
             <div
               role="status"
-              className="mt-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+              className="mt-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
             >
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <div>

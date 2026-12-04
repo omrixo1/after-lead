@@ -385,12 +385,12 @@ export function WorkflowPage() {
         </div>
       </div>
       {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{error}</p>
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800">{error}</p>
       ) : null}
 
       {selectedIds.size > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2">
-          <span className="text-[13px] font-medium">{t('settings.workflow.selectedCount', { count: selectedIds.size })}</span>
+          <span className="text-body-md">{t('settings.workflow.selectedCount', { count: selectedIds.size })}</span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
           <Button variant="ghost" size="sm" onClick={() => void bulkSetEnabled(true)}>
             {t('settings.workflow.show')}
@@ -417,23 +417,23 @@ export function WorkflowPage() {
         </div>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-neutral-500 dark:text-neutral-400">
-        <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[12px] font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-md text-neutral-500 dark:text-neutral-400">
+        <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-body-sm text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
           {t(mode === 'PARCEL_ONLY' ? 'settings.workflow.flowModeParcel' : 'settings.workflow.flowModeShelf')}
         </span>
         <span>{t('settings.workflow.flowHelp')}</span>
       </div>
       {hiddenFulfillment.length > 0 ? (
-        <p className="mb-3 text-[12px] text-neutral-500 dark:text-neutral-400">
+        <p className="mb-3 text-body-sm text-neutral-500 dark:text-neutral-400">
           {t('settings.workflow.fulfillmentHidden', { names: hiddenFulfillment.map((row) => row.name).join(', ') })}
         </p>
       ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void onDragEnd(event)}>
-          <table className="w-full min-w-[620px] text-[13px]">
+          <table className="w-full min-w-[620px] text-body-md">
             <thead>
-              <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
+              <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
                 <th className="w-8 px-2 py-2.5" />
                 <th className="w-8 px-2 py-2.5">
                   <input
@@ -481,11 +481,11 @@ export function WorkflowPage() {
           </table>
         </DndContext>
         {filteredStages.length === 0 ? (
-          <p className="px-3 py-6 text-center text-[13px] text-neutral-500">{t('settings.workflow.noStageMatch', { query })}</p>
+          <p className="px-3 py-6 text-center text-body-md text-neutral-500">{t('settings.workflow.noStageMatch', { query })}</p>
         ) : null}
       </div>
 
-      <p className="mt-3 text-[13px] text-neutral-500 dark:text-neutral-400">
+      <p className="mt-3 text-body-md text-neutral-500 dark:text-neutral-400">
         {t('settings.workflow.afterCall')}{' '}
         <Link
           to="/app/settings/confirmation/horaires"
@@ -532,7 +532,7 @@ export function WorkflowPage() {
                   <div className="mt-1.5 space-y-2">
                     {STAGE_LOCALES.map((locale) => (
                       <label key={locale} className="flex items-center gap-2">
-                        <span className="w-8 shrink-0 text-[12px] font-medium uppercase text-neutral-500">{locale}</span>
+                        <span className="w-8 shrink-0 text-body-sm uppercase text-neutral-500">{locale}</span>
                         <input
                           className={sx.control}
                           dir={locale === 'ar' ? 'rtl' : 'ltr'}
@@ -601,14 +601,14 @@ export function WorkflowPage() {
                       <>
                         <span className="flex flex-wrap gap-1">
                           {(stages.find((stage) => stage.id === draft.id)?.teams ?? []).length === 0 ? (
-                            <span className="text-[13px] text-neutral-500">
+                            <span className="text-body-md text-neutral-500">
                               {t('settings.workflow.visibleByUnrestricted')}
                             </span>
                           ) : (
                             (stages.find((stage) => stage.id === draft.id)?.teams ?? []).map((team) => (
                               <span
                                 key={team.id}
-                                className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                                className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
                               >
                                 {team.name}
                               </span>
@@ -626,7 +626,7 @@ export function WorkflowPage() {
                     )}
                     <a
                       href="/app/settings/teams"
-                      className="mt-1.5 inline-block text-[13px] font-medium text-primary underline-offset-4 hover:underline"
+                      className="mt-1.5 inline-block text-body-md text-primary underline-offset-4 hover:underline"
                     >
                       {t('settings.workflow.manageTeams')}
                     </a>
@@ -636,13 +636,13 @@ export function WorkflowPage() {
 
               <div className="shrink-0 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
                 {saveError ? (
-                  <p className="mb-3 flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+                  <p className="mb-3 flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                     {saveError}
                   </p>
                 ) : null}
                 <div className="flex items-center gap-3">
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] text-neutral-500">
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-body-sm text-neutral-500">
                     {dirty ? (
                       <>
                         <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
@@ -664,7 +664,7 @@ export function WorkflowPage() {
                   </Button>
                 </div>
                 {!draft.id && !draft.name.trim() ? (
-                  <p className="mt-2 text-end text-[12px] text-neutral-400">{t('settings.workflow.nameRequired')}</p>
+                  <p className="mt-2 text-end text-body-sm text-neutral-400">{t('settings.workflow.nameRequired')}</p>
                 ) : null}
               </div>
             </form>
@@ -709,7 +709,7 @@ export function WorkflowPage() {
                         onClick={() => setMoveOrders({ targetId: stage.id })}
                       >
                         <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stageLabel(stage)}</span>
+                        <span className="min-w-0 flex-1 truncate text-label">{stageLabel(stage)}</span>
                         {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
                       </Button>
                     )
@@ -788,7 +788,7 @@ export function WorkflowPage() {
                         onClick={() => setReassignTo(stage.id)}
                       >
                         <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stageLabel(stage)}</span>
+                        <span className="min-w-0 flex-1 truncate text-label">{stageLabel(stage)}</span>
                         {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
                       </Button>
                     )
@@ -806,8 +806,8 @@ export function WorkflowPage() {
                 >
                   <span className="size-2.5 shrink-0 rounded-full bg-neutral-400" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">{t('settings.workflow.systemFallback')}</span>
-                    <span className="block text-[12px] text-neutral-500">{t('settings.workflow.systemFallbackHint')}</span>
+                    <span className="block truncate text-body-md">{t('settings.workflow.systemFallback')}</span>
+                    <span className="block text-details text-neutral-500">{t('settings.workflow.systemFallbackHint')}</span>
                   </span>
                   {reassignTo === '__system__' ? <Check className="size-4 shrink-0 text-primary" /> : null}
                 </Button>
@@ -842,7 +842,7 @@ function ToggleCard({
   return (
     <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
       <div className="min-w-0 flex flex-wrap items-center gap-1.5">
-        <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{label}</p>
+        <p className="text-label text-neutral-800 dark:text-neutral-100">{label}</p>
         <InfoTip text={help} />
       </div>
       <Switch checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />
@@ -885,7 +885,7 @@ function StatusSelect({
         <div className="relative border-b border-neutral-100 dark:border-neutral-800">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
           <input
-            className="w-full bg-transparent py-2 pe-3 ps-8 text-[13px] outline-none"
+            className="w-full bg-transparent py-2 pe-3 ps-8 text-body-md outline-none"
             placeholder={t('settings.workflow.statusSearch')}
             value={filter}
             autoFocus
@@ -906,14 +906,14 @@ function StatusSelect({
             >
               <span className="size-2.5 shrink-0 rounded-full" style={{ background: global.color }} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{t(statusLabelKey(global.status))}</span>
-                <span className="block truncate text-[12px] text-neutral-400">{t(statusHintKey(global.status))}</span>
+                <span className="block truncate text-label">{t(statusLabelKey(global.status))}</span>
+                <span className="block truncate text-details text-neutral-400">{t(statusHintKey(global.status))}</span>
               </span>
               {global.status === value ? <Check className="size-4 shrink-0 text-primary" /> : null}
             </Button>
           ))}
           {rows.length === 0 ? (
-            <p className="px-3 py-3 text-[13px] text-neutral-500">{t('settings.workflow.noStatusMatch')}</p>
+            <p className="px-3 py-3 text-body-md text-neutral-500">{t('settings.workflow.noStatusMatch')}</p>
           ) : null}
         </div>
       </PopoverContent>
@@ -924,10 +924,10 @@ function StatusSelect({
 function GroupHeaderRow({ label, count, help }: { label: string; count: number; help?: string }) {
   return (
     <tr className="border-b border-surface-border bg-neutral-50 dark:bg-white/[0.03]">
-      <th colSpan={6} scope="colgroup" className="px-3 py-1.5 text-start text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+      <th colSpan={6} scope="colgroup" className="px-3 py-1.5 text-start text-body-xs uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
         <span className="inline-flex items-center gap-1.5">
           {label}
-          <span className="rounded-full bg-neutral-200/70 px-1.5 text-[10px] font-medium tabular-nums dark:bg-white/10">{count}</span>
+          <span className="rounded-full bg-neutral-200/70 px-1.5 text-body-xs tabular-nums dark:bg-white/10">{count}</span>
           {help ? <InfoTip text={help} /> : null}
         </span>
       </th>
@@ -997,15 +997,15 @@ function FlatStageRow({
       <td className="px-3 py-2">
         <span className="flex items-center gap-2">
           <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} aria-hidden />
-          <span className="truncate text-[13px] font-medium">{stageLabel(stage)}</span>
+          <span className="truncate text-label">{stageLabel(stage)}</span>
           {stage.isDefault && showDefaultBadge ? (
-            <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+            <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
               {t('settings.workflow.defaultBadge')}
             </span>
           ) : null}
         </span>
         {stage.description ? (
-          <span className="mt-0.5 block max-w-[320px] truncate text-[12px] text-neutral-400">{stage.description}</span>
+          <span className="mt-0.5 block max-w-[320px] truncate text-body-sm text-neutral-400">{stage.description}</span>
         ) : null}
       </td>
       <td className="px-3 py-2 text-neutral-500">
@@ -1022,7 +1022,7 @@ function FlatStageRow({
             {stage.teams.map((team) => (
               <span
                 key={team.id}
-                className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
               >
                 {team.name}
               </span>

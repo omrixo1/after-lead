@@ -295,7 +295,7 @@ export function SettingsProfilePage() {
   if (!account) {
     return loadError ? (
       <div className={sx.page}>
-        <p className="text-[13px] text-red-600 dark:text-red-400">{loadError}</p>
+        <p className="text-body-md text-red-600 dark:text-red-400">{loadError}</p>
       </div>
     ) : (
       <SettingsPageSkeleton />
@@ -328,7 +328,7 @@ export function SettingsProfilePage() {
             ) : (
               <div
                 aria-hidden
-                className="flex size-16 shrink-0 items-center justify-center rounded-full bg-primary text-[18px] font-semibold text-primary-foreground"
+                className="flex size-16 shrink-0 items-center justify-center rounded-full bg-primary text-heading-lg text-primary-foreground"
               >
                 {initialsOf(account.fullName || account.email)}
               </div>
@@ -387,7 +387,7 @@ export function SettingsProfilePage() {
               placeholder="+216 98 123 456"
             />
             {phoneError ? (
-              <p className="mt-1 text-[12px] text-red-600 dark:text-red-400">{t('settings.account.phoneHelp')}</p>
+              <p className="mt-1 text-body-sm text-red-600 dark:text-red-400">{t('settings.account.phoneHelp')}</p>
             ) : null}
           </SettingsField>
           <SettingsField label={t('settings.account.jobTitle')}>
@@ -412,9 +412,9 @@ export function SettingsProfilePage() {
         <SettingsSection title={t('settings.account.emailTitle')} tip={t('settings.account.emailDesc')}>
           <SettingsField label={t('settings.account.currentEmail')}>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[14px] font-medium text-neutral-900 dark:text-neutral-50">{account.email}</span>
+              <span className="text-body-md text-neutral-900 dark:text-neutral-50">{account.email}</span>
               {account.pendingEmail ? (
-                <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
+                <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-body-xs text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
                   {t('settings.account.emailPendingBadge')}
                 </span>
               ) : null}
@@ -426,7 +426,7 @@ export function SettingsProfilePage() {
             </div>
           </SettingsField>
           {emailSentTo ? (
-            <p className="py-2 text-[13px] text-emerald-700 dark:text-emerald-300">
+            <p className="py-2 text-body-md text-emerald-700 dark:text-emerald-300">
               {t('settings.account.emailPending', { email: emailSentTo })}
             </p>
           ) : null}
@@ -451,7 +451,7 @@ export function SettingsProfilePage() {
                 />
               </SettingsField>
               {emailError ? (
-                <p className="py-1 text-[12px] text-red-600 dark:text-red-400">{emailError}</p>
+                <p className="py-1 text-body-sm text-red-600 dark:text-red-400">{emailError}</p>
               ) : null}
               <div className="flex gap-2 py-2">
                 <Button
@@ -514,7 +514,7 @@ export function SettingsProfilePage() {
                     />
                   ))}
                 </div>
-                <p className="mt-1 text-[12px] text-neutral-500 dark:text-neutral-400">
+                <p className="mt-1 text-body-sm text-neutral-500 dark:text-neutral-400">
                   {pwScore <= 1
                     ? t('settings.account.pwWeak')
                     : pwScore === 2
@@ -526,7 +526,7 @@ export function SettingsProfilePage() {
                     <li
                       key={r.label}
                       className={cn(
-                        'flex items-center gap-1.5 text-[12px]',
+                        'flex items-center gap-1.5 text-body-sm',
                         r.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500 dark:text-neutral-400',
                       )}
                     >
@@ -547,10 +547,10 @@ export function SettingsProfilePage() {
               autoComplete="new-password"
             />
             {pwConfirm && pwConfirm !== pwNew ? (
-              <p className="mt-1 text-[12px] text-red-600 dark:text-red-400">{t('settings.account.pwMismatch')}</p>
+              <p className="mt-1 text-body-sm text-red-600 dark:text-red-400">{t('settings.account.pwMismatch')}</p>
             ) : null}
           </SettingsField>
-          <label className="flex cursor-pointer items-center gap-2 py-2 text-[13px] text-neutral-800 dark:text-neutral-100">
+          <label className="flex cursor-pointer items-center gap-2 py-2 text-label text-neutral-800 dark:text-neutral-100">
             <input
               type="checkbox"
               checked={keepSession}
@@ -559,7 +559,7 @@ export function SettingsProfilePage() {
             />
             {t('settings.account.keepSession')}
           </label>
-          {pwError ? <p className="py-1 text-[12px] text-red-600 dark:text-red-400">{pwError}</p> : null}
+          {pwError ? <p className="py-1 text-label-sm text-red-600 dark:text-red-400">{pwError}</p> : null}
           <div className="py-2">
             <Button
               type="button"
@@ -575,14 +575,14 @@ export function SettingsProfilePage() {
         <SettingsSection title={t('settings.account.roleTitle')} tip={t('settings.account.roleDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2">
             <SettingsField label={t('settings.account.roleLabel')}>
-              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-[12px] font-medium text-primary">
+              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-body-sm text-primary">
                 {t(roleKey)}
               </span>
             </SettingsField>
             <SettingsField label={t('settings.account.status')}>
               <span
                 className={cn(
-                  'inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-medium',
+                  'inline-flex items-center rounded-full px-2.5 py-1 text-body-sm',
                   account.status === 'ACTIVE'
                     ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100'
                     : 'bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300',
@@ -599,24 +599,24 @@ export function SettingsProfilePage() {
                   {account.teams.map((team) => (
                     <span
                       key={team.id}
-                      className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-1 text-[12px] font-medium text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100"
+                      className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-1 text-body-sm text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100"
                     >
                       {team.name}
                     </span>
                   ))}
                 </div>
               ) : (
-                <span className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('settings.account.noTeam')}</span>
+                <span className="text-body-md text-neutral-500 dark:text-neutral-400">{t('settings.account.noTeam')}</span>
               )}
             </SettingsField>
             <SettingsField label={t('settings.account.memberSince')}>
-              <span className="text-[14px] text-neutral-900 dark:text-neutral-50">
+              <span className="text-body-md text-neutral-900 dark:text-neutral-50">
                 {formatDate(account.memberSince ?? account.accountCreatedAt)}
               </span>
             </SettingsField>
             {account.tenantName ? (
               <SettingsField label={t('settings.account.workspace')}>
-                <span className="text-[14px] text-neutral-900 dark:text-neutral-50">{account.tenantName}</span>
+                <span className="text-body-md text-neutral-900 dark:text-neutral-50">{account.tenantName}</span>
               </SettingsField>
             ) : null}
           </div>
@@ -624,7 +624,7 @@ export function SettingsProfilePage() {
 
         <SettingsSection title={t('settings.account.dangerTitle')} tip={t('settings.account.leaveHelp')}>
           {leaveError ? (
-            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
               {leaveError}
             </div>
           ) : null}
@@ -659,14 +659,14 @@ export function SettingsProfilePage() {
           {!leaveConfirming ? (
             <button
               type="button"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-red-300 px-3.5 text-[13px] font-medium text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-950/40"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-red-300 px-3.5 text-body-md text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-950/40"
               onClick={() => setLeaveConfirming(true)}
             >
               {t('settings.account.leave')}
             </button>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] font-medium text-red-700 dark:text-red-300">
+              <span className="text-body-md text-red-700 dark:text-red-300">
                 {t('settings.account.leaveConfirm')}
               </span>
               <Button variant="destructive"

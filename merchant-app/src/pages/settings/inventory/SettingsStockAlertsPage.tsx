@@ -10,7 +10,7 @@ import { useInventorySettingsForm } from '@/pages/settings/inventory/use-invento
 import { SettingsSection, SettingsToggleRow, sx } from '@/pages/settings/settings-ui'
 
 const linkButtonClass =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
+  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-body-md text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
 
 /** Inventory & WMS → Stock alerts: low-stock signal + default threshold, QC dwell alert. */
 export function SettingsStockAlertsPage() {
@@ -103,7 +103,7 @@ function NumberRow({
           onChange={(e) => onChange(Number(e.target.value))}
           className={cn(sx.control, 'pe-14')}
         />
-        <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
+        <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-body-sm text-neutral-500">
           {unit}
         </span>
       </span>

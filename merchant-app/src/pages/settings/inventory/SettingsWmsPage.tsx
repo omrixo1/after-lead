@@ -28,7 +28,7 @@ import {
 } from '@/pages/settings/settings-ui'
 
 const linkButtonClass =
-  'mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
+  'mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-body-md text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
 
 /** Inventory & WMS → Warehouse: WMS activation, packing / picking options, exit rule. */
 export function SettingsWmsPage() {
@@ -223,7 +223,7 @@ export function SettingsWmsPage() {
                 />
               </div>
               {activeJob ? (
-                <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-[13px] dark:border-white/[0.08]">
+                <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-body-md dark:border-white/[0.08]">
                   <p className="font-medium">
                     {t('settings.inv.wms.reservationProgress', {
                       done: String(activeJob.done),
@@ -233,7 +233,7 @@ export function SettingsWmsPage() {
                 </div>
               ) : null}
               {modePreview ? (
-                <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-[13px] dark:border-white/[0.08]">
+                <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-body-md dark:border-white/[0.08]">
                   <p className="flex flex-wrap items-center gap-1.5 font-medium tabular-nums">
                     <span>
                       {t('settings.inv.wms.reservationPreviewShort', {
@@ -354,8 +354,8 @@ export function SettingsWmsPage() {
                 </SettingsField>
               ) : null}
               {offPreview ? (
-                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] dark:border-amber-900/50 dark:bg-amber-950/30">
-                  <p className="font-semibold text-amber-950 dark:text-amber-50">{t('settings.inv.wms.off.title')}</p>
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-body-md dark:border-amber-900/50 dark:bg-amber-950/30">
+                  <p className="font-medium text-amber-950 dark:text-amber-50">{t('settings.inv.wms.off.title')}</p>
                   <p className="mt-1 tabular-nums text-amber-900 dark:text-amber-100">
                     {t('settings.inv.wms.off.summary', {
                       units: String(offPreview.totals.units),

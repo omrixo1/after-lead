@@ -24,13 +24,13 @@ function BrandsMarquesTab() {
         <div className="flex flex-col gap-2">
           <Link
             to="?tab=sync-stock"
-            className="text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
+            className="text-button text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
           >
             {t('nav.products.stockSync')}
           </Link>
           <Link
             to="?tab=sync-catalogue"
-            className="text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
+            className="text-button text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
           >
             {t('nav.products.catalogSync')}
           </Link>

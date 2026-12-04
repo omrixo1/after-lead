@@ -25,7 +25,7 @@ type SettingsIcon = ComponentType<{ className?: string; strokeWidth?: number }>
 function ReadOnlyBadge() {
   const { t } = useI18n()
   return (
-    <span className="ms-auto rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+    <span className="ms-auto rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
       {t('settings.nav.readOnly')}
     </span>
   )
@@ -53,7 +53,7 @@ function SettingsNavItem({
       end={end}
       className={({ isActive }) =>
         cn(
-          'relative flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-2 text-[14px] font-medium transition-colors md:shrink md:whitespace-normal',
+          'relative flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-2 text-body-md transition-colors md:shrink md:whitespace-normal',
           'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
           (isActive || forceActive) &&
             'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-50',
@@ -107,7 +107,7 @@ export function SettingsLayout() {
             'md:sticky md:top-0 md:h-full md:w-[220px] md:overflow-y-auto md:border-b-0 md:border-r md:p-4 md:py-5 md:ps-4 md:pe-2',
           )}
         >
-          <p className="mb-2 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
+          <p className="mb-2 hidden px-2.5 text-body-xs uppercase tracking-wide text-neutral-500 md:block">
             {t('nav.settings')}
           </p>
           <nav className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:gap-0.5 md:overflow-x-visible md:pb-0">

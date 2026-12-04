@@ -73,7 +73,7 @@ export function SettingsCarrierStagesPage() {
     <div>
       {!canManage ? <SettingsReadonlyBanner /> : null}
       {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           {error}
         </p>
       ) : null}
@@ -85,7 +85,7 @@ export function SettingsCarrierStagesPage() {
               <Truck className="size-4.5" />
             </span>
             <div>
-              <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+              <h2 className="flex flex-wrap items-center gap-1.5 text-heading-lg text-neutral-900 dark:text-neutral-50">
                 {t('settings.carrierStages.noCarrier')}
                 <InfoTip text={t('settings.carrierStages.noCarrierHelp')} />
               </h2>

@@ -178,7 +178,7 @@ function InlineNum({
         onChange(Number(raw))
       }}
       className={cn(
-        ['mx-1', 'inline-flex', 'h-8', 'rounded-md', 'border', 'border-neutral-300', 'bg-white', 'px-2', 'text-center', 'text-[13px]', 'font-semibold', 'text-neutral-900', 'outline-none'],
+        ['mx-1', 'inline-flex', 'h-8', 'rounded-md', 'border', 'border-neutral-300', 'bg-white', 'px-2', 'text-center', 'text-body-md', 'font-medium', 'text-neutral-900', 'outline-none'],
         ['focus:border-neutral-500', 'focus:ring-2', 'focus:ring-neutral-900/15'],
         'dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100',
         width,
@@ -223,7 +223,7 @@ function ProductSearchPicker({
     return (
       <div className="flex min-w-0 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-950">
         <ProductThumb imageUrl={picked.imageUrl} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{picked.title}</span>
+        <span className="min-w-0 flex-1 truncate text-button">{picked.title}</span>
         {onClear ? (
           <button
             type="button"
@@ -265,7 +265,7 @@ function ProductSearchPicker({
                   }}
                 >
                   <ProductThumb imageUrl={h.imageUrl ?? h.product.imageUrl} />
-                  <span className="min-w-0 flex-1 truncate text-[13px]">{title}</span>
+                  <span className="min-w-0 flex-1 truncate text-button">{title}</span>
                 </button>
               </li>
             )
@@ -300,7 +300,7 @@ function LevelPointsTable({
   const { t } = useI18n()
   return (
     <div className="overflow-x-auto">
-      <table className="w-auto min-w-[200px] table-fixed text-start text-[13px]">
+      <table className="w-auto min-w-[200px] table-fixed text-start text-body-md">
         <colgroup>
           <col className="w-16" />
           <col className="w-24" />
@@ -548,12 +548,12 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-[16px] font-semibold text-neutral-900 dark:text-neutral-50">
+                    <h2 className="text-heading-lg text-neutral-900 dark:text-neutral-50">
                       {t('settings.upsell.enableTitle')}
                     </h2>
                     <FieldTip text={t('settings.upsell.enableTip')} />
                   </div>
-                  <p className="text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
+                  <p className="text-body-md text-neutral-600 dark:text-neutral-300">
                     {t('settings.upsell.enableDesc')}
                   </p>
                 </div>
@@ -569,9 +569,9 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
               title={t('settings.upsell.baseTitle')}
               description={t('settings.upsell.baseDesc')}
             >
-              <div className="space-y-4 text-[14px] leading-7 text-neutral-800 dark:text-neutral-100">
+              <div className="space-y-4 text-body-md leading-7 text-neutral-800 dark:text-neutral-100">
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[13px] font-medium">
+                  <div className="flex items-center gap-1.5 text-label">
                     {t('settings.upsell.methodLabel')}
                     <FieldTip text={t('settings.upsell.methodTip')} />
                   </div>
@@ -603,7 +603,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
+                    <p className="text-body-md text-neutral-600 dark:text-neutral-300">
                       {t('settings.upsell.quantity.defaultDesc')}
                     </p>
                     <LevelPointsTable
@@ -612,11 +612,11 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     />
                     <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-700">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[13px] font-medium">
+                        <h3 className="text-body-md">
                           {t('settings.upsell.quantity.customizeTitle')}
                         </h3>
                       </div>
-                      <p className="text-[12px] text-neutral-500">
+                      <p className="text-body-sm text-neutral-500">
                         {t('settings.upsell.quantity.customizeDesc')}
                       </p>
                       <div className="space-y-3">
@@ -756,7 +756,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                 </p>
 
                 {example ? (
-                  <div className="rounded-lg border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[13px] leading-5 text-amber-950 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100">
+                  <div className="rounded-lg border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100">
                     {example.kind === 'QUANTITY'
                       ? t('settings.upsell.example.quantity', {
                           from: `×${example.fromUnits}`,
@@ -797,7 +797,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                   <div className="mt-4 space-y-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
-                    <p className="flex flex-wrap items-center gap-2 text-[13px] text-neutral-700 dark:text-neutral-200">
+                    <p className="flex flex-wrap items-center gap-2 text-body-md text-neutral-700 dark:text-neutral-200">
                       <span>{t('settings.upsell.bonus.prefix')}</span>
                       <label className="inline-flex flex-col items-center gap-0.5">
                         <InlineNum
@@ -810,7 +810,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                             })
                           }
                         />
-                        <span className="text-[10px] text-neutral-500">
+                        <span className="text-body-xs text-neutral-500">
                           {t('settings.upsell.bonus.cross')}
                         </span>
                       </label>
@@ -825,7 +825,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                             })
                           }
                         />
-                        <span className="text-[10px] text-neutral-500">
+                        <span className="text-body-xs text-neutral-500">
                           {t('settings.upsell.bonus.upgrade')}
                         </span>
                       </label>
@@ -840,7 +840,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                             })
                           }
                         />
-                        <span className="text-[10px] text-neutral-500">
+                        <span className="text-body-xs text-neutral-500">
                           {t('settings.upsell.bonus.qty')}
                         </span>
                       </label>
@@ -849,14 +849,14 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     </p>
 
                     <div>
-                      <h3 className="mb-2 text-[13px] font-medium">
+                      <h3 className="mb-2 text-heading-md">
                         {t('settings.upsell.productBonusTitle')}
                       </h3>
-                      <p className="mb-3 text-[12px] text-neutral-500">
+                      <p className="mb-3 text-body-sm text-neutral-500">
                         {t('settings.upsell.productBonusDesc')}
                       </p>
                       <div className="overflow-x-auto">
-                        <table className="w-full min-w-[420px] text-start text-[13px]">
+                        <table className="w-full min-w-[420px] text-start text-body-md">
                           <thead>
                             <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
                               <th className="pb-2 pe-2 font-medium">
@@ -1001,7 +1001,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                   <div className="mt-4 space-y-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="block">
-                        <span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium">
+                        <span className="mb-1 flex items-center gap-1.5 text-body-md">
                           {t('settings.upsell.dailyCap')}
                           <FieldTip text={t('settings.upsell.capTip')} />
                         </span>
@@ -1021,7 +1021,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                         />
                       </label>
                       <label className="block">
-                        <span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium">
+                        <span className="mb-1 flex items-center gap-1.5 text-body-md">
                           {t('settings.upsell.monthlyCap')}
                           <FieldTip text={t('settings.upsell.capTip')} />
                         </span>
@@ -1043,7 +1043,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     </div>
 
                     <div>
-                      <div className="mb-2 flex items-center gap-1.5 text-[13px] font-medium">
+                      <div className="mb-2 flex items-center gap-1.5 text-body-md">
                         {t('settings.upsell.earningRoles')}
                         <FieldTip text={t('settings.upsell.earningRolesTip')} />
                       </div>
@@ -1062,7 +1062,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                               type="button"
                               onClick={() => toggleRole(role)}
                               className={cn(
-                                'rounded-full border px-3 py-1 text-[12px] font-medium transition-colors',
+                                'rounded-full border px-3 py-1 text-body-sm transition-colors',
                                 on
                                   ? 'border-[color-mix(in_srgb,var(--brand-orange)_45%,#e5e5e5)] bg-[color-mix(in_srgb,var(--brand-orange)_12%,white)] text-neutral-900 dark:border-[color-mix(in_srgb,var(--brand-orange)_50%,transparent)] dark:bg-[color-mix(in_srgb,var(--brand-orange)_20%,transparent)] dark:text-white'
                                   : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-300',
@@ -1077,7 +1077,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
 
                     <div className="flex items-center justify-between gap-4 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-[13px] font-medium">
+                        <div className="flex items-center gap-1.5 text-body-md">
                           {t('settings.upsell.managerAdjust')}
                           <FieldTip text={t('settings.upsell.managerAdjustTip')} />
                         </div>
@@ -1090,7 +1090,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     </div>
 
                     {rules.validFrom ? (
-                      <p className="text-[11px] text-neutral-500">
+                      <p className="text-body-xs text-neutral-500">
                         {t('settings.upsell.versionSince', {
                           date: formatAppDateTime(rules.validFrom),
                         })}

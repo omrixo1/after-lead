@@ -160,7 +160,7 @@ export function SettingsOrderCreationPage() {
     <div>
       {!canManage ? <SettingsReadonlyBanner /> : null}
       {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           {error}
         </p>
       ) : null}
@@ -194,7 +194,7 @@ export function SettingsOrderCreationPage() {
                 onChange={(e) => setFee(e.target.value)}
                 className={cn(sx.control, 'pe-14')}
               />
-              <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
+              <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-body-sm text-neutral-500">
                 TND
               </span>
             </span>
@@ -236,7 +236,7 @@ export function SettingsOrderCreationPage() {
                   onChange={(e) => setOfferPct((cur) => ({ ...cur, [n]: e.target.value }))}
                   className={cn(sx.control, 'pe-10')}
                 />
-                <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
+                <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-body-sm text-neutral-500">
                   %
                 </span>
               </span>

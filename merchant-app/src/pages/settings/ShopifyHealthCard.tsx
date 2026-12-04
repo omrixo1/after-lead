@@ -24,8 +24,8 @@ function Row({ tone, title, children }: { tone: Tone; title: string; children?: 
         <Icon tone={tone} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-50">{title}</p>
-        {children ? <div className="mt-0.5 text-[12px] leading-5 text-neutral-500 dark:text-neutral-400">{children}</div> : null}
+        <p className="text-heading-md text-neutral-900 dark:text-neutral-50">{title}</p>
+        {children ? <div className="mt-0.5 text-body-sm text-neutral-500 dark:text-neutral-400">{children}</div> : null}
       </div>
     </li>
   )
@@ -106,7 +106,7 @@ export function ShopifyHealthCard({ connectionId, onMessage }: { connectionId: s
 
   return (
     <div className="rounded-2xl border border-neutral-200/90 bg-surface-2 p-4 shadow-card dark:border-neutral-800 sm:p-5">
-      <h3 className="mb-3 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
+      <h3 className="mb-3 text-body-md text-neutral-900 dark:text-neutral-50">
         {t('channelsUi.shopifyHealth.title')}
       </h3>
       <ul className="space-y-3">
@@ -130,7 +130,7 @@ export function ShopifyHealthCard({ connectionId, onMessage }: { connectionId: s
               ? t('channelsUi.shopifyHealth.routingOwn')
               : t('channelsUi.shopifyHealth.routingShared')}
           </p>
-          <p className="break-all font-mono text-[11px]" dir="ltr">
+          <p className="break-all font-mono text-body-xs" dir="ltr">
             {webhooks.expectedCallbackUrl}
           </p>
           <p>

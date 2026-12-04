@@ -231,12 +231,12 @@ export function SettingsStockRulesPage() {
     <div>
       {!canManage ? <SettingsReadonlyBanner /> : null}
       {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           {error}
         </p>
       ) : null}
 
-      <p className="mb-5 text-[13px] text-neutral-500 dark:text-neutral-400">
+      <p className="mb-5 text-body-md text-neutral-500 dark:text-neutral-400">
         {t('settings.stockRules.lowStock')}{' '}
         <Link
           to="/app/settings/inventaire/alertes"
@@ -250,8 +250,8 @@ export function SettingsStockRulesPage() {
       {/* Tableau des règles */}
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">{t('settings.stockRules.rulesTitle')}</h2>
-          <p className="mt-0.5 text-[13px] text-neutral-600 dark:text-neutral-300">
+          <h2 className="text-heading-lg text-neutral-900 dark:text-neutral-50">{t('settings.stockRules.rulesTitle')}</h2>
+          <p className="mt-0.5 text-heading-md text-neutral-600 dark:text-neutral-300">
             {t('settings.stockRules.rulesHelp')}
           </p>
         </div>
@@ -267,9 +267,9 @@ export function SettingsStockRulesPage() {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[720px] text-[13px]">
+        <table className="w-full min-w-[720px] text-body-md">
           <thead>
-            <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
+            <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
               <th className="px-4 py-2.5 font-medium">{t('settings.stockRules.col.rule')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.stockRules.col.movement')}</th>
               <th className="w-px whitespace-nowrap px-3 py-2.5 font-medium">{t('settings.stockRules.col.source')}</th>
@@ -358,7 +358,7 @@ export function SettingsStockRulesPage() {
             ))}
             {rules.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-[13px] text-neutral-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-body-md text-neutral-500">
                   {t('settings.stockRules.empty')}
                 </td>
               </tr>
@@ -419,13 +419,13 @@ export function SettingsStockRulesPage() {
                   </select>
                 </label>
 
-                <p className="rounded-lg bg-neutral-50 px-3.5 py-3 text-[13px] leading-5 text-neutral-700 dark:bg-white/[0.04] dark:text-neutral-200">
+                <p className="rounded-lg bg-neutral-50 px-3.5 py-3 text-label text-neutral-700 dark:bg-white/[0.04] dark:text-neutral-200">
                   {stockRuleSentence(draft, triggerLabelFor(draft.trigger), t)}
                 </p>
 
                 {draft.action === 'CUSTOM' ? (
                   <fieldset className="space-y-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-700">
-                    <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
+                    <legend className="px-1 text-th uppercase tracking-wide text-neutral-500">
                       {t('settings.stockRules.advanced')}
                     </legend>
                     <div className="grid grid-cols-2 gap-3">
@@ -461,7 +461,7 @@ export function SettingsStockRulesPage() {
                     <div className="flex items-center justify-between gap-3">
                       <div>
                         <div className={sx.label}>{t('settings.stockRules.undoFirst')}</div>
-                        <p className="mt-0.5 text-[12px] text-neutral-500">
+                        <p className="mt-0.5 text-body-sm text-neutral-500">
                           {t('settings.stockRules.undoFirstHelp')}
                         </p>
                       </div>
@@ -474,7 +474,7 @@ export function SettingsStockRulesPage() {
                 ) : null}
 
                 {draftError ? (
-                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
                     {draftError}
                   </p>
                 ) : null}
@@ -506,7 +506,7 @@ export function SettingsStockRulesPage() {
             }
           />
           <SettingsModalBody>
-            <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
+            <p className="text-body-md text-neutral-600 dark:text-neutral-300">
               {t('settings.stockRules.deleteHint')}
             </p>
           </SettingsModalBody>

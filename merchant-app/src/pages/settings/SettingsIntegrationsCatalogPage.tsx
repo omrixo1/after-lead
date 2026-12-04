@@ -145,11 +145,11 @@ export function SettingsIntegrationsCatalogPage() {
             soon={soon}
           />
           {soon ? (
-            <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+            <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
               {t('settings.integrations.soon')}
             </span>
           ) : isConnected ? (
-            <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-300">
+            <span className="rounded-full bg-green-50 px-2 py-0.5 text-body-xs text-green-700 dark:bg-green-500/10 dark:text-green-300">
               {t('settings.integrations.connectedBadge', { count: entry.connectedCount })}
             </span>
           ) : (
@@ -157,7 +157,7 @@ export function SettingsIntegrationsCatalogPage() {
           )}
         </div>
         <div className="mt-4 min-w-0 flex-1">
-          <h3 className="truncate text-[15px] font-semibold leading-5 tracking-tight text-neutral-900 dark:text-neutral-100">
+          <h3 className="truncate text-heading-lg leading-5 tracking-tight text-neutral-900 dark:text-neutral-100">
             {entry.displayName}
           </h3>
           <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[18px] text-neutral-500 dark:text-neutral-400">
@@ -247,7 +247,7 @@ export function SettingsIntegrationsCatalogPage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('settings.integrations.search')}
-            className="w-full bg-transparent text-[13px] font-normal text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
+            className="w-full bg-transparent text-body-md font-normal text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
           />
           {query ? (
             <IconButton
@@ -294,14 +294,14 @@ export function SettingsIntegrationsCatalogPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-neutral-200 px-4 py-16 text-center text-[13px] text-neutral-500 dark:border-neutral-800">
+        <div className="rounded-2xl border border-dashed border-neutral-200 px-4 py-16 text-center text-body-md text-neutral-500 dark:border-neutral-800">
           {t('settings.integrations.noResults')}
         </div>
       ) : (
         <div className="space-y-8">
           {connected.length > 0 ? (
             <section>
-              <h2 className="mb-3 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+              <h2 className="mb-3 text-th uppercase tracking-wide text-neutral-500">
                 {t('settings.integrations.connectedSection')}{' '}
                 <span className="normal-case tracking-normal text-neutral-400">
                   {connected.length}
@@ -314,7 +314,7 @@ export function SettingsIntegrationsCatalogPage() {
           ) : null}
           {restGroups.map((group) => (
             <section key={group.category}>
-              <h2 className="mb-3 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+              <h2 className="mb-3 text-th uppercase tracking-wide text-neutral-500">
                 {t(CATEGORY_LABEL[group.category])}{' '}
                 <span className="normal-case tracking-normal text-neutral-400">
                   {group.entries.length}
@@ -344,13 +344,13 @@ export function SettingsIntegrationsCatalogPage() {
                   logo={guide.logo || undefined}
                   soon={Boolean(guide.comingSoon)}
                 />
-                <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+                <p className="text-body-md text-neutral-600 dark:text-neutral-300">
                   {guide.description}
                 </p>
               </div>
               {guideCaps.some((cap) => cap.ok) ? (
                 <div>
-                  <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+                  <h3 className="mb-2 text-th uppercase tracking-wide text-neutral-500">
                     {t('settings.integrations.guideCapabilities')}
                   </h3>
                   <ul className="grid gap-1.5">
@@ -359,7 +359,7 @@ export function SettingsIntegrationsCatalogPage() {
                       .map((cap) => (
                         <li
                           key={cap.key}
-                          className="flex items-center gap-2 text-[13px] text-neutral-700 dark:text-neutral-200"
+                          className="flex items-center gap-2 text-body-md text-neutral-700 dark:text-neutral-200"
                         >
                           <Check className="size-3.5 text-emerald-600" />
                           {t(cap.key)}
@@ -372,11 +372,11 @@ export function SettingsIntegrationsCatalogPage() {
                 <ol className="grid gap-3">
                   {guide.setupSteps.map((step, index) => (
                     <li key={step.title} className="flex gap-3">
-                      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-[12px] font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+                      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-body-sm text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
                         {index + 1}
                       </span>
                       <span>
-                        <span className="block text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                        <span className="block text-body-md text-neutral-900 dark:text-neutral-100">
                           {step.title}
                         </span>
                         <span className="block text-[12.5px] leading-relaxed text-neutral-500 dark:text-neutral-400">

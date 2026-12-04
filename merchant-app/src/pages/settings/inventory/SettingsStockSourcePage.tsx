@@ -30,7 +30,7 @@ type StoreConnection = { id: string; name: string; provider: string; externalAcc
 const WAREHOUSE_MODES: WarehouseSelectionMode[] = ['DEFAULT', 'PRIORITY', 'PROXIMITY']
 
 const linkButtonClass =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
+  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-body-md text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
 
 /** Inventory & WMS → Stock source: After Lead vs store, warehouse choice, unmapped products. */
 export function SettingsStockSourcePage() {
@@ -205,7 +205,7 @@ export function SettingsStockSourcePage() {
               </div>
 
               {modeSummary ? (
-                <p className="mt-3 text-[13px] text-neutral-600 dark:text-neutral-300">{modeSummary}</p>
+                <p className="mt-3 text-body-md text-neutral-600 dark:text-neutral-300">{modeSummary}</p>
               ) : null}
 
               {s.stockMutationsLocked ? (
@@ -299,7 +299,7 @@ export function SettingsStockSourcePage() {
               </label>
             ) : (
               <div className="space-y-2.5">
-                <p className="text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+                <p className="text-th uppercase tracking-wide text-neutral-500">
                   {t('settings.inv.switch.startingPoint')}
                 </p>
                 <SettingsChoiceCard
@@ -398,12 +398,12 @@ function SourceCard({
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px] font-semibold leading-5 text-neutral-900 dark:text-neutral-50">
+            <span className="text-body-md leading-5 text-neutral-900 dark:text-neutral-50">
               {title}
             </span>
             <InfoTip text={description} />
             {recommended ? (
-              <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary dark:bg-primary/20">
+              <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-body-xs text-primary dark:bg-primary/20">
                 {t('settings.inv.source.recommended')}
               </span>
             ) : null}

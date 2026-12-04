@@ -185,8 +185,8 @@ function InfoRow({ label, value, fixedLabel }: { label: string; value: string; f
     <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 py-2.5 last:border-b-0 dark:border-neutral-700/60">
       <span className={sx.label}>{label}</span>
       <div className="flex items-center gap-2">
-        <span className="text-[13px] text-neutral-700 dark:text-neutral-200">{value}</span>
-        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+        <span className="text-body-md text-neutral-700 dark:text-neutral-200">{value}</span>
+        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
           {fixedLabel}
         </span>
       </div>
@@ -628,7 +628,7 @@ function ThemeCards({
           >
             <SelectionCheck selected={selected} />
             <ThemePreview mode={opt.preview} />
-            <span className="mt-2.5 text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+            <span className="mt-2.5 text-label text-neutral-900 dark:text-neutral-50">
               {opt.label}
             </span>
           </button>
@@ -648,8 +648,8 @@ function TextSizeCards({
   t: (key: Parameters<ReturnType<typeof useI18n>['t']>[0]) => string
 }) {
   const options: { value: 'normal' | 'large'; label: string; sizeClass: string }[] = [
-    { value: 'normal', label: t('settings.appearance.textNormal'), sizeClass: 'text-[20px]' },
-    { value: 'large', label: t('settings.appearance.textLarge'), sizeClass: 'text-[28px]' },
+    { value: 'normal', label: t('settings.appearance.textNormal'), sizeClass: 'text-chart-value' },
+    { value: 'large', label: t('settings.appearance.textLarge'), sizeClass: 'text-display-sm' },
   ]
   return (
     <PrefCards columns={2}>
@@ -666,13 +666,13 @@ function TextSizeCards({
             <SelectionCheck selected={selected} />
             <span
               className={cn(
-                'font-semibold leading-none text-neutral-900 dark:text-neutral-50',
+                'font-medium leading-none text-neutral-900 dark:text-neutral-50',
                 opt.sizeClass,
               )}
             >
               Aa
             </span>
-            <span className="mt-2 text-[13px] font-medium text-neutral-700 dark:text-neutral-200">
+            <span className="mt-2 text-label text-neutral-700 dark:text-neutral-200">
               {opt.label}
             </span>
           </button>
@@ -709,7 +709,7 @@ function DensityCards({
           >
             <SelectionCheck selected={selected} />
             <DensityPreview density={opt.value} />
-            <span className="mt-2.5 text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+            <span className="mt-2.5 text-label text-neutral-900 dark:text-neutral-50">
               {opt.label}
             </span>
           </button>

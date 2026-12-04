@@ -68,7 +68,7 @@ export function SettingsConfirmationResultatsPage() {
           title={t('settings.outcomes.title')}
           tip={t('settings.outcomes.description')}
         >
-          <p className="mb-3 text-[13px] text-neutral-500 dark:text-neutral-400">
+          <p className="mb-3 text-body-md text-neutral-500 dark:text-neutral-400">
             {t('settings.outcomes.horairesHintPrefix')}{' '}
             <Link
               to="/app/settings/confirmation/horaires"
@@ -118,11 +118,11 @@ export function SettingsConfirmationResultatsPage() {
           tip={t('settings.confirmation.unreachable.desc')}
         >
           {unreachable.length === 0 ? (
-            <p className="text-[13px] text-[var(--settings-body,#525252)]">
+            <p className="text-body-md text-[var(--settings-body,#525252)]">
               {t('settings.confirmation.unreachable.empty')}
             </p>
           ) : (
-            <ul className="divide-y divide-[var(--settings-border,#e5e5e5)] text-[13px]">
+            <ul className="divide-y divide-[var(--settings-border,#e5e5e5)] text-body-md">
               {unreachable.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <div>
@@ -132,12 +132,12 @@ export function SettingsConfirmationResultatsPage() {
                     >
                       {formatOrderRef(o.externalNumber, o.id)}
                     </Link>
-                    <div className="text-[12px] text-[var(--settings-body,#525252)]">
+                    <div className="text-body-sm text-[var(--settings-body,#525252)]">
                       {o.customerName} · {o.phone} · {o.attemptCount}{' '}
                       {t('settings.confirmation.unreachable.attempts')}
                     </div>
                   </div>
-                  <span className="text-[12px] text-[var(--settings-body,#525252)]">
+                  <span className="text-body-sm text-[var(--settings-body,#525252)]">
                     {o.unreachableAt
                       ? formatAppDateTime(o.unreachableAt)
                       : '—'}

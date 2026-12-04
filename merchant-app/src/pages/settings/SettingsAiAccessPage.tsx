@@ -63,7 +63,7 @@ function ScopeEditors({
   return (
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
       <SettingsField label={t('assistant.access.scope.help')}>
-        <p className="text-[12px] text-neutral-500">{t('assistant.access.scope.helpHint')}</p>
+        <p className="text-label-sm text-neutral-500">{t('assistant.access.scope.helpHint')}</p>
       </SettingsField>
       <SettingsField label={t('assistant.access.scope.orders')}>
         <select
@@ -89,7 +89,7 @@ function ScopeEditors({
         </select>
       </SettingsField>
       <SettingsField label={t('assistant.access.scope.productsStock')}>
-        <label className="flex items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-2 text-label">
           <input
             type="checkbox"
             checked={scopes.productsStock}
@@ -112,7 +112,7 @@ function ScopeEditors({
         </select>
       </SettingsField>
       <SettingsField label={t('assistant.access.scope.delivery')}>
-        <label className="flex items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-2 text-label">
           <input
             type="checkbox"
             checked={scopes.delivery}
@@ -123,7 +123,7 @@ function ScopeEditors({
         </label>
       </SettingsField>
       <SettingsField label={t('assistant.access.scope.finance')}>
-        <label className="flex items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-2 text-label">
           <input
             type="checkbox"
             checked={scopes.finance}
@@ -134,7 +134,7 @@ function ScopeEditors({
         </label>
       </SettingsField>
       <SettingsField label={t('assistant.access.scope.salaries')}>
-        <label className="flex items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-2 text-label">
           <input
             type="checkbox"
             checked={scopes.salaries}
@@ -145,7 +145,7 @@ function ScopeEditors({
         </label>
       </SettingsField>
       <SettingsField label={t('assistant.access.scope.settings')}>
-        <label className="flex items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-2 text-label">
           <input
             type="checkbox"
             checked={scopes.settings}
@@ -156,7 +156,7 @@ function ScopeEditors({
         </label>
       </SettingsField>
       <SettingsField label={t('assistant.access.scope.actions')}>
-        <label className="flex items-center gap-2 text-[13px] text-neutral-500">
+        <label className="flex items-center gap-2 text-label text-neutral-500">
           <input type="checkbox" checked={false} disabled />
           {t('assistant.access.scope.actionsDisabled')}
         </label>
@@ -278,12 +278,12 @@ export function SettingsAiAccessPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight">
+        <h1 className="flex items-center gap-2 text-page-title tracking-tight">
           <Sparkles className="size-5 text-[var(--brand-orange)]" />
           {t('settings.nav.aiAccess')}
           <InfoTip text={t('assistant.access.auditTip')} />
         </h1>
-        <p className="mt-1 max-w-2xl text-[13px] text-neutral-500">{t('assistant.access.pageDesc')}</p>
+        <p className="mt-1 max-w-2xl text-page-title text-neutral-500">{t('assistant.access.pageDesc')}</p>
       </div>
 
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
@@ -297,7 +297,7 @@ export function SettingsAiAccessPage() {
               type="button"
               onClick={() => setRoleTab(r)}
               className={cn(
-                'rounded-lg border px-3 py-1.5 text-[13px] font-medium',
+                'rounded-lg border px-3 py-1.5 text-button',
                 roleTab === r
                   ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
                   : 'border-neutral-200 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/5',
@@ -390,9 +390,9 @@ export function SettingsAiAccessPage() {
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2">
-          <table className="w-full text-[13px]">
+          <table className="w-full text-body-md">
             <thead>
-              <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
+              <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
                 <th className="px-3 py-2.5 font-medium">{t('assistant.access.col.person')}</th>
                 <th className="px-3 py-2.5 font-medium">{t('assistant.access.col.role')}</th>
                 <th className="px-3 py-2.5 font-medium">{t('assistant.access.col.team')}</th>
@@ -439,7 +439,7 @@ export function SettingsAiAccessPage() {
                             m.teams.map((team) => (
                               <span
                                 key={team.id}
-                                className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium dark:bg-neutral-800"
+                                className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800"
                               >
                                 {team.name}
                               </span>
@@ -470,7 +470,7 @@ export function SettingsAiAccessPage() {
                       <td className="px-3 py-2.5">
                         <span
                           className={cn(
-                            'rounded-full px-2 py-0.5 text-[11px] font-medium',
+                            'rounded-full px-2 py-0.5 text-body-xs',
                             effective === 'allowed'
                               ? 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300'
                               : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
@@ -497,7 +497,7 @@ export function SettingsAiAccessPage() {
             >
               ←
             </Button>
-            <span className="text-[12px] text-neutral-500">
+            <span className="text-button text-neutral-500">
               {peoplePage} / {peoplePages}
             </span>
             <Button

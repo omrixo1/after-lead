@@ -182,7 +182,7 @@ export function SettingsConfirmationFilePage() {
 
           <div className="mt-5 space-y-2">
             <div>
-              <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+              <p className="text-body-md text-neutral-800 dark:text-neutral-100">
                 {t('settings.confirmation.file.statusSlaTitle')}
               </p>
               <p className={cn(sx.help, 'mt-0.5')}>
@@ -216,7 +216,7 @@ export function SettingsConfirmationFilePage() {
                           }}
                           className={sx.control}
                         />
-                        <span className="shrink-0 text-[12px] text-neutral-500">
+                        <span className="shrink-0 text-body-sm text-neutral-500">
                           {t('settings.confirmation.file.statusSlaUnit')}
                         </span>
                       </div>
@@ -282,7 +282,7 @@ export function SettingsConfirmationFilePage() {
           </p>
 
           {assignmentCounts.length > 0 ? (
-            <ul className="mt-3 divide-y divide-[var(--settings-border,#e5e5e5)] text-[13px]">
+            <ul className="mt-3 divide-y divide-[var(--settings-border,#e5e5e5)] text-body-md">
               {assignmentCounts.map((row) => (
                 <li key={row.userId} className="flex items-center justify-between py-2">
                   <span>{row.name}</span>

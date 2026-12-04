@@ -40,7 +40,7 @@ export function IntegrationStatusPill({
   return (
     <span
       className={cn(
-        'inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium',
+        'inline-flex rounded-full px-2 py-0.5 text-body-xs',
         display === 'connected' &&
           'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300',
         display === 'action_required' &&
@@ -88,9 +88,9 @@ export function IntegrationLogo({
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center justify-center border border-black/5 bg-neutral-100 font-semibold text-neutral-600 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300',
+        'inline-flex shrink-0 items-center justify-center border border-black/5 bg-neutral-100 font-medium text-neutral-600 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300',
         box,
-        size === 'lg' ? 'text-[15px]' : 'text-[11px]',
+        size === 'lg' ? 'text-heading-lg' : 'text-body-xs',
       )}
     >
       {displayName.slice(0, 2).toUpperCase()}

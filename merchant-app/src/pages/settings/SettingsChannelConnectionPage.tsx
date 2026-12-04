@@ -161,7 +161,7 @@ export function SettingsChannelConnectionPage() {
     return (
       <Card>
         <p className="text-[13.5px] text-neutral-600 dark:text-neutral-300">{t('channelsUi.conn.notFound')}</p>
-        <Link to="/app/settings/canaux/canaux-vente" className="mt-2 inline-block text-[13px] font-medium">
+        <Link to="/app/settings/canaux/canaux-vente" className="mt-2 inline-block text-body-md">
           {t('channelsUi.conn.back')}
         </Link>
       </Card>
@@ -285,7 +285,7 @@ export function SettingsChannelConnectionPage() {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[20px] font-semibold leading-6 tracking-tight text-neutral-900 dark:text-neutral-50">
+            <h2 className="text-chart-value leading-6 tracking-tight text-neutral-900 dark:text-neutral-50">
               {channel.name} — {integrationLabel(channel.integration, t)}
             </h2>
             {statusInfo ? (
@@ -307,7 +307,7 @@ export function SettingsChannelConnectionPage() {
               </span>
             ) : null}
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-neutral-500 dark:text-neutral-400">
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-md text-neutral-500 dark:text-neutral-400">
             {connection && adminUrl ? (
               <a
                 href={adminUrl}
@@ -418,8 +418,8 @@ export function SettingsChannelConnectionPage() {
             />
           ) : !connection && channel.integration === 'woocommerce' ? (
             <Card>
-              <h3 className="mb-1 text-[15px] font-semibold">{t('channelsUi.conn.connectWoo')}</h3>
-              <p className="mb-4 text-[13px] text-neutral-500">
+              <h3 className="mb-1 text-heading-lg">{t('channelsUi.conn.connectWoo')}</h3>
+              <p className="mb-4 text-body-md text-neutral-500">
                 {t('channelsUi.conn.connectWooDesc')}
               </p>
               {token ? (
@@ -434,8 +434,8 @@ export function SettingsChannelConnectionPage() {
             </Card>
           ) : !connection && !isManual ? (
             <Card>
-              <h3 className="mb-1 text-[15px] font-semibold">{t('channelsUi.conn.noConnection')}</h3>
-              <p className="text-[13px] text-neutral-500">
+              <h3 className="mb-1 text-heading-lg">{t('channelsUi.conn.noConnection')}</h3>
+              <p className="text-body-md text-neutral-500">
                 {t('channelsUi.conn.noConnectionDesc')}
               </p>
               <Button type="button" className="mt-4" onClick={() => navigate('/app/settings/canaux')}>
@@ -445,7 +445,7 @@ export function SettingsChannelConnectionPage() {
           ) : (
             <>
               <Card>
-                <h3 className="mb-4 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+                <h3 className="mb-4 text-heading-lg text-neutral-900 dark:text-neutral-50">
                   {t('channelsUi.conn.ordersReceived')}
                 </h3>
                 <div className="flex h-40 items-end gap-1.5" role="img" aria-label={t('channelsUi.conn.ordersReceived14d')}>
@@ -469,7 +469,7 @@ export function SettingsChannelConnectionPage() {
                             style={{ height: `${Math.max(d.count > 0 ? 6 : 3, (d.count / maxDaily) * 100)}%` }}
                           />
                         </div>
-                        <span className="text-[10px] leading-none text-neutral-400">
+                        <span className="text-body-xs text-neutral-400">
                           {date.toLocaleDateString(currentAppDateLocale(), { weekday: 'narrow' })}
                           <br />
                           {date.getDate()}
@@ -481,11 +481,11 @@ export function SettingsChannelConnectionPage() {
               </Card>
 
               <Card>
-                <h3 className="mb-3 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+                <h3 className="mb-3 text-heading-lg text-neutral-900 dark:text-neutral-50">
                   {t('channelsUi.conn.recentActivity')}
                 </h3>
                 {overview.activity.length === 0 ? (
-                  <p className="text-[13px] text-neutral-500">{t('channelsUi.conn.noActivity')}</p>
+                  <p className="text-body-md text-neutral-500">{t('channelsUi.conn.noActivity')}</p>
                 ) : (
                   <ul className="divide-y divide-neutral-100 dark:divide-white/5">
                     {overview.activity.map((event, i) => (
@@ -514,7 +514,7 @@ export function SettingsChannelConnectionPage() {
                             {event.label}
                           </Link>
                         )}
-                        <span className="shrink-0 text-[12px] text-neutral-400">{timeAgo(event.at)}</span>
+                        <span className="shrink-0 text-body-sm text-neutral-400">{timeAgo(event.at)}</span>
                       </li>
                     ))}
                   </ul>
@@ -523,7 +523,7 @@ export function SettingsChannelConnectionPage() {
 
               {showWooReconnect && token ? (
                 <Card>
-                  <h3 className="mb-3 text-[15px] font-semibold">{t('channelsUi.conn.reconnectWoo')}</h3>
+                  <h3 className="mb-3 text-heading-lg">{t('channelsUi.conn.reconnectWoo')}</h3>
                   <WooCommerceMerchantFlow
                     token={token}
                     manageApps={canManage}
@@ -543,7 +543,7 @@ export function SettingsChannelConnectionPage() {
           {channel.integration === 'shopify' || channel.integration === 'woocommerce' ? (
             <Card className="scroll-mt-4" >
               <div id="commandes-entrantes">
-                <h3 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+                <h3 className="text-heading-lg text-neutral-900 dark:text-neutral-50">
                   {t('channelsUi.conn.incoming')}
                 </h3>
                 <p className="mb-4 mt-1 text-[12.5px] leading-5 text-neutral-500 dark:text-neutral-400">
@@ -569,7 +569,7 @@ export function SettingsChannelConnectionPage() {
                         .catch((err: Error) => showError(err.message))
                         .finally(() => setBusy(false))
                     }}
-                    className="h-9 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:text-neutral-100"
+                    className="h-9 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-body-md font-normal text-neutral-900 outline-none dark:border-white/10 dark:text-neutral-100"
                   >
                     <option value="">
                       {t('channelsUi.conn.defaultPendingStage')}
@@ -584,7 +584,7 @@ export function SettingsChannelConnectionPage() {
                   </select>
                 </label>
                 {overview.incomingStages.length === 0 ? (
-                  <p className="mt-2 text-[12px] text-neutral-400">
+                  <p className="mt-2 text-body-sm text-neutral-400">
                     {t('channelsUi.conn.noStages')}
                   </p>
                 ) : null}
@@ -597,10 +597,10 @@ export function SettingsChannelConnectionPage() {
         <aside className="min-w-0 space-y-4">
           {connection && health ? (
             <Card>
-              <h3 className="mb-3 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
+              <h3 className="mb-3 text-body-md text-neutral-900 dark:text-neutral-50">
                 {t('channelsUi.conn.health.title')}
               </h3>
-              <ul className="space-y-2.5 text-[13px]">
+              <ul className="space-y-2.5 text-heading-md">
                 <li className="flex items-center gap-2">
                   <HealthIcon state={health.ordersReception} />
                   {t('channelsUi.conn.health.orders')}
@@ -627,7 +627,7 @@ export function SettingsChannelConnectionPage() {
                 </p>
               ) : null}
               {connection.lastError && connection.health === 'ok' ? (
-                <p className="mt-3 text-[12px] text-neutral-400">
+                <p className="mt-3 text-body-sm text-neutral-400">
                   {t('channelsUi.conn.lastError', { error: connection.lastError })}
                 </p>
               ) : null}
@@ -653,10 +653,10 @@ export function SettingsChannelConnectionPage() {
           ) : null}
 
           <Card>
-            <h3 className="mb-3 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
+            <h3 className="mb-3 text-body-md text-neutral-900 dark:text-neutral-50">
               {t('channelsUi.conn.details')}
             </h3>
-            <dl className="space-y-2.5 text-[13px]">
+            <dl className="space-y-2.5 text-label">
               <Detail label={t('channelsUi.conn.detail.shop')} value={channel.boutique.name} />
               <Detail
                 label={t('channelsUi.conn.detail.channel')}
@@ -685,7 +685,7 @@ export function SettingsChannelConnectionPage() {
           </Card>
 
           <Card>
-            <h3 className="mb-2 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
+            <h3 className="mb-2 text-body-md text-neutral-900 dark:text-neutral-50">
               {t('channelsUi.conn.related')}
             </h3>
             <ul>
@@ -750,11 +750,11 @@ function KpiCard({
   return (
     <Card className="p-4">
       <p className="text-[11.5px] font-medium uppercase tracking-wide text-neutral-400">{label}</p>
-      <p className="mt-1.5 text-[22px] font-semibold leading-7 tabular-nums text-neutral-900 dark:text-neutral-50">
+      <p className="mt-1.5 text-display-sm leading-7 tabular-nums text-neutral-900 dark:text-neutral-50">
         {value}
       </p>
       {hint ? (
-        <p className="mt-1 flex items-center gap-1 text-[12px] text-neutral-500 dark:text-neutral-400">
+        <p className="mt-1 flex items-center gap-1 text-details text-neutral-500 dark:text-neutral-400">
           {delta !== undefined && delta !== null ? (
             delta >= 0 ? (
               <ArrowUpRight className="size-3.5 text-emerald-600" />
@@ -829,7 +829,7 @@ function ShopifyConnectState({
     state === 'READY_TO_INSTALL' ? 2 : state === 'IN_PROGRESS' || state === 'REQUESTED' ? 1 : 0
   return (
     <Card>
-      <h3 className="mb-4 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+      <h3 className="mb-4 text-heading-lg text-neutral-900 dark:text-neutral-50">
         {t('channelsUi.conn.connectShopify')}
       </h3>
       <ol className="mb-6 flex items-center">
@@ -841,7 +841,7 @@ function ShopifyConnectState({
               <div className="flex flex-col items-center gap-1.5">
                 <span
                   className={cn(
-                    'inline-flex size-7 items-center justify-center rounded-full text-[11px] font-semibold',
+                    'inline-flex size-7 items-center justify-center rounded-full text-body-xs',
                     done && 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900',
                     current &&
                       'bg-neutral-900 text-white ring-4 ring-neutral-900/10 dark:bg-neutral-100 dark:text-neutral-900 dark:ring-white/10',
@@ -852,7 +852,7 @@ function ShopifyConnectState({
                 </span>
                 <span
                   className={cn(
-                    ['whitespace-nowrap', 'text-[11px]', 'font-medium'],
+                    ['whitespace-nowrap', 'text-body-xs', 'font-medium'],
                     current || done ? 'text-neutral-800 dark:text-neutral-200' : 'text-neutral-400',
                   )}
                 >
@@ -876,14 +876,14 @@ function ShopifyConnectState({
         <div className="max-w-md space-y-3">
           <label className="flex flex-col gap-1.5">
             <span className="flex items-baseline justify-between gap-2">
-              <span className="text-[13px] font-medium">{t('channelsUi.conn.shopifyDomain')}</span>
-              <span className="text-[11px] text-neutral-400">{t('channelsUi.conn.shopifyDomainHint')}</span>
+              <span className="text-body-md">{t('channelsUi.conn.shopifyDomain')}</span>
+              <span className="text-body-xs text-neutral-400">{t('channelsUi.conn.shopifyDomainHint')}</span>
             </span>
             <input
               value={shopDomain}
               onChange={(e) => onShopDomainChange(e.target.value)}
               placeholder={t('channelsUi.conn.shopifyDomainPh')}
-              className="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] outline-none placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
+              className="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-body-md outline-none placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
             />
           </label>
           <Button type="button" disabled={busy || !shopDomain.trim()} onClick={onSubmit} loading={busy}>
@@ -892,7 +892,7 @@ function ShopifyConnectState({
         </div>
       ) : state === 'REQUESTED' && view?.request ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-3 dark:border-amber-900/50 dark:bg-amber-950/30">
-          <p className="min-w-0 flex-1 text-[13px]">
+          <p className="min-w-0 flex-1 text-body-md">
             <span className="font-semibold">{view.request.externalAccountId}</span>
             <span className="text-neutral-500">
               {' '}
@@ -906,12 +906,12 @@ function ShopifyConnectState({
           </Button>
         </div>
       ) : state === 'IN_PROGRESS' ? (
-        <p className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-3 text-[13px] dark:border-blue-900/50 dark:bg-blue-950/30">
+        <p className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-3 text-body-md dark:border-blue-900/50 dark:bg-blue-950/30">
           {t('channelsUi.conn.inProgress')}
         </p>
       ) : state === 'READY_TO_INSTALL' ? (
         <div className="space-y-3">
-          <p className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-3 text-[13px] dark:border-blue-900/50 dark:bg-blue-950/30">
+          <p className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-3 text-body-md dark:border-blue-900/50 dark:bg-blue-950/30">
             {t('channelsUi.conn.readyToInstall')}
           </p>
           {view?.installUrl ? (
@@ -922,7 +922,7 @@ function ShopifyConnectState({
           ) : null}
         </div>
       ) : (
-        <p className="text-[13px] text-neutral-500">{t('channelsUi.conn.connecting')}</p>
+        <p className="text-button text-neutral-500">{t('channelsUi.conn.connecting')}</p>
       )}
     </Card>
   )

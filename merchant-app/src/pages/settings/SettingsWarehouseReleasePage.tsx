@@ -115,7 +115,7 @@ export function SettingsWarehouseReleasePage() {
     <div>
       {!canManage ? <SettingsReadonlyBanner /> : null}
       {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           {error}
         </p>
       ) : null}
@@ -155,7 +155,7 @@ export function SettingsWarehouseReleasePage() {
             {sortedTimes.map((hm) => (
               <li
                 key={hm}
-                className="flex items-center justify-between rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[13px] dark:border-white/[0.08]"
+                className="flex items-center justify-between rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-body-md dark:border-white/[0.08]"
               >
                 <span className="font-medium tabular-nums">{hm}</span>
                 {canManage ? (
@@ -171,7 +171,7 @@ export function SettingsWarehouseReleasePage() {
               </li>
             ))}
             {!sortedTimes.length ? (
-              <li className="text-[13px] text-neutral-500">{t('settings.warehouseRelease.timesEmpty')}</li>
+              <li className="text-body-md text-neutral-500">{t('settings.warehouseRelease.timesEmpty')}</li>
             ) : null}
           </ul>
           {canManage ? (

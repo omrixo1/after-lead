@@ -109,8 +109,8 @@ export function Avatar({
     <span className={cn('relative inline-flex shrink-0', size === 'sm' ? 'size-6' : 'size-8')}>
       <span
         className={cn(
-          'flex size-full items-center justify-center rounded-full bg-neutral-200 font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100',
-          size === 'sm' ? 'text-[9px]' : 'text-[11px]',
+          'flex size-full items-center justify-center rounded-full bg-neutral-200 font-medium text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100',
+          size === 'sm' ? 'text-[9px]' : 'text-body-xs',
         )}
       >
         {initials(label)}
@@ -318,17 +318,17 @@ export function SettingsUsersPage() {
 
       {isOwner && teamAiUsage ? (
         <section className="mb-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-          <h3 className="text-sm font-semibold">{t('assistant.teamUsage')}</h3>
-          <p className="mt-0.5 text-[12px] text-neutral-500">{t('assistant.teamUsageHint')}</p>
+          <h3 className="text-sm font-medium">{t('assistant.teamUsage')}</h3>
+          <p className="mt-0.5 text-details text-neutral-500">{t('assistant.teamUsageHint')}</p>
           <ul className="mt-3 divide-y divide-neutral-100 dark:divide-neutral-800">
             {teamAiUsage.users.map((u) => (
               <li
                 key={u.userId}
-                className="flex items-center justify-between gap-3 py-2 text-[13px]"
+                className="flex items-center justify-between gap-3 py-2 text-body-md"
               >
                 <span className="min-w-0 truncate">
                   {u.fullName || u.email}
-                  <span className="ms-1 text-[11px] text-neutral-500">{u.role}</span>
+                  <span className="ms-1 text-body-xs text-neutral-500">{u.role}</span>
                 </span>
                 <span
                   className={cn(
@@ -348,7 +348,7 @@ export function SettingsUsersPage() {
         </section>
       ) : null}
       {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{error}</p>
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800">{error}</p>
       ) : null}
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -385,9 +385,9 @@ export function SettingsUsersPage() {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-body-md">
           <thead>
-            <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
+            <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.email')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
@@ -412,7 +412,7 @@ export function SettingsUsersPage() {
                       <span className="min-w-0">
                         <span className="flex items-center gap-2">
                           <span className="truncate font-medium">{row.invitation.email}</span>
-                          <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+                          <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
                             {t('settings.users.pending')}
                           </span>
                         </span>
@@ -428,7 +428,7 @@ export function SettingsUsersPage() {
                     <span className="flex max-w-[220px] flex-wrap gap-1">
                       {row.invitation.teams.length ? (
                         row.invitation.teams.map((team) => (
-                          <span key={team.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium dark:bg-neutral-800">
+                          <span key={team.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
                             {team.name}
                           </span>
                         ))
@@ -467,12 +467,12 @@ export function SettingsUsersPage() {
                       />
                       <span className="truncate font-medium">{memberLabel(row.member)}</span>
                       {row.member.disabledAt ? (
-                        <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                        <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                           {t('settings.employee.deactivatedBadge')}
                         </span>
                       ) : null}
                       {!row.member.user.hasAppAccess ? (
-                        <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                        <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                           {t('settings.employee.noAppAccess')}
                         </span>
                       ) : null}
@@ -503,7 +503,7 @@ export function SettingsUsersPage() {
                     <span className="flex max-w-[220px] flex-wrap gap-1">
                       {row.member.teams.length ? (
                         row.member.teams.map((team) => (
-                          <span key={team.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium dark:bg-neutral-800">
+                          <span key={team.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
                             {team.name}
                           </span>
                         ))
@@ -521,9 +521,9 @@ export function SettingsUsersPage() {
                           row.member.storeBoutiqueIds.map((id) => {
                             const store = storeOptions.find((b) => b.id === id)
                             return store ? (
-                              <StoreBadge key={id} boutique={store} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium dark:bg-neutral-800" />
+                              <StoreBadge key={id} boutique={store} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800" />
                             ) : (
-                              <span key={id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] dark:bg-neutral-800">
+                              <span key={id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
                                 {id.slice(0, 6)}
                               </span>
                             )
@@ -593,7 +593,7 @@ export function SettingsUsersPage() {
                     <td className="px-3 py-2.5">
                       {aiConfig && row.member.user.hasAppAccess ? (
                         <select
-                          className={cn(sx.control, 'min-w-[11rem] text-[12px]')}
+                          className={cn(sx.control, 'min-w-[11rem] text-body-sm')}
                           disabled={aiBusyId === row.member.user.id || Boolean(row.member.disabledAt)}
                           value={userAccessChoice(aiConfig, row.member.user.id)}
                           aria-label={t('settings.users.col.aiAccess')}
@@ -620,7 +620,7 @@ export function SettingsUsersPage() {
                         <span className="text-neutral-400">—</span>
                       )}
                       {aiConfig && row.member.user.hasAppAccess ? (
-                        <span className="mt-1 block text-[11px] text-neutral-500">
+                        <span className="mt-1 block text-body-xs text-neutral-500">
                           {aiFlagLabel(
                             t,
                             resolveEffectiveAccess(
@@ -707,7 +707,7 @@ export function SettingsUsersPage() {
         </table>
       </div>
 
-      <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
+      <div className="mt-3 flex items-center justify-between text-body-md text-neutral-500">
         <span>{t('settings.users.count', { count: rows.length, page, pageCount })}</span>
         <span className="flex gap-2">
           <Button variant="secondary" type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
@@ -860,7 +860,7 @@ function BackupsPopover({
   const [selected, setSelected] = useState<string[]>(member.backupUserIds)
   return (
     <span className="block">
-        <span className="block px-1 pb-1 text-[12px] font-medium text-neutral-500">
+        <span className="block px-1 pb-1 text-body-sm text-neutral-500">
           {t('settings.users.backupsOf', { name: memberLabel(member) })}
         </span>
         <span className="block max-h-48 overflow-y-auto">
@@ -881,12 +881,12 @@ function BackupsPopover({
                   }
                 />
                 <Avatar size="sm" name={memberLabel(candidate)} />
-                <span className="min-w-0 flex-1 truncate text-[13px]">{memberLabel(candidate)}</span>
+                <span className="min-w-0 flex-1 truncate text-label">{memberLabel(candidate)}</span>
               </label>
             )
           })}
           {candidates.length === 0 ? (
-            <span className="block px-1.5 py-2 text-[12px] text-neutral-400">{t('settings.users.noOtherUser')}</span>
+            <span className="block px-1.5 py-2 text-body-sm text-neutral-400">{t('settings.users.noOtherUser')}</span>
           ) : null}
         </span>
         <span className="mt-1 flex justify-end gap-2 border-t border-neutral-100 pt-2 dark:border-neutral-800">
@@ -1132,8 +1132,8 @@ function UserDrawer({
                     presence={member.presence}
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-medium">{memberLabel(member)}</span>
-                    <span className="block truncate text-[12px] text-neutral-500">
+                    <span className="block truncate text-body-md">{memberLabel(member)}</span>
+                    <span className="block truncate text-label-sm text-neutral-500">
                       {member.user.hasAppAccess
                         ? [member.user.phone, member.user.email].filter(Boolean).join(' · ') || '—'
                         : t('settings.employee.noAppAccess')}
@@ -1169,7 +1169,7 @@ function UserDrawer({
                       placeholder={t('settings.employee.phonePlaceholder')}
                       onChange={(event) => setPhone(event.target.value)}
                     />
-                    <span className="mt-1 block text-[12px] text-neutral-500">{t('settings.employee.phoneHelp')}</span>
+                    <span className="mt-1 block text-body-sm text-neutral-500">{t('settings.employee.phoneHelp')}</span>
                   </label>
                   <label className="block">
                     <span className={sx.label}>{t('settings.employee.email')}</span>
@@ -1234,8 +1234,8 @@ function UserDrawer({
               {member ? (
                 <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
                   <div className="min-w-0">
-                    <p className="text-[13px] font-medium">{t('settings.users.admin')}</p>
-                    <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">{t('settings.users.adminHelp')}</p>
+                    <p className="text-body-md">{t('settings.users.admin')}</p>
+                    <p className="mt-0.5 text-body-sm text-neutral-500">{t('settings.users.adminHelp')}</p>
                   </div>
                   <Switch checked={isAdmin} onCheckedChange={setIsAdmin} aria-label={t('settings.users.admin')} />
                 </div>
@@ -1335,26 +1335,26 @@ function UserDrawer({
                             )
                           }
                         />
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{team.name}</span>
-                        <span className="text-[12px] text-neutral-400">
+                        <span className="min-w-0 flex-1 truncate text-body-md">{team.name}</span>
+                        <span className="text-body-sm text-neutral-400">
                           {t('settings.users.memberCount', { count: team.members.length })}
                         </span>
                       </label>
                     )
                   })}
                   {teams.length === 0 ? (
-                    <p className="rounded-lg bg-neutral-50 px-3 py-2 text-[12px] text-neutral-500 dark:bg-neutral-900">
+                    <p className="rounded-lg bg-neutral-50 px-3 py-2 text-body-sm text-neutral-500 dark:bg-neutral-900">
                       {t('settings.users.noTeamYet')}
                     </p>
                   ) : null}
                 </div>
-                {stageHelp ? <p className="mt-2 text-[12px] leading-5 text-neutral-500">{stageHelp}</p> : null}
+                {stageHelp ? <p className="mt-2 text-body-sm text-neutral-500">{stageHelp}</p> : null}
               </div>
 
               {member && wmsEnabled && isAdmin ? (
                 <div>
                   <span className={sx.label}>{t('wms.staff.warehouses')}</span>
-                  <p className="mt-1 text-[12px] text-neutral-500">{t('wms.staff.adminAll')}</p>
+                  <p className="mt-1 text-label-sm text-neutral-500">{t('wms.staff.adminAll')}</p>
                 </div>
               ) : null}
 
@@ -1366,9 +1366,9 @@ function UserDrawer({
                       {staffWhIds.length}/{warehouses.length}
                     </span>
                   </span>
-                  <p className="mt-1 text-[12px] text-neutral-500">{t('wms.staff.hint')}</p>
+                  <p className="mt-1 text-details text-neutral-500">{t('wms.staff.hint')}</p>
                   {staffLoadedFor === member.user.id && staffWhIds.length === 0 && warehouses.length > 1 ? (
-                    <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-3 py-2 text-[12px] text-amber-900 dark:text-amber-100">
+                    <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-3 py-2 text-body-sm text-amber-900 dark:text-amber-100">
                       {t('wms.staff.noneWarning')}
                     </p>
                   ) : null}
@@ -1397,14 +1397,14 @@ function UserDrawer({
                               )
                             }
                           />
-                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                          <span className="min-w-0 flex-1 truncate text-body-md">
                             {wh.name}
                           </span>
                         </label>
                       )
                     })}
                     {warehouses.length === 0 ? (
-                      <p className="text-[12px] text-neutral-500">—</p>
+                      <p className="text-body-sm text-neutral-500">—</p>
                     ) : null}
                   </div>
                 </div>
@@ -1414,7 +1414,7 @@ function UserDrawer({
               (member ? !isAdmin : newRole !== 'TENANT_ADMIN') ? (
                 <div>
                   <span className={sx.label}>{t('team.stores.title')}</span>
-                  <p className="mt-1 text-[12px] text-neutral-500">{t('team.stores.help')}</p>
+                  <p className="mt-1 text-label-sm text-neutral-500">{t('team.stores.help')}</p>
                   <div className="mt-2 flex gap-2" role="radiogroup" aria-label={t('team.stores.title')}>
                     {[
                       { value: false, label: t('team.stores.all') },
@@ -1423,7 +1423,7 @@ function UserDrawer({
                       <label
                         key={String(opt.value)}
                         className={cn(
-                          'flex flex-1 cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-[13px] font-medium',
+                          'flex flex-1 cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-body-md',
                           restrictStores === opt.value
                             ? 'border-primary/40 bg-primary/5'
                             : 'border-neutral-200 dark:border-neutral-700',
@@ -1466,7 +1466,7 @@ function UserDrawer({
                                 )
                               }
                             />
-                            <StoreBadge boutique={store} className="text-[13px] font-medium" />
+                            <StoreBadge boutique={store} className="text-label" />
                           </label>
                         )
                       })}
@@ -1476,12 +1476,12 @@ function UserDrawer({
               ) : member && storeOptions.length > 1 && isAdmin ? (
                 <div>
                   <span className={sx.label}>{t('team.stores.title')}</span>
-                  <p className="mt-1 text-[12px] text-neutral-500">{t('team.stores.adminNote')}</p>
+                  <p className="mt-1 text-label-sm text-neutral-500">{t('team.stores.adminNote')}</p>
                 </div>
               ) : null}
 
               {formError ? (
-                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{formError}</p>
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800">{formError}</p>
               ) : null}
             </ModalBody>
 

@@ -94,11 +94,11 @@ export function OutcomeSummaryRow({
     >
       <span className="flex min-w-0 shrink items-center gap-2 sm:max-w-[40%]">
         <Icon className={cn('size-4 shrink-0', meta.className)} />
-        <span className="truncate whitespace-nowrap text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+        <span className="truncate whitespace-nowrap text-label text-neutral-800 dark:text-neutral-100">
           {outcomeLabel(rule, t)}
         </span>
         {customized ? (
-          <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+          <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
             {t('settings.outcomes.customized')}
           </span>
         ) : null}
@@ -108,14 +108,14 @@ export function OutcomeSummaryRow({
           <TooltipTrigger asChild>
             <span
               className={cn(
-                'min-w-0 flex-1 break-words text-[13px] text-neutral-500 dark:text-neutral-400',
+                'min-w-0 flex-1 break-words text-body-md text-neutral-500 dark:text-neutral-400',
                 ['line-clamp-2', 'sm:line-clamp-1'],
               )}
             >
               {sentence}
             </span>
           </TooltipTrigger>
-          <TooltipContent side="bottom" className="max-w-sm text-[12px]">
+          <TooltipContent side="bottom" className="max-w-sm text-body-sm">
             {sentence}
           </TooltipContent>
         </Tooltip>
@@ -225,14 +225,14 @@ export function OutcomeRuleDrawer({
     <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
       <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         <ModalHeader title={outcomeLabel(rule, t)} onClose={onClose}>
-          <p className="mt-2 rounded-lg bg-neutral-50 px-3 py-2 text-[13px] text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
+          <p className="mt-2 rounded-lg bg-neutral-50 px-3 py-2 text-body-md text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
             {sentence}
           </p>
         </ModalHeader>
 
         <ModalBody className="flex flex-col gap-4">
           <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-neutral-500">
+            <span className="mb-1 block text-label-sm font-medium text-neutral-500">
               {t('settings.outcomes.drawer.targetStage')}
             </span>
             <select
@@ -252,7 +252,7 @@ export function OutcomeRuleDrawer({
             <>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="mb-1 block text-[12px] font-medium text-neutral-500">
+                  <span className="mb-1 block text-label-sm font-medium text-neutral-500">
                     {t('settings.outcomes.drawer.delay')}
                   </span>
                   <span className="flex">
@@ -278,7 +278,7 @@ export function OutcomeRuleDrawer({
                       <option value="h">{t('settings.outcomes.unit.hour')}</option>
                     </select>
                   </span>
-                  <span className="mt-1 block text-[12px] text-neutral-500">
+                  <span className="mt-1 block text-details text-neutral-500">
                     {t('settings.outcomes.drawer.delayHintPrefix')}{' '}
                     <Link
                       to="/app/settings/confirmation/horaires"
@@ -290,7 +290,7 @@ export function OutcomeRuleDrawer({
                   </span>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[12px] font-medium text-neutral-500">
+                  <span className="mb-1 block text-label-sm font-medium text-neutral-500">
                     {t('settings.outcomes.drawer.maxAttempts')}
                   </span>
                   <input
@@ -311,7 +311,7 @@ export function OutcomeRuleDrawer({
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-[12px] font-medium text-neutral-500">
+                <span className="mb-1 block text-label-sm font-medium text-neutral-500">
                   {t('settings.outcomes.drawer.then')}
                 </span>
                 <select
@@ -327,14 +327,14 @@ export function OutcomeRuleDrawer({
                   <StageOptions stages={stages} includeId={draft.failureStageId} />
                 </select>
                 {failureMissing ? (
-                  <span className="mt-1 block text-[12px] text-red-600 dark:text-red-400">
+                  <span className="mt-1 block text-body-sm text-red-600 dark:text-red-400">
                     {t('settings.outcomes.drawer.failureRequired')}
                   </span>
                 ) : null}
               </label>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[13px] text-neutral-700 dark:text-neutral-200">
+                <span className="text-body-md text-neutral-700 dark:text-neutral-200">
                   {t('settings.outcomes.drawer.countsAsNoContact')}
                 </span>
                 <Switch
@@ -348,7 +348,7 @@ export function OutcomeRuleDrawer({
           ) : null}
 
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[13px] text-neutral-700 dark:text-neutral-200">
+            <span className="text-body-md text-neutral-700 dark:text-neutral-200">
               {t('settings.outcomes.drawer.requiresReason')}
             </span>
             <Switch
@@ -440,7 +440,7 @@ export function OutcomesList({
         if (rows.length === 0) return null
         return (
           <div key={group.id} className="mb-2">
-            <p className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400 first:pt-1">
+            <p className="px-1 pb-1 pt-3 text-body-xs uppercase tracking-wide text-neutral-400 first:pt-1">
               {t(`settings.outcomes.group.${group.id}` as 'settings.outcomes.group.contact')}
             </p>
             <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
@@ -466,7 +466,7 @@ export function OutcomesList({
       })}
       {rules.some((rule) => !OUTCOME_GROUPS.some((g) => g.outcomes.includes(rule.outcome))) ? (
         <div className="mb-2">
-          <p className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+          <p className="px-1 pb-1 pt-3 text-body-xs uppercase tracking-wide text-neutral-400">
             {t('settings.outcomes.group.other')}
           </p>
           <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">

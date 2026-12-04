@@ -224,7 +224,7 @@ export function SettingsSecurityPage() {
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
       {mustEnroll ? (
-        <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+        <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
           {t('settings.security.totpRequiredBanner')}
         </div>
       ) : null}
@@ -239,7 +239,7 @@ export function SettingsSecurityPage() {
             )}
             <span
               className={cn(
-                'inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-medium',
+                'inline-flex items-center rounded-full px-2.5 py-1 text-body-sm',
                 status.enabled
                   ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100'
                   : 'bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300',
@@ -248,7 +248,7 @@ export function SettingsSecurityPage() {
               {status.enabled ? t('settings.security.totpOn') : t('settings.security.totpOff')}
             </span>
             {status.enabled ? (
-              <span className="text-[12px] text-neutral-500 dark:text-neutral-400">
+              <span className="text-body-sm text-neutral-500 dark:text-neutral-400">
                 {t('settings.security.totpBackupRemaining', { count: status.backupCodesRemaining })}
               </span>
             ) : null}
@@ -267,13 +267,13 @@ export function SettingsSecurityPage() {
 
           {setup ? (
             <div className="space-y-3 py-2">
-              <p className="text-[13px] text-neutral-700 dark:text-neutral-200">{t('settings.security.totpStep1')}</p>
+              <p className="text-body-md text-neutral-700 dark:text-neutral-200">{t('settings.security.totpStep1')}</p>
               <div
                 className="inline-block rounded-lg bg-white p-3 [&_svg]:h-44 [&_svg]:w-44"
                 dangerouslySetInnerHTML={{ __html: setup.qrSvg }}
               />
               <SettingsField label={t('settings.security.totpSecret')}>
-                <code className="block break-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[13px] text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100">
+                <code className="block break-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-body-md text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100">
                   {setup.secret}
                 </code>
               </SettingsField>
@@ -310,7 +310,7 @@ export function SettingsSecurityPage() {
                 {backupCodes.map((c) => (
                   <code
                     key={c}
-                    className="rounded-md bg-surface-2 px-2 py-1.5 text-center font-mono text-[13px] text-neutral-900 dark:text-neutral-100"
+                    className="rounded-md bg-surface-2 px-2 py-1.5 text-center font-mono text-body-md text-neutral-900 dark:text-neutral-100"
                   >
                     {c}
                   </code>
@@ -411,7 +411,7 @@ export function SettingsSecurityPage() {
                   <li key={s.id} className="flex items-center gap-3 py-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+                        <span className="text-body-md text-neutral-900 dark:text-neutral-50">
                           {s.clientKind === 'mobile'
                             ? [t('settings.security.mobileApp'), s.deviceModel, s.appVersion ? `v${s.appVersion}` : null]
                                 .filter(Boolean)
@@ -419,12 +419,12 @@ export function SettingsSecurityPage() {
                             : describeUa(s.userAgent, t('settings.security.unknownDevice'), t('security.unknownBrowser'))}
                         </span>
                         {s.current ? (
-                          <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100">
+                          <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-body-xs text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100">
                             {t('settings.security.thisSession')}
                           </span>
                         ) : null}
                       </div>
-                      <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">
+                      <p className="mt-0.5 text-body-sm text-neutral-500 dark:text-neutral-400">
                         {s.ip ?? '—'} · {t('settings.security.lastActivity')} {formatDate(s.lastSeenAt ?? s.createdAt)} ·{' '}
                         {t('settings.security.signedInAt')} {formatDate(s.createdAt)}
                       </p>
@@ -454,7 +454,7 @@ export function SettingsSecurityPage() {
               ) : null}
             </>
           ) : (
-            <p className="py-3 text-[13px] text-neutral-500 dark:text-neutral-400">{t('settings.security.empty')}</p>
+            <p className="py-3 text-body-md text-neutral-500 dark:text-neutral-400">{t('settings.security.empty')}</p>
           )}
         </SettingsSection>
 
@@ -465,7 +465,7 @@ export function SettingsSecurityPage() {
                 <li key={h.id} className="flex items-center gap-3 py-2.5">
                   <span
                     className={cn(
-                      'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
+                      'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-body-xs',
                       h.success
                         ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100'
                         : 'bg-red-100 text-red-900 dark:bg-red-500/20 dark:text-red-100',
@@ -473,23 +473,23 @@ export function SettingsSecurityPage() {
                   >
                     {h.success ? t('settings.security.loginSuccess') : t('settings.security.loginFailure')}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-700 dark:text-neutral-200">
+                  <span className="min-w-0 flex-1 truncate text-body-md text-neutral-700 dark:text-neutral-200">
                     {describeUa(h.userAgent, t('settings.security.unknownDevice'), t('security.unknownBrowser'))}
                     {h.ip ? ` · ${h.ip}` : ''}
                   </span>
                   {h.suspicious ? (
-                    <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2 py-0.5 text-body-xs text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
                       {t('settings.security.suspicious')}
                     </span>
                   ) : null}
-                  <span className="shrink-0 text-[12px] text-neutral-500 dark:text-neutral-400">
+                  <span className="shrink-0 text-body-sm text-neutral-500 dark:text-neutral-400">
                     {formatDate(h.createdAt)}
                   </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="py-3 text-[13px] text-neutral-500 dark:text-neutral-400">{t('settings.security.empty')}</p>
+            <p className="py-3 text-body-md text-neutral-500 dark:text-neutral-400">{t('settings.security.empty')}</p>
           )}
         </SettingsSection>
       </div>

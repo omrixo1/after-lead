@@ -96,16 +96,16 @@ function SortableCriterionRow({
         >
           ⋮⋮
         </span>
-        <span className="mt-0.5 w-5 shrink-0 text-center text-[12px] font-semibold text-neutral-500">
+        <span className="mt-0.5 w-5 shrink-0 text-center text-body-sm text-neutral-500">
           {index + 1}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+              <p className="text-body-md text-neutral-900 dark:text-neutral-100">
                 {t(`settings.agentPriority.crit.${itemKey}` as 'settings.agentPriority.crit.delivery_rate')}
               </p>
-              <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">
+              <p className="mt-0.5 text-body-sm text-neutral-500">
                 {t(`settings.agentPriority.crit.${itemKey}.help` as 'settings.agentPriority.crit.delivery_rate.help')}
               </p>
             </div>
@@ -189,8 +189,8 @@ export function AgentPriorityEditor({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 px-3 py-2.5 dark:border-white/10">
         <div>
-          <p className="text-[13px] font-medium">{t('settings.agentPriority.enableLabel')}</p>
-          <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">
+          <p className="text-label">{t('settings.agentPriority.enableLabel')}</p>
+          <p className="mt-0.5 text-label-sm text-neutral-500">
             {t('settings.agentPriority.enableHelp')}
           </p>
         </div>
@@ -203,13 +203,13 @@ export function AgentPriorityEditor({
       </div>
 
       {!value.enabled ? (
-        <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-2.5 text-[12px] text-neutral-500 dark:border-white/10">
+        <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-2.5 text-body-sm text-neutral-500 dark:border-white/10">
           {t('settings.agentPriority.enableOffNote')}
         </p>
       ) : (
         <>
           <div className="space-y-3">
-            <p className="text-[13px] font-medium">{t('settings.agentPriority.scoreTitle')}</p>
+            <p className="text-heading-md">{t('settings.agentPriority.scoreTitle')}</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <SettingsField label={t('settings.agentPriority.windowLabel')}>
                 <select
@@ -232,7 +232,7 @@ export function AgentPriorityEditor({
                 })}
               </SettingsField>
             </div>
-            <p className="text-[12px] leading-5 text-neutral-500">
+            <p className="text-body-sm text-neutral-500">
               {t('settings.agentPriority.minHandledHelp', { count: value.minHandled })}
             </p>
             <div className="flex flex-wrap items-center gap-3">
@@ -251,7 +251,7 @@ export function AgentPriorityEditor({
                     : t('settings.agentPriority.recalc')}
                 </Button>
               ) : null}
-              <span className="text-[12px] text-neutral-500">
+              <span className="text-button text-neutral-500">
                 {lastComputedAt
                   ? t('settings.agentPriority.lastComputed', {
                       date: formatAppDateTime(lastComputedAt),
@@ -262,8 +262,8 @@ export function AgentPriorityEditor({
           </div>
 
           <div className="space-y-2 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
-            <p className="text-[13px] font-medium">{t('settings.agentPriority.criteriaTitle')}</p>
-            <p className="text-[12px] leading-5 text-neutral-500">
+            <p className="text-heading-md">{t('settings.agentPriority.criteriaTitle')}</p>
+            <p className="text-body-sm text-neutral-500">
               {t('settings.agentPriority.criteriaHelp')}
             </p>
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -296,7 +296,7 @@ export function AgentPriorityEditor({
           </div>
 
           <div className="space-y-3 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
-            <p className="text-[13px] font-medium">{t('settings.agentPriority.rulesTitle')}</p>
+            <p className="text-heading-md">{t('settings.agentPriority.rulesTitle')}</p>
             <SettingsToggleRow
               label={t('settings.agentPriority.highValue')}
               tip={t('settings.agentPriority.highValueHelp')}
@@ -363,7 +363,7 @@ export function AgentPriorityEditor({
                             })
                           }
                         />
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                        <span className="min-w-0 flex-1 truncate text-body-md">
                           {store.name}
                         </span>
                       </label>
@@ -371,7 +371,7 @@ export function AgentPriorityEditor({
                   })}
                 </div>
               ) : (
-                <p className="text-[12px] text-neutral-500">
+                <p className="text-body-sm text-neutral-500">
                   {t('settings.agentPriority.channelsNone')}
                 </p>
               )
@@ -397,10 +397,10 @@ export function AgentPriorityEditor({
                 ariaLabel: t('settings.agentPriority.fairnessLabel'),
               })}
             </SettingsField>
-            <p className="text-[12px] leading-5 text-neutral-500 sm:col-span-2">
+            <p className="text-body-sm text-neutral-500 sm:col-span-2">
               {t('settings.agentPriority.fallbackHelp')}
             </p>
-            <p className="text-[12px] leading-5 text-neutral-500 sm:col-span-2">
+            <p className="text-body-sm text-neutral-500 sm:col-span-2">
               {t('settings.agentPriority.fairnessHelp')}
             </p>
           </div>

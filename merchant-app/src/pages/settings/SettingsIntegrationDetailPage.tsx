@@ -53,7 +53,7 @@ import { SkeletonForm } from '@afterlead/ui'
 const NOTIFY_KEY = 'apps.notify'
 
 const inputClass =
-  'h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100'
+  'h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100'
 
 type DeleteState = {
   id: string
@@ -325,7 +325,7 @@ export function SettingsIntegrationDetailPage() {
       {loading ? (
         <div className="h-[220px] animate-pulse rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-800" />
       ) : !entry ? (
-        <div className="rounded-2xl border border-dashed border-neutral-200 px-4 py-16 text-center text-[13px] text-neutral-500 dark:border-neutral-800">
+        <div className="rounded-2xl border border-dashed border-neutral-200 px-4 py-16 text-center text-body-md text-neutral-500 dark:border-neutral-800">
           {t('settings.integrations.detail.unknown')}
         </div>
       ) : (
@@ -341,15 +341,15 @@ export function SettingsIntegrationDetailPage() {
               />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+                  <h1 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-100">
                     {entry.displayName}
                   </h1>
                   {entry.comingSoon ? (
-                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
                       {t('settings.integrations.soon')}
                     </span>
                   ) : entry.connectedCount > 0 ? (
-                    <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-300">
+                    <span className="rounded-full bg-green-50 px-2 py-0.5 text-body-xs text-green-700 dark:bg-green-500/10 dark:text-green-300">
                       {t('settings.integrations.connectedBadge', { count: entry.connectedCount })}
                     </span>
                   ) : null}
@@ -360,7 +360,7 @@ export function SettingsIntegrationDetailPage() {
 
           {entry.comingSoon ? (
             <section className="rounded-2xl border border-dashed border-surface-border bg-surface-2 p-5">
-              <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+              <p className="text-body-md text-neutral-600 dark:text-neutral-300">
                 {t('settings.integrations.detail.soonBody')}
               </p>
               <Button
@@ -408,7 +408,7 @@ export function SettingsIntegrationDetailPage() {
                 <div className="grid gap-4">
                   <div className="flex flex-wrap items-center gap-3">
                     <IntegrationStatusPill status="connected" />
-                    <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                    <span className="text-body-md text-neutral-800 dark:text-neutral-100">
                       {shipper.orgName ?? 'Shipper'}
                     </span>
                     {shipper.serviceMode === 'DELIVERY_ONLY' ? (
@@ -491,14 +491,14 @@ export function SettingsIntegrationDetailPage() {
                   </Button>
                 </div>
               ) : (
-                <p className="text-[13px] text-neutral-500">
+                <p className="text-body-md text-neutral-500">
                   {t('settings.integrations.detail.noAccount')}
                 </p>
               )}
             </section>
           ) : isCarrier ? (
             <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-              <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+              <p className="text-body-md text-neutral-600 dark:text-neutral-300">
                 {t('settings.integrations.detail.carrierLead')}
               </p>
               <div className="mt-4 grid gap-2">
@@ -507,22 +507,22 @@ export function SettingsIntegrationDetailPage() {
                     key={account.id}
                     className="flex flex-wrap items-center gap-3 rounded-xl border border-neutral-100 px-3.5 py-2.5 dark:border-white/[0.06]"
                   >
-                    <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                    <span className="text-body-md text-neutral-800 dark:text-neutral-100">
                       {account.name}
                     </span>
                     <IntegrationStatusPill status={account.active ? 'connected' : 'disconnected'} />
                     {account.isDefault ? (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
                         {t('settings.integrations.usedBy.default_carrier')}
                       </span>
                     ) : null}
                     {account.warehouseName ? (
-                      <span className="text-[12px] text-neutral-500">{account.warehouseName}</span>
+                      <span className="text-body-sm text-neutral-500">{account.warehouseName}</span>
                     ) : null}
                   </div>
                 ))}
                 {carrierAccounts.length === 0 ? (
-                  <p className="text-[13px] text-neutral-500">
+                  <p className="text-body-md text-neutral-500">
                     {t('settings.integrations.detail.noAccount')}
                   </p>
                 ) : null}
@@ -541,7 +541,7 @@ export function SettingsIntegrationDetailPage() {
           ) : (
             <div className="grid gap-4">
               <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-                <h2 className="mb-3 text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
+                <h2 className="mb-3 text-body-md text-neutral-900 dark:text-neutral-100">
                   {t('settings.integrations.detail.accounts')}
                 </h2>
                 <div className="grid gap-2">
@@ -551,10 +551,10 @@ export function SettingsIntegrationDetailPage() {
                       className="flex flex-wrap items-center gap-3 rounded-xl border border-neutral-100 px-3.5 py-2.5 dark:border-white/[0.06]"
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                        <span className="block truncate text-body-md text-neutral-800 dark:text-neutral-100">
                           {row.name}
                         </span>
-                        <span className="block truncate text-[12px] text-neutral-500">
+                        <span className="block truncate text-body-sm text-neutral-500">
                           {row.account}
                         </span>
                       </span>
@@ -583,7 +583,7 @@ export function SettingsIntegrationDetailPage() {
                     </div>
                   ))}
                   {accounts.length === 0 ? (
-                    <p className="text-[13px] text-neutral-500">
+                    <p className="text-body-md text-neutral-500">
                       {t('settings.integrations.detail.noAccount')}
                     </p>
                   ) : null}

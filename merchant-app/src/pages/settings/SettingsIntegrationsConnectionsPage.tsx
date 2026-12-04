@@ -178,9 +178,9 @@ export function SettingsIntegrationsConnectionsPage() {
       {!manage ? <SettingsReadonlyBanner /> : null}
 
       <div className="overflow-x-auto rounded-2xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[900px] text-left text-[13px]">
+        <table className="w-full min-w-[900px] text-left text-body-md">
           <thead>
-            <tr className="border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-400 dark:border-white/[0.06]">
+            <tr className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-white/[0.06]">
               <th className="px-4 py-2.5 font-medium">{t('settings.integrations.col.name')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.integrations.col.integration')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.integrations.col.account')}</th>

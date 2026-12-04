@@ -29,7 +29,7 @@ export function InventorySettingsShell({
 
   if (loading) return <SettingsPageSkeleton variant={skeleton} withHeader={false} sections={sections} />
   if (!settings || !draft || !baseline) {
-    return <p className="text-[13px] text-destructive">{error ?? t('common.error')}</p>
+    return <p className="text-body-md text-destructive">{error ?? t('common.error')}</p>
   }
 
   return (

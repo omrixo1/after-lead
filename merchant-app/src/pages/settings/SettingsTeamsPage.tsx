@@ -139,7 +139,7 @@ export function SettingsTeamsPage() {
         }
       />
       {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{error}</p>
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800">{error}</p>
       ) : null}
 
       <div className="relative mb-4 max-w-sm">
@@ -155,7 +155,7 @@ export function SettingsTeamsPage() {
 
       {selected.size > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2">
-          <span className="text-[13px] font-medium">{t('settings.teams.selectedCount', { count: selected.size })}</span>
+          <span className="text-body-md">{t('settings.teams.selectedCount', { count: selected.size })}</span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
           <Button
             variant="ghost"
@@ -183,9 +183,9 @@ export function SettingsTeamsPage() {
       ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[640px] text-[13px]">
+        <table className="w-full min-w-[640px] text-body-md">
           <thead>
-            <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
+            <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
               <th className="w-10 px-3 py-2.5">
                 <input
                   type="checkbox"
@@ -233,7 +233,7 @@ export function SettingsTeamsPage() {
                         <Avatar key={member.id} size="sm" name={member.fullName ?? member.email} email={member.email} />
                       ))}
                       {team.members.length > 6 ? (
-                        <span className="flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[9px] font-semibold text-neutral-500 dark:bg-neutral-800">
+                        <span className="flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[9px] font-medium text-neutral-500 dark:bg-neutral-800">
                           +{team.members.length - 6}
                         </span>
                       ) : null}
@@ -243,12 +243,12 @@ export function SettingsTeamsPage() {
                   <td className="px-3 py-2.5">
                     <span className="flex flex-wrap gap-1">
                       {modules.slice(0, 3).map((module) => (
-                        <span key={module.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium dark:bg-neutral-800">
+                        <span key={module.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
                           {t(permissionModuleLabelKey(module.id))}
                         </span>
                       ))}
                       {modules.length > 3 ? (
-                        <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800">
+                        <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800">
                           +{modules.length - 3}
                         </span>
                       ) : null}
@@ -346,9 +346,9 @@ function Section({
         aria-expanded={open}
       >
         <ChevronDown className={cn('size-4 text-neutral-400 transition-transform', !open && '-rotate-90')} />
-        <span className="flex-1 text-[13px] font-semibold">{title}</span>
+        <span className="flex-1 text-heading-md">{title}</span>
         {badge ? (
-          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800">
+          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-badge text-neutral-500 dark:bg-neutral-800">
             {badge}
           </span>
         ) : null}
@@ -472,7 +472,7 @@ function TeamDrawer({
         />
 
         <div className="flex shrink-0 items-center justify-between px-5 pt-3">
-          <span className="text-[12px] text-neutral-400">{dirty ? t('settings.common.unsavedChanges') : ''}</span>
+          <span className="text-body-sm text-neutral-400">{dirty ? t('settings.common.unsavedChanges') : ''}</span>
           <Button variant="link" size="sm" onClick={toggleAll}>
             {allOpen ? t('settings.teams.collapseAll') : t('settings.teams.expandAll')}
           </Button>
@@ -531,7 +531,7 @@ function TeamDrawer({
                       }}
                     >
                       <Avatar size="sm" name={member.user.fullName || member.user.phone || ''} />
-                      <span className="min-w-0 flex-1 truncate text-[13px]">{member.user.fullName || member.user.phone || ''}</span>
+                      <span className="min-w-0 flex-1 truncate text-body-md">{member.user.fullName || member.user.phone || ''}</span>
                       <Plus className="size-3.5 text-neutral-400" />
                     </Button>
                   ))}
@@ -545,8 +545,8 @@ function TeamDrawer({
                   <div key={userId} className="flex items-center gap-2 rounded-lg px-1.5 py-1.5">
                     <Avatar size="sm" name={member.user.fullName || member.user.phone || ''} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium">{member.user.fullName || member.user.phone || ''}</span>
-                      <span className="block truncate text-[11px] text-neutral-400">{member.user.email ?? member.user.phone ?? ''}</span>
+                      <span className="block truncate text-body-md">{member.user.fullName || member.user.phone || ''}</span>
+                      <span className="block truncate text-body-xs text-neutral-400">{member.user.email ?? member.user.phone ?? ''}</span>
                     </span>
                     <IconButton
                       icon={<X className="size-3.5" />}
@@ -563,7 +563,7 @@ function TeamDrawer({
                 )
               })}
               {draft.memberUserIds.length === 0 ? (
-                <p className="text-[12px] text-neutral-400">{t('settings.teams.noMemberYet')}</p>
+                <p className="text-body-sm text-neutral-400">{t('settings.teams.noMemberYet')}</p>
               ) : null}
             </div>
           </Section>
@@ -574,7 +574,7 @@ function TeamDrawer({
             open={openSections.permissions}
             onToggle={() => setOpenSections({ ...openSections, permissions: !openSections.permissions })}
           >
-            <label className="mb-2 flex cursor-pointer items-center gap-2 text-[13px] font-medium">
+            <label className="mb-2 flex cursor-pointer items-center gap-2 text-label">
               <input
                 type="checkbox"
                 className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
@@ -609,8 +609,8 @@ function TeamDrawer({
                           setDirty(true)
                         }}
                       />
-                      <span className="flex-1 text-[13px] font-semibold">{t(permissionModuleLabelKey(module.id))}</span>
-                      <span className="text-[11px] text-neutral-400">
+                      <span className="flex-1 text-label">{t(permissionModuleLabelKey(module.id))}</span>
+                      <span className="text-body-xs text-neutral-400">
                         {granted}/{keys.length}
                       </span>
                     </label>
@@ -630,8 +630,8 @@ function TeamDrawer({
                             }}
                           />
                           <span className="min-w-0">
-                            <span className="block text-[13px]">{t(permissionLabelKey(permission.key))}</span>
-                            <span className="block text-[11px] leading-4 text-neutral-400">{t(permissionDescKey(permission.key))}</span>
+                            <span className="block text-label">{t(permissionLabelKey(permission.key))}</span>
+                            <span className="block text-body-xs text-neutral-400">{t(permissionDescKey(permission.key))}</span>
                           </span>
                         </label>
                       ))}
@@ -649,7 +649,7 @@ function TeamDrawer({
             onToggle={() => setOpenSections({ ...openSections, stages: !openSections.stages })}
           >
             <div className="flex items-center justify-between gap-4">
-              <p className="flex items-center gap-1.5 text-[13px] font-medium">
+              <p className="flex items-center gap-1.5 text-body-md">
                 {t('settings.teams.restrict')}
                 <span title={t('settings.teams.restrictTitle')}>
                   <HelpCircle className="size-3.5 text-neutral-400" />
@@ -665,16 +665,16 @@ function TeamDrawer({
               />
             </div>
             {!draft.restrictStages ? (
-              <p className="mt-2 text-[12px] leading-5 text-neutral-500">{t('settings.teams.seesAll')}</p>
+              <p className="mt-2 text-body-sm text-neutral-500">{t('settings.teams.seesAll')}</p>
             ) : (
               <>
-                <p className="mt-2 text-[12px] leading-5 text-neutral-500">
+                <p className="mt-2 text-body-sm text-neutral-500">
                   {t('settings.teams.chooseStages')}
                 </p>
                 <div className="mt-3 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-                  <table className="w-full text-[13px]">
+                  <table className="w-full text-body-md">
                     <thead>
-                      <tr className="border-b border-neutral-100 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
+                      <tr className="border-b border-neutral-100 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
                         <th className="px-3 py-2 font-medium">{t('settings.teams.col.stage')}</th>
                         <th className="w-16 px-2 py-2 text-center font-medium">{t('settings.teams.col.view')}</th>
                         <th className="w-16 px-2 py-2 text-center font-medium">{t('settings.teams.col.manage')}</th>
@@ -721,7 +721,7 @@ function TeamDrawer({
                   </table>
                 </div>
                 {grantedView === 0 ? (
-                  <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+                  <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
                     {t('settings.teams.noStageYet')}
                   </p>
                 ) : null}
@@ -730,7 +730,7 @@ function TeamDrawer({
           </Section>
 
           {formError ? (
-            <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{formError}</p>
+            <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800">{formError}</p>
           ) : null}
         </ModalBody>
 

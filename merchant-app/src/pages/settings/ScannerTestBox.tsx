@@ -30,19 +30,19 @@ export function ScannerTestBox() {
       />
       <div
         role="status"
-        className="rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950/60"
+        className="rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950/60"
       >
         {report ? (
           <dl className="space-y-1.5">
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-neutral-500">{t('shippingUi.settings.scanTest.raw')}</dt>
-              <dd className="font-mono font-semibold" dir="ltr">
+              <dd className="font-mono font-medium" dir="ltr">
                 {visible(report.raw)}
               </dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-neutral-500">{t('shippingUi.settings.scanTest.code')}</dt>
-              <dd className="font-mono font-semibold" dir="ltr">
+              <dd className="font-mono font-medium" dir="ltr">
                 {report.code || '—'}
               </dd>
             </div>

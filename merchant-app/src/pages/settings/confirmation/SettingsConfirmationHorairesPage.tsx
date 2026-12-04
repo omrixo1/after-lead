@@ -162,7 +162,7 @@ export function SettingsConfirmationHorairesPage() {
                         })
                       }}
                       className={cn(
-                        'rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
+                        'rounded-md px-3 py-1.5 text-body-sm transition-colors',
                         selected
                           ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-neutral-50'
                           : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
@@ -255,7 +255,7 @@ export function SettingsConfirmationHorairesPage() {
                   disabled={!canManage}
                   onClick={() => toggleDay(day)}
                   className={cn(
-                    'rounded-md border px-2.5 py-1.5 text-[12px] font-medium transition-colors',
+                    'rounded-md border px-2.5 py-1.5 text-body-sm transition-colors',
                     on
                       ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
                       : 'border-neutral-200 text-neutral-500 dark:border-neutral-700 dark:text-neutral-400',
@@ -291,12 +291,12 @@ export function SettingsConfirmationHorairesPage() {
               {closedDates.map((d) => (
                 <li
                   key={d}
-                  className="flex items-center justify-between rounded-md border border-neutral-200 px-2.5 py-1.5 text-[13px] dark:border-neutral-700"
+                  className="flex items-center justify-between rounded-md border border-neutral-200 px-2.5 py-1.5 text-body-md dark:border-neutral-700"
                 >
                   <span className="tabular-nums">{d}</span>
                   <button
                     type="button"
-                    className="text-[12px] text-red-600 underline"
+                    className="text-button text-red-600 underline"
                     onClick={() => removeClosed(d)}
                   >
                     {t('common.remove')}
@@ -346,7 +346,7 @@ export function SettingsConfirmationHorairesPage() {
               {exceptionOpenings.map((e) => (
                 <li
                   key={e.date}
-                  className="flex items-center justify-between rounded-md border border-neutral-200 px-2.5 py-1.5 text-[13px] dark:border-neutral-700"
+                  className="flex items-center justify-between rounded-md border border-neutral-200 px-2.5 py-1.5 text-body-md dark:border-neutral-700"
                 >
                   <span className="tabular-nums">
                     {e.date}
@@ -356,7 +356,7 @@ export function SettingsConfirmationHorairesPage() {
                   </span>
                   <button
                     type="button"
-                    className="text-[12px] text-red-600 underline"
+                    className="text-button text-red-600 underline"
                     onClick={() => removeException(e.date)}
                   >
                     {t('common.remove')}

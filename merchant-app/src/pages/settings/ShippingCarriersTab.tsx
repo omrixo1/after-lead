@@ -397,7 +397,7 @@ export function ShippingCarriersTab() {
           />
         </div>
         <div className="mt-4 min-w-0 flex-1">
-          <h3 className="truncate text-[15px] font-semibold leading-5 tracking-tight text-neutral-900 dark:text-neutral-100">
+          <h3 className="truncate text-heading-lg leading-5 tracking-tight text-neutral-900 dark:text-neutral-100">
             {app.displayName}
           </h3>
           {usage.length ? (
@@ -435,13 +435,13 @@ export function ShippingCarriersTab() {
   }
 
   const fieldCls =
-    'h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15'
+    'h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-body-md dark:border-white/15'
 
   function renderRuleForm() {
     return (
       <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3.5 dark:border-neutral-800 dark:bg-neutral-950">
         <div className="grid gap-2.5 sm:grid-cols-2">
-          <label className="space-y-1 text-[12px]">
+          <label className="space-y-1 text-label-sm">
             <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('livreur.rules.form.gov')}</span>
             <select
               className={fieldCls}
@@ -457,7 +457,7 @@ export function ShippingCarriersTab() {
               ))}
             </select>
           </label>
-          <label className="space-y-1 text-[12px]">
+          <label className="space-y-1 text-label-sm">
             <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('livreur.rules.form.target')}</span>
             <select
               className={fieldCls}
@@ -476,7 +476,7 @@ export function ShippingCarriersTab() {
           </label>
           {moreConditions ? (
             <>
-              <label className="space-y-1 text-[12px]">
+              <label className="space-y-1 text-label-sm">
                 <span className="font-medium text-neutral-600 dark:text-neutral-300">
                   {t('livreur.rules.form.delegation')}
                 </span>
@@ -487,7 +487,7 @@ export function ShippingCarriersTab() {
                   onChange={(e) => setDraft((d) => ({ ...d, delegation: e.target.value }))}
                 />
               </label>
-              <label className="space-y-1 text-[12px]">
+              <label className="space-y-1 text-label-sm">
                 <span className="font-medium text-neutral-600 dark:text-neutral-300">
                   {t('settings.shipping.carriers.rulesWarehouse')}
                 </span>
@@ -505,7 +505,7 @@ export function ShippingCarriersTab() {
                   ))}
                 </select>
               </label>
-              <label className="space-y-1 text-[12px]">
+              <label className="space-y-1 text-label-sm">
                 <span className="font-medium text-neutral-600 dark:text-neutral-300">
                   {t('settings.shipping.carriers.rulesBrand')}
                 </span>
@@ -528,14 +528,14 @@ export function ShippingCarriersTab() {
         </div>
         <button
           type="button"
-          className="inline-flex items-center gap-1 text-[12px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+          className="inline-flex items-center gap-1 text-button text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
           onClick={() => setMoreConditions((v) => !v)}
         >
           <ChevronDown className={cn('size-3.5 transition-transform', moreConditions && 'rotate-180')} />
           {moreConditions ? t('livreur.rules.form.less') : t('livreur.rules.form.more')}
         </button>
         {draftError ? (
-          <p role="alert" className="text-[12px] text-red-700 dark:text-red-300">
+          <p role="alert" className="text-button text-red-700 dark:text-red-300">
             {draftError}
           </p>
         ) : null}
@@ -591,12 +591,12 @@ export function ShippingCarriersTab() {
                 <LivreurLogo carrierKey={a.carrierKey} size="lg" />
                 <span className="flex flex-wrap items-center justify-end gap-1">
                   {isTest ? (
-                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-body-xs text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
                       {t('livreur.badge.test')}
                     </span>
                   ) : null}
                   {selected ? (
-                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-badge text-white">
                       {t('livreur.badge.default')}
                     </span>
                   ) : (
@@ -604,7 +604,7 @@ export function ShippingCarriersTab() {
                   )}
                 </span>
               </div>
-              <h3 className="mt-3 truncate text-[15px] font-semibold leading-5 text-neutral-900 dark:text-neutral-100">
+              <h3 className="mt-3 truncate text-heading-lg leading-5 text-neutral-900 dark:text-neutral-100">
                 {name}
               </h3>
               <p className="mt-0.5 min-h-[18px] truncate text-[12.5px] text-neutral-500 dark:text-neutral-400">
@@ -615,7 +615,7 @@ export function ShippingCarriersTab() {
                 <Link
                   to={configureHref}
                   onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                  className="inline-flex items-center gap-1 text-body-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
                 >
                   <Settings2 className="size-3.5" />
                   {t('settings.shipping.carriers.configure')}
@@ -635,7 +635,7 @@ export function ShippingCarriersTab() {
               </span>
               <IntegrationStatusPill status="disconnected" />
             </div>
-            <h3 className="mt-3 truncate text-[15px] font-semibold leading-5 text-neutral-700 dark:text-neutral-200">
+            <h3 className="mt-3 truncate text-heading-lg leading-5 text-neutral-700 dark:text-neutral-200">
               {app.displayName}
             </h3>
             <Button asChild size="sm" variant="outline" className="mt-auto self-start">
@@ -659,14 +659,14 @@ export function ShippingCarriersTab() {
   return (
     <div className="space-y-8">
       {loadError ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {loadError}
         </div>
       ) : null}
 
       <section className="space-y-5">
         <div>
-          <h2 className="text-[16px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+          <h2 className="text-heading-lg tracking-tight text-neutral-900 dark:text-neutral-100">
             {t('livreur.settings.title')}
           </h2>
           <p className="mt-1 max-w-2xl text-[12.5px] leading-[18px] text-neutral-500 dark:text-neutral-400">
@@ -689,10 +689,10 @@ export function ShippingCarriersTab() {
         <div className="rounded-2xl border border-neutral-200 bg-neutral-50/80 p-4 dark:border-neutral-800 dark:bg-neutral-900/40">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[13px] font-semibold text-neutral-800 dark:text-neutral-100">
+              <p className="text-body-md text-neutral-800 dark:text-neutral-100">
                 {t('livreur.rules.title')}
               </p>
-              <p className="text-[12px] text-neutral-500">{t('livreur.rules.hint')}</p>
+              <p className="text-details text-neutral-500">{t('livreur.rules.hint')}</p>
             </div>
             {canManage && !creating && !editingId ? (
               <Button size="sm" variant="outline" disabled={rulesBusy || loading} onClick={beginCreate}>
@@ -722,7 +722,7 @@ export function ShippingCarriersTab() {
                       {editingId === r.id ? (
                         renderRuleForm()
                       ) : (
-                        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-950">
+                        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-body-md dark:border-neutral-800 dark:bg-neutral-950">
                           <span
                             className={cn(
                               'min-w-0 flex-1 text-neutral-800 dark:text-neutral-100',
@@ -821,7 +821,7 @@ export function ShippingCarriersTab() {
 function CatalogGroup({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <div>
-      <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+      <h3 className="mb-2 text-th uppercase tracking-wide text-neutral-500">
         {title} <span className="normal-case tracking-normal text-neutral-400">{count}</span>
       </h3>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{children}</div>

@@ -37,7 +37,7 @@ import {
 import { AnimatedTabs, InfoTip, SkeletonForm } from '@afterlead/ui'
 
 const inputClass =
-  'h-9 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none placeholder:text-neutral-400 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:placeholder:text-neutral-500'
+  'h-9 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md font-normal text-neutral-900 outline-none placeholder:text-neutral-400 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:placeholder:text-neutral-500'
 
 type Connected = Extract<IntigoAccountState, { connected: true }>
 type Env = 'production' | 'staging'
@@ -65,7 +65,7 @@ function Chip({
     <span
       title={title}
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap',
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap',
         tone === 'green' && 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300',
         tone === 'amber' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
         tone === 'red' && 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300',
@@ -81,7 +81,7 @@ function StepNum({ n, state }: { n: number; state: 'todo' | 'now' | 'done' }) {
   return (
     <span
       className={cn(
-        'grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold',
+        'grid size-6 shrink-0 place-items-center rounded-full text-body-sm',
         state === 'done' && 'bg-emerald-600 text-white',
         state === 'now' && 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900',
         state === 'todo' && 'bg-neutral-100 text-neutral-500 dark:bg-white/[0.08] dark:text-neutral-400',
@@ -405,7 +405,7 @@ export function IntigoSettingsPanel() {
         </Button>
       </div>
       {keyError ? (
-        <p className="text-[12px] font-medium text-red-600 dark:text-red-400">✕ {keyError}</p>
+        <p className="text-button text-red-600 dark:text-red-400">✕ {keyError}</p>
       ) : null}
     </div>
   )
@@ -422,7 +422,7 @@ export function IntigoSettingsPanel() {
       return (
         <p className="mt-0.5 text-[12.5px] text-neutral-500">
           {row.warehouseName} · {row.summary}{' '}
-          <span className="font-semibold text-emerald-700 dark:text-emerald-400">✓</span>
+          <span className="font-medium text-emerald-700 dark:text-emerald-400">✓</span>
         </p>
       )
     }
@@ -483,11 +483,11 @@ export function IntigoSettingsPanel() {
   const realtimeBlock = (
     <div className="mt-2.5 grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-12 shrink-0 text-[12px] text-neutral-400">{t('settings.integrations.intigo.webhookUrlShort')}</span>
+        <span className="w-12 shrink-0 text-body-sm text-neutral-400">{t('settings.integrations.intigo.webhookUrlShort')}</span>
         <input
           readOnly
           value={webhook?.url ?? ''}
-          className={cn(inputClass, 'flex-1 font-mono text-[12px]')}
+          className={cn(inputClass, 'flex-1 font-mono text-label-sm')}
           aria-label={t('settings.integrations.intigo.webhookUrl')}
         />
         <Button
@@ -501,11 +501,11 @@ export function IntigoSettingsPanel() {
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-12 shrink-0 text-[12px] text-neutral-400">{t('settings.integrations.intigo.webhookSecretShort')}</span>
+        <span className="w-12 shrink-0 text-body-sm text-neutral-400">{t('settings.integrations.intigo.webhookSecretShort')}</span>
         <input
           readOnly
           value={webhookSecretOnce ?? (webhook?.hasSecret ? '••••••••••••••••••••••••' : '')}
-          className={cn(inputClass, 'flex-1 font-mono text-[12px]')}
+          className={cn(inputClass, 'flex-1 font-mono text-label-sm')}
           aria-label={t('settings.integrations.intigo.webhookSecret')}
         />
         {webhookSecretOnce ? (
@@ -527,11 +527,11 @@ export function IntigoSettingsPanel() {
         </Button>
       </div>
       {webhookSecretOnce ? (
-        <p className="text-[12px] text-amber-800 dark:text-amber-300">
+        <p className="text-button text-amber-800 dark:text-amber-300">
           {t('settings.integrations.intigo.webhookSecretOnce')}
         </p>
       ) : (
-        <p className="text-[12px] text-neutral-400">{t('settings.integrations.intigo.webhookPasteLine')}</p>
+        <p className="text-body-sm text-neutral-400">{t('settings.integrations.intigo.webhookPasteLine')}</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         {/* Step 3 cannot be Actif before step 1 (API key). */}
@@ -557,7 +557,7 @@ export function IntigoSettingsPanel() {
       {/* Header — owns chips (parent page skips Intigo header) */}
       <header className="flex flex-wrap items-center gap-3">
         <IntegrationLogo provider="intigo" displayName="Intigo" logo="/apps/intigo.png" />
-        <h1 className="text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">Intigo</h1>
+        <h1 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-100">Intigo</h1>
         {showConnected ? (
           <>
             <IntegrationStatusPill status="connected" />
@@ -592,13 +592,13 @@ export function IntigoSettingsPanel() {
           <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800">
             <StepNum n={1} state={hasKey && !editingKey ? 'done' : 'now'} />
             <div className="min-w-0">
-              <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+              <h3 className="text-body-md text-neutral-900 dark:text-neutral-100">
                 {t('settings.integrations.intigo.keySection')}
               </h3>
               {hasKey && !editingKey ? (
                 <p className="mt-0.5 text-[12.5px] text-neutral-500">
                   {keySummary}{' '}
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  <span className="font-medium text-emerald-700 dark:text-emerald-400">
                     · {t('settings.integrations.intigo.keyTested')}
                   </span>
                 </p>
@@ -609,7 +609,7 @@ export function IntigoSettingsPanel() {
             {hasKey && !editingKey ? (
               <button
                 type="button"
-                className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
+                className="text-button text-neutral-500 underline-offset-2 hover:underline"
                 onClick={() => {
                   setEditingKey(true)
                   setEditSection('key')
@@ -629,7 +629,7 @@ export function IntigoSettingsPanel() {
           >
             <StepNum n={2} state={pickupDone ? 'done' : hasKey ? 'now' : 'todo'} />
             <div className="min-w-0">
-              <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+              <h3 className="text-body-md text-neutral-900 dark:text-neutral-100">
                 {t('settings.integrations.intigo.pickupStep')}
               </h3>
               {!hasKey ? (
@@ -647,7 +647,7 @@ export function IntigoSettingsPanel() {
               state={webhook?.lastWebhookAt ? 'done' : webhook?.url ? 'now' : 'todo'}
             />
             <div className="min-w-0">
-              <h3 className="flex items-center gap-1 text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+              <h3 className="flex items-center gap-1 text-body-md text-neutral-900 dark:text-neutral-100">
                 {t('settings.integrations.intigo.realtimeStep')}
                 <InfoTip text={t('settings.integrations.intigo.realtimeTip')} />
               </h3>
@@ -666,10 +666,10 @@ export function IntigoSettingsPanel() {
             <div className="border-b border-neutral-100 px-4 py-3 sm:border-b-0 sm:border-e dark:border-neutral-800">
               <small className="block text-[11.5px] text-neutral-500">{t('settings.integrations.intigo.keySection')}</small>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-                <b className="text-[13px] font-semibold">••••••{settings?.apiKeyLast4 ?? '····'}</b>
+                <b className="text-body-md">••••••{settings?.apiKeyLast4 ?? '····'}</b>
                 <button
                   type="button"
-                  className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
+                  className="text-button text-neutral-500 underline-offset-2 hover:underline"
                   onClick={() => {
                     setEditingKey(true)
                     setEditSection('key')
@@ -684,7 +684,7 @@ export function IntigoSettingsPanel() {
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                 {primaryPickup?.status === 'synced' ? (
                   <>
-                    <b className="text-[13px] font-semibold">
+                    <b className="text-label">
                       {pickupLabel}{' '}
                       <span className="text-emerald-700 dark:text-emerald-400">✓</span>
                     </b>
@@ -692,7 +692,7 @@ export function IntigoSettingsPanel() {
                 ) : primaryPickup?.status === 'needs_city' ? (
                   <button
                     type="button"
-                    className="text-[12px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
+                    className="text-button text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
                     onClick={() => setEditSection(editSection === 'pickup' ? null : 'pickup')}
                   >
                     {t('settings.integrations.intigo.pickupPickCity')}
@@ -700,12 +700,12 @@ export function IntigoSettingsPanel() {
                 ) : primaryPickup?.status === 'needs_address' ? (
                   <Link
                     to="/app/settings/entreprise"
-                    className="text-[12px] font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+                    className="text-body-sm text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
                   >
                     {t('settings.integrations.intigo.pickupNeedCompany')}
                   </Link>
                 ) : (
-                  <b className="text-[13px] font-semibold text-neutral-400">—</b>
+                  <b className="text-body-md text-neutral-400">—</b>
                 )}
               </div>
             </div>
@@ -713,18 +713,18 @@ export function IntigoSettingsPanel() {
               <small className="block text-[11.5px] text-neutral-500">{t('settings.integrations.intigo.realtimeShort')}</small>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                 {hasKey && webhook?.lastWebhookAt ? (
-                  <b className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  <b className="text-body-md text-emerald-700 dark:text-emerald-400">
                     ● {t('settings.integrations.intigo.webhookActive')}{' '}
                     <span className="font-normal text-neutral-400">· {lastWebhookLabel(webhook.lastWebhookAt)}</span>
                   </b>
                 ) : (
-                  <b className="text-[13px] font-semibold text-neutral-500">
+                  <b className="text-body-md text-neutral-500">
                     ○ {t('settings.integrations.intigo.webhookWaiting')}
                   </b>
                 )}
                 <button
                   type="button"
-                  className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
+                  className="text-button text-neutral-500 underline-offset-2 hover:underline"
                   onClick={() => setEditSection(editSection === 'realtime' ? null : 'realtime')}
                 >
                   {t('settings.integrations.intigo.view')}
@@ -735,14 +735,14 @@ export function IntigoSettingsPanel() {
 
           {editSection === 'pickup' ? (
             <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-              <h3 className="text-[14px] font-semibold">{t('settings.integrations.intigo.pickupStep')}</h3>
+              <h3 className="text-body-md">{t('settings.integrations.intigo.pickupStep')}</h3>
               {renderPickupStatus(primaryPickup)}
             </section>
           ) : null}
 
           {editSection === 'realtime' ? (
             <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-              <h3 className="flex items-center gap-1 text-[14px] font-semibold">
+              <h3 className="flex items-center gap-1 text-body-md">
                 {t('settings.integrations.intigo.realtimeStep')}
                 <InfoTip text={t('settings.integrations.intigo.realtimeTip')} />
               </h3>
@@ -769,7 +769,7 @@ export function IntigoSettingsPanel() {
               <>
                 <div className="divide-y divide-neutral-100 px-4 dark:divide-neutral-800">
                   <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
-                    <label className="text-[13px] font-medium">{t('settings.integrations.intigo.packageSize')}</label>
+                    <label className="text-label">{t('settings.integrations.intigo.packageSize')}</label>
                     <select
                       className={cn(inputClass, 'max-w-[220px]')}
                       value={settings.packageSize}
@@ -789,7 +789,7 @@ export function IntigoSettingsPanel() {
                     />
                   </div>
                   <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
-                    <label className="flex items-center gap-1 text-[13px] font-medium">
+                    <label className="flex items-center gap-1 text-label">
                       {t('settings.integrations.intigo.shopUrl')}
                       <InfoTip text={t('settings.integrations.intigo.shopUrlTip')} />
                     </label>
@@ -801,12 +801,12 @@ export function IntigoSettingsPanel() {
                   </div>
                 </div>
                 <details className="border-t border-neutral-100 px-4 dark:border-neutral-800">
-                  <summary className="cursor-pointer py-2.5 text-[13px] text-neutral-500">
+                  <summary className="cursor-pointer py-2.5 text-body-md text-neutral-500">
                     {t('settings.integrations.intigo.advanced')}
                   </summary>
                   <div className="divide-y divide-neutral-100 pb-3 dark:divide-neutral-800">
                     <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
-                      <label className="text-[13px] font-medium">{t('settings.integrations.intigo.backupCheck')}</label>
+                      <label className="text-label">{t('settings.integrations.intigo.backupCheck')}</label>
                       <select
                         className={cn(inputClass, 'max-w-[220px]')}
                         value={settings.pollingMinutes}
@@ -820,7 +820,7 @@ export function IntigoSettingsPanel() {
                       </select>
                     </div>
                     <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
-                      <label className="text-[13px] font-medium">{t('settings.integrations.intigo.regionsLabel')}</label>
+                      <label className="text-label">{t('settings.integrations.intigo.regionsLabel')}</label>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[12.5px] text-neutral-500">{regionsSyncLabel(settings.regionsSyncedAt)}</span>
                         <Button type="button" variant="secondary" size="sm" disabled={busy || !canManage} onClick={onSyncRegions}>
@@ -851,13 +851,13 @@ export function IntigoSettingsPanel() {
             {tab === 'payments' ? (
               <div className="p-4">
                 {payments.length === 0 ? (
-                  <p className="py-2 text-[13px] text-neutral-500">{t('settings.integrations.intigo.financeNone')}</p>
+                  <p className="py-2 text-body-md text-neutral-500">{t('settings.integrations.intigo.financeNone')}</p>
                 ) : (
                   <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
                     {payments.slice(0, 10).map((row, i) => (
                       <li
                         key={String(row.invoice_nid ?? row.nid ?? i)}
-                        className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]"
+                        className="flex flex-wrap items-center gap-3 py-2.5 text-body-md"
                       >
                         <span className="font-medium">{String(row.invoice_nid ?? row.nid ?? '—')}</span>
                         <span className="text-neutral-500">{String(row.status ?? '')}</span>

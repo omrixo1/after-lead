@@ -184,20 +184,20 @@ export function SettingsBoutiquesPage() {
     <div>
       {!canManage ? <SettingsReadonlyBanner /> : null}
       <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-[13px] text-neutral-500 dark:text-neutral-400">
+        <p className="text-body-md text-neutral-500 dark:text-neutral-400">
           {t('channelsUi.shops.intro')}
         </p>
         <button
           type="button"
           onClick={() => setDraft(EMPTY)}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:opacity-90"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-body-md text-white hover:opacity-90"
         >
           <Plus className="size-4" /> {t('channelsUi.shops.new')}
         </button>
       </div>
 
       <div className={cn(sx.card, 'overflow-hidden p-0')}>
-        <table className="w-full text-[13px]">
+        <table className="w-full text-body-md">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11.5px] uppercase tracking-wide text-neutral-400 dark:border-white/10">
               <th className="px-4 py-2.5 font-medium">{t('channelsUi.shops.col.shop')}</th>
@@ -224,7 +224,7 @@ export function SettingsBoutiquesPage() {
                     )}
                     <span className="font-medium text-neutral-900 dark:text-neutral-50">{b.name}</span>
                     {b.isDefault ? (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
                         {t('channelsUi.shops.default')}
                       </span>
                     ) : null}
@@ -303,7 +303,7 @@ export function SettingsBoutiquesPage() {
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   placeholder={t('channelsUi.shops.namePh')}
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </label>
               <label className="grid gap-1 text-[12.5px] font-medium">
@@ -312,7 +312,7 @@ export function SettingsBoutiquesPage() {
                   value={draft.logo}
                   onChange={(e) => setDraft({ ...draft, logo: e.target.value })}
                   placeholder="https://…"
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </label>
               <label className="grid gap-1 text-[12.5px] font-medium">
@@ -321,7 +321,7 @@ export function SettingsBoutiquesPage() {
                   value={draft.labelName}
                   onChange={(e) => setDraft({ ...draft, labelName: e.target.value })}
                   placeholder={companyLabel ?? t('channelsUi.shops.labelNamePh')}
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
                 <span className="text-[11.5px] font-normal text-neutral-400">
                   {t('channelsUi.shops.labelNameHelp')}
@@ -333,7 +333,7 @@ export function SettingsBoutiquesPage() {
                   value={draft.senderPhone}
                   onChange={(e) => setDraft({ ...draft, senderPhone: e.target.value })}
                   placeholder={t('channelsUi.shops.senderPhonePh')}
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </label>
               <label className="grid gap-1 text-[12.5px] font-medium">
@@ -342,7 +342,7 @@ export function SettingsBoutiquesPage() {
                   value={draft.senderAddress}
                   onChange={(e) => setDraft({ ...draft, senderAddress: e.target.value })}
                   placeholder={t('channelsUi.shops.senderAddressPh')}
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </label>
               <label className="grid gap-1 text-[12.5px] font-medium">
@@ -351,7 +351,7 @@ export function SettingsBoutiquesPage() {
                   value={draft.senderMf}
                   onChange={(e) => setDraft({ ...draft, senderMf: e.target.value })}
                   placeholder={t('channelsUi.shops.senderMfPh')}
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </label>
               <label className="grid gap-1 text-[12.5px] font-medium">
@@ -361,7 +361,7 @@ export function SettingsBoutiquesPage() {
                   onChange={(e) =>
                     setDraft({ ...draft, confirmationBy: e.target.value as BoutiqueConfirmationBy })
                   }
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   <option value="AFTER_LEAD">{t('channelsUi.shops.confirmationAfterLead')}</option>
                   <option value="PROVIDER">{t('channelsUi.shops.confirmationProvider')}</option>
@@ -370,7 +370,7 @@ export function SettingsBoutiquesPage() {
                   {t('channelsUi.shops.confirmationByHelp')}
                 </span>
               </label>
-              <div className="mt-1 border-t border-neutral-100 pt-3 text-[12px] font-semibold uppercase tracking-wide text-neutral-400 dark:border-white/10">
+              <div className="mt-1 border-t border-neutral-100 pt-3 text-th uppercase tracking-wide text-neutral-400 dark:border-white/10">
                 {t('channelsUi.shops.perStoreTitle')}
               </div>
               <label className="grid gap-1 text-[12.5px] font-medium">
@@ -387,12 +387,12 @@ export function SettingsBoutiquesPage() {
                     <button
                       type="button"
                       onClick={() => setDraft({ ...draft, color: '' })}
-                      className="text-[12px] font-normal text-neutral-500 underline"
+                      className="text-body-sm font-normal text-neutral-500 underline"
                     >
                       {t('channelsUi.shops.colorClear')}
                     </button>
                   ) : (
-                    <span className="text-[12px] font-normal text-neutral-400">{t('channelsUi.shops.colorAuto')}</span>
+                    <span className="text-button text-neutral-400">{t('channelsUi.shops.colorAuto')}</span>
                   )}
                 </span>
               </label>
@@ -401,7 +401,7 @@ export function SettingsBoutiquesPage() {
                 <select
                   value={draft.defaultCarrierAccountId}
                   onChange={(e) => setDraft({ ...draft, defaultCarrierAccountId: e.target.value })}
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   <option value="">{t('channelsUi.shops.defaultCarrierNone')}</option>
                   {carriers.map((c) => (
@@ -424,7 +424,7 @@ export function SettingsBoutiquesPage() {
                   value={draft.shippingFeeOverride}
                   onChange={(e) => setDraft({ ...draft, shippingFeeOverride: e.target.value })}
                   placeholder={t('channelsUi.shops.feeOverridePh')}
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
                 <span className="text-[11.5px] font-normal text-neutral-400">
                   {t('channelsUi.shops.feeOverrideHelp')}
@@ -437,7 +437,7 @@ export function SettingsBoutiquesPage() {
                   onChange={(e) =>
                     setDraft({ ...draft, packageOpenDefault: e.target.value as Draft['packageOpenDefault'] })
                   }
-                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   <option value="">{t('channelsUi.shops.packageOpenInherit')}</option>
                   <option value="yes">{t('channelsUi.shops.packageOpenYes')}</option>
@@ -453,7 +453,7 @@ export function SettingsBoutiquesPage() {
                   maxLength={4000}
                   placeholder={t('channelsUi.shops.scriptPh')}
                   dir="auto"
-                  className="rounded-lg border border-neutral-200 px-2.5 py-2 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                  className="rounded-lg border border-neutral-200 px-2.5 py-2 text-body-md font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
                 <span className="text-[11.5px] font-normal text-neutral-400">{t('channelsUi.shops.scriptHelp')}</span>
               </label>
@@ -462,7 +462,7 @@ export function SettingsBoutiquesPage() {
                 <button
                   type="button"
                   onClick={() => setDraft(null)}
-                  className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-white/10"
+                  className="h-9 rounded-lg border border-neutral-200 px-3 text-body-md dark:border-white/10"
                 >
                   {t('common.cancel')}
                 </button>
@@ -486,7 +486,7 @@ export function SettingsBoutiquesPage() {
             description={t('channelsUi.shops.deleteDesc', { name: pendingDelete?.name ?? '' })}
           />
           <SettingsModalBody>
-            <p className="text-[13px] text-neutral-500">
+            <p className="text-body-md text-neutral-500">
               {t('channelsUi.shops.deleteHelp')}
             </p>
           </SettingsModalBody>
@@ -494,7 +494,7 @@ export function SettingsBoutiquesPage() {
             <button
               type="button"
               onClick={() => setPendingDelete(null)}
-              className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-white/10"
+              className="h-9 rounded-lg border border-neutral-200 px-3 text-body-md dark:border-white/10"
             >
               {t('common.cancel')}
             </button>
@@ -502,7 +502,7 @@ export function SettingsBoutiquesPage() {
               type="button"
               disabled={busyId !== null}
               onClick={() => void remove()}
-              className="h-9 rounded-lg bg-red-600 px-3 text-[13px] font-medium text-white disabled:opacity-60"
+              className="h-9 rounded-lg bg-red-600 px-3 text-body-md text-white disabled:opacity-60"
             >
               {t('common.delete')}
             </button>
