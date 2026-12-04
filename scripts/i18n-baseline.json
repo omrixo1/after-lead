@@ -14,7 +14,7 @@
   "lib/academy-ui.ts": 1,
   "lib/api-base.ts": 1,
   "lib/api.ts": 8,
-  "lib/appearance.ts": 12,
+  "lib/appearance.ts": 1,
   "lib/date-format.ts": 1,
   "lib/locale-preferences.ts": 1,
   "lib/user-reading-preferences.ts": 2,
