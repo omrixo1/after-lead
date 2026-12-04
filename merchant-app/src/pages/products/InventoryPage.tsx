@@ -486,7 +486,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={cn('text-page-title leading-5', dt.primary)}>
+          <h1 className={cn('text-page-title', dt.primary)}>
             {mode === 'counts'
               ? t('nav.tab.comptage')
               : mode === 'damaged'

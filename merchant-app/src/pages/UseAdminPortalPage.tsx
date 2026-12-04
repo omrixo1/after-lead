@@ -20,8 +20,8 @@ export function UseAdminPortalPage() {
         <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
           <Shield className="size-6" />
         </div>
-        <h1 className="text-lg font-semibold">{t('auth.adminPortal.title')}</h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+        <h1 className="text-lg font-medium">{t('auth.adminPortal.title')}</h1>
+        <p className="mt-2 text-page-title text-neutral-600 dark:text-neutral-300">
           {renderTemplate(t('auth.adminPortal.body'), {
             email: <span className="font-medium">{user?.email}</span>,
           })}

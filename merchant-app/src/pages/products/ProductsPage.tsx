@@ -438,7 +438,7 @@ export function ProductsPage() {
           >
             <RefreshIcon spinning={loading || reloading} />
           </button>
-          <h1 className={cn('shrink-0 text-page-title leading-none', dt.primary)}>
+          <h1 className={cn('shrink-0 text-page-title', dt.primary)}>
             {t('productsUi.title')}
           </h1>
           <span className={cn('shrink-0 text-body-sm', dt.secondary, dt.nums)}>
@@ -447,7 +447,7 @@ export function ProductsPage() {
           {invSettings ? (
             <Link
               to="/app/settings/inventaire/source"
-              className="min-w-0 truncate text-body-xs leading-none text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline dark:text-neutral-400 dark:hover:text-neutral-200"
+              className="min-w-0 truncate text-body-xs text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline dark:text-neutral-400 dark:hover:text-neutral-200"
             >
               {t('productsUi.source')}{' '}
               {invSettings.stockSourceMode === 'CHANNEL'
@@ -819,7 +819,7 @@ export function ProductsPage() {
                             <span className="flex min-w-0 items-center gap-1">
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <span className={cn('min-w-0 flex-1 truncate text-body-md leading-5', dt.primary)}>
+                                  <span className={cn('min-w-0 flex-1 truncate text-body-md', dt.primary)}>
                                     {p.title}
                                   </span>
                                 </TooltipTrigger>

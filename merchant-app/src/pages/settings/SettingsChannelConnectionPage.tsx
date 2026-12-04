@@ -285,7 +285,7 @@ export function SettingsChannelConnectionPage() {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-chart-value leading-6 tracking-tight text-neutral-900 dark:text-neutral-50">
+            <h2 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-50">
               {channel.name} — {integrationLabel(channel.integration, t)}
             </h2>
             {statusInfo ? (

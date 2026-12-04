@@ -154,7 +154,7 @@ export function ExpeditionPipeline({
             )}
             <div className="text-body-sm tabular-nums text-muted-foreground">{cods[key] ?? '—'}</div>
             {key === 'toPrint' && reprintNote ? (
-              <p className="mt-0.5 text-body-xs leading-snug text-amber-800 dark:text-amber-200">{reprintNote}</p>
+              <p className="mt-0.5 text-body-xs text-amber-800 dark:text-amber-200">{reprintNote}</p>
             ) : null}
             <div className="mt-2 min-h-[28px]">
               {key === 'toPrint' && onPrint && (value ?? 0) > 0 ? (

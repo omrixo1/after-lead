@@ -487,7 +487,7 @@ export function ProductDetailSheet({
                 )}
               </div>
               <div className="min-w-0 flex-1 pt-0.5">
-                <div className={cn('text-chart-value leading-snug tracking-tight', dt.primary)}>
+                <div className={cn('text-chart-value tracking-tight', dt.primary)}>
                   {String(data.title ?? '')}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -638,7 +638,7 @@ export function ProductDetailSheet({
                             <TooltipTrigger asChild>
                               <div
                                 className={cn(
-                                  'text-display-lg leading-none tracking-tight tabular-nums',
+                                  'text-display-lg tracking-tight tabular-nums',
                                   availTone(totals.available, totals.maxReorder),
                                   dt.nums,
                                   'cursor-help',
@@ -683,7 +683,7 @@ export function ProductDetailSheet({
                           </Tooltip>
                           <div
                             className={cn(
-                              'mt-1.5 text-display-sm leading-none tabular-nums',
+                              'mt-1.5 text-display-sm tabular-nums',
                               dt.primary,
                               dt.nums,
                             )}
@@ -702,7 +702,7 @@ export function ProductDetailSheet({
                           </Tooltip>
                           <div
                             className={cn(
-                              'mt-1.5 text-display-sm leading-none tabular-nums',
+                              'mt-1.5 text-display-sm tabular-nums',
                               dt.primary,
                               dt.nums,
                             )}
@@ -714,7 +714,7 @@ export function ProductDetailSheet({
                           <div className={cn('text-body-sm', dt.secondary)}>{t('productsUi.detail.value')}</div>
                           <div
                             className={cn(
-                              'mt-1.5 text-display-sm leading-none tabular-nums',
+                              'mt-1.5 text-display-sm tabular-nums',
                               dt.primary,
                               dt.nums,
                             )}

@@ -179,7 +179,7 @@ export function CourierOrderPage() {
         <Link to={`/courier/m/${token}`} className="text-body-sm text-neutral-500">
           ← {order.ref ? `#${order.ref}` : t('courierUi.route')}
         </Link>
-        <h1 className="mt-1 text-page-title leading-tight">{order.customerName}</h1>
+        <h1 className="mt-1 text-page-title">{order.customerName}</h1>
         <p className="mt-1 text-display-sm tabular-nums tracking-tight">{order.phone}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="lg" asChild>

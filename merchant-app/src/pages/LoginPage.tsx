@@ -94,10 +94,10 @@ function GoogleIcon() {
 const pageBg =
   'radial-gradient(ellipse 70% 55% at 50% 42%, #1f1612 0%, #120e0c 48%, #0a0a0a 78%, #000000 100%)'
 
-const fieldLabelClass = 'text-[13px] font-medium tracking-[-0.01em] text-[#404040]'
+const fieldLabelClass = 'text-label tracking-[-0.01em] text-[#404040]'
 /** Carte auth = îlot clair : neutraliser les variants `dark:` de Input (sinon champs noirs). */
 const fieldInputClass = cn(
-  'h-12 rounded-2xl border-[#e2e2e2] bg-[#fafafa] text-[15px] text-[#1a1a1a] placeholder:text-[#a3a3a3] shadow-none',
+  'h-12 rounded-2xl border-[#e2e2e2] bg-[#fafafa] text-heading-lg text-[#1a1a1a] placeholder:text-[#a3a3a3] shadow-none',
   'transition-[border-color,background-color,box-shadow] duration-200',
   'hover:border-[#d0d0d0] hover:bg-white',
   'focus-visible:border-[var(--brand-orange)] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)]',
@@ -108,7 +108,7 @@ const fieldInputClass = cn(
 
 const authSubmitButtonClass = cn(
   'group relative h-12 w-full overflow-hidden rounded-2xl border border-transparent',
-  'bg-[#141414] text-[14px] font-semibold tracking-[-0.01em] text-white',
+  'bg-[#141414] text-body-md tracking-[-0.01em] text-white',
   'shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_8px_24px_rgba(0,0,0,0.22)]',
   'transition-[background-color,transform,box-shadow] duration-200',
   'hover:bg-[#222] hover:text-white hover:shadow-[0_1px_0_rgba(255,255,255,0.1)_inset,0_12px_28px_rgba(0,0,0,0.28)]',
@@ -120,7 +120,7 @@ const authSubmitButtonClass = cn(
 )
 
 const authOutlineButtonClass = cn(
-  'h-12 w-full gap-3 rounded-2xl border-[#e2e2e2] bg-white text-[14px] font-semibold tracking-[-0.01em] text-[#1a1a1a]',
+  'h-12 w-full gap-3 rounded-2xl border-[#e2e2e2] bg-white text-body-md tracking-[-0.01em] text-[#1a1a1a]',
   'hover:bg-[#fafafa] hover:text-[#1a1a1a]',
   'dark:border-[#e2e2e2] dark:bg-white dark:text-[#1a1a1a] dark:hover:bg-[#fafafa] dark:hover:text-[#1a1a1a]',
 )
@@ -142,7 +142,7 @@ function SocialAuthButtons({ intent }: { intent: 'login' | 'signup' }) {
         <GoogleIcon />
         {t(intent === 'signup' ? 'auth.google.signUp' : 'auth.google.signIn')}
       </Button>
-      <div className="flex items-center gap-3 text-[12px] font-medium tracking-[0.04em] text-[#a3a3a3]">
+      <div className="flex items-center gap-3 text-button tracking-[0.04em] text-[#a3a3a3]">
         <div className="h-px flex-1 bg-[#ebebeb]" />
         <span>{t('auth.or')}</span>
         <div className="h-px flex-1 bg-[#ebebeb]" />
@@ -516,10 +516,10 @@ export function LoginPage() {
 
         <AuthCard>
           <header className="mb-7">
-            <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.035em] text-[#111]">
+            <h1 className="text-display-md leading-[1.15] tracking-[-0.035em] text-[#111]">
               {t(totpChallenge ? 'auth.totp.title' : isLogin ? 'auth.login.title' : 'auth.register.title')}
             </h1>
-            <p className="mt-2 text-[14px] leading-snug text-[#6b6b6b]">
+            <p className="mt-2 text-page-title text-[#6b6b6b]">
               {t(totpChallenge ? 'auth.totp.subtitle' : isLogin ? 'auth.login.subtitle' : 'auth.register.subtitle')}
             </p>
           </header>
@@ -527,7 +527,7 @@ export function LoginPage() {
           {googleErr ? (
             <div
               className={cn(
-                'mb-4 space-y-2 rounded-2xl border px-3.5 py-2.5 text-[13px]',
+                'mb-4 space-y-2 rounded-2xl border px-3.5 py-2.5 text-body-md',
                 googleErrCode === 'google_cancelled'
                   ? 'border-[#ebebeb] bg-[#fafafa] text-[#6b6b6b]'
                   : 'border-red-200/80 bg-red-50 text-red-700',
@@ -560,7 +560,7 @@ export function LoginPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-9 w-full gap-2 rounded-xl border-[#e2e2e2] text-[13px] font-medium"
+                  className="h-9 w-full gap-2 rounded-xl border-[#e2e2e2] text-body-md"
                   onClick={() => {
                     window.location.href = `${getApiBase()}/auth/google?intent=signup`
                   }}
@@ -589,13 +589,13 @@ export function LoginPage() {
                   placeholder={t('auth.totp.codePlaceholder')}
                   className={fieldInputClass}
                 />
-                <p className="text-[12px] text-[#6b6b6b]">
+                <p className="text-details text-[#6b6b6b]">
                   {t('auth.totp.hint')}
                 </p>
               </div>
               {error ? (
                 <p
-                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700"
+                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-body-md text-red-700"
                   role="alert"
                 >
                   {error}
@@ -610,7 +610,7 @@ export function LoginPage() {
               </Button>
               <button
                 type="button"
-                className="w-full text-center text-[13px] text-[#6b6b6b] hover:text-[#1a1a1a]"
+                className="w-full text-center text-button text-[#6b6b6b] hover:text-[#1a1a1a]"
                 onClick={() => {
                   setTotpChallenge(null)
                   setTotpCode('')
@@ -665,13 +665,13 @@ export function LoginPage() {
                     disabled={submitting}
                     className="size-4 rounded-[5px] border-[#d4d4d4] accent-[var(--brand-orange)]"
                   />
-                  <label htmlFor="login-remember" className="cursor-pointer text-[13px] text-[#6b6b6b]">
+                  <label htmlFor="login-remember" className="cursor-pointer text-label text-[#6b6b6b]">
                     {t('auth.rememberMe')}
                   </label>
                 </div>
                 <a
                   href="mailto:contact@afterlead.io?subject=After%20Lead%20-%20Password%20reset"
-                  className="shrink-0 text-[13px] text-[#6b6b6b] underline decoration-[#d4d4d4] underline-offset-[4px] hover:text-[#1a1a1a] hover:decoration-[#1a1a1a]"
+                  className="shrink-0 text-body-md text-[#6b6b6b] underline decoration-[#d4d4d4] underline-offset-[4px] hover:text-[#1a1a1a] hover:decoration-[#1a1a1a]"
                 >
                   {t('auth.forgotPassword')}
                 </a>
@@ -679,7 +679,7 @@ export function LoginPage() {
 
               {error ? (
                 <p
-                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700"
+                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-body-md text-red-700"
                   role="alert"
                 >
                   {error}
@@ -699,7 +699,7 @@ export function LoginPage() {
                 {t('auth.continueEmail')}
               </Button>
 
-              <p className="text-center text-[13px] text-[#6b6b6b]">
+              <p className="text-center text-button text-[#6b6b6b]">
                 {t('auth.noAccount')}{' '}
                 <button type="button" className={switchLinkClass} onClick={() => switchScreen('register')}>
                   {t('auth.signUp')}
@@ -782,14 +782,14 @@ export function LoginPage() {
                   disabled={submitting}
                   className="size-4 rounded-[5px] border-[#d4d4d4] accent-[var(--brand-orange)]"
                 />
-                <label htmlFor="reg-remember" className="cursor-pointer text-[13px] text-[#6b6b6b]">
+                <label htmlFor="reg-remember" className="cursor-pointer text-label text-[#6b6b6b]">
                   {t('auth.rememberDevice')}
                 </label>
               </div>
 
               {error ? (
                 <p
-                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700"
+                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-body-md text-red-700"
                   role="alert"
                 >
                   {error}
@@ -809,7 +809,7 @@ export function LoginPage() {
                 {t('auth.createAccount')}
               </Button>
 
-              <p className="text-center text-[13px] text-[#6b6b6b]">
+              <p className="text-center text-button text-[#6b6b6b]">
                 {t('auth.haveAccount')}{' '}
                 <button type="button" className={switchLinkClass} onClick={() => switchScreen('login')}>
                   {t('auth.signIn')}
@@ -821,7 +821,7 @@ export function LoginPage() {
         </AuthCard>
       </main>
 
-      <footer className="relative z-10 px-6 pb-8 pt-2 text-center text-[11px] leading-relaxed text-white/45">
+      <footer className="relative z-10 px-6 pb-8 pt-2 text-center text-body-xs text-white/45">
         {renderTemplate(t('auth.legal.agree'), {
           terms: (
             <button type="button" className={legalLinkClass} onClick={() => setLegalDoc('terms')}>

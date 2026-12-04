@@ -407,7 +407,7 @@ function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
   return (
     <kbd
       className={cn(
-        'pointer-events-none ms-1.5 shrink-0 rounded px-1 py-px font-sans text-body-xs leading-none',
+        'pointer-events-none ms-1.5 shrink-0 rounded px-1 py-px font-sans text-body-xs',
         dark ? 'bg-white/25 text-white' : 'bg-neutral-900/[0.07] text-neutral-500 dark:bg-white/10 dark:text-neutral-300',
       )}
     >
@@ -551,7 +551,7 @@ function DecisionPanel(props: {
           <a
             href={`tel:${order.phoneE164}`}
             className={cn(
-              'min-w-0 font-mono text-display-md leading-none tracking-tight',
+              'min-w-0 font-mono text-display-md tracking-tight',
               dt.primary,
               dt.nums,
             )}

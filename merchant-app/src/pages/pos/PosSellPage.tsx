@@ -374,7 +374,7 @@ export function PosSellPage() {
               className="hidden h-11 max-w-[220px] shrink-0 items-center rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-start transition hover:border-neutral-300 hover:bg-neutral-100 sm:flex dark:border-neutral-700 dark:bg-neutral-950 dark:hover:bg-neutral-800"
               title={t('pos.register.openSettings')}
             >
-              <span className="truncate text-body-md leading-tight text-neutral-900 dark:text-neutral-100">
+              <span className="truncate text-body-md text-neutral-900 dark:text-neutral-100">
                 {registerLabel}
               </span>
             </button>
@@ -508,7 +508,7 @@ export function PosSellPage() {
                   ) : null}
                 </div>
                 <div className="flex flex-1 flex-col gap-0.5 p-2.5">
-                  <p className="line-clamp-2 text-body-md leading-[18px] text-neutral-900 dark:text-neutral-100">
+                  <p className="line-clamp-2 text-body-md text-neutral-900 dark:text-neutral-100">
                     {group.name}
                   </p>
                   {multi ? (
@@ -749,7 +749,7 @@ export function PosSellPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate text-heading-md leading-4">{line.title}</p>
+                          <p className="truncate text-heading-md">{line.title}</p>
                           {line.variantTitle ? (
                             <p className="truncate text-body-xs text-neutral-500">{line.variantTitle}</p>
                           ) : null}

@@ -266,7 +266,7 @@ export function OrderArticlesCell({
         className="min-w-[20rem] w-[min(100vw-2rem,26.25rem)] max-w-[26.25rem] p-2"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className={cn('px-1 pb-1.5 text-body-xs tracking-[0.04em] uppercase', dt.secondary)}>
+        <p className={cn('px-1 pb-1.5 text-body-xs uppercase', dt.secondary)}>
           {t('ordersUi.list.itemsTitle', { count: units })}
         </p>
         <ul className="flex flex-col gap-1.5">
@@ -274,7 +274,7 @@ export function OrderArticlesCell({
             <li key={`${p.name}-${i}`} className="flex items-center gap-2.5 rounded-md px-1 py-0.5">
               <ImageThumb src={p.imageUrl} name={p.name} size={32} />
               <span className="min-w-0 flex-1">
-                <span className={cn('block text-body-md leading-4 line-clamp-2', dt.primary)}>
+                <span className={cn('block text-body-md line-clamp-2', dt.primary)}>
                   {p.name}
                 </span>
                 {variantSuffix(p.variant) ? (
@@ -352,7 +352,7 @@ export function OrderProductsCell({
             </Button>
           </HoverCardTrigger>
           <HoverCardContent align="start" className="w-72 p-2" onClick={(e) => e.stopPropagation()}>
-            <p className={cn('px-1 pb-1.5 text-body-xs tracking-[0.04em] uppercase', dt.secondary)}>
+            <p className={cn('px-1 pb-1.5 text-body-xs uppercase', dt.secondary)}>
               {t('ordersUi.list.itemsTitle', { count })}
             </p>
             <ul className="flex flex-col gap-1.5">
@@ -407,7 +407,7 @@ export function OrderTotalCell({
       {cod ? null : (
         <span
           title={t('ordersUi.list.paidTitle')}
-          className="rounded bg-emerald-500/10 px-1 text-body-xs tracking-[0.02em] text-emerald-700 dark:text-emerald-300"
+          className="rounded bg-emerald-500/10 px-1 text-body-xs text-emerald-700 dark:text-emerald-300"
         >
           {t('ordersUi.list.paid')}
         </span>

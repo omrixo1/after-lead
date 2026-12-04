@@ -154,7 +154,7 @@ export function TypeGrid({
               labels={false}
               demo
             />
-            <span className="flex items-center gap-1.5 text-body-md leading-4">
+            <span className="flex items-center gap-1.5 text-body-md">
               <Icon className="size-3.5 shrink-0 text-neutral-500" />
               <span className="min-w-0">{t(RACK_TYPE_META[rt].label)}</span>
             </span>

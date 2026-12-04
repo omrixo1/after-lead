@@ -219,7 +219,7 @@ export function AisleCard({
           aria-expanded={expanded}
           className="h-auto min-w-0 flex-1 justify-start gap-4 whitespace-normal p-0 text-start font-normal hover:bg-transparent aria-expanded:bg-transparent active:not-aria-[haspopup]:scale-100 dark:hover:bg-transparent dark:aria-expanded:bg-transparent"
         >
-          <span className="relative flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-display-lg leading-none text-primary">
+          <span className="relative flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-display-lg text-primary">
             {aisle.aisle}
             {highlight ? <Celebrate /> : null}
           </span>
