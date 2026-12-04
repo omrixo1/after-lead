@@ -245,7 +245,7 @@ function CreateProductForm({
 
         <div className="space-y-2.5 border-t border-neutral-200 pt-3.5 dark:border-[#222227]">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+            <h3 className="text-body-md text-neutral-900 dark:text-neutral-50">
               {t('products.create.variants')}
             </h3>
             <Button

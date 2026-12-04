@@ -35,7 +35,7 @@ export function WarehouseStockChevron({
     <span
       className={cn(
         'font-semibold tabular-nums',
-        size === 'lg' ? 'text-[40px] leading-none tracking-tight' : 'text-[13px]',
+        size === 'lg' ? 'text-display-lg tracking-tight' : 'text-body-md',
         availTone(value, reorderPoint),
         dt.nums,
       )}
@@ -62,7 +62,7 @@ export function WarehouseStockChevron({
         <PopoverContent align="start" className="min-w-[200px] p-2">
           <ul className="space-y-1.5">
             {rows.map((r) => (
-              <li key={r.warehouseId} className="flex items-center justify-between gap-3 text-[12px]">
+              <li key={r.warehouseId} className="flex items-center justify-between gap-3 text-body-sm">
                 <span className="truncate text-neutral-600 dark:text-neutral-300">{r.warehouseName}</span>
                 <span className={cn('font-semibold tabular-nums', availTone(r.available, r.reorderPoint), dt.nums)}>
                   {r.available}

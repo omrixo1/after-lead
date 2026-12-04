@@ -188,7 +188,7 @@ export function StockSyncPage() {
         action={
           <Link
             to="/app/settings/inventaire/source"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-body-md text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
           >
             <Settings2 className="size-3.5" />
             {t('products.stockSync.openSettings')}
@@ -230,7 +230,7 @@ export function StockSyncPage() {
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{row.name}</span>
                         {row.account ? (
-                          <span className="block truncate text-[12px] text-neutral-500 dark:text-neutral-400">
+                          <span className="block truncate text-body-sm text-neutral-500 dark:text-neutral-400">
                             {row.account}
                           </span>
                         ) : null}
@@ -240,10 +240,10 @@ export function StockSyncPage() {
                   <td className={px.td}>
                     {row.isMaster ? (
                       <span className="block">
-                        <span className="inline-flex rounded-full bg-brand-orange/10 px-2 py-0.5 text-[11px] font-medium text-brand-orange">
+                        <span className="inline-flex rounded-full bg-brand-orange/10 px-2 py-0.5 text-body-xs text-brand-orange">
                           {t('products.stockSync.masterReceives')}
                         </span>
-                        <span className="mt-1 block text-[12px] text-neutral-500 dark:text-neutral-400">
+                        <span className="mt-1 block text-body-sm text-neutral-500 dark:text-neutral-400">
                           {t('products.stockSync.masterLocked')}
                         </span>
                       </span>
@@ -265,7 +265,7 @@ export function StockSyncPage() {
                           {row.pushScopeState === 'needs_reconnect' ? (
                             <Link
                               to={`/app/settings/integrations/p/${row.provider}`}
-                              className="text-[12px] font-medium text-brand-orange hover:underline"
+                              className="text-body-sm text-brand-orange hover:underline"
                             >
                               {t('products.stockSync.reconnectToAuthorize')}
                             </Link>
@@ -273,16 +273,16 @@ export function StockSyncPage() {
                         </span>
                         {row.locations.length ? (
                           <span className="mt-2 block space-y-1.5">
-                            <span className="block text-[11px] font-medium uppercase tracking-wide text-neutral-400">
+                            <span className="block text-body-xs uppercase tracking-wide text-neutral-400">
                               {t('products.stockSync.mappingLabel')}
                             </span>
                             {row.locations.map((loc) => (
-                              <label key={loc.id} className="flex items-center gap-2 text-[12px]">
+                              <label key={loc.id} className="flex items-center gap-2 text-label-sm">
                                 <span className="w-24 shrink-0 truncate" title={loc.name}>
                                   {loc.name}
                                 </span>
                                 <select
-                                  className="h-7 min-w-0 flex-1 rounded-md border border-neutral-300 bg-surface-2 px-1.5 text-[12px] dark:border-neutral-600"
+                                  className="h-7 min-w-0 flex-1 rounded-md border border-neutral-300 bg-surface-2 px-1.5 text-body-sm dark:border-neutral-600"
                                   disabled={!manage || busyId === row.connectionId}
                                   value={row.locationMappings[loc.id] ?? ''}
                                   onChange={(e) =>
@@ -303,7 +303,7 @@ export function StockSyncPage() {
                             ))}
                           </span>
                         ) : Object.keys(row.locationMappings).length === 0 ? (
-                          <span className="mt-1.5 block text-[12px] text-amber-600 dark:text-amber-300">
+                          <span className="mt-1.5 block text-body-sm text-amber-600 dark:text-amber-300">
                             {t('products.stockSync.mappingRequired')}
                           </span>
                         ) : null}
@@ -313,30 +313,30 @@ export function StockSyncPage() {
                   <td className={px.td}>
                     <DirectionFlow row={row} />
                     {row.isMaster ? (
-                      <span className="ms-2 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                      <span className="ms-2 rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                         {t('products.stockSync.master')}
                       </span>
                     ) : null}
                   </td>
                   <td className={px.td}>
-                    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', HEALTH_CLASS[row.health])}>
+                    <span className={cn('rounded-full px-2 py-0.5 text-body-xs', HEALTH_CLASS[row.health])}>
                       {t(HEALTH_KEY[row.health])}
                     </span>
                     {row.lastError ? (
-                      <span className="mt-1 block max-w-56 truncate text-[12px] text-red-600 dark:text-red-300" title={row.lastError}>
+                      <span className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300" title={row.lastError}>
                         {row.lastError}
                       </span>
                     ) : null}
                     {row.variantErrors.length ? (
                       <span
-                        className="mt-1 block max-w-56 truncate text-[12px] text-red-600 dark:text-red-300"
+                        className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300"
                         title={row.variantErrors.map((e) => e.message).join(' · ')}
                       >
                         {t('products.stockSync.pushErrors')} : {row.variantErrors.length} —{' '}
                         {row.variantErrors[0]?.message}
                       </span>
                     ) : row.pushError ? (
-                      <span className="mt-1 block max-w-56 truncate text-[12px] text-red-600 dark:text-red-300" title={row.pushError}>
+                      <span className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300" title={row.pushError}>
                         {row.pushError}
                       </span>
                     ) : null}
@@ -344,11 +344,11 @@ export function StockSyncPage() {
                   <td className={cn(px.td, 'whitespace-nowrap')}>{fmtDate(row.enabledAt, locale)}</td>
                   <td className={px.td}>
                     <span className="block whitespace-nowrap">{fmtDate(row.lastSyncAt, locale)}</span>
-                    <span className="block whitespace-nowrap text-[12px] text-neutral-500 dark:text-neutral-400">
+                    <span className="block whitespace-nowrap text-body-sm text-neutral-500 dark:text-neutral-400">
                       {t('products.stockSync.lastWebhook')} : {fmtDate(row.lastWebhookAt, locale)}
                     </span>
                     {!row.isMaster && row.pushEnabled ? (
-                      <span className="block whitespace-nowrap text-[12px] text-neutral-500 dark:text-neutral-400">
+                      <span className="block whitespace-nowrap text-body-sm text-neutral-500 dark:text-neutral-400">
                         {t('products.stockSync.lastPush')} : {fmtDate(row.lastPushAt, locale)}
                       </span>
                     ) : null}

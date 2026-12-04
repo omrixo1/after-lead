@@ -197,7 +197,7 @@ function CountForm({
   return (
     <>
       <ModalBody>
-        <p className="text-[13px] leading-relaxed text-neutral-500">{t('productsUi.count.description')}</p>
+        <p className="text-body-md text-neutral-500">{t('productsUi.count.description')}</p>
         {warehouseField}
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t('productsUi.count.loose')}</h3>

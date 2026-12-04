@@ -204,10 +204,10 @@ export function SkuConflictsPage({
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="mb-3 shrink-0">
-        <h1 className={cn('text-[14px] font-semibold leading-none', dt.primary)}>{t('skuc.title')}</h1>
-        <p className={cn('mt-1 text-[12px]', dt.secondary)}>{t('skuc.subtitle')}</p>
+        <h1 className={cn('text-page-title leading-none', dt.primary)}>{t('skuc.title')}</h1>
+        <p className={cn('mt-1 text-body-sm', dt.secondary)}>{t('skuc.subtitle')}</p>
         {rows && total > 0 ? (
-          <p className={cn('mt-1 text-[12px]', dt.secondary, dt.nums)}>{t('skuc.summary', { count: total })}</p>
+          <p className={cn('mt-1 text-body-sm', dt.secondary, dt.nums)}>{t('skuc.summary', { count: total })}</p>
         ) : null}
       </div>
 
@@ -215,7 +215,7 @@ export function SkuConflictsPage({
         {rows == null && !loadError ? (
           <SkuConflictsSkeleton />
         ) : loadError ? (
-          <p className="p-4 text-[13px] text-red-600">{loadError}</p>
+          <p className="p-4 text-body-md text-red-600">{loadError}</p>
         ) : total === 0 ? (
           <div className={cn('rounded-xl border p-6', dt.headerLine, dt.surface)}>
             <EmptyState icon={ShieldCheck} title={t('skuc.empty.title')} description={t('skuc.empty.body')} size="compact" className="mx-auto max-w-xl" />
@@ -230,18 +230,18 @@ export function SkuConflictsPage({
               <article key={c.key} className={cn('rounded-xl border', dt.headerLine, dt.surface)}>
                 <header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3 dark:border-white/[0.06]">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-mono text-[12px] font-medium text-neutral-800 dark:bg-white/10 dark:text-neutral-100">
+                    <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-mono text-body-sm text-neutral-800 dark:bg-white/10 dark:text-neutral-100">
                       {c.sku}
                     </span>
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <span className="inline-flex rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                        <span className="inline-flex rounded-md bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
                           {t(`skuc.kind.${c.kind}` as MessageKey)}
                         </span>
                       </TooltipTrigger>
                       <TooltipContent className="max-w-xs">{t(`skuc.kindTip.${c.kind}` as MessageKey)}</TooltipContent>
                     </Tooltip>
-                    <span className={cn('text-[12px]', dt.secondary, dt.nums)}>{t('skuc.variantsCount', { count: c.variants.length })}</span>
+                    <span className={cn('text-body-sm', dt.secondary, dt.nums)}>{t('skuc.variantsCount', { count: c.variants.length })}</span>
                   </div>
                   {canManage && !values ? (
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -276,17 +276,17 @@ export function SkuConflictsPage({
                           size="sm"
                           title={t('skuc.openProduct')}
                           onClick={() => navigate(`/app/products/${v.productId}`)}
-                          className={cn('h-auto max-w-full justify-start truncate p-0 text-[13px] font-medium', dt.primary)}
+                          className={cn('h-auto max-w-full justify-start truncate p-0 text-body-md', dt.primary)}
                         >
                           {v.productTitle}
                         </Button>
-                        <span className={cn('block truncate text-[12px]', dt.secondary)}>{v.variantTitle}</span>
+                        <span className={cn('block truncate text-button', dt.secondary)}>{v.variantTitle}</span>
                         {v.channels.length ? (
                           <span className="mt-1 flex flex-wrap gap-1">
                             {v.channels.map((ch) => (
                               <span
                                 key={`${ch.connectionId}:${ch.externalVariantId}`}
-                                className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
+                                className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
                               >
                                 {ch.connectionName}
                               </span>
@@ -294,11 +294,11 @@ export function SkuConflictsPage({
                           </span>
                         ) : null}
                       </div>
-                      <div className="w-24 shrink-0 text-[12px]">
+                      <div className="w-24 shrink-0 text-body-sm">
                         <span className={cn('block', dt.secondary)}>{t('skuc.price')}</span>
                         <span className={cn(dt.primary, dt.nums)}>{v.price == null ? '—' : formatMoney(v.price)}</span>
                       </div>
-                      <div className="w-36 shrink-0 text-[12px]">
+                      <div className="w-36 shrink-0 text-body-sm">
                         <span className={cn('block', dt.secondary)}>{t('skuc.stock')}</span>
                         <span className={cn(dt.primary, dt.nums)}>{t('skuc.stockValue', { onHand: v.onHand, available: v.available })}</span>
                       </div>
@@ -310,7 +310,7 @@ export function SkuConflictsPage({
                           }
                           aria-label={t('skuc.different.skuLabel')}
                           disabled={busy}
-                          className="h-8 w-44 font-mono text-[13px]"
+                          className="h-8 w-44 font-mono text-body-md"
                         />
                       ) : null}
                     </li>
@@ -319,9 +319,9 @@ export function SkuConflictsPage({
 
                 {values ? (
                   <footer className="space-y-2 border-t border-neutral-100 px-4 py-3 dark:border-white/[0.06]">
-                    <p className={cn('text-[12px]', dt.secondary)}>{t('skuc.different.body')}</p>
+                    <p className={cn('text-body-sm', dt.secondary)}>{t('skuc.different.body')}</p>
                     {canPush ? (
-                      <label className="flex items-start gap-2 text-[12px]">
+                      <label className="flex items-start gap-2 text-label-sm">
                         <Checkbox
                           checked={Boolean(push[c.key])}
                           onCheckedChange={(on) => setPush((prev) => ({ ...prev, [c.key]: Boolean(on) }))}
@@ -334,7 +334,7 @@ export function SkuConflictsPage({
                         </span>
                       </label>
                     ) : null}
-                    {error ? <p className="text-[12px] text-red-600 dark:text-red-400">{error}</p> : null}
+                    {error ? <p className="text-label-sm text-red-600 dark:text-red-400">{error}</p> : null}
                     <div className="flex items-center justify-end gap-2">
                       <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => cancelDifferent(c.key)}>
                         {t('skuc.different.cancel')}
@@ -345,7 +345,7 @@ export function SkuConflictsPage({
                     </div>
                   </footer>
                 ) : error ? (
-                  <p className="border-t border-neutral-100 px-4 py-2 text-[12px] text-red-600 dark:border-white/[0.06] dark:text-red-400">{error}</p>
+                  <p className="border-t border-neutral-100 px-4 py-2 text-body-sm text-red-600 dark:border-white/[0.06] dark:text-red-400">{error}</p>
                 ) : null}
               </article>
             )
@@ -361,7 +361,7 @@ export function SkuConflictsPage({
             onClose={() => busyKey == null && setSame(null)}
           />
           <ModalBody>
-            <p className="text-[13px] leading-relaxed text-neutral-500">{t('skuc.same.body')}</p>
+            <p className="text-body-md text-neutral-500">{t('skuc.same.body')}</p>
             {same ? (
               <>
                 <div>
@@ -384,7 +384,7 @@ export function SkuConflictsPage({
                     const raw = counts[v.variantId] ?? ''
                     return (
                       <li key={v.variantId} className="flex items-center justify-between gap-3">
-                        <span className={cn('min-w-0 flex-1 truncate text-[13px]', dt.primary)}>
+                        <span className={cn('min-w-0 flex-1 truncate text-heading-md', dt.primary)}>
                           {t('skuc.same.offerOf', { title: `${v.productTitle} · ${v.variantTitle}` })}
                         </span>
                         <Input
@@ -396,14 +396,14 @@ export function SkuConflictsPage({
                           onChange={(e) => setCounts((prev) => ({ ...prev, [v.variantId]: e.target.value }))}
                           aria-label={t('skuc.same.n')}
                           aria-invalid={!validN(raw)}
-                          className={cn('h-8 w-20 text-[13px]', dt.nums)}
+                          className={cn('h-8 w-20 text-body-md', dt.nums)}
                         />
                       </li>
                     )
                   })}
                 </ul>
                 {!sameValid ? <ModalFieldHelp error>{t('skuc.same.invalid', { max: MAX_N })}</ModalFieldHelp> : null}
-                <label className="flex items-start gap-2 text-[12px]">
+                <label className="flex items-start gap-2 text-label-sm">
                   <Checkbox checked={merge} onCheckedChange={(on) => setMerge(Boolean(on))} aria-label={t('skuc.same.merge')} />
                   <span className={dt.primary}>{t('skuc.same.merge')}</span>
                 </label>

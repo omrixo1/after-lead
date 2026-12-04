@@ -185,21 +185,21 @@ export function QuantityOffersDialog({
           onClose={requestClose}
         />
         <ModalBody>
-          <p className="text-[13px] leading-relaxed text-neutral-500">{t('qoffers.subtitle')}</p>
+          <p className="text-heading-md text-neutral-500">{t('qoffers.subtitle')}</p>
 
           {loading || !overview ? (
             <div className="mt-4">
-              {error ? <p className="text-[12px] text-red-600">{error}</p> : <SkeletonTable rows={4} columns={4} />}
+              {error ? <p className="text-body-sm text-red-600">{error}</p> : <SkeletonTable rows={4} columns={4} />}
             </div>
           ) : (
             <>
-              <p className="mt-3 text-[12px] text-neutral-600 dark:text-neutral-300">
+              <p className="mt-3 text-body-sm text-neutral-600 dark:text-neutral-300">
                 {overview.proposal.detected ? t('qoffers.detected') : t('qoffers.notDetected')}
               </p>
 
               <div className="mt-3 overflow-x-auto rounded-xl border border-neutral-200 dark:border-white/[0.08]">
-                <table className="w-full min-w-[620px] text-left text-[13px]">
-                  <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                <table className="w-full min-w-[620px] text-left text-body-md">
+                  <thead className="border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
                     <tr>
                       <th className="px-3 py-2.5">{t('qoffers.col.variant')}</th>
                       <th className="px-3 py-2.5">{t('qoffers.col.stock')}</th>
@@ -216,7 +216,7 @@ export function QuantityOffersDialog({
                         <tr key={v.id} className="border-t border-neutral-100 align-top dark:border-white/[0.06]">
                           <td className="px-3 py-2.5 font-medium">
                             {v.title}
-                            {v.sku ? <div className="text-[11px] font-normal text-neutral-500">{v.sku}</div> : null}
+                            {v.sku ? <div className="text-body-xs font-normal text-neutral-500">{v.sku}</div> : null}
                           </td>
                           <td className="px-3 py-2.5 tabular-nums">
                             {v.isQuantityOffer ? (
@@ -293,7 +293,7 @@ export function QuantityOffersDialog({
               </div>
 
               {overview.parcelOnly && offerEntries.length > 0 ? (
-                <p className="mt-3 rounded-xl border border-neutral-200 p-3 text-[12px] leading-relaxed text-neutral-500 dark:border-white/[0.08]">
+                <p className="mt-3 rounded-xl border border-neutral-200 p-3 text-body-sm text-neutral-500 dark:border-white/[0.08]">
                   {t('qoffers.parcel.help')}
                 </p>
               ) : null}
@@ -302,15 +302,15 @@ export function QuantityOffersDialog({
                 <div className="mt-3 space-y-2 rounded-xl border border-neutral-200 p-3 dark:border-white/[0.08]">
                   <label className="flex items-start justify-between gap-3">
                     <span className="min-w-0">
-                      <span className="block text-[13px] font-semibold">{t('qoffers.merge.title')}</span>
-                      <span className="mt-0.5 block text-[12px] leading-relaxed text-neutral-500">
+                      <span className="block text-heading-md">{t('qoffers.merge.title')}</span>
+                      <span className="mt-0.5 block text-body-sm text-neutral-500">
                         {t('qoffers.merge.help')}
                       </span>
                     </span>
                     <Switch checked={mergeOn} disabled={busy} onCheckedChange={setMergeChoice} />
                   </label>
                   {!mergeOn ? (
-                    <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                    <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                       {t('qoffers.merge.keepWarn', {
                         units: strandedUnits,
@@ -328,7 +328,7 @@ export function QuantityOffersDialog({
                             disabled={busy}
                             onClick={() => setMultiply(m)}
                             className={cn(
-                              'rounded-lg border px-2.5 py-1.5 text-[12px]',
+                              'rounded-lg border px-2.5 py-1.5 text-body-sm',
                               multiply === m
                                 ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
                                 : 'border-neutral-200 text-neutral-700 dark:border-white/10 dark:text-neutral-300',
@@ -338,7 +338,7 @@ export function QuantityOffersDialog({
                           </button>
                         ))}
                       </div>
-                      <ul className="space-y-0.5 text-[12px] text-neutral-700 dark:text-neutral-300">
+                      <ul className="space-y-0.5 text-body-sm text-neutral-700 dark:text-neutral-300">
                         {mergeLines.map((l) => (
                           <li key={l.id}>
                             {t('qoffers.merge.line', { title: l.title, units: l.units, added: l.added, base: l.base })}
@@ -351,7 +351,7 @@ export function QuantityOffersDialog({
               ) : null}
 
               {openOrders.length > 0 ? (
-                <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                   {t('qoffers.openOrders', {
                     count: openOrders.length,
@@ -385,7 +385,7 @@ export function QuantityOffersDialog({
           onClose={() => setConfirmClose(false)}
         />
         <ModalBody>
-          <p className="text-[13px] leading-relaxed text-neutral-500">{t('qoffers.unsaved.body')}</p>
+          <p className="text-body-md text-neutral-500">{t('qoffers.unsaved.body')}</p>
         </ModalBody>
         <ModalFooter>
           <Button type="button" variant="ghost" onClick={() => setConfirmClose(false)} disabled={busy}>

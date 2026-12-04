@@ -170,10 +170,10 @@ export function PacksPage() {
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[17px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+          <h2 className="text-heading-lg tracking-tight text-neutral-900 dark:text-neutral-100">
             {t('packs.title')}
           </h2>
-          <p className="mt-0.5 text-[13px] text-neutral-500">{t('packs.subtitle')}</p>
+          <p className="mt-0.5 text-button text-neutral-500">{t('packs.subtitle')}</p>
         </div>
         <Button type="button" size="sm" onClick={openCreate}>
           <Plus className="size-3.5" />
@@ -182,20 +182,20 @@ export function PacksPage() {
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </p>
       ) : null}
 
       {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-12 text-center text-[13px] text-neutral-500 dark:border-neutral-800">
+        <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-12 text-center text-body-md text-neutral-500 dark:border-neutral-800">
           {t('packs.empty')}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
-          <table className="w-full min-w-[780px] text-left text-[13px]">
+          <table className="w-full min-w-[780px] text-left text-body-md">
             <thead>
-              <tr className="border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
+              <tr className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
                 <th className="px-3 py-2 font-medium">{t('packs.col.name')}</th>
                 <th className="px-3 py-2 font-medium">{t('packs.col.brand')}</th>
                 <th className="px-3 py-2 font-medium">{t('packs.col.price')}</th>
@@ -225,7 +225,7 @@ export function PacksPage() {
                   <td className="px-3 py-2.5">
                     <span
                       className={cn(
-                        'rounded-full px-2 py-0.5 text-[11px] font-medium',
+                        'rounded-full px-2 py-0.5 text-body-xs',
                         row.active
                           ? 'bg-emerald-50 text-emerald-700'
                           : 'bg-neutral-100 text-neutral-500',
@@ -318,7 +318,7 @@ export function PacksPage() {
                 />
               </div>
             </div>
-            <label className="flex items-center gap-2 text-[13px]">
+            <label className="flex items-center gap-2 text-label">
               <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
               {t('packs.active')}
             </label>
@@ -331,7 +331,7 @@ export function PacksPage() {
                     key={c.componentVariantId}
                     className="flex items-center justify-between gap-2 rounded-lg border border-neutral-200 px-2.5 py-1.5 dark:border-neutral-800"
                   >
-                    <span className="min-w-0 truncate text-[13px]">
+                    <span className="min-w-0 truncate text-heading-md">
                       {c.title || c.sku || c.componentVariantId.slice(-6)}
                     </span>
                     <input
@@ -367,7 +367,7 @@ export function PacksPage() {
               </ul>
               <div className="relative">
                 <input
-                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-body-md dark:border-neutral-700 dark:bg-neutral-900"
                   placeholder={t('packs.searchProduct')}
                   aria-label={t('packs.searchProduct')}
                   value={search}
@@ -379,7 +379,7 @@ export function PacksPage() {
                       <li key={h.id}>
                         <button
                           type="button"
-                          className="flex w-full px-3 py-2 text-left text-[13px] hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
+                          className="flex w-full px-3 py-2 text-left text-button hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
                           onClick={() => {
                             setComponents((prev) => [
                               ...prev,

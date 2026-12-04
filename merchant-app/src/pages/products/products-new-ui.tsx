@@ -92,7 +92,7 @@ export function ProductsEmpty({ message }: { message: string }) {
     <div
       className={cn(
         px.card,
-        'px-4 py-10 text-center text-[13px] text-neutral-500 dark:text-neutral-400',
+        'px-4 py-10 text-center text-body-md text-neutral-500 dark:text-neutral-400',
       )}
     >
       {message}

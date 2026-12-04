@@ -262,7 +262,7 @@ export function QuantityOffersReviewPage({
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="mb-3 flex shrink-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className={cn('flex items-center gap-1.5 text-[14px] font-semibold leading-none', dt.primary)}>
+          <h1 className={cn('flex items-center gap-1.5 text-page-title leading-none', dt.primary)}>
             {t('qcand.title')}
             <Tooltip>
               <TooltipTrigger asChild>
@@ -277,14 +277,14 @@ export function QuantityOffersReviewPage({
               <TooltipContent className="max-w-xs">{t('qcand.help')}</TooltipContent>
             </Tooltip>
           </h1>
-          <p className={cn('mt-1 text-[12px]', dt.secondary)}>{t('qcand.subtitle')}</p>
+          <p className={cn('mt-1 text-body-sm', dt.secondary)}>{t('qcand.subtitle')}</p>
           {data && total ? (
-            <p className={cn('mt-1 text-[12px]', dt.secondary, dt.nums)}>
+            <p className={cn('mt-1 text-body-sm', dt.secondary, dt.nums)}>
               {t('qcand.summary', { total, review: reviewCount })}
             </p>
           ) : null}
           {data && data.channel.awaitingSync > 0 ? (
-            <p className={cn('mt-1 text-[12px]', dt.secondary)}>{t('qcand.channel.awaitingSync', { count: data.channel.awaitingSync })}</p>
+            <p className={cn('mt-1 text-body-sm', dt.secondary)}>{t('qcand.channel.awaitingSync', { count: data.channel.awaitingSync })}</p>
           ) : null}
         </div>
         {canManage && data ? (
@@ -294,7 +294,7 @@ export function QuantityOffersReviewPage({
                 type="button"
                 disabled={busy}
                 onClick={() => void resetIgnored()}
-                className={cn('text-[12px] font-medium underline-offset-2 hover:underline', dt.secondary)}
+                className={cn('text-body-sm underline-offset-2 hover:underline', dt.secondary)}
               >
                 {t('qcand.resetIgnored', { count: data.ignored })}
               </button>
@@ -319,17 +319,17 @@ export function QuantityOffersReviewPage({
             <SkeletonTable rows={6} columns={6} />
           </div>
         ) : loadError ? (
-          <p className="p-4 text-[13px] text-red-600">{loadError}</p>
+          <p className="p-4 text-body-md text-red-600">{loadError}</p>
         ) : total === 0 ? (
           <div className="p-6">
             <EmptyState icon={PackageCheck} title={t('qcand.empty.title')} description={t('qcand.empty.body')} size="compact" className="mx-auto max-w-xl" />
-            <p className={cn('mx-auto mt-3 max-w-xl text-center text-[12px]', dt.secondary)}>{t('qcand.help')}</p>
+            <p className={cn('mx-auto mt-3 max-w-xl text-center text-body-sm', dt.secondary)}>{t('qcand.help')}</p>
           </div>
         ) : (
           <>
           {rows.length ? (
-          <table className="w-full min-w-[860px] text-start text-[13px]">
-            <thead className="sticky top-0 z-10 border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-[#141414]">
+          <table className="w-full min-w-[860px] text-start text-body-md">
+            <thead className="sticky top-0 z-10 border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-[#141414]">
               <tr>
                 <th className="w-10 px-3 py-2.5">
                   {canManage ? (
@@ -378,7 +378,7 @@ export function QuantityOffersReviewPage({
                       >
                         {r.product.productTitle}
                       </button>
-                      <span className={cn('block max-w-[240px] truncate text-[12px]', dt.secondary)}>
+                      <span className={cn('block max-w-[240px] truncate text-button', dt.secondary)}>
                         {r.item.variantTitle}
                         {r.item.sku ? ` · ${r.item.sku}` : ''}
                       </span>
@@ -386,7 +386,7 @@ export function QuantityOffersReviewPage({
                     <td className="px-3 py-2.5 align-top">
                       {canManage && baseOptions.length > 1 ? (
                         <FilterSelect
-                          className="h-8 max-w-[220px] rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+                          className="h-8 max-w-[220px] rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md dark:border-white/10 dark:bg-white/[0.04]"
                           value={base}
                           onValueChange={(next) => patch(id, { baseId: next })}
                           aria-label={t('qcand.baseLabel')}
@@ -401,7 +401,7 @@ export function QuantityOffersReviewPage({
                       ) : (
                         <>
                           <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.baseTitle}</span>
-                          <span className={cn('block max-w-[220px] truncate text-[12px]', dt.secondary)}>
+                          <span className={cn('block max-w-[220px] truncate text-body-sm', dt.secondary)}>
                             {r.item.baseProductId !== r.product.productId ? `${r.item.baseProductTitle} · ` : ''}
                             {r.item.baseSku ?? ''}
                           </span>
@@ -419,7 +419,7 @@ export function QuantityOffersReviewPage({
                           onChange={(e) => patch(id, { n: e.target.value })}
                           aria-label={t('qcand.nLabel')}
                           aria-invalid={!nOk}
-                          className={cn('h-8 w-16 px-2 text-[13px]', !nOk && 'border-red-400')}
+                          className={cn('h-8 w-16 px-2 text-body-md', !nOk && 'border-red-400')}
                         />
                       ) : (
                         <span className={dt.nums}>×{n}</span>
@@ -428,7 +428,7 @@ export function QuantityOffersReviewPage({
                     <td className="px-3 py-2.5 align-top">
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <span className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 dark:bg-white/10 dark:text-neutral-200">
+                          <span className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-700 dark:bg-white/10 dark:text-neutral-200">
                             {t(`qcand.source.${r.item.source}` as MessageKey)}
                           </span>
                         </TooltipTrigger>
@@ -441,7 +441,7 @@ export function QuantityOffersReviewPage({
                     <td className="px-3 py-2.5 align-top">
                       <span
                         className={cn(
-                          'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium',
+                          'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
                           r.item.status === 'ready'
                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
                             : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
@@ -450,12 +450,12 @@ export function QuantityOffersReviewPage({
                         {t(`qcand.status.${r.item.status}` as MessageKey)}
                       </span>
                       {r.item.reason ? (
-                        <span className="mt-0.5 block text-[11px] text-amber-700 dark:text-amber-300">
+                        <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">
                           {t(`qcand.reason.${r.item.reason}` as MessageKey, { ratio: r.item.ratio ?? '' })}
                         </span>
                       ) : null}
-                      {r.item.blocked ? <span className="mt-0.5 block text-[11px] text-amber-700 dark:text-amber-300">{t('qcand.blocked')}</span> : null}
-                      {error ? <span className="mt-0.5 block text-[11px] text-red-600 dark:text-red-400">{t('qcand.rowError', { reason: error })}</span> : null}
+                      {r.item.blocked ? <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">{t('qcand.blocked')}</span> : null}
+                      {error ? <span className="mt-0.5 block text-body-xs text-red-600 dark:text-red-400">{t('qcand.rowError', { reason: error })}</span> : null}
                     </td>
                     <td className="px-3 py-2.5 text-end align-top">
                       {canManage ? (
@@ -473,11 +473,11 @@ export function QuantityOffersReviewPage({
           {channelRows.length ? (
             <div className={cn(rows.length ? 'mt-6 border-t border-neutral-200 pt-3 dark:border-white/[0.08]' : '')}>
               <div className="px-3 pb-2">
-                <h2 className={cn('text-[13px] font-semibold', dt.primary)}>{t('qcand.channel.title')}</h2>
-                <p className={cn('mt-0.5 max-w-3xl text-[12px]', dt.secondary)}>{t('qcand.channel.subtitle')}</p>
+                <h2 className={cn('text-heading-md', dt.primary)}>{t('qcand.channel.title')}</h2>
+                <p className={cn('mt-0.5 max-w-3xl text-body-sm', dt.secondary)}>{t('qcand.channel.subtitle')}</p>
               </div>
-              <table className="w-full min-w-[860px] text-start text-[13px]">
-                <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-[#141414]">
+              <table className="w-full min-w-[860px] text-start text-body-md">
+                <thead className="border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-[#141414]">
                   <tr>
                     <th className="w-10 px-3 py-2.5">
                       {canManage && !rows.length ? (
@@ -522,20 +522,20 @@ export function QuantityOffersReviewPage({
                           >
                             {r.row.productTitle}
                           </button>
-                          <span className={cn('block max-w-[240px] truncate text-[12px]', dt.secondary)}>
+                          <span className={cn('block max-w-[240px] truncate text-body-sm', dt.secondary)}>
                             {r.item.connectionName}
                             {r.row.sku ? ` · ${r.row.sku}` : ''}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 align-top">
                           <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.channelTitle}</span>
-                          <span className={cn('block text-[12px]', dt.secondary, dt.nums)}>
+                          <span className={cn('block text-body-sm', dt.secondary, dt.nums)}>
                             {r.item.channelPrice == null ? '—' : formatMoney(r.item.channelPrice)}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 align-top">
                           <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.baseTitle}</span>
-                          <span className={cn('block text-[12px]', dt.secondary, dt.nums)}>
+                          <span className={cn('block text-body-sm', dt.secondary, dt.nums)}>
                             {r.item.basePrice == null ? '—' : formatMoney(r.item.basePrice)}
                           </span>
                         </td>
@@ -550,7 +550,7 @@ export function QuantityOffersReviewPage({
                               onChange={(e) => patch(key, { n: e.target.value })}
                               aria-label={t('qcand.channel.unitsLabel')}
                               aria-invalid={!nOk}
-                              className={cn('h-8 w-16 px-2 text-[13px]', !nOk && 'border-red-400')}
+                              className={cn('h-8 w-16 px-2 text-body-md', !nOk && 'border-red-400')}
                             />
                           ) : (
                             <span className={dt.nums}>×{n}</span>
@@ -559,7 +559,7 @@ export function QuantityOffersReviewPage({
                         <td className="px-3 py-2.5 align-top">
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <span className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 dark:bg-white/10 dark:text-neutral-200">
+                              <span className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-700 dark:bg-white/10 dark:text-neutral-200">
                                 {t(`qcand.source.${r.item.source}` as MessageKey)}
                               </span>
                             </TooltipTrigger>
@@ -569,7 +569,7 @@ export function QuantityOffersReviewPage({
                         <td className="px-3 py-2.5 align-top">
                           <span
                             className={cn(
-                              'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium',
+                              'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
                               r.item.status === 'ready'
                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
                                 : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
@@ -578,15 +578,15 @@ export function QuantityOffersReviewPage({
                             {t(`qcand.status.${r.item.status}` as MessageKey)}
                           </span>
                           {r.item.reason ? (
-                            <span className="mt-0.5 block text-[11px] text-amber-700 dark:text-amber-300">
+                            <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">
                               {t(`qcand.reason.${r.item.reason}` as MessageKey, { ratio: r.item.ratio ?? '' })}
                             </span>
                           ) : null}
                           {r.item.blocked ? (
-                            <span className="mt-0.5 block text-[11px] text-amber-700 dark:text-amber-300">{t('qcand.channel.blocked')}</span>
+                            <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">{t('qcand.channel.blocked')}</span>
                           ) : null}
                           {error ? (
-                            <span className="mt-0.5 block text-[11px] text-red-600 dark:text-red-400">{t('qcand.channel.notConfirmed', { reason: error })}</span>
+                            <span className="mt-0.5 block text-body-xs text-red-600 dark:text-red-400">{t('qcand.channel.notConfirmed', { reason: error })}</span>
                           ) : null}
                         </td>
                         <td className="px-3 py-2.5 text-end align-top">
@@ -615,16 +615,16 @@ export function QuantityOffersReviewPage({
             onClose={() => !busy && setConfirming(null)}
           />
           <ModalBody>
-            <p className="text-[13px] leading-relaxed text-neutral-500">{t('qcand.confirm.body')}</p>
+            <p className="text-body-md text-neutral-500">{t('qcand.confirm.body')}</p>
             {confirming?.erp.length ? (
-              <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-200">
+              <p className="text-body-md text-neutral-800 dark:text-neutral-200">
                 {mergedUnits(confirming.erp) > 0
                   ? t('qcand.confirm.merge', { units: mergedUnits(confirming.erp) })
                   : t('qcand.confirm.noMerge')}
               </p>
             ) : null}
             {confirming?.channel.length ? (
-              <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-200">{t('qcand.confirm.channelNote')}</p>
+              <p className="text-body-md text-neutral-800 dark:text-neutral-200">{t('qcand.confirm.channelNote')}</p>
             ) : null}
           </ModalBody>
           <ModalFooter

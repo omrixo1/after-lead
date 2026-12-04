@@ -313,7 +313,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
       {wmsEnabled && !WMS_VISUAL_DESIGNER ? (
         <Link
           to="/app/wms/structure"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-body-md text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
         >
           <Rows3 className="size-3.5" />
           {t('wms.structure.title')}
@@ -321,7 +321,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
       ) : null}
       <Link
         to="/app/settings/inventaire/entrepot"
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-body-md text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
       >
         <Settings2 className="size-3.5" />
         {t('products.locations.openSettings')}
@@ -350,7 +350,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
       )}
 
       {boutiqueMode ? (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[13px] text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-body-md text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
           <span className="min-w-0 flex-1">{t('products.locations.boutiqueBanner')}</span>
           {canManage ? (
             <Button type="button" variant="secondary" size="sm" loading={syncBusy} onClick={() => void resync()}>
@@ -366,14 +366,14 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
           <Star className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+          <div className="text-body-xs uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
             {t('products.locations.defaultCard')}
           </div>
-          <div className="truncate text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+          <div className="truncate text-heading-lg text-neutral-900 dark:text-neutral-50">
             {defaultWh ? defaultWh.name : '—'}
           </div>
           {defaultWh ? (
-            <div className="truncate text-[12px] text-neutral-500 dark:text-neutral-400">
+            <div className="truncate text-label-sm text-neutral-500 dark:text-neutral-400">
               {[govLabel(defaultWh.governorate), defaultWh.city, defaultWh.address].filter(Boolean).join(' · ')}
             </div>
           ) : null}
@@ -394,7 +394,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
       </div>
 
       {active.length < 2 ? (
-        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
+        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
           {t('products.locations.transferHint')}
         </p>
       ) : null}
@@ -426,27 +426,27 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+                          <span className="truncate text-body-md text-neutral-900 dark:text-neutral-50">
                             {w.name}
                           </span>
                           {w.isDefault ? (
-                            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-body-xs text-primary">
                               {t('products.locations.default')}
                             </span>
                           ) : null}
                           {external ? (
-                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-body-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
                               {managed && w.fulfillmentProvider
                                 ? t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })
                                 : t('products.locations.type.external')}
                             </span>
                           ) : (
-                            <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                            <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                               {t('products.locations.type.warehouse')}
                             </span>
                           )}
                         </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-neutral-500">
+                        <span className="mt-0.5 block truncate text-body-xs text-neutral-500">
                           {[govLabel(w.governorate), w.city].filter(Boolean).join(' · ') || '—'}
                         </span>
                       </span>
@@ -488,7 +488,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                 <Link
                   to={`/app/wms/warehouses/${selectedWh.id}/layout`}
                   className={cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 text-[12px] font-medium',
+                    'inline-flex h-8 items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 text-body-sm',
                     'text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800',
                   )}
                 >
@@ -529,17 +529,17 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                           <span className="flex flex-wrap items-center gap-1.5">
                             <span className="truncate font-medium">{w.name}</span>
                             {w.isDefault ? (
-                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-body-xs text-primary">
                                 {t('products.locations.default')}
                               </span>
                             ) : null}
                             {!w.active ? (
-                              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500 dark:bg-neutral-800">
+                              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800">
                                 {t('products.locations.inactive')}
                               </span>
                             ) : null}
                             {w.externalLocationMissing ? (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
                                 {t('products.locations.channelDeleted')}
                               </span>
                             ) : null}
@@ -607,7 +607,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
       )}
 
       {archived.length && !boutiqueMode ? (
-        <details className="mt-3 text-[12px] text-neutral-500 dark:text-neutral-400">
+        <details className="mt-3 text-body-sm text-neutral-500 dark:text-neutral-400">
           <summary className="cursor-pointer">{t('products.locations.archivedList')}</summary>
           <ul className="mt-2 space-y-1.5">
             {archived.map((w) => (
@@ -627,19 +627,19 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
 
       {boutiqueMode && mappings.length ? (
         <div className={cn(px.card, 'mt-4 px-4 py-3.5')}>
-          <h2 className="mb-2 text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+          <h2 className="mb-2 text-body-md text-neutral-900 dark:text-neutral-50">
             {t('products.locations.mappingTitle')}
           </h2>
           <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
             {mappings.map((m) => (
               <li key={m.locationId} className="flex flex-wrap items-start justify-between gap-2 py-2">
                 <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{m.locationName}</div>
+                  <div className="text-body-md text-neutral-900 dark:text-neutral-100">{m.locationName}</div>
                   {m.locationAddress ? (
-                    <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">{m.locationAddress}</p>
+                    <p className="mt-0.5 text-body-sm text-neutral-500 dark:text-neutral-400">{m.locationAddress}</p>
                   ) : null}
                 </div>
-                <div className="text-[12px] text-neutral-600 dark:text-neutral-300">
+                <div className="text-body-sm text-neutral-600 dark:text-neutral-300">
                   {m.warehouseName ? (
                     <>
                       <span className="font-medium text-neutral-800 dark:text-neutral-100">→ {m.warehouseName}</span>
@@ -665,7 +665,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
         </div>
       ) : null}
 
-      <p className="mt-4 text-[12px] text-neutral-500 dark:text-neutral-400">
+      <p className="mt-4 text-body-sm text-neutral-500 dark:text-neutral-400">
         {t('products.locations.settingsLink')}
       </p>
 
@@ -692,10 +692,10 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                   className="size-4 accent-neutral-900 dark:accent-white"
                 />
                 <span className="min-w-0">
-                  <span className="block truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+                  <span className="block truncate text-body-md text-neutral-900 dark:text-neutral-50">
                     {w.name}
                   </span>
-                  <span className="block truncate text-[12px] text-neutral-500 dark:text-neutral-400">
+                  <span className="block truncate text-label-sm text-neutral-500 dark:text-neutral-400">
                     {[govLabel(w.governorate), w.city].filter(Boolean).join(' · ')}
                   </span>
                 </span>
@@ -724,8 +724,8 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
           <ModalBody>
             {channelLockedEditor ? (
               <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-900/50">
-                <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{editor?.name}</div>
-                <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">
+                <div className="text-body-md text-neutral-900 dark:text-neutral-100">{editor?.name}</div>
+                <p className="mt-0.5 text-label-sm text-neutral-500 dark:text-neutral-400">
                   {[govLabel(editor?.governorate), editor?.city, editor?.address].filter(Boolean).join(' · ')}
                 </p>
               </div>
@@ -801,7 +801,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
             <div className="space-y-1 border-t border-neutral-100 pt-3 dark:border-neutral-800">
               <div className="flex items-center justify-between gap-4 py-2">
                 <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                  <div className="text-body-md text-neutral-800 dark:text-neutral-100">
                     {t('products.locations.form.useAsSender')}
                   </div>
                 </div>
@@ -813,7 +813,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
               </div>
               <div className="flex items-center justify-between gap-4 py-2">
                 <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                  <div className="text-body-md text-neutral-800 dark:text-neutral-100">
                     {t('products.locations.form.isDefault')}
                   </div>
                 </div>
@@ -825,10 +825,10 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
               </div>
               <div className="flex items-center justify-between gap-4 py-2">
                 <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                  <div className="text-body-md text-neutral-800 dark:text-neutral-100">
                     {t('products.locations.form.active')}
                   </div>
-                  <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">
+                  <p className="mt-0.5 text-body-sm text-neutral-500 dark:text-neutral-400">
                     {t('products.locations.onlineHelp')}
                   </p>
                 </div>

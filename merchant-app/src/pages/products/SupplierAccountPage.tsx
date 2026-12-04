@@ -94,8 +94,8 @@ function SupplierHeroAvatar({ name, size = 'md' }: { name: string; size?: 'md' |
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-xl font-bold text-white',
-        lg ? 'size-12 text-[18px]' : 'size-8 text-[12px]',
+        'flex shrink-0 items-center justify-center rounded-xl font-medium text-white',
+        lg ? 'size-12 text-heading-lg' : 'size-8 text-body-sm',
       )}
       style={{ backgroundColor: stableLogoColor(name) }}
       aria-hidden
@@ -168,7 +168,7 @@ function SupplierPaginatedTab({
         <>
           <FinanceTable headers={headers}>{children(items)}</FinanceTable>
           {total > pageSize ? (
-            <div className="flex items-center justify-between gap-2 text-[13px]">
+            <div className="flex items-center justify-between gap-2 text-body-md">
               <span className="text-neutral-500">
                 {t('activity.pagination.pageOf', { page: String(page), pageCount: String(pageCount) })}
               </span>
@@ -361,7 +361,7 @@ export function SupplierAccountPage() {
     <div className="flex flex-col gap-4 p-4 md:p-6">
       <Link
         to="/app/products/achats?tab=fournisseurs"
-        className="text-[12px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+        className="text-button text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
       >
         ← {t('nav.tab.fournisseurs')}
       </Link>
@@ -370,13 +370,13 @@ export function SupplierAccountPage() {
         <div className="flex flex-wrap items-center gap-3 p-4">
           <SupplierHeroAvatar name={supplierName} size="lg" />
           <div className="min-w-0 flex-1">
-            <h1 className="text-[19px] font-semibold tracking-tight">{supplierName}</h1>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px]">
-              <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+            <h1 className="text-display-sm tracking-tight">{supplierName}</h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-body-sm">
+              <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                 {t(`supplier.type.${supplierType}` as MessageKey)}
               </span>
               {detail.activite ? (
-                <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                   {String(detail.activite)}
                 </span>
               ) : null}
@@ -388,7 +388,7 @@ export function SupplierAccountPage() {
               {phone ? <span className="text-neutral-600 dark:text-neutral-400">{phone}</span> : null}
               <span
                 className={cn(
-                  'rounded-full px-2 py-0.5 font-semibold',
+                  'rounded-full px-2 py-0.5 font-medium',
                   statusKey === 'ACTIVE'
                     ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
                     : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800',
@@ -451,18 +451,18 @@ export function SupplierAccountPage() {
         </div>
         <div className="grid grid-cols-2 border-t border-neutral-100 sm:grid-cols-5 dark:border-neutral-800 [&>div]:border-e [&>div]:border-neutral-100 [&>div:nth-child(2n)]:border-e-0 sm:[&>div:nth-child(2n)]:border-e sm:[&>div:last-child]:border-e-0 dark:[&>div]:border-neutral-800">
           <div className="px-4 py-3">
-            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.purchased')}</p>
-            <p className="mt-1 text-[18px] font-semibold tabular-nums">{millimesToLabel(kpis.purchased)}</p>
+            <p className="text-body-sm text-neutral-500">{t('supplier.kpi.purchased')}</p>
+            <p className="mt-1 text-heading-lg tabular-nums">{millimesToLabel(kpis.purchased)}</p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.paid')}</p>
-            <p className="mt-1 text-[18px] font-semibold tabular-nums">{millimesToLabel(kpis.paid)}</p>
+            <p className="text-body-sm text-neutral-500">{t('supplier.kpi.paid')}</p>
+            <p className="mt-1 text-heading-lg tabular-nums">{millimesToLabel(kpis.paid)}</p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.owed')}</p>
+            <p className="text-body-sm text-neutral-500">{t('supplier.kpi.owed')}</p>
             <p
               className={cn(
-                'mt-1 text-[18px] font-semibold tabular-nums',
+                'mt-1 text-heading-lg tabular-nums',
                 kpis.owed > 0 ? 'text-red-600 dark:text-red-400' : undefined,
               )}
             >
@@ -470,14 +470,14 @@ export function SupplierAccountPage() {
             </p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.lastPurchase')}</p>
-            <p className="mt-1 text-[18px] font-semibold tabular-nums">
+            <p className="text-body-sm text-neutral-500">{t('supplier.kpi.lastPurchase')}</p>
+            <p className="mt-1 text-heading-lg tabular-nums">
               {kpis.lastPurchaseAt ? formatAppDateShort(kpis.lastPurchaseAt) : '—'}
             </p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.lead')}</p>
-            <p className="mt-1 text-[18px] font-semibold tabular-nums">
+            <p className="text-body-sm text-neutral-500">{t('supplier.kpi.lead')}</p>
+            <p className="mt-1 text-heading-lg tabular-nums">
               {kpis.avgLeadDays != null ? t('supplier.kpi.leadDays', { n: String(kpis.avgLeadDays) }) : '—'}
             </p>
           </div>
@@ -488,7 +488,7 @@ export function SupplierAccountPage() {
         <AnimatedTabs
           variant="underline"
           ariaLabel={t('nav.tab.fournisseurs')}
-          itemClassName="px-2.5 py-2 text-[13px] font-semibold"
+          itemClassName="px-2.5 py-2 text-button"
           items={tabItems}
           value={tab}
           onChange={setTab}
@@ -576,7 +576,7 @@ export function SupplierAccountPage() {
                   </Button>
                 </form>
               ) : (
-                <dl className="text-[13px]">
+                <dl className="text-label">
                   <InfoRow label={t('supplier.type')}>{t(`supplier.type.${supplierType}` as MessageKey)}</InfoRow>
                   {detail.raisonSociale ? (
                     <InfoRow label={t('supplier.raisonSociale')}>{String(detail.raisonSociale)}</InfoRow>
@@ -605,18 +605,18 @@ export function SupplierAccountPage() {
 
             <div className="flex flex-col gap-4">
               <FinanceSection title={t('supplier.section.payment')}>
-                <dl className="text-[13px]">
+                <dl className="text-label">
                   <InfoRow label={t('supplier.paymentTerms')}>{String(detail.paymentTerms ?? '—')}</InfoRow>
                   <InfoRow label={t('supplier.preferredPayment')}>
                     {String(detail.preferredPaymentMethod ?? '—')}
                   </InfoRow>
                   <InfoRow label={t('supplier.rib')}>
                     <span className="inline-flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[12px]">{ribDisplay}</span>
+                      <span className="font-mono text-body-sm">{ribDisplay}</span>
                       {canRevealRib && !ribFull && detail.rib == null ? (
                         <button
                           type="button"
-                          className="text-[12px] text-neutral-500 underline hover:text-neutral-800 dark:hover:text-neutral-200"
+                          className="text-button text-neutral-500 underline hover:text-neutral-800 dark:hover:text-neutral-200"
                           disabled={revealBusy}
                           onClick={async () => {
                             if (!token) return
@@ -636,7 +636,7 @@ export function SupplierAccountPage() {
                   </InfoRow>
                   {nextDue ? (
                     <InfoRow label={t('supplier.nextDue')}>
-                      <span className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">
+                      <span className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-body-xs text-red-700 dark:bg-red-500/15 dark:text-red-300">
                         {String(nextDue.number ?? nextDue.id)} · {millimesToLabel(moneyMillimes(nextDue.owed))}
                       </span>
                     </InfoRow>
@@ -647,7 +647,7 @@ export function SupplierAccountPage() {
               <FinanceSection title={t('supplier.section.recentActivity')}>
                 <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {recentHistory.length === 0 ? (
-                    <li className="py-2 text-[13px] text-neutral-500">{t('supplier.empty.recentActivity')}</li>
+                    <li className="py-2 text-body-md text-neutral-500">{t('supplier.empty.recentActivity')}</li>
                   ) : (
                     recentHistory.map((h) => {
                       const action = String(h.action ?? '')
@@ -662,11 +662,11 @@ export function SupplierAccountPage() {
                       return (
                         <li
                           key={String(h.id)}
-                          className="grid grid-cols-[10px_1fr_auto] items-start gap-2 py-2 text-[13px]"
+                          className="grid grid-cols-[10px_1fr_auto] items-start gap-2 py-2 text-body-md"
                         >
                           <span className="mt-1.5 size-2 rounded-full bg-neutral-400" aria-hidden />
                           <span>{label}</span>
-                          <span className="text-[12px] text-neutral-500">
+                          <span className="text-label-sm text-neutral-500">
                             {h.occurredAt ? formatAppDateShort(h.occurredAt as string) : '—'}
                           </span>
                         </li>

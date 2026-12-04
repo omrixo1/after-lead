@@ -177,7 +177,7 @@ export function ImportProductsDialog({
           onClose={() => onOpenChange(false)}
         />
         <ModalBody>
-          <p className="text-[13px] leading-relaxed text-neutral-500">{t('products.import.lead')}</p>
+          <p className="text-body-md text-neutral-500">{t('products.import.lead')}</p>
           <Dropzone
             value={file}
             onChange={onDrop}
@@ -193,7 +193,7 @@ export function ImportProductsDialog({
           {mapping ? (
             <>
               <div>
-                <h3 className="mb-2 text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+                <h3 className="mb-2 text-body-md text-neutral-900 dark:text-neutral-50">
                   {t('products.import.mappingTitle')}
                 </h3>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -227,7 +227,7 @@ export function ImportProductsDialog({
               </div>
 
               <div>
-                <h3 className="mb-2 text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+                <h3 className="mb-2 text-body-md text-neutral-900 dark:text-neutral-50">
                   {t('products.import.previewTitle')}
                 </h3>
                 <div className="overflow-auto rounded-lg border border-neutral-200 dark:border-neutral-700">
@@ -260,7 +260,7 @@ export function ImportProductsDialog({
 
           {report ? (
             <div className="rounded-lg border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
-              <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+              <p className="text-body-md text-neutral-900 dark:text-neutral-50">
                 {t('products.import.report', {
                   created: report.created,
                   updated: report.updated,
@@ -269,10 +269,10 @@ export function ImportProductsDialog({
               </p>
               {report.errors.length ? (
                 <>
-                  <h4 className="mt-2 text-[12px] font-semibold text-neutral-700 dark:text-neutral-200">
+                  <h4 className="mt-2 text-body-sm text-neutral-700 dark:text-neutral-200">
                     {t('products.import.errorsTitle')}
                   </h4>
-                  <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-[12px] text-red-600 dark:text-red-300">
+                  <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-body-sm text-red-600 dark:text-red-300">
                     {report.errors.slice(0, 50).map((err, i) => (
                       <li key={i}>
                         {t('products.import.line', { line: err.line })} — {apiMessageText({ message: err.reason, messageCode: err.reasonCode, messageParams: err.reasonParams }, locale, t) || err.reason}

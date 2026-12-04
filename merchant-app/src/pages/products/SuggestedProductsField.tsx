@@ -86,8 +86,8 @@ export function SuggestedProductsField({
 
   return (
     <div data-testid="suggested-products">
-      <span className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">{t('confirmationQueue.suggest.title')}</span>
-      <p className="mt-0.5 text-[11px] leading-snug text-neutral-500">{t('confirmationQueue.suggest.hint')}</p>
+      <span className="text-body-sm text-neutral-600 dark:text-neutral-300">{t('confirmationQueue.suggest.title')}</span>
+      <p className="mt-0.5 text-body-xs text-neutral-500">{t('confirmationQueue.suggest.hint')}</p>
       {items.length ? (
         <ul className="mt-1.5 space-y-1.5">
           {items.map((p) => (
@@ -95,7 +95,7 @@ export function SuggestedProductsField({
               <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 dark:bg-white/10">
                 {p.imageUrl ? <img src={p.imageUrl} alt="" className="size-full object-cover" /> : <Package className="size-3.5 text-neutral-400" />}
               </span>
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium" dir="auto">
+              <span className="min-w-0 flex-1 truncate text-heading-md" dir="auto">
                 {p.title}
               </span>
               {canManage ? (
@@ -121,7 +121,7 @@ export function SuggestedProductsField({
             placeholder={full ? t('confirmationQueue.suggest.max') : t('confirmationQueue.suggest.search')}
             aria-label={t('confirmationQueue.suggest.search')}
             className={cn(
-              'h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]',
+              'h-9 w-full rounded-lg border border-neutral-200 px-3 text-body-md outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]',
               full && 'cursor-not-allowed bg-neutral-50 text-neutral-400',
             )}
           />
@@ -135,7 +135,7 @@ export function SuggestedProductsField({
                       role="option"
                       aria-selected={false}
                       onClick={() => save([...items, h])}
-                      className="flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-start text-[13px] hover:bg-neutral-100 dark:hover:bg-white/10"
+                      className="flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-white/10"
                     >
                       <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded bg-neutral-100 dark:bg-white/10">
                         {h.imageUrl ? <img src={h.imageUrl} alt="" className="size-full object-cover" /> : <Package className="size-3.5 text-neutral-400" />}
@@ -147,7 +147,7 @@ export function SuggestedProductsField({
                   </li>
                 ))
               ) : (
-                <li className="px-2 py-2 text-[13px] text-neutral-500">{t('confirmationQueue.suggest.none')}</li>
+                <li className="px-2 py-2 text-body-md text-neutral-500">{t('confirmationQueue.suggest.none')}</li>
               )}
             </ul>
           ) : null}

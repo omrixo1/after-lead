@@ -486,16 +486,16 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={cn('text-[15px] font-semibold leading-5', dt.primary)}>
+          <h1 className={cn('text-page-title leading-5', dt.primary)}>
             {mode === 'counts'
               ? t('nav.tab.comptage')
               : mode === 'damaged'
                 ? t('nav.tab.endommage')
                 : t('nav.products.inventory')}{' '}
           </h1>
-          <p className={cn('mt-0.5 text-[12px]', dt.secondary)}>
+          <p className={cn('mt-0.5 text-body-sm', dt.secondary)}>
             {t('productsUi.inv.stockSource')}{' '}
-            <span className="rounded-md bg-neutral-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-800 dark:bg-white/10 dark:text-neutral-200">
+            <span className="rounded-md bg-neutral-200/80 px-1.5 py-0.5 text-body-xs text-neutral-800 dark:bg-white/10 dark:text-neutral-200">
               {sourceLabel}
             </span>
             {mode === 'inventory' ? (
@@ -509,13 +509,13 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         <div className="flex flex-wrap items-center gap-2">
           {mode === 'counts' ? (
             wms.warehouse ? (
-              <span className={cn('text-[12px] font-medium', dt.secondary)}>
+              <span className={cn('text-body-sm', dt.secondary)}>
                 {t('wms.wh.scope', { name: wms.warehouse.name })}
               </span>
             ) : null
           ) : (
             <label className="flex items-center gap-2">
-              <span className={cn('text-[12px] font-medium', dt.secondary)}>
+              <span className={cn('text-label-sm font-medium', dt.secondary)}>
                 {t('products.inventory.location')}
               </span>
               <FilterSelect
@@ -614,7 +614,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       </div>
 
       {channelLocked ? (
-        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
           {t('productsUi.inv.channelLocked', { source: sourceLabel })}
         </div>
       ) : null}
@@ -632,18 +632,18 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             key={k.label}
             className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2.5"
           >
-            <p className={cn('text-[11px] font-medium', dt.secondary)}>{k.label}</p>
-            <p className={cn('mt-0.5 text-[18px] font-semibold tabular-nums', dt.primary, dt.nums)}>
+            <p className={cn('text-body-xs', dt.secondary)}>{k.label}</p>
+            <p className={cn('mt-0.5 text-heading-lg tabular-nums', dt.primary, dt.nums)}>
               {k.value}
             </p>
             {k.hint ? (
-              <p className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-300">{k.hint}</p>
+              <p className="mt-0.5 text-body-xs text-amber-700 dark:text-amber-300">{k.hint}</p>
             ) : null}
           </div>
         ))}
       </div>
 
-      {error ? <p className="mb-2 text-[13px] text-red-600">{error}</p> : null}
+      {error ? <p className="mb-2 text-body-md text-red-600">{error}</p> : null}
 
       <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">
         {stockFilter === 'qc' ? (
@@ -658,13 +658,13 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     ref={chrome.toolbarRowRef}
                     className={cn('flex flex-wrap items-center gap-2 px-3 py-2.5', tableToolbarBorder)}
                   >
-                    <span className={cn('text-[12px]', dt.secondary)}>
+                    <span className={cn('text-body-sm', dt.secondary)}>
                       {t('inventory.qc.summary', { qty: qcData.totalQty, hours: qcData.thresholdHours })}
                     </span>
                     {qcSelected.size > 0 && canManage && !channelLocked ? (
                       <>
                         <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
-                        <span className="text-[12px] font-medium">
+                        <span className="text-body-sm">
                           {t('inventory.qc.selectedCount', { count: qcSelected.size })}
                         </span>
                         <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('DISPONIBLE', t('inventory.qc.resell'))}>
@@ -687,7 +687,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 <div className="overflow-x-auto overflow-y-clip">
                   <table className="async-boundary-enter w-full text-left text-[12.5px]">
                     <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
-                      <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
+                      <tr className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
                         <th className="w-10 px-3 py-2.5">
                           <input
                             type="checkbox"
@@ -700,12 +700,12 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                             }
                           />
                         </th>
-                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.product')}</th>
-                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.sku')}</th>
-                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.warehouse')}</th>
-                        <th className="px-3 py-2.5 text-end font-semibold">{t('inventory.qc.col.qty')}</th>
-                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.since')}</th>
-                        <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.orders')}</th>
+                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.product')}</th>
+                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.sku')}</th>
+                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.warehouse')}</th>
+                        <th className="px-3 py-2.5 text-end font-medium">{t('inventory.qc.col.qty')}</th>
+                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.since')}</th>
+                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.orders')}</th>
                       </tr>
                     </thead>
                   </table>
@@ -734,7 +734,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     <td className="px-3 py-2.5">
                       <span className={cn('block font-medium', dt.primary)}>{item.productTitle}</span>
                       {item.variantTitle ? (
-                        <span className={cn('block text-[11px]', dt.secondary)}>{item.variantTitle}</span>
+                        <span className={cn('block text-body-xs', dt.secondary)}>{item.variantTitle}</span>
                       ) : null}
                     </td>
                     <td className={cn('px-3 py-2.5', dt.secondary)}>{item.sku ?? '—'}</td>
@@ -742,16 +742,16 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums)}>{item.qty}</td>
                     <td className="px-3 py-2.5">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className={item.overdue ? 'font-semibold text-red-600 dark:text-red-400' : dt.secondary}>
+                        <span className={item.overdue ? 'font-medium text-red-600 dark:text-red-400' : dt.secondary}>
                           {qcAgeLabel(item.ageHours)}
                         </span>
                         {item.overdue ? (
-                          <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-800 dark:bg-red-500/15 dark:text-red-200">
+                          <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-body-xs text-red-800 dark:bg-red-500/15 dark:text-red-200">
                             {t('inventory.qc.overdue')}
                           </span>
                         ) : null}
                       </span>
-                      <span className={cn('block text-[11px]', dt.tertiary)} title={formatAppDateTime(item.enteredAt)}>
+                      <span className={cn('block text-body-xs', dt.tertiary)} title={formatAppDateTime(item.enteredAt)}>
                         {new Date(item.enteredAt).toLocaleDateString(currentAppDateLocale())}
                       </span>
                     </td>
@@ -764,7 +764,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 ))}
                 {qcVisible.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
+                    <td colSpan={7} className={cn('px-3 py-10 text-center text-body-md', dt.secondary)}>
                       {t('inventory.qc.empty')}
                     </td>
                   </tr>
@@ -811,7 +811,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                         key={id}
                         type="button"
                         className={cn(
-                          'inline-flex h-8 items-center rounded-full border px-2.5 text-[12px] font-medium',
+                          'inline-flex h-8 items-center rounded-full border px-2.5 text-body-sm',
                           stockFilter === id
                             ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
                             : 'border-neutral-200 bg-white text-neutral-600 dark:border-white/10 dark:bg-white/[0.04]',
@@ -851,7 +851,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                       <FilterSelectItem value="available">{t('productsUi.inv.sort.available')}</FilterSelectItem>
                       <FilterSelectItem value="lastMovement">{t('productsUi.inv.sort.lastMovement')}</FilterSelectItem>
                     </FilterSelect>
-                    <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-neutral-600 dark:text-neutral-300">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-label-sm text-neutral-600 dark:text-neutral-300">
                       <input
                         type="checkbox"
                         checked={includeNonPhysical}
@@ -864,7 +864,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     </label>
                   </div>
                   {selected.size > 0 && canManage && !channelLocked ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[12px] dark:border-white/10">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-body-sm dark:border-white/10">
                       <span className="font-medium">{t('productsUi.inv.selectedCount', { count: selected.size })}</span>
                       <button type="button" className={btnSecondary} onClick={() => openBulk('receive')}>
                         {t('productsUi.inv.receive')}
@@ -888,17 +888,17 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               <div className="overflow-x-auto overflow-y-clip">
                 <table className="w-full text-left text-[12.5px]">
                   <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
-                    <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
+                    <tr className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
                       <th className="w-10 px-3 py-2.5">
                         <input type="checkbox" checked={allSelected} onChange={toggleAll} />
                       </th>
-                      <th className="px-3 py-2.5 font-semibold">{t('productsUi.col.product')}</th>
-                      <th className="px-3 py-2.5 font-semibold">SKU</th>
-                      <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.onHand')}</th>
-                      <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.committed')}</th>
-                      <th className="px-3 py-2.5 text-end font-semibold">{t('products.inventory.col.unavailable')}</th>
-                      <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.available')}</th>
-                      <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.reorder')}</th>
+                      <th className="px-3 py-2.5 font-medium">{t('productsUi.col.product')}</th>
+                      <th className="px-3 py-2.5 font-medium">SKU</th>
+                      <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.inv.col.onHand')}</th>
+                      <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.inv.col.committed')}</th>
+                      <th className="px-3 py-2.5 text-end font-medium">{t('products.inventory.col.unavailable')}</th>
+                      <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.inv.col.available')}</th>
+                      <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.inv.col.reorder')}</th>
                       <th className="w-10 px-2 py-2.5" aria-label={t('products.inventory.history')} />
                       <th className="w-10 px-2 py-2.5" />
                     </tr>
@@ -953,7 +953,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                           {r.productTitle}
                         </p>
                         {sub ? (
-                          <p className={cn('truncate text-[11px]', dt.secondary)}>{sub}</p>
+                          <p className={cn('truncate text-body-xs', dt.secondary)}>{sub}</p>
                         ) : null}
                       </div>
                     </div>
@@ -964,7 +964,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
                     <PhysicalQty value={r.onHand} inBags={r.inBags} inExpedition={r.inExpedition} />
                     {(r.withPacker ?? 0) > 0 ? (
-                      <span className="block text-[11px] font-normal text-amber-600 dark:text-amber-400">
+                      <span className="block text-body-xs font-normal text-amber-600 dark:text-amber-400">
                         {t('productsUi.inv.withPacker', { n: r.withPacker ?? 0 })}
                       </span>
                     ) : null}
@@ -980,7 +980,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     })}
                   >
                     {(r.qualityControl ?? 0) + (r.damaged ?? 0) > 0 ? (
-                      <span className="font-semibold text-amber-600 dark:text-amber-400">
+                      <span className="font-medium text-amber-600 dark:text-amber-400">
                         {(r.qualityControl ?? 0) + (r.damaged ?? 0)}
                       </span>
                     ) : (
@@ -1024,7 +1024,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                         type="number"
                         min={0}
                         className={cn(
-                          'ms-auto h-7 w-14 rounded-md border border-transparent bg-transparent px-1 text-end text-[12px] outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10',
+                          'ms-auto h-7 w-14 rounded-md border border-transparent bg-transparent px-1 text-end text-body-sm outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10',
                           dt.nums,
                         )}
                         defaultValue={r.reorderPoint}
@@ -1099,7 +1099,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               )})}
               {!items.length ? (
                 <tr>
-                  <td colSpan={10} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
+                  <td colSpan={10} className={cn('px-3 py-10 text-center text-body-md', dt.secondary)}>
                     {t('productsUi.inv.noVariants')}
                   </td>
                 </tr>
@@ -1112,7 +1112,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       </div>
 
       {stockFilter !== 'qc' ? (
-      <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-[12px]">
+      <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-body-sm">
         <span className={dt.secondary}>
           {t('productsUi.inv.variantsTotal', { count: total })}
         </span>
@@ -1178,7 +1178,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           />
           <ModalBody>
             {bucketAction ? (
-              <p className="text-[13px] leading-relaxed text-neutral-500">
+              <p className="text-body-md text-neutral-500">
                 {t('productsUi.inv.bucketDesc', {
                   product: bucketAction.row.productTitle,
                   count: bucketAction.maxQty,
@@ -1194,7 +1194,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 max={bucketAction?.maxQty ?? 1}
                 value={bucketQty}
                 onChange={(e) => setBucketQty(e.target.value)}
-                className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] outline-none focus:border-neutral-500 dark:border-neutral-600 dark:bg-neutral-950"
+                className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-body-md outline-none focus:border-neutral-500 dark:border-neutral-600 dark:bg-neutral-950"
               />
             </div>
             {bucketError ? <ModalFieldHelp error>{bucketError}</ModalFieldHelp> : null}

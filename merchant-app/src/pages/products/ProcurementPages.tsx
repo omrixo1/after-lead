@@ -137,7 +137,7 @@ function VariantCombobox({
             <li key={h.id}>
               <button
                 type="button"
-                className="flex w-full flex-col rounded-md px-2 py-1.5 text-start text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="flex w-full flex-col rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 onClick={() => {
                   onPick(h)
                   setQ('')
@@ -170,7 +170,7 @@ function SupplierAvatar({ name }: { name: string }) {
   const initials = initialsOf(name).slice(0, 2).toUpperCase()
   return (
     <span
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold text-white"
+      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-body-sm text-white"
       style={{ backgroundColor: stableLogoColor(name) }}
       aria-hidden
     >
@@ -316,7 +316,7 @@ export function SuppliersPage() {
 
   const chipClass = (active: boolean) =>
     cn(
-      'rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors',
+      'rounded-full border px-2.5 py-1 text-body-sm transition-colors',
       active
         ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
         : 'border-neutral-200 bg-surface-2 text-neutral-600 hover:border-neutral-300 dark:border-neutral-700 dark:text-neutral-300',
@@ -344,22 +344,22 @@ export function SuppliersPage() {
       <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <div className="grid grid-cols-2 sm:grid-cols-4 [&>div]:border-e [&>div]:border-neutral-100 [&>div:nth-child(2n)]:border-e-0 sm:[&>div:nth-child(2n)]:border-e sm:[&>div:last-child]:border-e-0 dark:[&>div]:border-neutral-800">
           <div className="px-3.5 py-3">
-            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.activeSuppliers')}</p>
-            <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+            <p className="text-body-sm text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.activeSuppliers')}</p>
+            <p className="mt-1 text-chart-value tabular-nums text-neutral-900 dark:text-neutral-50">
               {summary?.activeCount ?? '—'}
             </p>
           </div>
           <div className="px-3.5 py-3">
-            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.purchasedMonth')}</p>
-            <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+            <p className="text-body-sm text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.purchasedMonth')}</p>
+            <p className="mt-1 text-chart-value tabular-nums text-neutral-900 dark:text-neutral-50">
               {summary ? millimesToLabel(summary.purchasedThisMonthMillimes) : '—'}
             </p>
           </div>
           <div className="px-3.5 py-3">
-            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.totalOwed')}</p>
+            <p className="text-body-sm text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.totalOwed')}</p>
             <p
               className={cn(
-                'mt-1 text-[20px] font-semibold tabular-nums',
+                'mt-1 text-chart-value tabular-nums',
                 (summary?.totalOwedMillimes ?? 0) > 0
                   ? 'text-red-600 dark:text-red-400'
                   : 'text-neutral-900 dark:text-neutral-50',
@@ -369,8 +369,8 @@ export function SuppliersPage() {
             </p>
           </div>
           <div className="px-3.5 py-3">
-            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.pendingReceipts')}</p>
-            <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+            <p className="text-body-sm text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.pendingReceipts')}</p>
+            <p className="mt-1 text-chart-value tabular-nums text-neutral-900 dark:text-neutral-50">
               {summary?.pendingReceiptCount ?? '—'}
             </p>
           </div>
@@ -383,7 +383,7 @@ export function SuppliersPage() {
           <>
             <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-neutral-100 pb-3 dark:border-neutral-800">
               <Input
-                className="h-9 max-w-[300px] flex-1 text-[13px]"
+                className="h-9 max-w-[300px] flex-1 text-body-md"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={t('supplier.search')}
@@ -450,7 +450,7 @@ export function SuppliersPage() {
                 className="-mx-4 -mt-4 flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
               >
                 <Input
-                  className="h-9 max-w-[300px] flex-1 text-[13px]"
+                  className="h-9 max-w-[300px] flex-1 text-body-md"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={t('supplier.search')}
@@ -521,7 +521,7 @@ export function SuppliersPage() {
                       <SupplierAvatar name={name} />
                       <div className="min-w-0">
                         <p className="truncate font-medium">{name}</p>
-                        <p className="truncate text-[11px] text-neutral-500">
+                        <p className="truncate text-body-xs text-neutral-500">
                           {type === 'PERSONNE' ? (
                             t('supplier.personPhysique')
                           ) : s.mf ? (
@@ -535,7 +535,7 @@ export function SuppliersPage() {
                   </td>
                   <td className="py-3 pe-3">
                     {s.activite ? (
-                      <span className="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                      <span className="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                         {supplierActivityLabel(t, String(s.activite))}
                       </span>
                     ) : (
@@ -725,7 +725,7 @@ export function SuppliersPage() {
                     placeholder={t('supplier.mfHint')}
                   />
                   {mfCheck?.conflict ? (
-                    <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-400">
+                    <p className="mt-1 text-body-sm text-amber-700 dark:text-amber-400">
                       {mfCheck.archived
                         ? t('supplier.mfConflictArchived', { name: mfCheck.name ?? '' })
                         : t('supplier.mfConflictActive', { name: mfCheck.name ?? '' })}
@@ -808,7 +808,7 @@ export function SuppliersPage() {
               </div>
             </ModalBody>
             <ModalFooter>
-              <p className="me-auto hidden text-[12px] text-neutral-500 sm:block">{t('supplier.createFooterHint')}</p>
+              <p className="me-auto hidden text-details text-neutral-500 sm:block">{t('supplier.createFooterHint')}</p>
               <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
                 {t('common.cancel')}
               </Button>
@@ -898,7 +898,7 @@ export function PurchaseOrdersPage() {
     <StickyTableShell className="min-h-0 flex-1" contentClassName="flex flex-col gap-4 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">{poListTitle}</h1>
+          <h1 className="text-page-title tracking-tight">{poListTitle}</h1>
         </div>
         {manage ? (
           <Button type="button" onClick={() => setCreating((v) => !v)}>
@@ -1068,7 +1068,7 @@ export function PurchaseOrdersPage() {
                   />
                   <button
                     type="button"
-                    className="text-[12px] text-red-600"
+                    className="text-button text-red-600"
                     onClick={() => setLines((prev) => prev.filter((_, j) => j !== i))}
                   >
                     ×
@@ -1078,7 +1078,7 @@ export function PurchaseOrdersPage() {
             </ul>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[15px] font-semibold tabular-nums">{millimesToLabel(total)}</p>
+            <p className="text-heading-lg tabular-nums">{millimesToLabel(total)}</p>
             <div className="flex gap-2">
               <Button
                 type="button"
@@ -1156,7 +1156,7 @@ export function PurchaseOrdersPage() {
                   ref={chrome.toolbarRowRef}
                   className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
                 >
-                  <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                  <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
                     {poListTitle}
                   </h2>
                 </div>
@@ -1202,7 +1202,7 @@ export function PurchaseOrdersPage() {
                       </Button>
                     ) : null}
                     <a
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2 text-[12px] dark:border-neutral-700"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2 text-body-sm dark:border-neutral-700"
                       href={`/api${financePurchasePdfHref(String(p.id))}`}
                       target="_blank"
                       rel="noreferrer"
@@ -1222,7 +1222,7 @@ export function PurchaseOrdersPage() {
                     </a>
                     <Link
                       to="/app/products/approvisionnement/receptions"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2 text-[12px] dark:border-neutral-700"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2 text-body-sm dark:border-neutral-700"
                     >
                       <PackageCheck className="size-3.5" />
                     </Link>
@@ -1302,7 +1302,7 @@ export function ReceiptsPage() {
       {manage ? (
         <FinanceSection title={t('procurement.receipts.receive')}>
           {openPos.length === 0 ? (
-            <p className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('reception.po.noOpen')}</p>
+            <p className="text-body-md text-neutral-500 dark:text-neutral-400">{t('reception.po.noOpen')}</p>
           ) : (
           <FinanceField label={t('nav.products.purchaseOrders')}>
             <Select

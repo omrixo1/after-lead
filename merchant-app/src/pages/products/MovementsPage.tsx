@@ -177,7 +177,7 @@ export function MovementsPage() {
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={cn('text-[15px] font-semibold', dt.primary)}>
+          <h1 className={cn('text-page-title', dt.primary)}>
             {t('nav.products.movements')}
           </h1>
         </div>
@@ -187,7 +187,7 @@ export function MovementsPage() {
         </button>
       </div>
 
-      {error ? <p className="mb-2 text-[13px] text-red-600">{error}</p> : null}
+      {error ? <p className="mb-2 text-button text-red-600">{error}</p> : null}
 
       <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">
         {loading ? (
@@ -267,7 +267,7 @@ export function MovementsPage() {
                     ))}
                   </FilterSelect>
                   {variantId ? (
-                    <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-neutral-900 bg-neutral-900 ps-3 pe-1.5 text-[12px] font-medium text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900">
+                    <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-neutral-900 bg-neutral-900 ps-3 pe-1.5 text-body-sm text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900">
                       {t('products.movements.variantChip', { label: variantLabel })}
                       <button
                         type="button"
@@ -306,16 +306,16 @@ export function MovementsPage() {
               <div className="overflow-x-auto overflow-y-clip">
                 <table className="w-full text-start text-[12.5px]">
                   <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
-                    <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
-                      <th className="px-3.5 py-2.5 font-semibold">{t('products.movements.col.date')}</th>
-                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.product')}</th>
-                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.warehouse')}</th>
-                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.type')}</th>
-                      <th className="px-3 py-2.5 text-end font-semibold">{t('products.movements.col.qty')}</th>
-                      <th className="px-3 py-2.5 text-end font-semibold">{t('products.movements.col.stockAfter')}</th>
-                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.reason')}</th>
-                      <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.user')}</th>
-                      <th className="px-3.5 py-2.5 font-semibold">{t('products.movements.col.order')}</th>
+                    <tr className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
+                      <th className="px-3.5 py-2.5 font-medium">{t('products.movements.col.date')}</th>
+                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.product')}</th>
+                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.warehouse')}</th>
+                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.type')}</th>
+                      <th className="px-3 py-2.5 text-end font-medium">{t('products.movements.col.qty')}</th>
+                      <th className="px-3 py-2.5 text-end font-medium">{t('products.movements.col.stockAfter')}</th>
+                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.reason')}</th>
+                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.user')}</th>
+                      <th className="px-3.5 py-2.5 font-medium">{t('products.movements.col.order')}</th>
                     </tr>
                   </thead>
                 </table>
@@ -346,15 +346,15 @@ export function MovementsPage() {
                           : null
                       const bits = [sub, r.sku].filter(Boolean)
                       return bits.length ? (
-                        <p className={cn('text-[11px]', dt.secondary)}>{bits.join(' · ')}</p>
+                        <p className={cn('text-body-xs', dt.secondary)}>{bits.join(' · ')}</p>
                       ) : null
                     })()}
                   </td>
-                  <td className={cn('px-3 py-2.5 text-[12px]', dt.secondary)}>
+                  <td className={cn('px-3 py-2.5 text-body-sm', dt.secondary)}>
                     {r.warehouseName ?? '—'}
                   </td>
                   <td className="px-3 py-2.5">
-                    <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium dark:bg-white/10">
+                    <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs dark:bg-white/10">
                       {movementTypeLabel(t, r.type)}
                     </span>
                   </td>
@@ -394,7 +394,7 @@ export function MovementsPage() {
               ))}
               {!items.length ? (
                 <tr>
-                  <td colSpan={8} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
+                  <td colSpan={8} className={cn('px-3 py-10 text-center text-body-md', dt.secondary)}>
                     {t('products.movements.empty')}
                   </td>
                 </tr>
@@ -406,7 +406,7 @@ export function MovementsPage() {
         )}
       </div>
 
-      <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-[12px]">
+      <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-body-sm">
         <span className={dt.secondary}>{t('products.movements.page', { page, count: pageCount })}</span>
         <div className="flex gap-2">
           <button

@@ -459,7 +459,7 @@ export function StockActionsDialogs({
           <ModalFieldLabel htmlFor="stock-csv">{t('productsUi.stock.csvField')}</ModalFieldLabel>
           <textarea
             id="stock-csv"
-            className={cn(sx.control, 'h-40 min-h-[10rem] resize-y bg-neutral-50 p-2 font-mono text-[12px]')}
+            className={cn(sx.control, 'h-40 min-h-[10rem] resize-y bg-neutral-50 p-2 font-mono text-body-sm')}
             value={csv}
             onChange={(e) => setCsv(e.target.value)}
           />
@@ -521,7 +521,7 @@ export function StockActionsDialogs({
 
         <ModalBody className="min-h-0 flex-1 space-y-4">
           {lockedReason ? (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
               {lockedReason}
             </p>
           ) : null}
@@ -664,13 +664,13 @@ export function StockActionsDialogs({
                       >
                         <Thumb src={h.imageUrl ?? h.product.imageUrl} />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                          <p className="truncate text-body-md text-neutral-900 dark:text-neutral-100">
                             {h.product.title}
                             {sub ? (
                               <span className="font-normal text-neutral-500"> · {sub}</span>
                             ) : null}
                           </p>
-                          <p className="truncate text-[11px] text-neutral-500">
+                          <p className="truncate text-body-xs text-neutral-500">
                             {h.sku ? t('productsUi.stock.sku', { sku: h.sku }) : t('productsUi.stock.noSku')}
                             {' · '}
                             {t('productsUi.stock.available', { count: srcAvail })}
@@ -698,16 +698,16 @@ export function StockActionsDialogs({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                        <p className="truncate text-body-md text-neutral-900 dark:text-neutral-100">
                           {line.productTitle}
                           {sub ? (
                             <span className="font-normal text-neutral-500"> · {sub}</span>
                           ) : null}
                         </p>
                         {line.sku ? (
-                          <p className="text-[11px] text-neutral-500">{t('productsUi.stock.sku', { sku: line.sku })}</p>
+                          <p className="text-body-xs text-neutral-500">{t('productsUi.stock.sku', { sku: line.sku })}</p>
                         ) : null}
-                        <p className="mt-1 text-[12px] text-neutral-600 dark:text-neutral-400">
+                        <p className="mt-1 text-body-sm text-neutral-600 dark:text-neutral-400">
                           {mode === 'transfer' ? (
                             <span className="tabular-nums">
                               {fromWh?.name ?? t('productsUi.stock.source')} {line.sourceAvailable} →{' '}
@@ -728,7 +728,7 @@ export function StockActionsDialogs({
                           )}
                         </p>
                         {over ? (
-                          <p className="mt-0.5 text-[11px] font-medium text-red-600">
+                          <p className="mt-0.5 text-body-xs text-red-600">
                             {t('productsUi.stock.maxInSource', { count: line.sourceAvailable })}
                           </p>
                         ) : null}
@@ -805,7 +805,7 @@ export function StockActionsDialogs({
                         <Plus className="size-3.5" />
                       </button>
                       {mode === 'adjust' ? (
-                        <span className="ms-1 text-[11px] text-neutral-500">{t('productsUi.stock.newQtyShort')}</span>
+                        <span className="ms-1 text-body-xs text-neutral-500">{t('productsUi.stock.newQtyShort')}</span>
                       ) : null}
                     </div>
                   </div>
@@ -813,7 +813,7 @@ export function StockActionsDialogs({
               )
             })}
             {!lines.length ? (
-              <li className="rounded-xl border border-dashed border-neutral-200 px-3 py-8 text-center text-[13px] text-neutral-500 dark:border-white/10">
+              <li className="rounded-xl border border-dashed border-neutral-200 px-3 py-8 text-center text-body-md text-neutral-500 dark:border-white/10">
                 {t('productsUi.stock.emptyLines')}
               </li>
             ) : null}
@@ -830,16 +830,16 @@ export function StockActionsDialogs({
           ) : open !== 'adjust' ? (
             <button
               type="button"
-              className="text-[12px] font-medium text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
+              className="text-button text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
               onClick={() => setNoteOpen(true)}
             >
               {copy.noteHint}
             </button>
           ) : null}
 
-          {error ? <p className="text-[12px] text-red-600">{error}</p> : null}
+          {error ? <p className="text-button text-red-600">{error}</p> : null}
 
-          <p className="text-[12px] tabular-nums text-neutral-500">
+          <p className="text-body-sm tabular-nums text-neutral-500">
             {t('productsUi.stock.totals', { units: totals.units, products: totals.products })}
           </p>
         </ModalBody>
@@ -873,7 +873,7 @@ function Thumb({ src }: { src: string | null | undefined }) {
     return <img src={src} alt="" className="size-11 shrink-0 rounded-lg object-cover" />
   }
   return (
-    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-[11px] text-neutral-400 dark:bg-white/10">
+    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-body-xs text-neutral-400 dark:bg-white/10">
       —
     </span>
   )
@@ -911,7 +911,7 @@ function ModalShell({
         <ModalHeader icon={icon} title={title} description={subtitle} onClose={onClose} />
         <ModalBody>
           {lockedReason ? (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900">
               {lockedReason}
             </p>
           ) : null}

@@ -162,7 +162,7 @@ function StatusPill({ status }: { status: string }) {
   const tone = ORDER_STATUS_TONE[status] ?? 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-300'
   const label = (t(`workflow.status.${status}` as MessageKey) as string | undefined) ?? status
   return (
-    <span className={cn('inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium', tone)}>
+    <span className={cn('inline-flex rounded-md px-1.5 py-0.5 text-body-xs', tone)}>
       {label}
     </span>
   )
@@ -487,13 +487,13 @@ export function ProductDetailSheet({
                 )}
               </div>
               <div className="min-w-0 flex-1 pt-0.5">
-                <div className={cn('text-[20px] font-semibold leading-snug tracking-tight', dt.primary)}>
+                <div className={cn('text-chart-value leading-snug tracking-tight', dt.primary)}>
                   {String(data.title ?? '')}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <span
                     className={cn(
-                      'rounded-md px-2 py-0.5 text-[11px] font-semibold',
+                      'rounded-md px-2 py-0.5 text-body-xs',
                       status === 'ACTIVE'
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
                         : 'bg-neutral-200 text-neutral-700 dark:bg-white/10 dark:text-neutral-300',
@@ -504,7 +504,7 @@ export function ProductDetailSheet({
                   {channels.map((c) => (
                     <span
                       key={`${c.provider}-${c.name}`}
-                      className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
+                      className="rounded-md bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
                       title={c.name}
                     >
                       {c.provider === 'shopify' ? 'Shopify' : c.name}
@@ -515,7 +515,7 @@ export function ProductDetailSheet({
                       href={shopifyLink}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-neutral-600 underline-offset-2 hover:bg-neutral-100 hover:underline dark:text-neutral-300 dark:hover:bg-white/10"
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-body-sm text-neutral-600 underline-offset-2 hover:bg-neutral-100 hover:underline dark:text-neutral-300 dark:hover:bg-white/10"
                     >
                       {t('productsUi.detail.viewOnShopify')}
                       <ExternalLink className="size-3" />
@@ -525,7 +525,7 @@ export function ProductDetailSheet({
               </div>
             </div>
           ) : (
-            <div className={cn('text-[16px] font-semibold', dt.primary)}>
+            <div className={cn('text-heading-lg', dt.primary)}>
               {loading ? t('productsUi.detail.loading') : t('productsUi.col.product')}
             </div>
           )}
@@ -569,7 +569,7 @@ export function ProductDetailSheet({
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            {error ? <p className="mb-3 text-[13px] text-red-600">{error}</p> : null}
+            {error ? <p className="mb-3 text-body-md text-red-600">{error}</p> : null}
             {loading && !data ? (
               <div className="space-y-3" aria-busy>
                 <Skeleton className="h-16 w-full rounded-xl" />
@@ -607,7 +607,7 @@ export function ProductDetailSheet({
                 ) : null}
                 <TabsContent value="stock" className="mt-0 space-y-5 outline-none">
                   {channelLocked ? (
-                    <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-body-md text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
                       <p className="font-medium">{channelLockMsg}</p>
                       {shopifyLink ? (
                         <a
@@ -630,7 +630,7 @@ export function ProductDetailSheet({
                           availCardTone(totals.available, totals.maxReorder),
                         )}
                       >
-                        <div className={cn('text-[12px] font-medium tracking-wide', dt.secondary)}>
+                        <div className={cn('text-body-sm tracking-wide', dt.secondary)}>
                           {t('productsUi.detail.available')}
                         </div>
                         <div className="mt-1">
@@ -638,7 +638,7 @@ export function ProductDetailSheet({
                             <TooltipTrigger asChild>
                               <div
                                 className={cn(
-                                  'text-[40px] font-semibold leading-none tracking-tight tabular-nums',
+                                  'text-display-lg leading-none tracking-tight tabular-nums',
                                   availTone(totals.available, totals.maxReorder),
                                   dt.nums,
                                   'cursor-help',
@@ -653,7 +653,7 @@ export function ProductDetailSheet({
                                 ? t('productsUi.detail.managedByStore')
                                 : warehouseBreakdownTitle(totals.byWarehouse) ||
                                   t('productsUi.detail.allWarehouses')}
-                              <p className="mt-1 text-[11px] opacity-80">
+                              <p className="mt-1 text-body-xs opacity-80">
                                 {t('productsUi.detail.editFromInventory')}
                               </p>
                             </TooltipContent>
@@ -661,7 +661,7 @@ export function ProductDetailSheet({
                           <Link
                             to="/app/products/inventory"
                             className={cn(
-                              'mt-2 inline-flex text-[12px] font-medium underline-offset-2 hover:underline',
+                              'mt-2 inline-flex text-body-sm underline-offset-2 hover:underline',
                               dt.secondary,
                             )}
                           >
@@ -673,7 +673,7 @@ export function ProductDetailSheet({
                         <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <div className={cn('cursor-help text-[12px] font-medium', dt.secondary)}>
+                              <div className={cn('cursor-help text-body-sm', dt.secondary)}>
                                 {t('productsUi.detail.reserved')}
                               </div>
                             </TooltipTrigger>
@@ -683,7 +683,7 @@ export function ProductDetailSheet({
                           </Tooltip>
                           <div
                             className={cn(
-                              'mt-1.5 text-[28px] font-semibold leading-none tabular-nums',
+                              'mt-1.5 text-display-sm leading-none tabular-nums',
                               dt.primary,
                               dt.nums,
                             )}
@@ -694,7 +694,7 @@ export function ProductDetailSheet({
                         <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <div className={cn('cursor-help text-[12px] font-medium', dt.secondary)}>
+                              <div className={cn('cursor-help text-body-sm', dt.secondary)}>
                                 {t('productsUi.detail.physical')}
                               </div>
                             </TooltipTrigger>
@@ -702,7 +702,7 @@ export function ProductDetailSheet({
                           </Tooltip>
                           <div
                             className={cn(
-                              'mt-1.5 text-[28px] font-semibold leading-none tabular-nums',
+                              'mt-1.5 text-display-sm leading-none tabular-nums',
                               dt.primary,
                               dt.nums,
                             )}
@@ -711,10 +711,10 @@ export function ProductDetailSheet({
                           </div>
                         </div>
                         <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
-                          <div className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.value')}</div>
+                          <div className={cn('text-body-sm', dt.secondary)}>{t('productsUi.detail.value')}</div>
                           <div
                             className={cn(
-                              'mt-1.5 text-[22px] font-semibold leading-none tabular-nums',
+                              'mt-1.5 text-display-sm leading-none tabular-nums',
                               dt.primary,
                               dt.nums,
                             )}
@@ -726,7 +726,7 @@ export function ProductDetailSheet({
                                 })}`
                               : '—'}
                           </div>
-                          <p className={cn('mt-1.5 text-[11px]', dt.secondary)}>
+                          <p className={cn('mt-1.5 text-body-xs', dt.secondary)}>
                             {totals.valueBasis === 'cost'
                               ? t('productsUi.detail.valueBasis')
                               : totals.valueBasis === 'missing'
@@ -740,8 +740,8 @@ export function ProductDetailSheet({
 
                   <div className="flex items-start justify-between gap-3 rounded-2xl border border-neutral-200 px-4 py-3.5 dark:border-white/10">
                     <div className="min-w-0 pe-2">
-                      <div className={cn('text-[13px] font-semibold', dt.primary)}>{t('productsUi.detail.active')}</div>
-                      <p className={cn('mt-1 text-[12px] leading-relaxed', dt.secondary)}>
+                      <div className={cn('text-body-md', dt.primary)}>{t('productsUi.detail.active')}</div>
+                      <p className={cn('mt-1 text-body-sm', dt.secondary)}>
                         {t('productsUi.detail.activeHelp')}
                       </p>
                     </div>
@@ -769,21 +769,21 @@ export function ProductDetailSheet({
 
                   <div>
                     <div className="mb-2 flex items-baseline justify-between gap-2">
-                      <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
+                      <h3 className={cn('text-body-md', dt.primary)}>
                         {multiVariant ? t('productsUi.detail.variants', { count: variants.length }) : t('productsUi.detail.stockDetail')}
                       </h3>
                       <div className="flex items-center gap-3">
                         <Link
                           to="/app/products/inventory"
-                          className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
+                          className={cn('text-body-xs underline-offset-2 hover:underline', dt.secondary)}
                         >
                           {t('productsUi.detail.adjustInInventory')}
                         </Link>
                       </div>
                     </div>
                   <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
-                    <table className="w-full whitespace-nowrap text-left text-[13px]">
-                      <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                    <table className="w-full whitespace-nowrap text-left text-body-md">
+                      <thead className="border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
                         <tr>
                           <th className="px-2 py-3">{t('productsUi.compare.col.variant')}</th>
                           <th className="px-2 py-3">SKU</th>
@@ -821,7 +821,7 @@ export function ProductDetailSheet({
                               <td className="max-w-44 truncate px-2 py-2.5 font-medium" title={label}>
                                 {label}
                                 {v.isBundle ? (
-                                  <span className="ms-1 text-[10px] font-medium text-neutral-500">
+                                  <span className="ms-1 text-body-xs text-neutral-500">
                                     {t('productsUi.detail.pack')}
                                   </span>
                                 ) : null}
@@ -951,10 +951,10 @@ export function ProductDetailSheet({
                   </div>
                   {selectedVariantId && canManage ? (
                     <div className="mt-4 rounded-xl border border-neutral-200 p-3 dark:border-white/10">
-                      <p className="text-[12px] font-semibold text-neutral-700 dark:text-neutral-200">
+                      <p className="text-body-sm text-neutral-700 dark:text-neutral-200">
                         {t('productsUi.detail.aliases')}
                       </p>
-                      <ul className="mt-2 space-y-1 text-[12px] font-mono text-neutral-600 dark:text-neutral-300">
+                      <ul className="mt-2 space-y-1 text-body-sm font-mono text-neutral-600 dark:text-neutral-300">
                         {aliases.map((a) => (
                           <li key={a.id}>
                             {a.value}{' '}
@@ -967,14 +967,14 @@ export function ProductDetailSheet({
                       </ul>
                       <div className="mt-2 flex gap-2">
                         <input
-                          className="h-8 flex-1 rounded-md border px-2 font-mono text-[12px]"
+                          className="h-8 flex-1 rounded-md border px-2 font-mono text-body-sm"
                           placeholder={t('productsUi.detail.newAlias')}
                           value={aliasDraft}
                           onChange={(e) => setAliasDraft(e.target.value)}
                         />
                         <button
                           type="button"
-                          className="rounded-md border px-2 text-[12px]"
+                          className="rounded-md border px-2 text-button"
                           disabled={!aliasDraft.trim() || !token}
                           onClick={() => {
                             if (!token || !selectedVariantId || !aliasDraft.trim()) return
@@ -1002,11 +1002,11 @@ export function ProductDetailSheet({
 
                 <TabsContent value="offres" className="mt-0 space-y-4 outline-none">
                   {orphanUnits > 0 ? (
-                    <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                    <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                       <p className="flex min-w-0 flex-1 items-start gap-2">
                         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                         <span>
-                          <span className="block font-semibold">
+                          <span className="block font-medium">
                             {t('qoffers.orphan.title', {
                               title: offerVariants
                                 .filter((v) => (v.ownStock?.onHand ?? 0) > 0)
@@ -1028,7 +1028,7 @@ export function ProductDetailSheet({
                     </div>
                   ) : null}
                   <div className="flex items-baseline justify-between gap-2">
-                    <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
+                    <h3 className={cn('text-heading-md', dt.primary)}>
                       {t('qoffers.block.title', { count: offerVariants.length })}
                     </h3>
                     {canManage &&
@@ -1041,11 +1041,11 @@ export function ProductDetailSheet({
                       </Button>
                     ) : null}
                   </div>
-                  <p className={cn('text-[12px] leading-relaxed', dt.secondary)}>{t('qoffers.derivedTip')}</p>
+                  <p className={cn('text-body-sm', dt.secondary)}>{t('qoffers.derivedTip')}</p>
                   {offerVariants.length > 0 ? (
                   <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
-                    <table className="w-full min-w-[420px] text-left text-[13px]">
-                      <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                    <table className="w-full min-w-[420px] text-left text-body-md">
+                      <thead className="border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
                         <tr>
                           <th className="px-3.5 py-3">{t('qoffers.block.col.offer')}</th>
                           <th className="px-3.5 py-3">SKU</th>
@@ -1059,14 +1059,14 @@ export function ProductDetailSheet({
                             <td className="px-3 py-2.5 font-medium">
                               {v.title}
                               {v.offer ? (
-                                <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                                <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
                                   {t('qoffers.badge', { n: v.offer.qty })}
                                 </span>
                               ) : null}
                             </td>
-                            <td className={cn('px-3 py-2.5 font-mono text-[12px]', dt.secondary)}>{v.sku ?? '—'}</td>
+                            <td className={cn('px-3 py-2.5 font-mono text-body-sm', dt.secondary)}>{v.sku ?? '—'}</td>
                             <td className={cn('px-3 py-2.5', dt.nums)}>{formatMoneyAmount(Number(v.price ?? 0))}</td>
-                            <td className={cn('px-3 py-2.5 text-[12px]', dt.secondary)}>
+                            <td className={cn('px-3 py-2.5 text-body-sm', dt.secondary)}>
                               {v.offer
                                 ? t('qoffers.offerOf', { n: v.offer.qty, product: v.offer.baseProductTitle ?? '' })
                                 : '—'}
@@ -1077,7 +1077,7 @@ export function ProductDetailSheet({
                     </table>
                   </div>
                   ) : (
-                    <p className={cn('rounded-2xl border border-dashed px-4 py-6 text-center text-[13px]', dt.secondary, dt.headerLine)}>
+                    <p className={cn('rounded-2xl border border-dashed px-4 py-6 text-center text-body-md', dt.secondary, dt.headerLine)}>
                       {t('productsUi.detail.offersEmpty')}
                     </p>
                   )}
@@ -1085,15 +1085,15 @@ export function ProductDetailSheet({
 
                 <TabsContent value="commandes" className="mt-0 space-y-5 outline-none">
                   {ordersSection?.reservedMismatch.length ? (
-                    <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
+                    <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
                       {t('productsUi.detail.reservationMismatch')}
                     </p>
                   ) : (
-                    <p className={cn('text-[12px]', dt.secondary)}>{t('productsUi.detail.reservationsOk')}</p>
+                    <p className={cn('text-body-sm', dt.secondary)}>{t('productsUi.detail.reservationsOk')}</p>
                   )}
 
                   <div>
-                    <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
+                    <h3 className={cn('text-body-md', dt.primary)}>
                       {t('productsUi.detail.reservedBy', { count: ordersSection?.openReservations.length ?? 0 })}
                     </h3>
                     <ul className="mt-2 space-y-1.5">
@@ -1112,7 +1112,7 @@ export function ProductDetailSheet({
                                 <StatusPill status={o.status} />
                               </span>
                             </span>
-                            <span className={cn('shrink-0 tabular-nums text-[12px]', dt.nums, dt.secondary)}>
+                            <span className={cn('shrink-0 tabular-nums text-body-sm', dt.nums, dt.secondary)}>
                               ×{o.qty}
                               {o.createdAt
                                 ? ` · ${new Date(o.createdAt).toLocaleDateString(currentAppDateLocale())}`
@@ -1122,7 +1122,7 @@ export function ProductDetailSheet({
                         </li>
                       ))}
                       {!ordersSection?.openReservations.length ? (
-                        <li className={cn('px-2 py-3 text-[13px]', dt.secondary)}>
+                        <li className={cn('px-2 py-3 text-body-md', dt.secondary)}>
                           {t('productsUi.detail.noOpenReservation')}
                         </li>
                       ) : null}
@@ -1130,7 +1130,7 @@ export function ProductDetailSheet({
                   </div>
 
                   <div>
-                    <h3 className={cn('text-[13px] font-semibold', dt.primary)}>{t('productsUi.detail.recent')}</h3>
+                    <h3 className={cn('text-body-md', dt.primary)}>{t('productsUi.detail.recent')}</h3>
                     <ul className="mt-2 space-y-1.5">
                       {(ordersSection?.recent ?? []).map((o, i) => (
                         <li key={`${o.orderId}-r${i}`}>
@@ -1147,14 +1147,14 @@ export function ProductDetailSheet({
                                 <StatusPill status={o.status} />
                               </span>
                             </span>
-                            <span className={cn('shrink-0 tabular-nums text-[12px]', dt.nums, dt.secondary)}>
+                            <span className={cn('shrink-0 tabular-nums text-body-sm', dt.nums, dt.secondary)}>
                               ×{o.qty}
                             </span>
                           </Link>
                         </li>
                       ))}
                       {!ordersSection?.recent.length ? (
-                        <li className={cn('px-2 py-3 text-[13px]', dt.secondary)}>
+                        <li className={cn('px-2 py-3 text-body-md', dt.secondary)}>
                           {t('productsUi.detail.noRecentOrders')}
                         </li>
                       ) : null}
@@ -1165,7 +1165,7 @@ export function ProductDetailSheet({
                 <TabsContent value="historique" className="mt-0 space-y-3 outline-none">
                   <div className="flex flex-wrap items-center gap-2">
                     <FilterSelect
-                      className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+                      className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md dark:border-white/10 dark:bg-white/[0.04]"
                       value={moveFilter}
                       onValueChange={(next) => setMoveFilter(next)}
                     >
@@ -1178,7 +1178,7 @@ export function ProductDetailSheet({
                     </FilterSelect>
                     {variants.length > 1 ? (
                       <FilterSelect
-                        className="h-9 max-w-[200px] rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+                        className="h-9 max-w-[200px] rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md dark:border-white/10 dark:bg-white/[0.04]"
                         value={selectedVariantId ?? ''}
                         onValueChange={(next) => setSelectedVariantId(next)}
                       >
@@ -1199,10 +1199,10 @@ export function ProductDetailSheet({
                         <div className="w-[4px] shrink-0 rounded-full bg-neutral-200 dark:bg-white/15" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[13px] font-medium">{movementTypeLabel(t, m.type)}</span>
+                            <span className="text-label">{movementTypeLabel(t, m.type)}</span>
                             <span
                               className={cn(
-                                ['tabular-nums', 'text-[13px]', 'font-semibold'],
+                                ['tabular-nums', 'text-body-md', 'font-semibold'],
                                 m.qty >= 0 ? 'text-emerald-600' : 'text-red-600',
                                 dt.nums,
                               )}
@@ -1211,12 +1211,12 @@ export function ProductDetailSheet({
                               {m.qty}
                             </span>
                             {m.stockAfter != null ? (
-                              <span className={cn('text-[12px]', dt.secondary)}>
+                              <span className={cn('text-body-sm', dt.secondary)}>
                                 {t('productsUi.detail.stockAfter', { count: m.stockAfter })}
                               </span>
                             ) : null}
                           </div>
-                          <div className={cn('mt-0.5 flex flex-wrap gap-x-2 text-[12px]', dt.secondary)}>
+                          <div className={cn('mt-0.5 flex flex-wrap gap-x-2 text-body-sm', dt.secondary)}>
                             <span>{formatAppDateTime(m.createdAt)}</span>
                             {m.reason ? <span>· {localizeStoredReason(m, t)}</span> : null}
                             {m.actorName ? <span>· {m.actorName}</span> : null}
@@ -1233,7 +1233,7 @@ export function ProductDetailSheet({
                       </li>
                     ))}
                     {!movements.length ? (
-                      <li className={cn('rounded-xl border border-dashed px-4 py-10 text-center text-[13px]', dt.secondary, dt.headerLine)}>
+                      <li className={cn('rounded-xl border border-dashed px-4 py-10 text-center text-body-md', dt.secondary, dt.headerLine)}>
                         {t('productsUi.detail.noMovements')}
                       </li>
                     ) : null}
@@ -1243,9 +1243,9 @@ export function ProductDetailSheet({
                 <TabsContent value="details" className="mt-0 space-y-4 outline-none">
                   <div className="space-y-3">
                     <label className="block">
-                      <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.title')}</span>
+                      <span className={cn('text-label-sm font-medium', dt.secondary)}>{t('productsUi.detail.title')}</span>
                       <input
-                        className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
+                        className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-body-md outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
                         value={detailDraft.title}
                         disabled={!canManage}
                         onChange={(e) => setDetailDraft((d) => ({ ...d, title: e.target.value }))}
@@ -1263,9 +1263,9 @@ export function ProductDetailSheet({
                       />
                     </label>
                     <label className="block">
-                      <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.description')}</span>
+                      <span className={cn('text-label-sm font-medium', dt.secondary)}>{t('productsUi.detail.description')}</span>
                       <textarea
-                        className="mt-1 min-h-[88px] w-full rounded-lg border border-neutral-200 px-3 py-2 text-[13px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
+                        className="mt-1 min-h-[88px] w-full rounded-lg border border-neutral-200 px-3 py-2 text-body-md outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
                         value={detailDraft.description}
                         disabled={!canManage}
                         onChange={(e) =>
@@ -1285,7 +1285,7 @@ export function ProductDetailSheet({
                       />
                     </label>
                     <div>
-                      <span className={cn('mb-1.5 block text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.category')}</span>
+                      <span className={cn('mb-1.5 block text-body-sm', dt.secondary)}>{t('productsUi.detail.category')}</span>
                       <Select
                         value={String((data?.categoryId as string | null) ?? '') || '__none__'}
                         disabled={!canManage}
@@ -1326,7 +1326,7 @@ export function ProductDetailSheet({
                     ) : null}
                     {imageUrl ? (
                       <div>
-                        <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.image')}</span>
+                        <span className={cn('text-body-sm', dt.secondary)}>{t('productsUi.detail.image')}</span>
                         <img
                           src={imageUrl}
                           alt=""
@@ -1374,8 +1374,8 @@ export function ProductDetailSheet({
                   />
 
                   <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)}>
-                    <h3 className="text-[13px] font-semibold">{t('productsUi.detail.channelMappings')}</h3>
-                    <ul className="mt-2 space-y-2 text-[12px]">
+                    <h3 className="text-body-md">{t('productsUi.detail.channelMappings')}</h3>
+                    <ul className="mt-2 space-y-2 text-body-sm">
                       {allVariants.flatMap((v) =>
                         (v.mappings ?? []).map((m) => (
                           <li
@@ -1455,7 +1455,7 @@ function InlineText({
   useEffect(() => setDraft(value), [value])
   if (disabled) {
     return (
-      <span className={cn('text-[12px]', mono && 'font-mono', !value && dt.secondary)}>
+      <span className={cn('text-body-sm', mono && 'font-mono', !value && dt.secondary)}>
         {value || placeholder || '—'}
       </span>
     )
@@ -1463,7 +1463,7 @@ function InlineText({
   return (
     <input
       className={cn(
-        'h-8 w-28 rounded-md border border-transparent bg-transparent px-1.5 text-[12px] outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10 dark:focus:border-white/20',
+        'h-8 w-28 rounded-md border border-transparent bg-transparent px-1.5 text-body-sm outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10 dark:focus:border-white/20',
         mono && 'font-mono placeholder:font-sans',
         !draft && dt.secondary,
       )}
@@ -1494,7 +1494,7 @@ function InlineNumber({
   const [draft, setDraft] = useState(value == null ? '' : String(value))
   useEffect(() => setDraft(value == null ? '' : String(value)), [value])
   if (disabled) {
-    return <span className={cn('tabular-nums text-[12px]', dt.nums)}>{value ?? placeholder ?? '—'}</span>
+    return <span className={cn('tabular-nums text-body-sm', dt.nums)}>{value ?? placeholder ?? '—'}</span>
   }
   return (
     <input
@@ -1502,7 +1502,7 @@ function InlineNumber({
       step={integer ? 1 : 0.001}
       min={0}
       className={cn(
-        'h-8 w-16 rounded-md border border-transparent bg-transparent px-1.5 text-[12px] tabular-nums outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10',
+        'h-8 w-16 rounded-md border border-transparent bg-transparent px-1.5 text-body-sm tabular-nums outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10',
         dt.nums,
       )}
       value={draft}
@@ -1555,8 +1555,8 @@ function BundleEditor({
     <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-[13px] font-semibold">{t('productsUi.detail.bundle.title')}</h3>
-          <p className={cn('mt-0.5 text-[12px]', dt.secondary)}>
+          <h3 className="text-heading-md">{t('productsUi.detail.bundle.title')}</h3>
+          <p className={cn('mt-0.5 text-body-sm', dt.secondary)}>
             {t('productsUi.detail.bundle.desc')}
           </p>
         </div>
@@ -1573,7 +1573,7 @@ function BundleEditor({
       </div>
       {packOn ? (
         <div className="mt-3 space-y-2">
-          <ul className="space-y-1 text-[12px]">
+          <ul className="space-y-1 text-body-sm">
             {(variant.bundleComponents ?? []).map((c) => (
               <li key={c.componentVariantId} className="flex items-center justify-between gap-2">
                 <span className="min-w-0 truncate">
@@ -1584,7 +1584,7 @@ function BundleEditor({
                 {canManage ? (
                   <button
                     type="button"
-                    className="text-[12px] font-medium text-red-600"
+                    className="text-button text-red-600"
                     disabled={busy}
                     onClick={() => {
                       const next = (variant.bundleComponents ?? [])
@@ -1605,13 +1605,13 @@ function BundleEditor({
           {canManage ? (
             <div className="space-y-2">
               <input
-                className="h-9 w-full rounded-lg border border-neutral-200 px-2.5 text-[12px] dark:border-white/10 dark:bg-white/[0.04]"
+                className="h-9 w-full rounded-lg border border-neutral-200 px-2.5 text-body-sm dark:border-white/10 dark:bg-white/[0.04]"
                 placeholder={t('productsUi.detail.bundle.addPh')}
                 value={bundleSearch}
                 onChange={(e) => onSearch(e.target.value)}
               />
               {bundleHits.length ? (
-                <ul className="max-h-28 overflow-auto rounded-lg border border-neutral-200 text-[12px] dark:border-white/10">
+                <ul className="max-h-28 overflow-auto rounded-lg border border-neutral-200 text-body-sm dark:border-white/10">
                   {bundleHits
                     .filter((h) => h.id !== variant.id)
                     .map((h) => (

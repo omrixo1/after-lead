@@ -118,7 +118,7 @@ function ChannelLogo({ provider, name }: { provider: string; name: string }) {
       <TooltipTrigger asChild>
         <span
           className={cn(
-            'inline-flex size-5 items-center justify-center rounded-md text-[10px] font-semibold',
+            'inline-flex size-5 items-center justify-center rounded-md text-[10px] font-medium',
             provider === 'shopify'
               ? 'bg-[#96bf48]/20 text-[#5e8e3e] dark:bg-[#96bf48]/25 dark:text-[#b5d96a]'
               : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
@@ -410,7 +410,7 @@ export function ProductsPage() {
 
   const chip = (active: boolean) =>
     cn(
-      'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors',
+      'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-body-sm transition-colors',
       active
         ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
         : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-300 dark:hover:bg-white/[0.08]',
@@ -438,16 +438,16 @@ export function ProductsPage() {
           >
             <RefreshIcon spinning={loading || reloading} />
           </button>
-          <h1 className={cn('shrink-0 text-[14px] font-semibold leading-none', dt.primary)}>
+          <h1 className={cn('shrink-0 text-page-title leading-none', dt.primary)}>
             {t('productsUi.title')}
           </h1>
-          <span className={cn('shrink-0 text-[12px] leading-none', dt.secondary, dt.nums)}>
+          <span className={cn('shrink-0 text-body-sm', dt.secondary, dt.nums)}>
             {t('productsUi.count', { count: total })}
           </span>
           {invSettings ? (
             <Link
               to="/app/settings/inventaire/source"
-              className="min-w-0 truncate text-[11px] font-medium leading-none text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline dark:text-neutral-400 dark:hover:text-neutral-200"
+              className="min-w-0 truncate text-body-xs leading-none text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline dark:text-neutral-400 dark:hover:text-neutral-200"
             >
               {t('productsUi.source')}{' '}
               {invSettings.stockSourceMode === 'CHANNEL'
@@ -528,7 +528,7 @@ export function ProductsPage() {
                   <Link2 className="size-3.5" />
                   {t('productsUi.catalogSync')}
                   {(stats?.unmapped ?? 0) > 0 ? (
-                    <span className={cn('ms-auto rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200', dt.nums)}>
+                    <span className={cn('ms-auto rounded-full bg-amber-100 px-1.5 text-body-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200', dt.nums)}>
                       {stats!.unmapped}
                     </span>
                   ) : null}
@@ -585,8 +585,8 @@ export function ProductsPage() {
               'hover:bg-neutral-50 dark:hover:bg-white/[0.04]',
             )}
           >
-            <div className={cn('text-[11px] font-medium', dt.secondary)}>{k.label}</div>
-            <div className={cn('mt-0.5 text-[16px] font-semibold tabular-nums', dt.primary, dt.nums)}>{k.value}</div>
+            <div className={cn('text-body-xs', dt.secondary)}>{k.label}</div>
+            <div className={cn('mt-0.5 text-heading-lg tabular-nums', dt.primary, dt.nums)}>{k.value}</div>
           </button>
         ))}
       </div>
@@ -600,7 +600,7 @@ export function ProductsPage() {
       >
 
         {error ? (
-          <div className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
+          <div className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
             <span>{error}</span>
             <button type="button" className={btnSecondary} onClick={() => void reload()}>
               {t('productsUi.retry')}
@@ -627,8 +627,8 @@ export function ProductsPage() {
         ) : trulyEmpty ? (
           <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-16', dt.secondary)}>
             <Package className="size-8 opacity-40" />
-            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('products.empty')}</p>
-            <p className="max-w-sm text-center text-[12px]">{t('productsUi.emptyHint')}</p>
+            <p className="text-body-md text-neutral-800 dark:text-neutral-200">{t('products.empty')}</p>
+            <p className="max-w-sm text-center text-details">{t('productsUi.emptyHint')}</p>
             {canManage && connections.length ? (
               <button type="button" className={btnPrimary} onClick={() => openSyncDialog()}>
                 <RefreshCw className="size-3.5" />
@@ -638,7 +638,7 @@ export function ProductsPage() {
           </div>
         ) : filteredEmpty ? (
           <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-16', dt.secondary)}>
-            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('productsUi.emptyFiltered')}</p>
+            <p className="text-body-md text-neutral-800 dark:text-neutral-200">{t('productsUi.emptyFiltered')}</p>
             <button
               type="button"
               className={btnSecondary}
@@ -676,19 +676,19 @@ export function ProductsPage() {
               value={qDraft}
               onChange={(e) => setQDraft(e.target.value)}
               placeholder={t('productsUi.searchPh')}
-              className="w-full bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
+              className="w-full bg-transparent text-label outline-none placeholder:text-neutral-400"
             />
           </label>
           <span className="mx-0.5 hidden h-5 w-px bg-neutral-200 sm:inline-block dark:bg-white/10" aria-hidden />
 
           {connections.length > 0 ? (
             <>
-              <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
+              <span className={cn('ms-2 me-1 text-body-xs uppercase tracking-wide', dt.tertiary)}>
                 {t('productsUi.filter.channel')}
               </span>
               <FilterSelect
                 aria-label={t('productsUi.filter.shop')}
-                className={cn(filterSelect, 'h-7 max-w-[160px] rounded-full py-0 text-[12px]')}
+                className={cn(filterSelect, 'h-7 max-w-[160px] rounded-full py-0 text-body-sm')}
                 value={connectionId}
                 onValueChange={(next) => {
                   setConnectionId(next)
@@ -705,7 +705,7 @@ export function ProductsPage() {
             </>
           ) : null}
 
-          <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
+          <span className={cn('ms-2 me-1 text-body-xs uppercase tracking-wide', dt.tertiary)}>
             {t('productsUi.filter.status')}
           </span>
           <button type="button" className={chip(statusFilter === 'ACTIVE')} onClick={() => { setStatusFilter('ACTIVE'); setPage(1) }}>
@@ -717,12 +717,12 @@ export function ProductsPage() {
 
           {categories.length > 0 ? (
             <>
-              <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
+              <span className={cn('ms-2 me-1 text-body-xs uppercase tracking-wide', dt.tertiary)}>
                 {t('products.catalog.filter.category')}
               </span>
               <FilterSelect
                 aria-label={t('products.catalog.filter.category')}
-                className={cn(filterSelect, 'h-7 max-w-[170px] rounded-full py-0 text-[12px]')}
+                className={cn(filterSelect, 'h-7 max-w-[170px] rounded-full py-0 text-body-sm')}
                 value={categoryFilter}
                 onValueChange={(next) => {
                   setCategoryFilter(next)
@@ -739,7 +739,7 @@ export function ProductsPage() {
             </>
           ) : null}
 
-          <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
+          <span className={cn('ms-2 me-1 text-body-xs uppercase tracking-wide', dt.tertiary)}>
             {t('productsUi.filter.stock')}
           </span>
           <button type="button" className={chip(stockFilter === 'all')} onClick={() => { setStockFilter('all'); setPage(1) }}>
@@ -765,7 +765,7 @@ export function ProductsPage() {
           >
             {t('productsUi.filter.unlinked')}
             {(stats?.unmapped ?? 0) > 0 ? (
-              <span className={cn('rounded-full bg-black/10 px-1 text-[10px] dark:bg-white/20', dt.nums)}>{stats!.unmapped}</span>
+              <span className={cn('rounded-full bg-black/10 px-1 text-body-xs dark:bg-white/20', dt.nums)}>{stats!.unmapped}</span>
             ) : null}
           </button>
         </div>
@@ -819,7 +819,7 @@ export function ProductsPage() {
                             <span className="flex min-w-0 items-center gap-1">
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <span className={cn('min-w-0 flex-1 truncate text-[14px] font-medium leading-5', dt.primary)}>
+                                  <span className={cn('min-w-0 flex-1 truncate text-body-md leading-5', dt.primary)}>
                                     {p.title}
                                   </span>
                                 </TooltipTrigger>
@@ -844,7 +844,7 @@ export function ProductsPage() {
                               </span>
                             </span>
                             {subtitle ? (
-                              <span className="block truncate pe-8 text-[12px] text-neutral-500 dark:text-neutral-400">
+                              <span className="block truncate pe-8 text-body-sm text-neutral-500 dark:text-neutral-400">
                                 {subtitle}
                               </span>
                             ) : null}
@@ -853,7 +853,7 @@ export function ProductsPage() {
                       </DataTableCell>
                       <DataTableCell>
                         {p.category ? (
-                          <span className={cn('text-[13px]', dt.primary)}>{p.category.name}</span>
+                          <span className={cn('text-body-md', dt.primary)}>{p.category.name}</span>
                         ) : (
                           <span className={dt.tertiary}>{t('products.catalog.noCategory')}</span>
                         )}
@@ -861,24 +861,24 @@ export function ProductsPage() {
                       <DataTableCell>
                         <span className="inline-flex items-center gap-1.5">
                           <StockDot tone={tone} />
-                          <span className={cn('text-[13px]', dt.primary)}>
+                          <span className={cn('text-body-md', dt.primary)}>
                             {t('productsUi.inStockCount', { count: p.available == null ? '—' : p.available })}
                             <span className={cn('text-neutral-500 dark:text-neutral-400', dt.nums)}>
                               {' '}· {t('productsUi.variantsCount', { count: p.variantsCount })}
                             </span>
                           </span>
                           {p.available == null ? (
-                            <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                            <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
                               {t('productsUi.untracked')}
                             </span>
                           ) : p.outOfStock || p.available <= 0 ? (
-                            <span className="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950/50 dark:text-red-300">
+                            <span className="rounded-md bg-red-100 px-1.5 py-0.5 text-body-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
                               {t('productsUi.kpi.outOfStock')}
                             </span>
                           ) : null}
                           {p.offerCount ? (
                             <span
-                              className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+                              className="rounded-md bg-sky-100 px-1.5 py-0.5 text-body-xs text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
                               title={t('qcand.badgeTip')}
                             >
                               {t('qcand.badge', { list: offerMultiplesLabel(p.offerQuantities ?? []) })}
@@ -898,7 +898,7 @@ export function ProductsPage() {
                       <DataTableCell>
                         <span
                           className={cn(
-                            'inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium',
+                            'inline-flex rounded-full px-2 py-0.5 text-body-xs',
                             p.status === 'ACTIVE'
                               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
                               : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
@@ -954,11 +954,11 @@ export function ProductsPage() {
                               <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>
                                 <div className="flex min-w-0 items-center gap-2 ps-[3.25rem]">
-                                  <span className={cn('truncate text-[13px]', dt.primary)}>{v.title || t('productsUi.variantFallback')}</span>
-                                  <span className={cn('shrink-0 font-mono text-[11px]', dt.nums, dt.secondary)}>
+                                  <span className={cn('truncate text-heading-md', dt.primary)}>{v.title || t('productsUi.variantFallback')}</span>
+                                  <span className={cn('shrink-0 font-mono text-body-xs', dt.nums, dt.secondary)}>
                                     {v.sku || '—'}
                                   </span>
-                                  <span className={cn('shrink-0 text-[12px] tabular-nums', dt.nums, dt.secondary)}>
+                                  <span className={cn('shrink-0 text-body-sm tabular-nums', dt.nums, dt.secondary)}>
                                     {v.price == null ? '—' : formatMoney(v.price)}
                                   </span>
                                 </div>
@@ -966,15 +966,15 @@ export function ProductsPage() {
                               <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>
                                 {v.inventoryTracked === false ? (
-                                  <span className={cn('text-[12px]', dt.tertiary)}>{t('productsUi.untracked')}</span>
+                                  <span className={cn('text-body-sm', dt.tertiary)}>{t('productsUi.untracked')}</span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1.5">
                                     <StockDot tone={vt} />
-                                    <span className={cn('text-[13px] tabular-nums', dt.nums)}>
+                                    <span className={cn('text-body-md tabular-nums', dt.nums)}>
                                       <span className="text-neutral-500">{t('productsUi.availableLabel')}</span>{' '}
                                       <span className="font-medium">{v.available}</span>
                                     </span>
-                                    <span className={cn('text-[12px] text-neutral-500', dt.nums)}>
+                                    <span className={cn('text-body-sm text-neutral-500', dt.nums)}>
                                       <PhysicalQty
                                         value={v.onHand}
                                         inBags={bagUnitsOf(v.byWarehouse)}
@@ -993,7 +993,7 @@ export function ProductsPage() {
                                         title={t('productsUi.reorderPoint')}
                                         aria-label={t('productsUi.reorderPointFor', { name: v.title })}
                                         defaultValue={v.reorderPoint}
-                                        className="h-7 w-14 rounded border border-neutral-200 bg-white px-1.5 text-[11px] tabular-nums outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                                        className="h-7 w-14 rounded border border-neutral-200 bg-white px-1.5 text-body-xs tabular-nums outline-none dark:border-white/10 dark:bg-white/[0.04]"
                                         onClick={(e) => e.stopPropagation()}
                                         onBlur={(e) => {
                                           if (!token) return
@@ -1003,7 +1003,7 @@ export function ProductsPage() {
                                         }}
                                       />
                                     ) : (
-                                      <span className={cn('text-[11px]', dt.tertiary)}>
+                                      <span className={cn('text-body-xs', dt.tertiary)}>
                                         {t('productsUi.reorderShort', { count: v.reorderPoint })}
                                       </span>
                                     )}
@@ -1025,7 +1025,7 @@ export function ProductsPage() {
 
             {selected.size > 0 ? (
               <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-neutral-200 bg-neutral-50/90 px-3 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                <span className={cn('me-1 text-[13px] font-medium', dt.primary, dt.nums)}>
+                <span className={cn('me-1 text-body-md', dt.primary, dt.nums)}>
                   {t('productsUi.selectedCount', { count: selected.size })}
                 </span>
                 {canManage ? (
@@ -1051,12 +1051,12 @@ export function ProductsPage() {
                       {t('productsUi.archive')}
                     </button>
                     <span className="mx-1 hidden h-5 w-px bg-neutral-300 sm:inline-block dark:bg-white/15" aria-hidden />
-                    <span className={cn('text-[12px] font-medium', dt.secondary)}>
+                    <span className={cn('text-body-sm', dt.secondary)}>
                       {t('products.catalog.bulk.assignCategory')}
                     </span>
                     <FilterSelect
                       aria-label={t('products.catalog.bulk.assignCategory')}
-                      className={cn(filterSelect, 'h-7 max-w-[170px] rounded-full py-0 text-[12px]')}
+                      className={cn(filterSelect, 'h-7 max-w-[170px] rounded-full py-0 text-body-sm')}
                       value={assignCatId}
                       onValueChange={(next) => setAssignCatId(next)}
                     >
@@ -1092,7 +1092,7 @@ export function ProductsPage() {
                 <button
                   type="button"
                   disabled={bulkBusy}
-                  className="ms-auto text-[12px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                  className="ms-auto text-body-sm text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
                   onClick={() => setSelected(new Set())}
                 >
                   {t('common.cancel')}
@@ -1101,7 +1101,7 @@ export function ProductsPage() {
             ) : null}
 
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-3 py-2 dark:border-white/[0.08]">
-              <span className={cn('text-[12px]', dt.secondary, dt.nums)}>
+              <span className={cn('text-body-sm', dt.secondary, dt.nums)}>
                 {t('productsUi.range', {
                   from: (page - 1) * pageSize + 1,
                   to: Math.min(page * pageSize, total),
@@ -1127,7 +1127,7 @@ export function ProductsPage() {
                 <button type="button" className={btnSecondary} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
                   {t('productsUi.prev')}
                 </button>
-                <span className={cn('text-[12px]', dt.nums, dt.secondary)}>
+                <span className={cn('text-button', dt.nums, dt.secondary)}>
                   {page} / {pageCount}
                 </span>
                 <button
@@ -1158,7 +1158,7 @@ export function ProductsPage() {
             ) : compare ? (
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[12px] font-medium text-neutral-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200">
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-body-sm text-neutral-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200">
                     <Store className="size-3.5 shrink-0 text-neutral-400" />
                     <span className="truncate">{compare.shop}</span>
                   </span>
@@ -1207,10 +1207,10 @@ export function ProductsPage() {
                           'border-neutral-200 bg-white dark:border-white/10 dark:bg-white/[0.03]',
                       )}
                     >
-                      <p className={cn('text-[11px] font-medium', dt.secondary)}>{kpi.label}</p>
+                      <p className={cn('text-kpi-label', dt.secondary)}>{kpi.label}</p>
                       <p
                         className={cn(
-                          'mt-0.5 text-[22px] font-semibold tabular-nums tracking-tight',
+                          'mt-0.5 text-display-sm tabular-nums tracking-tight',
                           dt.nums,
                           kpi.tone === 'warn' && 'text-amber-800 dark:text-amber-200',
                           kpi.tone === 'ok' && 'text-emerald-800 dark:text-emerald-200',
@@ -1231,8 +1231,8 @@ export function ProductsPage() {
                     return (
                       <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
                         <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        <div className="min-w-0 text-[13px]">
-                          <p className="font-semibold text-emerald-900 dark:text-emerald-100">
+                        <div className="min-w-0 text-body-md">
+                          <p className="font-medium text-emerald-900 dark:text-emerald-100">
                             {t('productsUi.compare.noGaps')}
                           </p>
                           <p className="mt-0.5 text-emerald-800/90 dark:text-emerald-200/90">
@@ -1245,7 +1245,7 @@ export function ProductsPage() {
                   return (
                     <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-white/10">
                       <div className="flex items-center justify-between gap-2 border-b border-neutral-100 bg-neutral-50/80 px-3.5 py-2 dark:border-white/[0.06] dark:bg-white/[0.03]">
-                        <p className={cn('text-[12px] font-medium', dt.secondary)}>
+                        <p className={cn('text-body-sm', dt.secondary)}>
                           {t('productsUi.compare.rowsToReview', { count: issueRows.length })}
                           {compare.rows.filter((r) => r.mismatch || !r.inventoryTracked).length > 100
                             ? t('productsUi.compare.max100')
@@ -1255,12 +1255,12 @@ export function ProductsPage() {
                       <div className="max-h-[42vh] overflow-auto">
                         <table className="w-full text-left text-[12.5px]">
                           <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#242424]">
-                            <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
-                              <th className="px-3.5 py-2.5 font-semibold">{t('productsUi.col.product')}</th>
-                              <th className="px-3 py-2.5 font-semibold">{t('productsUi.compare.col.variant')}</th>
-                              <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.compare.col.shop')}</th>
-                              <th className="px-3 py-2.5 text-end font-semibold">After Lead</th>
-                              <th className="px-3.5 py-2.5 text-end font-semibold">Δ</th>
+                            <tr className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
+                              <th className="px-3.5 py-2.5 font-medium">{t('productsUi.col.product')}</th>
+                              <th className="px-3 py-2.5 font-medium">{t('productsUi.compare.col.variant')}</th>
+                              <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.compare.col.shop')}</th>
+                              <th className="px-3 py-2.5 text-end font-medium">After Lead</th>
+                              <th className="px-3.5 py-2.5 text-end font-medium">Δ</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1308,7 +1308,7 @@ export function ProductsPage() {
                                   {r.inventoryTracked ? (
                                     (r.shopifyAvailable ?? '—')
                                   ) : (
-                                    <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                                    <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
                                       {t('productsUi.untracked')}
                                     </span>
                                   )}
@@ -1343,7 +1343,7 @@ export function ProductsPage() {
                 })()}
               </div>
             ) : (
-              <p className={cn('py-10 text-center text-[13px]', dt.secondary)}>{t('productsUi.compare.noResult')}</p>
+              <p className={cn('py-10 text-center text-body-md', dt.secondary)}>{t('productsUi.compare.noResult')}</p>
             )}
           </ModalBody>
           <ModalFooter
@@ -1370,12 +1370,12 @@ export function ProductsPage() {
             onClose={() => setSyncOpen(false)}
           />
           <ModalBody>
-            <p className="text-[13px] leading-relaxed text-neutral-500">{t('productsUi.sync.desc')}</p>
+            <p className="text-body-md text-neutral-500">{t('productsUi.sync.desc')}</p>
             {syncResult ? (
               <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
                 <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <div className="min-w-0 text-[13px]">
-                  <p className="font-semibold text-emerald-900 dark:text-emerald-100">
+                <div className="min-w-0 text-body-md">
+                  <p className="font-medium text-emerald-900 dark:text-emerald-100">
                     {t('productsUi.sync.done')}
                   </p>
                   <p className="mt-1 text-emerald-800/90 dark:text-emerald-200/90">
@@ -1392,17 +1392,17 @@ export function ProductsPage() {
             ) : null}
 
             <div className="space-y-2">
-              <p className="mb-1.5 text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{t('productsUi.sync.shop')}</p>
+              <p className="mb-1.5 text-body-md text-neutral-900 dark:text-neutral-100">{t('productsUi.sync.shop')}</p>
               {connections.length <= 1 && selectedSyncConn ? (
                 <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.03]">
                   <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-neutral-700 shadow-sm ring-1 ring-neutral-200/80 dark:text-neutral-200 dark:ring-white/10">
                     <Store className="size-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
+                    <p className="truncate text-body-md text-neutral-900 dark:text-neutral-100">
                       {selectedSyncConn.name}
                     </p>
-                    <p className="text-[11px] capitalize text-neutral-500">{selectedSyncConn.provider}</p>
+                    <p className="text-body-xs capitalize text-neutral-500">{selectedSyncConn.provider}</p>
                   </div>
                 </div>
               ) : (
@@ -1423,7 +1423,7 @@ export function ProductsPage() {
                           )}
                         >
                           <Store className={cn('size-4 shrink-0', active ? 'opacity-90' : 'text-neutral-500')} />
-                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{c.name}</span>
+                          <span className="min-w-0 flex-1 truncate text-body-md">{c.name}</span>
                           {active ? <CheckCircle2 className="size-4 shrink-0 opacity-90" /> : null}
                         </button>
                       </li>
@@ -1443,10 +1443,10 @@ export function ProductsPage() {
               )}
             >
               <div className="min-w-0 pr-2">
-                <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                <p className="text-body-md text-neutral-900 dark:text-neutral-100">
                   {t('productsUi.sync.importStock')}
                 </p>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-neutral-500">
+                <p className="mt-0.5 text-body-sm text-neutral-500">
                   {t('productsUi.sync.importStockDesc')}
                 </p>
               </div>

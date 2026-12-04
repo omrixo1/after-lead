@@ -316,12 +316,12 @@ export function CatalogSyncPage() {
                           <span className="flex items-center gap-1.5">
                             <span className="block truncate font-medium">{row.title}</span>
                             {row.linkedIsBundle ? (
-                              <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                              <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
                                 {t('unmapped.packBadge')}
                               </span>
                             ) : null}
                           </span>
-                          <span className="block truncate text-[12px] text-neutral-500 dark:text-neutral-400">
+                          <span className="block truncate text-body-sm text-neutral-500 dark:text-neutral-400">
                             {row.sku ?? '—'}
                             {row.ordersCount > 0
                               ? ` · ${t('products.catalogSync.orders', { count: row.ordersCount })}`
@@ -341,18 +341,18 @@ export function CatalogSyncPage() {
                       </span>
                     </td>
                     <td className={px.td}>
-                      <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_CLASS[row.status])}>
+                      <span className={cn('rounded-full px-2 py-0.5 text-body-xs', STATUS_CLASS[row.status])}>
                         {t(STATUS_KEY[row.status])}
                       </span>
                       {row.reason ? (
-                        <span className="mt-1 block max-w-56 text-[12px] text-red-600 dark:text-red-300">{row.reason}</span>
+                        <span className="mt-1 block max-w-56 text-body-sm text-red-600 dark:text-red-300">{row.reason}</span>
                       ) : null}
                     </td>
                     <td className={px.td}>
                       <span className="block tabular-nums">
                         {t('products.catalogSync.units', { count: row.inventoryAvailable ?? 0 })}
                       </span>
-                      <span className="block text-[12px] text-neutral-500 dark:text-neutral-400">
+                      <span className="block text-body-sm text-neutral-500 dark:text-neutral-400">
                         {t('products.catalogSync.variants', { linked: row.linkedCount, total: row.variantsCount })}
                       </span>
                     </td>
@@ -394,7 +394,7 @@ export function CatalogSyncPage() {
                           ) : null}
                         </span>
                       ) : (
-                        <span className="text-[12px] text-neutral-500 dark:text-neutral-400">
+                        <span className="text-body-sm text-neutral-500 dark:text-neutral-400">
                           {t('products.catalogSync.readonly')}
                         </span>
                       )}
@@ -404,7 +404,7 @@ export function CatalogSyncPage() {
                     <tr className={px.row}>
                       <td colSpan={5} className={cn(px.td, 'bg-neutral-50 dark:bg-neutral-800/40')}>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                          <span className="text-body-sm text-neutral-600 dark:text-neutral-300">
                             {t('products.catalogSync.linkTitle')}
                           </span>
                           <input
@@ -439,12 +439,12 @@ export function CatalogSyncPage() {
 
       {shipper.length ? (
         <div className={cn(px.card, 'mt-4 shrink-0 px-4 py-3.5')}>
-          <h2 className="mb-2 text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+          <h2 className="mb-2 text-body-md text-neutral-900 dark:text-neutral-50">
             {t('products.catalogSync.shipperTitle')} ({shipper.length})
           </h2>
           <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
             {shipper.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-center gap-2 py-2.5 text-[13px]">
+              <li key={item.id} className="flex flex-wrap items-center gap-2 py-2.5 text-body-md">
                 <span className="min-w-44 font-medium text-neutral-900 dark:text-neutral-50">
                   {item.name || item.externalSku || item.externalVariantId}
                 </span>

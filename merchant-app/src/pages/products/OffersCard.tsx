@@ -95,8 +95,8 @@ export function OffersCard({
 
   return (
     <div className={cn('rounded-xl border p-3', surfaceClassName)} data-testid="offers-card">
-      <h3 className="text-[13px] font-semibold">{t('offers.card.title')}</h3>
-      <p className="mt-1 text-[12px] text-neutral-500">{t('offers.card.hint')}</p>
+      <h3 className="text-heading-md">{t('offers.card.title')}</h3>
+      <p className="mt-1 text-details text-neutral-500">{t('offers.card.hint')}</p>
       {offers.isLoading ? (
         <div className="mt-3 space-y-2" aria-busy>
           <Skeleton className="h-8 w-full rounded-lg" />
@@ -108,8 +108,8 @@ export function OffersCard({
             const view = offers.offersOf(v.id)!
             return (
               <li key={v.id} className="space-y-1.5">
-                {!singleDefault ? <p className="text-[12px] font-medium">{v.title}</p> : null}
-                <table className="w-full text-[12px]">
+                {!singleDefault ? <p className="text-body-sm">{v.title}</p> : null}
+                <table className="w-full text-body-sm">
                   <thead>
                     <tr className="text-start text-neutral-500">
                       <th className="py-1 text-start font-medium">{t('offers.card.units')}</th>
@@ -126,7 +126,7 @@ export function OffersCard({
                       const removable = spec.source === 'override' && spec.workspaceDefault === false
                       return (
                         <tr key={spec.units} className="border-t border-neutral-100 align-middle dark:border-white/[0.06]">
-                          <td className="py-1.5 font-semibold">{unitsLabel(t, spec.units)}</td>
+                          <td className="py-1.5 font-medium">{unitsLabel(t, spec.units)}</td>
                           <td className="py-1.5 tabular-nums">{formatMoney(c.price, 'TND')}</td>
                           <td className="py-1.5 tabular-nums">
                             {c.discountPct > 0 ? t('offers.discountBadge', { pct: Number(c.discountPct.toFixed(1)) }) : '—'}
@@ -175,15 +175,15 @@ export function OffersCard({
                         placeholder={t('offers.card.addUnits')}
                         value={draft.units > 0 ? String(draft.units) : ''}
                         onChange={(e) => setDraft({ ...draft, units: Math.trunc(Number(e.target.value)) || 0 })}
-                        className="h-8 w-20 rounded-lg border border-neutral-200 bg-white px-2 text-[12px] tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+                        className="h-8 w-20 rounded-lg border border-neutral-200 bg-white px-2 text-body-sm tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
                       />
                     ) : (
-                      <span className="text-[12px] font-semibold">{unitsLabel(t, draft.units)}</span>
+                      <span className="text-label-sm font-medium">{unitsLabel(t, draft.units)}</span>
                     )}
                     <select
                       value={draft.mode}
                       onChange={(e) => setDraft({ ...draft, mode: e.target.value === 'price' ? 'price' : 'pct' })}
-                      className="h-8 rounded-lg border border-neutral-200 bg-white px-2 text-[12px] dark:border-white/10 dark:bg-white/[0.04]"
+                      className="h-8 rounded-lg border border-neutral-200 bg-white px-2 text-body-sm dark:border-white/10 dark:bg-white/[0.04]"
                     >
                       <option value="pct">{t('offers.card.byPct')}</option>
                       <option value="price">{t('offers.card.byPrice')}</option>
@@ -192,7 +192,7 @@ export function OffersCard({
                       inputMode="decimal"
                       value={draft.value}
                       onChange={(e) => setDraft({ ...draft, value: e.target.value })}
-                      className="h-8 w-24 rounded-lg border border-neutral-200 bg-white px-2 text-[12px] tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+                      className="h-8 w-24 rounded-lg border border-neutral-200 bg-white px-2 text-body-sm tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
                     />
                     <Button size="sm" variant="primary" disabled={busy} loading={busy} onClick={save}>
                       {t('offers.card.save')}
@@ -224,7 +224,7 @@ export function OffersCard({
           })}
         </ul>
       )}
-      {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-body-sm text-red-600">{error}</p> : null}
     </div>
   )
 }

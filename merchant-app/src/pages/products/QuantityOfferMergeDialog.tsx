@@ -87,7 +87,7 @@ export function QuantityOfferMergeDialog({
           onClose={onClose}
         />
         <ModalBody>
-          <p className="text-[13px] leading-relaxed text-neutral-500">{t('qoffers.merge.help')}</p>
+          <p className="text-body-md text-neutral-500">{t('qoffers.merge.help')}</p>
           <div className="flex flex-wrap gap-2">
             {([true, false] as const).map((m) => (
               <button
@@ -96,7 +96,7 @@ export function QuantityOfferMergeDialog({
                 disabled={busy}
                 onClick={() => setMultiply(m)}
                 className={cn(
-                  'rounded-lg border px-2.5 py-1.5 text-[12px]',
+                  'rounded-lg border px-2.5 py-1.5 text-body-sm',
                   multiply === m
                     ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
                     : 'border-neutral-200 text-neutral-700 dark:border-white/10 dark:text-neutral-300',
@@ -106,7 +106,7 @@ export function QuantityOfferMergeDialog({
               </button>
             ))}
           </div>
-          <ul className="space-y-0.5 text-[12px] text-neutral-700 dark:text-neutral-300">
+          <ul className="space-y-0.5 text-button text-neutral-700 dark:text-neutral-300">
             {offers.map((o) => (
               <li key={o.variantId}>
                 {t('qoffers.merge.line', {
