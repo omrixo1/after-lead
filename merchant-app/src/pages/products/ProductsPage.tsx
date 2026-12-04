@@ -758,8 +758,14 @@ export function ProductsPage() {
           </div>
         ) : (
           <>
-            <div className="min-h-0 flex-1 overflow-auto">
-            <DataTable bare columns={columns} label={t('productsUi.kpi.products')} density="comfortable">
+            <div className="min-w-0">
+            <DataTable
+              bare
+              stickyTop={0}
+              columns={columns}
+              label={t('productsUi.kpi.products')}
+              density="comfortable"
+            >
               {items.map((p) => {
                 const open = expanded.has(p.id)
                 const canExpand = p.variantsCount > 1

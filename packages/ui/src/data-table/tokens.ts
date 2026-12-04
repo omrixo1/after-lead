@@ -39,8 +39,8 @@ export const dt = {
   /** Orders Polaris mockup selection tint */
   selected: 'bg-[var(--dt-selected,#fff4ec)] dark:bg-[var(--dt-selected,#2b211b)]',
   surface: 'bg-card',
-  /** Header strip 32px */
-  headerBg: 'bg-[var(--dt-header-bg,var(--surface-hover))]',
+  /** Header strip — light #f7f7f7 / dark surface-2 (opaque for sticky thead). */
+  headerBg: 'bg-[var(--dt-header-bg,#f7f7f7)] dark:bg-surface-2',
   count: 'bg-surface-fill text-muted-foreground',
   /**
    * Fond opaque obligatoire (pas bg-inherit) : sinon le scroll horizontal

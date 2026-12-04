@@ -667,8 +667,18 @@ export function AppShell() {
         {location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         {location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-auto">
-            <MotionPage routeKey={location.pathname} className="h-full">
+          {/*
+            Commandes owns its own scrollport (sticky header + toolbar + thead).
+            Keep main from becoming a second vertical scroller on that route.
+          */}
+          <main
+            ref={mainRef}
+            className={cn(
+              'relative min-h-0 min-w-0 flex-1',
+              location.pathname === '/app/orders' ? 'overflow-hidden' : 'overflow-auto',
+            )}
+          >
+            <MotionPage routeKey={location.pathname} className="h-full min-h-0">
               {/* Pinned outlet + location: the leaving page keeps rendering its own route while it fades out. */}
               <UNSAFE_LocationContext.Provider value={locationContext}>
                 {outlet}

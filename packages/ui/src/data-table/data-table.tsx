@@ -144,6 +144,7 @@ export function DataTable({
   columnsKey,
   hideEmptyColumns = true,
   dimmed = false,
+  stickyTop = 0,
 }: {
   columns: DataColumn[]
   loading?: boolean
@@ -166,6 +167,12 @@ export function DataTable({
   columnsKey?: string
   /** Hide columns flagged `empty` (no value on any row). */
   hideEmptyColumns?: boolean
+  /**
+   * Vertical offset for sticky column headers (px or CSS length).
+   * Use when a page header / toolbar is also sticky above the table in the same scrollport.
+   * Default `0` sticks under the top of the scroll container.
+   */
+  stickyTop?: number | string
 }) {
   const sizes = dtDensity[density]
   const strings = useUiStrings()
@@ -218,6 +225,7 @@ export function DataTable({
     stickyLeft += Number.isFinite(px) ? px : 0
     return offset
   })
+  const headerTopStyle: CSSProperties['top'] = stickyTop
 
   return (
     <DensityCtx.Provider value={density}>
@@ -263,7 +271,11 @@ export function DataTable({
             </DropdownMenu>
           </div>
         ) : null}
-        <div className="overflow-x-auto">
+        {/*
+          Horizontal scroll only: overflow-y:clip so this wrapper is not a Y scrollport
+          (overflow-x:auto + overflow-y:visible would compute to auto/auto and break sticky thead).
+        */}
+        <div className="overflow-x-auto overflow-y-clip">
           <table
             className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal"
             aria-label={label}
@@ -280,24 +292,25 @@ export function DataTable({
                   <th
                     key={column.id}
                     scope="col"
-                    style={
-                      column.stickyEnd
+                    style={{
+                      top: headerTopStyle,
+                      ...(column.stickyEnd
                         ? { right: 0 }
                         : column.sticky
                           ? { left: stickyOffsets[index] ?? 0 }
-                          : undefined
-                    }
+                          : null),
+                    }}
                     className={cn(
-                      'sticky top-0 z-20 border-b px-4 text-start align-middle',
+                      'sticky z-10 border-b px-4 text-start align-middle',
                       sizes.header,
                       dt.header,
                       dt.headerLine,
                       dt.headerBg,
                       dt.nowrap,
-                      index === 0 && 'rounded-ss-lg',
-                      index === shownColumns.length - 1 && 'rounded-se-lg',
+                      !bare && index === 0 && 'rounded-ss-lg',
+                      !bare && index === shownColumns.length - 1 && 'rounded-se-lg',
                       column.align === 'end' && 'text-end',
-                      (column.sticky || column.stickyEnd) && 'z-30',
+                      (column.sticky || column.stickyEnd) && 'z-20',
                       column.stickyEnd && cn(dt.stickyCell, 'end-0 px-0'),
                       pickable.length > 0 && index === shownColumns.length - 1 && 'pe-11',
                     )}

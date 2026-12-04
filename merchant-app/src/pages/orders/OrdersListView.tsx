@@ -189,8 +189,9 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
         </p>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-w-0">
         <DataTable
+          stickyTop={0}
           label={label}
           columns={columns}
           loading={loading}

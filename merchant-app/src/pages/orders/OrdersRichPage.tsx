@@ -2305,7 +2305,10 @@ export function OrdersRichPage() {
   // Width of the table area: the flexible columns share what the fixed ones leave, never below their minimum
   // (more columns than fit = horizontal scroll, never a crushed client or product column).
   const tableBoxRef = useRef<HTMLDivElement | null>(null)
+  const toolbarRef = useRef<HTMLDivElement | null>(null)
+  const toolbarSentinelRef = useRef<HTMLDivElement | null>(null)
   const [tableBoxW, setTableBoxW] = useState(0)
+  const [toolbarStuck, setToolbarStuck] = useState(false)
   useEffect(() => {
     const el = tableBoxRef.current
     if (!el) return
@@ -2313,6 +2316,41 @@ export function OrdersRichPage() {
     const ro = new ResizeObserver(([entry]) => setTableBoxW(Math.round(entry?.contentRect.width ?? 0)))
     ro.observe(el)
     return () => ro.disconnect()
+  }, [])
+  // Publish measured toolbar height onto the Commandes scroll root (--sticky-toolbar-h).
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current
+    const root = toolbar?.closest('[data-orders-scroll]') as HTMLElement | null
+    if (!toolbar || !root) return
+    const apply = () => {
+      const h = Math.max(44, Math.round(toolbar.getBoundingClientRect().height))
+      root.style.setProperty('--sticky-toolbar-h', `${h}px`)
+    }
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(toolbar)
+    return () => {
+      ro.disconnect()
+      root.style.removeProperty('--sticky-toolbar-h')
+    }
+  }, [])
+  // Stuck chrome: divider + light shadow once the toolbar pins under the page header.
+  useEffect(() => {
+    const sentinel = toolbarSentinelRef.current
+    const toolbar = toolbarRef.current
+    const root = toolbar?.closest('[data-orders-scroll]') as HTMLElement | null
+    if (!sentinel || !root) return
+    const headerH = () => {
+      const raw = getComputedStyle(root).getPropertyValue('--sticky-header-h').trim()
+      const n = Number.parseFloat(raw)
+      return Number.isFinite(n) ? n : 56
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => setToolbarStuck(!(entry?.isIntersecting ?? true)),
+      { root, threshold: 0, rootMargin: `-${headerH()}px 0px 0px 0px` },
+    )
+    io.observe(sentinel)
+    return () => io.disconnect()
   }, [])
   const columnPx = flexibleColumnWidths(activeCols, tableBoxW, 52 + 36)
   /** Colonne select un peu plus large quand groupé, pour décaler les checkboxes enfant sans clip. */
@@ -4206,7 +4244,8 @@ export function OrdersRichPage() {
   function showArrivals() {
     dropPendingArrivals(rowScope)
     if (pageIndex !== 0) patchParams({ page: '1' })
-    tableBoxRef.current?.scrollTo({ top: 0 })
+    const scroll = document.querySelector('[data-orders-scroll]')
+    if (scroll instanceof HTMLElement) scroll.scrollTo({ top: 0 })
     void loadOrders({ silent: true })
   }
 
@@ -4300,7 +4339,7 @@ export function OrdersRichPage() {
   }, [countsQ.data, kpiDashQ.data, kpiPeriod, t])
 
   return (
-    <PageShell className={cn(dt.primary, 'gap-4 p-0')} style={dtFont}>
+    <PageShell className={cn(dt.primary, 'h-auto min-h-0 gap-4 overflow-visible p-0')} style={dtFont}>
       {orderKpiItems.length > 0 ? (
         <KpiStrip
           items={orderKpiItems}
@@ -4334,9 +4373,24 @@ export function OrdersRichPage() {
         </div>
       </OrdersHeaderActions>
 
-      <SurfaceCard className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-0 shadow-card">
-        {/* Status pills + search/filters — one 44px toolbar row (mockup) */}
-        <div className="relative flex h-11 shrink-0 items-center gap-1 border-b border-surface-border-subtle px-2">
+      <SurfaceCard
+        className={cn(
+          'relative flex flex-col overflow-visible p-0 shadow-card',
+          selected.size > 0 && 'pb-24',
+        )}
+      >
+        {/* Sentinel: when it leaves the scrollport under the sticky page header, the toolbar is stuck. */}
+        <div ref={toolbarSentinelRef} aria-hidden className="pointer-events-none h-px w-full" />
+        {/* Status pills + search/filters — sticky under page header */}
+        <div
+          ref={toolbarRef}
+          className={cn(
+            'sticky z-20 flex min-h-11 shrink-0 items-center gap-1 border-b border-surface-border-subtle bg-card px-2 transition-[box-shadow,border-color] duration-150',
+            toolbarStuck &&
+              'border-b border-black/[0.06] shadow-[0_1px_0_rgba(0,0,0,0.06)] dark:border-white/10 dark:shadow-[0_1px_0_rgba(0,0,0,0.35)]',
+          )}
+          style={{ top: 'var(--sticky-header-h, 56px)' }}
+        >
           <div className="relative min-w-0 flex-1">
             {/* Offscreen measure row: exact chip widths for fit → Plus overflow. */}
             <div
@@ -4769,10 +4823,11 @@ export function OrdersRichPage() {
         ) : null}
 
         <NewOrdersBanner count={arrivals} onShow={showArrivals} />
-        <div ref={tableBoxRef} className={cn('min-h-0 flex-1 overflow-auto', selected.size > 0 && 'pb-20')}>
+        <div ref={tableBoxRef} className="min-w-0">
         <DataTable
           bare
           density="list"
+          stickyTop="calc(var(--sticky-header-h, 56px) + var(--sticky-toolbar-h, 44px))"
           columns={columns}
           label={t('nav.orders.list')}
           loading={listBusy}
