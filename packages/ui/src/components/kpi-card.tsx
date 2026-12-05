@@ -26,7 +26,7 @@ function KpiCard({
   return (
     <div
       className={cn(
-        'flex h-full flex-col rounded-xl bg-surface-2 p-4 shadow-card transition-shadow duration-[120ms]',
+        'flex h-full flex-col rounded-xl border-0 bg-surface-secondary p-3 shadow-none transition-shadow duration-[120ms]',
         className,
       )}
     >
