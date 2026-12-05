@@ -53,7 +53,7 @@ export function PackerStationsHome() {
  key={s.to}
  to={s.to}
  className={cn(
- 'flex min-h-[7.5rem] flex-col justify-between rounded-2xl border border-surface-border bg-surface-2 p-5 shadow-card',
+ 'flex min-h-[7.5rem] flex-col justify-between rounded-[20px] bg-surface-2 shadow-card border-0 p-5 shadow-card',
  'outline-none transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/40',
  )}
  >
