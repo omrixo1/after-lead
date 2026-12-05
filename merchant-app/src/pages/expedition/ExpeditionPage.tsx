@@ -25,17 +25,17 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import {
-  deleteScanItem,
-  fetchScanPrinted,
-  postScan,
-  postScanClose,
-  postScanRetry,
-  postScanSend,
-  type ScanItem,
-  type ScanMissingItem,
-  type ScanResult,
-  type ScanState,
-  type ScanToPrint,
+ deleteScanItem,
+ fetchScanPrinted,
+ postScan,
+ postScanClose,
+ postScanRetry,
+ postScanSend,
+ type ScanItem,
+ type ScanMissingItem,
+ type ScanResult,
+ type ScanState,
+ type ScanToPrint,
 } from '@/lib/scan-dispatch-api'
 import type { ExpeditionToday } from '@/lib/expedition-api'
 import { scanBeep } from '@/lib/scan-sounds'
@@ -47,37 +47,37 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 import {
-  ExpeditionPipeline,
-  LateStrip,
-  ReprintDialog,
-  SendGroup,
-  ToPrintSheet,
-  ToScanSection,
-  type CounterKey,
-  type TodayFilterKey,
+ ExpeditionPipeline,
+ LateStrip,
+ ReprintDialog,
+ SendGroup,
+ ToPrintSheet,
+ ToScanSection,
+ type CounterKey,
+ type TodayFilterKey,
 } from '@/pages/expedition/expedition-parts'
 import { TodayColumn, type PendingSend, type TodayFilter } from '@/pages/expedition/TodayColumn'
 import { ScanLineRow, TONE_PANEL } from '@/pages/orders/ship-parts'
 import {
-  applyScanResult,
-  BIG_FORMAT_MS,
-  cleanRef,
-  groupByCarrier,
-  isActivatable,
-  issueText,
-  removeScanItem,
-  replaceScanItem,
-  ScannerGuard,
-  scanFeedback,
-  sendProgress,
-  summarizeItems,
-  type ScanBanner,
-  type ScanTone,
+ applyScanResult,
+ BIG_FORMAT_MS,
+ cleanRef,
+ groupByCarrier,
+ isActivatable,
+ issueText,
+ removeScanItem,
+ replaceScanItem,
+ ScannerGuard,
+ scanFeedback,
+ sendProgress,
+ summarizeItems,
+ type ScanBanner,
+ type ScanTone,
 } from '@/pages/orders/label-scan-view'
 const TONE_FLASH: Record<ScanTone, string> = {
-  ok: 'bg-emerald-500',
-  warn: 'bg-amber-500',
-  err: 'bg-red-500',
+ ok: 'bg-tone-success',
+ warn: 'bg-tone-warning',
+ err: 'bg-tone-critical',
 }
 
 /** Scans are ignored when the camera reads the same code twice in a row within this window. */
@@ -94,59 +94,59 @@ type SessionPersist = { scanned: number; dup: number; err: number; recent: Recen
 
 /** Local calendar day (YYYY-MM-DD) so counters + Derniers scans reset at midnight. */
 function localDayKey(d = new Date()): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+ const y = d.getFullYear()
+ const m = String(d.getMonth() + 1).padStart(2, '0')
+ const day = String(d.getDate()).padStart(2, '0')
+ return `${y}-${m}-${day}`
 }
 
 function expeditionSessionKey(scope: QueryScope | null, day = localDayKey()): string | null {
-  if (!scope) return null
-  return `exp-scan-session:${scope.tenantId}:${scope.userId}:${day}`
+ if (!scope) return null
+ return `exp-scan-session:${scope.tenantId}:${scope.userId}:${day}`
 }
 
 function readExpeditionSession(key: string): SessionPersist {
-  const empty: SessionPersist = { scanned: 0, dup: 0, err: 0, recent: [] }
-  try {
-    const raw = sessionStorage.getItem(key)
-    if (!raw) return empty
-    const p = JSON.parse(raw) as Partial<SessionPersist>
-    return {
-      scanned: Math.max(0, Number(p.scanned) || 0),
-      dup: Math.max(0, Number(p.dup) || 0),
-      err: Math.max(0, Number(p.err) || 0),
-      recent: Array.isArray(p.recent) ? p.recent.slice(0, SCAN_RING) : [],
-    }
-  } catch {
-    return empty
-  }
+ const empty: SessionPersist = { scanned: 0, dup: 0, err: 0, recent: [] }
+ try {
+ const raw = sessionStorage.getItem(key)
+ if (!raw) return empty
+ const p = JSON.parse(raw) as Partial<SessionPersist>
+ return {
+ scanned: Math.max(0, Number(p.scanned) || 0),
+ dup: Math.max(0, Number(p.dup) || 0),
+ err: Math.max(0, Number(p.err) || 0),
+ recent: Array.isArray(p.recent) ? p.recent.slice(0, SCAN_RING) : [],
+ }
+ } catch {
+ return empty
+ }
 }
 
 function writeExpeditionSession(key: string, data: SessionPersist) {
-  try {
-    sessionStorage.setItem(
-      key,
-      JSON.stringify({
-        scanned: data.scanned,
-        dup: data.dup,
-        err: data.err,
-        recent: data.recent.slice(0, SCAN_RING),
-      }),
-    )
-  } catch {
-    /* quota / private mode */
-  }
+ try {
+ sessionStorage.setItem(
+ key,
+ JSON.stringify({
+ scanned: data.scanned,
+ dup: data.dup,
+ err: data.err,
+ recent: data.recent.slice(0, SCAN_RING),
+ }),
+ )
+ } catch {
+ /* quota / private mode */
+ }
 }
 
 type Busy = 'print' | 'send' | 'retry' | 'resume' | 'lateHand'
 type RightTab = 'livreurs' | 'toScan' | 'toSend' | 'errors'
 
 function newSendKey(): string {
-  try {
-    return crypto.randomUUID()
-  } catch {
-    return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
-  }
+ try {
+ return crypto.randomUUID()
+ } catch {
+ return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+ }
 }
 
 /** Parcels the packer can still act on: scanned (maybe in error) — what is sending or sent lives on the right. */
@@ -159,1441 +159,1441 @@ const isLeftItem = (i: ScanItem) => i.status === 'SCANNED' || i.status === 'FAIL
  * work, and a send keeps running without the page.
  */
 export function ExpeditionPage() {
-  const { t } = useI18n()
-  const { token } = useAuth()
-  const scope = useQueryScope()
-  const navigate = useNavigate()
-  const qc = useQueryClient()
-  const [searchParams] = useSearchParams()
-  const { boutiqueId } = useStoreScope()
-  const { can, loaded: accessLoaded } = useMyAccess(token)
-  const inventoryQ = useInventorySettingsQuery(token, scope)
-  const canStation = can('delivery.manage') || can('orders.manage') || can('wms.pack')
-  const canToday = can('manifests.view') || can('delivery.manage') || can('orders.manage')
-  const canHandOver = can('manifests.manage')
-  const highlightManifestId = searchParams.get('manifest')
-
-  const printedKey = useMemo(() => (scope ? queryKeys.orders.scanPrinted(scope) : null), [scope])
-  const pageKey = useMemo(() => (scope ? queryKeys.orders.expeditionPage(scope) : null), [scope])
-
-  /** Parcels added on screen whose server confirmation is still on its way (a refetch must not make them vanish). */
-  const optimistic = useRef(new Map<string, ScanItem>())
-  /** Successful scans removed from « À scanner » until the page payload agrees. */
-  const droppedMissing = useRef(new Set<string>())
-  const waitingTodayRef = useRef(false)
-
-  const [localState, setLocalState] = useState<ScanState | null>(null)
-  const [localToday, setLocalToday] = useState<ExpeditionToday | null>(null)
-  const [localToPrint, setLocalToPrint] = useState<ScanToPrint | null>(null)
-  const [localMissing, setLocalMissing] = useState<{ items: ScanMissingItem[]; total: number } | null>(null)
-
-  const pageQ = useQuery({
-    queryKey: pageKey ?? ['orders', 'expeditionPage', 'idle'],
-    queryFn: () => fetchExpeditionPage(token!),
-    enabled: Boolean(token && scope && inventoryQ.isSuccess),
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: () => (waitingTodayRef.current || localState?.sending ? 700 : false),
-  })
-  const parcelOnly = pageQ.data?.parcelOnly ?? inventoryQ.data?.reservationMode === 'PARCEL_ONLY'
-  const stationOn = Boolean(parcelOnly && canStation)
-
-  const seededPage = useRef<string | null>(null)
-  useEffect(() => {
-    const d = pageQ.data
-    if (!d || !pageKey) return
-    const sig = `${pageQ.dataUpdatedAt}`
-    if (seededPage.current === sig) return
-    seededPage.current = sig
-    setLocalToday(d.today)
-    if (d.parcelOnly) {
-      const serverItems = d.state?.items ?? []
-      for (const id of [...optimistic.current.keys()]) {
-        if (serverItems.some((x) => x.orderId === id)) optimistic.current.delete(id)
-      }
-      const extra = [...optimistic.current.values()].filter((i) => !serverItems.some((x) => x.orderId === i.orderId))
-      const base = d.state
-      setLocalState(
-        base && extra.length
-          ? { ...base, items: [...extra, ...base.items], scannedCount: base.scannedCount + extra.length }
-          : base,
-      )
-      setLocalToPrint(d.toPrint)
-      if (d.missing) {
-        const drop = droppedMissing.current
-        const items = d.missing.items.filter((i) => !drop.has(i.orderId))
-        const removed = d.missing.items.length - items.length
-        for (const id of [...drop]) {
-          if (!d.missing.items.some((i) => i.orderId === id)) drop.delete(id)
-        }
-        setLocalMissing({ items, total: Math.max(0, d.missing.total - removed) })
-      } else {
-        setLocalMissing(null)
-      }
-    } else {
-      setLocalState(null)
-      setLocalToPrint(null)
-      setLocalMissing(null)
-    }
-  }, [pageQ.data, pageQ.dataUpdatedAt, pageKey])
-
-  const state = localState ?? undefined
-  const today = canToday ? localToday : null
-  const toPrint = localToPrint ?? undefined
-  const missing = localMissing ?? undefined
-
-  const [reprintOpen, setReprintOpen] = useState(false)
-  const printedQ = useQuery({
-    queryKey: printedKey ?? ['orders', 'scanPrinted', 'idle'],
-    queryFn: () => fetchScanPrinted(token!),
-    enabled: Boolean(token && scope && stationOn && reprintOpen && printedKey),
-    staleTime: 0,
-  })
-
-  // Live: one soft key — the page payload (not index/to-print/missing storms).
-  useOrdersSse(token, scope, { softKeys: ['expeditionPage'] })
-
-  const [code, setCode] = useState('')
-  const [cameraOn, setCameraOn] = useState(false)
-  const [flash, setFlash] = useState<{ tone: ScanTone; n: number; fading: boolean } | null>(null)
-  const [banner, setBanner] = useState<ScanBanner | null>(null)
-  const [addedCarrier, setAddedCarrier] = useState<string | null>(null)
-  const [recentId, setRecentId] = useState<string | null>(null)
-  const [fixingId, setFixingId] = useState<string | null>(null)
-  const [busy, setBusy] = useState<Busy | null>(null)
-  const [assignOpen, setAssignOpen] = useState(false)
-  const [printOpen, setPrintOpen] = useState(false)
-  const [resumed, setResumed] = useState<number | null>(null)
-  const [startOverAsk, setStartOverAsk] = useState(false)
-  const [todayFilter, setTodayFilter] = useState<TodayFilter>(null)
-  const [counterFocus, setCounterFocus] = useState<CounterKey | TodayFilterKey | null>(null)
-  const [rightTab, setRightTab] = useState<RightTab>('livreurs')
-  const [sessionDay, setSessionDay] = useState(localDayKey)
-  useEffect(() => {
-    const sync = () => setSessionDay(localDayKey())
-    window.addEventListener('focus', sync)
-    document.addEventListener('visibilitychange', sync)
-    const id = window.setInterval(sync, 60_000)
-    return () => {
-      window.removeEventListener('focus', sync)
-      document.removeEventListener('visibilitychange', sync)
-      window.clearInterval(id)
-    }
-  }, [])
-  const sessionKey = useMemo(() => expeditionSessionKey(scope, sessionDay), [scope, sessionDay])
-  /**
-   * Live session mirror — we only READ from sessionStorage on key change, and WRITE from
-   * mutation helpers (never a sync effect). An effect that wrote on every state tick was
-   * wiping storage with the pre-hydrate zeros (Strict Mode + same-commit race).
-   * Key includes the local calendar day so counters + Derniers scans reset at midnight.
-   */
-  const sessionRef = useRef<SessionPersist>({ scanned: 0, dup: 0, err: 0, recent: [] })
-  const [sessionStats, setSessionStats] = useState({ scanned: 0, dup: 0, err: 0 })
-  const [recentScans, setRecentScans] = useState<RecentScanEntry[]>([])
-
-  useEffect(() => {
-    if (!sessionKey) {
-      sessionRef.current = { scanned: 0, dup: 0, err: 0, recent: [] }
-      setSessionStats({ scanned: 0, dup: 0, err: 0 })
-      setRecentScans([])
-      return
-    }
-    const data = readExpeditionSession(sessionKey)
-    sessionRef.current = data
-    setSessionStats({ scanned: data.scanned, dup: data.dup, err: data.err })
-    setRecentScans(data.recent)
-  }, [sessionKey])
-
-  const persistSession = useCallback(
-    (next: SessionPersist) => {
-      sessionRef.current = next
-      setSessionStats({ scanned: next.scanned, dup: next.dup, err: next.err })
-      setRecentScans(next.recent)
-      if (sessionKey) writeExpeditionSession(sessionKey, next)
-    },
-    [sessionKey],
-  )
-  const [lateAsk, setLateAsk] = useState<{
-    key: string
-    name: string
-    count: number
-    amountLabel: string
-    lotIds: string[]
-  } | null>(null)
-  const [lateOpen, setLateOpen] = useState(false)
-  const [historyRequest, setHistoryRequest] = useState(0)
-  const [openOrderId, setOpenOrderId] = useState<string | null>(null)
-  const orderDetailQ = useQuery({
-    queryKey: scope && openOrderId ? queryKeys.orders.detail(scope, openOrderId) : ['orders', 'detail', 'idle'],
-    queryFn: () => fetchOrderDetail(token!, openOrderId!),
-    enabled: Boolean(token && scope && openOrderId),
-    staleTime: 15_000,
-  })
-  /** Parcels leaving at this very moment: gone from the left list, shown as « en cours » on the right. */
-  const [hidden, setHidden] = useState<Set<string>>(new Set())
-  const [pendingSend, setPendingSend] = useState<PendingSend[]>([])
-  const [sendSummary, setSendSummary] = useState<{ sent: number; errors: ScanItem[] } | null>(null)
-
-  const inputRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
-  const toScanRef = useRef<HTMLDivElement>(null)
-  const todayRef = useRef<HTMLDivElement>(null)
-  const chain = useRef<Promise<void>>(Promise.resolve())
-  const seq = useRef(0)
-  const recentTimer = useRef<number | null>(null)
-  const flashTimers = useRef<number[]>([])
-  const lastCamera = useRef<{ code: string; at: number }>({ code: '', at: 0 })
-  const confirming = useRef(false)
-  const guard = useRef(new ScannerGuard())
-
-  const items = state?.items ?? []
-  const carriers = state?.carriers ?? []
-  const leftItems = useMemo(() => items.filter((i) => isLeftItem(i) && !hidden.has(i.orderId)), [items, hidden])
-  /** « Reprise : N colis déjà scannés » — only while some of those parcels are still on screen. */
-  const resumedCount = resumed ? Math.min(resumed, leftItems.length) : 0
-  const summary = useMemo(() => summarizeItems(leftItems), [leftItems])
-  const groups = useMemo(() => groupByCarrier(leftItems), [leftItems])
-  const readyGroups = groups.filter((g) => g.name && g.summary.ready > 0)
-  const sending = Boolean(state?.sending)
-  const progress = state ? sendProgress(state) : null
-  const testMode = items.some((i) => carriers.find((c) => c.id === i.carrier?.id)?.testMode)
-  const toPrintCount = toPrint?.orderIds.length ?? 0
-  const openCount = items.filter((i) => i.status !== 'SENT').length
-  const toScanCount = missing?.total ?? (state ? Math.max(0, state.printedCount - openCount) : null)
-  /** « Aujourd'hui (3 livreurs) »: distinct livreurs, not manifests. */
-  const livreurCount = new Set((today?.cards ?? []).map((c) => c.carrier?.id ?? c.lotId)).size
-
-  // What is being sent, per livreur: from the server (page reloaded mid-send) and from the click just made.
-  const pending = useMemo<PendingSend[]>(() => {
-    const byId = new Map<string, PendingSend>()
-    for (const i of items) {
-      if (i.status !== 'SENDING' || !i.carrier) continue
-      const cur = byId.get(i.carrier.id)
-      byId.set(i.carrier.id, { carrierId: i.carrier.id, name: i.carrier.name, carrierKey: i.carrier.carrierKey, count: (cur?.count ?? 0) + 1 })
-    }
-    for (const p of pendingSend) {
-      const cur = byId.get(p.carrierId)
-      if (!cur || cur.count < p.count) byId.set(p.carrierId, p)
-    }
-    return [...byId.values()]
-  }, [items, pendingSend])
-
-  const focusScan = useCallback(() => {
-    window.setTimeout(() => inputRef.current?.focus(), 0)
-  }, [])
-
-  // Keep the scan field focused even while a background send runs.
-  useEffect(() => {
-    if (state) focusScan()
-  }, [Boolean(state), focusScan]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    window.addEventListener('focus', focusScan)
-    return () => window.removeEventListener('focus', focusScan)
-  }, [focusScan])
-
-  // A batch found on arrival (refresh, other tab): taken over, said once, in one small line.
-  const resumedChecked = useRef(false)
-  useEffect(() => {
-    if (!state || resumedChecked.current) return
-    resumedChecked.current = true
-    const open = state.items.filter((i) => i.status !== 'SENT').length
-    if (open > 0) setResumed(open)
-  }, [state])
-
-  useEffect(
-    () => () => {
-      if (recentTimer.current) window.clearTimeout(recentTimer.current)
-      for (const id of flashTimers.current) window.clearTimeout(id)
-    },
-    [],
-  )
-
-  const setState = useCallback((fn: (prev: ScanState) => ScanState) => {
-    setLocalState((prev) => (prev ? fn(prev) : prev))
-  }, [])
-
-  const dropMissingOrder = useCallback((orderId: string) => {
-    droppedMissing.current.add(orderId)
-    setLocalMissing((prev) => {
-      if (!prev) return prev
-      const itemsNext = prev.items.filter((i) => i.orderId !== orderId)
-      const removed = prev.items.length - itemsNext.length
-      const previewComplete = prev.total <= prev.items.length
-      const dec = removed > 0 ? removed : previewComplete ? 0 : 1
-      if (dec === 0) return prev
-      return { items: itemsNext, total: Math.max(0, prev.total - dec) }
-    })
-  }, [])
-
-  const refreshAll = useCallback(async () => {
-    seededPage.current = null
-    if (pageKey) await qc.invalidateQueries({ queryKey: pageKey })
-    if (printedKey) void qc.invalidateQueries({ queryKey: printedKey })
-  }, [qc, pageKey, printedKey])
-
-  // A send finished: today's manifests and the orders list are out of date; surface error summary for retry.
-  const wasSending = useRef(false)
-  useEffect(() => {
-    if (!state) return
-    if (wasSending.current && !state.sending) {
-      const failed = state.items.filter((i) => i.status === 'FAILED' || i.issue?.severity === 'error')
-      const ok = state.job?.okCount ?? state.items.filter((i) => i.status === 'SENT').length
-      setSendSummary({ sent: ok, errors: failed })
-      void qc.invalidateQueries({ queryKey: ['orders'] })
-      seededPage.current = null
-      if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
-    }
-    wasSending.current = state.sending
-  }, [state, qc, pageKey])
-
-  // Once the send is over, clear « leaving » placeholders when today cards catch up (summary counts) or settle times out.
-  const waitingForToday = useMemo(() => {
-    if (pendingSend.length === 0 && hidden.size === 0) return false
-    // Without embedded parcels, treat any open pending-send as still settling until timeout / next today refresh.
-    return pendingSend.length > 0 || [...hidden].some((id) => items.find((i) => i.orderId === id)?.status === 'SENT')
-  }, [hidden, items, pendingSend])
-  waitingTodayRef.current = waitingForToday && busy !== 'send' && !sending
-  const [settleExpired, setSettleExpired] = useState(false)
-  useEffect(() => {
-    if (!waitingTodayRef.current) {
-      if (settleExpired) setSettleExpired(false)
-      return
-    }
-    const id = window.setTimeout(() => setSettleExpired(true), SETTLE_MAX_MS)
-    return () => window.clearTimeout(id)
-  }, [waitingForToday, busy, sending]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (busy === 'send' || sending) return
-    if (waitingForToday && !settleExpired) return
-    if (hidden.size) setHidden(new Set())
-    if (pendingSend.length) setPendingSend([])
-    if (hidden.size || pendingSend.length) {
-      seededPage.current = null
-      if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
-    }
-  }, [busy, sending, hidden, pendingSend, qc, pageKey, waitingForToday, settleExpired])
-
-  const fire = useCallback((tone: ScanTone) => {
-    for (const id of flashTimers.current) window.clearTimeout(id)
-    seq.current += 1
-    const n = seq.current
-    setFlash({ tone, n, fading: false })
-    flashTimers.current = [
-      window.setTimeout(() => setFlash((f) => (f && f.n === n ? { ...f, fading: true } : f)), 40),
-      window.setTimeout(() => setFlash((f) => (f && f.n === n ? null : f)), FLASH_MS),
-    ]
-  }, [])
-
-  const markRecent = useCallback((orderId: string) => {
-    setRecentId(orderId)
-    if (recentTimer.current) window.clearTimeout(recentTimer.current)
-    recentTimer.current = window.setTimeout(() => setRecentId(null), BIG_FORMAT_MS)
-  }, [])
-
-  /** Sound + flash + banner + line highlight for one scan outcome. */
-  const present = useCallback(
-    (res: ScanResult) => {
-      const fb = scanFeedback(t, res)
-      scanBeep(fb.tone === 'ok' ? 'ok' : fb.tone === 'warn' ? 'double' : 'err')
-      fire(fb.tone)
-      setBanner(fb.banner)
-      const recentLabel = [fb.banner.title, fb.banner.detail].filter(Boolean).join(' · ').slice(0, 120)
-      const prev = sessionRef.current
-      const recent = [{ tone: fb.tone, label: recentLabel, at: Date.now() }, ...prev.recent].slice(0, SCAN_RING)
-      if (res.result === 'ok') {
-        markRecent(res.item.orderId)
-        persistSession({ scanned: prev.scanned + 1, dup: prev.dup, err: prev.err, recent })
-        setAddedCarrier(res.item.issue?.severity === 'error' ? null : (res.item.carrier?.name ?? ''))
-        // Intigo auto-finalizes on scan (SENT → today's lot): skip « À envoyer », show Livreurs.
-        if (res.item.status === 'SENT') {
-          setRightTab('livreurs')
-          void refreshAll()
-        } else {
-          setRightTab((tab) => (tab === 'toScan' ? 'toSend' : tab))
-        }
-      } else if (res.result === 'duplicate') {
-        persistSession({ scanned: prev.scanned, dup: prev.dup + 1, err: prev.err, recent })
-      } else {
-        persistSession({ scanned: prev.scanned, dup: prev.dup, err: prev.err + 1, recent })
-        setAddedCarrier(null)
-        // Stale sticker is forced back into « À imprimer » on the server — refresh the tile.
-        if (res.result === 'rejected' && res.reason === 'label_stale') void refreshAll()
-      }
-    },
-    [t, fire, markRecent, refreshAll, persistSession],
-  )
-
-  const submitScan = useCallback(
-    (raw: string) => {
-      const barcode = raw.trim()
-      if (!token || !barcode) return
-      // One scan at a time: a USB scanner can fire several in a row, the order must be kept.
-      // Scan stays available during background send (server rejects only if that barcode is mid-send).
-      chain.current = chain.current.then(async () => {
-        try {
-          const res = await postScan(token, { barcode, boutiqueId })
-          present(res)
-          if (res.result === 'ok') {
-            optimistic.current.set(res.item.orderId, res.item)
-            dropMissingOrder(res.item.orderId)
-          }
-          setState((prev) => applyScanResult(prev, res))
-        } catch {
-          scanBeep('err')
-          fire('err')
-          const title = t('scanDispatch.error')
-          setBanner({ tone: 'err', title, detail: '' })
-          const prev = sessionRef.current
-          const entry: RecentScanEntry = { tone: 'err', label: title, at: Date.now() }
-          persistSession({
-            scanned: prev.scanned,
-            dup: prev.dup,
-            err: prev.err + 1,
-            recent: [entry, ...prev.recent].slice(0, SCAN_RING),
-          })
-        }
-      })
-    },
-    [token, boutiqueId, t, setState, fire, present, dropMissingOrder, persistSession],
-  )
-
-  function onSubmitScan(e: React.FormEvent) {
-    e.preventDefault()
-    // Prefer the live input value — controlled `code` can lag a paste/Enter in the same tick.
-    const value = (inputRef.current?.value ?? code).trim()
-    setCode('')
-    if (!value) return
-    submitScan(value)
-    focusScan()
-  }
-
-  function onCameraDecode(text: string) {
-    const now = Date.now()
-    if (lastCamera.current.code === text && now - lastCamera.current.at < CAMERA_REPEAT_MS) return
-    lastCamera.current = { code: text, at: now }
-    submitScan(text)
-  }
-
-  async function guarded<T>(kind: Busy, fn: () => Promise<T>, errorKey: MessageKey): Promise<T | undefined> {
-    setBusy(kind)
-    try {
-      return await fn()
-    } catch (e) {
-      toast.error(e instanceof Error && e.message ? e.message : t(errorKey))
-      return undefined
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  // ——— print ———
-
-  function onPrint(ids: string[]) {
-    if (!token || ids.length === 0 || busy) return
-    setBusy('print')
-    void printLabelsFromClick(token, ids)
-      .then((res) => {
-        // Pop-up blocked: the library already showed the single « PDF téléchargé » toast.
-        if (res.opened !== false) {
-          toast.success(res.message || t('shippingUi.print.pdfOpened', { count: res.count ?? ids.length }))
-        }
-        return refreshAll()
-      })
-      .catch((e) => toast.error(e instanceof Error && e.message ? e.message : t('ship.print.error')))
-      .finally(() => {
-        setBusy(null)
-        setPrintOpen(false)
-        focusScan()
-      })
-  }
-
-  /** Orders with no livreur are given one (default preselected) before the labels print. */
-  function onPrintAll() {
-    if (!toPrint || toPrint.orderIds.length === 0) return
-    if (toPrint.missingCarrier?.length) setAssignOpen(true)
-    else onPrint(toPrint.orderIds)
-  }
-
-  // ——— scan list ———
-
-  async function onRemove(orderId: string) {
-    if (!token) return
-    try {
-      await deleteScanItem(token, orderId)
-      setState((prev) => removeScanItem(prev, orderId))
-      seededPage.current = null
-      if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
-    } catch {
-      toast.error(t('scanDispatch.removeError'))
-    }
-    focusScan()
-  }
-
-  async function onRetryLine(orderId: string) {
-    if (!token) return
-    const res = await guarded('retry', () => postScanRetry(token, { orderId }), 'scanDispatch.retryError')
-    if (res) await refreshAll()
-    focusScan()
-  }
-
-  async function onRetryErrors() {
-    if (!token || !sendSummary?.errors.length) return
-    const ids = sendSummary.errors.map((e) => e.orderId)
-    setBusy('retry')
-    try {
-      for (const orderId of ids) {
-        await postScanRetry(token, { orderId })
-      }
-      setSendSummary(null)
-      await refreshAll()
-      startSend()
-    } catch (e) {
-      toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.retryError'))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function onStartOver() {
-    if (!token) return
-    const res = await guarded('resume', () => postScanClose(token, { discard: true }), 'ship.scan.startOverError')
-    setStartOverAsk(false)
-    if (!res) return
-    setResumed(null)
-    setBanner(null)
-    await refreshAll()
-    focusScan()
-  }
-
-  // ——— send: one livreur's group, or everyone's ———
-
-  function startSend(group?: (typeof groups)[number]) {
-    if (!token || confirming.current || busy) return
-    // A scanner's Enter must never confirm a send.
-    if (guard.current.isBlocked(Date.now())) return
-    const targets = group ? [group] : readyGroups
-    if (targets.length === 0) return
-    // Send is API-only (incl. in-house livreurs): never printLabelsFromClick / window.open / carrier portal.
-    confirming.current = true
-    // The parcels leave the list at once and appear on the livreur's card as « en cours ».
-    const leaving = targets.flatMap((g) => g.items.filter((i) => i.status === 'SCANNED' && i.issue?.severity !== 'error').map((i) => i.orderId))
-    setHidden((prev) => new Set([...prev, ...leaving]))
-    setPendingSend(
-      targets.map((g) => ({
-        carrierId: g.carrierId ?? '',
-        name: g.name ?? '',
-        carrierKey: g.items[0]?.carrier?.carrierKey ?? 'none',
-        count: g.summary.ready,
-      })),
-    )
-    setBusy('send')
-    // Scan stays unlocked — only the send buttons show progress.
-    postScanSend(token, {
-      sendKey: newSendKey(),
-      ...(group?.carrierId ? { carrierAccountId: group.carrierId } : {}),
-    })
-      .then(() => refreshAll())
-      .catch((e) => {
-        setHidden(new Set())
-        setPendingSend([])
-        toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.sendError'))
-        return refreshAll()
-      })
-      .finally(() => {
-        confirming.current = false
-        setBusy(null)
-        focusScan()
-      })
-  }
-
-  // ——— counters ———
-
-  const lateCards = today?.late ?? []
-  const lateWho = useMemo(() => {
-    const byKey = new Map<string, { name: string; count: number; day: string }>()
-    for (const c of lateCards) {
-      const name = c.carrier?.name ?? '—'
-      const k = `${c.carrier?.id ?? name}|${c.day}`
-      const cur = byKey.get(k)
-      if (cur) cur.count += c.orderCount
-      else byKey.set(k, { name, count: c.orderCount, day: c.day })
-    }
-    return [...byKey.values()]
-      .map((x) =>
-        t('exp.late.whoPart', {
-          carrier: x.name,
-          count: x.count,
-          date: shortDate(x.day),
-        }),
-      )
-      .join(' · ')
-  }, [lateCards, t])
-
-  /** One Remettre target per livreur (all late lots for that carrier). */
-  const lateByLivreur = useMemo(() => {
-    type Row = {
-      key: string
-      name: string
-      count: number
-      amountLabel: string
-      lotIds: string[]
-      currency: string
-      totalCod: number
-      sameCurrency: boolean
-      amounts: string[]
-    }
-    const map = new Map<string, Row>()
-    for (const c of lateCards) {
-      const key = c.carrier?.id ?? `name:${c.carrier?.name ?? '—'}`
-      const name = c.carrier?.name ?? '—'
-      const currency = c.currency || 'TND'
-      const cur = map.get(key)
-      if (!cur) {
-        map.set(key, {
-          key,
-          name,
-          count: c.orderCount,
-          amountLabel: formatMoney(c.totalCod, currency),
-          lotIds: [c.lotId],
-          currency,
-          totalCod: c.totalCod,
-          sameCurrency: true,
-          amounts: [formatMoney(c.totalCod, currency)],
-        })
-        continue
-      }
-      cur.count += c.orderCount
-      cur.lotIds.push(c.lotId)
-      cur.totalCod += c.totalCod
-      if (cur.currency !== currency) cur.sameCurrency = false
-      cur.amounts.push(formatMoney(c.totalCod, currency))
-      cur.amountLabel = cur.sameCurrency
-        ? formatMoney(cur.totalCod, cur.currency)
-        : cur.amounts.join(' · ')
-    }
-    return [...map.values()]
-  }, [lateCards])
-
-  function onPickCounter(key: CounterKey) {
-    setCounterFocus(key)
-    if (key === 'toPrint') setPrintOpen(true)
-    else if (key === 'toScan') {
-      setRightTab('toScan')
-    } else if (key === 'ready') {
-      setRightTab('toSend')
-      focusScan()
-    } else {
-      setRightTab('livreurs')
-      setTodayFilter((cur) => (cur === key ? null : key))
-    }
-  }
-
-  function onPickLate() {
-    setLateOpen((v) => !v)
-    setCounterFocus('late')
-    setTodayFilter(null)
-    setRightTab('livreurs')
-    document.getElementById('exp-late-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
-  async function onLateHandOverLivreur() {
-    if (!token || !lateAsk || lateAsk.lotIds.length === 0) return
-    setBusy('lateHand')
-    try {
-      let handed = 0
-      let failed = 0
-      for (const lotId of lateAsk.lotIds) {
-        const res = await handOverLot(token, lotId)
-        handed += res.handedOver
-        failed += res.failed.length
-      }
-      if (failed) toast.warning(t('lot.handOverFailed', { count: failed }))
-      if (handed > 0) toast.success(t('lot.handOverDone', { count: handed, carrier: lateAsk.name }))
-      setLateAsk(null)
-      await refreshAll()
-      void qc.invalidateQueries({ queryKey: ['orders'] })
-    } catch (e) {
-      toast.error(e instanceof Error && e.message ? e.message : t('lot.handOverError'))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  // ——— keyboard: a scanner can never press a button ———
-
-  function onKeyDownCapture(e: React.KeyboardEvent) {
-    const blocked = guard.current.onKey(e.key, Date.now())
-    if (blocked && isActivatable(e.target)) {
-      e.preventDefault()
-      e.stopPropagation()
-    }
-  }
-
-  function onKeyUpCapture(e: React.KeyboardEvent) {
-    if ((e.key === 'Enter' || e.key === ' ') && guard.current.isBlocked(Date.now()) && isActivatable(e.target)) {
-      e.preventDefault()
-      e.stopPropagation()
-    }
-  }
-
-  const readyTotal = readyGroups.reduce((n, g) => n + g.summary.ready, 0)
-  const pipelineCods: Record<CounterKey, string | null> = {
-    toPrint: toPrint?.items ? formatMoney(toPrint.items.reduce((s, i) => s + i.cod, 0)) : null,
-    toScan: missing ? formatMoney(missing.items.reduce((s, i) => s + i.cod, 0)) : null,
-    ready: formatMoney(summary.readyCod),
-    sent: today ? formatMoney(today.cards.filter((c) => !c.handed).reduce((s, c) => s + c.totalCod, 0)) : null,
-    handed: today ? formatMoney(today.cards.filter((c) => c.handed).reduce((s, c) => s + c.totalCod, 0)) : null,
-  }
-  const errorItems = useMemo(
-    () => leftItems.filter((i) => i.status === 'FAILED' || i.issue?.severity === 'error'),
-    [leftItems],
-  )
-  const ringItems = useMemo(() => {
-    const sorted = [...items]
-      .filter((i) => i.status !== 'SENT' && i.status !== 'SENDING')
-      .slice()
-      .reverse()
-    return sorted.slice(0, SCAN_RING)
-  }, [items])
-
-  const pageNetworkDown =
-    (pageQ.error instanceof ApiError && pageQ.error.status === NETWORK_ERROR_STATUS) ||
-    (typeof navigator !== 'undefined' && navigator.onLine === false)
-  const pageServerError = pageQ.isError && !pageNetworkDown
-  const pageFacing = pageQ.isError ? toUserFacingError(pageQ.error) : null
-  const pageRequestRef = formatRequestRef(pageFacing?.requestId)
-  const hasPageShell = Boolean(pageQ.data || localState || localToday || localToPrint)
-
-  // Keep the station usable after a failed refetch if we already have a shell; first-load failure → error panel (not « Connexion perdue »).
-  if (!inventoryQ.isSuccess || !accessLoaded) {
-    return (
-      <div className="p-4">
-        <ExpeditionPageSkeleton />
-      </div>
-    )
-  }
-  if (pageQ.isPending && !hasPageShell) {
-    return (
-      <div className="p-4">
-        <ExpeditionPageSkeleton />
-      </div>
-    )
-  }
-  if (pageQ.isError && !hasPageShell) {
-    return (
-      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 p-6 text-center">
-        {pageNetworkDown ? (
-          <>
-            <WifiOff className="size-6 text-amber-600" aria-hidden />
-            <p className="text-body-md text-neutral-900 dark:text-neutral-50">{t('scanDispatch.offline')}</p>
-          </>
-        ) : (
-          <>
-            <p className="text-heading-lg text-red-700 dark:text-red-300">{t('scanDispatch.serverError')}</p>
-            <p className="max-w-md text-body-md text-neutral-600 dark:text-neutral-300">{t('scanDispatch.serverErrorDetail')}</p>
-            {pageRequestRef ? (
-              <p className="font-mono text-body-sm text-neutral-400">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</p>
-            ) : null}
-          </>
-        )}
-        <Button type="button" size="sm" onClick={() => void pageQ.refetch()}>
-          {t('scanDispatch.retry')}
-        </Button>
-      </div>
-    )
-  }
-
-  const offline = pageNetworkDown
-  const counterValues: Record<CounterKey, number | null> = {
-    toPrint: pageQ.isSuccess ? toPrintCount : null,
-    toScan: toScanCount,
-    ready: state ? summary.ready : null,
-    sent: today ? today.counters.sent : null,
-    handed: today ? today.counters.handedOver : null,
-  }
-  const lateCount = today ? today.counters.late : null
-  const cards = today?.cards ?? []
-  /** Station chrome: never collapse the 2-column layout when idle. */
-  const stationIdle = leftItems.length === 0 && !sending && toPrintCount === 0
-  const allClear = stationIdle && (toScanCount ?? 0) === 0
-
-  const todayColumn = (
-    <TodayColumn
-      cards={cards}
-      late={[]}
-      pending={pending}
-      filter={todayFilter}
-      onClearFilter={() => setTodayFilter(null)}
-      canHandOver={canHandOver}
-      loading={pageQ.isPending && canToday && !today}
-      highlightManifestId={highlightManifestId}
-      onChanged={() => void refreshAll().then(() => qc.invalidateQueries({ queryKey: ['orders'] }))}
-      onOpenOrder={(orderId) => setOpenOrderId(orderId)}
-      hideTitle
-      historyRequest={historyRequest}
-    />
-  )
-
-  const rightTabs: Array<{ id: RightTab; label: MessageKey; count: number; err?: boolean }> = [
-    { id: 'livreurs', label: 'exp.tab.livreurs', count: livreurCount },
-    { id: 'toScan', label: 'exp.tab.toScan', count: toScanCount ?? 0 },
-    { id: 'toSend', label: 'exp.tab.toSend', count: leftItems.length },
-    { id: 'errors', label: 'exp.tab.errors', count: errorItems.length, err: true },
-  ]
-
-  const recentLine = (item: ScanItem) => (
-    <ScanLineRow
-      key={item.orderId}
-      item={item}
-      recent={recentId === item.orderId}
-      fixing={fixingId === item.orderId}
-      onRemove={() => void onRemove(item.orderId)}
-      onRetry={() => void onRetryLine(item.orderId)}
-      onFix={() => setFixingId((cur) => (cur === item.orderId ? null : item.orderId))}
-      onFixed={(next, opts) => {
-        setState((prev) => replaceScanItem(prev, next))
-        if (opts?.settled) return
-        setFixingId(null)
-        // The big red banner was about this very problem: it turns green once the line is fixed.
-        const stillWrong = next.status === 'FAILED' || next.issue?.severity === 'error'
-        if (!stillWrong) {
-          setBanner((prev) =>
-            prev && prev.tone === 'err'
-              ? { tone: 'ok', title: t('scanDispatch.fix.saved'), detail: `#${cleanRef(next.ref)}` }
-              : prev,
-          )
-        }
-        focusScan()
-      }}
-    />
-  )
-
-  const rightPanel = (
-    <section
-      ref={todayRef}
-      className="min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
-    >
-      <AnimatedTabs
-        variant="underline"
-        ariaLabel={t('exp.tab.livreurs')}
-        className="px-2 pt-1"
-        itemClassName="px-2.5 py-2 text-button"
-        items={rightTabs.map((tab) => ({
-          id: tab.id,
-          label: t(tab.label),
-          count: tab.count,
-        }))}
-        value={rightTab}
-        onChange={(id) => setRightTab(id as RightTab)}
-      />
-      <div className={cn('min-h-[12rem]', rightTab === 'livreurs' ? 'px-0 py-0' : 'p-3')}>
-        {rightTab === 'livreurs' ? todayColumn : null}
-        {rightTab === 'toScan' ? (
-          <div ref={toScanRef}>
-            <ToScanSection
-              total={missing?.total ?? 0}
-              items={missing?.items ?? []}
-              loading={false}
-              error={false}
-              hideHeading
-              onSeeAll={() => navigate('/app/orders/expedition/parcels?scope=missing')}
-            />
-          </div>
-        ) : null}
-        {rightTab === 'toSend' ? (
-          <div ref={listRef} className="space-y-3">
-            {leftItems.length === 0 ? (
-              <p className="px-1 py-6 text-center text-body-md text-neutral-500">
-                {state && state.printedCount === 0 ? t('exp.toSend.needPrint') : t('exp.toSend.empty')}
-              </p>
-            ) : (
-              groups.map((g) => {
-                const preview = g.items.slice(0, STATION_PREVIEW)
-                const more = Math.max(g.items.length - STATION_PREVIEW, 0)
-                return (
-                  <SendGroup key={g.key} group={g} sending={sending || busy === 'send'} onSend={() => startSend(g)}>
-                    {preview.map((i) => recentLine(i))}
-                    {more > 0 ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => navigate('/app/orders/expedition/parcels?scope=batch')}
-                      >
-                        {t('exp.seeAll', { count: g.items.length })}
-                      </Button>
-                    ) : null}
-                  </SendGroup>
-                )
-              })
-            )}
-          </div>
-        ) : null}
-        {rightTab === 'errors' ? (
-          <div className="space-y-2">
-            {errorItems.length === 0 ? (
-              <p className="px-1 py-6 text-center text-button text-neutral-500">{t('exp.tab.errors.empty')}</p>
-            ) : (
-              errorItems.map((i) => recentLine(i))
-            )}
-            {sendSummary?.errors.length && !sending ? (
-              <Button type="button" size="sm" loading={busy === 'retry'} disabled={busy !== null} onClick={() => void onRetryErrors()}>
-                {t('exp.group.retryErrors')}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </section>
-  )
-
-  return (
-    <div
-      className="relative mx-auto flex min-h-full w-full max-w-[1600px] flex-col gap-3 p-3 sm:p-4"
-      onKeyDownCapture={onKeyDownCapture}
-      onKeyUpCapture={onKeyUpCapture}
-    >
-      {flash ? (
-        <div
-          key={flash.n}
-          aria-hidden
-          className={cn(
-            'pointer-events-none absolute inset-0 z-20 transition-opacity duration-500',
-            TONE_FLASH[flash.tone],
-            flash.fading ? 'opacity-0' : 'opacity-40',
-          )}
-        />
-      ) : null}
-
-      <PageHeader
-        className="mb-0"
-        title={t('exp.title')}
-        help={t('exp.help')}
-        meta={
-          <span className="inline-flex items-center gap-2">
-            <span className="rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-body-sm text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900">
-              {t('exp.header.today', {
-                date: new Date().toLocaleDateString(currentAppDateLocale(), {
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                  timeZone: TUNIS_TIME_ZONE,
-                }),
-              })}
-            </span>
-            {testMode ? (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-body-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
-                {t('scanDispatch.testMode')}
-              </span>
-            ) : null}
-          </span>
-        }
-        secondaryActions={
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setRightTab('livreurs')
-              setHistoryRequest((n) => n + 1)
-            }}
-          >
-            {t('exp.header.history')}
-          </Button>
-        }
-        primaryAction={
-          stationOn && toPrintCount > 0 ? (
-            <Button type="button" size="sm" loading={busy === 'print'} disabled={busy !== null} onClick={onPrintAll}>
-              <Printer />
-              {t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', { count: toPrintCount })}
-            </Button>
-          ) : undefined
-        }
-        moreActions={
-          stationOn ? (
-            <DropdownMenuItem onSelect={() => setReprintOpen(true)}>
-              <Printer />
-              {t('exp.menu.reprint')}
-            </DropdownMenuItem>
-          ) : undefined
-        }
-      />
-
-      {offline ? (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-body-md text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-          <WifiOff className="size-4" aria-hidden />
-          {t('scanDispatch.offline')}
-        </div>
-      ) : null}
-      {pageServerError ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-body-md text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
-          <span className="font-medium">{t('scanDispatch.serverError')}</span>
-          <span className="text-red-800/80 dark:text-red-200/80">{t('scanDispatch.serverErrorDetail')}</span>
-          {pageRequestRef ? (
-            <span className="font-mono text-body-xs opacity-70">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</span>
-          ) : null}
-          <Button type="button" variant="secondary" size="sm" onClick={() => void pageQ.refetch()}>
-            {t('scanDispatch.retry')}
-          </Button>
-        </div>
-      ) : null}
-
-      {stationOn && lateCount != null && lateCount > 0 ? (
-        <LateStrip
-          total={lateCount}
-          who={lateWho}
-          onView={onPickLate}
-          rows={lateByLivreur.map((row) => ({
-            key: row.key,
-            name: row.name,
-            count: row.count,
-            amountLabel: row.amountLabel,
-            onHandOver: () => {
-              if (!canHandOver) {
-                onPickLate()
-                return
-              }
-              setLateAsk({
-                key: row.key,
-                name: row.name,
-                count: row.count,
-                amountLabel: row.amountLabel,
-                lotIds: row.lotIds,
-              })
-            },
-          }))}
-        />
-      ) : null}
-      {stationOn && lateOpen && lateCards.length > 0 ? (
-        <ul className="-mt-2 mb-1 divide-y divide-red-100 rounded-[10px] border border-red-200 bg-white dark:divide-red-950 dark:border-red-900 dark:bg-neutral-900">
-          {lateCards.map((card) => (
-            <li key={card.lotId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-body-md">
-              <LivreurLogo carrierKey={card.carrier?.carrierKey ?? 'none'} size="sm" />
-              <span className="font-medium">{card.carrier?.name ?? '—'}</span>
-              <span className="font-mono text-body-sm text-neutral-500" dir="ltr">
-                {card.ref}
-              </span>
-              <span className="text-neutral-500">
-                {shortDate(card.day)} · {card.orderCount}
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="ms-auto"
-                onClick={() => navigate(`/app/orders/expedition/lots/${encodeURIComponent(card.lotId)}`)}
-              >
-                {t('exp.livreur.parcels')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {stationOn ? (
-        <ExpeditionPipeline
-          values={counterValues}
-          cods={pipelineCods}
-          active={counterFocus ?? todayFilter}
-          onPick={onPickCounter}
-          onPrint={toPrintCount > 0 ? onPrintAll : undefined}
-          onSend={readyTotal > 0 ? () => startSend() : undefined}
-          reprintNote={
-            !sending && toPrint && toPrint.reprintCount > 0
-              ? t('exp.banner.reprintNote', { count: toPrint.reprintCount })
-              : null
-          }
-        />
-      ) : null}
-
-      <div
-        className={cn(
-          'grid min-h-0 flex-1 items-start gap-4',
-          stationOn && 'grid-cols-[340px_minmax(0,1fr)]',
-        )}
-      >
-        {stationOn ? (
-          <section className="sticky top-3 flex min-w-0 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-            <header className="flex items-center gap-2 border-b border-neutral-100 px-3.5 py-3 dark:border-neutral-800">
-              <h3 className="text-heading-md tracking-tight">{t('exp.station.title')}</h3>
-              <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11.5px] font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                ● {t('exp.station.ready')}
-              </span>
-            </header>
-            <div className="space-y-3 p-3.5">
-              <form onSubmit={onSubmitScan} className="flex items-center gap-2">
-                <Input
-                  ref={inputRef}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder={t('scanDispatch.scan.placeholder')}
-                  aria-label={t('scanDispatch.scan.label')}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  className="h-12 flex-1 font-mono text-base"
-                  onBlur={() => {
-                    window.setTimeout(() => {
-                      const a = document.activeElement
-                      if (!a || a === document.body) inputRef.current?.focus()
-                    }, 0)
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  className="h-12"
-                  aria-pressed={cameraOn}
-                  onClick={() => {
-                    setCameraOn((v) => !v)
-                    focusScan()
-                  }}
-                >
-                  <Camera />
-                  {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
-                </Button>
-              </form>
-              <p className="text-button text-neutral-400">{t('exp.station.hint')}</p>
-              {cameraOn ? (
-                <QrCameraPane
-                  active={cameraOn}
-                  elementId="exp-scan-camera"
-                  onDecode={onCameraDecode}
-                  className="mx-auto max-h-56 max-w-sm overflow-hidden rounded-lg"
-                />
-              ) : null}
-              {banner ? (
-                <div
-                  role="status"
-                  className={cn(
-                    'rounded-[10px] border px-4 py-3.5 text-center animate-in fade-in zoom-in-95',
-                    TONE_PANEL[banner.tone],
-                  )}
-                >
-                  <div className={cn('font-medium leading-tight tracking-tight', banner.tone === 'ok' ? 'text-display-lg' : 'text-2xl')}>
-                    {banner.title}
-                  </div>
-                  {banner.detail ? <div className="mt-1 text-body-md opacity-80">{banner.detail}</div> : null}
-                  {banner.tone === 'ok' && addedCarrier ? (
-                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-body-sm text-emerald-800 dark:border-emerald-800 dark:bg-neutral-900 dark:text-emerald-200">
-                      {addedCarrier} · {t('exp.scan.added')}
-                    </div>
-                  ) : null}
-                  {banner.link ? (
-                    <Link to={banner.link.to} className="mt-2 inline-block text-body-md underline underline-offset-2">
-                      {banner.link.label}
-                    </Link>
-                  ) : null}
-                </div>
-              ) : allClear ? (
-                <p className="text-body-md text-emerald-700 dark:text-emerald-300">{t('exp.toSend.allSent')}</p>
-              ) : null}
-              <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-950/50">
-                  <b className="block text-heading-lg tabular-nums">{sessionStats.scanned}</b>
-                  <span className="text-body-xs text-neutral-500">{t('exp.station.sessionScanned')}</span>
-                </div>
-                <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-950/50">
-                  <b className="block text-heading-lg tabular-nums">{sessionStats.dup}</b>
-                  <span className="text-body-xs text-neutral-500">{t('exp.station.sessionDup')}</span>
-                </div>
-                <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-950/50">
-                  <b className={cn('block text-heading-lg tabular-nums', sessionStats.err > 0 && 'text-red-600')}>{sessionStats.err}</b>
-                  <span className="text-body-xs text-neutral-500">{t('exp.station.sessionErr')}</span>
-                </div>
-              </div>
-              <div aria-label={t('exp.station.recentScans')}>
-                <p className="text-body-xs uppercase tracking-wide text-neutral-500">
-                  {t('exp.station.recentScans')}
-                </p>
-                <ul className="mt-1 h-[7.5rem] space-y-0.5 overflow-y-auto">
-                  {recentScans.map((entry, i) => (
-                    <li key={`${entry.at}-${i}`} className="flex min-w-0 items-center gap-2 text-body-sm">
-                      <span
-                        className={cn(
-                          'w-4 shrink-0 text-center text-body-md',
-                          entry.tone === 'ok' && 'text-emerald-600 dark:text-emerald-400',
-                          entry.tone === 'warn' && 'text-amber-600 dark:text-amber-400',
-                          entry.tone === 'err' && 'text-red-600 dark:text-red-400',
-                        )}
-                        aria-hidden
-                      >
-                        {entry.tone === 'ok' ? '✓' : entry.tone === 'warn' ? '!' : '✕'}
-                      </span>
-                      <span className="min-w-0 truncate text-neutral-700 dark:text-neutral-200">{entry.label}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {resumedCount > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 text-body-sm text-neutral-500">
-                  {t(resumedCount === 1 ? 'exp.resume.one' : 'exp.resume', { count: resumedCount })}
-                  <button
-                    type="button"
-                    className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
-                    disabled={busy === 'resume'}
-                    onClick={() => setStartOverAsk(true)}
-                  >
-                    {t('exp.resume.startOver')}
-                  </button>
-                </div>
-              ) : null}
-            </div>
-            {ringItems.length > 0 ? (
-              <div className="border-t border-neutral-100 dark:border-neutral-800">
-                {ringItems.map((i) => {
-                  const tone =
-                    i.status === 'FAILED' || i.issue?.severity === 'error'
-                      ? 'err'
-                      : i.issue?.severity === 'warn'
-                        ? 'warn'
-                        : 'ok'
-                  return (
-                    <div
-                      key={i.orderId}
-                      className={cn(
-                        'grid grid-cols-[18px_64px_minmax(0,1fr)_auto] items-center gap-2 border-b border-neutral-50 px-3.5 py-1.5 text-body-sm last:border-b-0 dark:border-neutral-800/80',
-                        tone === 'err' && 'bg-red-50/70 dark:bg-red-950/30',
-                        recentId === i.orderId && 'bg-emerald-50/50 dark:bg-emerald-950/20',
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          // typography-ignore: icon/badge glyph size
-                          'grid size-4 place-items-center rounded-full text-[10px] font-medium text-white',
-                          tone === 'ok' && 'bg-emerald-600',
-                          tone === 'warn' && 'bg-amber-500',
-                          tone === 'err' && 'bg-red-600',
-                        )}
-                        aria-hidden
-                      >
-                        {tone === 'ok' ? '✓' : tone === 'warn' ? '!' : '✕'}
-                      </span>
-                      <span className="font-mono font-medium">#{cleanRef(i.ref)}</span>
-                      <span className="min-w-0 truncate text-neutral-600 dark:text-neutral-300">
-                        {i.issue
-                          ? issueText(t, i.issue, i.carrier?.name ?? '')
-                          : i.lastError
-                            ? `${i.customerName} · ${i.lastError}`
-                            : i.customerName}
-                      </span>
-                      <span className="text-neutral-400 tabular-nums">
-                        {i.scannedAt ? formatAppTime(i.scannedAt) : ''}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            ) : null}
-            <div className="mt-auto space-y-1.5 border-t border-neutral-100 bg-neutral-50/80 px-3.5 py-3 dark:border-neutral-800 dark:bg-neutral-950/40">
-              <p className="text-body-sm text-neutral-500">{t('exp.station.readyToSend')}</p>
-              {readyGroups.length === 0 && !sending ? (
-                <p className="text-details text-neutral-400">{stationIdle ? t('exp.scan.hint') : t('exp.toSend.empty')}</p>
-              ) : null}
-              {readyGroups.map((g) => (
-                <div key={g.key} className="flex items-center gap-2 py-1">
-                  <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" />
-                  <b className="min-w-0 truncate text-body-md">{g.name}</b>
-                  <span className="shrink-0 text-body-sm text-neutral-500 tabular-nums">
-                    {t('scanDispatch.group.meta', { count: g.summary.ready, amount: formatMoney(g.cod) })}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="ms-auto"
-                    disabled={g.summary.ready === 0 || sending || busy === 'send'}
-                    onClick={() => startSend(g)}
-                  >
-                    {t('exp.group.send', { count: g.summary.ready })}
-                  </Button>
-                </div>
-              ))}
-              {sending ? (
-                <div className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-2 dark:border-sky-900 dark:bg-sky-950/40" role="status">
-                  <div className="flex items-center gap-2 text-body-md">
-                    <Spinner className="size-3.5" />
-                    {progress
-                      ? t('exp.group.sending', { done: progress.done, total: progress.total })
-                      : t('ship.send.sending')}
-                    <span className="ms-auto text-body-sm font-normal text-neutral-500">
-                      {progress && progress.total ? `${progress.done} / ${progress.total}` : ''}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
-                    <div
-                      className="h-full rounded-full bg-sky-500 transition-[width]"
-                      style={{ width: `${progress && progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
-                    />
-                  </div>
-                </div>
-              ) : null}
-              {sendSummary && !sending ? (
-                <div className="space-y-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-900">
-                  <p className="text-body-sm">
-                    {sendSummary.errors.length
-                      ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })
-                      : t('exp.group.sendSummary.ok', { sent: sendSummary.sent })}
-                  </p>
-                  {sendSummary.errors.length > 0 ? (
-                    <Button type="button" size="sm" loading={busy === 'retry'} disabled={busy !== null} onClick={() => void onRetryErrors()}>
-                      {t('exp.group.retryErrors')}
-                    </Button>
-                  ) : (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setSendSummary(null)}>
-                      {t('common.cancel')}
-                    </Button>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-
-        {stationOn ? (
-          rightPanel
-        ) : (
-          <aside className="mx-auto w-full max-w-3xl min-w-0">
-            {!parcelOnly && canStation ? (
-              <p className="mb-3 rounded-lg bg-neutral-100 px-3 py-2 text-body-md text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                {t('exp.parcelOnlyOff')}
-              </p>
-            ) : null}
-            {todayColumn}
-          </aside>
-        )}
-      </div>
-
-      <ToPrintSheet
-        open={printOpen}
-        onOpenChange={setPrintOpen}
-        toPrint={toPrint}
-        busy={busy === 'print'}
-        onPrint={onPrintAll}
-      />
-      <AssignLivreurDialog
-        open={assignOpen}
-        orders={toPrint?.missingCarrier ?? []}
-        token={token ?? ''}
-        onClose={() => {
-          setAssignOpen(false)
-          focusScan()
-        }}
-        onAssigned={() => {
-          setAssignOpen(false)
-          if (toPrint) onPrint(toPrint.orderIds)
-        }}
-      />
-      <ReprintDialog
-        open={reprintOpen}
-        onOpenChange={(open) => {
-          setReprintOpen(open)
-          if (!open) focusScan()
-        }}
-        query={printedQ}
-        onPrint={(ids) => {
-          setReprintOpen(false)
-          onPrint(ids)
-        }}
-      />
-      <ConfirmDialog
-        open={startOverAsk}
-        onOpenChange={setStartOverAsk}
-        title={t('exp.startOver.title')}
-        description={t('exp.startOver.body')}
-        confirmLabel={t('exp.startOver.confirm')}
-        cancelLabel={t('exp.startOver.cancel')}
-        destructive
-        loading={busy === 'resume'}
-        onConfirm={() => void onStartOver()}
-      />
-      <ConfirmModal
-        open={lateAsk != null}
-        onOpenChange={(o) => {
-          if (!o && busy !== 'lateHand') setLateAsk(null)
-        }}
-        tone="danger"
-        title={
-          lateAsk
-            ? t(lateAsk.count === 1 ? 'exp.remise.titleTo.one' : 'exp.remise.titleTo', {
-                count: lateAsk.count,
-                carrier: lateAsk.name,
-                amount: lateAsk.amountLabel,
-              })
-            : t('exp.remise.title.one')
-        }
-        confirmLabel={
-          lateAsk
-            ? t(lateAsk.count === 1 ? 'exp.remise.confirm.one' : 'exp.remise.confirm', {
-                count: lateAsk.count,
-              })
-            : t('exp.remise.confirm.one')
-        }
-        cancelLabel={t('common.cancel')}
-        loading={busy === 'lateHand'}
-        onConfirm={() => void onLateHandOverLivreur()}
-        body={<p>{t('lot.handOverHint')}</p>}
-      />
-
-      <Sheet open={openOrderId != null} onOpenChange={(o) => !o && setOpenOrderId(null)}>
-        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
-          <ModalHeader
-            title={
-              orderDetailQ.data
-                ? `#${cleanRef(orderDetailQ.data.externalNumber ?? openOrderId ?? '')}`
-                : t('exp.title')
-            }
-            onClose={() => setOpenOrderId(null)}
-          />
-          <ModalBody className="space-y-3">
-            {orderDetailQ.isPending ? (
-              <div className="space-y-2" aria-busy>
-                <Skeleton className="h-5 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-1/2" />
-              </div>
-            ) : orderDetailQ.isError || !orderDetailQ.data ? (
-              <p className="text-sm text-red-600">{t('exp.error.load')}</p>
-            ) : (
-              <>
-                <dl className="space-y-2 text-body-md">
-                  <div>
-                    <dt className="text-neutral-500">{t('orders.col.client')}</dt>
-                    <dd className="font-medium">{orderDetailQ.data.customerName}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-neutral-500">{t('orders.deliveryStatus')}</dt>
-                    <dd className="font-medium">{t(`workflow.status.${orderDetailQ.data.status}` as MessageKey)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-neutral-500">COD</dt>
-                    <dd className="font-semibold tabular-nums">
-                      {formatMoney(Number(orderDetailQ.data.total ?? 0), orderDetailQ.data.currency ?? 'TND')}
-                    </dd>
-                  </div>
-                  {orderDetailQ.data.trackingNumber ? (
-                    <div>
-                      <dt className="text-neutral-500">{t('orders.primary.carrierTracking')}</dt>
-                      <dd className="font-mono text-body-sm" dir="ltr">
-                        {orderDetailQ.data.fulfillmentExternalId
-                          ? `${orderDetailQ.data.fulfillmentExternalId} · ${orderDetailQ.data.trackingNumber}`
-                          : orderDetailQ.data.trackingNumber}
-                      </dd>
-                    </div>
-                  ) : null}
-                </dl>
-                <Link
-                  to={`/app/orders?order=${encodeURIComponent(orderDetailQ.data.id)}`}
-                  className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-secondary px-3 text-body-md text-secondary-foreground hover:bg-secondary/80"
-                >
-                  <ExternalLink className="size-4" aria-hidden />
-                  {t('exp.order.open')}
-                </Link>
-              </>
-            )}
-          </ModalBody>
-        </SheetContent>
-      </Sheet>
-    </div>
-  )
+ const { t } = useI18n()
+ const { token } = useAuth()
+ const scope = useQueryScope()
+ const navigate = useNavigate()
+ const qc = useQueryClient()
+ const [searchParams] = useSearchParams()
+ const { boutiqueId } = useStoreScope()
+ const { can, loaded: accessLoaded } = useMyAccess(token)
+ const inventoryQ = useInventorySettingsQuery(token, scope)
+ const canStation = can('delivery.manage') || can('orders.manage') || can('wms.pack')
+ const canToday = can('manifests.view') || can('delivery.manage') || can('orders.manage')
+ const canHandOver = can('manifests.manage')
+ const highlightManifestId = searchParams.get('manifest')
+
+ const printedKey = useMemo(() => (scope ? queryKeys.orders.scanPrinted(scope) : null), [scope])
+ const pageKey = useMemo(() => (scope ? queryKeys.orders.expeditionPage(scope) : null), [scope])
+
+ /** Parcels added on screen whose server confirmation is still on its way (a refetch must not make them vanish). */
+ const optimistic = useRef(new Map<string, ScanItem>())
+ /** Successful scans removed from « À scanner » until the page payload agrees. */
+ const droppedMissing = useRef(new Set<string>())
+ const waitingTodayRef = useRef(false)
+
+ const [localState, setLocalState] = useState<ScanState | null>(null)
+ const [localToday, setLocalToday] = useState<ExpeditionToday | null>(null)
+ const [localToPrint, setLocalToPrint] = useState<ScanToPrint | null>(null)
+ const [localMissing, setLocalMissing] = useState<{ items: ScanMissingItem[]; total: number } | null>(null)
+
+ const pageQ = useQuery({
+ queryKey: pageKey ?? ['orders', 'expeditionPage', 'idle'],
+ queryFn: () => fetchExpeditionPage(token!),
+ enabled: Boolean(token && scope && inventoryQ.isSuccess),
+ staleTime: 0,
+ refetchOnWindowFocus: true,
+ refetchInterval: () => (waitingTodayRef.current || localState?.sending ? 700 : false),
+ })
+ const parcelOnly = pageQ.data?.parcelOnly ?? inventoryQ.data?.reservationMode === 'PARCEL_ONLY'
+ const stationOn = Boolean(parcelOnly && canStation)
+
+ const seededPage = useRef<string | null>(null)
+ useEffect(() => {
+ const d = pageQ.data
+ if (!d || !pageKey) return
+ const sig = `${pageQ.dataUpdatedAt}`
+ if (seededPage.current === sig) return
+ seededPage.current = sig
+ setLocalToday(d.today)
+ if (d.parcelOnly) {
+ const serverItems = d.state?.items ?? []
+ for (const id of [...optimistic.current.keys()]) {
+ if (serverItems.some((x) => x.orderId === id)) optimistic.current.delete(id)
+ }
+ const extra = [...optimistic.current.values()].filter((i) => !serverItems.some((x) => x.orderId === i.orderId))
+ const base = d.state
+ setLocalState(
+ base && extra.length
+ ? { ...base, items: [...extra, ...base.items], scannedCount: base.scannedCount + extra.length }
+ : base,
+ )
+ setLocalToPrint(d.toPrint)
+ if (d.missing) {
+ const drop = droppedMissing.current
+ const items = d.missing.items.filter((i) => !drop.has(i.orderId))
+ const removed = d.missing.items.length - items.length
+ for (const id of [...drop]) {
+ if (!d.missing.items.some((i) => i.orderId === id)) drop.delete(id)
+ }
+ setLocalMissing({ items, total: Math.max(0, d.missing.total - removed) })
+ } else {
+ setLocalMissing(null)
+ }
+ } else {
+ setLocalState(null)
+ setLocalToPrint(null)
+ setLocalMissing(null)
+ }
+ }, [pageQ.data, pageQ.dataUpdatedAt, pageKey])
+
+ const state = localState ?? undefined
+ const today = canToday ? localToday : null
+ const toPrint = localToPrint ?? undefined
+ const missing = localMissing ?? undefined
+
+ const [reprintOpen, setReprintOpen] = useState(false)
+ const printedQ = useQuery({
+ queryKey: printedKey ?? ['orders', 'scanPrinted', 'idle'],
+ queryFn: () => fetchScanPrinted(token!),
+ enabled: Boolean(token && scope && stationOn && reprintOpen && printedKey),
+ staleTime: 0,
+ })
+
+ // Live: one soft key — the page payload (not index/to-print/missing storms).
+ useOrdersSse(token, scope, { softKeys: ['expeditionPage'] })
+
+ const [code, setCode] = useState('')
+ const [cameraOn, setCameraOn] = useState(false)
+ const [flash, setFlash] = useState<{ tone: ScanTone; n: number; fading: boolean } | null>(null)
+ const [banner, setBanner] = useState<ScanBanner | null>(null)
+ const [addedCarrier, setAddedCarrier] = useState<string | null>(null)
+ const [recentId, setRecentId] = useState<string | null>(null)
+ const [fixingId, setFixingId] = useState<string | null>(null)
+ const [busy, setBusy] = useState<Busy | null>(null)
+ const [assignOpen, setAssignOpen] = useState(false)
+ const [printOpen, setPrintOpen] = useState(false)
+ const [resumed, setResumed] = useState<number | null>(null)
+ const [startOverAsk, setStartOverAsk] = useState(false)
+ const [todayFilter, setTodayFilter] = useState<TodayFilter>(null)
+ const [counterFocus, setCounterFocus] = useState<CounterKey | TodayFilterKey | null>(null)
+ const [rightTab, setRightTab] = useState<RightTab>('livreurs')
+ const [sessionDay, setSessionDay] = useState(localDayKey)
+ useEffect(() => {
+ const sync = () => setSessionDay(localDayKey())
+ window.addEventListener('focus', sync)
+ document.addEventListener('visibilitychange', sync)
+ const id = window.setInterval(sync, 60_000)
+ return () => {
+ window.removeEventListener('focus', sync)
+ document.removeEventListener('visibilitychange', sync)
+ window.clearInterval(id)
+ }
+ }, [])
+ const sessionKey = useMemo(() => expeditionSessionKey(scope, sessionDay), [scope, sessionDay])
+ /**
+ * Live session mirror — we only READ from sessionStorage on key change, and WRITE from
+ * mutation helpers (never a sync effect). An effect that wrote on every state tick was
+ * wiping storage with the pre-hydrate zeros (Strict Mode + same-commit race).
+ * Key includes the local calendar day so counters + Derniers scans reset at midnight.
+ */
+ const sessionRef = useRef<SessionPersist>({ scanned: 0, dup: 0, err: 0, recent: [] })
+ const [sessionStats, setSessionStats] = useState({ scanned: 0, dup: 0, err: 0 })
+ const [recentScans, setRecentScans] = useState<RecentScanEntry[]>([])
+
+ useEffect(() => {
+ if (!sessionKey) {
+ sessionRef.current = { scanned: 0, dup: 0, err: 0, recent: [] }
+ setSessionStats({ scanned: 0, dup: 0, err: 0 })
+ setRecentScans([])
+ return
+ }
+ const data = readExpeditionSession(sessionKey)
+ sessionRef.current = data
+ setSessionStats({ scanned: data.scanned, dup: data.dup, err: data.err })
+ setRecentScans(data.recent)
+ }, [sessionKey])
+
+ const persistSession = useCallback(
+ (next: SessionPersist) => {
+ sessionRef.current = next
+ setSessionStats({ scanned: next.scanned, dup: next.dup, err: next.err })
+ setRecentScans(next.recent)
+ if (sessionKey) writeExpeditionSession(sessionKey, next)
+ },
+ [sessionKey],
+ )
+ const [lateAsk, setLateAsk] = useState<{
+ key: string
+ name: string
+ count: number
+ amountLabel: string
+ lotIds: string[]
+ } | null>(null)
+ const [lateOpen, setLateOpen] = useState(false)
+ const [historyRequest, setHistoryRequest] = useState(0)
+ const [openOrderId, setOpenOrderId] = useState<string | null>(null)
+ const orderDetailQ = useQuery({
+ queryKey: scope && openOrderId ? queryKeys.orders.detail(scope, openOrderId) : ['orders', 'detail', 'idle'],
+ queryFn: () => fetchOrderDetail(token!, openOrderId!),
+ enabled: Boolean(token && scope && openOrderId),
+ staleTime: 15_000,
+ })
+ /** Parcels leaving at this very moment: gone from the left list, shown as « en cours » on the right. */
+ const [hidden, setHidden] = useState<Set<string>>(new Set())
+ const [pendingSend, setPendingSend] = useState<PendingSend[]>([])
+ const [sendSummary, setSendSummary] = useState<{ sent: number; errors: ScanItem[] } | null>(null)
+
+ const inputRef = useRef<HTMLInputElement>(null)
+ const listRef = useRef<HTMLDivElement>(null)
+ const toScanRef = useRef<HTMLDivElement>(null)
+ const todayRef = useRef<HTMLDivElement>(null)
+ const chain = useRef<Promise<void>>(Promise.resolve())
+ const seq = useRef(0)
+ const recentTimer = useRef<number | null>(null)
+ const flashTimers = useRef<number[]>([])
+ const lastCamera = useRef<{ code: string; at: number }>({ code: '', at: 0 })
+ const confirming = useRef(false)
+ const guard = useRef(new ScannerGuard())
+
+ const items = state?.items ?? []
+ const carriers = state?.carriers ?? []
+ const leftItems = useMemo(() => items.filter((i) => isLeftItem(i) && !hidden.has(i.orderId)), [items, hidden])
+ /** « Reprise : N colis déjà scannés » — only while some of those parcels are still on screen. */
+ const resumedCount = resumed ? Math.min(resumed, leftItems.length) : 0
+ const summary = useMemo(() => summarizeItems(leftItems), [leftItems])
+ const groups = useMemo(() => groupByCarrier(leftItems), [leftItems])
+ const readyGroups = groups.filter((g) => g.name && g.summary.ready > 0)
+ const sending = Boolean(state?.sending)
+ const progress = state ? sendProgress(state) : null
+ const testMode = items.some((i) => carriers.find((c) => c.id === i.carrier?.id)?.testMode)
+ const toPrintCount = toPrint?.orderIds.length ?? 0
+ const openCount = items.filter((i) => i.status !== 'SENT').length
+ const toScanCount = missing?.total ?? (state ? Math.max(0, state.printedCount - openCount) : null)
+ /** « Aujourd'hui (3 livreurs) »: distinct livreurs, not manifests. */
+ const livreurCount = new Set((today?.cards ?? []).map((c) => c.carrier?.id ?? c.lotId)).size
+
+ // What is being sent, per livreur: from the server (page reloaded mid-send) and from the click just made.
+ const pending = useMemo<PendingSend[]>(() => {
+ const byId = new Map<string, PendingSend>()
+ for (const i of items) {
+ if (i.status !== 'SENDING' || !i.carrier) continue
+ const cur = byId.get(i.carrier.id)
+ byId.set(i.carrier.id, { carrierId: i.carrier.id, name: i.carrier.name, carrierKey: i.carrier.carrierKey, count: (cur?.count ?? 0) + 1 })
+ }
+ for (const p of pendingSend) {
+ const cur = byId.get(p.carrierId)
+ if (!cur || cur.count < p.count) byId.set(p.carrierId, p)
+ }
+ return [...byId.values()]
+ }, [items, pendingSend])
+
+ const focusScan = useCallback(() => {
+ window.setTimeout(() => inputRef.current?.focus(), 0)
+ }, [])
+
+ // Keep the scan field focused even while a background send runs.
+ useEffect(() => {
+ if (state) focusScan()
+ }, [Boolean(state), focusScan]) // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(() => {
+ window.addEventListener('focus', focusScan)
+ return () => window.removeEventListener('focus', focusScan)
+ }, [focusScan])
+
+ // A batch found on arrival (refresh, other tab): taken over, said once, in one small line.
+ const resumedChecked = useRef(false)
+ useEffect(() => {
+ if (!state || resumedChecked.current) return
+ resumedChecked.current = true
+ const open = state.items.filter((i) => i.status !== 'SENT').length
+ if (open > 0) setResumed(open)
+ }, [state])
+
+ useEffect(
+ () => () => {
+ if (recentTimer.current) window.clearTimeout(recentTimer.current)
+ for (const id of flashTimers.current) window.clearTimeout(id)
+ },
+ [],
+ )
+
+ const setState = useCallback((fn: (prev: ScanState) => ScanState) => {
+ setLocalState((prev) => (prev ? fn(prev) : prev))
+ }, [])
+
+ const dropMissingOrder = useCallback((orderId: string) => {
+ droppedMissing.current.add(orderId)
+ setLocalMissing((prev) => {
+ if (!prev) return prev
+ const itemsNext = prev.items.filter((i) => i.orderId !== orderId)
+ const removed = prev.items.length - itemsNext.length
+ const previewComplete = prev.total <= prev.items.length
+ const dec = removed > 0 ? removed : previewComplete ? 0 : 1
+ if (dec === 0) return prev
+ return { items: itemsNext, total: Math.max(0, prev.total - dec) }
+ })
+ }, [])
+
+ const refreshAll = useCallback(async () => {
+ seededPage.current = null
+ if (pageKey) await qc.invalidateQueries({ queryKey: pageKey })
+ if (printedKey) void qc.invalidateQueries({ queryKey: printedKey })
+ }, [qc, pageKey, printedKey])
+
+ // A send finished: today's manifests and the orders list are out of date; surface error summary for retry.
+ const wasSending = useRef(false)
+ useEffect(() => {
+ if (!state) return
+ if (wasSending.current && !state.sending) {
+ const failed = state.items.filter((i) => i.status === 'FAILED' || i.issue?.severity === 'error')
+ const ok = state.job?.okCount ?? state.items.filter((i) => i.status === 'SENT').length
+ setSendSummary({ sent: ok, errors: failed })
+ void qc.invalidateQueries({ queryKey: ['orders'] })
+ seededPage.current = null
+ if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
+ }
+ wasSending.current = state.sending
+ }, [state, qc, pageKey])
+
+ // Once the send is over, clear « leaving » placeholders when today cards catch up (summary counts) or settle times out.
+ const waitingForToday = useMemo(() => {
+ if (pendingSend.length === 0 && hidden.size === 0) return false
+ // Without embedded parcels, treat any open pending-send as still settling until timeout / next today refresh.
+ return pendingSend.length > 0 || [...hidden].some((id) => items.find((i) => i.orderId === id)?.status === 'SENT')
+ }, [hidden, items, pendingSend])
+ waitingTodayRef.current = waitingForToday && busy !== 'send' && !sending
+ const [settleExpired, setSettleExpired] = useState(false)
+ useEffect(() => {
+ if (!waitingTodayRef.current) {
+ if (settleExpired) setSettleExpired(false)
+ return
+ }
+ const id = window.setTimeout(() => setSettleExpired(true), SETTLE_MAX_MS)
+ return () => window.clearTimeout(id)
+ }, [waitingForToday, busy, sending]) // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(() => {
+ if (busy === 'send' || sending) return
+ if (waitingForToday && !settleExpired) return
+ if (hidden.size) setHidden(new Set())
+ if (pendingSend.length) setPendingSend([])
+ if (hidden.size || pendingSend.length) {
+ seededPage.current = null
+ if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
+ }
+ }, [busy, sending, hidden, pendingSend, qc, pageKey, waitingForToday, settleExpired])
+
+ const fire = useCallback((tone: ScanTone) => {
+ for (const id of flashTimers.current) window.clearTimeout(id)
+ seq.current += 1
+ const n = seq.current
+ setFlash({ tone, n, fading: false })
+ flashTimers.current = [
+ window.setTimeout(() => setFlash((f) => (f && f.n === n ? { ...f, fading: true } : f)), 40),
+ window.setTimeout(() => setFlash((f) => (f && f.n === n ? null : f)), FLASH_MS),
+ ]
+ }, [])
+
+ const markRecent = useCallback((orderId: string) => {
+ setRecentId(orderId)
+ if (recentTimer.current) window.clearTimeout(recentTimer.current)
+ recentTimer.current = window.setTimeout(() => setRecentId(null), BIG_FORMAT_MS)
+ }, [])
+
+ /** Sound + flash + banner + line highlight for one scan outcome. */
+ const present = useCallback(
+ (res: ScanResult) => {
+ const fb = scanFeedback(t, res)
+ scanBeep(fb.tone === 'ok' ? 'ok' : fb.tone === 'warn' ? 'double' : 'err')
+ fire(fb.tone)
+ setBanner(fb.banner)
+ const recentLabel = [fb.banner.title, fb.banner.detail].filter(Boolean).join(' · ').slice(0, 120)
+ const prev = sessionRef.current
+ const recent = [{ tone: fb.tone, label: recentLabel, at: Date.now() }, ...prev.recent].slice(0, SCAN_RING)
+ if (res.result === 'ok') {
+ markRecent(res.item.orderId)
+ persistSession({ scanned: prev.scanned + 1, dup: prev.dup, err: prev.err, recent })
+ setAddedCarrier(res.item.issue?.severity === 'error' ? null : (res.item.carrier?.name ?? ''))
+ // Intigo auto-finalizes on scan (SENT → today's lot): skip « À envoyer », show Livreurs.
+ if (res.item.status === 'SENT') {
+ setRightTab('livreurs')
+ void refreshAll()
+ } else {
+ setRightTab((tab) => (tab === 'toScan' ? 'toSend' : tab))
+ }
+ } else if (res.result === 'duplicate') {
+ persistSession({ scanned: prev.scanned, dup: prev.dup + 1, err: prev.err, recent })
+ } else {
+ persistSession({ scanned: prev.scanned, dup: prev.dup, err: prev.err + 1, recent })
+ setAddedCarrier(null)
+ // Stale sticker is forced back into « À imprimer » on the server — refresh the tile.
+ if (res.result === 'rejected' && res.reason === 'label_stale') void refreshAll()
+ }
+ },
+ [t, fire, markRecent, refreshAll, persistSession],
+ )
+
+ const submitScan = useCallback(
+ (raw: string) => {
+ const barcode = raw.trim()
+ if (!token || !barcode) return
+ // One scan at a time: a USB scanner can fire several in a row, the order must be kept.
+ // Scan stays available during background send (server rejects only if that barcode is mid-send).
+ chain.current = chain.current.then(async () => {
+ try {
+ const res = await postScan(token, { barcode, boutiqueId })
+ present(res)
+ if (res.result === 'ok') {
+ optimistic.current.set(res.item.orderId, res.item)
+ dropMissingOrder(res.item.orderId)
+ }
+ setState((prev) => applyScanResult(prev, res))
+ } catch {
+ scanBeep('err')
+ fire('err')
+ const title = t('scanDispatch.error')
+ setBanner({ tone: 'err', title, detail: '' })
+ const prev = sessionRef.current
+ const entry: RecentScanEntry = { tone: 'err', label: title, at: Date.now() }
+ persistSession({
+ scanned: prev.scanned,
+ dup: prev.dup,
+ err: prev.err + 1,
+ recent: [entry, ...prev.recent].slice(0, SCAN_RING),
+ })
+ }
+ })
+ },
+ [token, boutiqueId, t, setState, fire, present, dropMissingOrder, persistSession],
+ )
+
+ function onSubmitScan(e: React.FormEvent) {
+ e.preventDefault()
+ // Prefer the live input value — controlled `code` can lag a paste/Enter in the same tick.
+ const value = (inputRef.current?.value ?? code).trim()
+ setCode('')
+ if (!value) return
+ submitScan(value)
+ focusScan()
+ }
+
+ function onCameraDecode(text: string) {
+ const now = Date.now()
+ if (lastCamera.current.code === text && now - lastCamera.current.at < CAMERA_REPEAT_MS) return
+ lastCamera.current = { code: text, at: now }
+ submitScan(text)
+ }
+
+ async function guarded<T>(kind: Busy, fn: () => Promise<T>, errorKey: MessageKey): Promise<T | undefined> {
+ setBusy(kind)
+ try {
+ return await fn()
+ } catch (e) {
+ toast.error(e instanceof Error && e.message ? e.message : t(errorKey))
+ return undefined
+ } finally {
+ setBusy(null)
+ }
+ }
+
+ // ——— print ———
+
+ function onPrint(ids: string[]) {
+ if (!token || ids.length === 0 || busy) return
+ setBusy('print')
+ void printLabelsFromClick(token, ids)
+ .then((res) => {
+ // Pop-up blocked: the library already showed the single « PDF téléchargé » toast.
+ if (res.opened !== false) {
+ toast.success(res.message || t('shippingUi.print.pdfOpened', { count: res.count ?? ids.length }))
+ }
+ return refreshAll()
+ })
+ .catch((e) => toast.error(e instanceof Error && e.message ? e.message : t('ship.print.error')))
+ .finally(() => {
+ setBusy(null)
+ setPrintOpen(false)
+ focusScan()
+ })
+ }
+
+ /** Orders with no livreur are given one (default preselected) before the labels print. */
+ function onPrintAll() {
+ if (!toPrint || toPrint.orderIds.length === 0) return
+ if (toPrint.missingCarrier?.length) setAssignOpen(true)
+ else onPrint(toPrint.orderIds)
+ }
+
+ // ——— scan list ———
+
+ async function onRemove(orderId: string) {
+ if (!token) return
+ try {
+ await deleteScanItem(token, orderId)
+ setState((prev) => removeScanItem(prev, orderId))
+ seededPage.current = null
+ if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
+ } catch {
+ toast.error(t('scanDispatch.removeError'))
+ }
+ focusScan()
+ }
+
+ async function onRetryLine(orderId: string) {
+ if (!token) return
+ const res = await guarded('retry', () => postScanRetry(token, { orderId }), 'scanDispatch.retryError')
+ if (res) await refreshAll()
+ focusScan()
+ }
+
+ async function onRetryErrors() {
+ if (!token || !sendSummary?.errors.length) return
+ const ids = sendSummary.errors.map((e) => e.orderId)
+ setBusy('retry')
+ try {
+ for (const orderId of ids) {
+ await postScanRetry(token, { orderId })
+ }
+ setSendSummary(null)
+ await refreshAll()
+ startSend()
+ } catch (e) {
+ toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.retryError'))
+ } finally {
+ setBusy(null)
+ }
+ }
+
+ async function onStartOver() {
+ if (!token) return
+ const res = await guarded('resume', () => postScanClose(token, { discard: true }), 'ship.scan.startOverError')
+ setStartOverAsk(false)
+ if (!res) return
+ setResumed(null)
+ setBanner(null)
+ await refreshAll()
+ focusScan()
+ }
+
+ // ——— send: one livreur's group, or everyone's ———
+
+ function startSend(group?: (typeof groups)[number]) {
+ if (!token || confirming.current || busy) return
+ // A scanner's Enter must never confirm a send.
+ if (guard.current.isBlocked(Date.now())) return
+ const targets = group ? [group] : readyGroups
+ if (targets.length === 0) return
+ // Send is API-only (incl. in-house livreurs): never printLabelsFromClick / window.open / carrier portal.
+ confirming.current = true
+ // The parcels leave the list at once and appear on the livreur's card as « en cours ».
+ const leaving = targets.flatMap((g) => g.items.filter((i) => i.status === 'SCANNED' && i.issue?.severity !== 'error').map((i) => i.orderId))
+ setHidden((prev) => new Set([...prev, ...leaving]))
+ setPendingSend(
+ targets.map((g) => ({
+ carrierId: g.carrierId ?? '',
+ name: g.name ?? '',
+ carrierKey: g.items[0]?.carrier?.carrierKey ?? 'none',
+ count: g.summary.ready,
+ })),
+ )
+ setBusy('send')
+ // Scan stays unlocked — only the send buttons show progress.
+ postScanSend(token, {
+ sendKey: newSendKey(),
+ ...(group?.carrierId ? { carrierAccountId: group.carrierId } : {}),
+ })
+ .then(() => refreshAll())
+ .catch((e) => {
+ setHidden(new Set())
+ setPendingSend([])
+ toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.sendError'))
+ return refreshAll()
+ })
+ .finally(() => {
+ confirming.current = false
+ setBusy(null)
+ focusScan()
+ })
+ }
+
+ // ——— counters ———
+
+ const lateCards = today?.late ?? []
+ const lateWho = useMemo(() => {
+ const byKey = new Map<string, { name: string; count: number; day: string }>()
+ for (const c of lateCards) {
+ const name = c.carrier?.name ?? '—'
+ const k = `${c.carrier?.id ?? name}|${c.day}`
+ const cur = byKey.get(k)
+ if (cur) cur.count += c.orderCount
+ else byKey.set(k, { name, count: c.orderCount, day: c.day })
+ }
+ return [...byKey.values()]
+ .map((x) =>
+ t('exp.late.whoPart', {
+ carrier: x.name,
+ count: x.count,
+ date: shortDate(x.day),
+ }),
+ )
+ .join(' · ')
+ }, [lateCards, t])
+
+ /** One Remettre target per livreur (all late lots for that carrier). */
+ const lateByLivreur = useMemo(() => {
+ type Row = {
+ key: string
+ name: string
+ count: number
+ amountLabel: string
+ lotIds: string[]
+ currency: string
+ totalCod: number
+ sameCurrency: boolean
+ amounts: string[]
+ }
+ const map = new Map<string, Row>()
+ for (const c of lateCards) {
+ const key = c.carrier?.id ?? `name:${c.carrier?.name ?? '—'}`
+ const name = c.carrier?.name ?? '—'
+ const currency = c.currency || 'TND'
+ const cur = map.get(key)
+ if (!cur) {
+ map.set(key, {
+ key,
+ name,
+ count: c.orderCount,
+ amountLabel: formatMoney(c.totalCod, currency),
+ lotIds: [c.lotId],
+ currency,
+ totalCod: c.totalCod,
+ sameCurrency: true,
+ amounts: [formatMoney(c.totalCod, currency)],
+ })
+ continue
+ }
+ cur.count += c.orderCount
+ cur.lotIds.push(c.lotId)
+ cur.totalCod += c.totalCod
+ if (cur.currency !== currency) cur.sameCurrency = false
+ cur.amounts.push(formatMoney(c.totalCod, currency))
+ cur.amountLabel = cur.sameCurrency
+ ? formatMoney(cur.totalCod, cur.currency)
+ : cur.amounts.join(' · ')
+ }
+ return [...map.values()]
+ }, [lateCards])
+
+ function onPickCounter(key: CounterKey) {
+ setCounterFocus(key)
+ if (key === 'toPrint') setPrintOpen(true)
+ else if (key === 'toScan') {
+ setRightTab('toScan')
+ } else if (key === 'ready') {
+ setRightTab('toSend')
+ focusScan()
+ } else {
+ setRightTab('livreurs')
+ setTodayFilter((cur) => (cur === key ? null : key))
+ }
+ }
+
+ function onPickLate() {
+ setLateOpen((v) => !v)
+ setCounterFocus('late')
+ setTodayFilter(null)
+ setRightTab('livreurs')
+ document.getElementById('exp-late-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+ }
+
+ async function onLateHandOverLivreur() {
+ if (!token || !lateAsk || lateAsk.lotIds.length === 0) return
+ setBusy('lateHand')
+ try {
+ let handed = 0
+ let failed = 0
+ for (const lotId of lateAsk.lotIds) {
+ const res = await handOverLot(token, lotId)
+ handed += res.handedOver
+ failed += res.failed.length
+ }
+ if (failed) toast.warning(t('lot.handOverFailed', { count: failed }))
+ if (handed > 0) toast.success(t('lot.handOverDone', { count: handed, carrier: lateAsk.name }))
+ setLateAsk(null)
+ await refreshAll()
+ void qc.invalidateQueries({ queryKey: ['orders'] })
+ } catch (e) {
+ toast.error(e instanceof Error && e.message ? e.message : t('lot.handOverError'))
+ } finally {
+ setBusy(null)
+ }
+ }
+
+ // ——— keyboard: a scanner can never press a button ———
+
+ function onKeyDownCapture(e: React.KeyboardEvent) {
+ const blocked = guard.current.onKey(e.key, Date.now())
+ if (blocked && isActivatable(e.target)) {
+ e.preventDefault()
+ e.stopPropagation()
+ }
+ }
+
+ function onKeyUpCapture(e: React.KeyboardEvent) {
+ if ((e.key === 'Enter' || e.key === ' ') && guard.current.isBlocked(Date.now()) && isActivatable(e.target)) {
+ e.preventDefault()
+ e.stopPropagation()
+ }
+ }
+
+ const readyTotal = readyGroups.reduce((n, g) => n + g.summary.ready, 0)
+ const pipelineCods: Record<CounterKey, string | null> = {
+ toPrint: toPrint?.items ? formatMoney(toPrint.items.reduce((s, i) => s + i.cod, 0)) : null,
+ toScan: missing ? formatMoney(missing.items.reduce((s, i) => s + i.cod, 0)) : null,
+ ready: formatMoney(summary.readyCod),
+ sent: today ? formatMoney(today.cards.filter((c) => !c.handed).reduce((s, c) => s + c.totalCod, 0)) : null,
+ handed: today ? formatMoney(today.cards.filter((c) => c.handed).reduce((s, c) => s + c.totalCod, 0)) : null,
+ }
+ const errorItems = useMemo(
+ () => leftItems.filter((i) => i.status === 'FAILED' || i.issue?.severity === 'error'),
+ [leftItems],
+ )
+ const ringItems = useMemo(() => {
+ const sorted = [...items]
+ .filter((i) => i.status !== 'SENT' && i.status !== 'SENDING')
+ .slice()
+ .reverse()
+ return sorted.slice(0, SCAN_RING)
+ }, [items])
+
+ const pageNetworkDown =
+ (pageQ.error instanceof ApiError && pageQ.error.status === NETWORK_ERROR_STATUS) ||
+ (typeof navigator !== 'undefined' && navigator.onLine === false)
+ const pageServerError = pageQ.isError && !pageNetworkDown
+ const pageFacing = pageQ.isError ? toUserFacingError(pageQ.error) : null
+ const pageRequestRef = formatRequestRef(pageFacing?.requestId)
+ const hasPageShell = Boolean(pageQ.data || localState || localToday || localToPrint)
+
+ // Keep the station usable after a failed refetch if we already have a shell; first-load failure → error panel (not « Connexion perdue »).
+ if (!inventoryQ.isSuccess || !accessLoaded) {
+ return (
+ <div className="p-4">
+ <ExpeditionPageSkeleton />
+ </div>
+ )
+ }
+ if (pageQ.isPending && !hasPageShell) {
+ return (
+ <div className="p-4">
+ <ExpeditionPageSkeleton />
+ </div>
+ )
+ }
+ if (pageQ.isError && !hasPageShell) {
+ return (
+ <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 p-6 text-center">
+ {pageNetworkDown ? (
+ <>
+ <WifiOff className="size-6 text-tone-warning-fg" aria-hidden />
+ <p className="text-body-md text-ink text-ink-disabled">{t('scanDispatch.offline')}</p>
+ </>
+ ) : (
+ <>
+ <p className="text-heading-lg text-tone-critical-fg text-tone-critical">{t('scanDispatch.serverError')}</p>
+ <p className="max-w-md text-body-md text-ink text-ink-disabled">{t('scanDispatch.serverErrorDetail')}</p>
+ {pageRequestRef ? (
+ <p className="font-mono text-body-sm text-ink-disabled">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</p>
+ ) : null}
+ </>
+ )}
+ <Button type="button" size="sm" onClick={() => void pageQ.refetch()}>
+ {t('scanDispatch.retry')}
+ </Button>
+ </div>
+ )
+ }
+
+ const offline = pageNetworkDown
+ const counterValues: Record<CounterKey, number | null> = {
+ toPrint: pageQ.isSuccess ? toPrintCount : null,
+ toScan: toScanCount,
+ ready: state ? summary.ready : null,
+ sent: today ? today.counters.sent : null,
+ handed: today ? today.counters.handedOver : null,
+ }
+ const lateCount = today ? today.counters.late : null
+ const cards = today?.cards ?? []
+ /** Station chrome: never collapse the 2-column layout when idle. */
+ const stationIdle = leftItems.length === 0 && !sending && toPrintCount === 0
+ const allClear = stationIdle && (toScanCount ?? 0) === 0
+
+ const todayColumn = (
+ <TodayColumn
+ cards={cards}
+ late={[]}
+ pending={pending}
+ filter={todayFilter}
+ onClearFilter={() => setTodayFilter(null)}
+ canHandOver={canHandOver}
+ loading={pageQ.isPending && canToday && !today}
+ highlightManifestId={highlightManifestId}
+ onChanged={() => void refreshAll().then(() => qc.invalidateQueries({ queryKey: ['orders'] }))}
+ onOpenOrder={(orderId) => setOpenOrderId(orderId)}
+ hideTitle
+ historyRequest={historyRequest}
+ />
+ )
+
+ const rightTabs: Array<{ id: RightTab; label: MessageKey; count: number; err?: boolean }> = [
+ { id: 'livreurs', label: 'exp.tab.livreurs', count: livreurCount },
+ { id: 'toScan', label: 'exp.tab.toScan', count: toScanCount ?? 0 },
+ { id: 'toSend', label: 'exp.tab.toSend', count: leftItems.length },
+ { id: 'errors', label: 'exp.tab.errors', count: errorItems.length, err: true },
+ ]
+
+ const recentLine = (item: ScanItem) => (
+ <ScanLineRow
+ key={item.orderId}
+ item={item}
+ recent={recentId === item.orderId}
+ fixing={fixingId === item.orderId}
+ onRemove={() => void onRemove(item.orderId)}
+ onRetry={() => void onRetryLine(item.orderId)}
+ onFix={() => setFixingId((cur) => (cur === item.orderId ? null : item.orderId))}
+ onFixed={(next, opts) => {
+ setState((prev) => replaceScanItem(prev, next))
+ if (opts?.settled) return
+ setFixingId(null)
+ // The big red banner was about this very problem: it turns green once the line is fixed.
+ const stillWrong = next.status === 'FAILED' || next.issue?.severity === 'error'
+ if (!stillWrong) {
+ setBanner((prev) =>
+ prev && prev.tone === 'err'
+ ? { tone: 'ok', title: t('scanDispatch.fix.saved'), detail: `#${cleanRef(next.ref)}` }
+ : prev,
+ )
+ }
+ focusScan()
+ }}
+ />
+ )
+
+ const rightPanel = (
+ <section
+ ref={todayRef}
+ className="min-w-0 overflow-hidden rounded-xl border border-default bg-surface border-default bg-surface-0"
+ >
+ <AnimatedTabs
+ variant="underline"
+ ariaLabel={t('exp.tab.livreurs')}
+ className="px-2 pt-1"
+ itemClassName="px-2.5 py-2 text-button"
+ items={rightTabs.map((tab) => ({
+ id: tab.id,
+ label: t(tab.label),
+ count: tab.count,
+ }))}
+ value={rightTab}
+ onChange={(id) => setRightTab(id as RightTab)}
+ />
+ <div className={cn('min-h-[12rem]', rightTab === 'livreurs' ? 'px-0 py-0' : 'p-3')}>
+ {rightTab === 'livreurs' ? todayColumn : null}
+ {rightTab === 'toScan' ? (
+ <div ref={toScanRef}>
+ <ToScanSection
+ total={missing?.total ?? 0}
+ items={missing?.items ?? []}
+ loading={false}
+ error={false}
+ hideHeading
+ onSeeAll={() => navigate('/app/orders/expedition/parcels?scope=missing')}
+ />
+ </div>
+ ) : null}
+ {rightTab === 'toSend' ? (
+ <div ref={listRef} className="space-y-3">
+ {leftItems.length === 0 ? (
+ <p className="px-1 py-6 text-center text-body-md text-ink-secondary">
+ {state && state.printedCount === 0 ? t('exp.toSend.needPrint') : t('exp.toSend.empty')}
+ </p>
+ ) : (
+ groups.map((g) => {
+ const preview = g.items.slice(0, STATION_PREVIEW)
+ const more = Math.max(g.items.length - STATION_PREVIEW, 0)
+ return (
+ <SendGroup key={g.key} group={g} sending={sending || busy === 'send'} onSend={() => startSend(g)}>
+ {preview.map((i) => recentLine(i))}
+ {more > 0 ? (
+ <Button
+ type="button"
+ variant="ghost"
+ size="sm"
+ onClick={() => navigate('/app/orders/expedition/parcels?scope=batch')}
+ >
+ {t('exp.seeAll', { count: g.items.length })}
+ </Button>
+ ) : null}
+ </SendGroup>
+ )
+ })
+ )}
+ </div>
+ ) : null}
+ {rightTab === 'errors' ? (
+ <div className="space-y-2">
+ {errorItems.length === 0 ? (
+ <p className="px-1 py-6 text-center text-button text-ink-secondary">{t('exp.tab.errors.empty')}</p>
+ ) : (
+ errorItems.map((i) => recentLine(i))
+ )}
+ {sendSummary?.errors.length && !sending ? (
+ <Button type="button" size="sm" loading={busy === 'retry'} disabled={busy !== null} onClick={() => void onRetryErrors()}>
+ {t('exp.group.retryErrors')}
+ </Button>
+ ) : null}
+ </div>
+ ) : null}
+ </div>
+ </section>
+ )
+
+ return (
+ <div
+ className="relative mx-auto flex min-h-full w-full max-w-[1600px] flex-col gap-3 p-3 sm:p-4"
+ onKeyDownCapture={onKeyDownCapture}
+ onKeyUpCapture={onKeyUpCapture}
+ >
+ {flash ? (
+ <div
+ key={flash.n}
+ aria-hidden
+ className={cn(
+ 'pointer-events-none absolute inset-0 z-20 transition-opacity duration-500',
+ TONE_FLASH[flash.tone],
+ flash.fading ? 'opacity-0' : 'opacity-40',
+ )}
+ />
+ ) : null}
+
+ <PageHeader
+ className="mb-0"
+ title={t('exp.title')}
+ help={t('exp.help')}
+ meta={
+ <span className="inline-flex items-center gap-2">
+ <span className="rounded-md border border-default bg-surface px-2 py-0.5 text-body-sm text-ink-secondary border-default bg-surface-0">
+ {t('exp.header.today', {
+ date: new Date().toLocaleDateString(currentAppDateLocale(), {
+ weekday: 'short',
+ day: 'numeric',
+ month: 'short',
+ timeZone: TUNIS_TIME_ZONE,
+ }),
+ })}
+ </span>
+ {testMode ? (
+ <span className="rounded-full bg-tone-warning px-2 py-0.5 text-body-xs text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning">
+ {t('scanDispatch.testMode')}
+ </span>
+ ) : null}
+ </span>
+ }
+ secondaryActions={
+ <Button
+ type="button"
+ variant="secondary"
+ size="sm"
+ onClick={() => {
+ setRightTab('livreurs')
+ setHistoryRequest((n) => n + 1)
+ }}
+ >
+ {t('exp.header.history')}
+ </Button>
+ }
+ primaryAction={
+ stationOn && toPrintCount > 0 ? (
+ <Button type="button" size="sm" loading={busy === 'print'} disabled={busy !== null} onClick={onPrintAll}>
+ <Printer />
+ {t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', { count: toPrintCount })}
+ </Button>
+ ) : undefined
+ }
+ moreActions={
+ stationOn ? (
+ <DropdownMenuItem onSelect={() => setReprintOpen(true)}>
+ <Printer />
+ {t('exp.menu.reprint')}
+ </DropdownMenuItem>
+ ) : undefined
+ }
+ />
+
+ {offline ? (
+ <div className="flex items-center gap-2 rounded-lg border border-tone-warning bg-tone-warning px-4 py-2 text-body-md text-tone-warning-fg border-tone-warning bg-tone-warning-fg/40 text-tone-warning">
+ <WifiOff className="size-4" aria-hidden />
+ {t('scanDispatch.offline')}
+ </div>
+ ) : null}
+ {pageServerError ? (
+ <div className="flex flex-wrap items-center gap-2 rounded-lg border border-tone-critical bg-tone-critical px-4 py-2 text-body-md text-tone-critical-fg border-tone-critical bg-tone-critical-fg/40 text-tone-critical">
+ <span className="font-medium">{t('scanDispatch.serverError')}</span>
+ <span className="text-tone-critical-fg/80 text-tone-critical/80">{t('scanDispatch.serverErrorDetail')}</span>
+ {pageRequestRef ? (
+ <span className="font-mono text-body-xs opacity-70">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</span>
+ ) : null}
+ <Button type="button" variant="secondary" size="sm" onClick={() => void pageQ.refetch()}>
+ {t('scanDispatch.retry')}
+ </Button>
+ </div>
+ ) : null}
+
+ {stationOn && lateCount != null && lateCount > 0 ? (
+ <LateStrip
+ total={lateCount}
+ who={lateWho}
+ onView={onPickLate}
+ rows={lateByLivreur.map((row) => ({
+ key: row.key,
+ name: row.name,
+ count: row.count,
+ amountLabel: row.amountLabel,
+ onHandOver: () => {
+ if (!canHandOver) {
+ onPickLate()
+ return
+ }
+ setLateAsk({
+ key: row.key,
+ name: row.name,
+ count: row.count,
+ amountLabel: row.amountLabel,
+ lotIds: row.lotIds,
+ })
+ },
+ }))}
+ />
+ ) : null}
+ {stationOn && lateOpen && lateCards.length > 0 ? (
+ <ul className="-mt-2 mb-1 divide-y divide-tone-critical rounded-[10px] border border-tone-critical bg-surface divide-tone-critical border-tone-critical bg-surface-0">
+ {lateCards.map((card) => (
+ <li key={card.lotId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-body-md">
+ <LivreurLogo carrierKey={card.carrier?.carrierKey ?? 'none'} size="sm" />
+ <span className="font-medium">{card.carrier?.name ?? '—'}</span>
+ <span className="font-mono text-body-sm text-ink-secondary" dir="ltr">
+ {card.ref}
+ </span>
+ <span className="text-ink-secondary">
+ {shortDate(card.day)} · {card.orderCount}
+ </span>
+ <Button
+ type="button"
+ size="sm"
+ variant="ghost"
+ className="ms-auto"
+ onClick={() => navigate(`/app/orders/expedition/lots/${encodeURIComponent(card.lotId)}`)}
+ >
+ {t('exp.livreur.parcels')}
+ </Button>
+ </li>
+ ))}
+ </ul>
+ ) : null}
+
+ {stationOn ? (
+ <ExpeditionPipeline
+ values={counterValues}
+ cods={pipelineCods}
+ active={counterFocus ?? todayFilter}
+ onPick={onPickCounter}
+ onPrint={toPrintCount > 0 ? onPrintAll : undefined}
+ onSend={readyTotal > 0 ? () => startSend() : undefined}
+ reprintNote={
+ !sending && toPrint && toPrint.reprintCount > 0
+ ? t('exp.banner.reprintNote', { count: toPrint.reprintCount })
+ : null
+ }
+ />
+ ) : null}
+
+ <div
+ className={cn(
+ 'grid min-h-0 flex-1 items-start gap-4',
+ stationOn && 'grid-cols-[340px_minmax(0,1fr)]',
+ )}
+ >
+ {stationOn ? (
+ <section className="sticky top-3 flex min-w-0 flex-col overflow-hidden rounded-xl border border-default bg-surface border-default bg-surface-0">
+ <header className="flex items-center gap-2 border-b border-subtle px-3.5 py-3 border-default">
+ <h3 className="text-heading-md tracking-tight">{t('exp.station.title')}</h3>
+ <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-tone-success px-2 py-0.5 text-[11.5px] font-medium text-tone-success-fg bg-tone-success-fg/40 text-tone-success">
+ ● {t('exp.station.ready')}
+ </span>
+ </header>
+ <div className="space-y-3 p-3.5">
+ <form onSubmit={onSubmitScan} className="flex items-center gap-2">
+ <Input
+ ref={inputRef}
+ value={code}
+ onChange={(e) => setCode(e.target.value)}
+ placeholder={t('scanDispatch.scan.placeholder')}
+ aria-label={t('scanDispatch.scan.label')}
+ autoComplete="off"
+ autoCapitalize="off"
+ spellCheck={false}
+ className="h-12 flex-1 font-mono text-base"
+ onBlur={() => {
+ window.setTimeout(() => {
+ const a = document.activeElement
+ if (!a || a === document.body) inputRef.current?.focus()
+ }, 0)
+ }}
+ />
+ <Button
+ type="button"
+ variant="secondary"
+ size="lg"
+ className="h-12"
+ aria-pressed={cameraOn}
+ onClick={() => {
+ setCameraOn((v) => !v)
+ focusScan()
+ }}
+ >
+ <Camera />
+ {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
+ </Button>
+ </form>
+ <p className="text-button text-ink-disabled">{t('exp.station.hint')}</p>
+ {cameraOn ? (
+ <QrCameraPane
+ active={cameraOn}
+ elementId="exp-scan-camera"
+ onDecode={onCameraDecode}
+ className="mx-auto max-h-56 max-w-sm overflow-hidden rounded-lg"
+ />
+ ) : null}
+ {banner ? (
+ <div
+ role="status"
+ className={cn(
+ 'rounded-[10px] border px-4 py-3.5 text-center animate-in fade-in zoom-in-95',
+ TONE_PANEL[banner.tone],
+ )}
+ >
+ <div className={cn('font-medium leading-tight tracking-tight', banner.tone === 'ok' ? 'text-display-lg' : 'text-2xl')}>
+ {banner.title}
+ </div>
+ {banner.detail ? <div className="mt-1 text-body-md opacity-80">{banner.detail}</div> : null}
+ {banner.tone === 'ok' && addedCarrier ? (
+ <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-tone-success bg-surface px-2.5 py-0.5 text-body-sm text-tone-success-fg border-tone-success bg-surface-0 text-tone-success">
+ {addedCarrier} · {t('exp.scan.added')}
+ </div>
+ ) : null}
+ {banner.link ? (
+ <Link to={banner.link.to} className="mt-2 inline-block text-body-md underline underline-offset-2">
+ {banner.link.label}
+ </Link>
+ ) : null}
+ </div>
+ ) : allClear ? (
+ <p className="text-body-md text-tone-success-fg text-tone-success">{t('exp.toSend.allSent')}</p>
+ ) : null}
+ <div className="grid grid-cols-3 gap-2">
+ <div className="rounded-lg border border-subtle bg-surface-secondary px-2.5 py-2 border-default bg-surface-0/50">
+ <b className="block text-heading-lg tabular-nums">{sessionStats.scanned}</b>
+ <span className="text-body-xs text-ink-secondary">{t('exp.station.sessionScanned')}</span>
+ </div>
+ <div className="rounded-lg border border-subtle bg-surface-secondary px-2.5 py-2 border-default bg-surface-0/50">
+ <b className="block text-heading-lg tabular-nums">{sessionStats.dup}</b>
+ <span className="text-body-xs text-ink-secondary">{t('exp.station.sessionDup')}</span>
+ </div>
+ <div className="rounded-lg border border-subtle bg-surface-secondary px-2.5 py-2 border-default bg-surface-0/50">
+ <b className={cn('block text-heading-lg tabular-nums', sessionStats.err > 0 && 'text-tone-critical-fg')}>{sessionStats.err}</b>
+ <span className="text-body-xs text-ink-secondary">{t('exp.station.sessionErr')}</span>
+ </div>
+ </div>
+ <div aria-label={t('exp.station.recentScans')}>
+ <p className="text-body-xs uppercase tracking-wide text-ink-secondary">
+ {t('exp.station.recentScans')}
+ </p>
+ <ul className="mt-1 h-[7.5rem] space-y-0.5 overflow-y-auto">
+ {recentScans.map((entry, i) => (
+ <li key={`${entry.at}-${i}`} className="flex min-w-0 items-center gap-2 text-body-sm">
+ <span
+ className={cn(
+ 'w-4 shrink-0 text-center text-body-md',
+ entry.tone === 'ok' && 'text-tone-success-fg text-tone-success-fg',
+ entry.tone === 'warn' && 'text-tone-warning-fg text-tone-warning-fg',
+ entry.tone === 'err' && 'text-tone-critical-fg text-tone-critical-fg',
+ )}
+ aria-hidden
+ >
+ {entry.tone === 'ok' ? '✓' : entry.tone === 'warn' ? '!' : '✕'}
+ </span>
+ <span className="min-w-0 truncate text-ink text-ink-disabled">{entry.label}</span>
+ </li>
+ ))}
+ </ul>
+ </div>
+ {resumedCount > 0 ? (
+ <div className="flex flex-wrap items-center gap-2 text-body-sm text-ink-secondary">
+ {t(resumedCount === 1 ? 'exp.resume.one' : 'exp.resume', { count: resumedCount })}
+ <button
+ type="button"
+ className="font-medium text-ink underline-offset-2 hover:underline text-ink-disabled"
+ disabled={busy === 'resume'}
+ onClick={() => setStartOverAsk(true)}
+ >
+ {t('exp.resume.startOver')}
+ </button>
+ </div>
+ ) : null}
+ </div>
+ {ringItems.length > 0 ? (
+ <div className="border-t border-subtle border-default">
+ {ringItems.map((i) => {
+ const tone =
+ i.status === 'FAILED' || i.issue?.severity === 'error'
+ ? 'err'
+ : i.issue?.severity === 'warn'
+ ? 'warn'
+ : 'ok'
+ return (
+ <div
+ key={i.orderId}
+ className={cn(
+ 'grid grid-cols-[18px_64px_minmax(0,1fr)_auto] items-center gap-2 border-b border-subtle px-3.5 py-1.5 text-body-sm last:border-b-0 border-default/80',
+ tone === 'err' && 'bg-tone-critical/70 bg-tone-critical-fg/30',
+ recentId === i.orderId && 'bg-tone-success/50 bg-tone-success-fg/20',
+ )}
+ >
+ <span
+ className={cn(
+ // typography-ignore: icon/badge glyph size
+ 'grid size-4 place-items-center rounded-full text-[10px] font-medium text-ink',
+ tone === 'ok' && 'bg-tone-success-fg',
+ tone === 'warn' && 'bg-tone-warning',
+ tone === 'err' && 'bg-tone-critical-fg',
+ )}
+ aria-hidden
+ >
+ {tone === 'ok' ? '✓' : tone === 'warn' ? '!' : '✕'}
+ </span>
+ <span className="font-mono font-medium">#{cleanRef(i.ref)}</span>
+ <span className="min-w-0 truncate text-ink text-ink-disabled">
+ {i.issue
+ ? issueText(t, i.issue, i.carrier?.name ?? '')
+ : i.lastError
+ ? `${i.customerName} · ${i.lastError}`
+ : i.customerName}
+ </span>
+ <span className="text-ink-disabled tabular-nums">
+ {i.scannedAt ? formatAppTime(i.scannedAt) : ''}
+ </span>
+ </div>
+ )
+ })}
+ </div>
+ ) : null}
+ <div className="mt-auto space-y-1.5 border-t border-subtle bg-surface-secondary/80 px-3.5 py-3 border-default bg-surface-0/40">
+ <p className="text-body-sm text-ink-secondary">{t('exp.station.readyToSend')}</p>
+ {readyGroups.length === 0 && !sending ? (
+ <p className="text-details text-ink-disabled">{stationIdle ? t('exp.scan.hint') : t('exp.toSend.empty')}</p>
+ ) : null}
+ {readyGroups.map((g) => (
+ <div key={g.key} className="flex items-center gap-2 py-1">
+ <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" />
+ <b className="min-w-0 truncate text-body-md">{g.name}</b>
+ <span className="shrink-0 text-body-sm text-ink-secondary tabular-nums">
+ {t('scanDispatch.group.meta', { count: g.summary.ready, amount: formatMoney(g.cod) })}
+ </span>
+ <Button
+ type="button"
+ size="sm"
+ className="ms-auto"
+ disabled={g.summary.ready === 0 || sending || busy === 'send'}
+ onClick={() => startSend(g)}
+ >
+ {t('exp.group.send', { count: g.summary.ready })}
+ </Button>
+ </div>
+ ))}
+ {sending ? (
+ <div className="rounded-lg border border-tone-info bg-tone-info px-2.5 py-2 border-tone-info bg-tone-info-fg/40" role="status">
+ <div className="flex items-center gap-2 text-body-md">
+ <Spinner className="size-3.5" />
+ {progress
+ ? t('exp.group.sending', { done: progress.done, total: progress.total })
+ : t('ship.send.sending')}
+ <span className="ms-auto text-body-sm font-normal text-ink-secondary">
+ {progress && progress.total ? `${progress.done} / ${progress.total}` : ''}
+ </span>
+ </div>
+ <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-fill-hover bg-surface-0">
+ <div
+ className="h-full rounded-full bg-tone-info transition-[width]"
+ style={{ width: `${progress && progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
+ />
+ </div>
+ </div>
+ ) : null}
+ {sendSummary && !sending ? (
+ <div className="space-y-1.5 rounded-lg border border-default bg-surface px-2.5 py-2 border-default bg-surface-0">
+ <p className="text-body-sm">
+ {sendSummary.errors.length
+ ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })
+ : t('exp.group.sendSummary.ok', { sent: sendSummary.sent })}
+ </p>
+ {sendSummary.errors.length > 0 ? (
+ <Button type="button" size="sm" loading={busy === 'retry'} disabled={busy !== null} onClick={() => void onRetryErrors()}>
+ {t('exp.group.retryErrors')}
+ </Button>
+ ) : (
+ <Button type="button" variant="ghost" size="sm" onClick={() => setSendSummary(null)}>
+ {t('common.cancel')}
+ </Button>
+ )}
+ </div>
+ ) : null}
+ </div>
+ </section>
+ ) : null}
+
+ {stationOn ? (
+ rightPanel
+ ) : (
+ <aside className="mx-auto w-full max-w-3xl min-w-0">
+ {!parcelOnly && canStation ? (
+ <p className="mb-3 rounded-lg bg-fill px-3 py-2 text-body-md text-ink bg-surface-0 text-ink-disabled">
+ {t('exp.parcelOnlyOff')}
+ </p>
+ ) : null}
+ {todayColumn}
+ </aside>
+ )}
+ </div>
+
+ <ToPrintSheet
+ open={printOpen}
+ onOpenChange={setPrintOpen}
+ toPrint={toPrint}
+ busy={busy === 'print'}
+ onPrint={onPrintAll}
+ />
+ <AssignLivreurDialog
+ open={assignOpen}
+ orders={toPrint?.missingCarrier ?? []}
+ token={token ?? ''}
+ onClose={() => {
+ setAssignOpen(false)
+ focusScan()
+ }}
+ onAssigned={() => {
+ setAssignOpen(false)
+ if (toPrint) onPrint(toPrint.orderIds)
+ }}
+ />
+ <ReprintDialog
+ open={reprintOpen}
+ onOpenChange={(open) => {
+ setReprintOpen(open)
+ if (!open) focusScan()
+ }}
+ query={printedQ}
+ onPrint={(ids) => {
+ setReprintOpen(false)
+ onPrint(ids)
+ }}
+ />
+ <ConfirmDialog
+ open={startOverAsk}
+ onOpenChange={setStartOverAsk}
+ title={t('exp.startOver.title')}
+ description={t('exp.startOver.body')}
+ confirmLabel={t('exp.startOver.confirm')}
+ cancelLabel={t('exp.startOver.cancel')}
+ destructive
+ loading={busy === 'resume'}
+ onConfirm={() => void onStartOver()}
+ />
+ <ConfirmModal
+ open={lateAsk != null}
+ onOpenChange={(o) => {
+ if (!o && busy !== 'lateHand') setLateAsk(null)
+ }}
+ tone="danger"
+ title={
+ lateAsk
+ ? t(lateAsk.count === 1 ? 'exp.remise.titleTo.one' : 'exp.remise.titleTo', {
+ count: lateAsk.count,
+ carrier: lateAsk.name,
+ amount: lateAsk.amountLabel,
+ })
+ : t('exp.remise.title.one')
+ }
+ confirmLabel={
+ lateAsk
+ ? t(lateAsk.count === 1 ? 'exp.remise.confirm.one' : 'exp.remise.confirm', {
+ count: lateAsk.count,
+ })
+ : t('exp.remise.confirm.one')
+ }
+ cancelLabel={t('common.cancel')}
+ loading={busy === 'lateHand'}
+ onConfirm={() => void onLateHandOverLivreur()}
+ body={<p>{t('lot.handOverHint')}</p>}
+ />
+
+ <Sheet open={openOrderId != null} onOpenChange={(o) => !o && setOpenOrderId(null)}>
+ <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+ <ModalHeader
+ title={
+ orderDetailQ.data
+ ? `#${cleanRef(orderDetailQ.data.externalNumber ?? openOrderId ?? '')}`
+ : t('exp.title')
+ }
+ onClose={() => setOpenOrderId(null)}
+ />
+ <ModalBody className="space-y-3">
+ {orderDetailQ.isPending ? (
+ <div className="space-y-2" aria-busy>
+ <Skeleton className="h-5 w-2/3" />
+ <Skeleton className="h-4 w-full" />
+ <Skeleton className="h-4 w-1/2" />
+ </div>
+ ) : orderDetailQ.isError || !orderDetailQ.data ? (
+ <p className="text-sm text-tone-critical-fg">{t('exp.error.load')}</p>
+ ) : (
+ <>
+ <dl className="space-y-2 text-body-md">
+ <div>
+ <dt className="text-ink-secondary">{t('orders.col.client')}</dt>
+ <dd className="font-medium">{orderDetailQ.data.customerName}</dd>
+ </div>
+ <div>
+ <dt className="text-ink-secondary">{t('orders.deliveryStatus')}</dt>
+ <dd className="font-medium">{t(`workflow.status.${orderDetailQ.data.status}` as MessageKey)}</dd>
+ </div>
+ <div>
+ <dt className="text-ink-secondary">COD</dt>
+ <dd className="font-semibold tabular-nums">
+ {formatMoney(Number(orderDetailQ.data.total ?? 0), orderDetailQ.data.currency ?? 'TND')}
+ </dd>
+ </div>
+ {orderDetailQ.data.trackingNumber ? (
+ <div>
+ <dt className="text-ink-secondary">{t('orders.primary.carrierTracking')}</dt>
+ <dd className="font-mono text-body-sm" dir="ltr">
+ {orderDetailQ.data.fulfillmentExternalId
+ ? `${orderDetailQ.data.fulfillmentExternalId} · ${orderDetailQ.data.trackingNumber}`
+ : orderDetailQ.data.trackingNumber}
+ </dd>
+ </div>
+ ) : null}
+ </dl>
+ <Link
+ to={`/app/orders?order=${encodeURIComponent(orderDetailQ.data.id)}`}
+ className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-secondary px-3 text-body-md text-secondary-foreground hover:bg-secondary/80"
+ >
+ <ExternalLink className="size-4" aria-hidden />
+ {t('exp.order.open')}
+ </Link>
+ </>
+ )}
+ </ModalBody>
+ </SheetContent>
+ </Sheet>
+ </div>
+ )
 }
