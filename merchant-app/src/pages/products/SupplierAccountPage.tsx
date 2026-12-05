@@ -366,7 +366,7 @@ export function SupplierAccountPage() {
  ← {t('nav.tab.fournisseurs')}
  </Link>
 
- <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="flex flex-wrap items-center gap-3 p-4">
  <SupplierHeroAvatar name={supplierName} size="lg" />
  <div className="min-w-0 flex-1">

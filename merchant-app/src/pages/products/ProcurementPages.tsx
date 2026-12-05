@@ -341,7 +341,7 @@ export function SuppliersPage() {
  ) : null}
  </div>
 
- <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="grid grid-cols-2 sm:grid-cols-4 [&>div]:border-e [&>div]:border-subtle [&>div:nth-child(2n)]:border-e-0 sm:[&>div:nth-child(2n)]:border-e sm:[&>div:last-child]:border-e-0 dark:[&>div]:border-default">
  <div className="px-3.5 py-3">
  <p className="text-body-sm text-ink-secondary text-ink-disabled">{t('supplier.kpi.activeSuppliers')}</p>
@@ -377,7 +377,7 @@ export function SuppliersPage() {
  </div>
  </section>
 
- <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="p-4">
  {rows.length === 0 ? (
  <>
@@ -1145,7 +1145,7 @@ export function PurchaseOrdersPage() {
  <FinanceEmpty title={t('procurement.po.empty')} />
  </FinanceSection>
  ) : (
- <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="p-4">
  <FinanceTable
  stickyTop={chrome.stickyTop}

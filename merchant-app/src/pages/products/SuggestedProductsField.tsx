@@ -126,7 +126,7 @@ export function SuggestedProductsField({
  )}
  />
  {hits.length || (searched === q && q.length >= 2 && !full) ? (
- <ul className="mt-1 rounded-lg border border-default bg-surface p-1 shadow-sm border-default bg-surface-0" role="listbox">
+ <ul className="mt-1 rounded-[20px] bg-surface shadow-card border-0 p-1 shadow-sm border-default bg-surface-0" role="listbox">
  {hits.length ? (
  hits.map((h) => (
  <li key={h.id}>

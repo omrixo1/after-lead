@@ -1265,7 +1265,7 @@ export function ProductDetailSheet({
  <label className="block">
  <span className={cn('text-label-sm font-medium', dt.secondary)}>{t('productsUi.detail.description')}</span>
  <textarea
- className="mt-1 min-h-[88px] w-full rounded-lg border border-default px-3 py-2 text-body-md outline-none focus:border-default border-default bg-surface/[0.04]"
+ className="mt-1 min-h-[88px] w-full rounded-[20px] px-3 py-2 text-body-md outline-none focus: bg-surface shadow-card border-0/[0.04]"
  value={detailDraft.description}
  disabled={!canManage}
  onChange={(e) =>

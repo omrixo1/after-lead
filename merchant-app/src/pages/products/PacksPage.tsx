@@ -374,7 +374,7 @@ export function PacksPage() {
  onChange={(e) => void onSearch(e.target.value)}
  />
  {hits.length ? (
- <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-default bg-surface shadow-md border-default bg-surface-0">
+ <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-[20px] bg-surface shadow-card border-0 shadow-md border-default bg-surface-0">
  {hits.map((h) => (
  <li key={h.id}>
  <button

@@ -1159,7 +1159,7 @@ export function ProductsPage() {
  ) : compare ? (
  <div className="flex flex-col gap-4">
  <div className="flex flex-wrap items-center gap-2">
- <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-default bg-surface-secondary px-2.5 py-1 text-body-sm text-ink border-default bg-surface/[0.04] text-ink-disabled">
+ <span className="inline-flex max-w-full items-center gap-1.5 rounded-[20px] bg-surface shadow-card border-0-secondary px-2.5 py-1 text-body-sm text-ink border-default bg-surface/[0.04] text-ink-disabled">
  <Store className="size-3.5 shrink-0 text-ink-disabled" />
  <span className="truncate">{compare.shop}</span>
  </span>
@@ -1395,7 +1395,7 @@ export function ProductsPage() {
  <div className="space-y-2">
  <p className="mb-1.5 text-body-md text-ink text-ink-disabled">{t('productsUi.sync.shop')}</p>
  {connections.length <= 1 && selectedSyncConn ? (
- <div className="flex items-center gap-3 rounded-xl border border-default bg-surface-secondary/80 px-3.5 py-3 border-default bg-surface/[0.03]">
+ <div className="flex items-center gap-3 rounded-[20px] bg-surface shadow-card border-0-secondary/80 px-3.5 py-3 border-default bg-surface/[0.03]">
  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-ink shadow-sm ring-1 ring-default/80 text-ink-disabled dark:ring-white/10">
  <Store className="size-4" />
  </span>

@@ -217,7 +217,7 @@ export function SkuConflictsPage({
  ) : loadError ? (
  <p className="p-4 text-body-md text-tone-critical-fg">{loadError}</p>
  ) : total === 0 ? (
- <div className={cn('rounded-xl border p-6', dt.headerLine, dt.surface)}>
+ <div className={cn('rounded-[20px] border-0 p-6 shadow-card', dt.headerLine, dt.surface)}>
  <EmptyState icon={ShieldCheck} title={t('skuc.empty.title')} description={t('skuc.empty.body')} size="compact" className="mx-auto max-w-xl" />
  </div>
  ) : (

@@ -723,7 +723,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
  />
  <ModalBody>
  {channelLockedEditor ? (
- <div className="rounded-lg border border-default bg-surface-secondary px-3 py-2.5 border-default bg-surface-0/50">
+ <div className="rounded-[20px] bg-surface shadow-card border-0-secondary px-3 py-2.5 border-default bg-surface-0/50">
  <div className="text-body-md text-ink text-ink-disabled">{editor?.name}</div>
  <p className="mt-0.5 text-label-sm text-ink-secondary text-ink-disabled">
  {[govLabel(editor?.governorate), editor?.city, editor?.address].filter(Boolean).join(' · ')}

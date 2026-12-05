@@ -630,7 +630,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
  ).map((k) => (
  <div
  key={k.label}
- className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2.5"
+ className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card px-3 py-2.5"
  >
  <p className={cn('text-body-xs', dt.secondary)}>{k.label}</p>
  <p className={cn('mt-0.5 text-heading-lg tabular-nums', dt.primary, dt.nums)}>
@@ -645,7 +645,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
 
  {error ? <p className="mb-2 text-body-md text-tone-critical-fg">{error}</p> : null}
 
- <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="min-w-0 overflow-visible rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  {stockFilter === 'qc' ? (
  qcData == null ? (
  <SkeletonTable rows={6} columns={5} className="p-4" />
@@ -864,7 +864,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
  </label>
  </div>
  {selected.size > 0 && canManage && !channelLocked ? (
- <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-default bg-surface-2 px-3 py-2 text-body-sm border-default">
+ <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[20px] bg-surface-2 shadow-card border-0 px-3 py-2 text-body-sm border-default">
  <span className="font-medium">{t('productsUi.inv.selectedCount', { count: selected.size })}</span>
  <button type="button" className={btnSecondary} onClick={() => openBulk('receive')}>
  {t('productsUi.inv.receive')}

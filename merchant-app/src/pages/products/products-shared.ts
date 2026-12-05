@@ -8,7 +8,7 @@ export const px = {
  title: 'text-chart-value leading-7 text-ink text-ink-disabled',
  pageDesc: 'mt-1 max-w-2xl text-body-md text-ink-secondary text-ink-disabled',
  kpiCard:
- 'rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3.5',
+ 'rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card px-4 py-3.5',
  kpiLabel: 'text-kpi-label text-ink-secondary text-ink-disabled',
  kpiValue: 'mt-1 text-display-sm leading-7 tabular-nums text-ink text-ink-disabled',
  card: 'rounded-xl border border-surface-border bg-surface-2 shadow-card',

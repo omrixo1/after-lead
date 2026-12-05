@@ -189,7 +189,7 @@ export function MovementsPage() {
 
  {error ? <p className="mb-2 text-button text-tone-critical-fg">{error}</p> : null}
 
- <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="min-w-0 overflow-visible rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  {loading ? (
  <div className="p-3">
  <SkeletonTable
