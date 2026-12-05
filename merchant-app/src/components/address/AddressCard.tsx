@@ -8,13 +8,13 @@ import { cn } from '@/lib/utils'
 
 import { AddressFields } from './AddressFields'
 import {
-  addressIssues,
-  addressPatch,
-  addressStreetLine,
-  blankAddressPart,
-  zipInvalid,
-  zoneEditInvalid,
-  type AddressValue,
+ addressIssues,
+ addressPatch,
+ addressStreetLine,
+ blankAddressPart,
+ zipInvalid,
+ zoneEditInvalid,
+ type AddressValue,
 } from './address-model'
 
 /**
@@ -23,189 +23,189 @@ import {
  * turns the card orange and opens the editor on that field. The address as the customer typed it sits underneath.
  */
 export function AddressCard({
-  value,
-  onSave,
-  requireDelegation = true,
-  readOnly = false,
-  autoOpenMissing = true,
-  customerRaw,
-  className,
+ value,
+ onSave,
+ requireDelegation = true,
+ readOnly = false,
+ autoOpenMissing = true,
+ customerRaw,
+ className,
 }: {
-  value: AddressValue
-  /** Receives only the changed fields. Throw to keep the editor open. */
-  onSave?: (patch: Partial<AddressValue>) => Promise<unknown> | void
-  requireDelegation?: boolean
-  readOnly?: boolean
-  autoOpenMissing?: boolean
-  /** Address exactly as typed in the store (« Saisi par le client »), to compare. */
-  customerRaw?: string | null
-  className?: string
+ value: AddressValue
+ /** Receives only the changed fields. Throw to keep the editor open. */
+ onSave?: (patch: Partial<AddressValue>) => Promise<unknown> | void
+ requireDelegation?: boolean
+ readOnly?: boolean
+ autoOpenMissing?: boolean
+ /** Address exactly as typed in the store (« Saisi par le client »), to compare. */
+ customerRaw?: string | null
+ className?: string
 }) {
-  const { t, locale } = useI18n()
-  const issues = addressIssues(value, { requireDelegation })
-  const canEdit = !readOnly && Boolean(onSave)
-  const [editing, setEditing] = useState(() => canEdit && autoOpenMissing && issues.incomplete)
-  // Opened by itself: the first missing zone field takes the keyboard (gouvernorat, then délégation); a missing street does not.
-  const [autoOpened, setAutoOpened] = useState(editing)
-  const [draft, setDraft] = useState<AddressValue>(value)
-  const [saving, setSaving] = useState(false)
-  const [reopenKey, setReopenKey] = useState(0)
+ const { t, locale } = useI18n()
+ const issues = addressIssues(value, { requireDelegation })
+ const canEdit = !readOnly && Boolean(onSave)
+ const [editing, setEditing] = useState(() => canEdit && autoOpenMissing && issues.incomplete)
+ // Opened by itself: the first missing zone field takes the keyboard (gouvernorat, then délégation); a missing street does not.
+ const [autoOpened, setAutoOpened] = useState(editing)
+ const [draft, setDraft] = useState<AddressValue>(value)
+ const [saving, setSaving] = useState(false)
+ const [reopenKey, setReopenKey] = useState(0)
 
-  const open = () => {
-    setDraft(value)
-    setAutoOpened(false)
-    setEditing(true)
-  }
-  const cancel = () => {
-    setDraft(value)
-    setEditing(false)
-  }
-  const blocked = zoneEditInvalid(value, draft) || zipInvalid(draft.shippingZip)
-  async function save() {
-    if (blocked) return
-    const patch = addressPatch(value, draft)
-    if (Object.keys(patch).length === 0) {
-      setEditing(false)
-      return
-    }
-    setSaving(true)
-    try {
-      await onSave?.(patch)
-      const after = addressIssues({ ...value, ...patch }, { requireDelegation })
-      if (autoOpenMissing && requireDelegation && (after.governorate || after.delegation)) {
-        // The zone is still incomplete: stay on the missing field instead of leaving the agent on an orange card.
-        setDraft({ ...value, ...patch })
-        setAutoOpened(true)
-        setReopenKey((k) => k + 1)
-      } else {
-        setEditing(false)
-      }
-    } catch {
-      // The caller shows the error; the editor stays open with the draft.
-    } finally {
-      setSaving(false)
-    }
-  }
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      cancel()
-    }
-  }
+ const open = () => {
+ setDraft(value)
+ setAutoOpened(false)
+ setEditing(true)
+ }
+ const cancel = () => {
+ setDraft(value)
+ setEditing(false)
+ }
+ const blocked = zoneEditInvalid(value, draft) || zipInvalid(draft.shippingZip)
+ async function save() {
+ if (blocked) return
+ const patch = addressPatch(value, draft)
+ if (Object.keys(patch).length === 0) {
+ setEditing(false)
+ return
+ }
+ setSaving(true)
+ try {
+ await onSave?.(patch)
+ const after = addressIssues({ ...value, ...patch }, { requireDelegation })
+ if (autoOpenMissing && requireDelegation && (after.governorate || after.delegation)) {
+ // The zone is still incomplete: stay on the missing field instead of leaving the agent on an orange card.
+ setDraft({ ...value, ...patch })
+ setAutoOpened(true)
+ setReopenKey((k) => k + 1)
+ } else {
+ setEditing(false)
+ }
+ } catch {
+ // The caller shows the error; the editor stays open with the draft.
+ } finally {
+ setSaving(false)
+ }
+ }
+ const onKeyDown = (e: KeyboardEvent) => {
+ if (e.key === 'Escape') {
+ e.preventDefault()
+ e.stopPropagation()
+ cancel()
+ }
+ }
 
-  const missingText = issues.governorate
-    ? t('address.missing.governorate')
-    : issues.wrongGovernorate
-      ? t('address.wrongGovernorate', {
-          delegation: issues.wrongGovernorate.delegation,
-          actual: governorateLabel(issues.wrongGovernorate.actualGovernorate, locale),
-          governorate: governorateLabel(issues.wrongGovernorate.governorate, locale),
-        })
-      : issues.delegation
-      ? t('address.missing.delegation')
-      : issues.street
-        ? t('address.missing.street')
-        : null
-  const zoneOnly = [
-    value.shippingLocality,
-    delegationLabel(value.shippingGov, value.shippingCity, locale),
-    governorateLabel(value.shippingGov, locale),
-  ]
-    .map((x) => x?.trim())
-    .filter((x) => x && x !== '-')
-    .join(', ')
-  const zone = zoneOnly && value.shippingZip.trim() ? `${zoneOnly} · ${value.shippingZip.trim()}` : zoneOnly
-  const street = addressStreetLine(value)
-  const raw = customerRaw?.trim()
-  const draftIssues = addressIssues(draft, { requireDelegation })
+ const missingText = issues.governorate
+ ? t('address.missing.governorate')
+ : issues.wrongGovernorate
+ ? t('address.wrongGovernorate', {
+ delegation: issues.wrongGovernorate.delegation,
+ actual: governorateLabel(issues.wrongGovernorate.actualGovernorate, locale),
+ governorate: governorateLabel(issues.wrongGovernorate.governorate, locale),
+ })
+ : issues.delegation
+ ? t('address.missing.delegation')
+ : issues.street
+ ? t('address.missing.street')
+ : null
+ const zoneOnly = [
+ value.shippingLocality,
+ delegationLabel(value.shippingGov, value.shippingCity, locale),
+ governorateLabel(value.shippingGov, locale),
+ ]
+ .map((x) => x?.trim())
+ .filter((x) => x && x !== '-')
+ .join(', ')
+ const zone = zoneOnly && value.shippingZip.trim() ? `${zoneOnly} · ${value.shippingZip.trim()}` : zoneOnly
+ const street = addressStreetLine(value)
+ const raw = customerRaw?.trim()
+ const draftIssues = addressIssues(draft, { requireDelegation })
 
-  return (
-    <section
-      data-testid="address-card"
-      data-incomplete={issues.incomplete || undefined}
-      className={cn(
-        'rounded-xl border px-3.5 py-3 transition-colors',
-        issues.incomplete
-          ? 'border-amber-400 bg-amber-50/70 dark:border-amber-500/60 dark:bg-amber-950/25'
-          : 'border-neutral-200 bg-surface-2 dark:border-white/10',
-        className,
-      )}
-    >
-      <div className="flex min-h-7 items-center gap-2">
-        <MapPin className="size-3.5 shrink-0 text-neutral-500 dark:text-neutral-400" aria-hidden />
-        <h3 className="text-xs font-medium uppercase tracking-[0.04em] text-neutral-600 dark:text-neutral-300">
-          {t('address.title')}
-        </h3>
-        {missingText ? (
-          <span
-            data-testid="address-missing"
-            className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400"
-          >
-            <AlertTriangle className="size-3.5" aria-hidden />
-            {missingText}
-          </span>
-        ) : null}
-        {canEdit && !editing ? (
-          <Button type="button" variant="ghost" size="sm" className="ms-auto h-7 gap-1 px-2 text-xs" onClick={open}>
-            <Pencil className="size-3.5" aria-hidden />
-            {t('address.edit')}
-          </Button>
-        ) : null}
-      </div>
+ return (
+ <section
+ data-testid="address-card"
+ data-incomplete={issues.incomplete || undefined}
+ className={cn(
+ 'rounded-xl border px-3.5 py-3 transition-colors',
+ issues.incomplete
+ ? 'border-tone-warning bg-tone-warning/70 border-tone-warning/60 bg-tone-warning-fg/25'
+ : 'border-default bg-surface-2 border-default',
+ className,
+ )}
+ >
+ <div className="flex min-h-7 items-center gap-2">
+ <MapPin className="size-3.5 shrink-0 text-ink-secondary text-ink-disabled" aria-hidden />
+ <h3 className="text-xs font-medium uppercase tracking-[0.04em] text-ink text-ink-disabled">
+ {t('address.title')}
+ </h3>
+ {missingText ? (
+ <span
+ data-testid="address-missing"
+ className="inline-flex items-center gap-1 text-xs font-medium text-tone-warning-fg text-tone-warning-fg"
+ >
+ <AlertTriangle className="size-3.5" aria-hidden />
+ {missingText}
+ </span>
+ ) : null}
+ {canEdit && !editing ? (
+ <Button type="button" variant="ghost" size="sm" className="ms-auto h-7 gap-1 px-2 text-xs" onClick={open}>
+ <Pencil className="size-3.5" aria-hidden />
+ {t('address.edit')}
+ </Button>
+ ) : null}
+ </div>
 
-      {editing ? (
-        <form
-          className="mt-2 space-y-3"
-          onKeyDown={onKeyDown}
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          <AddressFields
-            key={reopenKey}
-            value={draft}
-            onChange={setDraft}
-            requireDelegation={requireDelegation}
-            focusField={
-              autoOpened
-                ? draftIssues.governorate
-                  ? 'shippingGov'
-                  : draftIssues.delegation
-                    ? 'shippingCity'
-                    : null
-                : (draftIssues.first ?? 'shippingAddress')
-            }
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={cancel} disabled={saving}>
-              {t('address.cancel')}
-            </Button>
-            <Button type="submit" loading={saving} disabled={saving || blocked}>
-              {t('address.save')}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <div className="mt-1 space-y-0.5 text-sm leading-5" dir="auto">
-          <p data-testid="address-line1" className="break-words text-neutral-900 dark:text-neutral-100">
-            {blankAddressPart(value.shippingAddress) ? (
-              <span className="italic text-amber-700 dark:text-amber-400">{t('address.missing.street')}</span>
-            ) : (
-              street
-            )}
-          </p>
-          <p data-testid="address-line2" className="text-neutral-600 dark:text-neutral-300">
-            {zone || <span className="italic text-amber-700 dark:text-amber-400">{t('address.missing.governorate')}</span>}
-          </p>
-        </div>
-      )}
-      {raw ? (
-        <p data-testid="address-raw" className="mt-1.5 break-words text-xs text-neutral-500 dark:text-neutral-400" dir="auto">
-          {t('address.customerRaw', { value: raw })}
-        </p>
-      ) : null}
-    </section>
-  )
+ {editing ? (
+ <form
+ className="mt-2 space-y-3"
+ onKeyDown={onKeyDown}
+ onSubmit={(e) => {
+ e.preventDefault()
+ void save()
+ }}
+ >
+ <AddressFields
+ key={reopenKey}
+ value={draft}
+ onChange={setDraft}
+ requireDelegation={requireDelegation}
+ focusField={
+ autoOpened
+ ? draftIssues.governorate
+ ? 'shippingGov'
+ : draftIssues.delegation
+ ? 'shippingCity'
+ : null
+ : (draftIssues.first ?? 'shippingAddress')
+ }
+ />
+ <div className="flex justify-end gap-2">
+ <Button type="button" variant="secondary" onClick={cancel} disabled={saving}>
+ {t('address.cancel')}
+ </Button>
+ <Button type="submit" loading={saving} disabled={saving || blocked}>
+ {t('address.save')}
+ </Button>
+ </div>
+ </form>
+ ) : (
+ <div className="mt-1 space-y-0.5 text-sm leading-5" dir="auto">
+ <p data-testid="address-line1" className="break-words text-ink text-ink-disabled">
+ {blankAddressPart(value.shippingAddress) ? (
+ <span className="italic text-tone-warning-fg text-tone-warning-fg">{t('address.missing.street')}</span>
+ ) : (
+ street
+ )}
+ </p>
+ <p data-testid="address-line2" className="text-ink text-ink-disabled">
+ {zone || <span className="italic text-tone-warning-fg text-tone-warning-fg">{t('address.missing.governorate')}</span>}
+ </p>
+ </div>
+ )}
+ {raw ? (
+ <p data-testid="address-raw" className="mt-1.5 break-words text-xs text-ink-secondary text-ink-disabled" dir="auto">
+ {t('address.customerRaw', { value: raw })}
+ </p>
+ ) : null}
+ </section>
+ )
 }

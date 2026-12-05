@@ -6,34 +6,34 @@ type Props = { children: ReactNode }
 type State = { error: Error | null }
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null }
+ state: State = { error: null }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { error }
-  }
+ static getDerivedStateFromError(error: Error): State {
+ return { error }
+ }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('UI error:', error, info.componentStack)
-  }
+ componentDidCatch(error: Error, info: ErrorInfo) {
+ console.error('UI error:', error, info.componentStack)
+ }
 
-  render() {
-    if (this.state.error) {
-      return (
-        <div className="mx-auto flex min-h-[40vh] max-w-lg flex-col items-center justify-center gap-3 px-4 text-center">
-          <h1 className="text-lg font-medium text-[#1F2937] dark:text-foreground">
-            {translate(getAppLocale(), 'errors.display')}
-          </h1>
-          <p className="text-sm text-muted-foreground">{this.state.error.message}</p>
-          <button
-            type="button"
-            className="text-sm font-medium text-[#0081FB] underline"
-            onClick={() => window.location.reload()}
-          >
-            {translate(getAppLocale(), 'errors.reloadPage')}
-          </button>
-        </div>
-      )
-    }
-    return this.props.children
-  }
+ render() {
+ if (this.state.error) {
+ return (
+ <div className="mx-auto flex min-h-[40vh] max-w-lg flex-col items-center justify-center gap-3 px-4 text-center">
+ <h1 className="text-lg font-medium text-ink dark:text-foreground">
+ {translate(getAppLocale(), 'errors.display')}
+ </h1>
+ <p className="text-sm text-muted-foreground">{this.state.error.message}</p>
+ <button
+ type="button"
+ className="text-sm font-medium text-ink-secondary underline"
+ onClick={() => window.location.reload()}
+ >
+ {translate(getAppLocale(), 'errors.reloadPage')}
+ </button>
+ </div>
+ )
+ }
+ return this.props.children
+ }
 }

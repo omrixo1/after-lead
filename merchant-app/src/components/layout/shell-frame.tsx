@@ -20,56 +20,56 @@ export const SIDEBAR_RAIL_WIDTH = 64
 const SIDEBAR_WIDTH_FALLBACK = 220
 
 function readExpandedSidebarWidth(): number {
-  if (typeof document === 'undefined') return SIDEBAR_WIDTH_FALLBACK
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--erp-sidebar-expanded-width').trim()
-  const n = parseFloat(raw)
-  return Number.isFinite(n) && n > 0 ? n : SIDEBAR_WIDTH_FALLBACK
+ if (typeof document === 'undefined') return SIDEBAR_WIDTH_FALLBACK
+ const raw = getComputedStyle(document.documentElement).getPropertyValue('--erp-sidebar-expanded-width').trim()
+ const n = parseFloat(raw)
+ return Number.isFinite(n) && n > 0 ? n : SIDEBAR_WIDTH_FALLBACK
 }
 
 function storageKey(userId: string | null | undefined) {
-  return userId ? `${SIDEBAR_COLLAPSED_KEY}:${userId}` : SIDEBAR_COLLAPSED_KEY
+ return userId ? `${SIDEBAR_COLLAPSED_KEY}:${userId}` : SIDEBAR_COLLAPSED_KEY
 }
 
 function readCollapsed(userId: string | null | undefined): boolean {
-  try {
-    const stored = localStorage.getItem(storageKey(userId)) ?? localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
-    if (stored != null) return stored === '1'
-    // « Repliée par défaut » (Réglages → Apparence) tant que l’utilisateur
-    // n’a pas basculé manuellement la barre latérale.
-    return cachedAppearance().sidebarCollapsedDefault
-  } catch {
-    return false
-  }
+ try {
+ const stored = localStorage.getItem(storageKey(userId)) ?? localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
+ if (stored != null) return stored === '1'
+ // « Repliée par défaut » (Réglages → Apparence) tant que l’utilisateur
+ // n’a pas basculé manuellement la barre latérale.
+ return cachedAppearance().sidebarCollapsedDefault
+ } catch {
+ return false
+ }
 }
 
 export function readDeviceSidebarCollapsed(): boolean {
-  return readCollapsed(null)
+ return readCollapsed(null)
 }
 
 /** Collapsed state remembered per user on this device. */
 export function useSidebarCollapsedState(userId: string | null | undefined) {
-  const [collapsed, setCollapsed] = useState(() => readCollapsed(userId))
-  const [forUser, setForUser] = useState(userId)
-  if (forUser !== userId) {
-    setForUser(userId)
-    setCollapsed(readCollapsed(userId))
-  }
+ const [collapsed, setCollapsed] = useState(() => readCollapsed(userId))
+ const [forUser, setForUser] = useState(userId)
+ if (forUser !== userId) {
+ setForUser(userId)
+ setCollapsed(readCollapsed(userId))
+ }
 
-  const toggle = useCallback(() => {
-    setCollapsed((current) => {
-      const next = !current
-      try {
-        localStorage.setItem(storageKey(userId), next ? '1' : '0')
-        // Last state on this device: drives the boot skeleton before the user is known.
-        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0')
-      } catch {
-        /* ignore private mode */
-      }
-      return next
-    })
-  }, [userId])
+ const toggle = useCallback(() => {
+ setCollapsed((current) => {
+ const next = !current
+ try {
+ localStorage.setItem(storageKey(userId), next ? '1' : '0')
+ // Last state on this device: drives the boot skeleton before the user is known.
+ localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0')
+ } catch {
+ /* ignore private mode */
+ }
+ return next
+ })
+ }, [userId])
 
-  return { collapsed, toggle }
+ return { collapsed, toggle }
 }
 
 type SidebarState = { collapsed: boolean; toggle: () => void }
@@ -80,139 +80,139 @@ export const SidebarStateProvider = SidebarStateContext.Provider
 
 /** Effective sidebar state (rail when collapsed or below lg). */
 export function useSidebarCollapsed(): SidebarState {
-  return useContext(SidebarStateContext)
+ return useContext(SidebarStateContext)
 }
 
 const sidebarEase = 'duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
 
 /** Même famille que `--font-sans` (Nunito) — plus d’Inter dédié sidebar (~200 Ko). */
 export const shopifyFont = {
-  fontFamily: 'var(--font-sans)',
-  fontSynthesis: 'none',
+ fontFamily: 'var(--font-sans)',
+ fontSynthesis: 'none',
 } as const
 
 /** Primary sidebar row — Shopify 2026 §6 (30×13px pill, #dcdcdc). */
 export function shellNavClass({ isActive, collapsed }: { isActive: boolean; collapsed?: boolean }) {
-  return cn(
-    'text-nav relative flex h-[30px] items-center rounded-[13px] px-[8px] text-[#dcdcdc] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none',
-    'hover:bg-white/[0.06] hover:text-[#dcdcdc] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-[#dcdcdc]',
-    collapsed ? 'justify-center px-0' : 'gap-[8px]',
-    isActive && 'sidebar-row-active',
-  )
+ return cn(
+ 'text-nav relative flex h-[30px] items-center rounded-[13px] px-[8px] text-ink transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none',
+ 'hover:bg-surface/[0.06] hover:text-ink [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink',
+ collapsed ? 'justify-center px-0' : 'gap-[8px]',
+ isActive && 'sidebar-row-active',
+ )
 }
 
 export function sidebarFadeClass(collapsed: boolean) {
-  return cn(
-    'min-w-0 flex-1 truncate whitespace-nowrap transition-opacity motion-reduce:transition-none',
-    collapsed ? 'pointer-events-none opacity-0 duration-150' : 'opacity-100 delay-75 duration-200',
-  )
+ return cn(
+ 'min-w-0 flex-1 truncate whitespace-nowrap transition-opacity motion-reduce:transition-none',
+ collapsed ? 'pointer-events-none opacity-0 duration-150' : 'opacity-100 delay-75 duration-200',
+ )
 }
 
 export function SidebarBrand({
-  collapsed,
-  onToggle,
-  canExpand = true,
+ collapsed,
+ onToggle,
+ canExpand = true,
 }: {
-  collapsed: boolean
-  onToggle: () => void
-  /** False below lg, where the rail is forced and cannot expand. */
-  canExpand?: boolean
+ collapsed: boolean
+ onToggle: () => void
+ /** False below lg, where the rail is forced and cannot expand. */
+ canExpand?: boolean
 }) {
-  const { t, locale } = useI18n()
-  return (
-    <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[8px]')}>
-      {collapsed && !canExpand ? (
-        <AfterLeadLogo markOnly onDark className="h-[20px] w-auto" />
-      ) : collapsed ? (
-        <RailTooltip label={t('nav.expand')} hint={SIDEBAR_TOGGLE_SHORTCUT}>
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-label={t('nav.expand')}
-            aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
-            className="group relative mx-auto flex size-[40px] shrink-0 items-center justify-center rounded-[10px] text-neutral-100 outline-none transition-colors duration-150 hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:ring-2 focus-visible:ring-white/30 motion-reduce:transition-none"
-          >
-            <AfterLeadLogo
-              markOnly
-              onDark
-              className="h-[20px] w-auto transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0 motion-reduce:transition-none"
-            />
-            <PanelLeftOpen
-              aria-hidden
-              className="pointer-events-none absolute size-[20px] !opacity-0 transition-opacity duration-150 [stroke-width:1.75] group-hover:!opacity-100 group-focus-visible:!opacity-100 motion-reduce:transition-none rtl:-scale-x-100"
-            />
-          </button>
-        </RailTooltip>
-      ) : (
-        <>
-          <div className="min-w-0 flex-1 overflow-hidden">
-            <AfterLeadLogo onDark className="h-[18px] w-[151px] max-w-none" />
-          </div>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label={t('nav.collapse')}
-                aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
-                className={cn(
-                  'flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] transition-colors hover:bg-white/10 hover:text-white motion-reduce:transition-none',
-                  sidebarEase,
-                )}
-              >
-                <PanelLeftClose className="size-4 rtl:-scale-x-100" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side={locale === 'ar' ? 'left' : 'right'} sideOffset={8}>
-              {t('nav.collapse')}
-              <span className="opacity-60">{SIDEBAR_TOGGLE_SHORTCUT}</span>
-            </TooltipContent>
-          </Tooltip>
-        </>
-      )}
-    </div>
-  )
+ const { t, locale } = useI18n()
+ return (
+ <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[8px]')}>
+ {collapsed && !canExpand ? (
+ <AfterLeadLogo markOnly onDark className="h-[20px] w-auto" />
+ ) : collapsed ? (
+ <RailTooltip label={t('nav.expand')} hint={SIDEBAR_TOGGLE_SHORTCUT}>
+ <button
+ type="button"
+ onClick={onToggle}
+ aria-label={t('nav.expand')}
+ aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
+ className="group relative mx-auto flex size-[40px] shrink-0 items-center justify-center rounded-[10px] text-ink-disabled outline-none transition-colors duration-150 hover:bg-surface/[0.07] focus-visible:bg-surface/[0.07] focus-visible:ring-2 focus-visible:ring-white/30 motion-reduce:transition-none"
+ >
+ <AfterLeadLogo
+ markOnly
+ onDark
+ className="h-[20px] w-auto transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0 motion-reduce:transition-none"
+ />
+ <PanelLeftOpen
+ aria-hidden
+ className="pointer-events-none absolute size-[20px] !opacity-0 transition-opacity duration-150 [stroke-width:1.75] group-hover:!opacity-100 group-focus-visible:!opacity-100 motion-reduce:transition-none rtl:-scale-x-100"
+ />
+ </button>
+ </RailTooltip>
+ ) : (
+ <>
+ <div className="min-w-0 flex-1 overflow-hidden">
+ <AfterLeadLogo onDark className="h-[18px] w-[151px] max-w-none" />
+ </div>
+ <Tooltip>
+ <TooltipTrigger asChild>
+ <button
+ type="button"
+ onClick={onToggle}
+ aria-label={t('nav.collapse')}
+ aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
+ className={cn(
+ 'flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-ink transition-colors hover:bg-surface/10 hover:text-ink motion-reduce:transition-none',
+ sidebarEase,
+ )}
+ >
+ <PanelLeftClose className="size-4 rtl:-scale-x-100" />
+ </button>
+ </TooltipTrigger>
+ <TooltipContent side={locale === 'ar' ? 'left' : 'right'} sideOffset={8}>
+ {t('nav.collapse')}
+ <span className="opacity-60">{SIDEBAR_TOGGLE_SHORTCUT}</span>
+ </TooltipContent>
+ </Tooltip>
+ </>
+ )}
+ </div>
+ )
 }
 
 export function ShellFrame({
-  sidebar,
-  children,
-  collapsed = false,
+ sidebar,
+ children,
+ collapsed = false,
 }: {
-  sidebar: ReactNode
-  children: ReactNode
-  collapsed?: boolean
+ sidebar: ReactNode
+ children: ReactNode
+ collapsed?: boolean
 }) {
-  const motionEnabled = useMotionEnabled()
-  const [expandedWidth, setExpandedWidth] = useState(readExpandedSidebarWidth)
+ const motionEnabled = useMotionEnabled()
+ const [expandedWidth, setExpandedWidth] = useState(readExpandedSidebarWidth)
 
-  useEffect(() => {
-    const sync = () => setExpandedWidth(readExpandedSidebarWidth())
-    sync()
-    const observer = new MutationObserver(sync)
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
-    return () => observer.disconnect()
-  }, [])
+ useEffect(() => {
+ const sync = () => setExpandedWidth(readExpandedSidebarWidth())
+ sync()
+ const observer = new MutationObserver(sync)
+ observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+ return () => observer.disconnect()
+ }, [])
 
-  return (
-    <div className={cn(academyShell, 'flex h-svh bg-surface-0')}>
-      <motion.aside
-        initial={false}
-        animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : expandedWidth }}
-        transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-nav font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased"
-        style={shopifyFont}
-      >
-        {sidebar}
-      </motion.aside>
-      {/* §5: main panel radius 16px, 4px inset on top/end/bottom (0 toward sidebar) */}
-      <div
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[var(--panel-inset)] pt-[var(--panel-inset)] pe-[var(--panel-inset)]"
-      >
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-surface-1 shadow-card">
-          {children}
-        </div>
-      </div>
-    </div>
-  )
+ return (
+ <div className={cn(academyShell, 'flex h-svh bg-surface-0')}>
+ <motion.aside
+ initial={false}
+ animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : expandedWidth }}
+ transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
+ className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-nav font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased"
+ style={shopifyFont}
+ >
+ {sidebar}
+ </motion.aside>
+ {/* §5: main panel radius 16px, 4px inset on top/end/bottom (0 toward sidebar) */}
+ <div
+ className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[var(--panel-inset)] pt-[var(--panel-inset)] pe-[var(--panel-inset)]"
+ >
+ <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-surface-1 shadow-card">
+ {children}
+ </div>
+ </div>
+ </div>
+ )
 }
