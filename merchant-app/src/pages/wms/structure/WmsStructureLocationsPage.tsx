@@ -241,7 +241,7 @@ export function WmsStructureLocationsPage() {
  <StickyTableShell className="h-full min-h-0" contentClassName="flex flex-col gap-4 p-4 md:p-5">
  {header}
 
- <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="min-w-0 overflow-visible rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <DataTable
  bare
  label={t('nav.warehouse.locations')}

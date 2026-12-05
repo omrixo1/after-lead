@@ -143,7 +143,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
  )}
 
  {embedded && packers.length > 0 ? (
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <p className="border-b border-surface-border px-3 py-2 text-xs font-medium uppercase tracking-[0.04em] text-ink-secondary">
  {t('wmsHandout.packerStats.title')}
  </p>
@@ -269,7 +269,7 @@ function HandoutTable({ items, onOpen }: { items: HandoutListItem[]; onOpen: (id
  const { t } = useI18n()
  const locationsOff = useLocationsOff()
  return (
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full min-w-[860px] text-sm">
  <thead className="text-xs uppercase tracking-[0.04em] text-ink-secondary">
  <tr>

@@ -612,7 +612,7 @@ function WizardBody({
  </fieldset>
  </div>
  <div className="space-y-4">
- <div className="rounded-2xl border-2 border-dashed border-default bg-surface p-4 border-default bg-surface/[0.02]">
+ <div className="rounded-[20px] bg-surface shadow-card border-0 p-4 border-default bg-surface/[0.02]">
  <p className="mb-3 flex items-center justify-center gap-1.5 text-th uppercase tracking-wide text-ink-secondary">
  {t('wms.shelves.wiz.ready.example')}
  <HelpTip text={t('wms.shelves.wiz.ready.exampleTip')} />
@@ -694,7 +694,7 @@ function WizardBody({
  <motion.span
  layout
  className={cn(
- 'inline-flex items-center gap-2 rounded-xl border-2 bg-surface-2 px-3 py-1 shadow-sm transition-colors',
+ 'inline-flex items-center gap-2 rounded-[20px] bg-surface-2 shadow-card border-0 px-3 py-1 shadow-sm transition-colors',
  step === 'where' ? 'border-primary' : 'border-default border-default',
  )}
  >

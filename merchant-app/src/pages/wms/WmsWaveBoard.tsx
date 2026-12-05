@@ -175,7 +175,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
  variantIds: s.variantId ? [s.variantId] : undefined,
  })
  }
- className="rounded-xl border border-default bg-surface px-4 py-3 text-left transition hover:border-default hover:shadow-sm border-default bg-surface-0"
+ className="rounded-[20px] bg-surface shadow-card border-0 px-4 py-3 text-left transition hover:border-default hover:shadow-sm border-default bg-surface-0"
  >
  <span className="text-body-xs uppercase tracking-wide text-ink-disabled">
  {t(`wmsWave.kind.${s.kind}` as MessageKey)}
@@ -373,7 +373,7 @@ function KpiCard({
  return (
  <div
  className={cn(
- 'rounded-xl border bg-surface px-4 py-3 bg-surface-0',
+ 'rounded-[20px] bg-surface shadow-card border-0 px-4 py-3 bg-surface-0',
  tone === 'warn'
  ? 'border-tone-warning border-tone-warning/50'
  : 'border-default border-default',

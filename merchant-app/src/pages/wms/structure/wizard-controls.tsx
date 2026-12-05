@@ -41,7 +41,7 @@ export function Counter({
  onFocusCapture={onActivate}
  onPointerEnter={onActivate}
  className={cn(
- 'flex flex-col gap-3 rounded-2xl border-2 p-4 transition-colors duration-200',
+ 'flex flex-col gap-3 rounded-[20px] border-0-2 p-4 shadow-card transition-colors duration-200',
  active ? 'border-primary/60 bg-primary/[0.03]' : 'border-default border-default',
  )}
  >

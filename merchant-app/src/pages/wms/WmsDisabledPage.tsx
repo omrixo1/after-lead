@@ -21,7 +21,7 @@ export function WmsDisabledPage() {
 
   return (
     <div className="grid h-full place-items-center p-6">
-      <div className="w-full max-w-md rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-6 text-[var(--settings-label)]">
+      <div className="w-full max-w-md rounded-[20px] border-0 border-0-[var(--settings-border-0)] bg-[var(--card-bg)] p-6 shadow-card text-[var(--settings-label)]">
         <h1 className="text-heading-lg">{t('wms.layout.wmsDisabledTitle')}</h1>
         <p className="mt-2 text-page-title text-[var(--settings-body)]">{t('wms.layout.wmsDisabledBody')}</p>
         <div className="mt-4 flex flex-wrap gap-2">

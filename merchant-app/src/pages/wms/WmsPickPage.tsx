@@ -218,7 +218,7 @@ export function WmsPickPage() {
  ) : !taskId ? (
  <StickyTableShell className="min-h-0 flex-1" contentClassName="gap-3">
  {waveIds.length > 0 ? (
- <div className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+ <div className="rounded-xl bg-muted bg-surface-secondary border-0 shadow-none/30 px-3 py-2 text-sm">
  <p className="text-xs text-muted-foreground">{t('wms.st.pick.openWaves')}</p>
  <ul className="mt-1 space-y-1">
  {waveIds.map((wid) => (
@@ -252,7 +252,7 @@ export function WmsPickPage() {
  ) : task ? (
  <WmsStationColumns>
  {shortLine ? (
- <div className="rounded-xl border border-tone-warning/40 bg-tone-warning/10 p-4 shadow-sm">
+ <div className="rounded-[20px] border-0 border-0-tone-warning/40 bg-tone-warning/10 p-4 shadow-card shadow-sm">
  <p className="font-medium">{t('wms.st.pick.shortTitle')}</p>
  <p className="mt-1 text-sm text-muted-foreground">
  {pickLineTitle(shortLine)} @ {shortLine.location?.code}
@@ -283,7 +283,7 @@ export function WmsPickPage() {
  </div>
  </div>
  ) : nextLine ? (
- <div className="rounded-xl border bg-card p-4 shadow-sm">
+ <div className="rounded-[20px] bg-card shadow-card border-0 p-4 shadow-sm">
  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
  {t('wms.structure.pick.stop', {
  n: task.lines.findIndex((l) => l.id === nextLine.id) + 1,

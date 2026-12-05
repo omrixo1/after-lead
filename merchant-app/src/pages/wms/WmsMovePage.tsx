@@ -185,7 +185,7 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
  </p>
  ) : null}
 
- <div className="w-full max-w-2xl rounded-xl border bg-card p-4 shadow-sm">
+ <div className="w-full max-w-2xl rounded-[20px] bg-card shadow-card border-0 p-4 shadow-sm">
  <ul className="mb-4 grid gap-2 text-sm sm:grid-cols-3">
  <li>
  {t('wms.st.move.from')} <span className="font-mono font-medium">{fromLoc?.code ?? '—'}</span>

@@ -126,7 +126,7 @@ export function WmsTeamHandout({
  description={t('wmsTeam.handout.empty.body')}
  />
  ) : (
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full min-w-[900px] text-sm">
  <thead className="text-xs uppercase tracking-[0.04em] text-ink-secondary">
  <tr>

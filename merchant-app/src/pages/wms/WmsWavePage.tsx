@@ -273,7 +273,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
  {effectiveMode === 'pack' && wave?.kind === 'MONO' ? (
  <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
  <p className="text-body-md text-ink text-ink-disabled">{t('wmsWave.packMonoHint')}</p>
- <label className="flex h-14 items-center gap-3 rounded-2xl border border-default bg-surface px-4 border-default bg-surface-0">
+ <label className="flex h-14 items-center gap-3 rounded-[20px] bg-surface shadow-card border-0 px-4 border-default bg-surface-0">
  <ScanBarcode className="size-6 text-ink-disabled" />
  <input
  value={scan}
@@ -298,7 +298,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
  {effectiveMode === 'pack' && wave?.kind === 'MULTI' ? (
  <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
  <p className="text-body-md text-ink text-ink-disabled">{t('wmsWave.packToteHint')}</p>
- <label className="flex h-14 items-center gap-3 rounded-2xl border border-default bg-surface px-4 border-default bg-surface-0">
+ <label className="flex h-14 items-center gap-3 rounded-[20px] bg-surface shadow-card border-0 px-4 border-default bg-surface-0">
  <ScanBarcode className="size-6 text-ink-disabled" />
  <input
  value={scan}
@@ -319,7 +319,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
  {t('wmsWave.tote', { n: scan || '…' })}
  </Button>
  {tote ? (
- <div className="rounded-2xl border border-default p-4 border-default">
+ <div className="rounded-[20px] border-0 border-0 p-4 shadow-card border-default">
  <p className="font-medium">{t('wmsWave.tote', { n: tote.toteNumber })}</p>
  <p className="mt-1 font-mono text-body-sm text-ink-secondary">{tote.orderId?.slice(-10)}</p>
  <ul className="mt-3 grid gap-1 text-body-md">
@@ -348,7 +348,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
  <p className="text-body-md text-ink text-ink-disabled">{t('wmsWave.packLabelOnlyHint')}</p>
  <label className="grid gap-1 text-[12.5px]">
  <span className="text-ink-secondary">{t('wmsWave.field.labelScan')}</span>
- <span className="flex h-14 items-center gap-3 rounded-2xl border border-default bg-surface px-4 border-default bg-surface-0">
+ <span className="flex h-14 items-center gap-3 rounded-[20px] bg-surface shadow-card border-0 px-4 border-default bg-surface-0">
  <ScanBarcode className="size-6 text-ink-disabled" />
  <input
  value={labelScan}
@@ -360,7 +360,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
  </label>
  <label className="grid gap-1 text-[12.5px]">
  <span className="text-ink-secondary">{t('wmsWave.field.parcelScan')}</span>
- <span className="flex h-14 items-center gap-3 rounded-2xl border border-default bg-surface px-4 border-default bg-surface-0">
+ <span className="flex h-14 items-center gap-3 rounded-[20px] bg-surface shadow-card border-0 px-4 border-default bg-surface-0">
  <ScanBarcode className="size-6 text-ink-disabled" />
  <input
  value={parcelScan}
@@ -393,7 +393,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
  return (
  <div
  key={line.id}
- className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-default bg-surface p-4 border-default bg-surface-0"
+ className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-surface shadow-card border-0 p-4 border-default bg-surface-0"
  >
  <div className="min-w-0">
  <p className="text-heading-lg text-ink text-ink-disabled">

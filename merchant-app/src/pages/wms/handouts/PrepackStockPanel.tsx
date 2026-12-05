@@ -65,7 +65,7 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
  return (
  <div className="flex flex-col gap-3">
  <p
- className="rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-body-md text-ink shadow-card text-ink-disabled"
+ className="rounded-[20px] bg-surface-2 shadow-card border-0 px-3 py-2 text-body-md text-ink shadow-card text-ink-disabled"
  data-testid="prepack-summary"
  >
  {t(
@@ -76,7 +76,7 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
  {items.length === 0 ? (
  <EmptyState icon={PackageOpen} title={t('wmsHandout.stock.empty.title')} description={t('wmsHandout.stock.empty.body')} />
  ) : (
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full min-w-[520px] text-sm">
  <thead className="text-xs uppercase tracking-[0.04em] text-ink-secondary">
  <tr>

@@ -75,7 +75,7 @@ function UnitDetail({
  const TypeIcon = RACK_TYPE_META[rack.rackType].icon
 
  return (
- <div className="flex min-w-[220px] max-w-[420px] flex-1 flex-col rounded-xl border border-surface-border bg-surface-2 shadow-card p-3">
+ <div className="flex min-w-[220px] max-w-[420px] flex-1 flex-col rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-3">
  <div className="mb-2 flex items-center justify-between gap-2">
  <span className="inline-flex items-center gap-1.5 text-body-md">
  <TypeIcon className="size-3.5 text-tone-info-fg" />
@@ -204,7 +204,7 @@ export function AisleCard({
  layout
  transition={MOTION_TRANSITION.slow}
  className={cn(
- 'rounded-2xl overflow-hidden border bg-surface-2 shadow-card transition-shadow duration-300',
+ 'rounded-[20px] overflow-hidden bg-surface-2 shadow-card border-0 shadow-card transition-shadow duration-300',
  expanded ? 'col-span-full' : '',
  highlight
  ? 'border-primary shadow-[0_0_0_4px_rgba(252,90,49,0.15)]'

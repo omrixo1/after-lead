@@ -140,7 +140,7 @@ export function WmsPutawayPage() {
  />
  ) : task && nextLine ? (
  <WmsStationColumns>
- <div className="rounded-xl border bg-card p-4 shadow-sm">
+ <div className="rounded-[20px] bg-card shadow-card border-0 p-4 shadow-sm">
  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
  {t('wms.st.putaway.suggestion')}
  </p>

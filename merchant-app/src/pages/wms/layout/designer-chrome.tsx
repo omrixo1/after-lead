@@ -405,7 +405,7 @@ export function EmptyCanvasCard({
  ]
  return (
  <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
- <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-6 shadow-xl">
+ <div className="pointer-events-auto w-full max-w-xl rounded-[20px] border-0 border-0-[var(--settings-border-0)] bg-[var(--card-bg)] p-6 shadow-card shadow-xl">
  <p className="text-heading-lg text-[var(--settings-title)]">{t('wms.layout.empty.title')}</p>
  <p className="mt-1 text-heading-md text-[var(--settings-body)]">
  {t('wms.layout.empty.body')}
@@ -444,7 +444,7 @@ export function LayoutRetryCard({
 }) {
  const { t } = useI18n()
  return (
- <div className="mx-auto mt-4 flex max-w-md items-start gap-3 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-4 shadow-sm">
+ <div className="mx-auto mt-4 flex max-w-md items-start gap-3 rounded-[20px] border-0 border-0-[var(--settings-border-0)] bg-[var(--card-bg)] p-4 shadow-card shadow-sm">
  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-tone-warning-fg" />
  <div className="min-w-0 flex-1">
  <p className="text-heading-md text-[var(--settings-title)]">{t('wms.layout.retry.title')}</p>

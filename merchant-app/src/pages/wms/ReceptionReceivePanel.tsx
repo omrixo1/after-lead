@@ -86,7 +86,7 @@ export function ReceptionReceivePanel() {
  {mode === 'po' ? (
  <ReceiptsPage />
  ) : (
- <section className="rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+ <section className="rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card">
  <h2 className="text-heading-lg text-ink text-ink-disabled">
  {t('reception.libre.title')}
  </h2>

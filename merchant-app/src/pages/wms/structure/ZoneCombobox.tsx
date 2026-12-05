@@ -94,7 +94,7 @@ export function ZoneCombobox({
  <div
  id={listId}
  role="listbox"
- className="absolute inset-x-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-xl border border-surface-border bg-surface-2 p-1 shadow-lg"
+ className="absolute inset-x-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-[20px] bg-surface-2 shadow-card border-0 p-1 shadow-lg"
  >
  {options.map((o, i) => {
  const selected = o.kind === 'area' && matched?.id === o.area.id

@@ -42,7 +42,7 @@ const LOOK: Record<WarehouseRackType, Look> = {
  FLOOR_AREA: {
  frame: 'border-transparent',
  plank: 'border-default border-dashed border-default',
- empty: 'rounded-md border-2 border-dashed border-default bg-surface-secondary border-default bg-surface/[0.03]',
+ empty: 'rounded-xl bg-surface-secondary border-0 shadow-none border-default bg-surface/[0.03]',
  filled: 'rounded-md border-2 border-tone-warning bg-tone-warning border-tone-warning/50 bg-tone-warning/30',
  floor: true,
  },

@@ -36,7 +36,7 @@ export function WmsTeamWorkersTable({
 }) {
  const { t } = useI18n()
  return (
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card" style={dtFont}>
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card" style={dtFont}>
  <table className="w-full min-w-[1440px] text-start text-body-md">
  <thead className="border-b border-default bg-surface/85 text-body-xs uppercase tracking-[0.04em] text-ink-secondary border-default/[0.08] bg-surface-0/85">
  <tr>
