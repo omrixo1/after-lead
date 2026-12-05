@@ -10,7 +10,6 @@
   "components/layout/AppShell.tsx": 2,
   "components/layout/nav-tree.tsx": 1,
   "components/shared/after-lead-loading.tsx": 1,
-  "components/ui/card.tsx": 2,
   "lib/academy-ui.ts": 1,
   "lib/api-base.ts": 1,
   "lib/api.ts": 8,
