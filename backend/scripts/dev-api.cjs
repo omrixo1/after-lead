@@ -247,14 +247,40 @@ try {
   /* non-fatal */
 }
 
+// Always on for local hang diagnosis (ReqTiming + DbTrafficMeter). Never unset from here.
+env.LOG_REQ_TIMING = '1'
+
+const logsDir = path.join(backend, 'logs')
+fs.mkdirSync(logsDir, { recursive: true })
+const day = new Date()
+const yyyymmdd = `${day.getFullYear()}${String(day.getMonth() + 1).padStart(2, '0')}${String(day.getDate()).padStart(2, '0')}`
+const logPath = path.join(logsDir, `dev-api-${yyyymmdd}.log`)
+const logStream = fs.createWriteStream(logPath, { flags: 'a' })
+const stamp = () => new Date().toISOString()
+const teeLine = (chunk, to) => {
+  to.write(chunk)
+  try {
+    logStream.write(chunk)
+  } catch {
+    /* disk full / closed — keep console */
+  }
+}
+teeLine(`[dev-api ${stamp()}] logging → ${logPath} (LOG_REQ_TIMING=1)\n`, process.stdout)
+
 // Own process group: Nest's watcher does not stop its compiled child (dist/main) on SIGTERM, which left an
 // orphan holding :5001 and blocked every restart. Signals go to the whole group instead.
 const child = spawn('npx', ['nest', 'start', '--watch'], {
   cwd: backend,
   env,
-  stdio: 'inherit',
+  stdio: ['ignore', 'pipe', 'pipe'],
   detached: true,
 })
+if (child.stdout) {
+  child.stdout.on('data', (buf) => teeLine(buf, process.stdout))
+}
+if (child.stderr) {
+  child.stderr.on('data', (buf) => teeLine(buf, process.stderr))
+}
 const killGroup = (sig) => {
   try {
     process.kill(-child.pid, sig)
@@ -268,7 +294,8 @@ const killGroup = (sig) => {
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
-    console.warn(`[dev-api] received ${sig} at ${new Date().toISOString()} — stopping nest`)
+    const msg = `[dev-api] received ${sig} at ${stamp()} — stopping nest\n`
+    teeLine(msg, process.stderr)
     killGroup(sig)
     setTimeout(() => killGroup('SIGKILL'), 5000).unref()
     try {
@@ -279,11 +306,17 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   })
 }
 child.on('exit', (code, signal) => {
-  console.warn(`[dev-api] nest exited at ${new Date().toISOString()} code=${code} signal=${signal ?? 'none'}`)
+  const msg = `[dev-api] nest exited at ${stamp()} code=${code} signal=${signal ?? 'none'}\n`
+  teeLine(msg, process.stderr)
   // The watcher is gone: never leave its compiled child behind.
   killGroup('SIGTERM')
   try {
     fs.unlinkSync(PID_FILE)
+  } catch {
+    /* ignore */
+  }
+  try {
+    logStream.end()
   } catch {
     /* ignore */
   }

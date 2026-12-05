@@ -9,7 +9,8 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOG_DIR="$ROOT/backend/logs"
-LOG="$LOG_DIR/dev-api.log"
+# Dated append log (dev-api.cjs also tees here). Keep legacy path as a pointer note only.
+LOG="$LOG_DIR/dev-api-$(date '+%Y%m%d').log"
 STOP="$LOG_DIR/dev-api.stop"
 PID_FILE="$LOG_DIR/dev-api-supervisor.pid"
 PORT="${PORT:-5001}"
