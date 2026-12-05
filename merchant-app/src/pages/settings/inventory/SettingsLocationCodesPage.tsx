@@ -10,34 +10,34 @@ import { NamingRuleInline } from '@/pages/wms/structure/NamingRuleEditor'
 import { SettingsPageSkeleton, SettingsReadonlyBanner, SettingsSection, sx } from '@/pages/settings/settings-ui'
 
 const linkButtonClass =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-body-md text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
+ 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-default bg-surface-2 px-3.5 text-body-md text-ink hover:bg-surface-hover border-default text-ink-disabled hover:bg-surface-0'
 
 /** Inventory & WMS → Location codes: naming rule, tokens and live example (WMS only). */
 export function SettingsLocationCodesPage() {
-  const { t } = useI18n()
-  const { token, user } = useAuth()
-  const scope = useQueryScope()
-  const canManage = canManageApps(user)
-  const settings = useInventorySettingsQuery(token, scope)
+ const { t } = useI18n()
+ const { token, user } = useAuth()
+ const scope = useQueryScope()
+ const canManage = canManageApps(user)
+ const settings = useInventorySettingsQuery(token, scope)
 
-  if (settings.isLoading) return <SettingsPageSkeleton variant="form" withHeader={false} sections={1} />
+ if (settings.isLoading) return <SettingsPageSkeleton variant="form" withHeader={false} sections={1} />
 
-  return (
-    <>
-      {!canManage ? <SettingsReadonlyBanner /> : null}
-      <SettingsSection title={t('wms.structure.rule.title')} description={t('wms.structure.settings.ruleDescription')}>
-        {settings.data?.wmsEnabled ? (
-          <NamingRuleInline canEdit={canManage} />
-        ) : (
-          <div className="space-y-3">
-            <p className={sx.help}>{t('settings.inv.codes.wmsOff')}</p>
-            <Link to="/app/settings/inventaire/entrepot" className={linkButtonClass}>
-              {t('settings.inv.codes.openWms')}
-              <ArrowRight className="size-4 rtl:-scale-x-100" />
-            </Link>
-          </div>
-        )}
-      </SettingsSection>
-    </>
-  )
+ return (
+ <>
+ {!canManage ? <SettingsReadonlyBanner /> : null}
+ <SettingsSection title={t('wms.structure.rule.title')} description={t('wms.structure.settings.ruleDescription')}>
+ {settings.data?.wmsEnabled ? (
+ <NamingRuleInline canEdit={canManage} />
+ ) : (
+ <div className="space-y-3">
+ <p className={sx.help}>{t('settings.inv.codes.wmsOff')}</p>
+ <Link to="/app/settings/inventaire/entrepot" className={linkButtonClass}>
+ {t('settings.inv.codes.openWms')}
+ <ArrowRight className="size-4 rtl:-scale-x-100" />
+ </Link>
+ </div>
+ )}
+ </SettingsSection>
+ </>
+ )
 }
