@@ -87,7 +87,7 @@ export function WmsOtherWarehouseNotice({ warehouseId, backTo }: { warehouseId: 
  const { warehouse: current, warehouses, select } = useWmsWarehouse()
  const other = warehouses.find((w) => w.id === warehouseId) ?? null
  return (
- <div className="rounded-xl border border-tone-warning/30 bg-tone-warning/[0.08] p-4 text-sm">
+ <div className="rounded-[20px] border-0 border-0-tone-warning/30 bg-tone-warning/[0.08] p-4 shadow-card text-sm">
  <p className="flex items-center gap-2 font-medium text-tone-warning-fg text-tone-warning">
  <Warehouse className="size-4 shrink-0" />
  {t('wms.wh.otherTitle')}

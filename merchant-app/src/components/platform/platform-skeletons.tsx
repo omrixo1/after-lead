@@ -19,7 +19,7 @@ function SessionRowSkeleton({ withBadge, withAction }: { withBadge?: boolean; wi
 
 export function SessionListSkeleton() {
  return (
- <ul className="mt-6 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm" aria-hidden>
+ <ul className="mt-6 divide-y divide-border overflow-hidden rounded-[20px] bg-card shadow-card border-0 shadow-sm" aria-hidden>
  <SessionRowSkeleton withBadge />
  <SessionRowSkeleton withAction />
  <SessionRowSkeleton withAction />
@@ -124,7 +124,7 @@ export function AuditTableSkeleton() {
 export function OutletSkeleton() {
  return (
  <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:p-5" aria-hidden>
- <div className="flex flex-wrap items-center gap-3 rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3">
+ <div className="flex flex-wrap items-center gap-3 rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card px-4 py-3">
  <div className="space-y-2">
  <Skeleton className="h-3 w-16" />
  <Skeleton className="h-4 w-36" />

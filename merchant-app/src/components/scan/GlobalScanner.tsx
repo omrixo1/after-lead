@@ -632,7 +632,7 @@ export function GlobalScanner() {
  }
  }}
  placeholder={t('scanUi.lookup.placeholder')}
- className="h-11 w-full rounded-xl border border-default bg-surface-secondary px-3 text-heading-lg outline-none focus:border-default border-default bg-surface/[0.04]"
+ className="h-11 w-full rounded-[20px] bg-surface shadow-card border-0-secondary px-3 text-heading-lg outline-none focus:border-default border-default bg-surface/[0.04]"
  autoComplete="off"
  autoCorrect="off"
  spellCheck={false}

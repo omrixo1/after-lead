@@ -52,7 +52,7 @@ export function HomePageSkeleton() {
  {Array.from({ length: 6 }).map((_, i) => (
  <div
  key={i}
- className="space-y-2.5 rounded-xl border border-surface-border bg-surface-2 p-3.5 shadow-card"
+ className="space-y-2.5 rounded-[20px] bg-surface-2 shadow-card border-0 p-3.5 shadow-card"
  >
  <Skeleton className="h-2.5 w-[70px]" />
  <Skeleton className="h-6 w-10 rounded-md" />
@@ -64,7 +64,7 @@ export function HomePageSkeleton() {
  {Array.from({ length: 2 }).map((_, i) => (
  <div
  key={i}
- className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-3.5 shadow-card"
+ className="space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0 p-3.5 shadow-card"
  >
  <Skeleton className="h-3 w-36" />
  <div className="flex h-40 items-end gap-2">
@@ -345,7 +345,7 @@ export function ConfirmationQueueSkeleton() {
  return (
  <div aria-busy="true" className="flex h-full min-h-[70vh] flex-col gap-3">
  {/* Session bar: agent · counters · points · sound/help · Pause · Terminer. */}
- <div className="flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 px-4 py-3 shadow-card">
+ <div className="flex flex-wrap items-center gap-2 rounded-[20px] bg-surface-2 shadow-card border-0 px-4 py-3 shadow-card">
  <Skeleton className="h-5 w-16" />
  <Skeleton className="h-7 w-28 rounded-full" />
  <Skeleton className="h-7 w-24 rounded-full" />
@@ -357,7 +357,7 @@ export function ConfirmationQueueSkeleton() {
  </div>
  <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[11fr_9fr]">
  {/* Order card: ref · customer · address card · products · totals · delivery. */}
- <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+ <div className="space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card">
  <div className="flex items-center gap-2">
  <Skeleton className="h-5 w-20" />
  <Skeleton className="h-5 w-20 rounded-full" />
@@ -393,7 +393,7 @@ export function ConfirmationQueueSkeleton() {
  <Skeleton className="h-28 w-full rounded-lg" />
  </div>
  {/* Call panel: phone · Appeler / WhatsApp · outcome grid · Passer / Modifier. */}
- <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+ <div className="space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0 p-3 shadow-card">
  <div className="flex items-center gap-2">
  <Skeleton className="h-8 w-48" />
  <Skeleton className="size-8 rounded-lg" />
@@ -425,7 +425,7 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
  <div aria-busy="true" className="w-full space-y-4">
  {withHeader ? <PageHeaderSkeleton actions={0} /> : null}
  <div className="grid items-start gap-4 lg:grid-cols-2">
- <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+ <div className="space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card">
  <Skeleton className="h-3 w-24" />
  <Skeleton className="h-8 w-40" />
  <SkeletonText lines={2} />
@@ -451,7 +451,7 @@ export function ExpeditionPageSkeleton() {
  <Skeleton className="h-10 w-full rounded-[10px]" />
  <Skeleton className="h-[108px] w-full rounded-xl" />
  <div className="grid items-start gap-4 grid-cols-[340px_minmax(0,1fr)]">
- <div className="flex flex-col gap-3 rounded-xl border border-default p-4 border-default">
+ <div className="flex flex-col gap-3 rounded-[20px] border-0 border-0 p-4 shadow-card border-default">
  <Skeleton className="h-5 w-32 rounded-md" />
  <Skeleton className="h-14 w-full rounded-lg" />
  <Skeleton className="h-24 w-full rounded-lg" />
@@ -509,7 +509,7 @@ export function WmsPackStationSkeleton({
  <Skeleton className="h-11 w-24 rounded-md" />
  </div>
  ) : null}
- <div className="space-y-2 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+ <div className="space-y-2 rounded-[20px] bg-surface-2 shadow-card border-0 p-3 shadow-card">
  {Array.from({ length: 6 }).map((_, i) => (
  <div key={i} className="flex items-center gap-4">
  <div className="flex-1 space-y-1.5">
@@ -534,7 +534,7 @@ export function WmsPickBoardSkeleton({ withHeader = true }: { withHeader?: boole
  {[2, 5].map((rows, s) => (
  <div key={s} className="space-y-2">
  <Skeleton className="h-3 w-32" />
- <div className="space-y-2 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+ <div className="space-y-2 rounded-[20px] bg-surface-2 shadow-card border-0 p-3 shadow-card">
  {Array.from({ length: rows }).map((_, i) => (
  <div key={i} className="flex items-center gap-4">
  <div className="flex-1 space-y-1.5">
@@ -563,7 +563,7 @@ export function WmsStructureSkeleton() {
  {Array.from({ length: 2 }).map((_, i) => (
  <div
  key={i}
- className="flex flex-col gap-4 rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5"
+ className="flex flex-col gap-4 rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-5"
  >
  <div className="flex items-start gap-3">
  <Skeleton className="size-10 shrink-0 rounded-xl" />
@@ -590,7 +590,7 @@ export function WmsStructureSkeleton() {
  {Array.from({ length: 4 }).map((_, i) => (
  <div
  key={i}
- className="flex items-center gap-4 rounded-2xl border border-surface-border bg-surface-2 shadow-card p-4"
+ className="flex items-center gap-4 rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-4"
  >
  <Skeleton className="size-16 shrink-0 rounded-2xl" />
  <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -624,7 +624,7 @@ export function WarehouseLayoutSkeleton() {
  return (
  <div
  aria-busy="true"
- className="relative h-[calc(100vh-7rem)] min-h-[480px] overflow-hidden rounded-xl border border-default bg-surface-secondary border-default bg-surface-0"
+ className="relative h-[calc(100vh-7rem)] min-h-[480px] overflow-hidden rounded-[20px] bg-surface shadow-card border-0-secondary border-default bg-surface-0"
  >
  <div className="absolute inset-x-4 top-4 z-10 flex items-center gap-2">
  <Skeleton className="h-9 w-40 rounded-lg" />
@@ -638,7 +638,7 @@ export function WarehouseLayoutSkeleton() {
  ))}
  </div>
  <Skeleton className="absolute inset-0 m-0 h-full w-full rounded-none opacity-40" />
- <div className="absolute end-4 top-20 z-10 w-[280px] space-y-3 rounded-xl border border-surface-border bg-surface-2/90 p-4 shadow-card">
+ <div className="absolute end-4 top-20 z-10 w-[280px] space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0/90 p-4 shadow-card">
  <Skeleton className="h-5 w-32" />
  <SkeletonForm fields={4} />
  </div>
@@ -655,7 +655,7 @@ export function TwoPanelFormSkeleton() {
  {Array.from({ length: 2 }).map((_, i) => (
  <div
  key={i}
- className="space-y-3 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4"
+ className="space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-4"
  >
  <Skeleton className="h-5 w-40" />
  <SkeletonForm fields={4} />
@@ -671,7 +671,7 @@ export function TwoPanelFormSkeleton() {
 export function AppSettingsPanelsSkeleton({ fields = 6 }: { fields?: number }) {
  return (
  <div aria-busy="true" className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
- <div className="space-y-4 rounded-2xl border border-surface-border bg-surface-2 p-5 shadow-card">
+ <div className="space-y-4 rounded-[20px] bg-surface-2 shadow-card border-0 p-5 shadow-card">
  <Skeleton className="h-5 w-32" />
  <SkeletonForm fields={fields} />
  <div className="flex gap-2">
@@ -679,7 +679,7 @@ export function AppSettingsPanelsSkeleton({ fields = 6 }: { fields?: number }) {
  <Skeleton className="h-9 w-28 rounded-lg" />
  </div>
  </div>
- <div className="space-y-3 rounded-2xl border border-surface-border bg-surface-2 p-5 shadow-card">
+ <div className="space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0 p-5 shadow-card">
  <Skeleton className="h-5 w-36" />
  <SkeletonText lines={4} />
  </div>
@@ -713,7 +713,7 @@ export function ProcurementPageSkeleton() {
  return (
  <div aria-busy="true" className="space-y-4">
  <PageHeaderSkeleton />
- <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
+ <div className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-4">
  <SkeletonForm fields={3} />
  </div>
  <SkeletonTable
@@ -753,7 +753,7 @@ export function AnalyticsHubSkeleton() {
  <div aria-busy="true" className="space-y-6">
  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
  {Array.from({ length: 8 }).map((_, i) => (
- <div key={i} className="rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+ <div key={i} className="rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card">
  <div className="flex items-center gap-3">
  <Skeleton className="size-9 rounded-xl" />
  <Skeleton variant="line" className="w-36" />
@@ -782,7 +782,7 @@ export function SettingsShellSkeleton() {
  <Skeleton className="h-7 w-40" />
  <Skeleton variant="line" className="w-72 max-w-full" />
  </div>
- <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-5">
+ <div className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-5">
  <SkeletonForm fields={5} />
  </div>
  </div>
@@ -802,7 +802,7 @@ export function PosSellSkeleton() {
  ))}
  </div>
  </div>
- <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
+ <div className="space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-4">
  <Skeleton className="h-5 w-28" />
  {Array.from({ length: 4 }).map((_, i) => (
  <div key={i} className="flex items-center gap-2">
@@ -845,7 +845,7 @@ export function CardsPageSkeleton({ cards = 6 }: { cards?: number }) {
  {Array.from({ length: cards }).map((_, i) => (
  <div
  key={i}
- className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4"
+ className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-4"
  >
  <div className="flex items-center gap-3">
  <SkeletonAvatar size={36} />
@@ -868,7 +868,7 @@ export function SkuConflictsSkeleton({ cards = 3 }: { cards?: number }) {
  <Skeleton variant="line" className="w-80 max-w-full" />
  </div>
  {Array.from({ length: cards }).map((_, i) => (
- <div key={i} className="rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div key={i} className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="flex items-center justify-between gap-3 border-b border-surface-border px-4 py-3">
  <div className="flex items-center gap-2">
  <Skeleton className="h-6 w-28 rounded-md" />
