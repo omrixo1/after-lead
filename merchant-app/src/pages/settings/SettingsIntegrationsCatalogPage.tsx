@@ -131,7 +131,7 @@ export function SettingsIntegrationsCatalogPage() {
  <div
  key={entry.key}
  className={cn(
- 'flex h-full flex-col rounded-2xl border bg-surface p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] bg-surface-0 dark:shadow-none',
+ 'flex h-full flex-col rounded-[20px] bg-surface shadow-card border-0 p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] bg-surface-0 dark:shadow-none',
  soon
  ? 'border-dashed border-default opacity-80 border-default'
  : 'border-default/90 border-default',
@@ -241,7 +241,7 @@ export function SettingsIntegrationsCatalogPage() {
  {!manage ? <SettingsReadonlyBanner /> : null}
 
  <div className="mb-4 flex flex-wrap items-center gap-2">
- <label className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-default bg-surface-2 px-2.5 border-default">
+ <label className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-[20px] bg-surface-2 shadow-card border-0 px-2.5 border-default">
  <Search className="size-4 shrink-0 text-ink-disabled" />
  <input
  value={query}
@@ -289,7 +289,7 @@ export function SettingsIntegrationsCatalogPage() {
  {Array.from({ length: 6 }, (_, i) => (
  <div
  key={i}
- className="h-[190px] animate-pulse rounded-2xl border border-default bg-surface border-default bg-surface-0"
+ className="h-[190px] animate-pulse rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0"
  />
  ))}
  </div>

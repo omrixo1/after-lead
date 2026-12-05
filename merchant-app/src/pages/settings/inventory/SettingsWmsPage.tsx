@@ -223,7 +223,7 @@ export function SettingsWmsPage() {
  />
  </div>
  {activeJob ? (
- <div className="mt-3 rounded-xl border border-default bg-surface-2 p-3 text-body-md border-default/[0.08]">
+ <div className="mt-3 rounded-[20px] bg-surface-2 shadow-card border-0 p-3 text-body-md border-default/[0.08]">
  <p className="font-medium">
  {t('settings.inv.wms.reservationProgress', {
  done: String(activeJob.done),
@@ -233,7 +233,7 @@ export function SettingsWmsPage() {
  </div>
  ) : null}
  {modePreview ? (
- <div className="mt-3 rounded-xl border border-default bg-surface-2 p-3 text-body-md border-default/[0.08]">
+ <div className="mt-3 rounded-[20px] bg-surface-2 shadow-card border-0 p-3 text-body-md border-default/[0.08]">
  <p className="flex flex-wrap items-center gap-1.5 font-medium tabular-nums">
  <span>
  {t('settings.inv.wms.reservationPreviewShort', {

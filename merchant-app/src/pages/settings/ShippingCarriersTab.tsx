@@ -379,7 +379,7 @@ export function ShippingCarriersTab() {
  return (
  <div
  key={app.key}
- className="flex h-full flex-col overflow-hidden rounded-2xl border border-default/90 bg-surface p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] border-default bg-surface-0 dark:shadow-none"
+ className="flex h-full flex-col overflow-hidden rounded-[20px] bg-surface shadow-card border-0 p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] border-default bg-surface-0 dark:shadow-none"
  >
  <div className="flex items-start justify-between gap-3">
  <span
@@ -439,7 +439,7 @@ export function ShippingCarriersTab() {
 
  function renderRuleForm() {
  return (
- <div className="space-y-3 rounded-xl border border-default bg-surface p-3.5 border-default bg-surface-0">
+ <div className="space-y-3 rounded-[20px] bg-surface shadow-card border-0 p-3.5 border-default bg-surface-0">
  <div className="grid gap-2.5 sm:grid-cols-2">
  <label className="space-y-1 text-label-sm">
  <span className="font-medium text-ink text-ink-disabled">{t('livreur.rules.form.gov')}</span>
@@ -580,7 +580,7 @@ export function ShippingCarriersTab() {
  }
  }}
  className={cn(
- 'flex min-h-[132px] cursor-pointer flex-col rounded-2xl border-2 bg-surface p-4 text-start transition-colors bg-surface-0',
+ 'flex min-h-[132px] cursor-pointer flex-col rounded-[20px] bg-surface shadow-card border-0 p-4 text-start transition-colors bg-surface-0',
  selected
  ? 'border-primary bg-tone-warning/60 dark:border-primary dark:bg-primary/10'
  : 'border-default hover:border-default border-default hover:border-default',
@@ -627,7 +627,7 @@ export function ShippingCarriersTab() {
  {toConnect.map((app) => (
  <div
  key={app.key}
- className="flex min-h-[132px] flex-col rounded-2xl border-2 border-dashed border-default bg-surface-secondary/60 p-4 border-default bg-surface-0/30"
+ className="flex min-h-[132px] flex-col rounded-[20px] bg-surface shadow-card border-0-secondary/60 p-4 border-default bg-surface-0/30"
  >
  <div className="flex items-start justify-between gap-2">
  <span className="opacity-70">
@@ -678,7 +678,7 @@ export function ShippingCarriersTab() {
  {Array.from({ length: 3 }, (_, i) => (
  <div
  key={i}
- className="h-[132px] animate-pulse rounded-2xl border border-default bg-surface border-default bg-surface-0"
+ className="h-[132px] animate-pulse rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0"
  />
  ))}
  </div>
@@ -686,7 +686,7 @@ export function ShippingCarriersTab() {
  renderLivreurCards()
  )}
 
- <div className="rounded-2xl border border-default bg-surface-secondary/80 p-4 border-default bg-surface-0/40">
+ <div className="rounded-[20px] bg-surface shadow-card border-0-secondary/80 p-4 border-default bg-surface-0/40">
  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
  <div>
  <p className="text-body-md text-ink text-ink-disabled">
@@ -706,7 +706,7 @@ export function ShippingCarriersTab() {
  {[0, 1].map((i) => (
  <div
  key={i}
- className="h-12 animate-pulse rounded-lg border border-default bg-surface border-default bg-surface-0"
+ className="h-12 animate-pulse rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0"
  />
  ))}
  </div>
@@ -722,7 +722,7 @@ export function ShippingCarriersTab() {
  {editingId === r.id ? (
  renderRuleForm()
  ) : (
- <div className="flex flex-wrap items-center gap-2 rounded-lg border border-default bg-surface px-3 py-2 text-body-md border-default bg-surface-0">
+ <div className="flex flex-wrap items-center gap-2 rounded-[20px] bg-surface shadow-card border-0 px-3 py-2 text-body-md border-default bg-surface-0">
  <span
  className={cn(
  'min-w-0 flex-1 text-ink text-ink-disabled',

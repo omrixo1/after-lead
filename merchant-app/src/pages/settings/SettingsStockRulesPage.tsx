@@ -266,7 +266,7 @@ export function SettingsStockRulesPage() {
  </Button>
  </div>
 
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full min-w-[720px] text-body-md">
  <thead>
  <tr className="border-b border-default text-left text-body-xs uppercase tracking-wide text-ink-disabled border-default">
@@ -424,7 +424,7 @@ export function SettingsStockRulesPage() {
  </p>
 
  {draft.action === 'CUSTOM' ? (
- <fieldset className="space-y-4 rounded-xl border border-default p-4 border-default">
+ <fieldset className="space-y-4 rounded-[20px] border-0 border-0 p-4 shadow-card border-default">
  <legend className="px-1 text-th uppercase tracking-wide text-ink-secondary">
  {t('settings.stockRules.advanced')}
  </legend>

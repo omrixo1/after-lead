@@ -362,7 +362,7 @@ export function IntigoSettingsPanel() {
 
  if (!loaded) {
  return (
- <div className="h-[220px] overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
+ <div className="h-[220px] overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-5">
  <SkeletonForm fields={3} />
  </div>
  )
@@ -587,7 +587,7 @@ export function IntigoSettingsPanel() {
 
  {/* ——— Setup wizard (no key yet, or editing key) ——— */}
  {showWizard ? (
- <section className="overflow-hidden rounded-xl border border-default bg-surface border-default bg-surface-0">
+ <section className="overflow-hidden rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0">
  {/* Step 1 */}
  <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 border-b border-subtle px-4 py-3.5 border-default">
  <StepNum n={1} state={hasKey && !editingKey ? 'done' : 'now'} />
@@ -662,7 +662,7 @@ export function IntigoSettingsPanel() {
  {/* ——— Connected summary + tabs ——— */}
  {showConnected ? (
  <>
- <section className="grid overflow-hidden rounded-xl border border-default bg-surface sm:grid-cols-3 border-default bg-surface-0">
+ <section className="grid overflow-hidden rounded-[20px] bg-surface shadow-card border-0 sm:grid-cols-3 border-default bg-surface-0">
  <div className="border-b border-subtle px-4 py-3 sm:border-b-0 sm:border-e border-default">
  <small className="block text-[11.5px] text-ink-secondary">{t('settings.integrations.intigo.keySection')}</small>
  <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
@@ -734,14 +734,14 @@ export function IntigoSettingsPanel() {
  </section>
 
  {editSection === 'pickup' ? (
- <section className="rounded-xl border border-default bg-surface p-4 border-default bg-surface-0">
+ <section className="rounded-[20px] bg-surface shadow-card border-0 p-4 border-default bg-surface-0">
  <h3 className="text-body-md">{t('settings.integrations.intigo.pickupStep')}</h3>
  {renderPickupStatus(primaryPickup)}
  </section>
  ) : null}
 
  {editSection === 'realtime' ? (
- <section className="rounded-xl border border-default bg-surface p-4 border-default bg-surface-0">
+ <section className="rounded-[20px] bg-surface shadow-card border-0 p-4 border-default bg-surface-0">
  <h3 className="flex items-center gap-1 text-body-md">
  {t('settings.integrations.intigo.realtimeStep')}
  <InfoTip text={t('settings.integrations.intigo.realtimeTip')} />
@@ -750,7 +750,7 @@ export function IntigoSettingsPanel() {
  </section>
  ) : null}
 
- <section className="overflow-hidden rounded-xl border border-default bg-surface border-default bg-surface-0">
+ <section className="overflow-hidden rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0">
  <div className="border-b border-subtle px-2.5 pt-1.5 border-default">
  <AnimatedTabs
  variant="underline"

@@ -389,7 +389,7 @@ export function WorkflowPage() {
  ) : null}
 
  {selectedIds.size > 0 ? (
- <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2">
+ <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card px-3 py-2">
  <span className="text-body-md">{t('settings.workflow.selectedCount', { count: selectedIds.size })}</span>
  <span className="mx-1 h-4 w-px bg-fill-hover bg-fill-active" />
  <Button variant="ghost" size="sm" onClick={() => void bulkSetEnabled(true)}>
@@ -429,7 +429,7 @@ export function WorkflowPage() {
  </p>
  ) : null}
 
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void onDragEnd(event)}>
  <table className="w-full min-w-[620px] text-body-md">
  <thead>

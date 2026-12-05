@@ -30,7 +30,7 @@ export function ScannerTestBox() {
  />
  <div
  role="status"
- className="rounded-lg border border-default bg-surface-secondary px-3.5 py-3 text-body-md border-default bg-surface-0/60"
+ className="rounded-[20px] bg-surface shadow-card border-0-secondary px-3.5 py-3 text-body-md border-default bg-surface-0/60"
  >
  {report ? (
  <dl className="space-y-1.5">

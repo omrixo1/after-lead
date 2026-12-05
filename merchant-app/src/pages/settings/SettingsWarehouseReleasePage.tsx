@@ -155,7 +155,7 @@ export function SettingsWarehouseReleasePage() {
  {sortedTimes.map((hm) => (
  <li
  key={hm}
- className="flex items-center justify-between rounded-lg border border-default bg-surface-2 px-3 py-2 text-body-md border-default/[0.08]"
+ className="flex items-center justify-between rounded-[20px] bg-surface-2 shadow-card border-0 px-3 py-2 text-body-md border-default/[0.08]"
  >
  <span className="font-medium tabular-nums">{hm}</span>
  {canManage ? (

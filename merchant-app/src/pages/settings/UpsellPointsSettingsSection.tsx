@@ -221,7 +221,7 @@ function ProductSearchPicker({
 
  if (picked) {
  return (
- <div className="flex min-w-0 items-center gap-2 rounded-lg border border-default bg-surface-secondary px-2 py-1.5 border-default bg-surface-0">
+ <div className="flex min-w-0 items-center gap-2 rounded-[20px] bg-surface shadow-card border-0-secondary px-2 py-1.5 border-default bg-surface-0">
  <ProductThumb imageUrl={picked.imageUrl} />
  <span className="min-w-0 flex-1 truncate text-button">{picked.title}</span>
  {onClear ? (
@@ -248,7 +248,7 @@ function ProductSearchPicker({
  onChange={(e) => setQ(e.target.value)}
  />
  {hits.length ? (
- <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-default bg-surface-2 shadow-lg border-default">
+ <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-lg border-default">
  {hits.map((h) => {
  const title =
  h.product.title +

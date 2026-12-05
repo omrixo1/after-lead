@@ -143,7 +143,7 @@ function DensityPreview({ density }: { density: AppearanceDensity }) {
  const rowH = compact ? 'h-2.5' : 'h-4'
  const gap = compact ? 'gap-0.5' : 'gap-1.5'
  return (
- <div className={cn('flex flex-col rounded-lg border border-default bg-surface-secondary p-2 border-default bg-surface-0', gap)}>
+ <div className={cn('flex flex-col rounded-[20px] bg-surface shadow-card border-0-secondary p-2 border-default bg-surface-0', gap)}>
  {Array.from({ length: rows }).map((_, i) => (
  <div
  key={i}

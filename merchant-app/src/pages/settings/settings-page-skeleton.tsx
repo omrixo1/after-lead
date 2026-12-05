@@ -33,7 +33,7 @@ export function SettingsPageSkeleton({
  <Skeleton className="h-9 w-32 rounded-lg" />
  </div>
  <Skeleton className="mb-3 h-5 w-80 max-w-full" />
- <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  {[3, 3, 2, 3, 3].map((rows, g) => (
  <div key={g}>
  <div className="border-b border-surface-border bg-surface-secondary px-3 py-2 bg-surface/[0.03]">
@@ -59,7 +59,7 @@ export function SettingsPageSkeleton({
  {Array.from({ length: sections }).map((_, s) => (
  <section
  key={s}
- className="rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card sm:p-6"
+ className="rounded-[20px] bg-surface-2 shadow-card border-0 p-5 shadow-card sm:p-6"
  >
  <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
  <div className="w-full shrink-0 space-y-2 lg:w-[280px]">

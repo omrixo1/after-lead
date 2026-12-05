@@ -318,7 +318,7 @@ export function SettingsUsersPage() {
  </div>
 
  {isOwner && teamAiUsage ? (
- <section className="mb-4 rounded-xl border border-default p-4 border-default">
+ <section className="mb-4 rounded-[20px] border-0 border-0 p-4 shadow-card border-default">
  <h3 className="text-sm font-medium">{t('assistant.teamUsage')}</h3>
  <p className="mt-0.5 text-details text-ink-secondary">{t('assistant.teamUsageHint')}</p>
  <ul className="mt-3 divide-y divide-subtle divide-default">
@@ -385,7 +385,7 @@ export function SettingsUsersPage() {
  </div>
  </div>
 
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full text-body-md">
  <thead>
  <tr className="border-b border-default text-left text-body-xs uppercase tracking-wide text-ink-disabled border-default">

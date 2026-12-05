@@ -389,7 +389,7 @@ export function SettingsAiAccessPage() {
  </div>
  </div>
 
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0">
  <table className="w-full text-body-md">
  <thead>
  <tr className="border-b border-default text-left text-body-xs uppercase tracking-wide text-ink-disabled border-default">

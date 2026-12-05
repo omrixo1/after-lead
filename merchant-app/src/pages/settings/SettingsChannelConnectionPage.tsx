@@ -727,7 +727,7 @@ function Card({ children, className }: { children: ReactNode; className?: string
  return (
  <div
  className={cn(
- 'rounded-2xl border border-default/90 bg-surface-2 p-4 shadow-card border-default sm:p-5',
+ 'rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card border-default sm:p-5',
  className,
  )}
  >
@@ -883,7 +883,7 @@ function ShopifyConnectState({
  value={shopDomain}
  onChange={(e) => onShopDomainChange(e.target.value)}
  placeholder={t('channelsUi.conn.shopifyDomainPh')}
- className="h-10 w-full rounded-lg border border-default bg-surface px-3 text-body-md outline-none placeholder:text-ink-disabled focus:border-default border-default bg-surface/[0.04]"
+ className="h-10 w-full rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md outline-none placeholder:text-ink-disabled focus:border-default border-default bg-surface/[0.04]"
  />
  </label>
  <Button type="button" disabled={busy || !shopDomain.trim()} onClick={onSubmit} loading={busy}>

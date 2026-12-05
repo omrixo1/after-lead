@@ -453,7 +453,7 @@ export function SettingsBoutiquesPage() {
  maxLength={4000}
  placeholder={t('channelsUi.shops.scriptPh')}
  dir="auto"
- className="rounded-lg border border-default px-2.5 py-2 text-body-md font-normal outline-none border-default bg-surface/[0.04]"
+ className="rounded-[20px] px-2.5 py-2 text-body-md font-normal outline-none bg-surface shadow-card border-0/[0.04]"
  />
  <span className="text-[11.5px] font-normal text-ink-disabled">{t('channelsUi.shops.scriptHelp')}</span>
  </label>

@@ -127,7 +127,7 @@ export function SettingsConfirmationHorairesPage() {
  <div className="grid gap-3 sm:grid-cols-2">
  <SettingsField label={t('settings.confirmation.horaires.mode')} className="py-0 sm:col-span-2">
  <div
- className="inline-flex rounded-lg border border-default bg-surface-secondary p-0.5 border-default bg-surface-0"
+ className="inline-flex rounded-[20px] bg-surface shadow-card border-0-secondary p-0.5 border-default bg-surface-0"
  role="group"
  aria-label={t('settings.confirmation.horaires.mode')}
  >

@@ -77,7 +77,7 @@ export function ShopifyHealthCard({ connectionId, onMessage }: { connectionId: s
 
  if (loading) {
  return (
- <div className="rounded-2xl border border-default/90 bg-surface-2 p-4 shadow-card border-default sm:p-5">
+ <div className="rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card border-default sm:p-5">
  <Skeleton className="mb-3 h-4 w-40" />
  <div className="space-y-3">
  {Array.from({ length: 4 }, (_, i) => (
@@ -105,7 +105,7 @@ export function ShopifyHealthCard({ connectionId, onMessage }: { connectionId: s
  const syncTone: Tone = sync.lastError || sync.lastReconcileError ? 'warn' : sync.lastSyncAt ? 'ok' : 'warn'
 
  return (
- <div className="rounded-2xl border border-default/90 bg-surface-2 p-4 shadow-card border-default sm:p-5">
+ <div className="rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card border-default sm:p-5">
  <h3 className="mb-3 text-body-md text-ink text-ink-disabled">
  {t('channelsUi.shopifyHealth.title')}
  </h3>

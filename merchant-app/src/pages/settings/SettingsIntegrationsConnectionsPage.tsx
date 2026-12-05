@@ -177,7 +177,7 @@ export function SettingsIntegrationsConnectionsPage() {
  />
  {!manage ? <SettingsReadonlyBanner /> : null}
 
- <div className="overflow-x-auto rounded-2xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full min-w-[900px] text-left text-body-md">
  <thead>
  <tr className="border-b border-subtle text-body-xs uppercase tracking-wide text-ink-disabled border-default/[0.06]">

@@ -335,7 +335,7 @@ export function SettingsActivityPage() {
  <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
  <PopoverTrigger
  className={cn(
- 'inline-flex h-10 items-center gap-1.5 rounded-lg border border-default bg-surface px-3 text-body-md border-default bg-surface/[0.04]',
+ 'inline-flex h-10 items-center gap-1.5 rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md border-default bg-surface/[0.04]',
  chips.length ? 'border-default border-default' : '',
  )}
  >
@@ -422,7 +422,7 @@ export function SettingsActivityPage() {
  <button
  type="button"
  onClick={() => void onExport()}
- className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-default bg-surface px-3 text-body-md border-default bg-surface/[0.04]"
+ className="inline-flex h-10 items-center gap-1.5 rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md border-default bg-surface/[0.04]"
  >
  <Download className="size-3.5" />
  {t('activity.export')}
@@ -476,7 +476,7 @@ export function SettingsActivityPage() {
  onRetry={() => void load()}
  skeleton={<SettingsPageSkeleton />}
  >
- <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full text-start text-body-md">
  <thead className="border-b border-subtle text-body-xs uppercase tracking-wide text-ink-secondary border-default">
  <tr>

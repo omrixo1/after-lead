@@ -151,7 +151,7 @@ export function SettingsAdvanced({
 }) {
  const { t } = useI18n()
  return (
- <details className="group rounded-xl border-0 bg-surface-secondary open:shadow-card">
+ <details className="group rounded-[20px] bg-surface shadow-card border-0-secondary open:shadow-card">
  <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-body-md text-ink marker:content-none text-ink-disabled [&::-webkit-details-marker]:hidden">
  <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
  {title ?? t('settings.common.advanced')}
