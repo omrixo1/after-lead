@@ -24,10 +24,10 @@ import { sx } from '@/pages/settings/settings-ui'
 type Filter = 'all' | 'linked' | 'not_created' | 'sku_missing'
 
 const STATUS_TONE: Record<ShipperLinkStatus, string> = {
- linked: 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success',
- not_created: 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/40 text-tone-critical',
- sku_missing: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning',
- duplicate: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning',
+ linked: 'bg-tone-success text-tone-success-fg',
+ not_created: 'bg-tone-critical text-tone-critical-fg',
+ sku_missing: 'bg-tone-warning text-tone-warning-fg',
+ duplicate: 'bg-tone-warning text-tone-warning-fg',
 }
 
 const STATUS_LABEL = {
@@ -206,7 +206,7 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
  </table>
  </div>
  ) : (
- <p className="rounded-xl border border-dashed border-default px-3.5 py-6 text-center text-body-md text-ink-secondary border-default">
+ <p className="shadow-none rounded-xl border-0 px-3.5 py-6 text-center text-body-md text-ink-secondary ">
  {t('shipperProducts.empty')}
  </p>
  )}
@@ -267,7 +267,7 @@ function LinkRow({
  return (
  <tr className="border-b border-subtle last:border-b-0 border-default/[0.06]">
  <td className="px-3 py-2.5 align-top">
- <div className="font-medium text-ink text-ink-disabled">{row.productTitle}</div>
+ <div className="font-medium text-ink-disabled">{row.productTitle}</div>
  {row.variantTitle ? <div className="text-body-sm text-ink-secondary">{row.variantTitle}</div> : null}
  </td>
  <td className="px-3 py-2.5 align-top font-mono text-body-sm" dir="ltr">

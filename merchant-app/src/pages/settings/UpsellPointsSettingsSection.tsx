@@ -548,12 +548,12 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
  <div className="flex items-start justify-between gap-4">
  <div className="min-w-0 space-y-1.5">
  <div className="flex items-center gap-2">
- <h2 className="text-heading-lg text-ink text-ink-disabled">
+ <h2 className="text-heading-lg text-ink-disabled">
  {t('settings.upsell.enableTitle')}
  </h2>
  <FieldTip text={t('settings.upsell.enableTip')} />
  </div>
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('settings.upsell.enableDesc')}
  </p>
  </div>
@@ -569,7 +569,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
  title={t('settings.upsell.baseTitle')}
  description={t('settings.upsell.baseDesc')}
  >
- <div className="space-y-4 text-body-md leading-7 text-ink text-ink-disabled">
+ <div className="space-y-4 text-body-md leading-7 text-ink-disabled">
  <div className="space-y-2">
  <div className="flex items-center gap-1.5 text-label">
  {t('settings.upsell.methodLabel')}
@@ -603,7 +603,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
  </p>
  ) : (
  <div className="space-y-3">
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('settings.upsell.quantity.defaultDesc')}
  </p>
  <LevelPointsTable
@@ -797,7 +797,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
  </CollapsibleTrigger>
  <CollapsibleContent>
  <div className="mt-4 space-y-4 border-t border-default pt-4 border-default">
- <p className="flex flex-wrap items-center gap-2 text-body-md text-ink text-ink-disabled">
+ <p className="flex flex-wrap items-center gap-2 text-body-md text-ink-disabled">
  <span>{t('settings.upsell.bonus.prefix')}</span>
  <label className="inline-flex flex-col items-center gap-0.5">
  <InlineNum

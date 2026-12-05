@@ -653,7 +653,7 @@ function CountIconCard({
  </span>
  <div className="min-w-0">
  <p className="truncate text-label-sm text-ink-secondary">{label}</p>
- <p className="text-chart-value tabular-nums tracking-tight text-ink text-ink-disabled">
+ <p className="text-chart-value tabular-nums tracking-tight text-ink-disabled">
  {formatCount(value)}
  </p>
  </div>
@@ -706,11 +706,11 @@ function ConfRateRing({
  return el
  })}
  </svg>
- <span className="absolute inset-0 flex items-center justify-center text-heading-lg tabular-nums text-ink text-ink-disabled">
+ <span className="absolute inset-0 flex items-center justify-center text-heading-lg tabular-nums text-ink-disabled">
  {formatPct2(value)}
  </span>
  </div>
- <p className="flex items-center justify-center gap-1 text-[12.5px] font-medium text-ink text-ink-disabled">
+ <p className="flex items-center justify-center gap-1 text-[12.5px] font-medium text-ink-disabled">
  {label}
  <Tip text={tip} />
  </p>
@@ -733,7 +733,7 @@ function UpsellKpi({
  {label}
  <Tip text={tip} />
  </p>
- <div className="text-heading-lg tabular-nums tracking-tight text-ink text-ink-disabled">
+ <div className="text-heading-lg tabular-nums tracking-tight text-ink-disabled">
  {children}
  </div>
  </div>
@@ -920,8 +920,8 @@ function ConfirmationsReport({
  key={String(s.id)}
  className="rounded-xl border border-default/80 p-3 border-default"
  >
- <p className="text-label text-ink text-ink-disabled">{label}</p>
- <div className="mt-2 grid grid-cols-3 gap-2 text-label-sm text-ink text-ink-disabled">
+ <p className="text-label text-ink-disabled">{label}</p>
+ <div className="mt-2 grid grid-cols-3 gap-2 text-label-sm text-ink-disabled">
  <div>
  <p className="text-body-xs text-ink-disabled">{t('analytics.conf.count.prospects')}</p>
  <p className="font-medium tabular-nums">{formatCount(Number(s.prospects ?? 0))}</p>
@@ -1060,7 +1060,7 @@ function ConfirmationsReport({
  className="size-2.5 rounded-full"
  style={{ background: donutColors[i % donutColors.length] }}
  />
- <span className="text-ink text-ink-disabled">{bucketLabel(String(b.bucket))}</span>
+ <span className="text-ink-disabled">{bucketLabel(String(b.bucket))}</span>
  <span className="tabular-nums text-ink-secondary">
  {formatCount(Number(b.count))}
  {b.pct != null ? ` · ${formatPct2(Number(b.pct))}` : ''}

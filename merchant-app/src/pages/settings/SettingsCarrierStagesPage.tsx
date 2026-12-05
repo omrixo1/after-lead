@@ -85,7 +85,7 @@ export function SettingsCarrierStagesPage() {
  <Truck className="size-4.5" />
  </span>
  <div>
- <h2 className="flex flex-wrap items-center gap-1.5 text-heading-lg text-ink text-ink-disabled">
+ <h2 className="flex flex-wrap items-center gap-1.5 text-heading-lg text-ink-disabled">
  {t('settings.carrierStages.noCarrier')}
  <InfoTip text={t('settings.carrierStages.noCarrierHelp')} />
  </h2>

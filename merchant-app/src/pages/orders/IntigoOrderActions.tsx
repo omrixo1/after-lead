@@ -231,7 +231,7 @@ export function IntigoOrderActions({
  </span>
  ) : null}
  </div>
- <dl className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-ink text-ink-disabled">
+ <dl className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-ink-disabled">
  <span>
  {t('orders.intigo.attempts')} : {deliveryAttempts ?? 0}
  </span>
@@ -408,7 +408,7 @@ export function IntigoOrderActions({
  className={inputClass}
  />
  </div>
- <label className="flex items-center gap-2 text-[12.5px] font-medium text-ink text-ink-disabled">
+ <label className="flex items-center gap-2 text-[12.5px] font-medium text-ink-disabled">
  <input
  type="checkbox"
  checked={form.canOpen}

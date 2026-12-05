@@ -123,7 +123,7 @@ export function CarrierStageMappingSection({ token, accounts, canManage }: Props
 
  <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="border-b border-subtle px-5 py-3.5 border-default/[0.06]">
- <h2 className="text-body-md text-ink text-ink-disabled">
+ <h2 className="text-body-md text-ink-disabled">
  {t('settings.carrierStages.defaultTitle')}
  </h2>
  <p className="mt-0.5 text-body-sm text-ink-secondary">{t('settings.carrierStages.defaultHelp')}</p>
@@ -198,7 +198,7 @@ function StageSummaryRow({
  className="size-2 shrink-0 rounded-full"
  style={{ backgroundColor: statusColors[status] ?? resulting?.color ?? '#a3a3a3' }}
  />
- <span className="whitespace-nowrap text-label text-ink text-ink-disabled">
+ <span className="whitespace-nowrap text-label text-ink-disabled">
  {t(statusLabelKey(status))}
  </span>
  </span>
@@ -298,7 +298,7 @@ function AccountSection({
  aria-expanded={open}
  >
  <span>
- <span className="block text-body-md text-ink text-ink-disabled">
+ <span className="block text-body-md text-ink-disabled">
  {t('settings.carrierStages.mappingTitle', { account: account.label })}
  </span>
  <span className="mt-0.5 block text-label-sm font-normal text-ink-secondary">
@@ -398,7 +398,7 @@ function AccountSection({
  ) : null}
 
  <div className="border-t border-subtle px-5 py-4 border-default/[0.06]">
- <h3 className="text-body-md text-ink text-ink-disabled">
+ <h3 className="text-body-md text-ink-disabled">
  {t('settings.carrierStages.advancedTitle')}
  </h3>
  <p className="mt-0.5 text-body-sm text-ink-secondary">{t('settings.carrierStages.advancedHelp')}</p>
@@ -409,7 +409,7 @@ function AccountSection({
  key={row.id}
  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-secondary px-3 py-2 text-[12.5px] bg-surface/[0.04]"
  >
- <span className="text-ink text-ink-disabled">
+ <span className="text-ink-disabled">
  <code className="rounded bg-fill-hover/70 px-1 py-0.5 text-[11.5px] bg-surface/10">
  {row.rawStatus}
  </code>{' '}

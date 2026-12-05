@@ -182,7 +182,7 @@ export function SettingsConfirmationFilePage() {
 
  <div className="mt-5 space-y-2">
  <div>
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('settings.confirmation.file.statusSlaTitle')}
  </p>
  <p className={cn(sx.help, 'mt-0.5')}>

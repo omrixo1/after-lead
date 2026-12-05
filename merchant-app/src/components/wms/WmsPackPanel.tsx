@@ -63,7 +63,7 @@ export function WmsPackPanel({
  <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
  <input
  className={cn(
- 'w-full rounded-md border bg-background pl-9 pr-3',
+ 'w-full rounded-md border-0 bg-background pl-9 pr-3',
  compact ? 'h-10 text-sm' : 'h-12 text-base',
  )}
  placeholder={t('wms.st.pack.scanItem')}

@@ -270,11 +270,11 @@ export function HandoutDrawer({
  ) : null}
 
  <Section title={t('wmsHandout.col.opened')}>
- <p className="text-xs text-ink text-ink-disabled">
+ <p className="text-xs text-ink-disabled">
  {t('wmsHandout.drawer.openedBy', { name: h.openedBy ?? '—', time: formatAppTime(h.openedAt) })}
  </p>
  {h.closedAt ? (
- <p className="text-xs text-ink text-ink-disabled">
+ <p className="text-xs text-ink-disabled">
  {t('wmsHandout.drawer.closedBy', { name: h.closedBy ?? '—', time: formatAppTime(h.closedAt) })}
  </p>
  ) : null}

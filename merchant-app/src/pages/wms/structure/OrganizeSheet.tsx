@@ -201,7 +201,7 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
  </div>
  </div>
 
- <div className="overflow-x-auto rounded-xl border border-default border-default/[0.08]">
+ <div className="overflow-x-auto rounded-xl border border-default/[0.08]">
  <table className="w-full text-body-md">
  <thead className="bg-surface-secondary text-th text-ink-secondary bg-surface/[0.03]">
  <tr>
@@ -281,7 +281,7 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
  </ModalBody>
 
  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-default px-6 py-3 border-default/[0.08]">
- <p className="flex items-center gap-1.5 text-body-md text-ink text-ink-disabled">
+ <p className="flex items-center gap-1.5 text-body-md text-ink-disabled">
  {issues ? (
  <AlertTriangle className="size-4 text-tone-critical-fg" />
  ) : ready ? (

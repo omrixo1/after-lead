@@ -86,7 +86,7 @@ export function ZoneCombobox({
  onKeyDown={onKeyDown}
  />
  {matched ? (
- <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-body-xs text-tone-success-fg text-tone-success-fg">
+ <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-body-xs text-tone-success-fg">
  {t('wms.shelves.zone.existing')}
  </span>
  ) : null}

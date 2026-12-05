@@ -28,7 +28,7 @@ export function ContextToolbar({
  const { t } = useI18n()
  return (
  <div
- className="pointer-events-auto absolute z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-[var(--settings-border)] bg-[var(--card-bg)] p-1 shadow-lg"
+ className="shadow-none pointer-events-auto absolute z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border-0 (--settings-border)] bg-[var(--card-bg)] p-1 shadow-lg"
  style={{ left: x, top: Math.max(8, y - 44) }}
  >
  <Button type="button" size="sm" variant="ghost" title={t('wms.layout.rotate90')} onClick={onRotate90}>

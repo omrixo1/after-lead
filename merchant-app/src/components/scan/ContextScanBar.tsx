@@ -112,9 +112,9 @@ export function ContextScanBar({
  <div
  className={cn(
  'rounded-xl border px-3 py-2.5 transition-colors',
- flash === 'ok' && 'border-tone-success bg-tone-success bg-tone-success-fg/30',
- flash === 'warn' && 'border-tone-warning bg-tone-warning bg-tone-warning-fg/30',
- flash === 'err' && 'border-tone-critical bg-tone-critical bg-tone-critical-fg/30',
+ flash === 'ok' && 'border-tone-success bg-tone-success-fg/30',
+ flash === 'warn' && 'border-tone-warning bg-tone-warning-fg/30',
+ flash === 'err' && 'border-tone-critical bg-tone-critical-fg/30',
  !flash && 'border-default bg-surface-2 border-default',
  className,
  )}
@@ -124,7 +124,7 @@ export function ContextScanBar({
  {title ?? t('scanUi.bar.title')}
  {busy ? <span className="text-body-xs font-normal text-ink-disabled">…</span> : null}
  </div>
- <p className="mt-1 text-body-md text-ink text-ink-disabled">{message}</p>
+ <p className="mt-1 text-body-md text-ink-disabled">{message}</p>
  {unknownRaw ? (
  <p className="mt-0.5 truncate font-mono text-body-xs text-ink-secondary" dir="ltr">
  {unknownRaw}

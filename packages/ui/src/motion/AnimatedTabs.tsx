@@ -100,14 +100,14 @@ export function AnimatedTabs({
  ? cn(
  'text-body-md rounded-t-md px-3.5 py-2.5',
  active
- ? 'text-ink text-ink'
- : 'text-ink-secondary hover:bg-surface-hover hover:text-ink text-ink-disabled hover:bg-surface/[0.04] hover:text-ink-disabled',
+ ? 'text-ink'
+ : 'text-ink-secondary hover:bg-surface-hover hover:text-ink-disabled hover:bg-surface/[0.04] hover:text-ink-disabled',
  )
  : cn(
  'rounded-full px-2.5 py-1',
  active
- ? 'text-ink text-ink'
- : 'text-ink hover:text-ink text-ink-disabled hover:text-ink',
+ ? 'text-ink'
+ : 'text-ink hover:text-ink-disabled hover:text-ink',
  ),
  itemClassName,
  )}

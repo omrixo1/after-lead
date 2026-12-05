@@ -161,7 +161,7 @@ export function ShippingTariffPanel({
  const body = (
  <>
  {error ? (
- <p className="mb-2 text-body-sm text-tone-critical-fg text-tone-critical-fg">{error}</p>
+ <p className="mb-2 text-body-sm text-tone-critical-fg">{error}</p>
  ) : null}
  <SettingsField
  label={t('settings.shipping.tariff.baseFee')}
@@ -178,7 +178,7 @@ export function ShippingTariffPanel({
 
  <div className="space-y-2">
  <div className="flex items-center justify-between">
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('settings.shipping.tariff.zones')}
  </p>
  {canManage ? (

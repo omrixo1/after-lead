@@ -1389,7 +1389,7 @@ export function WarehouseLayoutPage() {
  ) : null}
  {cornerMenu ? (
  <div
- className="absolute z-40 min-w-36 rounded-md border border-[var(--wms-panel-border)] bg-[var(--wms-panel-bg)] p-1 shadow-[var(--wms-panel-shadow)]"
+ className="shadow-none absolute z-40 min-w-36 rounded-md border-0 (--wms-panel-border)] bg-[var(--wms-panel-bg)] p-1 shadow-[var(--wms-panel-shadow)]"
  style={{ left: cornerMenu.x, top: cornerMenu.y }}
  >
  <button
@@ -1912,7 +1912,7 @@ export function WarehouseLayoutPage() {
  }}
  />
  {shortcutsOpen ? (
- <div className="fixed bottom-12 end-4 z-40 w-64 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 text-body-sm shadow-xl">
+ <div className="shadow-none fixed bottom-12 end-4 z-40 w-64 rounded-xl border-0 (--settings-border)] bg-[var(--card-bg)] p-3 text-body-sm shadow-xl">
  <p className="font-medium">{t('wms.layout.shortcuts')}</p>
  <ul className="mt-2 space-y-1 text-[var(--settings-body)]" dir="ltr">
  <li>V · H · Space</li>

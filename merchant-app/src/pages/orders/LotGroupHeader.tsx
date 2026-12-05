@@ -52,7 +52,7 @@ function LotCarrierLogo({ carrierKey }: { carrierKey: string | null }) {
  aria-hidden
  style={shipper ? { backgroundColor: '#7ddb40' } : undefined}
  className={cn(
- 'inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-default border-default',
+ 'inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-default',
  shipper ? '' : cn('p-1', appLogoBg(carrierKey), 'bg-surface-0'),
  )}
  >
@@ -125,7 +125,7 @@ export function LotGroupHeaderBar({
  />
  ) : null}
 
- <span className="inline-flex size-6 shrink-0 items-center justify-center text-ink text-ink-disabled">
+ <span className="inline-flex size-6 shrink-0 items-center justify-center text-ink-disabled">
  <motion.span
  animate={{ rotate: collapsed ? -90 : 0 }}
  transition={motionEnabled ? { ...MOTION_SPRING.snappy, duration: 0.15 } : { duration: 0 }}
@@ -137,10 +137,10 @@ export function LotGroupHeaderBar({
 
  <div className="flex min-w-0 flex-1 items-center gap-2">
  <LotCarrierLogo carrierKey={carrierKey} />
- <span className="truncate text-body-md tracking-tight text-ink text-ink">
+ <span className="truncate text-body-md tracking-tight text-ink">
  {t('lot.title', { carrier: name, date: lotDayLabel(day) })}
  </span>
- <span className="shrink-0 text-label-sm font-medium tabular-nums text-ink text-ink-disabled">
+ <span className="shrink-0 text-label-sm font-medium tabular-nums text-ink-disabled">
  · {t('lots.parcelsCount', { count: orderCount })}
  </span>
  {codLabel ? (

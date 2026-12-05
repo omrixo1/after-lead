@@ -117,8 +117,8 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
  </AvatarFallback>
  </Avatar>
  <div className="min-w-0">
- <div className="truncate text-body-md font-[650] text-ink text-ink">{displayName}</div>
- <div className="truncate text-label-sm font-[450] text-ink text-ink-secondary">{label}</div>
+ <div className="truncate text-body-md font-[650] text-ink">{displayName}</div>
+ <div className="truncate text-label-sm font-[450] text-ink-secondary">{label}</div>
  {role ? (
  <div className="mt-1 inline-flex rounded-md bg-surface px-1.5 py-px text-body-xs font-[550] text-ink bg-surface/10 text-ink">
  {role}
@@ -129,9 +129,9 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
  <DropdownMenuSeparator className="bg-fill-hover bg-surface/10" />
  <DropdownMenuItem
  onSelect={handleLogout}
- className="h-8 gap-2 rounded-md px-2 text-body-md font-[550] text-ink focus:bg-surface focus:text-ink text-ink focus:bg-surface/10 focus:text-ink"
+ className="h-8 gap-2 rounded-md px-2 text-body-md font-[550] text-ink focus:bg-surface focus:text-ink focus:bg-surface/10 focus:text-ink"
  >
- <LogOut className="size-4 text-ink text-ink-secondary" />
+ <LogOut className="size-4 text-ink-secondary" />
  {t('account.logout')}
  </DropdownMenuItem>
  </DropdownMenuContent>

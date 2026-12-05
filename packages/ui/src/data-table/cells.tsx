@@ -178,7 +178,7 @@ export function PhoneCell({
  const label = formatPhoneGroups(phone)
  return (
  <div className="flex min-w-0 items-center gap-1">
- <span className={cn('text-heading-md text-ink text-ink-disabled', dt.nums, dt.truncate)} title={phone}>
+ <span className={cn('text-heading-md text-ink-disabled', dt.nums, dt.truncate)} title={phone}>
  {label}
  </span>
  <button

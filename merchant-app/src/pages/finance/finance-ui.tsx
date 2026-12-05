@@ -40,7 +40,7 @@ export function FinanceSection({
  >
  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-subtle px-4 py-3.5 border-default">
  <div className="min-w-0">
- <h2 className="text-body-md tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-body-md tracking-tight text-ink-disabled">
  {title}
  </h2>
  {description ? (
@@ -101,8 +101,8 @@ export function FinanceNetHero({
  className={cn(
  'relative overflow-hidden rounded-[20px] border-0 p-5 shadow-card sm:p-6',
  positive
- ? 'border-tone-success bg-gradient-to-br bg-tone-success via-white to-white border-tone-success/40 bg-tone-success-fg/40 bg-surface-0 bg-surface-0'
- : 'border-tone-critical bg-gradient-to-br bg-tone-critical via-white to-white border-tone-critical/40 bg-tone-critical-fg/30 bg-surface-0 bg-surface-0',
+ ? 'border-tone-success bg-gradient-to-br bg-tone-success via-white to-white border-tone-success/40 bg-tone-success-fg/40 bg-surface-0'
+ : 'border-tone-critical bg-gradient-to-br bg-tone-critical via-white to-white border-tone-critical/40 bg-tone-critical-fg/30 bg-surface-0',
  )}
  >
  <div className="relative z-[1] flex flex-wrap items-end justify-between gap-4">
@@ -121,7 +121,7 @@ export function FinanceNetHero({
  {millimesToLabel(netMillimes)}
  </p>
  {marginPct != null ? (
- <p className="mt-2 inline-flex items-center gap-1.5 text-body-md text-ink text-ink-disabled">
+ <p className="mt-2 inline-flex items-center gap-1.5 text-body-md text-ink-disabled">
  {positive ? (
  <ArrowUpRight className="size-4 text-tone-success-fg" aria-hidden />
  ) : (
@@ -254,7 +254,7 @@ export function FinanceAgingBars({
  <p className="text-label-sm font-medium text-ink-secondary">
  {label} {b.key}
  </p>
- <p className="text-display-sm tabular-nums text-ink text-ink-disabled">
+ <p className="text-display-sm tabular-nums text-ink-disabled">
  {n}
  </p>
  </div>

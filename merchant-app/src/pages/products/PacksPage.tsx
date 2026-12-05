@@ -170,7 +170,7 @@ export function PacksPage() {
  <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto">
  <div className="flex flex-wrap items-start justify-between gap-3">
  <div>
- <h2 className="text-heading-lg tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-heading-lg tracking-tight text-ink-disabled">
  {t('packs.title')}
  </h2>
  <p className="mt-0.5 text-button text-ink-secondary">{t('packs.subtitle')}</p>
@@ -188,11 +188,11 @@ export function PacksPage() {
  ) : null}
 
  {items.length === 0 ? (
- <p className="rounded-xl border border-dashed border-default px-4 py-12 text-center text-body-md text-ink-secondary border-default">
+ <p className="border-0 shadow-card rounded-xl border-0 px-4 py-12 text-center text-body-md text-ink-secondary ">
  {t('packs.empty')}
  </p>
  ) : (
- <div className="overflow-x-auto rounded-xl border border-default border-default">
+ <div className="overflow-x-auto rounded-xl border border-default">
  <table className="w-full min-w-[780px] text-left text-body-md">
  <thead>
  <tr className="border-b border-subtle text-body-xs uppercase tracking-wide text-ink-disabled border-default">
@@ -213,9 +213,9 @@ export function PacksPage() {
  onClick={() => openEdit(row)}
  >
  <td className="px-3 py-2.5">
- <span className="font-medium text-ink text-ink-disabled">{row.title}</span>
+ <span className="font-medium text-ink-disabled">{row.title}</span>
  </td>
- <td className="px-3 py-2.5 text-ink text-ink-disabled">
+ <td className="px-3 py-2.5 text-ink-disabled">
  {row.boutique?.name ?? '—'}
  </td>
  <td className="px-3 py-2.5 tabular-nums">{formatMoney(row.price)}</td>

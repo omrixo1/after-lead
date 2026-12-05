@@ -94,7 +94,7 @@ export function OutcomeSummaryRow({
  >
  <span className="flex min-w-0 shrink items-center gap-2 sm:max-w-[40%]">
  <Icon className={cn('size-4 shrink-0', meta.className)} />
- <span className="truncate whitespace-nowrap text-label text-ink text-ink-disabled">
+ <span className="truncate whitespace-nowrap text-label text-ink-disabled">
  {outcomeLabel(rule, t)}
  </span>
  {customized ? (
@@ -327,14 +327,14 @@ export function OutcomeRuleDrawer({
  <StageOptions stages={stages} includeId={draft.failureStageId} />
  </select>
  {failureMissing ? (
- <span className="mt-1 block text-body-sm text-tone-critical-fg text-tone-critical-fg">
+ <span className="mt-1 block text-body-sm text-tone-critical-fg">
  {t('settings.outcomes.drawer.failureRequired')}
  </span>
  ) : null}
  </label>
 
  <div className="flex items-center justify-between gap-3">
- <span className="text-body-md text-ink text-ink-disabled">
+ <span className="text-body-md text-ink-disabled">
  {t('settings.outcomes.drawer.countsAsNoContact')}
  </span>
  <Switch
@@ -348,7 +348,7 @@ export function OutcomeRuleDrawer({
  ) : null}
 
  <div className="flex items-center justify-between gap-3">
- <span className="text-body-md text-ink text-ink-disabled">
+ <span className="text-body-md text-ink-disabled">
  {t('settings.outcomes.drawer.requiresReason')}
  </span>
  <Switch
@@ -443,7 +443,7 @@ export function OutcomesList({
  <p className="px-1 pb-1 pt-3 text-body-xs uppercase tracking-wide text-ink-disabled first:pt-1">
  {t(`settings.outcomes.group.${group.id}` as 'settings.outcomes.group.contact')}
  </p>
- <div className="overflow-hidden rounded-lg border border-default border-default">
+ <div className="overflow-hidden rounded-lg border border-default">
  {rows.map(({ rule, index }) => (
  <OutcomeSummaryRow
  key={rule.outcome}
@@ -469,7 +469,7 @@ export function OutcomesList({
  <p className="px-1 pb-1 pt-3 text-body-xs uppercase tracking-wide text-ink-disabled">
  {t('settings.outcomes.group.other')}
  </p>
- <div className="overflow-hidden rounded-lg border border-default border-default">
+ <div className="overflow-hidden rounded-lg border border-default">
  {rules
  .map((rule, index) => ({ rule, index }))
  .filter(({ rule }) => !OUTCOME_GROUPS.some((g) => g.outcomes.includes(rule.outcome)))

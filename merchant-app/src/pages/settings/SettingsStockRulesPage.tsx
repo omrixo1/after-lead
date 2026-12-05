@@ -250,8 +250,8 @@ export function SettingsStockRulesPage() {
  {/* Tableau des règles */}
  <div className="mb-4 flex items-center justify-between gap-3">
  <div>
- <h2 className="text-heading-lg text-ink text-ink-disabled">{t('settings.stockRules.rulesTitle')}</h2>
- <p className="mt-0.5 text-heading-md text-ink text-ink-disabled">
+ <h2 className="text-heading-lg text-ink-disabled">{t('settings.stockRules.rulesTitle')}</h2>
+ <p className="mt-0.5 text-heading-md text-ink-disabled">
  {t('settings.stockRules.rulesHelp')}
  </p>
  </div>
@@ -291,7 +291,7 @@ export function SettingsStockRulesPage() {
  style={{ backgroundColor: dotColor(rule) }}
  />
  <div className="min-w-0">
- <div className="font-medium text-ink text-ink-disabled">
+ <div className="font-medium text-ink-disabled">
  {triggerLabelOfRule(rule)}
  <span className="font-normal text-ink-disabled"> → </span>
  {t(actionLabelKey(rule.action))}
@@ -313,7 +313,7 @@ export function SettingsStockRulesPage() {
  <BucketChip bucket={rule.movement.to} />
  </span>
  ) : rule.movement.kind === 'undo' ? (
- <span className="text-[12.5px] text-ink text-ink-disabled">
+ <span className="text-[12.5px] text-ink-disabled">
  {t('settings.stockRules.undoMoves')}
  </span>
  ) : (
@@ -506,7 +506,7 @@ export function SettingsStockRulesPage() {
  }
  />
  <SettingsModalBody>
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('settings.stockRules.deleteHint')}
  </p>
  </SettingsModalBody>

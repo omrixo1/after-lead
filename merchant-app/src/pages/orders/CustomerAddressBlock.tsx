@@ -50,7 +50,7 @@ export function CustomerAddressBlock({
  return (
  <div className="min-w-0 space-y-2" data-testid="customer-block">
  <div className="flex h-8 items-center gap-2">
- <p className="min-w-0 shrink truncate text-chart-value text-ink text-ink-disabled" dir="auto">
+ <p className="min-w-0 shrink truncate text-chart-value text-ink-disabled" dir="auto">
  {order.customerName}
  </p>
  <div className="flex min-w-0 max-w-[65%] items-center gap-1.5 overflow-hidden">
@@ -61,7 +61,7 @@ export function CustomerAddressBlock({
  badge,
  'min-w-0 shrink truncate',
  history.highRisk
- ? 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/60 text-tone-critical'
+ ? 'bg-tone-critical text-tone-critical-fg'
  : 'bg-fill text-ink bg-surface/[0.07] text-ink-disabled',
  )}
  >
@@ -76,7 +76,7 @@ export function CustomerAddressBlock({
  <span className={cn(badge, 'bg-tone-critical-fg font-semibold text-ink bg-tone-critical')}>{t('orderDrawer.probableDuplicate')}</span>
  ) : null}
  {order.externalChangedAt ? (
- <span className={cn(badge, 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/60 text-tone-warning')}>
+ <span className={cn(badge, 'bg-tone-warning text-tone-warning-fg')}>
  {t('orderDrawer.changedOnShop')}
  </span>
  ) : null}

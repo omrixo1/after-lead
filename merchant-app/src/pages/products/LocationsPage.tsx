@@ -369,7 +369,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
  <div className="text-body-xs uppercase tracking-wide text-ink-secondary text-ink-disabled">
  {t('products.locations.defaultCard')}
  </div>
- <div className="truncate text-heading-lg text-ink text-ink-disabled">
+ <div className="truncate text-heading-lg text-ink-disabled">
  {defaultWh ? defaultWh.name : '—'}
  </div>
  {defaultWh ? (
@@ -426,7 +426,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
  </span>
  <span className="min-w-0 flex-1">
  <span className="flex flex-wrap items-center gap-1.5">
- <span className="truncate text-body-md text-ink text-ink-disabled">
+ <span className="truncate text-body-md text-ink-disabled">
  {w.name}
  </span>
  {w.isDefault ? (
@@ -627,22 +627,22 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
 
  {boutiqueMode && mappings.length ? (
  <div className={cn(px.card, 'mt-4 px-4 py-3.5')}>
- <h2 className="mb-2 text-body-md text-ink text-ink-disabled">
+ <h2 className="mb-2 text-body-md text-ink-disabled">
  {t('products.locations.mappingTitle')}
  </h2>
  <ul className="divide-y divide-subtle divide-default">
  {mappings.map((m) => (
  <li key={m.locationId} className="flex flex-wrap items-start justify-between gap-2 py-2">
  <div className="min-w-0">
- <div className="text-body-md text-ink text-ink-disabled">{m.locationName}</div>
+ <div className="text-body-md text-ink-disabled">{m.locationName}</div>
  {m.locationAddress ? (
  <p className="mt-0.5 text-body-sm text-ink-secondary text-ink-disabled">{m.locationAddress}</p>
  ) : null}
  </div>
- <div className="text-body-sm text-ink text-ink-disabled">
+ <div className="text-body-sm text-ink-disabled">
  {m.warehouseName ? (
  <>
- <span className="font-medium text-ink text-ink-disabled">→ {m.warehouseName}</span>
+ <span className="font-medium text-ink-disabled">→ {m.warehouseName}</span>
  {m.warehouseIsDefault ? (
  <span className="ms-1.5 text-primary">{t('products.locations.default')}</span>
  ) : null}
@@ -692,7 +692,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
  className="size-4 accent-neutral-900 dark:accent-white"
  />
  <span className="min-w-0">
- <span className="block truncate text-body-md text-ink text-ink-disabled">
+ <span className="block truncate text-body-md text-ink-disabled">
  {w.name}
  </span>
  <span className="block truncate text-label-sm text-ink-secondary text-ink-disabled">
@@ -724,7 +724,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
  <ModalBody>
  {channelLockedEditor ? (
  <div className="rounded-[20px] bg-surface shadow-card border-0-secondary px-3 py-2.5 border-default bg-surface-0/50">
- <div className="text-body-md text-ink text-ink-disabled">{editor?.name}</div>
+ <div className="text-body-md text-ink-disabled">{editor?.name}</div>
  <p className="mt-0.5 text-label-sm text-ink-secondary text-ink-disabled">
  {[govLabel(editor?.governorate), editor?.city, editor?.address].filter(Boolean).join(' · ')}
  </p>
@@ -801,7 +801,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
  <div className="space-y-1 border-t border-subtle pt-3 border-default">
  <div className="flex items-center justify-between gap-4 py-2">
  <div className="min-w-0">
- <div className="text-body-md text-ink text-ink-disabled">
+ <div className="text-body-md text-ink-disabled">
  {t('products.locations.form.useAsSender')}
  </div>
  </div>
@@ -813,7 +813,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
  </div>
  <div className="flex items-center justify-between gap-4 py-2">
  <div className="min-w-0">
- <div className="text-body-md text-ink text-ink-disabled">
+ <div className="text-body-md text-ink-disabled">
  {t('products.locations.form.isDefault')}
  </div>
  </div>
@@ -825,7 +825,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
  </div>
  <div className="flex items-center justify-between gap-4 py-2">
  <div className="min-w-0">
- <div className="text-body-md text-ink text-ink-disabled">
+ <div className="text-body-md text-ink-disabled">
  {t('products.locations.form.active')}
  </div>
  <p className="mt-0.5 text-body-sm text-ink-secondary text-ink-disabled">

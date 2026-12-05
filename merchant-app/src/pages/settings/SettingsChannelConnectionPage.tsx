@@ -61,19 +61,19 @@ function tr(key: MessageKey, vars?: Record<string, string | number>): string {
 const DISPLAY_STATUS: Record<string, { label: MessageKey; className: string }> = {
  connected: {
  label: 'channelsUi.conn.status.connected',
- className: 'bg-tone-success text-tone-success-fg bg-tone-success-fg/40 text-tone-success',
+ className: 'bg-tone-success text-tone-success-fg',
  },
  sync_late: {
  label: 'channelsUi.conn.status.sync_late',
- className: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning',
+ className: 'bg-tone-warning text-tone-warning-fg',
  },
  action_required: {
  label: 'channelsUi.conn.status.action_required',
- className: 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/40 text-tone-critical',
+ className: 'bg-tone-critical text-tone-critical-fg',
  },
  disconnected: {
  label: 'channelsUi.conn.status.disconnected',
- className: 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ className: 'bg-fill text-ink-disabled',
  },
 }
 
@@ -98,9 +98,9 @@ function timeAgo(iso: string | null): string {
 }
 
 function HealthIcon({ state }: { state: 'ok' | 'warn' | 'error' }) {
- if (state === 'ok') return <CheckCircle2 className="size-4 shrink-0 text-tone-success-fg text-tone-success-fg" />
- if (state === 'warn') return <AlertTriangle className="size-4 shrink-0 text-tone-warning-fg text-tone-warning-fg" />
- return <XCircle className="size-4 shrink-0 text-tone-critical-fg text-tone-critical-fg" />
+ if (state === 'ok') return <CheckCircle2 className="size-4 shrink-0 text-tone-success-fg" />
+ if (state === 'warn') return <AlertTriangle className="size-4 shrink-0 text-tone-warning-fg" />
+ return <XCircle className="size-4 shrink-0 text-tone-critical-fg" />
 }
 
 /**
@@ -151,7 +151,7 @@ export function SettingsChannelConnectionPage() {
  if (!canManage) {
  return (
  <Card>
- <p className="text-[13.5px] text-ink text-ink-disabled">
+ <p className="text-[13.5px] text-ink-disabled">
  {t('channelsUi.conn.ownerOnly')}
  </p>
  </Card>
@@ -160,7 +160,7 @@ export function SettingsChannelConnectionPage() {
  if (!overview) {
  return (
  <Card>
- <p className="text-[13.5px] text-ink text-ink-disabled">{t('channelsUi.conn.notFound')}</p>
+ <p className="text-[13.5px] text-ink-disabled">{t('channelsUi.conn.notFound')}</p>
  <Link to="/app/settings/canaux/canaux-vente" className="mt-2 inline-block text-body-md">
  {t('channelsUi.conn.back')}
  </Link>
@@ -270,7 +270,7 @@ export function SettingsChannelConnectionPage() {
  {t('channelsUi.title')}
  </Link>
  <ChevronRight className="size-3.5" />
- <span className="font-medium text-ink text-ink-disabled">{channel.name}</span>
+ <span className="font-medium text-ink-disabled">{channel.name}</span>
  </nav>
 
  {/* En-tête */}
@@ -285,7 +285,7 @@ export function SettingsChannelConnectionPage() {
  </span>
  <div className="min-w-0 flex-1">
  <div className="flex flex-wrap items-center gap-2">
- <h2 className="text-chart-value tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-chart-value tracking-tight text-ink-disabled">
  {channel.name} — {integrationLabel(channel.integration, t)}
  </h2>
  {statusInfo ? (
@@ -445,7 +445,7 @@ export function SettingsChannelConnectionPage() {
  ) : (
  <>
  <Card>
- <h3 className="mb-4 text-heading-lg text-ink text-ink-disabled">
+ <h3 className="mb-4 text-heading-lg text-ink-disabled">
  {t('channelsUi.conn.ordersReceived')}
  </h3>
  <div className="flex h-40 items-end gap-1.5" role="img" aria-label={t('channelsUi.conn.ordersReceived14d')}>
@@ -481,7 +481,7 @@ export function SettingsChannelConnectionPage() {
  </Card>
 
  <Card>
- <h3 className="mb-3 text-heading-lg text-ink text-ink-disabled">
+ <h3 className="mb-3 text-heading-lg text-ink-disabled">
  {t('channelsUi.conn.recentActivity')}
  </h3>
  {overview.activity.length === 0 ? (
@@ -543,13 +543,13 @@ export function SettingsChannelConnectionPage() {
  {channel.integration === 'shopify' || channel.integration === 'woocommerce' ? (
  <Card className="scroll-mt-4" >
  <div id="commandes-entrantes">
- <h3 className="text-heading-lg text-ink text-ink-disabled">
+ <h3 className="text-heading-lg text-ink-disabled">
  {t('channelsUi.conn.incoming')}
  </h3>
  <p className="mb-4 mt-1 text-[12.5px] leading-5 text-ink-secondary text-ink-disabled">
  {t('channelsUi.conn.incomingDesc')}
  </p>
- <label className="grid max-w-md gap-1.5 text-[12.5px] font-medium text-ink text-ink-disabled">
+ <label className="grid max-w-md gap-1.5 text-[12.5px] font-medium text-ink-disabled">
  {t('channelsUi.conn.arrivalStage')}
  <select
  aria-label={t('channelsUi.conn.arrivalStageAria')}
@@ -597,7 +597,7 @@ export function SettingsChannelConnectionPage() {
  <aside className="min-w-0 space-y-4">
  {connection && health ? (
  <Card>
- <h3 className="mb-3 text-body-md text-ink text-ink-disabled">
+ <h3 className="mb-3 text-body-md text-ink-disabled">
  {t('channelsUi.conn.health.title')}
  </h3>
  <ul className="space-y-2.5 text-heading-md">
@@ -653,7 +653,7 @@ export function SettingsChannelConnectionPage() {
  ) : null}
 
  <Card>
- <h3 className="mb-3 text-body-md text-ink text-ink-disabled">
+ <h3 className="mb-3 text-body-md text-ink-disabled">
  {t('channelsUi.conn.details')}
  </h3>
  <dl className="space-y-2.5 text-label">
@@ -685,7 +685,7 @@ export function SettingsChannelConnectionPage() {
  </Card>
 
  <Card>
- <h3 className="mb-2 text-body-md text-ink text-ink-disabled">
+ <h3 className="mb-2 text-body-md text-ink-disabled">
  {t('channelsUi.conn.related')}
  </h3>
  <ul>
@@ -750,7 +750,7 @@ function KpiCard({
  return (
  <Card className="p-4">
  <p className="text-[11.5px] font-medium uppercase tracking-wide text-ink-disabled">{label}</p>
- <p className="mt-1.5 text-display-sm leading-7 tabular-nums text-ink text-ink-disabled">
+ <p className="mt-1.5 text-display-sm leading-7 tabular-nums text-ink-disabled">
  {value}
  </p>
  {hint ? (
@@ -773,7 +773,7 @@ function Detail({ label, value }: { label: string; value: string }) {
  return (
  <div className="flex items-baseline justify-between gap-3">
  <dt className="shrink-0 text-ink-disabled">{label}</dt>
- <dd className="min-w-0 truncate text-right font-medium text-ink text-ink-disabled" title={value}>
+ <dd className="min-w-0 truncate text-right font-medium text-ink-disabled" title={value}>
  {value}
  </dd>
  </div>
@@ -829,7 +829,7 @@ function ShopifyConnectState({
  state === 'READY_TO_INSTALL' ? 2 : state === 'IN_PROGRESS' || state === 'REQUESTED' ? 1 : 0
  return (
  <Card>
- <h3 className="mb-4 text-heading-lg text-ink text-ink-disabled">
+ <h3 className="mb-4 text-heading-lg text-ink-disabled">
  {t('channelsUi.conn.connectShopify')}
  </h3>
  <ol className="mb-6 flex items-center">
@@ -853,7 +853,7 @@ function ShopifyConnectState({
  <span
  className={cn(
  ['whitespace-nowrap', 'text-body-xs', 'font-medium'],
- current || done ? 'text-ink text-ink-disabled' : 'text-ink-disabled',
+ current || done ? 'text-ink-disabled' : 'text-ink-disabled',
  )}
  >
  {t(label)}
@@ -883,7 +883,7 @@ function ShopifyConnectState({
  value={shopDomain}
  onChange={(e) => onShopDomainChange(e.target.value)}
  placeholder={t('channelsUi.conn.shopifyDomainPh')}
- className="h-10 w-full rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md outline-none placeholder:text-ink-disabled focus:border-default border-default bg-surface/[0.04]"
+ className="h-10 w-full rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md outline-none placeholder:text-ink-disabled focus:border-default bg-surface/[0.04]"
  />
  </label>
  <Button type="button" disabled={busy || !shopDomain.trim()} onClick={onSubmit} loading={busy}>

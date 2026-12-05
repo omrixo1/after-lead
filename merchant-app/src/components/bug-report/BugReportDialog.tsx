@@ -260,7 +260,7 @@ export function BugReportDialog({
  <div>
  <label
  htmlFor="bug-report-description"
- className="mb-1.5 block text-body-sm text-ink text-ink-disabled"
+ className="mb-1.5 block text-body-sm text-ink-disabled"
  >
  {t('bugReport.descriptionLabel')}
  </label>
@@ -276,14 +276,14 @@ export function BugReportDialog({
  </div>
 
  <div>
- <p className="mb-1.5 text-body-sm text-ink text-ink-disabled">
+ <p className="mb-1.5 text-body-sm text-ink-disabled">
  {t('bugReport.screenshot')}
  </p>
  {screenshotUrl ? (
  <div className="flex items-start gap-3">
  <button
  type="button"
- className="overflow-hidden rounded-md border border-default border-default"
+ className="overflow-hidden rounded-md border border-default"
  onClick={() => setPreviewOpen(true)}
  title={t('bugReport.preview')}
  >
@@ -338,7 +338,7 @@ export function BugReportDialog({
  </div>
 
  <div>
- <p className="mb-1.5 text-body-sm text-ink text-ink-disabled">
+ <p className="mb-1.5 text-body-sm text-ink-disabled">
  {t('bugReport.attachments')}
  </p>
  <div className="flex flex-wrap items-center gap-2">
@@ -376,7 +376,7 @@ export function BugReportDialog({
  </div>
 
  <div>
- <p className="mb-1.5 text-body-sm text-ink text-ink-disabled">
+ <p className="mb-1.5 text-body-sm text-ink-disabled">
  {t('bugReport.voice')}
  </p>
  <div className="flex flex-wrap items-center gap-2">

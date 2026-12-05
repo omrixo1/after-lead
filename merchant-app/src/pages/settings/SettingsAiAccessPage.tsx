@@ -430,7 +430,7 @@ export function SettingsAiAccessPage() {
  <span className="min-w-0 truncate font-medium">{m.label}</span>
  </span>
  </td>
- <td className="px-3 py-2.5 text-ink text-ink-disabled">
+ <td className="px-3 py-2.5 text-ink-disabled">
  {t(ROLE_LABELS[roleKey])}
  </td>
  <td className="px-3 py-2.5">

@@ -151,7 +151,7 @@ function DialogTitle({
  return (
  <DialogPrimitive.Title
  data-slot="dialog-title"
- className={cn("text-heading-lg text-ink text-ink", className)}
+ className={cn("text-heading-lg text-ink", className)}
  {...props}
  />
  )
@@ -164,7 +164,7 @@ function DialogDescription({
  return (
  <DialogPrimitive.Description
  data-slot="dialog-description"
- className={cn("text-body-md text-ink-secondary text-ink-secondary", className)}
+ className={cn("text-body-md text-ink-secondary", className)}
  {...props}
  />
  )

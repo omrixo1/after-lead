@@ -36,7 +36,7 @@ export class ScanModalErrorBoundary extends Component<Props, State> {
  return (
  <div className="flex min-h-0 flex-1 flex-col">
  <div className="flex shrink-0 flex-col items-center gap-3 border-b border-default px-4 py-6 text-center border-default">
- <p className="text-heading-lg text-ink text-ink-disabled">
+ <p className="text-heading-lg text-ink-disabled">
  {translate(locale, 'scanUi.crashed')}
  </p>
  <Button

@@ -350,7 +350,7 @@ export function WorkspaceSwitcher({
  >
  <WorkspaceMark name={w.name} logo={w.logo} seed={w.tenantId} sizePx={24} />
  <span className="min-w-0 flex-1">
- <span className="block truncate text-body-md leading-5 text-ink text-ink-disabled">
+ <span className="block truncate text-body-md leading-5 text-ink-disabled">
  {w.name}
  </span>
  <span className="block truncate text-body-xs text-ink-secondary text-ink-disabled">

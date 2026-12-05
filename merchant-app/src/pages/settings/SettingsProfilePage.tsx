@@ -295,7 +295,7 @@ export function SettingsProfilePage() {
  if (!account) {
  return loadError ? (
  <div className={sx.page}>
- <p className="text-body-md text-tone-critical-fg text-tone-critical-fg">{loadError}</p>
+ <p className="text-body-md text-tone-critical-fg">{loadError}</p>
  </div>
  ) : (
  <SettingsPageSkeleton />
@@ -387,7 +387,7 @@ export function SettingsProfilePage() {
  placeholder="+216 98 123 456"
  />
  {phoneError ? (
- <p className="mt-1 text-body-sm text-tone-critical-fg text-tone-critical-fg">{t('settings.account.phoneHelp')}</p>
+ <p className="mt-1 text-body-sm text-tone-critical-fg">{t('settings.account.phoneHelp')}</p>
  ) : null}
  </SettingsField>
  <SettingsField label={t('settings.account.jobTitle')}>
@@ -412,7 +412,7 @@ export function SettingsProfilePage() {
  <SettingsSection title={t('settings.account.emailTitle')} tip={t('settings.account.emailDesc')}>
  <SettingsField label={t('settings.account.currentEmail')}>
  <div className="flex flex-wrap items-center gap-2">
- <span className="text-body-md text-ink text-ink-disabled">{account.email}</span>
+ <span className="text-body-md text-ink-disabled">{account.email}</span>
  {account.pendingEmail ? (
  <span className="inline-flex items-center rounded-full bg-tone-warning px-2 py-0.5 text-body-xs text-tone-warning-fg bg-tone-warning/20 text-tone-warning">
  {t('settings.account.emailPendingBadge')}
@@ -451,7 +451,7 @@ export function SettingsProfilePage() {
  />
  </SettingsField>
  {emailError ? (
- <p className="py-1 text-body-sm text-tone-critical-fg text-tone-critical-fg">{emailError}</p>
+ <p className="py-1 text-body-sm text-tone-critical-fg">{emailError}</p>
  ) : null}
  <div className="flex gap-2 py-2">
  <Button
@@ -527,7 +527,7 @@ export function SettingsProfilePage() {
  key={r.label}
  className={cn(
  'flex items-center gap-1.5 text-body-sm',
- r.ok ? 'text-tone-success-fg text-tone-success-fg' : 'text-ink-secondary text-ink-disabled',
+ r.ok ? 'text-tone-success-fg' : 'text-ink-secondary text-ink-disabled',
  )}
  >
  <Check className={cn('size-3.5', !r.ok && 'opacity-30')} />
@@ -547,10 +547,10 @@ export function SettingsProfilePage() {
  autoComplete="new-password"
  />
  {pwConfirm && pwConfirm !== pwNew ? (
- <p className="mt-1 text-body-sm text-tone-critical-fg text-tone-critical-fg">{t('settings.account.pwMismatch')}</p>
+ <p className="mt-1 text-body-sm text-tone-critical-fg">{t('settings.account.pwMismatch')}</p>
  ) : null}
  </SettingsField>
- <label className="flex cursor-pointer items-center gap-2 py-2 text-label text-ink text-ink-disabled">
+ <label className="flex cursor-pointer items-center gap-2 py-2 text-label text-ink-disabled">
  <input
  type="checkbox"
  checked={keepSession}
@@ -559,7 +559,7 @@ export function SettingsProfilePage() {
  />
  {t('settings.account.keepSession')}
  </label>
- {pwError ? <p className="py-1 text-label-sm text-tone-critical-fg text-tone-critical-fg">{pwError}</p> : null}
+ {pwError ? <p className="py-1 text-label-sm text-tone-critical-fg">{pwError}</p> : null}
  <div className="py-2">
  <Button
  type="button"
@@ -610,13 +610,13 @@ export function SettingsProfilePage() {
  )}
  </SettingsField>
  <SettingsField label={t('settings.account.memberSince')}>
- <span className="text-body-md text-ink text-ink-disabled">
+ <span className="text-body-md text-ink-disabled">
  {formatDate(account.memberSince ?? account.accountCreatedAt)}
  </span>
  </SettingsField>
  {account.tenantName ? (
  <SettingsField label={t('settings.account.workspace')}>
- <span className="text-body-md text-ink text-ink-disabled">{account.tenantName}</span>
+ <span className="text-body-md text-ink-disabled">{account.tenantName}</span>
  </SettingsField>
  ) : null}
  </div>

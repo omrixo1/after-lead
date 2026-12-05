@@ -173,7 +173,7 @@ export function SettingsBoutiquesPage() {
  if (!canManage) {
  return (
  <div className={sx.card}>
- <p className="text-[13.5px] text-ink text-ink-disabled">
+ <p className="text-[13.5px] text-ink-disabled">
  {t('channelsUi.shops.ownerOnly')}
  </p>
  </div>
@@ -222,7 +222,7 @@ export function SettingsBoutiquesPage() {
  <Store className="size-4" />
  </span>
  )}
- <span className="font-medium text-ink text-ink-disabled">{b.name}</span>
+ <span className="font-medium text-ink-disabled">{b.name}</span>
  {b.isDefault ? (
  <span className="rounded-full bg-tone-success px-2 py-0.5 text-body-xs text-tone-success-fg bg-tone-success/10 text-tone-success">
  {t('channelsUi.shops.default')}
@@ -230,15 +230,15 @@ export function SettingsBoutiquesPage() {
  ) : null}
  </span>
  </td>
- <td className="px-3 py-3 text-ink text-ink-disabled">
+ <td className="px-3 py-3 text-ink-disabled">
  {b.labelName || (
  <span className="text-ink-disabled">
  {t('channelsUi.shops.companySuffix', { name: companyLabel ?? t('channelsUi.shops.companyFallback') })}
  </span>
  )}
  </td>
- <td className="px-3 py-3 text-ink text-ink-disabled">{b.channelsCount}</td>
- <td className="px-3 py-3 text-ink text-ink-disabled">{b.ordersCount}</td>
+ <td className="px-3 py-3 text-ink-disabled">{b.channelsCount}</td>
+ <td className="px-3 py-3 text-ink-disabled">{b.ordersCount}</td>
  <td className="px-3 py-3 text-ink-secondary">
  {new Date(b.createdAt).toLocaleDateString(currentAppDateLocale())}
  </td>

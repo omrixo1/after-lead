@@ -63,7 +63,7 @@ function ShippingBreadcrumb({ name }: { name: string }) {
  {t('settings.nav.shipping')}
  </Link>
  <ChevronRight className="size-3.5" />
- <span className="font-medium text-ink text-ink-disabled">{name}</span>
+ <span className="font-medium text-ink-disabled">{name}</span>
  </nav>
  )
 }
@@ -131,7 +131,7 @@ function ShipperConnectPanel() {
  />
  <div className="min-w-0">
  <div className="flex flex-wrap items-center gap-2">
- <h1 className="text-heading-lg tracking-tight text-ink text-ink-disabled">
+ <h1 className="text-heading-lg tracking-tight text-ink-disabled">
  Shipper
  </h1>
  <InfoTip text={t('shippingUi.app.howItWorksTip')} />
@@ -139,8 +139,8 @@ function ShipperConnectPanel() {
  className={cn(
  'rounded-md px-1.5 py-0.5 text-body-xs',
  account?.connected
- ? 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success'
- : 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ ? 'bg-tone-success text-tone-success-fg'
+ : 'bg-fill text-ink-disabled',
  )}
  >
  {account?.connected ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
@@ -166,7 +166,7 @@ function ShipperConnectPanel() {
  <div className="space-y-4">
  <div className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="border-b border-subtle px-5 py-3.5 border-default/[0.06]">
- <h2 className="text-body-md text-ink text-ink-disabled">
+ <h2 className="text-body-md text-ink-disabled">
  {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
  </h2>
  </div>
@@ -176,7 +176,7 @@ function ShipperConnectPanel() {
  <dl className="grid grid-cols-2 gap-3 text-body-md">
  <div>
  <dt className="text-body-xs uppercase tracking-wide text-ink-disabled">{t('shippingUi.app.organisation')}</dt>
- <dd className="mt-0.5 font-medium text-ink text-ink-disabled">
+ <dd className="mt-0.5 font-medium text-ink-disabled">
  {account.orgName || 'Shipper'}
  </dd>
  </div>
@@ -186,7 +186,7 @@ function ShipperConnectPanel() {
  ? t('shippingUi.app.serviceMode')
  : t('shippingUi.app.warehouse')}
  </dt>
- <dd className="mt-0.5 font-medium text-ink text-ink-disabled">
+ <dd className="mt-0.5 font-medium text-ink-disabled">
  {account.serviceMode === 'DELIVERY_ONLY'
  ? t('shippingUi.app.modeDelivery')
  : (account.warehouse?.name ?? 'Shipper')}
@@ -270,7 +270,7 @@ function ShipperConnectPanel() {
  }}
  >
  <label className="block">
- <span className="text-label text-ink text-ink-disabled">{t('shippingUi.app.apiKey')}</span>
+ <span className="text-label text-ink-disabled">{t('shippingUi.app.apiKey')}</span>
  <span className="mt-1 block text-body-sm text-ink-secondary">
  {t('shippingUi.app.apiKeyHint')}
  </span>
@@ -387,15 +387,15 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
  <ShippingBreadcrumb name={meta.displayName} />
  <div className="mb-5 flex items-start gap-3">
  <div className="flex size-12 items-center justify-center rounded-xl bg-fill bg-surface-0">
- <Truck className="size-6 text-ink text-ink-disabled" />
+ <Truck className="size-6 text-ink-disabled" />
  </div>
  <div>
- <h1 className="text-heading-lg text-ink text-ink-disabled">{meta.displayName}</h1>
+ <h1 className="text-heading-lg text-ink-disabled">{meta.displayName}</h1>
  </div>
  </div>
 
  {meta.comingSoon ? (
- <p className="rounded-xl border border-dashed border-default px-4 py-6 text-body-md text-ink-secondary">
+ <p className="border-0 shadow-card rounded-xl border-0 px-4 py-6 text-body-md text-ink-secondary">
  {t('shippingUi.app.comingSoon')}
  </p>
  ) : loading ? (
@@ -404,11 +404,11 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
  <div className="max-w-2xl space-y-3">
  <div className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card px-4 py-3 text-body-md">
  <p className="text-ink-secondary">{t('shippingUi.app.status')}</p>
- <p className="mt-1 font-medium text-ink text-ink-disabled">
+ <p className="mt-1 font-medium text-ink-disabled">
  {accounts.some((row) => row.active) ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
  </p>
  {current ? (
- <p className="mt-2 text-ink text-ink-disabled">
+ <p className="mt-2 text-ink-disabled">
  {t('shippingUi.app.accountLine', { name: current.name })}
  {current.isDefault ? t('shippingUi.app.defaultCarrierSuffix') : ''}
  {current.warehouseName ? ` · ${current.warehouseName}` : ''}
@@ -427,7 +427,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
  )}
  >
  <div className="min-w-0 flex-1">
- <p className="truncate text-body-md text-ink text-ink-disabled">{acc.name}</p>
+ <p className="truncate text-body-md text-ink-disabled">{acc.name}</p>
  <p className="text-body-sm text-ink-secondary">
  {acc.isDefault ? `${t('orderActions.accountDefault')} · ` : ''}
  {acc.active ? t('orderActions.accountActive') : t('orderActions.accountInactive')}

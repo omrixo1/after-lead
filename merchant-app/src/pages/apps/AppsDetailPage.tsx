@@ -158,7 +158,7 @@ export function AppsDetailPage() {
  </div>
  <div className="min-w-0 flex-1">
  <div className="flex flex-wrap items-center gap-2">
- <h1 className="text-chart-value tracking-tight text-ink text-ink-disabled">
+ <h1 className="text-chart-value tracking-tight text-ink-disabled">
  {meta?.displayName ?? provider}
  </h1>
  {meta && !isShopify && meta.category in CATEGORY_KEY ? (
@@ -354,7 +354,7 @@ function Panel({
  return (
  <div className={cn('min-w-0 overflow-hidden rounded-xl border', tone.headerLine, tone.surface)}>
  <div className="flex items-center justify-between gap-2 border-b border-subtle px-4 py-2.5 border-default/[0.06]">
- <h2 className="text-heading-md text-ink text-ink-disabled">{title}</h2>
+ <h2 className="text-heading-md text-ink-disabled">{title}</h2>
  {meta != null ? (
  <span className="rounded-md bg-fill px-1.5 py-0.5 text-body-xs tabular-nums text-ink bg-surface/10 text-ink-disabled">
  {meta}
@@ -371,10 +371,10 @@ function StatusPill({ status, label }: { status: AppConnectionRow['status']; lab
  <span
  className={cn(
  'inline-flex max-w-full truncate whitespace-nowrap rounded-md px-2 py-0.5 text-body-sm',
- status === 'CONNECTED' && 'bg-tone-success text-tone-success-fg bg-tone-success-fg/40 text-tone-success',
- status === 'PENDING' && 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning',
- status === 'ERROR' && 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/40 text-tone-critical',
- status === 'DISCONNECTED' && 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ status === 'CONNECTED' && 'bg-tone-success text-tone-success-fg',
+ status === 'PENDING' && 'bg-tone-warning text-tone-warning-fg',
+ status === 'ERROR' && 'bg-tone-critical text-tone-critical-fg',
+ status === 'DISCONNECTED' && 'bg-fill text-ink-disabled',
  )}
  title={label}
  >

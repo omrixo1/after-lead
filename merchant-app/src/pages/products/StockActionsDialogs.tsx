@@ -664,7 +664,7 @@ export function StockActionsDialogs({
  >
  <Thumb src={h.imageUrl ?? h.product.imageUrl} />
  <div className="min-w-0 flex-1">
- <p className="truncate text-body-md text-ink text-ink-disabled">
+ <p className="truncate text-body-md text-ink-disabled">
  {h.product.title}
  {sub ? (
  <span className="font-normal text-ink-secondary"> · {sub}</span>
@@ -698,7 +698,7 @@ export function StockActionsDialogs({
  <div className="min-w-0 flex-1">
  <div className="flex items-start justify-between gap-2">
  <div className="min-w-0">
- <p className="truncate text-body-md text-ink text-ink-disabled">
+ <p className="truncate text-body-md text-ink-disabled">
  {line.productTitle}
  {sub ? (
  <span className="font-normal text-ink-secondary"> · {sub}</span>
@@ -707,7 +707,7 @@ export function StockActionsDialogs({
  {line.sku ? (
  <p className="text-body-xs text-ink-secondary">{t('productsUi.stock.sku', { sku: line.sku })}</p>
  ) : null}
- <p className="mt-1 text-body-sm text-ink text-ink-disabled">
+ <p className="mt-1 text-body-sm text-ink-disabled">
  {mode === 'transfer' ? (
  <span className="tabular-nums">
  {fromWh?.name ?? t('productsUi.stock.source')} {line.sourceAvailable} →{' '}
@@ -813,7 +813,7 @@ export function StockActionsDialogs({
  )
  })}
  {!lines.length ? (
- <li className="rounded-xl border border-dashed border-default px-3 py-8 text-center text-body-md text-ink-secondary border-default">
+ <li className="shadow-none rounded-xl border-0 px-3 py-8 text-center text-body-md text-ink-secondary ">
  {t('productsUi.stock.emptyLines')}
  </li>
  ) : null}

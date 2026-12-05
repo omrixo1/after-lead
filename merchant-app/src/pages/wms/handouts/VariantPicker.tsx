@@ -114,8 +114,8 @@ export function VariantPicker({
  <ul
  className={
  inlineResults
- ? 'relative z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
- : 'absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
+ ? 'relative z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border-0 bg-popover p-1 shadow-lg'
+ : 'absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border-0 bg-popover p-1 shadow-lg'
  }
  >
  {hits.length === 0 ? (
@@ -147,7 +147,7 @@ export function VariantPicker({
  <span
  className={cn(
  'shrink-0 text-xs font-medium tabular-nums',
- h.shelfStock > 0 ? 'text-tone-success-fg text-tone-success' : 'text-tone-critical-fg text-tone-critical-fg',
+ h.shelfStock > 0 ? 'text-tone-success-fg text-tone-success' : 'text-tone-critical-fg',
  )}
  >
  {h.shelfStock > 0 ? t('wmsHandout.search.stock', { n: h.shelfStock }) : t('wmsHandout.search.out')}

@@ -911,9 +911,9 @@ export function ScanBatchModal({
  <div
  className={cn(
  'shrink-0 border-b px-4 py-4 text-center transition-colors border-default',
- flashZone === 'ok' && 'motion-flash-ok bg-tone-success bg-tone-success-fg/40',
- flashZone === 'warn' && 'motion-flash-warn bg-tone-warning bg-tone-warning-fg/40',
- flashZone === 'err' && 'motion-flash-err motion-shake bg-tone-critical bg-tone-critical-fg/40',
+ flashZone === 'ok' && 'motion-flash-ok bg-tone-success-fg/40',
+ flashZone === 'warn' && 'motion-flash-warn bg-tone-warning-fg/40',
+ flashZone === 'err' && 'motion-flash-err motion-shake bg-tone-critical-fg/40',
  !flashZone && 'bg-surface-secondary bg-surface/[0.03]',
  )}
  >
@@ -922,7 +922,7 @@ export function ScanBatchModal({
  'text-heading-lg',
  packWrong
  ? 'text-tone-critical-fg text-tone-critical'
- : 'text-ink text-ink-disabled',
+ : 'text-ink-disabled',
  )}
  >
  {statusMsg}
@@ -1031,7 +1031,7 @@ export function ScanBatchModal({
  className={cn(
  'border-b border-subtle border-default',
  freshRowIds.has(r.id) && 'motion-row-enter',
- r.flash && 'bg-tone-warning bg-tone-warning-fg/50',
+ r.flash && 'bg-tone-warning-fg/50',
  r.verification === 'ok' && 'bg-tone-success/40 bg-tone-success-fg/20',
  (r.verification === 'cancelled' ||
  r.verification === 'revoked' ||
@@ -1136,7 +1136,7 @@ export function ScanBatchModal({
  </p>
  ) : null}
  {actionNotice ? (
- <p className="text-body-sm text-ink text-ink-disabled">
+ <p className="text-body-sm text-ink-disabled">
  {actionNotice}
  </p>
  ) : null}

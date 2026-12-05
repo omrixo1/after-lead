@@ -271,7 +271,7 @@ export function SettingsShippingPage() {
  tip={t('shippingUi.settings.senderHelp')}
  >
  <div className="rounded-[20px] bg-surface shadow-card border-0-secondary px-3.5 py-3 border-default bg-surface-0/60">
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('shippingUi.settings.senderLine', { sender: senderSummary })}
  </p>
  <Link

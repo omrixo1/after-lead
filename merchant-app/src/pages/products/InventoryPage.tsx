@@ -742,7 +742,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
  <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums)}>{item.qty}</td>
  <td className="px-3 py-2.5">
  <span className="inline-flex items-center gap-1.5">
- <span className={item.overdue ? 'font-medium text-tone-critical-fg text-tone-critical-fg' : dt.secondary}>
+ <span className={item.overdue ? 'font-medium text-tone-critical-fg' : dt.secondary}>
  {qcAgeLabel(item.ageHours)}
  </span>
  {item.overdue ? (
@@ -851,7 +851,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
  <FilterSelectItem value="available">{t('productsUi.inv.sort.available')}</FilterSelectItem>
  <FilterSelectItem value="lastMovement">{t('productsUi.inv.sort.lastMovement')}</FilterSelectItem>
  </FilterSelect>
- <label className="inline-flex cursor-pointer items-center gap-2 text-label-sm text-ink text-ink-disabled">
+ <label className="inline-flex cursor-pointer items-center gap-2 text-label-sm text-ink-disabled">
  <input
  type="checkbox"
  checked={includeNonPhysical}
@@ -949,7 +949,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
  </span>
  )}
  <div className="min-w-0">
- <p className="truncate font-medium text-ink text-ink-disabled">
+ <p className="truncate font-medium text-ink-disabled">
  {r.productTitle}
  </p>
  {sub ? (
@@ -964,7 +964,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
  <PhysicalQty value={r.onHand} inBags={r.inBags} inExpedition={r.inExpedition} />
  {(r.withPacker ?? 0) > 0 ? (
- <span className="block text-body-xs font-normal text-tone-warning-fg text-tone-warning-fg">
+ <span className="block text-body-xs font-normal text-tone-warning-fg">
  {t('productsUi.inv.withPacker', { n: r.withPacker ?? 0 })}
  </span>
  ) : null}
@@ -980,7 +980,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
  })}
  >
  {(r.qualityControl ?? 0) + (r.damaged ?? 0) > 0 ? (
- <span className="font-medium text-tone-warning-fg text-tone-warning-fg">
+ <span className="font-medium text-tone-warning-fg">
  {(r.qualityControl ?? 0) + (r.damaged ?? 0)}
  </span>
  ) : (
@@ -1194,7 +1194,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
  max={bucketAction?.maxQty ?? 1}
  value={bucketQty}
  onChange={(e) => setBucketQty(e.target.value)}
- className="h-9 w-full rounded-lg border border-default bg-surface px-3 text-body-md outline-none focus:border-default border-default bg-surface-0"
+ className="h-9 w-full rounded-lg border border-default bg-surface px-3 text-body-md outline-none focus:border-default bg-surface-0"
  />
  </div>
  {bucketError ? <ModalFieldHelp error>{bucketError}</ModalFieldHelp> : null}

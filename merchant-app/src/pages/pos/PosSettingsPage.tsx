@@ -132,13 +132,13 @@ export function PosSettingsPage() {
 
  <Field label={t('pos.settings.defaultCustomer')}>
  <input
- className="h-10 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="shadow-none h-10 w-full rounded-xl border-0 px-3 text-body-md bg-surface-0"
  value={reg.defaultCustomerName}
  onChange={(e) => setReg({ ...reg, defaultCustomerName: e.target.value })}
  />
  </Field>
 
- <div className="flex items-center justify-between gap-4 rounded-xl border border-default px-4 py-3 border-default">
+ <div className="shadow-none flex items-center justify-between gap-4 rounded-xl border-0 px-4 py-3 ">
  <p className="text-body-md">{t('pos.settings.printReceipt')}</p>
  <Switch
  checked={reg.printReceipt}
@@ -146,7 +146,7 @@ export function PosSettingsPage() {
  />
  </div>
 
- <div className="flex items-center justify-between gap-4 rounded-xl border border-default px-4 py-3 border-default">
+ <div className="shadow-none flex items-center justify-between gap-4 rounded-xl border-0 px-4 py-3 ">
  <div>
  <p className="text-body-md">{t('pos.settings.sellWithoutStock')}</p>
  <p className="text-body-sm text-ink-secondary">{t('pos.settings.sellWithoutStockHelp')}</p>

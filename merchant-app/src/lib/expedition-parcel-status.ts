@@ -20,35 +20,35 @@ export function parcelStatusChip(
  if (row.lastError?.includes(MISSING_MARKER)) {
  return {
  key: 'exp.parcels.status.missing',
- className: 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/50 text-tone-critical',
+ className: 'bg-tone-critical text-tone-critical-fg',
  }
  }
  if (row.lastError) {
  return {
  key: 'exp.parcels.status.carrierError',
- className: 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/50 text-tone-critical',
+ className: 'bg-tone-critical text-tone-critical-fg',
  }
  }
  if (row.status === 'DELIVERED' || row.status === 'PAID') {
  return {
  key: 'exp.parcels.status.delivered',
- className: 'bg-tone-info text-tone-info-fg bg-tone-info-fg/50 text-tone-info',
+ className: 'bg-tone-info text-tone-info-fg',
  }
  }
  if (row.status.startsWith('RETURN')) {
  return {
  key: 'exp.parcels.status.return',
- className: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning',
+ className: 'bg-tone-warning text-tone-warning-fg',
  }
  }
  if (lotHanded || row.status === 'OUT_FOR_DELIVERY' || row.status === 'SHIPPED') {
  return {
  key: 'exp.parcels.status.handed',
- className: 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success',
+ className: 'bg-tone-success text-tone-success-fg',
  }
  }
  return {
  key: 'exp.parcels.status.toHand',
- className: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning',
+ className: 'bg-tone-warning text-tone-warning-fg',
  }
 }

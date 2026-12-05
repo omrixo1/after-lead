@@ -73,11 +73,11 @@ function guidanceClass(tone: OrderLookupGuidance['tone']) {
  case 'danger':
  return 'border-tone-critical bg-tone-critical-fg text-ink'
  case 'warning':
- return 'border-tone-warning bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning'
+ return 'border-tone-warning bg-tone-warning text-tone-warning-fg'
  case 'success':
- return 'border-tone-success bg-tone-success text-tone-success-fg bg-tone-success-fg/40 text-tone-success'
+ return 'border-tone-success bg-tone-success text-tone-success-fg'
  case 'info':
- return 'border-tone-info bg-tone-info text-tone-info-fg bg-tone-info-fg/40 text-tone-info'
+ return 'border-tone-info bg-tone-info text-tone-info-fg'
  default:
  return 'border-default bg-surface-secondary text-ink border-default bg-surface/[0.04] text-ink-disabled'
  }
@@ -91,7 +91,7 @@ function statusText(status: string, t: (key: MessageKey) => string): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
  return (
  <section className="space-y-2">
- <h3 className="text-heading-md text-ink text-ink-disabled">
+ <h3 className="text-heading-md text-ink-disabled">
  {title}
  </h3>
  {children}
@@ -103,7 +103,7 @@ function Kv({ label, value }: { label: string; value: ReactNode }) {
  return (
  <div className="min-w-0">
  <dt className="text-label-sm text-ink-secondary">{label}</dt>
- <dd className="truncate text-label text-ink text-ink-disabled">{value || '—'}</dd>
+ <dd className="truncate text-label text-ink-disabled">{value || '—'}</dd>
  </div>
  )
 }
@@ -632,7 +632,7 @@ export function GlobalScanner() {
  }
  }}
  placeholder={t('scanUi.lookup.placeholder')}
- className="h-11 w-full rounded-[20px] bg-surface shadow-card border-0-secondary px-3 text-heading-lg outline-none focus:border-default border-default bg-surface/[0.04]"
+ className="h-11 w-full rounded-[20px] bg-surface shadow-card border-0-secondary px-3 text-heading-lg outline-none focus:border-default bg-surface/[0.04]"
  autoComplete="off"
  autoCorrect="off"
  spellCheck={false}

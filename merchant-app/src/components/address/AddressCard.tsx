@@ -134,13 +134,13 @@ export function AddressCard({
  >
  <div className="flex min-h-7 items-center gap-2">
  <MapPin className="size-3.5 shrink-0 text-ink-secondary text-ink-disabled" aria-hidden />
- <h3 className="text-xs font-medium uppercase tracking-[0.04em] text-ink text-ink-disabled">
+ <h3 className="text-xs font-medium uppercase tracking-[0.04em] text-ink-disabled">
  {t('address.title')}
  </h3>
  {missingText ? (
  <span
  data-testid="address-missing"
- className="inline-flex items-center gap-1 text-xs font-medium text-tone-warning-fg text-tone-warning-fg"
+ className="inline-flex items-center gap-1 text-xs font-medium text-tone-warning-fg"
  >
  <AlertTriangle className="size-3.5" aria-hidden />
  {missingText}
@@ -189,15 +189,15 @@ export function AddressCard({
  </form>
  ) : (
  <div className="mt-1 space-y-0.5 text-sm leading-5" dir="auto">
- <p data-testid="address-line1" className="break-words text-ink text-ink-disabled">
+ <p data-testid="address-line1" className="break-words text-ink-disabled">
  {blankAddressPart(value.shippingAddress) ? (
- <span className="italic text-tone-warning-fg text-tone-warning-fg">{t('address.missing.street')}</span>
+ <span className="italic text-tone-warning-fg">{t('address.missing.street')}</span>
  ) : (
  street
  )}
  </p>
- <p data-testid="address-line2" className="text-ink text-ink-disabled">
- {zone || <span className="italic text-tone-warning-fg text-tone-warning-fg">{t('address.missing.governorate')}</span>}
+ <p data-testid="address-line2" className="text-ink-disabled">
+ {zone || <span className="italic text-tone-warning-fg">{t('address.missing.governorate')}</span>}
  </p>
  </div>
  )}

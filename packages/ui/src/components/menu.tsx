@@ -144,7 +144,7 @@ function MenuSearch({
  onChange={(e) => onChange(e.target.value)}
  placeholder={strings.search}
  aria-label={strings.search}
- className="h-6 w-full min-w-0 bg-transparent text-label text-ink outline-none placeholder:text-ink-disabled text-ink-disabled"
+ className="h-6 w-full min-w-0 bg-transparent text-label text-ink outline-none placeholder:text-ink-disabled"
  onKeyDown={(e) => {
  if (e.key === 'Escape' || e.key === 'Tab') return
  if (e.key === 'ArrowDown' || e.key === 'Enter') {
@@ -246,7 +246,7 @@ function DropdownMenuItem({
  className={cn(
  ITEM_CLASS,
  variant === 'destructive' &&
- 'text-tone-critical-fg focus:bg-tone-critical/10 focus:text-tone-critical-fg text-tone-critical-fg focus:bg-tone-critical/15 focus:text-tone-critical [&_svg]:text-tone-critical-fg focus:[&_svg]:text-tone-critical-fg dark:[&_svg]:text-tone-critical-fg dark:focus:[&_svg]:text-tone-critical',
+ 'text-tone-critical-fg focus:bg-tone-critical/10 focus:text-tone-critical-fg focus:bg-tone-critical/15 focus:text-tone-critical [&_svg]:text-tone-critical-fg focus:[&_svg]:text-tone-critical-fg dark:[&_svg]:text-tone-critical-fg dark:focus:[&_svg]:text-tone-critical',
  className,
  )}
  {...props}

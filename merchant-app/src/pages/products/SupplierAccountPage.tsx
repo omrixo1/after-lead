@@ -83,7 +83,7 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
  return (
  <div className="grid grid-cols-[minmax(0,170px)_1fr] gap-2 border-b border-subtle py-2 last:border-0 border-default">
  <dt className="text-ink-secondary">{label}</dt>
- <dd className="min-w-0 text-ink text-ink-disabled">{children}</dd>
+ <dd className="min-w-0 text-ink-disabled">{children}</dd>
  </div>
  )
 }
@@ -381,11 +381,11 @@ export function SupplierAccountPage() {
  </span>
  ) : null}
  {detail.mf ? (
- <span className="font-mono text-ink text-ink-disabled">
+ <span className="font-mono text-ink-disabled">
  MF {String(detail.mf)}
  </span>
  ) : null}
- {phone ? <span className="text-ink text-ink-disabled">{phone}</span> : null}
+ {phone ? <span className="text-ink-disabled">{phone}</span> : null}
  <span
  className={cn(
  'rounded-full px-2 py-0.5 font-medium',
@@ -463,7 +463,7 @@ export function SupplierAccountPage() {
  <p
  className={cn(
  'mt-1 text-heading-lg tabular-nums',
- kpis.owed > 0 ? 'text-tone-critical-fg text-tone-critical-fg' : undefined,
+ kpis.owed > 0 ? 'text-tone-critical-fg' : undefined,
  )}
  >
  {millimesToLabel(kpis.owed)}

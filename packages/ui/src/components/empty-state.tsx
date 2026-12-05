@@ -32,7 +32,7 @@ function EmptyState({
  >
  <Icon className="size-5 shrink-0 text-ink-disabled text-ink-secondary" strokeWidth={1.5} />
  <div className="min-w-0">
- <p className="text-heading-md text-ink text-ink-disabled">{title}</p>
+ <p className="text-heading-md text-ink-disabled">{title}</p>
  {description ? (
  <p className="text-body-sm text-ink-secondary text-ink-disabled">{description}</p>
  ) : null}
@@ -51,7 +51,7 @@ function EmptyState({
  <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-fill text-ink-disabled al-empty-in bg-surface/[0.06] text-ink-secondary">
  <Icon className="size-7" strokeWidth={1.5} />
  </span>
- <p className="text-display-sm text-ink text-ink-disabled">{title}</p>
+ <p className="text-display-sm text-ink-disabled">{title}</p>
  {description ? (
  <p className="text-body-md mt-1 max-w-sm text-ink-secondary text-ink-disabled">
  {description}

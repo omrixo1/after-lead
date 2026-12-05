@@ -140,26 +140,26 @@ const NO_SUGGESTED: SuggestedProduct[] = []
 const MOVE_FILTER_TYPES = ['RECEIVE', 'ADJUST', 'RESERVE', 'RELEASE', 'SHIP', 'RETURN_IN', 'DAMAGED'] as const
 
 const ORDER_STATUS_TONE: Record<string, string> = {
- PENDING: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning',
- CONFIRMED: 'bg-tone-info text-tone-info-fg bg-tone-info-fg/50 text-tone-info',
- AWAITING_STOCK: 'bg-tone-caution text-tone-caution-fg bg-tone-caution-fg/50 text-tone-caution',
- PACKING: 'bg-tone-info text-tone-info-fg bg-tone-info-fg/50 text-tone-info',
- READY_TO_SHIP: 'bg-tone-info text-tone-info-fg bg-tone-info-fg/50 text-tone-info',
- POSTPONED: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning',
- SHIPPED: 'bg-tone-info text-tone-info-fg bg-tone-info-fg/50 text-tone-info',
- OUT_FOR_DELIVERY: 'bg-tone-info text-tone-info-fg bg-tone-info-fg/50 text-tone-info',
- DELIVERY_FAILED: 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/50 text-tone-critical',
- DELIVERED: 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success',
- PAID: 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success',
- CANCELLED: 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/50 text-tone-critical',
- RETURN_IN_TRANSIT: 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/50 text-tone-critical',
+ PENDING: 'bg-tone-warning text-tone-warning-fg',
+ CONFIRMED: 'bg-tone-info text-tone-info-fg',
+ AWAITING_STOCK: 'bg-tone-caution text-tone-caution-fg',
+ PACKING: 'bg-tone-info text-tone-info-fg',
+ READY_TO_SHIP: 'bg-tone-info text-tone-info-fg',
+ POSTPONED: 'bg-tone-warning text-tone-warning-fg',
+ SHIPPED: 'bg-tone-info text-tone-info-fg',
+ OUT_FOR_DELIVERY: 'bg-tone-info text-tone-info-fg',
+ DELIVERY_FAILED: 'bg-tone-critical text-tone-critical-fg',
+ DELIVERED: 'bg-tone-success text-tone-success-fg',
+ PAID: 'bg-tone-success text-tone-success-fg',
+ CANCELLED: 'bg-tone-critical text-tone-critical-fg',
+ RETURN_IN_TRANSIT: 'bg-tone-critical text-tone-critical-fg',
  RETURNED: 'bg-fill text-ink bg-surface-0/50 text-ink-disabled',
  UNREACHABLE: 'bg-fill text-ink bg-surface-0/50 text-ink-disabled',
 }
 
 function StatusPill({ status }: { status: string }) {
  const { t } = useI18n()
- const tone = ORDER_STATUS_TONE[status] ?? 'bg-fill text-ink bg-surface/10 text-ink-disabled'
+ const tone = ORDER_STATUS_TONE[status] ?? 'bg-fill text-ink-disabled'
  const label = (t(`workflow.status.${status}` as MessageKey) as string | undefined) ?? status
  return (
  <span className={cn('inline-flex rounded-md px-1.5 py-0.5 text-body-xs', tone)}>
@@ -169,9 +169,9 @@ function StatusPill({ status }: { status: string }) {
 }
 
 function availTone(available: number, reorderPoint: number) {
- if (available <= 0) return 'text-tone-critical-fg text-tone-critical-fg'
- if (available <= reorderPoint) return 'text-tone-warning-fg text-tone-warning-fg'
- return 'text-tone-success-fg text-tone-success-fg'
+ if (available <= 0) return 'text-tone-critical-fg'
+ if (available <= reorderPoint) return 'text-tone-warning-fg'
+ return 'text-tone-success-fg'
 }
 
 function availCardTone(available: number, reorderPoint: number) {
@@ -495,7 +495,7 @@ export function ProductDetailSheet({
  className={cn(
  'rounded-md px-2 py-0.5 text-body-xs',
  status === 'ACTIVE'
- ? 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success'
+ ? 'bg-tone-success text-tone-success-fg'
  : 'bg-fill-hover text-ink bg-surface/10 text-ink-disabled',
  )}
  >
@@ -607,7 +607,7 @@ export function ProductDetailSheet({
  ) : null}
  <TabsContent value="stock" className="mt-0 space-y-5 outline-none">
  {channelLocked ? (
- <div className="rounded-2xl border border-tone-warning bg-tone-warning px-4 py-3 text-body-md text-tone-warning-fg border-tone-warning/40 bg-tone-warning-fg/30 text-tone-warning">
+ <div className="shadow-none rounded-2xl border-0 bg-tone-warning px-4 py-3 text-body-md text-tone-warning-fg bg-tone-warning-fg/30 text-tone-warning">
  <p className="font-medium">{channelLockMsg}</p>
  {shopifyLink ? (
  <a
@@ -626,7 +626,7 @@ export function ProductDetailSheet({
  <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
  <div
  className={cn(
- 'rounded-2xl border px-4 py-4 sm:col-span-2',
+ 'rounded-2xl border-0 px-4 py-4 sm:col-span-2',
  availCardTone(totals.available, totals.maxReorder),
  )}
  >
@@ -670,7 +670,7 @@ export function ProductDetailSheet({
  </div>
  </div>
  <div className="grid grid-cols-3 gap-3 sm:col-span-3 sm:grid-cols-3">
- <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
+ <div className={cn('shadow-none', 'rounded-2xl border-0 px-3.5 py-4', dt.surface, dt.headerLine)}>
  <Tooltip>
  <TooltipTrigger asChild>
  <div className={cn('cursor-help text-body-sm', dt.secondary)}>
@@ -691,7 +691,7 @@ export function ProductDetailSheet({
  {totals.reserved}
  </div>
  </div>
- <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
+ <div className={cn('shadow-none', 'rounded-2xl border-0 px-3.5 py-4', dt.surface, dt.headerLine)}>
  <Tooltip>
  <TooltipTrigger asChild>
  <div className={cn('cursor-help text-body-sm', dt.secondary)}>
@@ -710,7 +710,7 @@ export function ProductDetailSheet({
  <PhysicalQty value={totals.onHand} inBags={totals.inBags} inExpedition={totals.inExpedition} />
  </div>
  </div>
- <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
+ <div className={cn('shadow-none', 'rounded-2xl border-0 px-3.5 py-4', dt.surface, dt.headerLine)}>
  <div className={cn('text-body-sm', dt.secondary)}>{t('productsUi.detail.value')}</div>
  <div
  className={cn(
@@ -738,7 +738,7 @@ export function ProductDetailSheet({
  </div>
  </TooltipProvider>
 
- <div className="flex items-start justify-between gap-3 rounded-2xl border border-default px-4 py-3.5 border-default">
+ <div className="shadow-none flex items-start justify-between gap-3 rounded-2xl border-0 px-4 py-3.5 ">
  <div className="min-w-0 pe-2">
  <div className={cn('text-body-md', dt.primary)}>{t('productsUi.detail.active')}</div>
  <p className={cn('mt-1 text-body-sm', dt.secondary)}>
@@ -951,10 +951,10 @@ export function ProductDetailSheet({
  </div>
  {selectedVariantId && canManage ? (
  <div className="mt-4 rounded-xl border border-default p-3 border-default">
- <p className="text-body-sm text-ink text-ink-disabled">
+ <p className="text-body-sm text-ink-disabled">
  {t('productsUi.detail.aliases')}
  </p>
- <ul className="mt-2 space-y-1 text-body-sm font-mono text-ink text-ink-disabled">
+ <ul className="mt-2 space-y-1 text-body-sm font-mono text-ink-disabled">
  {aliases.map((a) => (
  <li key={a.id}>
  {a.value}{' '}
@@ -1077,7 +1077,7 @@ export function ProductDetailSheet({
  </table>
  </div>
  ) : (
- <p className={cn('rounded-2xl border border-dashed px-4 py-6 text-center text-body-md', dt.secondary, dt.headerLine)}>
+ <p className={cn('border-0 shadow-card', 'rounded-2xl border-0 px-4 py-6 text-center text-body-md', dt.secondary, dt.headerLine)}>
  {t('productsUi.detail.offersEmpty')}
  </p>
  )}
@@ -1233,7 +1233,7 @@ export function ProductDetailSheet({
  </li>
  ))}
  {!movements.length ? (
- <li className={cn('rounded-xl border border-dashed px-4 py-10 text-center text-body-md', dt.secondary, dt.headerLine)}>
+ <li className={cn('border-0 shadow-card', 'rounded-xl border-0 px-4 py-10 text-center text-body-md', dt.secondary, dt.headerLine)}>
  {t('productsUi.detail.noMovements')}
  </li>
  ) : null}
@@ -1245,7 +1245,7 @@ export function ProductDetailSheet({
  <label className="block">
  <span className={cn('text-label-sm font-medium', dt.secondary)}>{t('productsUi.detail.title')}</span>
  <input
- className="mt-1 h-9 w-full rounded-lg border border-default px-3 text-body-md outline-none focus:border-default border-default bg-surface/[0.04]"
+ className="mt-1 h-9 w-full rounded-lg border border-default px-3 text-body-md outline-none focus:border-default bg-surface/[0.04]"
  value={detailDraft.title}
  disabled={!canManage}
  onChange={(e) => setDetailDraft((d) => ({ ...d, title: e.target.value }))}

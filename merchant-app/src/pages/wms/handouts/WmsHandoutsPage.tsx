@@ -312,7 +312,7 @@ function HandoutTable({ items, onOpen }: { items: HandoutListItem[]; onOpen: (id
  <td className="px-3 py-2">
  <StatusBadge tone={h.status === 'OPEN' ? 'blue' : 'green'}>{t(`wmsHandout.status.${h.status}`)}</StatusBadge>
  </td>
- <td className="whitespace-nowrap px-3 py-2 tabular-nums text-ink text-ink-disabled">
+ <td className="whitespace-nowrap px-3 py-2 tabular-nums text-ink-disabled">
  {h.shiftDate} · {t(`wmsHandout.shift.${h.shift}`)} · {formatAppTime(h.openedAt)}
  </td>
  <td className="px-3 py-2 text-end tabular-nums">{h.totals.taken}</td>

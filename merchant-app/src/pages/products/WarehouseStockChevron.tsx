@@ -7,9 +7,9 @@ import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 
 function availTone(available: number, reorderPoint: number) {
- if (available <= 0) return 'text-tone-critical-fg text-tone-critical-fg'
- if (available <= reorderPoint) return 'text-tone-warning-fg text-tone-warning-fg'
- return 'text-tone-success-fg text-tone-success-fg'
+ if (available <= 0) return 'text-tone-critical-fg'
+ if (available <= reorderPoint) return 'text-tone-warning-fg'
+ return 'text-tone-success-fg'
 }
 
 /** Disponible total + ▾ breakdown par entrepôt. Corrections go through « Compter », never through this number. */
@@ -63,7 +63,7 @@ export function WarehouseStockChevron({
  <ul className="space-y-1.5">
  {rows.map((r) => (
  <li key={r.warehouseId} className="flex items-center justify-between gap-3 text-body-sm">
- <span className="truncate text-ink text-ink-disabled">{r.warehouseName}</span>
+ <span className="truncate text-ink-disabled">{r.warehouseName}</span>
  <span className={cn('font-semibold tabular-nums', availTone(r.available, r.reorderPoint), dt.nums)}>
  {r.available}
  </span>

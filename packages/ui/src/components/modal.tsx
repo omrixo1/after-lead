@@ -134,7 +134,7 @@ function ModalHeader({
  data-slot="dialog-title"
  className={cn(
  titleSize === "display" ? "text-display-sm" : "text-heading-lg",
- "text-ink text-ink",
+ "text-ink",
  )}
  >
  {title}
@@ -143,7 +143,7 @@ function ModalHeader({
  <DialogPrimitive.Description
  data-slot="dialog-description"
  className={cn(
- "text-body-md mt-[3px] text-ink-secondary text-ink-secondary",
+ "text-body-md mt-[3px] text-ink-secondary",
  truncateDescription ? "truncate" : "break-words",
  )}
  >
@@ -159,7 +159,7 @@ function ModalHeader({
  type="button"
  data-slot="modal-close"
  onClick={onClose}
- className="ms-auto grid size-7 shrink-0 place-items-center rounded-lg text-ink-disabled transition-colors hover:bg-surface-hover hover:text-ink text-ink-secondary hover:bg-surface/5 hover:text-ink-disabled"
+ className="ms-auto grid size-7 shrink-0 place-items-center rounded-lg text-ink-disabled transition-colors hover:bg-surface-hover hover:text-ink-secondary hover:bg-surface/5 hover:text-ink-disabled"
  aria-label="Close"
  >
  <XIcon className="size-4" strokeWidth={2} />
@@ -169,7 +169,7 @@ function ModalHeader({
  <button
  type="button"
  data-slot="modal-close"
- className="ms-auto grid size-7 shrink-0 place-items-center rounded-lg text-ink-disabled transition-colors hover:bg-surface-hover hover:text-ink text-ink-secondary hover:bg-surface/5 hover:text-ink-disabled"
+ className="ms-auto grid size-7 shrink-0 place-items-center rounded-lg text-ink-disabled transition-colors hover:bg-surface-hover hover:text-ink-secondary hover:bg-surface/5 hover:text-ink-disabled"
  aria-label="Close"
  >
  <XIcon className="size-4" strokeWidth={2} />
@@ -188,7 +188,7 @@ function ModalBody({
  <div
  data-slot="modal-body"
  className={cn(
- "grid min-h-0 flex-1 gap-3.5 overflow-y-auto px-5 py-4 text-body-md text-ink text-ink-disabled",
+ "grid min-h-0 flex-1 gap-3.5 overflow-y-auto px-5 py-4 text-body-md text-ink-disabled",
  className,
  )}
  {...props}
@@ -234,7 +234,7 @@ function ModalFooter({
  {...props}
  >
  {hint != null ? (
- <span className="text-body-sm me-auto max-w-[50%] text-ink-secondary text-ink-secondary">
+ <span className="text-body-sm me-auto max-w-[50%] text-ink-secondary">
  {hint}
  </span>
  ) : (
@@ -294,7 +294,7 @@ function ModalFieldLabel({
  htmlFor={htmlFor}
  className={cn(
  // Stay in-column (min-w-0 parent): never truncate, never spill into the next field.
- "text-label mb-1.5 block text-ink text-ink-disabled",
+ "text-label mb-1.5 block text-ink-disabled",
  className,
  )}
  >
@@ -322,7 +322,7 @@ function ModalFieldHelp({
  <p
  className={cn(
  "text-body-sm mt-1.5",
- error ? "text-tone-critical-fg" : "text-ink-secondary text-ink-secondary",
+ error ? "text-tone-critical-fg" : "text-ink-secondary",
  className,
  )}
  >

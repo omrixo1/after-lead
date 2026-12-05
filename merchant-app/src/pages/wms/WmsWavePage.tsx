@@ -272,7 +272,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
 
  {effectiveMode === 'pack' && wave?.kind === 'MONO' ? (
  <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
- <p className="text-body-md text-ink text-ink-disabled">{t('wmsWave.packMonoHint')}</p>
+ <p className="text-body-md text-ink-disabled">{t('wmsWave.packMonoHint')}</p>
  <label className="flex h-14 items-center gap-3 rounded-[20px] bg-surface shadow-card border-0 px-4 border-default bg-surface-0">
  <ScanBarcode className="size-6 text-ink-disabled" />
  <input
@@ -297,7 +297,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
 
  {effectiveMode === 'pack' && wave?.kind === 'MULTI' ? (
  <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
- <p className="text-body-md text-ink text-ink-disabled">{t('wmsWave.packToteHint')}</p>
+ <p className="text-body-md text-ink-disabled">{t('wmsWave.packToteHint')}</p>
  <label className="flex h-14 items-center gap-3 rounded-[20px] bg-surface shadow-card border-0 px-4 border-default bg-surface-0">
  <ScanBarcode className="size-6 text-ink-disabled" />
  <input
@@ -345,7 +345,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
 
  {effectiveMode === 'pack' && wave?.kind === 'LABEL_ONLY' ? (
  <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
- <p className="text-body-md text-ink text-ink-disabled">{t('wmsWave.packLabelOnlyHint')}</p>
+ <p className="text-body-md text-ink-disabled">{t('wmsWave.packLabelOnlyHint')}</p>
  <label className="grid gap-1 text-[12.5px]">
  <span className="text-ink-secondary">{t('wmsWave.field.labelScan')}</span>
  <span className="flex h-14 items-center gap-3 rounded-[20px] bg-surface shadow-card border-0 px-4 border-default bg-surface-0">
@@ -396,7 +396,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
  className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-surface shadow-card border-0 p-4 border-default bg-surface-0"
  >
  <div className="min-w-0">
- <p className="text-heading-lg text-ink text-ink-disabled">
+ <p className="text-heading-lg text-ink-disabled">
  {t('wmsWave.pickLine', {
  qty: line.qtyExpected,
  product: line.variantTitle || line.variantSku || line.variantId.slice(-6),

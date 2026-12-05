@@ -17,11 +17,11 @@ export function UseAdminPortalPage() {
  return (
  <div className="flex min-h-screen items-center justify-center bg-surface-1 px-4">
  <div className="w-full max-w-md rounded-2xl border border-surface-border bg-surface-2 shadow-card p-8 text-center">
- <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-tone-info text-tone-info-fg bg-tone-info-fg/40 text-tone-info">
+ <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-tone-info text-tone-info-fg">
  <Shield className="size-6" />
  </div>
  <h1 className="text-lg font-medium">{t('auth.adminPortal.title')}</h1>
- <p className="mt-2 text-page-title text-ink text-ink-disabled">
+ <p className="mt-2 text-page-title text-ink-disabled">
  {renderTemplate(t('auth.adminPortal.body'), {
  email: <span className="font-medium">{user?.email}</span>,
  })}

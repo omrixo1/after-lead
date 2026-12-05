@@ -233,7 +233,7 @@ export function SettingsSecurityPage() {
  <SettingsSection title={t('settings.security.totpTitle')} tip={t('settings.security.totpDesc')}>
  <div className="flex items-center gap-3 py-3">
  {status.enabled ? (
- <ShieldCheck className="size-5 text-tone-success-fg text-tone-success-fg" />
+ <ShieldCheck className="size-5 text-tone-success-fg" />
  ) : (
  <ShieldOff className="size-5 text-ink-disabled" />
  )}
@@ -267,7 +267,7 @@ export function SettingsSecurityPage() {
 
  {setup ? (
  <div className="space-y-3 py-2">
- <p className="text-body-md text-ink text-ink-disabled">{t('settings.security.totpStep1')}</p>
+ <p className="text-body-md text-ink-disabled">{t('settings.security.totpStep1')}</p>
  <div
  className="inline-block rounded-lg bg-surface p-3 [&_svg]:h-44 [&_svg]:w-44"
  dangerouslySetInnerHTML={{ __html: setup.qrSvg }}
@@ -303,14 +303,14 @@ export function SettingsSecurityPage() {
  ) : null}
 
  {backupCodes ? (
- <div className="mt-3 rounded-lg border border-tone-warning bg-tone-warning p-4 border-tone-warning/30 bg-tone-warning/10">
+ <div className="border-0 shadow-card mt-3 rounded-lg border-0 bg-tone-warning p-4 bg-tone-warning/10">
  <div className={sx.label}>{t('settings.security.totpBackupTitle')}</div>
  <p className={sx.help}>{t('settings.security.totpBackupHelp')}</p>
  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
  {backupCodes.map((c) => (
  <code
  key={c}
- className="rounded-md bg-surface-2 px-2 py-1.5 text-center font-mono text-body-md text-ink text-ink-disabled"
+ className="rounded-md bg-surface-2 px-2 py-1.5 text-center font-mono text-body-md text-ink-disabled"
  >
  {c}
  </code>
@@ -411,7 +411,7 @@ export function SettingsSecurityPage() {
  <li key={s.id} className="flex items-center gap-3 py-3">
  <div className="min-w-0 flex-1">
  <div className="flex flex-wrap items-center gap-2">
- <span className="text-body-md text-ink text-ink-disabled">
+ <span className="text-body-md text-ink-disabled">
  {s.clientKind === 'mobile'
  ? [t('settings.security.mobileApp'), s.deviceModel, s.appVersion ? `v${s.appVersion}` : null]
  .filter(Boolean)
@@ -473,7 +473,7 @@ export function SettingsSecurityPage() {
  >
  {h.success ? t('settings.security.loginSuccess') : t('settings.security.loginFailure')}
  </span>
- <span className="min-w-0 flex-1 truncate text-body-md text-ink text-ink-disabled">
+ <span className="min-w-0 flex-1 truncate text-body-md text-ink-disabled">
  {describeUa(h.userAgent, t('settings.security.unknownDevice'), t('security.unknownBrowser'))}
  {h.ip ? ` · ${h.ip}` : ''}
  </span>

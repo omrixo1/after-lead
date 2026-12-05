@@ -218,7 +218,7 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
  <div className="relative">
  <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
  <input
- className="h-12 w-full rounded-md border bg-background pl-9 pr-3 text-base"
+ className="border-0 shadow-card h-12 w-full rounded-md border-0 bg-background pl-9 pr-3 text-base"
  placeholder={t('wms.st.scan')}
  value={scan}
  onChange={(e) => setScan(e.target.value)}

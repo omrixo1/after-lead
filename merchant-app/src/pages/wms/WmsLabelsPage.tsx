@@ -93,7 +93,7 @@ export function WmsLabelsPage() {
  return (
  <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 md:p-6">
  <header>
- <h1 className="text-xl font-medium text-ink text-ink-disabled">
+ <h1 className="text-xl font-medium text-ink-disabled">
  {t('wms.labels.title')}
  </h1>
  <p className="mt-1 text-sm text-ink-secondary">{t('wms.labels.subtitle')}</p>

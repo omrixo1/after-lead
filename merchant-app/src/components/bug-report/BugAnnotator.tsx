@@ -161,7 +161,7 @@ export function BugAnnotator({ imageUrl, onCancel, onSave }: Props) {
  </Button>
  ))}
  </div>
- <div className={cn('relative overflow-auto rounded-md border border-default border-default', !ready && 'min-h-[200px]')}>
+ <div className={cn('relative overflow-auto rounded-md border border-default', !ready && 'min-h-[200px]')}>
  <canvas ref={canvasRef} className="block max-w-full" />
  <canvas
  ref={overlayRef}

@@ -67,7 +67,7 @@ export function SeparateStoreCard({
 
  return (
  <div className="rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card border-default sm:p-5">
- <h3 className="mb-1 text-body-md text-ink text-ink-disabled">
+ <h3 className="mb-1 text-body-md text-ink-disabled">
  {t('channelsUi.separate.title')}
  </h3>
  <p className="mb-3 text-[12.5px] leading-5 text-ink-secondary text-ink-disabled">

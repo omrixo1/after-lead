@@ -79,7 +79,7 @@ export function RoomDrawHud({
 
   return (
     <div
-      className="pointer-events-auto absolute z-30 min-w-[220px] rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)]/95 p-2 shadow-lg backdrop-blur"
+ className="shadow-none pointer-events-auto absolute z-30 min-w-[220px] rounded-xl border-0 (--settings-border)] bg-[var(--card-bg)]/95 p-2 shadow-lg backdrop-blur"
       style={{
         left: Math.min(screenPos.x + 16, window.innerWidth - 260),
         top: Math.min(screenPos.y + 16, window.innerHeight - 160),

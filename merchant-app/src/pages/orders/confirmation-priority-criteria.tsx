@@ -155,7 +155,7 @@ function SortableRow({
  <div className="min-w-0 flex-1">
  <div className="flex items-start justify-between gap-2">
  <div>
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t(meta.label)}
  </p>
  {item.key === 'sla_waiting' ? (

@@ -36,7 +36,7 @@ export const sx = {
  // Largeur gérée par le layout Réglages (max-w-[1600px] centré).
  // Checkpoint pages can wrap content in max-w-[720px] themselves.
  page: 'w-full pb-8',
- title: 'text-chart-value leading-7 text-ink text-ink-disabled',
+ title: 'text-chart-value leading-7 text-ink-disabled',
  pageDesc: 'mt-1 text-heading-md text-ink-secondary',
  sectionTitle: 'text-heading-lg leading-5 text-ink',
  sectionDesc: 'mt-1 text-label leading-5 text-ink-secondary',
@@ -321,7 +321,7 @@ export function SettingsDirtyBar({
  'text-body-md leading-5 tracking-tight',
  isError
  ? 'text-tone-critical-fg text-tone-critical'
- : 'text-ink text-ink-disabled',
+ : 'text-ink-disabled',
  )}
  >
  {dirty ? t('settings.common.unsavedChanges') : t('common.error')}
@@ -517,7 +517,7 @@ export function SettingsChoiceCard({
  ? tone === 'danger'
  ? 'border-tone-critical bg-tone-critical-fg text-ink'
  : 'border-primary bg-primary text-ink'
- : 'border-default border-default',
+ : 'border-default',
  )}
  >
  {selected ? <Check className="size-2.5" strokeWidth={3} /> : null}
@@ -528,7 +528,7 @@ export function SettingsChoiceCard({
  'inline-flex flex-wrap items-center gap-1.5 text-body-md',
  tone === 'danger' && selected
  ? 'text-tone-critical-fg text-tone-critical'
- : 'text-ink text-ink-disabled',
+ : 'text-ink-disabled',
  )}
  >
  <span>{title}</span>
@@ -550,7 +550,7 @@ export function SettingsChoiceCard({
  'mt-0.5 block text-body-sm',
  tone === 'danger'
  ? 'text-tone-critical-fg/80 text-tone-critical/80'
- : 'text-ink text-ink-disabled',
+ : 'text-ink-disabled',
  )}
  >
  {description}

@@ -107,7 +107,7 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
  {cell ? (
  <div className="relative inline-flex min-w-12 flex-col items-center">
  <span className="text-lg font-medium leading-tight">{cell.free}</span>
- <span className={cn('text-xs', cell.reserved ? 'text-ink text-ink-disabled' : 'text-ink-disabled')}>
+ <span className={cn('text-xs', cell.reserved ? 'text-ink-disabled' : 'text-ink-disabled')}>
  {t('wmsHandout.stock.cell.reserved', { n: cell.reserved })}
  </span>
  {(cell.labelsToRemove ?? 0) > 0 ? (

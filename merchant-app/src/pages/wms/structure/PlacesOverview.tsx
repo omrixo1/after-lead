@@ -11,9 +11,9 @@ import type { StructureArea, UnorganizedPlace, WarehouseStructure } from '@/lib/
 const PREVIEW_ROWS = 6
 
 const FLAG_ICONS = [
- { key: 'temperatureControlled', icon: Thermometer, tone: 'text-tone-info-fg text-tone-info-fg' },
- { key: 'secure', icon: Lock, tone: 'text-ink text-ink-disabled' },
- { key: 'returnsArea', icon: Undo2, tone: 'text-tone-critical-fg text-tone-critical-fg' },
+ { key: 'temperatureControlled', icon: Thermometer, tone: 'text-tone-info-fg' },
+ { key: 'secure', icon: Lock, tone: 'text-ink-disabled' },
+ { key: 'returnsArea', icon: Undo2, tone: 'text-tone-critical-fg' },
 ] as const
 
 /** Small icons for the optional zone flags set by the "Add shelves" assistant. */
@@ -126,7 +126,7 @@ export function UnorganizedCard({
  <span className="min-w-0 flex-1 truncate text-body-sm text-ink-secondary">
  <DetectedWhere place={p} />
  </span>
- <span className="text-body-sm tabular-nums text-ink text-ink-disabled">
+ <span className="text-body-sm tabular-nums text-ink-disabled">
  {p.onHand}
  </span>
  </Button>
@@ -154,7 +154,7 @@ export function UnorganizedCard({
  {t('wms.shelves.unorg.count', { units: unorganized.onHand })}
  </span>
  </p>
- <div className="overflow-hidden rounded-xl border border-default border-default/[0.08]">
+ <div className="overflow-hidden rounded-xl border border-default/[0.08]">
  <ul className="divide-y divide-subtle dark:divide-white/[0.06]">
  {unorganized.items.slice(0, PREVIEW_ROWS).map(renderRow)}
  </ul>

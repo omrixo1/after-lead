@@ -26,7 +26,7 @@ export function WmsMyStats({ kind }: { kind: 'pick' | 'pack' }) {
  data-testid="wms-my-stats"
  className={cn(
  'inline-flex items-center rounded-full bg-fill px-2 py-0.5 text-body-sm tabular-nums text-ink bg-surface/[0.06] text-ink-disabled',
- q.data.damaged > 0 && 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning',
+ q.data.damaged > 0 && 'bg-tone-warning text-tone-warning-fg',
  )}
  >
  {t('wmsTeam.mine.today', { orders, damaged: q.data.damaged })}

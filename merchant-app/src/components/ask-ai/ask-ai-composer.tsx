@@ -123,7 +123,7 @@ export function AskAiComposer({
  : { duration: 0 }
  }
  style={{ transformOrigin: 'bottom left' }}
- className="absolute bottom-full z-10 mb-2 max-h-48 w-full overflow-auto rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] p-1 shadow-lg"
+ className="shadow-none absolute bottom-full z-10 mb-2 max-h-48 w-full overflow-auto rounded-xl border-0 (--ask-ai-border)] bg-[var(--ask-ai-card)] p-1 shadow-lg"
  >
  {mentions.map((m) => (
  <button
@@ -168,7 +168,7 @@ export function AskAiComposer({
  ? { type: 'spring', stiffness: 420, damping: 32 }
  : { duration: 0 }
  }
- className="absolute bottom-full z-10 mb-2 w-full rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] p-1 shadow-lg"
+ className="shadow-none absolute bottom-full z-10 mb-2 w-full rounded-xl border-0 (--ask-ai-border)] bg-[var(--ask-ai-card)] p-1 shadow-lg"
  >
  <p className="px-2.5 py-1.5 text-body-xs uppercase tracking-wide text-[var(--ask-ai-muted)]">
  {t('assistant.shortcutsTitle')}
@@ -248,9 +248,9 @@ export function AskAiComposer({
  className={cn(
  'ms-1 text-body-xs tabular-nums text-[var(--ask-ai-muted)]',
  usagePercent! >= 100
- ? 'text-tone-critical-fg text-tone-critical-fg'
+ ? 'text-tone-critical-fg'
  : usagePercent! >= 80
- ? 'text-tone-warning-fg text-tone-warning-fg'
+ ? 'text-tone-warning-fg'
  : null,
  )}
  >

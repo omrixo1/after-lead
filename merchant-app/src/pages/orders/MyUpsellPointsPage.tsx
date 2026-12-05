@@ -68,7 +68,7 @@ export function MyUpsellPointsPage() {
  />
  </div>
  {data.rank.rank ? (
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('upsell.points.rank', {
  rank: data.rank.rank,
  total: data.rank.totalAgents,
@@ -76,7 +76,7 @@ export function MyUpsellPointsPage() {
  })}
  </p>
  ) : null}
- <div className="overflow-hidden rounded-xl border border-default border-default">
+ <div className="overflow-hidden rounded-xl border border-default">
  <table className="w-full text-body-md">
  <thead>
  <tr className="border-b text-start text-body-xs uppercase text-ink-secondary">

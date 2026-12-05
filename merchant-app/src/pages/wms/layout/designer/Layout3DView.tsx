@@ -253,7 +253,7 @@ export function Layout3DView(props: Props) {
           </Button>
         ))}
       </div>
-      <div className="pointer-events-none absolute end-4 top-20 z-10 max-w-[200px] rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)]/90 p-2 text-body-xs shadow">
+ <div className="shadow-none pointer-events-none absolute end-4 top-20 z-10 max-w-[200px] rounded-xl border-0 (--settings-border)] bg-[var(--card-bg)]/90 p-2 text-body-xs shadow">
         <p className="font-medium text-[var(--settings-title)]">{t('wms.layout.occupancy')}</p>
         <ul className="mt-1 space-y-1 text-[var(--settings-body)]">
           {(Object.keys(FILL_HEX) as OccupancyBin['fill'][]).map((k) => (

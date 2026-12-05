@@ -129,7 +129,7 @@ function PresenceDot({ presence }: { presence: 'ONLINE' | 'PAUSE' | 'OFFLINE' })
  return (
  <span
  className={cn(
- 'absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full border-2 border-default border-default',
+ 'absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full border-2 border-default',
  presence === 'ONLINE' ? 'bg-tone-success' : presence === 'PAUSE' ? 'bg-tone-warning' : 'bg-fill-active',
  )}
  title={
@@ -338,7 +338,7 @@ export function SettingsUsersPage() {
  ? 'text-tone-critical-fg'
  : u.alertLevel === 'warn'
  ? 'text-tone-warning-fg'
- : 'text-ink text-ink-disabled',
+ : 'text-ink-disabled',
  )}
  >
  {u.dailyPercent} %
@@ -515,7 +515,7 @@ export function SettingsUsersPage() {
  </td>
  <td className="px-3 py-2.5">
  {row.member.role === 'OWNER' || row.member.role === 'TENANT_ADMIN' || !row.member.restrictStores ? (
- <span className="text-ink text-ink-disabled">{t('team.stores.all')}</span>
+ <span className="text-ink-disabled">{t('team.stores.all')}</span>
  ) : (
  <span className="flex max-w-[220px] flex-wrap gap-1">
  {row.member.storeBoutiqueIds.length ? (
@@ -1321,7 +1321,7 @@ function UserDrawer({
  key={team.id}
  className={cn(
  'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5',
- checked ? 'border-primary/40 bg-primary/5' : 'border-default border-default',
+ checked ? 'border-primary/40 bg-primary/5' : 'border-default',
  )}
  >
  <input
@@ -1383,7 +1383,7 @@ function UserDrawer({
  'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5',
  checked
  ? 'border-primary/40 bg-primary/5'
- : 'border-default border-default',
+ : 'border-default',
  )}
  >
  <input
@@ -1427,7 +1427,7 @@ function UserDrawer({
  'flex flex-1 cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-body-md',
  restrictStores === opt.value
  ? 'border-primary/40 bg-primary/5'
- : 'border-default border-default',
+ : 'border-default',
  )}
  >
  <input
@@ -1452,7 +1452,7 @@ function UserDrawer({
  'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5',
  checked
  ? 'border-primary/40 bg-primary/5'
- : 'border-default border-default',
+ : 'border-default',
  )}
  >
  <input

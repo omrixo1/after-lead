@@ -631,7 +631,7 @@ export function OrderDrawer({
  <span className="text-ink-secondary">
  {discountLabelText ?? t('orderDrawer.discount')}
  </span>
- <span className={cn('text-tone-success-fg text-tone-success-fg', dt.nums)}>{order.discount}</span>
+ <span className={cn('text-tone-success-fg', dt.nums)}>{order.discount}</span>
  </div>
  </>
  ) : null}
@@ -646,7 +646,7 @@ export function OrderDrawer({
  </Section>
 
  <div>
- <label className="mb-1 block text-label-sm font-medium text-ink text-ink-disabled">
+ <label className="mb-1 block text-label-sm font-medium text-ink-disabled">
  {t('orderDrawer.courierNote')}
  <span className="ms-1 font-normal text-ink-disabled">{t('orderDrawer.printed')}</span>
  </label>
@@ -661,7 +661,7 @@ export function OrderDrawer({
  />
  </div>
  <div>
- <label className="mb-1 block text-label-sm font-medium text-ink text-ink-disabled">
+ <label className="mb-1 block text-label-sm font-medium text-ink-disabled">
  {t('orderDrawer.internalNote')}
  <span className="ms-1 font-normal text-ink-disabled">{t('orderDrawer.neverPrinted')}</span>
  </label>
@@ -676,7 +676,7 @@ export function OrderDrawer({
  />
  </div>
  <label className="flex items-center justify-between gap-3 text-label">
- <span className="min-w-0 font-medium text-ink text-ink-disabled">
+ <span className="min-w-0 font-medium text-ink-disabled">
  {t('orderDrawer.allowOpening')}
  </span>
  <Switch

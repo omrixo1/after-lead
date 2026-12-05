@@ -108,7 +108,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
  <StickyTableShell className="min-h-0 flex-1" contentClassName="flex flex-col gap-4">
  <div className="flex flex-wrap items-start justify-between gap-3">
  <div>
- <h2 className="text-heading-lg tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-heading-lg tracking-tight text-ink-disabled">
  {t('wmsWave.board.title')}
  </h2>
  <p className="mt-0.5 text-heading-md text-ink-secondary">{t('wmsWave.board.subtitle')}</p>
@@ -180,7 +180,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
  <span className="text-body-xs uppercase tracking-wide text-ink-disabled">
  {t(`wmsWave.kind.${s.kind}` as MessageKey)}
  </span>
- <span className="mt-1 block text-heading-md text-ink text-ink-disabled">
+ <span className="mt-1 block text-heading-md text-ink-disabled">
  {s.title}
  </span>
  </button>
@@ -194,11 +194,11 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
  {t('wmsWave.list')}
  </h3>
  {waves.length === 0 ? (
- <p className="rounded-xl border border-dashed border-default px-4 py-10 text-center text-body-md text-ink-secondary border-default">
+ <p className="border-0 shadow-card rounded-xl border-0 px-4 py-10 text-center text-body-md text-ink-secondary ">
  {t('wmsWave.empty')}
  </p>
  ) : (
- <div className="min-w-0 overflow-visible rounded-xl border border-default border-default">
+ <div className="min-w-0 overflow-visible rounded-xl border border-default">
  <StickyChromeFrame
  chrome={chrome}
  toolbar={
@@ -241,7 +241,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
  <td className="px-3 py-2.5">{t(`wmsWave.kind.${w.kind}` as MessageKey)}</td>
  <td className="px-3 py-2.5">{w.orderCount}</td>
  <td className="px-3 py-2.5">{w.unitCount}</td>
- <td className="px-3 py-2.5 text-ink text-ink-disabled">
+ <td className="px-3 py-2.5 text-ink-disabled">
  {w.assignedName || t('wmsWave.unassigned')}
  </td>
  <td className="px-3 py-2.5">
@@ -278,7 +278,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
  key={w.userId}
  className="rounded-lg border border-default px-3 py-2 text-body-md border-default"
  >
- <span className="font-medium text-ink text-ink-disabled">
+ <span className="font-medium text-ink-disabled">
  {w.name || w.userId.slice(-6)}
  </span>
  <span className="ms-2 text-ink-secondary">
@@ -376,12 +376,12 @@ function KpiCard({
  'rounded-[20px] bg-surface shadow-card border-0 px-4 py-3 bg-surface-0',
  tone === 'warn'
  ? 'border-tone-warning border-tone-warning/50'
- : 'border-default border-default',
+ : 'border-default',
  compact && 'py-2',
  )}
  >
  <p className="text-[11.5px] font-medium text-ink-secondary">{label}</p>
- <p className={cn('mt-1 font-semibold tabular-nums text-ink text-ink-disabled', compact ? 'text-lg' : 'text-2xl')}>
+ <p className={cn('mt-1 font-semibold tabular-nums text-ink-disabled', compact ? 'text-lg' : 'text-2xl')}>
  {value}
  </p>
  </div>

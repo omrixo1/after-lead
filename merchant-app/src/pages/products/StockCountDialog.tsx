@@ -298,7 +298,7 @@ function CountRow({
  <span
  className={cn(
  'w-14 text-end text-xs font-semibold tabular-nums',
- diff > 0 ? 'text-tone-success-fg text-tone-success-fg' : diff < 0 ? 'text-tone-critical-fg text-tone-critical-fg' : 'text-ink-disabled',
+ diff > 0 ? 'text-tone-success-fg' : diff < 0 ? 'text-tone-critical-fg' : 'text-ink-disabled',
  )}
  aria-label={t('productsUi.count.diff')}
  >

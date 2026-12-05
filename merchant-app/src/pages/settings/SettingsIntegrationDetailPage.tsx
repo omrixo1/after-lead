@@ -315,7 +315,7 @@ export function SettingsIntegrationDetailPage() {
  {t('settings.integrations.breadcrumb.integrations')}
  </Link>
  <ChevronRight className="size-3.5" />
- <span className="font-medium text-ink text-ink-disabled">
+ <span className="font-medium text-ink-disabled">
  {entry?.displayName ?? provider}
  </span>
  </nav>
@@ -325,7 +325,7 @@ export function SettingsIntegrationDetailPage() {
  {loading ? (
  <div className="h-[220px] animate-pulse rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0" />
  ) : !entry ? (
- <div className="rounded-2xl border border-dashed border-default px-4 py-16 text-center text-body-md text-ink-secondary border-default">
+ <div className="border-0 shadow-card rounded-2xl border-0 px-4 py-16 text-center text-body-md text-ink-secondary ">
  {t('settings.integrations.detail.unknown')}
  </div>
  ) : (
@@ -341,7 +341,7 @@ export function SettingsIntegrationDetailPage() {
  />
  <div className="min-w-0 flex-1">
  <div className="flex flex-wrap items-center gap-2">
- <h1 className="text-chart-value tracking-tight text-ink text-ink-disabled">
+ <h1 className="text-chart-value tracking-tight text-ink-disabled">
  {entry.displayName}
  </h1>
  {entry.comingSoon ? (
@@ -360,7 +360,7 @@ export function SettingsIntegrationDetailPage() {
 
  {entry.comingSoon ? (
  <section className="rounded-[20px] bg-surface-2 shadow-card border-0 p-5">
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('settings.integrations.detail.soonBody')}
  </p>
  <Button
@@ -408,7 +408,7 @@ export function SettingsIntegrationDetailPage() {
  <div className="grid gap-4">
  <div className="flex flex-wrap items-center gap-3">
  <IntegrationStatusPill status="connected" />
- <span className="text-body-md text-ink text-ink-disabled">
+ <span className="text-body-md text-ink-disabled">
  {shipper.orgName ?? 'Shipper'}
  </span>
  {shipper.serviceMode === 'DELIVERY_ONLY' ? (
@@ -469,7 +469,7 @@ export function SettingsIntegrationDetailPage() {
  </div>
  ) : manage ? (
  <div className="grid max-w-md gap-3">
- <label className="grid gap-1 text-[12.5px] font-medium text-ink text-ink-disabled">
+ <label className="grid gap-1 text-[12.5px] font-medium text-ink-disabled">
  {t('settings.integrations.detail.shipperKey')}
  <input
  type="password"
@@ -498,7 +498,7 @@ export function SettingsIntegrationDetailPage() {
  </section>
  ) : isCarrier ? (
  <section className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-5">
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('settings.integrations.detail.carrierLead')}
  </p>
  <div className="mt-4 grid gap-2">
@@ -507,7 +507,7 @@ export function SettingsIntegrationDetailPage() {
  key={account.id}
  className="flex flex-wrap items-center gap-3 rounded-xl border border-subtle px-3.5 py-2.5 border-default/[0.06]"
  >
- <span className="text-body-md text-ink text-ink-disabled">
+ <span className="text-body-md text-ink-disabled">
  {account.name}
  </span>
  <IntegrationStatusPill status={account.active ? 'connected' : 'disconnected'} />
@@ -541,7 +541,7 @@ export function SettingsIntegrationDetailPage() {
  ) : (
  <div className="grid gap-4">
  <section className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-5">
- <h2 className="mb-3 text-body-md text-ink text-ink-disabled">
+ <h2 className="mb-3 text-body-md text-ink-disabled">
  {t('settings.integrations.detail.accounts')}
  </h2>
  <div className="grid gap-2">
@@ -551,7 +551,7 @@ export function SettingsIntegrationDetailPage() {
  className="flex flex-wrap items-center gap-3 rounded-xl border border-subtle px-3.5 py-2.5 border-default/[0.06]"
  >
  <span className="min-w-0 flex-1">
- <span className="block truncate text-body-md text-ink text-ink-disabled">
+ <span className="block truncate text-body-md text-ink-disabled">
  {row.name}
  </span>
  <span className="block truncate text-body-sm text-ink-secondary">
@@ -593,7 +593,7 @@ export function SettingsIntegrationDetailPage() {
  {manage && entry.authType === 'api_key' ? (
  <section className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-5">
  <div className="grid max-w-md gap-3">
- <label className="grid gap-1 text-[12.5px] font-medium text-ink text-ink-disabled">
+ <label className="grid gap-1 text-[12.5px] font-medium text-ink-disabled">
  {t('settings.integrations.detail.genericName')}
  <input
  value={form.name}
@@ -601,7 +601,7 @@ export function SettingsIntegrationDetailPage() {
  className={inputClass}
  />
  </label>
- <label className="grid gap-1 text-[12.5px] font-medium text-ink text-ink-disabled">
+ <label className="grid gap-1 text-[12.5px] font-medium text-ink-disabled">
  {t('settings.integrations.detail.genericAccount')}
  <input
  value={form.account}
@@ -609,7 +609,7 @@ export function SettingsIntegrationDetailPage() {
  className={inputClass}
  />
  </label>
- <label className="grid gap-1 text-[12.5px] font-medium text-ink text-ink-disabled">
+ <label className="grid gap-1 text-[12.5px] font-medium text-ink-disabled">
  {t('settings.integrations.detail.genericKey')}
  <input
  type="password"

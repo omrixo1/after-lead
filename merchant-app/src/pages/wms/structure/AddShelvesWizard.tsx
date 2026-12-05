@@ -388,7 +388,7 @@ function WizardBody({
  return (
  <form onSubmit={onFormSubmit} onKeyDown={onFormKeyDown} className="flex h-full min-h-0 flex-col">
  <ModalHeader
- className="gap-3 border-b border-default border-default/[0.08]"
+ className="gap-3 border-b border-default/[0.08]"
  title={existingAisle ? t('wms.shelves.wiz.extendTitle', { aisle: existingAisle.aisle }) : t('wms.shelves.add')}
  description={<span className="sr-only">{t(question[step])}</span>}
  onClose={onRequestClose}
@@ -404,7 +404,7 @@ function WizardBody({
  <ModalBody className="flex min-h-0 flex-1 flex-col gap-5 p-5 md:px-8 md:py-6">
  <WizardStep stepKey={step} index={index} className="flex shrink-0 flex-col gap-4">
  <div className="space-y-1">
- <h2 className="text-display-sm leading-7 text-ink text-ink-disabled">
+ <h2 className="text-display-sm leading-7 text-ink-disabled">
  {t(question[step])}
  </h2>
  {help[step] ? <p className="text-body-md text-ink-secondary">{t(help[step])}</p> : null}
@@ -490,7 +490,7 @@ function WizardBody({
  onActivate={() => setEditing('units')}
  />
  {preset.fixedLevels ? (
- <div className="flex items-center rounded-2xl border-2 border-dashed border-default p-4 text-body-md text-ink-secondary border-default">
+ <div className="border-0 shadow-card flex items-center rounded-2xl p-4 text-body-md text-ink-secondary ">
  {t('wms.shelves.wiz.size.fixedLevels')}
  </div>
  ) : (
@@ -516,7 +516,7 @@ function WizardBody({
  onActivate={() => setEditing('places')}
  />
  </div>
- <div className="rounded-xl border border-default border-default">
+ <div className="rounded-xl border border-default">
  <Button
  type="button"
  variant="ghost"
@@ -584,7 +584,7 @@ function WizardBody({
  ].map((row) => (
  <div key={row.k} className="flex items-center justify-between gap-3 px-4 py-2">
  <dt className="text-ink-secondary">{row.k}</dt>
- <dd className="font-medium tabular-nums text-ink text-ink-disabled">{row.v}</dd>
+ <dd className="font-medium tabular-nums text-ink-disabled">{row.v}</dd>
  </div>
  ))}
  <div className="flex items-center justify-between gap-3 bg-surface-secondary px-4 py-2.5 bg-surface/[0.03]">
@@ -695,7 +695,7 @@ function WizardBody({
  layout
  className={cn(
  'inline-flex items-center gap-2 rounded-[20px] bg-surface-2 shadow-card border-0 px-3 py-1 shadow-sm transition-colors',
- step === 'where' ? 'border-primary' : 'border-default border-default',
+ step === 'where' ? 'border-primary' : 'border-default',
  )}
  >
  <span className="text-label-sm text-ink-secondary">{t('wms.shelves.wiz.aisle.label')}</span>
@@ -733,7 +733,7 @@ function WizardBody({
  />
  </div>
  {step === 'size' || step === 'review' ? (
- <p className="mt-2 text-center text-body-md tabular-nums text-ink text-ink-disabled">
+ <p className="mt-2 text-center text-body-md tabular-nums text-ink-disabled">
  <bdi>{t('wms.structure.tree.aisle', { aisle: input.aisle || '?' })}</bdi>
  <span className="mx-2 text-ink-disabled text-ink-secondary">·</span>
  <bdi>

@@ -466,7 +466,7 @@ function Recon({ gap }: { gap: number }) {
  )
  }
  return (
- <span className="inline-flex items-center gap-1 text-xs font-medium text-tone-critical-fg text-tone-critical-fg">
+ <span className="inline-flex items-center gap-1 text-xs font-medium text-tone-critical-fg">
  <CircleAlert className="size-3.5" />
  {gap > 0 ? t('wmsHandout.finish.gapMissing', { n: gap }) : t('wmsHandout.finish.gapExtra', { n: -gap })}
  </span>

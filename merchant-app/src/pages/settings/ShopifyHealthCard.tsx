@@ -12,9 +12,9 @@ import { cn } from '@/lib/utils'
 type Tone = 'ok' | 'warn' | 'error'
 
 function Icon({ tone }: { tone: Tone }) {
- if (tone === 'ok') return <CheckCircle2 className="size-4 shrink-0 text-tone-success-fg text-tone-success-fg" />
- if (tone === 'warn') return <AlertTriangle className="size-4 shrink-0 text-tone-warning-fg text-tone-warning-fg" />
- return <XCircle className="size-4 shrink-0 text-tone-critical-fg text-tone-critical-fg" />
+ if (tone === 'ok') return <CheckCircle2 className="size-4 shrink-0 text-tone-success-fg" />
+ if (tone === 'warn') return <AlertTriangle className="size-4 shrink-0 text-tone-warning-fg" />
+ return <XCircle className="size-4 shrink-0 text-tone-critical-fg" />
 }
 
 function Row({ tone, title, children }: { tone: Tone; title: string; children?: React.ReactNode }) {
@@ -24,7 +24,7 @@ function Row({ tone, title, children }: { tone: Tone; title: string; children?: 
  <Icon tone={tone} />
  </span>
  <div className="min-w-0 flex-1">
- <p className="text-heading-md text-ink text-ink-disabled">{title}</p>
+ <p className="text-heading-md text-ink-disabled">{title}</p>
  {children ? <div className="mt-0.5 text-body-sm text-ink-secondary text-ink-disabled">{children}</div> : null}
  </div>
  </li>
@@ -106,7 +106,7 @@ export function ShopifyHealthCard({ connectionId, onMessage }: { connectionId: s
 
  return (
  <div className="rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card border-default sm:p-5">
- <h3 className="mb-3 text-body-md text-ink text-ink-disabled">
+ <h3 className="mb-3 text-body-md text-ink-disabled">
  {t('channelsUi.shopifyHealth.title')}
  </h3>
  <ul className="space-y-3">

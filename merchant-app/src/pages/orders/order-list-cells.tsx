@@ -421,8 +421,8 @@ export type OrderAgeTone = 'ok' | 'warn' | 'late'
 
 const AGE_TONE: Record<OrderAgeTone, string> = {
  ok: '',
- warn: 'font-medium text-tone-warning-fg text-tone-warning-fg',
- late: 'font-medium text-tone-critical-fg text-tone-critical-fg',
+ warn: 'font-medium text-tone-warning-fg',
+ late: 'font-medium text-tone-critical-fg',
 }
 
 export function OrderAgeCell({ label, tone, title }: { label: string; tone: OrderAgeTone; title?: string }) {
@@ -612,7 +612,7 @@ export function RowQuickActions({
  'rounded-md focus-visible:ring-offset-0',
  action.primary
  ? 'text-tone-success-fg hover:bg-tone-success/10 hover:text-tone-success-fg text-tone-success hover:bg-tone-success/15 hover:text-tone-success'
- : 'text-ink text-ink-disabled',
+ : 'text-ink-disabled',
  )}
  >
  <Icon className="size-4" aria-hidden />

@@ -210,7 +210,7 @@ export function CategoriesPage() {
  className={cn(px.input, 'max-w-xs')}
  aria-label={t('products.categories.search')}
  />
- <label className="flex items-center gap-2 text-label text-ink text-ink-disabled">
+ <label className="flex items-center gap-2 text-label text-ink-disabled">
  <input
  type="checkbox"
  checked={showArchived}

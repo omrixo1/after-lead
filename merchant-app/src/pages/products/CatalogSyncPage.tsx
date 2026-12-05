@@ -404,7 +404,7 @@ export function CatalogSyncPage() {
  <tr className={px.row}>
  <td colSpan={5} className={cn(px.td, 'bg-surface-secondary bg-surface-0/40')}>
  <div className="flex flex-wrap items-center gap-2">
- <span className="text-body-sm text-ink text-ink-disabled">
+ <span className="text-body-sm text-ink-disabled">
  {t('products.catalogSync.linkTitle')}
  </span>
  <input
@@ -439,13 +439,13 @@ export function CatalogSyncPage() {
 
  {shipper.length ? (
  <div className={cn(px.card, 'mt-4 shrink-0 px-4 py-3.5')}>
- <h2 className="mb-2 text-body-md text-ink text-ink-disabled">
+ <h2 className="mb-2 text-body-md text-ink-disabled">
  {t('products.catalogSync.shipperTitle')} ({shipper.length})
  </h2>
  <ul className="divide-y divide-subtle divide-default">
  {shipper.map((item) => (
  <li key={item.id} className="flex flex-wrap items-center gap-2 py-2.5 text-body-md">
- <span className="min-w-44 font-medium text-ink text-ink-disabled">
+ <span className="min-w-44 font-medium text-ink-disabled">
  {item.name || item.externalSku || item.externalVariantId}
  </span>
  {canManage ? (

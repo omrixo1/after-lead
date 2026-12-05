@@ -326,9 +326,9 @@ export function WmsStructurePage() {
 
  const totals = structure.totals
  const strip = [
- { label: t('wms.shelves.strip.places'), value: totals.bins, tone: 'text-ink text-ink-disabled' },
- { label: t('wms.shelves.strip.used'), value: totals.bins - totals.emptyBins, tone: 'text-tone-success-fg text-tone-success-fg' },
- { label: t('wms.shelves.strip.free'), value: totals.emptyBins, tone: 'text-tone-info-fg text-tone-info-fg' },
+ { label: t('wms.shelves.strip.places'), value: totals.bins, tone: 'text-ink-disabled' },
+ { label: t('wms.shelves.strip.used'), value: totals.bins - totals.emptyBins, tone: 'text-tone-success-fg' },
+ { label: t('wms.shelves.strip.free'), value: totals.emptyBins, tone: 'text-tone-info-fg' },
  ]
  const showZones = structure.zones.length > 1 || structure.zones.some((z) => z.areaId)
  const activeTip = tip?.warehouseId === warehouseId ? tip : null
@@ -374,7 +374,7 @@ export function WmsStructurePage() {
  ) : null}
 
  {!structure.hasStructure ? (
- <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-default px-6 py-8 text-center border-default">
+ <div className="border-0 shadow-card flex flex-col items-center gap-4 rounded-2xl border-0 px-6 py-8 text-center ">
  <div className="w-full max-w-[260px]">
  <ShelfIllustration type="SHELVING" units={3} levels={3} places={3} height={110} labels={false} demo />
  </div>
@@ -406,11 +406,11 @@ export function WmsStructurePage() {
  </div>
 
  {activeTip ? (
- <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/30 bg-primary/[0.06] px-4 py-3 animate-in fade-in-0 slide-in-from-top-2">
+ <div className="shadow-none flex flex-wrap items-center gap-3 rounded-2xl border-0 bg-primary/[0.06] px-4 py-3 animate-in fade-in-0 slide-in-from-top-2">
  <PartyPopper className="size-5 shrink-0 text-primary" />
  <div className="min-w-0 flex-1">
  <p className="text-heading-md">{t('wms.shelves.tip.title', { aisle: activeTip.aisle })}</p>
- <p className="text-heading-md text-ink text-ink-disabled">{t('wms.shelves.tip.body')}</p>
+ <p className="text-heading-md text-ink-disabled">{t('wms.shelves.tip.body')}</p>
  </div>
  <Button
  disabled={!tipIds.length || printing}
@@ -470,7 +470,7 @@ export function WmsStructurePage() {
  <>
  <DropdownMenuSeparator />
  <DropdownMenuItem
- className="text-tone-critical-fg focus:text-tone-critical-fg text-tone-critical-fg"
+ className="text-tone-critical-fg focus:text-tone-critical-fg"
  onSelect={() => setDeactivate({ scope: { areaId: zone.areaId! }, label: zoneName })}
  >
  <Power className="size-3.5" />

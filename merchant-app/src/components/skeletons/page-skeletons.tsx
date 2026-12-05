@@ -457,7 +457,7 @@ export function ExpeditionPageSkeleton() {
  <Skeleton className="h-24 w-full rounded-lg" />
  <Skeleton className="h-16 w-full rounded-lg" />
  </div>
- <div className="flex flex-col gap-0 overflow-hidden rounded-xl border border-default border-default">
+ <div className="flex flex-col gap-0 overflow-hidden rounded-xl border border-default">
  <Skeleton className="h-11 w-full rounded-none" />
  {Array.from({ length: 3 }).map((_, i) => (
  <Skeleton key={i} className="h-16 w-full rounded-none border-t border-subtle border-default" />
@@ -482,7 +482,7 @@ export function ExpeditionLotParcelsSkeleton() {
  <Skeleton key={i} className="h-7 w-20 rounded-full" />
  ))}
  </div>
- <div className="overflow-hidden rounded-xl border border-default border-default">
+ <div className="overflow-hidden rounded-xl border border-default">
  <Skeleton className="h-9 w-full rounded-none" />
  {Array.from({ length: 12 }).map((_, i) => (
  <Skeleton key={i} className="h-11 w-full rounded-none border-t border-subtle border-default" />

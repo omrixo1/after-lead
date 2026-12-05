@@ -165,7 +165,7 @@ export function SettingsConfirmationHorairesPage() {
  'rounded-md px-3 py-1.5 text-body-sm transition-colors',
  selected
  ? 'bg-surface text-ink shadow-sm bg-surface-0 text-ink-disabled'
- : 'text-ink-secondary hover:text-ink text-ink-disabled hover:text-ink-disabled',
+ : 'text-ink-secondary hover:text-ink-disabled hover:text-ink-disabled',
  !canManage && 'opacity-60',
  )}
  >

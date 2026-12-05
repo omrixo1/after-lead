@@ -173,7 +173,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
  <span className="flex size-9 items-center justify-center rounded-xl bg-fill text-ink bg-surface-0 text-ink-disabled">
  <PanelIcon className="size-4" aria-hidden />
  </span>
- <h1 className="text-page-title tracking-tight text-ink text-ink-disabled">
+ <h1 className="text-page-title tracking-tight text-ink-disabled">
  {t(panelMeta.key)}
  </h1>
  </div>
@@ -188,7 +188,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
  await patchFinanceSettings(token, { payrollVisibleToAdmins: next })
  }}
  />
- <span className="max-w-[200px] leading-snug text-ink text-ink-disabled">
+ <span className="max-w-[200px] leading-snug text-ink-disabled">
  {t('finance.payroll.adminsToggle')}
  </span>
  </label>
@@ -214,7 +214,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
  contentClassName="mx-auto flex w-full max-w-[1400px] flex-col gap-4 pt-3"
  >
  {error ? (
- <div className="rounded-xl border border-tone-critical bg-tone-critical px-4 py-3 text-body-md text-tone-critical-fg border-tone-critical/50 bg-tone-critical-fg/40 text-tone-critical">
+ <div className="shadow-none rounded-xl border-0 bg-tone-critical px-4 py-3 text-body-md text-tone-critical-fg bg-tone-critical-fg/40 text-tone-critical">
  {error}
  </div>
  ) : null}
@@ -356,8 +356,8 @@ function OverviewPanel({
  className={cn(
  'py-2.5 tabular-nums font-medium',
  row.net.amountMillimes >= 0
- ? 'text-tone-success-fg text-tone-success-fg'
- : 'text-tone-critical-fg text-tone-critical-fg',
+ ? 'text-tone-success-fg'
+ : 'text-tone-critical-fg',
  )}
  >
  {millimesToLabel(row.net.amountMillimes)}
@@ -412,7 +412,7 @@ function BreakdownList({
  {items.slice(0, 6).map((item) => (
  <li key={item.label}>
  <div className="mb-1 flex items-center justify-between gap-2 text-[12.5px]">
- <span className="truncate font-medium text-ink text-ink-disabled">
+ <span className="truncate font-medium text-ink-disabled">
  {item.label}
  </span>
  <span className="shrink-0 tabular-nums text-ink-secondary">
@@ -541,7 +541,7 @@ function RemittancesPanel({
  ref={chrome.toolbarRowRef}
  className="-mx-4 -mt-4 border-b border-subtle px-4 py-3.5 border-default"
  >
- <h2 className="text-body-md tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-body-md tracking-tight text-ink-disabled">
  {remittanceTitle}
  </h2>
  </div>
@@ -555,13 +555,13 @@ function RemittancesPanel({
  >
  {rows.map((r) => (
  <tr key={String(r.id)} className="hover:bg-surface-hover/80 hover:bg-surface-0/40">
- <td className="py-3 pe-3 tabular-nums text-ink text-ink-disabled">
+ <td className="py-3 pe-3 tabular-nums text-ink-disabled">
  {String(r.date).slice(0, 10)}
  </td>
  <td className="py-3 pe-3 font-medium tabular-nums">
  {millimesToLabel(Number(r.amountMillimes) || 0)}
  </td>
- <td className="py-3 pe-3 text-ink text-ink-disabled">
+ <td className="py-3 pe-3 text-ink-disabled">
  {String(r.reference ?? '—')}
  </td>
  <td className="py-3">
@@ -648,7 +648,7 @@ function ExpensesPanel({
  <p className="text-body-sm text-ink-secondary text-ink-disabled">
  {t('finance.col.category')}
  </p>
- <p className="mt-1 text-display-sm leading-8 tabular-nums text-ink text-ink-disabled">
+ <p className="mt-1 text-display-sm leading-8 tabular-nums text-ink-disabled">
  {categories.length}
  </p>
  <p className="mt-1 text-body-sm text-ink-secondary">{rows.length} écritures</p>
@@ -695,7 +695,7 @@ function ExpensesPanel({
  className="-mx-4 -mt-4 flex flex-wrap items-start justify-between gap-3 border-b border-subtle px-4 py-3.5 border-default"
  >
  <div className="min-w-0">
- <h2 className="text-body-md tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-body-md tracking-tight text-ink-disabled">
  {expensesTitle}
  </h2>
  <p className="mt-0.5 text-body-sm text-ink-secondary text-ink-disabled">{expensesDesc}</p>
@@ -976,7 +976,7 @@ function PayrollPanel({
  >
  <div className="flex items-start justify-between gap-2">
  <div>
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {String(e.fullName)}
  </p>
  <p className="mt-0.5 text-label-sm text-ink-secondary">
@@ -1009,7 +1009,7 @@ function PayrollPanel({
  ref={chrome.toolbarRowRef}
  className="-mx-4 -mt-4 border-b border-subtle px-4 py-3.5 border-default"
  >
- <h2 className="text-body-md tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-body-md tracking-tight text-ink-disabled">
  {payrollSheetTitle}
  </h2>
  </div>
@@ -1053,10 +1053,10 @@ function PayrollPanel({
  </span>
  ) : null}
  </td>
- <td className="py-3 pe-3 tabular-nums text-tone-critical-fg text-tone-critical-fg">
+ <td className="py-3 pe-3 tabular-nums text-tone-critical-fg">
  −{millimesToLabel(Number(line.advancesMillimes) || 0)}
  </td>
- <td className="py-3 font-semibold tabular-nums text-tone-success-fg text-tone-success-fg">
+ <td className="py-3 font-semibold tabular-nums text-tone-success-fg">
  {millimesToLabel(Number(line.netMillimes) || 0)}
  </td>
  </tr>
@@ -1167,7 +1167,7 @@ function PayablesPanel({
  ref={chrome.toolbarRowRef}
  className="-mx-4 -mt-4 border-b border-subtle px-4 py-3.5 border-default"
  >
- <h2 className="text-body-md tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-body-md tracking-tight text-ink-disabled">
  {payablesTitle}
  </h2>
  </div>
@@ -1202,7 +1202,7 @@ function PayablesPanel({
  Number((s.received as { amountMillimes?: number })?.amountMillimes) || 0,
  )}
  </td>
- <td className="py-3 pe-3 tabular-nums text-tone-success-fg text-tone-success-fg">
+ <td className="py-3 pe-3 tabular-nums text-tone-success-fg">
  {millimesToLabel(
  Number((s.paid as { amountMillimes?: number })?.amountMillimes) || 0,
  )}
@@ -1210,7 +1210,7 @@ function PayablesPanel({
  <td
  className={cn(
  'py-3 tabular-nums font-medium',
- owedMillimes > 0 ? 'text-tone-critical-fg text-tone-critical-fg' : undefined,
+ owedMillimes > 0 ? 'text-tone-critical-fg' : undefined,
  )}
  >
  {millimesToLabel(owedMillimes)}
@@ -1304,8 +1304,8 @@ function ReportsPanel({ token, t }: { token: string; t: TFn }) {
  className={cn(
  'mt-2 text-display-sm tabular-nums tracking-tight',
  cash.net.amountMillimes >= 0
- ? 'text-tone-success-fg text-tone-success-fg'
- : 'text-tone-critical-fg text-tone-critical-fg',
+ ? 'text-tone-success-fg'
+ : 'text-tone-critical-fg',
  )}
  >
  {millimesToLabel(cash.net.amountMillimes)}
@@ -1331,7 +1331,7 @@ function FlowBar({
  return (
  <div>
  <div className="mb-1 flex justify-between gap-2 text-[12.5px]">
- <span className="font-medium text-ink text-ink-disabled">{label}</span>
+ <span className="font-medium text-ink-disabled">{label}</span>
  <span className="tabular-nums text-ink-secondary">{millimesToLabel(value)}</span>
  </div>
  <div className="h-2.5 overflow-hidden rounded-full bg-fill bg-surface-0">

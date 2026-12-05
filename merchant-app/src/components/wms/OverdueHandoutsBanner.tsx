@@ -42,7 +42,7 @@ export function OverdueHandoutsBanner({ warehouseId = null, inline = false }: { 
  data-testid="overdue-handouts"
  className={cn(
  'flex items-start gap-2.5 bg-tone-warning/[0.08] text-sm text-tone-warning-fg text-tone-warning',
- inline ? 'rounded-xl border border-tone-warning/30 p-3' : 'border-b border-tone-warning/20 px-4 py-2',
+ inline ? 'rounded-xl border-0 p-3' : ' px-4 py-2',
  )}
  >
  <PackageX className="mt-0.5 size-4 shrink-0" />

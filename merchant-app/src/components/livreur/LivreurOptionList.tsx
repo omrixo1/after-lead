@@ -50,7 +50,7 @@ export function LivreurOptionList({ options, selectedId, onSelect, governorates 
  <LivreurLogo carrierKey={o.carrierKey} size="sm" />
  <span className="min-w-0 flex-1">
  <span className="flex items-center gap-1.5">
- <span className="truncate text-body-md text-ink text-ink-disabled">
+ <span className="truncate text-body-md text-ink-disabled">
  {livreurName(o, t)}
  </span>
  {o.isDefault ? (

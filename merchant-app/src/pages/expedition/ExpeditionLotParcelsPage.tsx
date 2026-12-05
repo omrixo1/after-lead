@@ -501,13 +501,13 @@ export function ExpeditionLotParcelsPage() {
  listBody = <p className="text-body-md text-tone-critical-fg">{t('exp.error.load')}</p>
  } else if (rows.length === 0) {
  listBody = (
- <p className="rounded-xl border border-default px-4 py-10 text-center text-body-md text-ink-secondary border-default">
+ <p className="border-0 shadow-card rounded-xl border-0 px-4 py-10 text-center text-body-md text-ink-secondary ">
  {t('exp.parcels.empty')}
  </p>
  )
  } else {
  listBody = (
- <div className="overflow-hidden rounded-xl border border-default border-default">
+ <div className="overflow-hidden rounded-xl border border-default">
  <StickyChromeFrame chrome={chrome} toolbar={toolbar}>
  <div
  data-dt-column-header
@@ -539,7 +539,7 @@ export function ExpeditionLotParcelsPage() {
  className={cn(
  'absolute left-0 top-0 grid w-full items-center gap-2 border-b border-subtle px-3 text-body-md border-default',
  COLS,
- selected.has(row.orderId) || selectAllMatching ? 'bg-tone-info/80 bg-tone-info-fg/30' : 'bg-surface bg-surface-0',
+ selected.has(row.orderId) || selectAllMatching ? 'bg-tone-info/80 bg-tone-info-fg/30' : 'bg-surface-0',
  row.lastError && 'bg-tone-critical/60 bg-tone-critical-fg/20',
  )}
  style={{ height: v.size, transform: `translateY(${v.start}px)` }}
@@ -553,12 +553,12 @@ export function ExpeditionLotParcelsPage() {
  #{cleanRef(row.ref)}
  </Link>
  <span className="min-w-0 truncate font-medium">{row.customerName}</span>
- <span className="whitespace-nowrap tabular-nums text-ink text-ink-disabled" dir="ltr">
+ <span className="whitespace-nowrap tabular-nums text-ink-disabled" dir="ltr">
  {row.customerPhone ?? '—'}
  </span>
  <span className="truncate text-ink-secondary">{row.governorate ?? '—'}</span>
  <span className="truncate text-ink-secondary">{bagsFormat(t, row.bags ?? [])}</span>
- <span className="truncate font-mono text-body-sm text-ink text-ink-disabled" dir="ltr">
+ <span className="truncate font-mono text-body-sm text-ink-disabled" dir="ltr">
  {tracking || '—'}
  </span>
  <span className="truncate tabular-nums text-ink-secondary">
@@ -597,11 +597,11 @@ export function ExpeditionLotParcelsPage() {
  {isLot && lotMeta?.carrier?.name ? (
  <>
  <span aria-hidden>/</span>
- <span className="font-medium text-ink text-ink-disabled">{lotMeta.carrier.name}</span>
+ <span className="font-medium text-ink-disabled">{lotMeta.carrier.name}</span>
  </>
  ) : null}
  <span aria-hidden>/</span>
- <span className="font-mono font-medium text-ink text-ink-disabled" dir="ltr">
+ <span className="font-mono font-medium text-ink-disabled" dir="ltr">
  {isLot ? (lotMeta?.lotRef ?? '…') : (stationQ.data?.pages[0]?.title ?? t('exp.parcels.title'))}
  </span>
  </nav>

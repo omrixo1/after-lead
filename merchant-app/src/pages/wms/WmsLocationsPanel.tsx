@@ -139,7 +139,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
 
  if (!warehouse) {
  return (
- <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-default p-8 text-sm text-ink-secondary border-default">
+ <div className="border-0 shadow-card flex h-full items-center justify-center rounded-xl border-0 p-8 text-sm text-ink-secondary ">
  {t('wms.locations.pickWarehouse')}
  </div>
  )
@@ -148,10 +148,10 @@ export function WmsLocationsPanel({ warehouse }: Props) {
  if (external) {
  return (
  <div className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-5">
- <h3 className="text-heading-lg text-ink text-ink-disabled">
+ <h3 className="text-heading-lg text-ink-disabled">
  {warehouse.name}
  </h3>
- <p className="mt-1 text-body-md text-ink text-ink-disabled">
+ <p className="mt-1 text-body-md text-ink-disabled">
  {t('wms.locations.externalMirror')}
  </p>
  <dl className="mt-4 grid gap-2 text-body-md">
@@ -177,7 +177,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
  <div className="flex min-h-0 flex-col gap-3">
  <div className="flex flex-wrap items-center justify-between gap-2">
  <div>
- <h3 className="text-heading-lg text-ink text-ink-disabled">
+ <h3 className="text-heading-lg text-ink-disabled">
  {warehouse.name}
  </h3>
  <p className="text-body-sm text-ink-secondary">{t('wms.locations.subtitle')}</p>
@@ -216,7 +216,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
  <ul className="space-y-0.5">
  {zones.map((z) => (
  <li key={z.id}>
- <div className="flex items-center gap-1.5 py-1 font-medium text-ink text-ink-disabled">
+ <div className="flex items-center gap-1.5 py-1 font-medium text-ink-disabled">
  <span className="size-1.5 shrink-0 rounded-full bg-fill" />
  {localizeLayoutName(z.name, t) || z.type}
  </div>
@@ -228,13 +228,13 @@ export function WmsLocationsPanel({ warehouse }: Props) {
  <span
  aria-hidden
  className={cn(
- 'pointer-events-none absolute start-0 top-0 w-3 border-s border-default border-default',
+ 'pointer-events-none absolute start-0 top-0 w-3 border-s border-default',
  last ? 'h-[0.75rem]' : 'bottom-0',
  )}
  />
  <span
  aria-hidden
- className="pointer-events-none absolute start-0 top-[0.75rem] w-3 border-t border-default border-default"
+ className="pointer-events-none absolute start-0 top-[0.75rem] w-3 border-t border-default"
  />
  <button
  type="button"
@@ -259,7 +259,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
  </ul>
  </aside>
 
- <div className="overflow-auto rounded-xl border border-default border-default">
+ <div className="overflow-auto rounded-xl border border-default">
  <table className="w-full text-left text-sm">
  <thead className="sticky top-0 border-b bg-surface-secondary text-body-xs uppercase text-ink-secondary bg-surface-0 text-ink-disabled">
  <tr>

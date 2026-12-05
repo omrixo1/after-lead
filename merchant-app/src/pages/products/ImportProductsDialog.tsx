@@ -193,7 +193,7 @@ export function ImportProductsDialog({
  {mapping ? (
  <>
  <div>
- <h3 className="mb-2 text-body-md text-ink text-ink-disabled">
+ <h3 className="mb-2 text-body-md text-ink-disabled">
  {t('products.import.mappingTitle')}
  </h3>
  <div className="grid gap-2 sm:grid-cols-2">
@@ -227,10 +227,10 @@ export function ImportProductsDialog({
  </div>
 
  <div>
- <h3 className="mb-2 text-body-md text-ink text-ink-disabled">
+ <h3 className="mb-2 text-body-md text-ink-disabled">
  {t('products.import.previewTitle')}
  </h3>
- <div className="overflow-auto rounded-lg border border-default border-default">
+ <div className="overflow-auto rounded-lg border border-default">
  <table className="w-full border-collapse">
  <thead>
  <tr className="bg-surface-secondary bg-surface-0/60">
@@ -260,7 +260,7 @@ export function ImportProductsDialog({
 
  {report ? (
  <div className="rounded-lg border border-default px-3.5 py-3 border-default">
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('products.import.report', {
  created: report.created,
  updated: report.updated,
@@ -269,7 +269,7 @@ export function ImportProductsDialog({
  </p>
  {report.errors.length ? (
  <>
- <h4 className="mt-2 text-body-sm text-ink text-ink-disabled">
+ <h4 className="mt-2 text-body-sm text-ink-disabled">
  {t('products.import.errorsTitle')}
  </h4>
  <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-body-sm text-tone-critical-fg text-tone-critical">

@@ -56,12 +56,12 @@ export function CourierManifestPage() {
  to={`/courier/m/${token}/o/${it.orderId}`}
  className={cn(
  'block px-4 py-3 active:bg-surface-hover active:bg-surface/5',
- it.cancelled && 'bg-tone-critical bg-tone-critical-fg/30',
+ it.cancelled && 'bg-tone-critical-fg/30',
  )}
  >
  <div className="flex items-start justify-between gap-2">
  <div>
- <p className="font-medium text-ink text-ink-disabled">
+ <p className="font-medium text-ink-disabled">
  {it.customerName}
  </p>
  <p className="text-body-md text-ink-secondary">
@@ -195,7 +195,7 @@ export function CourierOrderPage() {
  </a>
  </Button>
  </div>
- <p className="mt-3 text-body-md text-ink text-ink-disabled">
+ <p className="mt-3 text-body-md text-ink-disabled">
  {[order.address, order.city, govLabel(order.gov)].filter(Boolean).join(' · ')}
  </p>
  <p className="mt-2 text-chart-value">

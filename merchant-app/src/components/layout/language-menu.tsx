@@ -108,12 +108,12 @@ export function LanguageMenu() {
  className="flex h-[32px] items-center justify-between gap-3 text-body-md font-[450] focus:bg-surface focus:text-ink focus:bg-surface/10 focus:text-ink"
  >
  <span className="flex items-center gap-2">
- <span className="w-6 text-body-sm font-[550] uppercase text-ink text-ink-secondary">
+ <span className="w-6 text-body-sm font-[550] uppercase text-ink-secondary">
  {option.short}
  </span>
  <span>{option.label}</span>
  </span>
- {active ? <Check className="size-4 shrink-0 text-ink text-ink" /> : null}
+ {active ? <Check className="size-4 shrink-0 text-ink" /> : null}
  </DropdownMenuItem>
  )
  })}

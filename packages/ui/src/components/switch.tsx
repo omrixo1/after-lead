@@ -33,7 +33,7 @@ function Switch({ className, size = 'default', disabledReason, disabled, ...prop
  'shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)] transition-[background-color,box-shadow] duration-200 ease-out',
  // Zone de clic élargie (invisible).
  'after:absolute after:-inset-1.5 after:content-[""]',
- 'bg-fill-active hover:bg-fill bg-fill-active hover:bg-fill',
+ 'bg-fill-active hover:bg-fill-active hover:bg-fill',
  'data-[state=checked]:bg-primary data-[state=checked]:hover:bg-primary/90 dark:data-[state=checked]:bg-primary dark:data-[state=checked]:hover:bg-primary/90',
  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
  'disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:hover:bg-fill-active dark:disabled:hover:bg-fill-active',

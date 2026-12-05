@@ -319,7 +319,7 @@ export function SuppliersPage() {
  'rounded-full border px-2.5 py-1 text-body-sm transition-colors',
  active
  ? 'border-default bg-surface-0 text-ink border-subtle bg-fill text-ink'
- : 'border-default bg-surface-2 text-ink hover:border-default border-default text-ink-disabled',
+ : 'border-default bg-surface-2 text-ink hover:border-default text-ink-disabled',
  )
 
  return (
@@ -345,13 +345,13 @@ export function SuppliersPage() {
  <div className="grid grid-cols-2 sm:grid-cols-4 [&>div]:border-e [&>div]:border-subtle [&>div:nth-child(2n)]:border-e-0 sm:[&>div:nth-child(2n)]:border-e sm:[&>div:last-child]:border-e-0 dark:[&>div]:border-default">
  <div className="px-3.5 py-3">
  <p className="text-body-sm text-ink-secondary text-ink-disabled">{t('supplier.kpi.activeSuppliers')}</p>
- <p className="mt-1 text-chart-value tabular-nums text-ink text-ink-disabled">
+ <p className="mt-1 text-chart-value tabular-nums text-ink-disabled">
  {summary?.activeCount ?? '—'}
  </p>
  </div>
  <div className="px-3.5 py-3">
  <p className="text-body-sm text-ink-secondary text-ink-disabled">{t('supplier.kpi.purchasedMonth')}</p>
- <p className="mt-1 text-chart-value tabular-nums text-ink text-ink-disabled">
+ <p className="mt-1 text-chart-value tabular-nums text-ink-disabled">
  {summary ? millimesToLabel(summary.purchasedThisMonthMillimes) : '—'}
  </p>
  </div>
@@ -361,8 +361,8 @@ export function SuppliersPage() {
  className={cn(
  'mt-1 text-chart-value tabular-nums',
  (summary?.totalOwedMillimes ?? 0) > 0
- ? 'text-tone-critical-fg text-tone-critical-fg'
- : 'text-ink text-ink-disabled',
+ ? 'text-tone-critical-fg'
+ : 'text-ink-disabled',
  )}
  >
  {summary ? millimesToLabel(summary.totalOwedMillimes) : '—'}
@@ -370,7 +370,7 @@ export function SuppliersPage() {
  </div>
  <div className="px-3.5 py-3">
  <p className="text-body-sm text-ink-secondary text-ink-disabled">{t('supplier.kpi.pendingReceipts')}</p>
- <p className="mt-1 text-chart-value tabular-nums text-ink text-ink-disabled">
+ <p className="mt-1 text-chart-value tabular-nums text-ink-disabled">
  {summary?.pendingReceiptCount ?? '—'}
  </p>
  </div>
@@ -548,7 +548,7 @@ export function SuppliersPage() {
  <td
  className={cn(
  'py-3 pe-3 text-end tabular-nums font-medium',
- owed > 0 ? 'text-tone-critical-fg text-tone-critical-fg' : 'text-ink-secondary',
+ owed > 0 ? 'text-tone-critical-fg' : 'text-ink-secondary',
  )}
  >
  {millimesToLabel(owed)}
@@ -725,7 +725,7 @@ export function SuppliersPage() {
  placeholder={t('supplier.mfHint')}
  />
  {mfCheck?.conflict ? (
- <p className="mt-1 text-body-sm text-tone-warning-fg text-tone-warning-fg">
+ <p className="mt-1 text-body-sm text-tone-warning-fg">
  {mfCheck.archived
  ? t('supplier.mfConflictArchived', { name: mfCheck.name ?? '' })
  : t('supplier.mfConflictActive', { name: mfCheck.name ?? '' })}
@@ -1156,7 +1156,7 @@ export function PurchaseOrdersPage() {
  ref={chrome.toolbarRowRef}
  className="-mx-4 -mt-4 border-b border-subtle px-4 py-3.5 border-default"
  >
- <h2 className="text-body-md tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-body-md tracking-tight text-ink-disabled">
  {poListTitle}
  </h2>
  </div>

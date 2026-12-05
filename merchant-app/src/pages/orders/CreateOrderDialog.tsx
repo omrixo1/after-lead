@@ -213,7 +213,7 @@ export function CreateOrderDialog({
  ) : null}
 
  <div className="space-y-2.5">
- <h3 className="text-body-md text-ink text-ink-disabled">
+ <h3 className="text-body-md text-ink-disabled">
  {t('orderForm.client')}
  </h3>
  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -249,7 +249,7 @@ export function CreateOrderDialog({
  </div>
 
  <div className="space-y-2.5">
- <h3 className="text-body-md text-ink text-ink-disabled">
+ <h3 className="text-body-md text-ink-disabled">
  {t('address.title')}
  </h3>
  <AddressFields value={address} onChange={setAddress} requireDelegation showErrors={tried} />
@@ -281,7 +281,7 @@ export function CreateOrderDialog({
  </div>
 
  {tried && (missingName || missingPhone || missingLines || missingZone) ? (
- <p role="alert" className="text-body-md text-tone-critical-fg text-tone-critical-fg">
+ <p role="alert" className="text-body-md text-tone-critical-fg">
  {missingName
  ? t('orderForm.missingName')
  : missingPhone

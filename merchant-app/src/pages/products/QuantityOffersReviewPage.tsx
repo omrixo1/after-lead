@@ -443,8 +443,8 @@ export function QuantityOffersReviewPage({
  className={cn(
  'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
  r.item.status === 'ready'
- ? 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success'
- : 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning',
+ ? 'bg-tone-success text-tone-success-fg'
+ : 'bg-tone-warning text-tone-warning-fg',
  )}
  >
  {t(`qcand.status.${r.item.status}` as MessageKey)}
@@ -455,7 +455,7 @@ export function QuantityOffersReviewPage({
  </span>
  ) : null}
  {r.item.blocked ? <span className="mt-0.5 block text-body-xs text-tone-warning-fg text-tone-warning">{t('qcand.blocked')}</span> : null}
- {error ? <span className="mt-0.5 block text-body-xs text-tone-critical-fg text-tone-critical-fg">{t('qcand.rowError', { reason: error })}</span> : null}
+ {error ? <span className="mt-0.5 block text-body-xs text-tone-critical-fg">{t('qcand.rowError', { reason: error })}</span> : null}
  </td>
  <td className="px-3 py-2.5 text-end align-top">
  {canManage ? (
@@ -571,8 +571,8 @@ export function QuantityOffersReviewPage({
  className={cn(
  'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
  r.item.status === 'ready'
- ? 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success'
- : 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning',
+ ? 'bg-tone-success text-tone-success-fg'
+ : 'bg-tone-warning text-tone-warning-fg',
  )}
  >
  {t(`qcand.status.${r.item.status}` as MessageKey)}
@@ -586,7 +586,7 @@ export function QuantityOffersReviewPage({
  <span className="mt-0.5 block text-body-xs text-tone-warning-fg text-tone-warning">{t('qcand.channel.blocked')}</span>
  ) : null}
  {error ? (
- <span className="mt-0.5 block text-body-xs text-tone-critical-fg text-tone-critical-fg">{t('qcand.channel.notConfirmed', { reason: error })}</span>
+ <span className="mt-0.5 block text-body-xs text-tone-critical-fg">{t('qcand.channel.notConfirmed', { reason: error })}</span>
  ) : null}
  </td>
  <td className="px-3 py-2.5 text-end align-top">
@@ -617,14 +617,14 @@ export function QuantityOffersReviewPage({
  <ModalBody>
  <p className="text-body-md text-ink-secondary">{t('qcand.confirm.body')}</p>
  {confirming?.erp.length ? (
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {mergedUnits(confirming.erp) > 0
  ? t('qcand.confirm.merge', { units: mergedUnits(confirming.erp) })
  : t('qcand.confirm.noMerge')}
  </p>
  ) : null}
  {confirming?.channel.length ? (
- <p className="text-body-md text-ink text-ink-disabled">{t('qcand.confirm.channelNote')}</p>
+ <p className="text-body-md text-ink-disabled">{t('qcand.confirm.channelNote')}</p>
  ) : null}
  </ModalBody>
  <ModalFooter

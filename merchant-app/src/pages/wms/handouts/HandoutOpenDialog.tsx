@@ -509,7 +509,7 @@ function SplitRow({ line, onChange }: { line: Draft; onChange: (size: number, ba
  </div>
  <p className="text-body-sm text-ink-secondary">{t('wmsHandout.plan.optional')}</p>
  <p
- className={cn('text-body-sm tabular-nums', loose < 0 ? 'text-tone-critical-fg text-tone-critical-fg' : 'text-ink-secondary')}
+ className={cn('text-body-sm tabular-nums', loose < 0 ? 'text-tone-critical-fg' : 'text-ink-secondary')}
  aria-live="polite"
  >
  {loose < 0

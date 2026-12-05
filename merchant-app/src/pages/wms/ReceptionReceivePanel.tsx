@@ -87,10 +87,10 @@ export function ReceptionReceivePanel() {
  <ReceiptsPage />
  ) : (
  <section className="rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card">
- <h2 className="text-heading-lg text-ink text-ink-disabled">
+ <h2 className="text-heading-lg text-ink-disabled">
  {t('reception.libre.title')}
  </h2>
- <p className="mt-1 max-w-2xl text-heading-md text-ink text-ink-disabled">
+ <p className="mt-1 max-w-2xl text-heading-md text-ink-disabled">
  {channelLocked
  ? t('productsUi.inv.lockedReason', {
  source: settingsQ.data?.masterConnection?.name ?? t('productsUi.inv.theStore'),

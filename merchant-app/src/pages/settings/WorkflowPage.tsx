@@ -842,7 +842,7 @@ function ToggleCard({
  return (
  <div className="flex items-center justify-between gap-4 rounded-xl border border-default px-3.5 py-3 border-default">
  <div className="min-w-0 flex flex-wrap items-center gap-1.5">
- <p className="text-label text-ink text-ink-disabled">{label}</p>
+ <p className="text-label text-ink-disabled">{label}</p>
  <InfoTip text={help} />
  </div>
  <Switch checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />

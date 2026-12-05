@@ -34,7 +34,7 @@
     "check:ops-dist": "node backend/scripts/assert-ops-dist.js",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:ui-primitives": "node scripts/check-ui-primitives.mjs",
-    "check:typography": "node scripts/check-typography.mjs",
+    "check:typography": "node scripts/check-shopify-ui.mjs",
     "ui-primitives:report": "node scripts/check-ui-primitives.mjs --report",
     "audit:i18n": "node scripts/check-i18n.mjs --audit",
     "i18n:baseline": "node scripts/check-i18n.mjs --update-baseline",
@@ -49,7 +49,8 @@
     "lint:ui-tokens": "node scripts/check-ui-tokens.mjs",
     "test:no-platform-in-merchant": "node scripts/check-no-platform-in-merchant.mjs",
     "shipper:order-test": "npm run shipper:order-test -w erp-backend",
-    "intigo:order-test": "npm run intigo:order-test -w erp-backend"
+    "intigo:order-test": "npm run intigo:order-test -w erp-backend",
+    "check:shopify-ui": "node scripts/check-shopify-ui.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.5"

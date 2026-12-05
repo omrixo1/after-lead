@@ -99,7 +99,7 @@ export function LocationDrawer({
  ) : (
  <>
  <ModalHeader
- className="border-b border-default border-default/[0.08]"
+ className="border-b border-default/[0.08]"
  title={
  <span className="font-mono text-heading-lg" title={position ?? undefined}>
  {loc!.code}
@@ -138,7 +138,7 @@ export function LocationDrawer({
  </div>
  ))}
  </div>
- <p className="flex items-center gap-2 text-body-sm text-ink text-ink-disabled">
+ <p className="flex items-center gap-2 text-body-sm text-ink-disabled">
  <FillDot fill={fill} />
  {t(FILL_LABEL[fill])}
  </p>
@@ -174,7 +174,7 @@ export function LocationDrawer({
  <Button
  size="sm"
  variant="ghost"
- className="text-tone-critical-fg text-tone-critical-fg"
+ className="text-tone-critical-fg"
  onClick={() => onDeactivate(loc!.id, loc!.code)}
  >
  <Power className="size-3.5" />
@@ -235,7 +235,7 @@ export function LocationDrawer({
  <span
  className={cn(
  'mt-0.5 w-10 shrink-0 text-end font-semibold tabular-nums',
- incoming ? 'text-tone-success-fg text-tone-success-fg' : 'text-tone-critical-fg text-tone-critical-fg',
+ incoming ? 'text-tone-success-fg' : 'text-tone-critical-fg',
  )}
  >
  {incoming ? '+' : '−'}

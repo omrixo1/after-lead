@@ -350,10 +350,10 @@ function formatHistoryWhen(iso: string): string {
 
 function callOutcomeTone(outcome: string): string {
  if (outcome === 'confirmed') {
- return 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success'
+ return 'bg-tone-success text-tone-success-fg'
  }
  if (outcome === 'recall' || outcome === 'postpone' || outcome === 'hesitant') {
- return 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning'
+ return 'bg-tone-warning text-tone-warning-fg'
  }
  if (
  outcome === 'cancelled' ||
@@ -366,9 +366,9 @@ function callOutcomeTone(outcome: string): string {
  outcome === 'test_order' ||
  outcome === 'product_unavailable'
  ) {
- return 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/50 text-tone-critical'
+ return 'bg-tone-critical text-tone-critical-fg'
  }
- return 'bg-fill text-ink bg-surface/10 text-ink-disabled'
+ return 'bg-fill text-ink-disabled'
 }
 
 function orderStatusLabel(status: string): string {
@@ -376,29 +376,32 @@ function orderStatusLabel(status: string): string {
 }
 
 function orderStatusTone(status: string): string {
- if (status === 'CONFIRMED' || status === 'DELIVERED' || status === 'PAID') {
- return 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success'
- }
- if (
- status === 'CANCELLED' ||
- status === 'RETURNED' ||
- status === 'RETURN_IN_TRANSIT' ||
- status === 'DELIVERY_FAILED'
- ) {
- return 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/50 text-tone-critical'
- }
- if (status === 'POSTPONED' || status === 'AWAITING_STOCK' || status === 'UNREACHABLE') {
- return 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning'
- }
- if (
- status === 'SHIPPED' ||
- status === 'OUT_FOR_DELIVERY' ||
- status === 'READY_TO_SHIP' ||
- status === 'PACKING'
- ) {
- return 'bg-tone-info text-tone-info-fg bg-tone-info-fg/50 text-tone-info'
- }
- return 'bg-fill text-ink bg-surface/10 text-ink-disabled'
+  // §4 — keep aligned with LIFECYCLE_SOFT_TONE
+  if (status === 'CONFIRMED' || status === 'PAID') return 'bg-tone-success text-tone-success-fg'
+  if (status === 'DELIVERED') return 'bg-tone-neutral text-tone-neutral-fg'
+  if (
+    status === 'CANCELLED' ||
+    status === 'RETURNED' ||
+    status === 'RETURN_IN_TRANSIT' ||
+    status === 'DELIVERY_FAILED'
+  ) {
+    return 'bg-tone-critical text-tone-critical-fg'
+  }
+  if (status === 'PENDING' || status === 'POSTPONED') return 'bg-tone-warning text-tone-warning-fg'
+  if (
+    status === 'AWAITING_STOCK' ||
+    status === 'AWAITING_PARCEL' ||
+    status === 'UNREACHABLE' ||
+    status === 'READY_TO_SHIP' ||
+    status === 'PACKING' ||
+    status === 'READY'
+  ) {
+    return 'bg-tone-caution text-tone-caution-fg'
+  }
+  if (status === 'SHIPPED' || status === 'OUT_FOR_DELIVERY' || status === 'AT_FULFILLMENT') {
+    return 'bg-tone-info text-tone-info-fg'
+  }
+  return 'bg-fill text-ink-disabled'
 }
 
 type ChipPanel = 'none' | 'cancel'
@@ -408,7 +411,7 @@ function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
  <kbd
  className={cn(
  'pointer-events-none ms-1.5 shrink-0 rounded px-1 py-px font-sans text-body-xs',
- dark ? 'bg-surface/25 text-ink' : 'bg-surface-0/[0.07] text-ink-secondary bg-surface/10 text-ink-disabled',
+ dark ? 'bg-surface/25 text-ink' : 'bg-fill text-ink-secondary',
  )}
  >
  {children}
@@ -716,9 +719,9 @@ function DecisionPanel(props: {
  <span
  className={cn(
  'inline-flex size-9 shrink-0 items-center justify-center rounded-lg',
- opt.id === 'CONFIRMED' && 'bg-tone-success text-tone-success-fg bg-tone-success-fg/60 text-tone-success',
- opt.id === 'AWAITING_STOCK' && 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/60 text-tone-warning',
- opt.id === 'POSTPONED' && 'bg-tone-info text-tone-info-fg bg-tone-info-fg/60 text-tone-info',
+ opt.id === 'CONFIRMED' && 'bg-tone-success text-tone-success-fg',
+ opt.id === 'AWAITING_STOCK' && 'bg-tone-warning text-tone-warning-fg',
+ opt.id === 'POSTPONED' && 'bg-tone-info text-tone-info-fg',
  )}
  >
  <opt.Icon className="size-4" />
@@ -871,7 +874,7 @@ function DecisionPanel(props: {
  type="datetime-local"
  value={props.customCallback}
  onChange={(e) => props.onCustomCallbackChange(e.target.value)}
- className="h-10 rounded-lg border border-default bg-surface-2 px-2 text-button border-default"
+ className="shadow-none h-10 rounded-lg border-0 bg-surface-2 px-2 text-button "
  />
  <button
  type="button"
@@ -2389,7 +2392,7 @@ export function ConfirmationQueuePage() {
  <div className="flex h-full min-h-0 flex-col gap-3 bg-surface-1 p-4 md:p-5" style={dtFont}>
  <header
  className={cn(
- 'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-2.5',
+ 'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border-0 px-4 py-2.5',
  dt.headerLine,
  dt.surface,
  )}
@@ -2686,7 +2689,7 @@ export function ConfirmationQueuePage() {
  : { duration: 0 }
  }
  className={cn(
- 'min-h-0 overflow-auto rounded-xl border transition-shadow duration-500',
+ 'min-h-0 overflow-auto rounded-xl border-0 transition-shadow duration-500',
  dt.headerLine,
  dt.surface,
  arriveFlash && 'ring-2 ring-tone-success/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
@@ -2790,10 +2793,10 @@ export function ConfirmationQueuePage() {
  <div className="min-w-0">
  {order.boutique?.confirmationScript ? (
  <details className="mb-2 rounded-[20px] bg-surface-2 shadow-card border-0 px-3 py-2 text-body-md border-default">
- <summary className="cursor-pointer font-medium text-ink text-ink-disabled">
+ <summary className="cursor-pointer font-medium text-ink-disabled">
  {t('confirmationQueue.storeScript')}
  </summary>
- <p className="mt-1.5 whitespace-pre-wrap text-ink text-ink-disabled" dir="auto">
+ <p className="mt-1.5 whitespace-pre-wrap text-ink-disabled" dir="auto">
  {order.boutique.confirmationScript}
  </p>
  </details>
@@ -2895,8 +2898,8 @@ export function ConfirmationQueuePage() {
  className={cn(
  'inline-flex h-5 w-[92px] shrink-0 items-center justify-center truncate rounded-md px-1.5 text-body-xs uppercase tracking-wide',
  waiting
- ? 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning'
- : 'bg-tone-success text-tone-success-fg bg-tone-success-fg/60 text-tone-success',
+ ? 'bg-tone-warning text-tone-warning-fg'
+ : 'bg-tone-success text-tone-success-fg',
  )}
  title={
  parcelMode
@@ -2986,7 +2989,7 @@ export function ConfirmationQueuePage() {
  </div>
 
  <label className="grid gap-1">
- <span className="flex flex-wrap items-center gap-1.5 text-body-sm text-ink text-ink-disabled">
+ <span className="flex flex-wrap items-center gap-1.5 text-body-sm text-ink-disabled">
  {t('confirmationQueue.delivery.note')}
  <span className="inline-flex items-center gap-1 rounded-full bg-fill-hover/70 px-1.5 py-0.5 text-body-xs text-ink bg-surface/[0.08] text-ink-disabled">
  <Printer className="size-3" />
@@ -3004,7 +3007,7 @@ export function ConfirmationQueuePage() {
  }}
  rows={deliveryNoteFocus ? 3 : 1}
  placeholder={t('orderDrawer.courierNotePh')}
- className="w-full resize-none rounded-[20px] bg-surface shadow-card border-0 px-2.5 py-2 text-body-md outline-none focus:border-default border-default bg-surface-0"
+ className="w-full resize-none rounded-[20px] bg-surface shadow-card border-0 px-2.5 py-2 text-body-md outline-none focus:border-default bg-surface-0"
  />
  </label>
 
@@ -3039,7 +3042,7 @@ export function ConfirmationQueuePage() {
  </div>
 
  {/* Historique replié */}
- <div className="rounded-lg border border-default border-default">
+ <div className="rounded-lg border border-default">
  <button
  type="button"
  onClick={() => setHistoryOpen((v) => !v)}
@@ -3080,7 +3083,7 @@ export function ConfirmationQueuePage() {
  </span>
  </h4>
  {(order.attempts?.length ?? 0) === 0 ? (
- <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-default px-3 py-4 text-center border-default">
+ <div className="shadow-none flex flex-col items-center gap-1 rounded-lg border-0 px-3 py-4 text-center ">
  <PhoneCall className="size-5 text-ink-disabled text-ink-secondary" />
  <p className={cn('text-body-md', dt.primary)}>{t('confirmationQueue.history.noCalls')}</p>
  <p className={cn('text-body-sm', dt.secondary)}>
@@ -3124,7 +3127,7 @@ export function ConfirmationQueuePage() {
  </span>
  </h4>
  {(order.history.items ?? []).length === 0 ? (
- <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-default px-3 py-4 text-center border-default">
+ <div className="shadow-none flex flex-col items-center gap-1 rounded-lg border-0 px-3 py-4 text-center ">
  <ShoppingBag className="size-5 text-ink-disabled text-ink-secondary" />
  <p className={cn('text-body-md', dt.primary)}>{t('confirmationQueue.history.noPrevious')}</p>
  <p className={cn('text-body-sm', dt.secondary)}>
@@ -3477,7 +3480,7 @@ export function ConfirmationQueuePage() {
  <ModalHeader
  className="gap-2 border-b border-subtle px-6 py-5 border-default"
  icon={
- <Check className="size-5 text-tone-success-fg text-tone-success-fg" strokeWidth={2.5} />
+ <Check className="size-5 text-tone-success-fg" strokeWidth={2.5} />
  }
  title={t('confirmationQueue.endSummary.title')}
  description={t('confirmationQueue.endSummary.desc', { name: endSummary.agentName })}
@@ -3542,7 +3545,7 @@ function EmptySession({
 }) {
  const { t } = useI18n()
  return (
- <div className={cn('flex flex-1 flex-col items-center justify-center rounded-xl border px-6 py-16', dt.headerLine, dt.surface)}>
+ <div className={cn('border-0 shadow-card', 'flex flex-1 flex-col items-center justify-center rounded-xl border-0 px-6 py-16', dt.headerLine, dt.surface)}>
  {closedLabel ? (
  <Clock className="mb-4 size-10 text-ink-disabled text-ink" />
  ) : (
@@ -3587,7 +3590,7 @@ function QueueIdlePanel({
  onRetry: () => void
 }) {
  const { t } = useI18n()
- const shell = cn('flex flex-1 flex-col items-center justify-center rounded-xl border px-6', dt.headerLine, dt.surface)
+ const shell = cn('flex flex-1 flex-col items-center justify-center rounded-xl border-0 px-6', dt.headerLine, dt.surface)
  const desc = cn('mt-1 max-w-md text-center text-button', dt.secondary)
  const retryButton = (
  <Button type="button" variant="outline" className="mt-4" disabled={busy} onClick={onRetry}>

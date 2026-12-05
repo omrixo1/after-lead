@@ -383,7 +383,7 @@ export function HomePage() {
  {!restricted ? (
  <div className="flex flex-col gap-1.5">
  <p className="text-body-sm text-ink-secondary">{t('home.members')}</p>
- <div className="max-h-40 overflow-auto rounded-lg border border-default border-default">
+ <div className="max-h-40 overflow-auto rounded-lg border border-default">
  {(data?.filtersData.members ?? []).map((m) => {
  const checked = memberIds.includes(m.id)
  return (
@@ -442,7 +442,7 @@ export function HomePage() {
  </p>
  ) : null}
 
- {error ? <p className="text-body-md text-tone-critical-fg text-tone-critical-fg">{error}</p> : null}
+ {error ? <p className="text-body-md text-tone-critical-fg">{error}</p> : null}
 
  <OverdueHandoutsBanner inline />
 
@@ -472,7 +472,7 @@ export function HomePage() {
  <p className="flex items-center gap-1 text-body-sm text-ink-secondary text-ink-disabled">
  <span>{step.label}</span>
  </p>
- <p className="mt-1 text-display-sm tabular-nums text-ink text-ink-disabled">
+ <p className="mt-1 text-display-sm tabular-nums text-ink-disabled">
  {numFmt.format(count)}
  </p>
  {age ? (
@@ -503,7 +503,7 @@ export function HomePage() {
  )}
  >
  <span>{chip.label}</span>
- <span className="tabular-nums text-ink text-ink-disabled">{numFmt.format(chip.count)}</span>
+ <span className="tabular-nums text-ink-disabled">{numFmt.format(chip.count)}</span>
  {chip.tip ? <InfoTip text={chip.tip} /> : null}
  </Link>
  ))}

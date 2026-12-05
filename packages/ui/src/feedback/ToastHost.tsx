@@ -23,7 +23,7 @@ const TONE_CLASS: Record<ToastTone, string> = {
  'border-tone-warning bg-tone-warning text-tone-warning-fg border-tone-warning/30 bg-tone-warning-fg/90 text-tone-warning',
  info: 'border-tone-info bg-tone-info text-tone-info-fg border-tone-info/30 bg-tone-info-fg/90 text-tone-info',
  loading:
- 'border-surface-border-strong bg-surface-3 text-ink text-ink-disabled',
+ 'border-surface-border-strong bg-surface-3 text-ink-disabled',
 }
 
 function ToastIcon({ tone }: { tone: ToastTone }) {

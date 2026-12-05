@@ -104,7 +104,7 @@ function Pagination({
  </DropdownMenuContent>
  </DropdownMenu>
  ) : (
- <span className="text-button nums px-2 text-ink-secondary text-ink-secondary">
+ <span className="text-button nums px-2 text-ink-secondary">
  {label}
  </span>
  )

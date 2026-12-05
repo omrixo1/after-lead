@@ -104,7 +104,7 @@ function EnvSeg({
  const { t } = useI18n()
  return (
  <div className="flex items-center gap-2">
- <div className="inline-flex overflow-hidden rounded-lg border border-default border-default">
+ <div className="inline-flex overflow-hidden rounded-lg border border-default">
  {(['production', 'staging'] as const).map((env) => (
  <button
  key={env}
@@ -405,7 +405,7 @@ export function IntigoSettingsPanel() {
  </Button>
  </div>
  {keyError ? (
- <p className="text-button text-tone-critical-fg text-tone-critical-fg">✕ {keyError}</p>
+ <p className="text-button text-tone-critical-fg">✕ {keyError}</p>
  ) : null}
  </div>
  )
@@ -422,7 +422,7 @@ export function IntigoSettingsPanel() {
  return (
  <p className="mt-0.5 text-[12.5px] text-ink-secondary">
  {row.warehouseName} · {row.summary}{' '}
- <span className="font-medium text-tone-success-fg text-tone-success-fg">✓</span>
+ <span className="font-medium text-tone-success-fg">✓</span>
  </p>
  )
  }
@@ -474,7 +474,7 @@ export function IntigoSettingsPanel() {
  )
  }
  return (
- <p className="mt-0.5 text-[12.5px] text-tone-critical-fg text-tone-critical-fg">
+ <p className="mt-0.5 text-[12.5px] text-tone-critical-fg">
  {row.error || t('common.error')}
  </p>
  )
@@ -557,7 +557,7 @@ export function IntigoSettingsPanel() {
  {/* Header — owns chips (parent page skips Intigo header) */}
  <header className="flex flex-wrap items-center gap-3">
  <IntegrationLogo provider="intigo" displayName="Intigo" logo="/apps/intigo.png" />
- <h1 className="text-chart-value tracking-tight text-ink text-ink-disabled">Intigo</h1>
+ <h1 className="text-chart-value tracking-tight text-ink-disabled">Intigo</h1>
  {showConnected ? (
  <>
  <IntegrationStatusPill status="connected" />
@@ -592,13 +592,13 @@ export function IntigoSettingsPanel() {
  <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 border-b border-subtle px-4 py-3.5 border-default">
  <StepNum n={1} state={hasKey && !editingKey ? 'done' : 'now'} />
  <div className="min-w-0">
- <h3 className="text-body-md text-ink text-ink-disabled">
+ <h3 className="text-body-md text-ink-disabled">
  {t('settings.integrations.intigo.keySection')}
  </h3>
  {hasKey && !editingKey ? (
  <p className="mt-0.5 text-[12.5px] text-ink-secondary">
  {keySummary}{' '}
- <span className="font-medium text-tone-success-fg text-tone-success-fg">
+ <span className="font-medium text-tone-success-fg">
  · {t('settings.integrations.intigo.keyTested')}
  </span>
  </p>
@@ -629,7 +629,7 @@ export function IntigoSettingsPanel() {
  >
  <StepNum n={2} state={pickupDone ? 'done' : hasKey ? 'now' : 'todo'} />
  <div className="min-w-0">
- <h3 className="text-body-md text-ink text-ink-disabled">
+ <h3 className="text-body-md text-ink-disabled">
  {t('settings.integrations.intigo.pickupStep')}
  </h3>
  {!hasKey ? (
@@ -647,7 +647,7 @@ export function IntigoSettingsPanel() {
  state={webhook?.lastWebhookAt ? 'done' : webhook?.url ? 'now' : 'todo'}
  />
  <div className="min-w-0">
- <h3 className="flex items-center gap-1 text-body-md text-ink text-ink-disabled">
+ <h3 className="flex items-center gap-1 text-body-md text-ink-disabled">
  {t('settings.integrations.intigo.realtimeStep')}
  <InfoTip text={t('settings.integrations.intigo.realtimeTip')} />
  </h3>
@@ -686,7 +686,7 @@ export function IntigoSettingsPanel() {
  <>
  <b className="text-label">
  {pickupLabel}{' '}
- <span className="text-tone-success-fg text-tone-success-fg">✓</span>
+ <span className="text-tone-success-fg">✓</span>
  </b>
  </>
  ) : primaryPickup?.status === 'needs_city' ? (
@@ -713,7 +713,7 @@ export function IntigoSettingsPanel() {
  <small className="block text-[11.5px] text-ink-secondary">{t('settings.integrations.intigo.realtimeShort')}</small>
  <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
  {hasKey && webhook?.lastWebhookAt ? (
- <b className="text-body-md text-tone-success-fg text-tone-success-fg">
+ <b className="text-body-md text-tone-success-fg">
  ● {t('settings.integrations.intigo.webhookActive')}{' '}
  <span className="font-normal text-ink-disabled">· {lastWebhookLabel(webhook.lastWebhookAt)}</span>
  </b>

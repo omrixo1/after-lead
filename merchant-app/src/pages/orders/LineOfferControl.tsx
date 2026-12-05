@@ -34,7 +34,7 @@ export function OfferChipLabel({ line, t }: { line: OfferLine; t: T }) {
  <>
  {unitsLabel(t, line.quantity)}
  {pct > 0 ? (
- <span className="font-medium text-tone-success-fg text-tone-success-fg">{t('offers.discountBadge', { pct })}</span>
+ <span className="font-medium text-tone-success-fg">{t('offers.discountBadge', { pct })}</span>
  ) : null}
  </>
  )

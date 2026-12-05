@@ -126,7 +126,7 @@ export function WmsPackPage() {
  {!orderIdParam ? (
  <div className="mb-4 flex w-full max-w-2xl gap-2">
  <input
- className="h-11 flex-1 rounded-md border bg-background px-3"
+ className="shadow-none h-11 flex-1 rounded-md border-0 bg-background px-3"
  placeholder={t('wms.st.pack.orderPlaceholder')}
  value={inputOrder}
  onChange={(e) => setInputOrder(e.target.value)}

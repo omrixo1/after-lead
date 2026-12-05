@@ -352,7 +352,7 @@ export function SettingsSalesChannelsPage() {
  if (!canManage) {
  return (
  <div className={sx.card}>
- <p className="text-[13.5px] text-ink text-ink-disabled">
+ <p className="text-[13.5px] text-ink-disabled">
  {t('channelsUi.shops.ownerOnly')}
  </p>
  </div>
@@ -367,7 +367,7 @@ export function SettingsSalesChannelsPage() {
  {/* Canal par défaut */}
  <div className={cn(sx.card, 'mb-4 flex flex-wrap items-center gap-3')}>
  <div className="min-w-0 flex-1">
- <p className="text-[13.5px] font-medium text-ink text-ink-disabled">
+ <p className="text-[13.5px] font-medium text-ink-disabled">
  {t('channelsUi.sales.defaultTitle')}
  </p>
  <p className="text-[12.5px] text-ink-secondary text-ink-disabled">
@@ -465,7 +465,7 @@ export function SettingsSalesChannelsPage() {
  >
  <img src={appLogoSrc(c.integration, c.logo ?? undefined)} alt="" className="size-full object-contain" />
  </span>
- <span className="font-medium text-ink text-ink-disabled">{c.name}</span>
+ <span className="font-medium text-ink-disabled">{c.name}</span>
  {c.archivedAt ? (
  <span className="rounded-full bg-fill px-2 py-0.5 text-body-xs text-ink-secondary bg-surface/[0.06] text-ink-disabled">
  {t('channelsUi.sales.badge.archived')}
@@ -488,11 +488,11 @@ export function SettingsSalesChannelsPage() {
  ) : null}
  </span>
  </td>
- <td className="px-3 py-3 text-ink text-ink-disabled">{c.boutique.name}</td>
+ <td className="px-3 py-3 text-ink-disabled">{c.boutique.name}</td>
  <td className="px-3 py-3">
  <span className="flex flex-col items-start gap-1">
  <span className="flex flex-wrap items-center gap-2">
- <span className="text-ink text-ink-disabled">
+ <span className="text-ink-disabled">
  {integrationLabel(c.integration, t)}
  </span>
  <StatePill
@@ -560,7 +560,7 @@ export function SettingsSalesChannelsPage() {
  ) : null}
  </span>
  </td>
- <td className="px-3 py-3 text-ink text-ink-disabled">{c.ordersCount}</td>
+ <td className="px-3 py-3 text-ink-disabled">{c.ordersCount}</td>
  <td className="px-3 py-3 text-ink-secondary">
  {c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString(currentAppDateLocale()) : '—'}
  </td>
@@ -689,7 +689,7 @@ export function SettingsSalesChannelsPage() {
  'flex items-center gap-2.5 rounded-lg border px-3 py-2',
  choice.soon
  ? 'cursor-not-allowed border-dashed border-default opacity-60 border-default'
- : 'cursor-pointer border-default border-default',
+ : 'cursor-pointer border-default',
  draft.integration === choice.id &&
  !choice.soon &&
  'border-primary bg-primary/5',
@@ -807,7 +807,7 @@ export function SettingsSalesChannelsPage() {
  <ModalBody className="space-y-3">
  {deleteState.channel.isDefault ? (
  <>
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('channelsUi.sales.setOtherDefaultFirst')}
  </p>
  <div>
@@ -834,7 +834,7 @@ export function SettingsSalesChannelsPage() {
  ) : (
  <>
  {deleteState.channel.ordersCount === 0 && !deleteState.channel.connection ? (
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('channelsUi.sales.deleteForever', {
  name: deleteState.channel.name,
  integration: integrationLabel(deleteState.channel.integration, t),
@@ -850,7 +850,7 @@ export function SettingsSalesChannelsPage() {
  'flex cursor-pointer gap-2.5 rounded-xl border px-3.5 py-3 transition-colors',
  deleteState.mode === 'archive'
  ? 'border-primary bg-primary/5'
- : 'border-default hover:border-default border-default hover:border-default',
+ : 'border-default hover:border-default hover:border-default',
  )}
  >
  <input
@@ -877,7 +877,7 @@ export function SettingsSalesChannelsPage() {
  'flex cursor-pointer gap-2.5 rounded-xl border px-3.5 py-3 transition-colors',
  deleteState.mode === 'transfer'
  ? 'border-primary bg-primary/5'
- : 'border-default hover:border-default border-default hover:border-default',
+ : 'border-default hover:border-default hover:border-default',
  )}
  >
  <input

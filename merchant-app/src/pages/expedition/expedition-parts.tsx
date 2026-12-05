@@ -24,11 +24,11 @@ const COUNTER_LABEL = {
 } as const
 
 const COUNTER_TONE: Record<CounterKey, string> = {
- toPrint: 'text-tone-warning-fg text-tone-warning-fg',
- toScan: 'text-ink text-ink-disabled',
- ready: 'text-tone-success-fg text-tone-success-fg',
- sent: 'text-tone-info-fg text-tone-info-fg',
- handed: 'text-ink text-ink-disabled',
+ toPrint: 'text-tone-warning-fg',
+ toScan: 'text-ink-disabled',
+ ready: 'text-tone-success-fg',
+ sent: 'text-tone-info-fg',
+ handed: 'text-ink-disabled',
 }
 
 export type LateStripRow = {

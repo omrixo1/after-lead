@@ -56,7 +56,7 @@ function cardSelected(selected: boolean) {
  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
  selected
  ? 'border-primary bg-primary/[0.06] dark:bg-primary/10'
- : 'border-default bg-surface hover:border-default border-default bg-surface-0 hover:border-default',
+ : 'border-default bg-surface hover:border-default bg-surface-0 hover:border-default',
  )
 }
 
@@ -76,7 +76,7 @@ function SelectionCheck({ selected }: { selected: boolean }) {
 function ThemePreview({ mode }: { mode: 'light' | 'dark' | 'system' }) {
  if (mode === 'system') {
  return (
- <div className="flex h-[72px] overflow-hidden rounded-lg border border-default border-default">
+ <div className="flex h-[72px] overflow-hidden rounded-lg border border-default">
  <div className="flex w-1/2 flex-col bg-surface">
  <div className="flex h-full">
  <div className="w-4 bg-surface-secondary" />
@@ -154,7 +154,7 @@ function DensityPreview({ density }: { density: AppearanceDensity }) {
  >
  <span className="h-1 w-1 shrink-0 rounded-full bg-primary/70" />
  <span className="h-1 flex-1 rounded-sm bg-fill-hover bg-fill-active" />
- <span className="h-1 w-4 rounded-sm bg-fill bg-fill-active" />
+ <span className="h-1 w-4 rounded-sm bg-fill-active" />
  </div>
  ))}
  </div>
@@ -185,7 +185,7 @@ function InfoRow({ label, value, fixedLabel }: { label: string; value: string; f
  <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-default py-2.5 last:border-b-0 border-default/60">
  <span className={sx.label}>{label}</span>
  <div className="flex items-center gap-2">
- <span className="text-body-md text-ink text-ink-disabled">{value}</span>
+ <span className="text-body-md text-ink-disabled">{value}</span>
  <span className="rounded bg-fill px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-ink-secondary bg-surface-0 text-ink-disabled">
  {fixedLabel}
  </span>
@@ -628,7 +628,7 @@ function ThemeCards({
  >
  <SelectionCheck selected={selected} />
  <ThemePreview mode={opt.preview} />
- <span className="mt-2.5 text-label text-ink text-ink-disabled">
+ <span className="mt-2.5 text-label text-ink-disabled">
  {opt.label}
  </span>
  </button>
@@ -666,13 +666,13 @@ function TextSizeCards({
  <SelectionCheck selected={selected} />
  <span
  className={cn(
- 'font-medium leading-none text-ink text-ink-disabled',
+ 'font-medium leading-none text-ink-disabled',
  opt.sizeClass,
  )}
  >
  Aa
  </span>
- <span className="mt-2 text-label text-ink text-ink-disabled">
+ <span className="mt-2 text-label text-ink-disabled">
  {opt.label}
  </span>
  </button>
@@ -709,7 +709,7 @@ function DensityCards({
  >
  <SelectionCheck selected={selected} />
  <DensityPreview density={opt.value} />
- <span className="mt-2.5 text-label text-ink text-ink-disabled">
+ <span className="mt-2.5 text-label text-ink-disabled">
  {opt.label}
  </span>
  </button>

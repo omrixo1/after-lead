@@ -263,7 +263,7 @@ function ShortcutsPopover() {
  ['⌘/Ctrl+S', t('wms.layout.shortcut.save')],
  ]
  return (
- <div className="absolute end-0 top-full z-50 mt-2 w-56 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 shadow-lg">
+ <div className="shadow-none absolute end-0 top-full z-50 mt-2 w-56 rounded-xl border-0 (--settings-border)] bg-[var(--card-bg)] p-3 shadow-lg">
  <p className="mb-2 text-body-sm text-[var(--settings-title)]">{t('wms.layout.shortcuts')}</p>
  <ul className="space-y-1.5">
  {rows.map(([k, v]) => (
@@ -460,7 +460,7 @@ export function LayoutRetryCard({
 export function LayoutUnavailableCard() {
  const { t } = useI18n()
  return (
- <div className="mx-auto mt-16 max-w-md rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-8 text-center">
+ <div className="border-0 shadow-card mx-auto mt-16 max-w-md rounded-2xl border-0 (--settings-border)] bg-[var(--card-bg)] p-8 text-center">
  <p className="text-heading-lg text-[var(--settings-title)]">{t('wms.layout.unavailable.title')}</p>
  <p className="mt-2 text-heading-md text-[var(--settings-body)]">
  {t('wms.layout.unavailable.body')}
@@ -482,7 +482,7 @@ export function LiveLegend({
  { key: 'over', label: t('wms.layout.occ.over'), color: 'rgba(239,68,68,0.55)' },
  ]
  return (
- <div className="absolute bottom-3 start-3 z-10 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)]/95 px-3 py-2 shadow-md backdrop-blur">
+ <div className="shadow-none absolute bottom-3 start-3 z-10 rounded-xl border-0 (--settings-border)] bg-[var(--card-bg)]/95 px-3 py-2 shadow-md backdrop-blur">
  <p className="mb-1 text-body-xs text-[var(--settings-nav-group)]">{t('wms.layout.occupancy')}</p>
  <ul className="space-y-1">
  {rows.map((r) => (
@@ -694,7 +694,7 @@ export function DeleteElementButton({
  type="button"
  variant="outline"
  size="sm"
- className="w-full text-tone-critical-fg text-tone-critical-fg"
+ className="w-full text-tone-critical-fg"
  disabled={disabled || Boolean(reason)}
  onClick={onClick}
  >

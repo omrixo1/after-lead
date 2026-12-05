@@ -245,7 +245,7 @@ function CreateProductForm({
 
  <div className="space-y-2.5 border-t border-default pt-3.5 border-default">
  <div className="flex items-center justify-between gap-2">
- <h3 className="text-body-md text-ink text-ink-disabled">
+ <h3 className="text-body-md text-ink-disabled">
  {t('products.create.variants')}
  </h3>
  <Button

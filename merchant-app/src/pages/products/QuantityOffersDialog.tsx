@@ -193,11 +193,11 @@ export function QuantityOffersDialog({
  </div>
  ) : (
  <>
- <p className="mt-3 text-body-sm text-ink text-ink-disabled">
+ <p className="mt-3 text-body-sm text-ink-disabled">
  {overview.proposal.detected ? t('qoffers.detected') : t('qoffers.notDetected')}
  </p>
 
- <div className="mt-3 overflow-x-auto rounded-xl border border-default border-default/[0.08]">
+ <div className="mt-3 overflow-x-auto rounded-xl border border-default/[0.08]">
  <table className="w-full min-w-[620px] text-left text-body-md">
  <thead className="border-b border-default bg-surface text-body-xs uppercase tracking-wide text-ink-secondary border-default/[0.08] bg-surface/[0.03]">
  <tr>
@@ -338,7 +338,7 @@ export function QuantityOffersDialog({
  </button>
  ))}
  </div>
- <ul className="space-y-0.5 text-body-sm text-ink text-ink-disabled">
+ <ul className="space-y-0.5 text-body-sm text-ink-disabled">
  {mergeLines.map((l) => (
  <li key={l.id}>
  {t('qoffers.merge.line', { title: l.title, units: l.units, added: l.added, base: l.base })}

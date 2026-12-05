@@ -42,10 +42,10 @@ export function Counter({
  onPointerEnter={onActivate}
  className={cn(
  'flex flex-col gap-3 rounded-[20px] border-0-2 p-4 shadow-card transition-colors duration-200',
- active ? 'border-primary/60 bg-primary/[0.03]' : 'border-default border-default',
+ active ? 'border-primary/60 bg-primary/[0.03]' : 'border-default',
  )}
  >
- <label htmlFor={id} className="text-label text-ink text-ink-disabled">
+ <label htmlFor={id} className="text-label text-ink-disabled">
  {label}
  </label>
  <div className="flex items-center justify-between gap-2">

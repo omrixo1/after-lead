@@ -75,7 +75,7 @@ export function IntegrationLogo({
  return (
  <span
  className={cn(
- 'inline-flex shrink-0 items-center justify-center overflow-hidden border border-default border-default',
+ 'inline-flex shrink-0 items-center justify-center overflow-hidden border border-default',
  box,
  appLogoBg(provider),
  soon && 'bg-fill grayscale bg-surface-0',

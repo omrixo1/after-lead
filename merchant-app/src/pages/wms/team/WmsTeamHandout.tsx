@@ -149,7 +149,7 @@ export function WmsTeamHandout({
  key={r.handoutId}
  className={cn(
  'border-t border-subtle border-default/[0.06]',
- gap > 0 && 'bg-tone-critical bg-tone-critical-fg/30',
+ gap > 0 && 'bg-tone-critical-fg/30',
  )}
  >
  <td className="px-3 py-2">
@@ -159,7 +159,7 @@ export function WmsTeamHandout({
  </Link>
  {r.closeNote ? <p className="mt-0.5 truncate text-xs text-ink-secondary">{r.closeNote}</p> : null}
  </td>
- <td className="whitespace-nowrap px-3 py-2 tabular-nums text-ink text-ink-disabled">
+ <td className="whitespace-nowrap px-3 py-2 tabular-nums text-ink-disabled">
  {r.date} · {t(`wmsTeam.handout.shift.${r.shift}`)}
  </td>
  <td className="px-3 py-2">
@@ -175,7 +175,7 @@ export function WmsTeamHandout({
  <td
  className={cn(
  'px-3 py-2 text-end font-semibold tabular-nums',
- gap > 0 ? 'text-tone-critical-fg text-tone-critical-fg' : 'text-ink-disabled',
+ gap > 0 ? 'text-tone-critical-fg' : 'text-ink-disabled',
  )}
  >
  {gap}
@@ -192,7 +192,7 @@ export function WmsTeamHandout({
  {total(c.value)}
  </td>
  ))}
- <td className={cn('px-3 py-2 text-end tabular-nums', total(handoutGap) > 0 && 'text-tone-critical-fg text-tone-critical-fg')}>
+ <td className={cn('px-3 py-2 text-end tabular-nums', total(handoutGap) > 0 && 'text-tone-critical-fg')}>
  {total(handoutGap)}
  </td>
  </tr>

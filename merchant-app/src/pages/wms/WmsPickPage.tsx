@@ -258,7 +258,7 @@ export function WmsPickPage() {
  {pickLineTitle(shortLine)} @ {shortLine.location?.code}
  </p>
  <input
- className="mt-3 h-10 w-full rounded-md border bg-background px-3 text-sm"
+ className="shadow-none mt-3 h-10 w-full rounded-md border-0 bg-background px-3 text-sm"
  value={shortReason}
  onChange={(e) => setShortReason(e.target.value)}
  placeholder={t('wms.st.pick.shortReason')}
@@ -311,7 +311,7 @@ export function WmsPickPage() {
  <div className="relative flex-1">
  <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
  <input
- className="h-11 w-full rounded-md border bg-background pl-9 pr-3 text-base"
+ className="border-0 shadow-card h-11 w-full rounded-md border-0 bg-background pl-9 pr-3 text-base"
  placeholder={t('wms.st.scan')}
  value={scan}
  onChange={(e) => setScan(e.target.value)}
@@ -344,7 +344,7 @@ export function WmsPickPage() {
  </div>
  </div>
  ) : (
- <div className="rounded-xl border border-dashed px-4 py-10 text-center">
+ <div className="border-0 shadow-card rounded-xl border-0 px-4 py-10 text-center">
  <Check className="mx-auto size-8 text-tone-success-fg" />
  <p className="mt-2 font-medium">{t('wms.st.pick.done')}</p>
  <div className="mt-4 flex flex-wrap justify-center gap-2">

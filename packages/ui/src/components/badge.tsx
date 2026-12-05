@@ -30,14 +30,14 @@ const badgeVariants = cva(
  critical:
  "bg-tone-critical text-tone-critical-fg bg-surface-0 text-tone-critical-fg",
  readonly:
- "bg-transparent font-normal text-ink-secondary text-ink-secondary",
+ "bg-transparent font-normal text-ink-secondary",
  destructive:
  "bg-tone-critical text-tone-critical-fg bg-surface-0 text-tone-critical-fg",
  outline:
  "border-fill-active text-ink-secondary [a]:hover:bg-surface-secondary border-default text-ink",
  /** Ghost outline — e.g. « Pas appelé » */
  ghost:
- "border-transparent bg-transparent font-normal text-ink-secondary text-ink-secondary",
+ "border-transparent bg-transparent font-normal text-ink-secondary",
  link: "text-primary underline-offset-4 hover:underline",
  /** Legacy aliases */
  attention:

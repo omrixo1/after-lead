@@ -104,11 +104,11 @@ export function LineOfferPicker({
  )}
  <span className="min-w-0 flex-1 truncate">{unitsLabel(t, offer.units)}</span>
  {offer.discountPct > 0 ? (
- <span className="text-body-xs font-semibold text-tone-success-fg text-tone-success-fg">
+ <span className="text-body-xs font-semibold text-tone-success-fg">
  {t('offers.discountBadge', { pct: Number(offer.discountPct.toFixed(1)) })}
  </span>
  ) : null}
- <span className="shrink-0 text-ink text-ink-disabled">{formatMoney(offer.price, currency)}</span>
+ <span className="shrink-0 text-ink-disabled">{formatMoney(offer.price, currency)}</span>
  </button>
  </li>
  )

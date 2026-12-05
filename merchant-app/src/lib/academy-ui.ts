@@ -22,7 +22,7 @@ export const erpTopbarStickyOffsetClass = 'top-[52px]'
 export const academyCanvas = 'bg-surface-1'
 
 export const academyCard =
- 'rounded-lg border border-default bg-surface text-[var(--brand-black)] shadow-[0_1px_3px_rgba(252,90,49,0.08)] ring-0 dark:border-border dark:bg-[var(--brand-black)] dark:text-[var(--brand-white)] dark:shadow-none'
+ 'rounded-lg border-0 bg-surface text-[var(--brand-black)] shadow-[0_1px_3px_rgba(252,90,49,0.08)] ring-0 dark: dark:bg-[var(--brand-black)] dark:text-[var(--brand-white)] dark:shadow-none'
 
 export const academyCardHeader =
  'flex flex-row items-start justify-between gap-2 border-0 px-4 pb-0 pt-4'
@@ -56,7 +56,7 @@ export const academyPrimarySolidButtonClass =
  * Badges / surfaces « positif » — pastels vert menthe / émeraude clair.
  */
 export const academySuccessBadge =
- 'inline-flex rounded-md border border-[var(--brand-green)]/45 bg-[color-mix(in_srgb,var(--brand-green)_12%,white)] px-2 py-0.5 text-xs font-medium text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-[var(--brand-green)]/35 dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_70%,white)] dark:shadow-none'
+ 'inline-flex rounded-md border-0 (--brand-green)]/45 bg-[color-mix(in_srgb,var(--brand-green)_12%,white)] px-2 py-0.5 text-xs font-medium text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:(--brand-green)]/35 dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_70%,white)] dark:shadow-none'
 
 export const academySuccessBgSoft =
  'bg-[color-mix(in_srgb,var(--brand-green)_18%,white)] text-ink dark:bg-[color-mix(in_srgb,var(--brand-green)_22%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)]'

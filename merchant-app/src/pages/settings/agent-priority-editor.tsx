@@ -102,7 +102,7 @@ function SortableCriterionRow({
  <div className="min-w-0 flex-1">
  <div className="flex items-start justify-between gap-2">
  <div>
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t(`settings.agentPriority.crit.${itemKey}` as 'settings.agentPriority.crit.delivery_rate')}
  </p>
  <p className="mt-0.5 text-body-sm text-ink-secondary">

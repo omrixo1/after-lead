@@ -509,7 +509,7 @@ function TeamDrawer({
  />
  </div>
  {memberQuery.trim() ? (
- <div className="mb-2 overflow-hidden rounded-xl border border-default border-default">
+ <div className="mb-2 overflow-hidden rounded-xl border border-default">
  {users
  .filter(
  (member) =>
@@ -672,7 +672,7 @@ function TeamDrawer({
  <p className="mt-2 text-body-sm text-ink-secondary">
  {t('settings.teams.chooseStages')}
  </p>
- <div className="mt-3 overflow-hidden rounded-xl border border-default border-default">
+ <div className="mt-3 overflow-hidden rounded-xl border border-default">
  <table className="w-full text-body-md">
  <thead>
  <tr className="border-b border-subtle text-left text-body-xs uppercase tracking-wide text-ink-disabled border-default">

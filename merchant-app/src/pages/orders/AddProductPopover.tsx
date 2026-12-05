@@ -400,7 +400,7 @@ export function AddProductPopover({
  ? 'cursor-not-allowed border-default bg-surface-secondary text-ink-disabled line-through text-ink-disabled border-default bg-surface/[0.02] text-ink-secondary'
  : isActive
  ? 'border-default bg-surface-0 text-ink border-default bg-surface text-ink'
- : 'border-default bg-surface text-ink hover:border-default border-default bg-surface/[0.04] text-ink-disabled',
+ : 'border-default bg-surface text-ink hover:border-default bg-surface/[0.04] text-ink-disabled',
  )}
  >
  {bagReady && !disabled ? (
@@ -414,7 +414,7 @@ export function AddProductPopover({
  </>
  )}
  {offer.discountPct > 0 && !soldOut ? (
- <span className={cn('text-body-xs', disabled ? 'text-ink-disabled' : isActive ? 'text-tone-success text-tone-success-fg' : 'text-tone-success-fg text-tone-success')}>
+ <span className={cn('text-body-xs', disabled ? 'text-ink-disabled' : isActive ? 'text-tone-success-fg' : 'text-tone-success-fg text-tone-success')}>
  {t('offers.discountBadge', { pct: Number(offer.discountPct.toFixed(1)) })}
  </span>
  ) : null}

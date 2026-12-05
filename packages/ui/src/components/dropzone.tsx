@@ -124,11 +124,11 @@ function Dropzone({
  </div>
  )}
  <div className="min-w-0 flex-1">
- <div className="text-heading-md text-ink text-ink">
+ <div className="text-heading-md text-ink">
  {title}
- <span className="font-normal text-ink-secondary text-ink-secondary"> · {pasteUrlLabel}</span>
+ <span className="font-normal text-ink-secondary"> · {pasteUrlLabel}</span>
  </div>
- <div className="mt-0.5 text-label-sm text-ink-secondary text-ink-secondary">{hint}</div>
+ <div className="mt-0.5 text-label-sm text-ink-secondary">{hint}</div>
  </div>
  {value ? (
  <button

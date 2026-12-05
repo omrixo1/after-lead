@@ -363,9 +363,9 @@ export function MovementsPage() {
  'px-3 py-2.5 text-end tabular-nums font-semibold',
  dt.nums,
  r.qty > 0
- ? 'text-tone-success-fg text-tone-success-fg'
+ ? 'text-tone-success-fg'
  : r.qty < 0
- ? 'text-tone-critical-fg text-tone-critical-fg'
+ ? 'text-tone-critical-fg'
  : '',
  )}
  >

@@ -34,7 +34,7 @@ export function LivreurLogo({ carrierKey, size = 'md', className }: { carrierKey
  aria-hidden
  style={shipper ? { backgroundColor: '#7ddb40' } : undefined}
  className={cn(
- 'inline-flex shrink-0 items-center justify-center overflow-hidden border border-default border-default',
+ 'inline-flex shrink-0 items-center justify-center overflow-hidden border border-default',
  s.box,
  shipper ? '' : cn(s.pad, appLogoBg(carrierKey), 'bg-surface-0'),
  className,

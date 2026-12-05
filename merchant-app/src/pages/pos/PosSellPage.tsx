@@ -374,7 +374,7 @@ export function PosSellPage() {
  className="hidden h-11 max-w-[220px] shrink-0 items-center rounded-[20px] bg-surface shadow-card border-0-secondary px-3 text-start transition hover:border-default hover:bg-surface-hover sm:flex border-default bg-surface-0 hover:bg-surface-0"
  title={t('pos.register.openSettings')}
  >
- <span className="truncate text-body-md text-ink text-ink-disabled">
+ <span className="truncate text-body-md text-ink-disabled">
  {registerLabel}
  </span>
  </button>
@@ -473,7 +473,7 @@ export function PosSellPage() {
 
  const cardInner = (
  <>
- <div className="relative aspect-square bg-surface bg-surface-0">
+ <div className="relative aspect-square bg-surface-0">
  {group.imageUrl ? (
  <img
  src={group.imageUrl}
@@ -508,7 +508,7 @@ export function PosSellPage() {
  ) : null}
  </div>
  <div className="flex flex-1 flex-col gap-0.5 p-2.5">
- <p className="line-clamp-2 text-body-md text-ink text-ink-disabled">
+ <p className="line-clamp-2 text-body-md text-ink-disabled">
  {group.name}
  </p>
  {multi ? (
@@ -522,7 +522,7 @@ export function PosSellPage() {
  ) : (
  <p className="h-[16px]" />
  )}
- <p className="mt-1 text-body-md font-semibold tabular-nums tracking-tight text-ink text-ink-disabled">
+ <p className="mt-1 text-body-md font-semibold tabular-nums tracking-tight text-ink-disabled">
  {priceLabel}
  </p>
  <p
@@ -772,7 +772,7 @@ export function PosSellPage() {
  <div className="flex items-center gap-1">
  <button
  type="button"
- className="flex size-9 items-center justify-center rounded-lg border border-default border-default"
+ className="flex size-9 items-center justify-center rounded-lg border border-default"
  onClick={() => bumpQty(line.key, -1)}
  >
  <Minus className="size-3.5" />
@@ -782,7 +782,7 @@ export function PosSellPage() {
  </span>
  <button
  type="button"
- className="flex size-9 items-center justify-center rounded-lg border border-default border-default"
+ className="flex size-9 items-center justify-center rounded-lg border border-default"
  onClick={() => bumpQty(line.key, 1)}
  >
  <Plus className="size-3.5" />
@@ -853,7 +853,7 @@ export function PosSellPage() {
  <span className="tabular-nums">{formatPosMoney(subtotal)}</span>
  </div>
  {discountAmount > 0 ? (
- <div className="flex justify-between font-medium text-tone-critical-fg text-tone-critical-fg">
+ <div className="flex justify-between font-medium text-tone-critical-fg">
  <span>{t('pos.cart.discount')}</span>
  <span className="tabular-nums">−{formatPosMoney(discountAmount)}</span>
  </div>
@@ -877,7 +877,7 @@ export function PosSellPage() {
 
  <Modal open={customerOpen} title={t('pos.customer.choose')} description={t('pos.customer.chooseDesc')} onClose={() => setCustomerOpen(false)}>
  <input
- className="mb-2 h-11 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="shadow-none mb-2 h-11 w-full rounded-xl border-0 px-3 text-body-md bg-surface-0"
  placeholder={t('pos.customer.search')}
  value={customerPhone}
  onChange={(e) => setCustomerPhone(e.target.value)}
@@ -885,13 +885,13 @@ export function PosSellPage() {
  autoFocus
  />
  <input
- className="mb-3 h-11 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="shadow-none mb-3 h-11 w-full rounded-xl border-0 px-3 text-body-md bg-surface-0"
  placeholder={t('pos.cart.customName')}
  value={customerName === walkIn ? '' : customerName}
  onChange={(e) => setCustomerName(e.target.value)}
  />
  {customerHits.length > 0 ? (
- <ul className="mb-3 max-h-40 overflow-y-auto rounded-xl border border-default border-default">
+ <ul className="mb-3 max-h-40 overflow-y-auto rounded-xl border border-default">
  {customerHits.map((c) => (
  <li key={c.phone}>
  <button
@@ -938,13 +938,13 @@ export function PosSellPage() {
 
  <Modal open={customOpen} title={t('pos.cart.customItem')} description={t('pos.cart.customItemDesc')} onClose={() => setCustomOpen(false)}>
  <input
- className="mb-2 h-11 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="shadow-none mb-2 h-11 w-full rounded-xl border-0 px-3 text-body-md bg-surface-0"
  placeholder={t('pos.cart.customName')}
  value={customName}
  onChange={(e) => setCustomName(e.target.value)}
  />
  <input
- className="mb-3 h-11 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="shadow-none mb-3 h-11 w-full rounded-xl border-0 px-3 text-body-md bg-surface-0"
  placeholder={t('pos.cart.customPrice')}
  type="number"
  step="0.001"
@@ -1002,7 +1002,7 @@ export function PosSellPage() {
  </Button>
  </div>
  <input
- className="mb-3 h-11 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="shadow-none mb-3 h-11 w-full rounded-xl border-0 px-3 text-body-md bg-surface-0"
  type="number"
  step="0.001"
  value={discountValue ?? ''}

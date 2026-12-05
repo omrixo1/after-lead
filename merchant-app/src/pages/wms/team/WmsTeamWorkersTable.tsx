@@ -86,7 +86,7 @@ export function WmsTeamWorkersTable({
  return (
  <td
  key={c.key}
- className={cn(NUM, dt.nums, c.alert && v > 0 && 'font-semibold text-tone-critical-fg text-tone-critical-fg', !v && dt.tertiary)}
+ className={cn(NUM, dt.nums, c.alert && v > 0 && 'font-semibold text-tone-critical-fg', !v && dt.tertiary)}
  >
  {v}
  </td>

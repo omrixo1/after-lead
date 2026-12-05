@@ -97,7 +97,7 @@ const pageBg =
 const fieldLabelClass = 'text-label tracking-[-0.01em] text-ink'
 /** Carte auth = îlot clair : neutraliser les variants `dark:` de Input (sinon champs noirs). */
 const fieldInputClass = cn(
- 'h-12 rounded-2xl border-default bg-surface text-heading-lg text-ink placeholder:text-ink-secondary shadow-none',
+ 'h-12 rounded-2xl bg-surface text-heading-lg text-ink placeholder:text-ink-secondary shadow-none',
  'transition-[border-color,background-color,box-shadow] duration-200',
  'hover:border-default hover:bg-surface',
  'focus-visible:border-[var(--brand-orange)] focus-visible:bg-surface focus-visible:ring-4 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)]',
@@ -120,7 +120,7 @@ const authSubmitButtonClass = cn(
 )
 
 const authOutlineButtonClass = cn(
- 'h-12 w-full gap-3 rounded-2xl border-default bg-surface text-body-md tracking-[-0.01em] text-ink',
+ 'h-12 w-full gap-3 rounded-2xl bg-surface text-body-md tracking-[-0.01em] text-ink',
  'hover:bg-surface hover:text-ink',
  'border-default bg-surface text-ink hover:bg-surface hover:text-ink',
 )

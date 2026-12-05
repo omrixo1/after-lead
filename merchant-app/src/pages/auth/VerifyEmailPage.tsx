@@ -35,24 +35,24 @@ export function VerifyEmailPage() {
  return (
  <div className="flex min-h-screen items-center justify-center bg-surface-1 px-4">
  <div className="w-full max-w-md rounded-2xl border border-surface-border bg-surface-2 p-8 text-center shadow-card">
- <h1 className="text-heading-lg text-ink text-ink-disabled">
+ <h1 className="text-heading-lg text-ink-disabled">
  {t('settings.verify.title')}
  </h1>
  <div className="mt-6 flex flex-col items-center gap-3">
  {state === 'loading' ? (
  <>
  <Spinner className="size-8 text-ink-disabled" />
- <p className="text-body-md text-ink text-ink-disabled">{t('settings.verify.loading')}</p>
+ <p className="text-body-md text-ink-disabled">{t('settings.verify.loading')}</p>
  </>
  ) : state === 'success' ? (
  <>
- <CheckCircle2 className="size-8 text-tone-success-fg text-tone-success-fg" />
- <p className="text-body-md text-ink text-ink-disabled">{t('settings.verify.success')}</p>
+ <CheckCircle2 className="size-8 text-tone-success-fg" />
+ <p className="text-body-md text-ink-disabled">{t('settings.verify.success')}</p>
  </>
  ) : (
  <>
- <XCircle className="size-8 text-tone-critical-fg text-tone-critical-fg" />
- <p className="text-body-md text-ink text-ink-disabled">{t('settings.verify.error')}</p>
+ <XCircle className="size-8 text-tone-critical-fg" />
+ <p className="text-body-md text-ink-disabled">{t('settings.verify.error')}</p>
  </>
  )}
  </div>

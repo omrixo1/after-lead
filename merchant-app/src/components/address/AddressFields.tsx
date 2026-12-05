@@ -9,7 +9,7 @@ import { GovernorateCombobox } from './GovernorateCombobox'
 import { addressIssues, zipInvalid, type AddressField, type AddressValue } from './address-model'
 
 /** Same size as ModalFieldLabel / Client fields in Créer une commande. */
-export const addressLabelCls = 'mb-1.5 block text-label text-ink text-ink-disabled'
+export const addressLabelCls = 'mb-1.5 block text-label text-ink-disabled'
 
 /**
  * The address editor (labelled fields, never placeholder-only): Gouvernorat → Délégation (from the list) → Localité →
@@ -76,7 +76,7 @@ export function AddressFields({
  />
  </div>
  {showErrors && issues.wrongGovernorate ? (
- <span className="text-xs text-tone-critical-fg text-tone-critical-fg" data-testid="address-wrong-governorate">
+ <span className="text-xs text-tone-critical-fg" data-testid="address-wrong-governorate">
  {t('address.wrongGovernorate', {
  delegation: issues.wrongGovernorate.delegation,
  actual: governorateLabel(issues.wrongGovernorate.actualGovernorate, locale),
@@ -84,7 +84,7 @@ export function AddressFields({
  })}
  </span>
  ) : showErrors && typedNotInList ? (
- <span className="text-xs text-tone-warning-fg text-tone-warning-fg">
+ <span className="text-xs text-tone-warning-fg">
  {t('address.notInList', { value: value.shippingCity.trim() })}
  </span>
  ) : null}
@@ -126,7 +126,7 @@ export function AddressFields({
  onChange={(e) => onChange({ ...value, shippingZip: e.target.value.replace(/\D/g, '').slice(0, 4) })}
  />
  {showErrors && zipInvalid(value.shippingZip) ? (
- <span className="text-xs text-tone-critical-fg text-tone-critical-fg">{t('address.zipInvalid')}</span>
+ <span className="text-xs text-tone-critical-fg">{t('address.zipInvalid')}</span>
  ) : null}
  </div>
  </>

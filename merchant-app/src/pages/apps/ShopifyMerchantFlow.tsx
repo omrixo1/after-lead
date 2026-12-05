@@ -244,7 +244,7 @@ export function StoreCard({
  <div className="flex items-start justify-between gap-3">
  <div className="min-w-0">
  <div className="flex flex-wrap items-center gap-2">
- <p className="truncate text-body-md text-ink text-ink-disabled">
+ <p className="truncate text-body-md text-ink-disabled">
  {store.name || store.externalAccountId}
  </p>
  <span
@@ -257,7 +257,7 @@ export function StoreCard({
  </span>
  </div>
  <p className="mt-0.5 truncate text-body-sm text-ink-secondary">{store.externalAccountId}</p>
- <p className="mt-1 text-body-sm text-ink text-ink-disabled">
+ <p className="mt-1 text-body-sm text-ink-disabled">
  {t('apps.flow.shopify.lastUpdated', {
  when: store.lastUpdatedAt
  ? formatRelativeAgoIso(store.lastUpdatedAt, locale)
@@ -280,7 +280,7 @@ export function StoreCard({
  ? 'text-tone-success-fg text-tone-success'
  : store.health === 'sync_slow'
  ? 'text-tone-warning-fg text-tone-warning'
- : 'text-ink text-ink-disabled',
+ : 'text-ink-disabled',
  )}
  >
  {store.healthMessage}
@@ -364,23 +364,23 @@ function displayPill(status: MerchantConnectionCard['displayStatus']): { label: 
  case 'connected':
  return {
  label: 'apps.flow.shopify.status.connected',
- className: 'bg-tone-success text-tone-success-fg bg-tone-success-fg/40 text-tone-success',
+ className: 'bg-tone-success text-tone-success-fg',
  }
  case 'sync_late':
  return {
  label: 'apps.flow.shopify.status.syncLate',
- className: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning',
+ className: 'bg-tone-warning text-tone-warning-fg',
  }
  case 'disconnected':
  return {
  label: 'apps.flow.shopify.status.disconnected',
- className: 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ className: 'bg-fill text-ink-disabled',
  }
  case 'action_required':
  default:
  return {
  label: 'apps.flow.shopify.status.actionRequired',
- className: 'bg-tone-critical text-tone-critical-fg bg-tone-critical-fg/40 text-tone-critical',
+ className: 'bg-tone-critical text-tone-critical-fg',
  }
  }
 }
@@ -414,7 +414,7 @@ function Stepper({ active, error = false }: { active: number; error?: boolean })
  <span
  className={cn(
  'max-w-full truncate text-body-xs',
- current || done ? 'text-ink text-ink-disabled' : 'text-ink-disabled',
+ current || done ? 'text-ink-disabled' : 'text-ink-disabled',
  )}
  >
  {t(label)}
@@ -451,14 +451,14 @@ function Field({
  return (
  <label className="flex flex-col gap-1.5">
  <span className="flex items-baseline justify-between gap-2">
- <span className="text-label text-ink text-ink-disabled">{label}</span>
+ <span className="text-label text-ink-disabled">{label}</span>
  {hint ? <span className="text-body-xs text-ink-disabled">{hint}</span> : null}
  </span>
  <input
  value={value}
  onChange={(e) => onChange(e.target.value)}
  placeholder={placeholder}
- className="h-10 w-full rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md outline-none transition-colors placeholder:text-ink-disabled focus:border-default border-default bg-surface/[0.04] focus:border-default"
+ className="h-10 w-full rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md outline-none transition-colors placeholder:text-ink-disabled focus:border-default bg-surface/[0.04] focus:border-default"
  />
  </label>
  )
@@ -484,8 +484,8 @@ function StatusBlock({
  return (
  <div className={cn('flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3', tones[tone])}>
  <div className="min-w-0">
- <p className="truncate text-heading-md text-ink text-ink-disabled">{title}</p>
- <p className="mt-0.5 truncate text-body-sm text-ink text-ink-disabled">{meta}</p>
+ <p className="truncate text-heading-md text-ink-disabled">{title}</p>
+ <p className="mt-0.5 truncate text-body-sm text-ink-disabled">{meta}</p>
  </div>
  {actions}
  </div>
@@ -500,7 +500,7 @@ function Stat({ label, value }: { label: string; value: number }) {
  return (
  <div className="rounded-xl border border-default px-2.5 py-2 border-default">
  <div className="text-body-xs text-ink-secondary">{label}</div>
- <div className="mt-0.5 text-heading-lg tabular-nums text-ink text-ink-disabled">
+ <div className="mt-0.5 text-heading-lg tabular-nums text-ink-disabled">
  {value}
  </div>
  </div>

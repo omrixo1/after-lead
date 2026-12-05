@@ -885,12 +885,12 @@ export function ExpeditionPage() {
  {pageNetworkDown ? (
  <>
  <WifiOff className="size-6 text-tone-warning-fg" aria-hidden />
- <p className="text-body-md text-ink text-ink-disabled">{t('scanDispatch.offline')}</p>
+ <p className="text-body-md text-ink-disabled">{t('scanDispatch.offline')}</p>
  </>
  ) : (
  <>
  <p className="text-heading-lg text-tone-critical-fg text-tone-critical">{t('scanDispatch.serverError')}</p>
- <p className="max-w-md text-body-md text-ink text-ink-disabled">{t('scanDispatch.serverErrorDetail')}</p>
+ <p className="max-w-md text-body-md text-ink-disabled">{t('scanDispatch.serverErrorDetail')}</p>
  {pageRequestRef ? (
  <p className="font-mono text-body-sm text-ink-disabled">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</p>
  ) : null}
@@ -1071,7 +1071,7 @@ export function ExpeditionPage() {
  help={t('exp.help')}
  meta={
  <span className="inline-flex items-center gap-2">
- <span className="rounded-md border border-default bg-surface px-2 py-0.5 text-body-sm text-ink-secondary border-default bg-surface-0">
+ <span className="shadow-none rounded-md border-0 bg-surface px-2 py-0.5 text-body-sm text-ink-secondary bg-surface-0">
  {t('exp.header.today', {
  date: new Date().toLocaleDateString(currentAppDateLocale(), {
  weekday: 'short',
@@ -1120,13 +1120,13 @@ export function ExpeditionPage() {
  />
 
  {offline ? (
- <div className="flex items-center gap-2 rounded-lg border border-tone-warning bg-tone-warning px-4 py-2 text-body-md text-tone-warning-fg border-tone-warning bg-tone-warning-fg/40 text-tone-warning">
+ <div className="shadow-none flex items-center gap-2 rounded-lg border-0 bg-tone-warning px-4 py-2 text-body-md text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning">
  <WifiOff className="size-4" aria-hidden />
  {t('scanDispatch.offline')}
  </div>
  ) : null}
  {pageServerError ? (
- <div className="flex flex-wrap items-center gap-2 rounded-lg border border-tone-critical bg-tone-critical px-4 py-2 text-body-md text-tone-critical-fg border-tone-critical bg-tone-critical-fg/40 text-tone-critical">
+ <div className="shadow-none flex flex-wrap items-center gap-2 rounded-lg border-0 bg-tone-critical px-4 py-2 text-body-md text-tone-critical-fg bg-tone-critical-fg/40 text-tone-critical">
  <span className="font-medium">{t('scanDispatch.serverError')}</span>
  <span className="text-tone-critical-fg/80 text-tone-critical/80">{t('scanDispatch.serverErrorDetail')}</span>
  {pageRequestRef ? (
@@ -1313,15 +1313,15 @@ export function ExpeditionPage() {
  <span
  className={cn(
  'w-4 shrink-0 text-center text-body-md',
- entry.tone === 'ok' && 'text-tone-success-fg text-tone-success-fg',
- entry.tone === 'warn' && 'text-tone-warning-fg text-tone-warning-fg',
- entry.tone === 'err' && 'text-tone-critical-fg text-tone-critical-fg',
+ entry.tone === 'ok' && 'text-tone-success-fg',
+ entry.tone === 'warn' && 'text-tone-warning-fg',
+ entry.tone === 'err' && 'text-tone-critical-fg',
  )}
  aria-hidden
  >
  {entry.tone === 'ok' ? '✓' : entry.tone === 'warn' ? '!' : '✕'}
  </span>
- <span className="min-w-0 truncate text-ink text-ink-disabled">{entry.label}</span>
+ <span className="min-w-0 truncate text-ink-disabled">{entry.label}</span>
  </li>
  ))}
  </ul>
@@ -1371,7 +1371,7 @@ export function ExpeditionPage() {
  {tone === 'ok' ? '✓' : tone === 'warn' ? '!' : '✕'}
  </span>
  <span className="font-mono font-medium">#{cleanRef(i.ref)}</span>
- <span className="min-w-0 truncate text-ink text-ink-disabled">
+ <span className="min-w-0 truncate text-ink-disabled">
  {i.issue
  ? issueText(t, i.issue, i.carrier?.name ?? '')
  : i.lastError

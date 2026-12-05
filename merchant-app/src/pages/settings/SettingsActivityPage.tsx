@@ -336,7 +336,7 @@ export function SettingsActivityPage() {
  <PopoverTrigger
  className={cn(
  'inline-flex h-10 items-center gap-1.5 rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md border-default bg-surface/[0.04]',
- chips.length ? 'border-default border-default' : '',
+ chips.length ? 'border-default' : '',
  )}
  >
  <Filter className="size-3.5" />
@@ -428,7 +428,7 @@ export function SettingsActivityPage() {
  {t('activity.export')}
  </button>
  <DropdownMenu>
- <DropdownMenuTrigger className="inline-flex size-10 items-center justify-center rounded-lg border border-default border-default">
+ <DropdownMenuTrigger className="inline-flex size-10 items-center justify-center rounded-lg border border-default">
  <MoreHorizontal className="size-4" />
  </DropdownMenuTrigger>
  <DropdownMenuContent align="end">
@@ -507,7 +507,7 @@ export function SettingsActivityPage() {
  <td className="px-3 py-2.5 align-top">
  <Tooltip>
  <TooltipTrigger asChild>
- <span className="text-ink text-ink-disabled">
+ <span className="text-ink-disabled">
  {relativeTime(row.occurredAt, locale)}
  </span>
  </TooltipTrigger>
@@ -532,7 +532,7 @@ export function SettingsActivityPage() {
  </div>
  </td>
  <td className="px-3 py-2.5 align-top">
- <div className="max-w-[28rem] leading-snug text-ink text-ink-disabled">
+ <div className="max-w-[28rem] leading-snug text-ink-disabled">
  {summarize(row, t as never)}
  </div>
  {row.result === 'FAILURE' ? (
@@ -542,7 +542,7 @@ export function SettingsActivityPage() {
  ) : null}
  </td>
  <td className="hidden px-3 py-2.5 align-top md:table-cell">
- <span className="font-mono text-body-sm text-ink text-ink-disabled">
+ <span className="font-mono text-body-sm text-ink-disabled">
  {row.entityRef || row.entityId || '—'}
  </span>
  </td>
@@ -620,10 +620,10 @@ export function SettingsActivityPage() {
  <ModalHeader title={t('activity.detailTitle')} onClose={() => setDetailOpen(false)} />
  {detail ? (
  <ModalBody className="space-y-4 text-body-md">
- <p className="text-heading-lg leading-snug text-ink text-ink-disabled">
+ <p className="text-heading-lg leading-snug text-ink-disabled">
  {summarize(detail, t as never)}
  </p>
- <div className="grid grid-cols-2 gap-2 text-ink text-ink-disabled">
+ <div className="grid grid-cols-2 gap-2 text-ink-disabled">
  <div>
  <div className="text-body-xs uppercase text-ink-disabled">{t('activity.col.when')}</div>
  {formatAppDateTime(detail.occurredAt)}
@@ -676,7 +676,7 @@ export function SettingsActivityPage() {
  ) : null}
  <details className="rounded-lg border border-default p-3 border-default">
  <summary className="cursor-pointer font-medium">{t('activity.techInfo')}</summary>
- <dl className="mt-2 space-y-1 font-mono text-body-xs text-ink text-ink-disabled">
+ <dl className="mt-2 space-y-1 font-mono text-body-xs text-ink-disabled">
  <div>id: {detail.id}</div>
  <div>requestId: {detail.requestId || '—'}</div>
  <div>entityId: {detail.entityId || '—'}</div>

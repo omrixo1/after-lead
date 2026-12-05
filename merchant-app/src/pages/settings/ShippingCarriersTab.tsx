@@ -385,7 +385,7 @@ export function ShippingCarriersTab() {
  <span
  style={app.key === 'shipper' ? { backgroundColor: '#7ddb40' } : undefined}
  className={cn(
- 'inline-flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-default border-default',
+ 'inline-flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-default',
  app.key === 'shipper' ? '' : cn('p-2.5', logoBg, 'bg-surface-0'),
  )}
  >
@@ -397,7 +397,7 @@ export function ShippingCarriersTab() {
  />
  </div>
  <div className="mt-4 min-w-0 flex-1">
- <h3 className="truncate text-heading-lg leading-5 tracking-tight text-ink text-ink-disabled">
+ <h3 className="truncate text-heading-lg leading-5 tracking-tight text-ink-disabled">
  {app.displayName}
  </h3>
  {usage.length ? (
@@ -442,7 +442,7 @@ export function ShippingCarriersTab() {
  <div className="space-y-3 rounded-[20px] bg-surface shadow-card border-0 p-3.5 border-default bg-surface-0">
  <div className="grid gap-2.5 sm:grid-cols-2">
  <label className="space-y-1 text-label-sm">
- <span className="font-medium text-ink text-ink-disabled">{t('livreur.rules.form.gov')}</span>
+ <span className="font-medium text-ink-disabled">{t('livreur.rules.form.gov')}</span>
  <select
  className={fieldCls}
  value={draft.governorate}
@@ -458,7 +458,7 @@ export function ShippingCarriersTab() {
  </select>
  </label>
  <label className="space-y-1 text-label-sm">
- <span className="font-medium text-ink text-ink-disabled">{t('livreur.rules.form.target')}</span>
+ <span className="font-medium text-ink-disabled">{t('livreur.rules.form.target')}</span>
  <select
  className={fieldCls}
  value={draft.target}
@@ -477,7 +477,7 @@ export function ShippingCarriersTab() {
  {moreConditions ? (
  <>
  <label className="space-y-1 text-label-sm">
- <span className="font-medium text-ink text-ink-disabled">
+ <span className="font-medium text-ink-disabled">
  {t('livreur.rules.form.delegation')}
  </span>
  <input
@@ -488,7 +488,7 @@ export function ShippingCarriersTab() {
  />
  </label>
  <label className="space-y-1 text-label-sm">
- <span className="font-medium text-ink text-ink-disabled">
+ <span className="font-medium text-ink-disabled">
  {t('settings.shipping.carriers.rulesWarehouse')}
  </span>
  <select
@@ -506,7 +506,7 @@ export function ShippingCarriersTab() {
  </select>
  </label>
  <label className="space-y-1 text-label-sm">
- <span className="font-medium text-ink text-ink-disabled">
+ <span className="font-medium text-ink-disabled">
  {t('settings.shipping.carriers.rulesBrand')}
  </span>
  <select
@@ -583,7 +583,7 @@ export function ShippingCarriersTab() {
  'flex min-h-[132px] cursor-pointer flex-col rounded-[20px] bg-surface shadow-card border-0 p-4 text-start transition-colors bg-surface-0',
  selected
  ? 'border-primary bg-tone-warning/60 dark:border-primary dark:bg-primary/10'
- : 'border-default hover:border-default border-default hover:border-default',
+ : 'border-default hover:border-default hover:border-default',
  (!canManage || savingDefault) && 'pointer-events-none opacity-80',
  )}
  >
@@ -604,7 +604,7 @@ export function ShippingCarriersTab() {
  )}
  </span>
  </div>
- <h3 className="mt-3 truncate text-heading-lg leading-5 text-ink text-ink-disabled">
+ <h3 className="mt-3 truncate text-heading-lg leading-5 text-ink-disabled">
  {name}
  </h3>
  <p className="mt-0.5 min-h-[18px] truncate text-[12.5px] text-ink-secondary text-ink-disabled">
@@ -635,7 +635,7 @@ export function ShippingCarriersTab() {
  </span>
  <IntegrationStatusPill status="disconnected" />
  </div>
- <h3 className="mt-3 truncate text-heading-lg leading-5 text-ink text-ink-disabled">
+ <h3 className="mt-3 truncate text-heading-lg leading-5 text-ink-disabled">
  {app.displayName}
  </h3>
  <Button asChild size="sm" variant="outline" className="mt-auto self-start">
@@ -659,14 +659,14 @@ export function ShippingCarriersTab() {
  return (
  <div className="space-y-8">
  {loadError ? (
- <div className="rounded-xl border border-tone-critical bg-tone-critical px-4 py-3 text-body-md text-tone-critical-fg border-tone-critical bg-tone-critical-fg/40 text-tone-critical">
+ <div className="shadow-none rounded-xl border-0 bg-tone-critical px-4 py-3 text-body-md text-tone-critical-fg bg-tone-critical-fg/40 text-tone-critical">
  {loadError}
  </div>
  ) : null}
 
  <section className="space-y-5">
  <div>
- <h2 className="text-heading-lg tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-heading-lg tracking-tight text-ink-disabled">
  {t('livreur.settings.title')}
  </h2>
  <p className="mt-1 max-w-2xl text-[12.5px] leading-[18px] text-ink-secondary text-ink-disabled">
@@ -689,7 +689,7 @@ export function ShippingCarriersTab() {
  <div className="rounded-[20px] bg-surface shadow-card border-0-secondary/80 p-4 border-default bg-surface-0/40">
  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
  <div>
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('livreur.rules.title')}
  </p>
  <p className="text-details text-ink-secondary">{t('livreur.rules.hint')}</p>
@@ -725,7 +725,7 @@ export function ShippingCarriersTab() {
  <div className="flex flex-wrap items-center gap-2 rounded-[20px] bg-surface shadow-card border-0 px-3 py-2 text-body-md border-default bg-surface-0">
  <span
  className={cn(
- 'min-w-0 flex-1 text-ink text-ink-disabled',
+ 'min-w-0 flex-1 text-ink-disabled',
  !r.active && 'opacity-50 line-through',
  )}
  >

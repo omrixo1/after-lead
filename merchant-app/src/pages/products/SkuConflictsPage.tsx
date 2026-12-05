@@ -334,7 +334,7 @@ export function SkuConflictsPage({
  </span>
  </label>
  ) : null}
- {error ? <p className="text-label-sm text-tone-critical-fg text-tone-critical-fg">{error}</p> : null}
+ {error ? <p className="text-label-sm text-tone-critical-fg">{error}</p> : null}
  <div className="flex items-center justify-end gap-2">
  <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => cancelDifferent(c.key)}>
  {t('skuc.different.cancel')}

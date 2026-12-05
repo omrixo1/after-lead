@@ -157,7 +157,7 @@ export function SettingsIntegrationsCatalogPage() {
  )}
  </div>
  <div className="mt-4 min-w-0 flex-1">
- <h3 className="truncate text-heading-lg leading-5 tracking-tight text-ink text-ink-disabled">
+ <h3 className="truncate text-heading-lg leading-5 tracking-tight text-ink-disabled">
  {entry.displayName}
  </h3>
  <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[18px] text-ink-secondary text-ink-disabled">
@@ -247,7 +247,7 @@ export function SettingsIntegrationsCatalogPage() {
  value={query}
  onChange={(event) => setQuery(event.target.value)}
  placeholder={t('settings.integrations.search')}
- className="w-full bg-transparent text-body-md font-normal text-ink outline-none placeholder:text-ink-disabled text-ink-disabled"
+ className="w-full bg-transparent text-body-md font-normal text-ink outline-none placeholder:text-ink-disabled"
  />
  {query ? (
  <IconButton
@@ -294,7 +294,7 @@ export function SettingsIntegrationsCatalogPage() {
  ))}
  </div>
  ) : filtered.length === 0 ? (
- <div className="rounded-2xl border border-dashed border-default px-4 py-16 text-center text-body-md text-ink-secondary border-default">
+ <div className="border-0 shadow-card rounded-2xl border-0 px-4 py-16 text-center text-body-md text-ink-secondary ">
  {t('settings.integrations.noResults')}
  </div>
  ) : (
@@ -344,7 +344,7 @@ export function SettingsIntegrationsCatalogPage() {
  logo={guide.logo || undefined}
  soon={Boolean(guide.comingSoon)}
  />
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {guide.description}
  </p>
  </div>
@@ -359,7 +359,7 @@ export function SettingsIntegrationsCatalogPage() {
  .map((cap) => (
  <li
  key={cap.key}
- className="flex items-center gap-2 text-body-md text-ink text-ink-disabled"
+ className="flex items-center gap-2 text-body-md text-ink-disabled"
  >
  <Check className="size-3.5 text-tone-success-fg" />
  {t(cap.key)}
@@ -376,7 +376,7 @@ export function SettingsIntegrationsCatalogPage() {
  {index + 1}
  </span>
  <span>
- <span className="block text-body-md text-ink text-ink-disabled">
+ <span className="block text-body-md text-ink-disabled">
  {step.title}
  </span>
  <span className="block text-[12.5px] leading-relaxed text-ink-secondary text-ink-disabled">

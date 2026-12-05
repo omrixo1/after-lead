@@ -104,7 +104,7 @@ function UnitDetail({
  <>
  <DropdownMenuSeparator />
  <DropdownMenuItem
- className="text-tone-critical-fg focus:text-tone-critical-fg text-tone-critical-fg"
+ className="text-tone-critical-fg focus:text-tone-critical-fg"
  onSelect={() =>
  onAction({ type: 'deactivate', scope: { aisle, rackNo: rack.rackNo }, label: `${t('wms.structure.tree.aisle', { aisle })} · ${unitLabel}` })
  }
@@ -116,7 +116,7 @@ function UnitDetail({
  ) : null}
  </RowActions>
  </div>
- <div className="flex flex-col border-x-4 border-t-2 border-default border-default">
+ <div className="flex flex-col border-x-4 border-t-2 border-default">
  {levels.map((level) => (
  <div
  key={level.levelNo}
@@ -225,7 +225,7 @@ export function AisleCard({
  </span>
  <span className="flex min-w-0 flex-1 flex-col gap-2.5">
  <ShelfFront units={views} size="sm" maxUnits={expanded ? 16 : 8} className="h-full max-w-[360px]" />
- <span className="text-body-md text-ink text-ink-disabled">
+ <span className="text-body-md text-ink-disabled">
  {t('wms.shelves.aisle.counts', {
  units: aisle.racks.length,
  places: aisle.stats.bins,
@@ -266,7 +266,7 @@ export function AisleCard({
  </DropdownMenuItem>
  <DropdownMenuSeparator />
  <DropdownMenuItem
- className="text-tone-critical-fg focus:text-tone-critical-fg text-tone-critical-fg"
+ className="text-tone-critical-fg focus:text-tone-critical-fg"
  onSelect={() =>
  onAction({ type: 'deactivate', scope: { areaId: areaId ?? undefined, aisle: aisle.aisle }, label })
  }

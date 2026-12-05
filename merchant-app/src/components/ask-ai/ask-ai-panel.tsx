@@ -123,7 +123,7 @@ export function AskAiPanel() {
  <ChevronDown className="size-3.5 shrink-0 text-[var(--ask-ai-muted)]" />
  </button>
  {historyOpen ? (
- <div className="absolute start-0 top-full z-20 mt-1 w-[min(100%,320px)] overflow-hidden rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] shadow-xl">
+ <div className="border-0 shadow-card absolute start-0 top-full z-20 mt-1 w-[min(100%,320px)] overflow-hidden rounded-xl border-0 (--ask-ai-border)] bg-[var(--ask-ai-card)] shadow-xl">
  <div className="max-h-64 overflow-auto p-1">
  {session.history.length === 0 ? (
  <p className="px-2 py-3 text-body-sm text-[var(--ask-ai-muted)]">
@@ -343,9 +343,9 @@ export function AskAiPanel() {
  className={cn(
  'px-1 text-body-xs tabular-nums',
  session.quota.exceeded || (session.quota.dailyPercent ?? 0) >= 100
- ? 'text-tone-critical-fg text-tone-critical-fg'
+ ? 'text-tone-critical-fg'
  : (session.quota.dailyPercent ?? 0) >= 80
- ? 'text-tone-warning-fg text-tone-warning-fg'
+ ? 'text-tone-warning-fg'
  : 'text-[var(--ask-ai-muted)]',
  )}
  >

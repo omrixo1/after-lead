@@ -106,7 +106,7 @@ export function QuantityOfferMergeDialog({
  </button>
  ))}
  </div>
- <ul className="space-y-0.5 text-button text-ink text-ink-disabled">
+ <ul className="space-y-0.5 text-button text-ink-disabled">
  {offers.map((o) => (
  <li key={o.variantId}>
  {t('qoffers.merge.line', {

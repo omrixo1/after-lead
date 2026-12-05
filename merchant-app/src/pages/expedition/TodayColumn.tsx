@@ -348,8 +348,8 @@ export function TodayColumn({
  className={cn(
  'rounded-full px-2.5 py-0.5 text-[11.5px] font-medium',
  g.anyOpen
- ? 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/50 text-tone-warning'
- : 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success',
+ ? 'bg-tone-warning text-tone-warning-fg'
+ : 'bg-tone-success text-tone-success-fg',
  )}
  >
  {g.anyOpen
@@ -545,7 +545,7 @@ function PickupRow({
  >
  <div className="flex flex-wrap items-center gap-2">
  <div className="min-w-0 flex-1">
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {pickupN != null ? t('exp.pickup.n', { n: pickupN }) : card.ref}
  {meta ? <span className="ms-2 font-normal text-ink-secondary">{meta}</span> : null}
  </p>
@@ -555,7 +555,7 @@ function PickupRow({
  amount: formatMoney(card.totalCod, card.currency),
  })}
  </p>
- <p className="text-body-sm tabular-nums text-ink text-ink-disabled">
+ <p className="text-body-sm tabular-nums text-ink-disabled">
  {t('exp.card.progress', { scanned, total: card.orderCount, remis })}
  </p>
  {pickupN != null ? (
@@ -659,7 +659,7 @@ function HistorySection({
  <section className="mt-1">
  <button
  type="button"
- className="flex w-full items-center gap-1.5 text-start text-body-md text-ink text-ink-disabled"
+ className="flex w-full items-center gap-1.5 text-start text-body-md text-ink-disabled"
  aria-expanded={expanded}
  onClick={() => setExpanded((v) => !v)}
  >

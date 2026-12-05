@@ -120,7 +120,7 @@ export function AnalyticsSection({
  <section className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-subtle px-4 py-3 border-default">
  <div className="min-w-0 flex flex-wrap items-center gap-1.5">
- <h2 className="text-body-md tracking-tight text-ink text-ink-disabled">
+ <h2 className="text-body-md tracking-tight text-ink-disabled">
  {title}
  </h2>
  {hint ? <InfoTip text={hint} /> : null}
@@ -185,7 +185,7 @@ export function HorizontalBarList({
  return (
  <li key={idx} className="min-w-0">
  <div className="mb-1 flex items-center justify-between gap-2 text-[12.5px]">
- <span className="flex min-w-0 items-center gap-2 truncate font-medium text-ink text-ink-disabled">
+ <span className="flex min-w-0 items-center gap-2 truncate font-medium text-ink-disabled">
  {item.status ? <StatusDot status={String(item.status)} /> : item.label}
  </span>
  <span className="shrink-0 tabular-nums text-ink-secondary">
@@ -219,7 +219,7 @@ export function FunnelChart({
  <div className="space-y-2">
  {steps.map((step, i) => (
  <div key={step.label} className="flex items-center gap-3">
- <div className="w-28 shrink-0 text-label-sm font-medium text-ink text-ink-disabled">
+ <div className="w-28 shrink-0 text-label-sm font-medium text-ink-disabled">
  {step.label}
  </div>
  <div className="min-w-0 flex-1">
@@ -231,7 +231,7 @@ export function FunnelChart({
  </div>
  </div>
  {i > 0 && step.dropOff != null ? (
- <span className="w-16 shrink-0 text-end text-body-xs tabular-nums text-tone-critical-fg text-tone-critical-fg">
+ <span className="w-16 shrink-0 text-end text-body-xs tabular-nums text-tone-critical-fg">
  −{formatPct(step.dropOff)}
  </span>
  ) : (
@@ -381,7 +381,7 @@ export function SortableTable({
 export function EmptyHint({ messages }: { messages: string[] }) {
  if (!messages.length) return null
  return (
- <div className="rounded-xl border border-tone-warning bg-tone-warning px-4 py-3 text-body-md text-tone-warning-fg border-tone-warning/30 bg-tone-warning/10 text-tone-warning">
+ <div className="shadow-none rounded-xl border-0 bg-tone-warning px-4 py-3 text-body-md text-tone-warning-fg bg-tone-warning/10 text-tone-warning">
  {messages.map((m) => (
  <p key={m}>{m}</p>
  ))}

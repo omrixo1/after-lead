@@ -122,7 +122,7 @@ function ChannelLogo({ provider, name }: { provider: string; name: string }) {
  'inline-flex size-5 items-center justify-center rounded-md text-[10px] font-medium',
  provider === 'shopify'
  ? 'bg-fill-active/20 text-ink-secondary bg-fill-active/25 text-ink'
- : 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ : 'bg-fill text-ink-disabled',
  )}
  >
  {label}
@@ -594,7 +594,7 @@ export function ProductsPage() {
 
  <div
  className={cn(
- 'flex min-h-0 flex-1 flex-col overflow-visible rounded-xl border shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none',
+ 'flex min-h-0 flex-1 flex-col overflow-visible rounded-xl border-0 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none',
  dt.headerLine,
  dt.surface,
  )}
@@ -628,7 +628,7 @@ export function ProductsPage() {
  ) : trulyEmpty ? (
  <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-16', dt.secondary)}>
  <Package className="size-8 opacity-40" />
- <p className="text-body-md text-ink text-ink-disabled">{t('products.empty')}</p>
+ <p className="text-body-md text-ink-disabled">{t('products.empty')}</p>
  <p className="max-w-sm text-center text-details">{t('productsUi.emptyHint')}</p>
  {canManage && connections.length ? (
  <button type="button" className={btnPrimary} onClick={() => openSyncDialog()}>
@@ -639,7 +639,7 @@ export function ProductsPage() {
  </div>
  ) : filteredEmpty ? (
  <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-16', dt.secondary)}>
- <p className="text-body-md text-ink text-ink-disabled">{t('productsUi.emptyFiltered')}</p>
+ <p className="text-body-md text-ink-disabled">{t('productsUi.emptyFiltered')}</p>
  <button
  type="button"
  className={btnSecondary}
@@ -902,7 +902,7 @@ export function ProductsPage() {
  'inline-flex rounded-full px-2 py-0.5 text-body-xs',
  p.status === 'ACTIVE'
  ? 'bg-tone-success text-tone-success-fg bg-tone-success/10 text-tone-success'
- : 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ : 'bg-fill text-ink-disabled',
  )}
  >
  {p.status === 'ACTIVE' ? t('productsUi.status.active') : t('productsUi.status.archived')}
@@ -1231,7 +1231,7 @@ export function ProductsPage() {
  if (!issueRows.length) {
  return (
  <div className="flex items-start gap-3 rounded-xl border border-tone-success bg-tone-success/80 px-3.5 py-3 border-tone-success/50 bg-tone-success-fg/30">
- <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-tone-success-fg text-tone-success-fg" />
+ <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-tone-success-fg" />
  <div className="min-w-0 text-body-md">
  <p className="font-medium text-tone-success-fg text-tone-success">
  {t('productsUi.compare.noGaps')}
@@ -1244,7 +1244,7 @@ export function ProductsPage() {
  )
  }
  return (
- <div className="overflow-hidden rounded-xl border border-default border-default">
+ <div className="overflow-hidden rounded-xl border border-default">
  <div className="flex items-center justify-between gap-2 border-b border-subtle bg-surface-secondary/80 px-3.5 py-2 border-default/[0.06] bg-surface/[0.03]">
  <p className={cn('text-body-sm', dt.secondary)}>
  {t('productsUi.compare.rowsToReview', { count: issueRows.length })}
@@ -1255,7 +1255,7 @@ export function ProductsPage() {
  </div>
  <div className="max-h-[42vh] overflow-auto">
  <table className="w-full text-left text-[12.5px]">
- <thead className="sticky top-0 z-[1] bg-surface bg-surface-0">
+ <thead className="sticky top-0 z-[1] bg-surface-0">
  <tr className="text-body-xs uppercase tracking-[0.04em] text-ink-secondary">
  <th className="px-3.5 py-2.5 font-medium">{t('productsUi.col.product')}</th>
  <th className="px-3 py-2.5 font-medium">{t('productsUi.compare.col.variant')}</th>
@@ -1274,7 +1274,7 @@ export function ProductsPage() {
  !r.inventoryTracked && !r.mismatch && 'bg-surface-secondary/80 bg-surface/[0.02]',
  )}
  >
- <td className="max-w-[200px] truncate px-3.5 py-2.5 font-medium text-ink text-ink-disabled">
+ <td className="max-w-[200px] truncate px-3.5 py-2.5 font-medium text-ink-disabled">
  <span className="inline-flex max-w-full items-center gap-1.5">
  {r.mismatch || !r.inventoryTracked ? (
  <Tooltip>
@@ -1286,7 +1286,7 @@ export function ProductsPage() {
  className="inline-flex shrink-0"
  >
  {r.mismatch ? (
- <AlertTriangle className="size-3 text-tone-warning-fg text-tone-warning-fg" />
+ <AlertTriangle className="size-3 text-tone-warning-fg" />
  ) : (
  <EyeOff className="size-3 text-ink-disabled" />
  )}
@@ -1374,7 +1374,7 @@ export function ProductsPage() {
  <p className="text-body-md text-ink-secondary">{t('productsUi.sync.desc')}</p>
  {syncResult ? (
  <div className="flex items-start gap-3 rounded-xl border border-tone-success bg-tone-success/80 px-3.5 py-3 border-tone-success/50 bg-tone-success-fg/30">
- <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-tone-success-fg text-tone-success-fg" />
+ <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-tone-success-fg" />
  <div className="min-w-0 text-body-md">
  <p className="font-medium text-tone-success-fg text-tone-success">
  {t('productsUi.sync.done')}
@@ -1393,14 +1393,14 @@ export function ProductsPage() {
  ) : null}
 
  <div className="space-y-2">
- <p className="mb-1.5 text-body-md text-ink text-ink-disabled">{t('productsUi.sync.shop')}</p>
+ <p className="mb-1.5 text-body-md text-ink-disabled">{t('productsUi.sync.shop')}</p>
  {connections.length <= 1 && selectedSyncConn ? (
  <div className="flex items-center gap-3 rounded-[20px] bg-surface shadow-card border-0-secondary/80 px-3.5 py-3 border-default bg-surface/[0.03]">
  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-ink shadow-sm ring-1 ring-default/80 text-ink-disabled dark:ring-white/10">
  <Store className="size-4" />
  </span>
  <div className="min-w-0">
- <p className="truncate text-body-md text-ink text-ink-disabled">
+ <p className="truncate text-body-md text-ink-disabled">
  {selectedSyncConn.name}
  </p>
  <p className="text-body-xs capitalize text-ink-secondary">{selectedSyncConn.provider}</p>
@@ -1444,7 +1444,7 @@ export function ProductsPage() {
  )}
  >
  <div className="min-w-0 pr-2">
- <p className="text-body-md text-ink text-ink-disabled">
+ <p className="text-body-md text-ink-disabled">
  {t('productsUi.sync.importStock')}
  </p>
  <p className="mt-0.5 text-body-sm text-ink-secondary">

@@ -86,7 +86,7 @@ export function SuggestedProductsField({
 
  return (
  <div data-testid="suggested-products">
- <span className="text-body-sm text-ink text-ink-disabled">{t('confirmationQueue.suggest.title')}</span>
+ <span className="text-body-sm text-ink-disabled">{t('confirmationQueue.suggest.title')}</span>
  <p className="mt-0.5 text-body-xs text-ink-secondary">{t('confirmationQueue.suggest.hint')}</p>
  {items.length ? (
  <ul className="mt-1.5 space-y-1.5">
@@ -121,7 +121,7 @@ export function SuggestedProductsField({
  placeholder={full ? t('confirmationQueue.suggest.max') : t('confirmationQueue.suggest.search')}
  aria-label={t('confirmationQueue.suggest.search')}
  className={cn(
- 'h-9 w-full rounded-lg border border-default px-3 text-body-md outline-none focus:border-default border-default bg-surface/[0.04]',
+ 'h-9 w-full rounded-lg border border-default px-3 text-body-md outline-none focus:border-default bg-surface/[0.04]',
  full && 'cursor-not-allowed bg-surface-secondary text-ink-disabled',
  )}
  />

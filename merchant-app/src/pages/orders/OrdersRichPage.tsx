@@ -4855,7 +4855,7 @@ export function OrdersRichPage() {
  <div className="flex size-12 items-center justify-center rounded-full bg-fill bg-surface/10">
  <Search className="size-5 text-ink-disabled" />
  </div>
- <p className="text-heading-md text-ink text-ink-disabled">{emptyCopy.title}</p>
+ <p className="text-heading-md text-ink-disabled">{emptyCopy.title}</p>
  {emptyCopy.next ? (
  <Button type="button" variant="secondary" onClick={emptyCopy.next.run}>
  {emptyCopy.next.label}
@@ -5061,7 +5061,7 @@ export function OrdersRichPage() {
  ? 'bg-tone-warning text-tone-warning-fg bg-tone-warning/15 text-tone-warning'
  : order.labelPrintedAt
  ? 'bg-tone-success text-tone-success-fg bg-tone-success/15 text-tone-success'
- : 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ : 'bg-fill text-ink-disabled',
  )}
  >
  {order.labelStale
@@ -5827,7 +5827,7 @@ export function OrdersRichPage() {
  {prepareProgress ? (
  <div className="space-y-2 rounded-[20px] bg-surface shadow-card border-0-secondary px-3 py-2.5 border-default bg-surface/[0.04]">
  <div className="flex justify-between gap-2 text-body-sm">
- <span className="text-ink text-ink-disabled">
+ <span className="text-ink-disabled">
  {prepareProgress.phase === 'checking'
  ? t('orders.prepare.phaseChecking')
  : prepareProgress.phase === 'done'
@@ -6292,7 +6292,7 @@ export function OrdersRichPage() {
  key={c.variantId}
  className="flex items-center justify-between gap-2 text-body-sm"
  >
- <span className="truncate text-ink text-ink-disabled">
+ <span className="truncate text-ink-disabled">
  {c.title || c.variantId.slice(0, 8)}
  </span>
  <input
@@ -6300,7 +6300,7 @@ export function OrdersRichPage() {
  min={0}
  max={max}
  value={val}
- className="w-16 rounded-md border border-default px-1.5 py-0.5 text-end tabular-nums border-default bg-surface-0"
+ className="shadow-none w-16 rounded-md border-0 px-1.5 py-0.5 text-end tabular-nums bg-surface-0"
  onChange={(e) => {
  const n = Math.min(
  max,
@@ -6524,7 +6524,7 @@ function BulkBtn({
  className={cn(
  'inline-flex h-8 items-center rounded-lg px-2.5 text-body-sm disabled:opacity-50',
  danger
- ? 'bg-tone-critical text-tone-critical-fg hover:bg-tone-critical bg-tone-critical-fg/40 text-tone-critical'
+ ? 'bg-tone-critical text-tone-critical-fg hover:bg-tone-critical-fg/40 text-tone-critical'
  : primary
  ? 'bg-surface-0 text-ink hover:bg-surface-0 bg-surface text-ink hover:bg-surface-hover'
  : 'border border-surface-border bg-surface-2 hover:bg-surface-hover',

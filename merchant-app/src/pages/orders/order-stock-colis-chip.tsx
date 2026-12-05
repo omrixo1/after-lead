@@ -66,10 +66,10 @@ export function buildColisChip(args: {
 }
 
 const TONE: Record<ColisChipModel['tone'], string> = {
- green: 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success',
- amber: 'bg-tone-warning text-tone-warning-fg bg-tone-warning-fg/40 text-tone-warning',
- violet: 'bg-tone-caution text-tone-caution-fg bg-tone-caution-fg/50 text-tone-caution',
- neutral: 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ green: 'bg-tone-success text-tone-success-fg',
+ amber: 'bg-tone-warning text-tone-warning-fg',
+ violet: 'bg-tone-caution text-tone-caution-fg',
+ neutral: 'bg-fill text-ink-disabled',
 }
 
 export function OrderColisStockChip({ chip }: { chip: ColisChipModel | null }) {

@@ -24,7 +24,7 @@ type Look = {
  iconClass?: string
 }
 
-const NEUTRAL_FRAME = 'border-default border-default'
+const NEUTRAL_FRAME = 'border-default'
 
 const LOOK: Record<WarehouseRackType, Look> = {
  SHELVING: {
@@ -54,14 +54,14 @@ const LOOK: Record<WarehouseRackType, Look> = {
  },
  CLOTHING_RAIL: {
  frame: NEUTRAL_FRAME,
- plank: 'border-default border-default',
+ plank: 'border-default',
  empty:
  'rounded-b-md rounded-t-[45%] border border-dashed border-tone-critical bg-surface/60 border-tone-critical/30 bg-surface/[0.03]',
  filled: 'rounded-b-md rounded-t-[45%] border border-tone-critical bg-tone-critical border-tone-critical/60 bg-tone-critical/40',
  rail: true,
  },
  DRAWER_CABINET: {
- frame: 'border-default border-default',
+ frame: 'border-default',
  plank: 'border-transparent',
  empty: 'rounded-[3px] border border-default bg-surface-secondary text-ink-disabled border-default/50 bg-surface/[0.04]',
  filled: 'rounded-[3px] border border-default bg-fill-hover text-ink-secondary border-default bg-fill/40',
@@ -78,8 +78,8 @@ const LOOK: Record<WarehouseRackType, Look> = {
  iconClass: 'text-tone-info-fg',
  },
  SECURE_CAGE: {
- frame: 'border-default border-default',
- plank: 'border-default border-default',
+ frame: 'border-default',
+ plank: 'border-default',
  empty: 'rounded-[3px] border border-dashed border-default bg-surface/70 border-default bg-surface/[0.03]',
  filled: 'rounded-[3px] border border-default bg-fill-hover border-default bg-fill/40',
  body: 'bg-[repeating-linear-gradient(45deg,transparent_0_7px,rgba(100,116,139,0.16)_7px_8px),repeating-linear-gradient(-45deg,transparent_0_7px,rgba(100,116,139,0.16)_7px_8px)]',
@@ -278,7 +278,7 @@ export function ShelfIllustration({
  <div
  className={cn(
  'flex flex-col-reverse rounded-t-sm transition-shadow duration-300',
- look.floor ? 'border-b-4 border-default border-default' : 'border-x-4 border-t-2',
+ look.floor ? 'border-b-4 border-default' : 'border-x-4 border-t-2',
  look.rail && 'border-t-0',
  look.drawers && 'rounded-md border-4 p-[3px]',
  look.frame,

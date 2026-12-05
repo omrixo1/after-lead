@@ -198,7 +198,7 @@ export function SettingsIntegrationsConnectionsPage() {
  key={`${row.kind}-${row.id}`}
  className="border-b border-subtle last:border-0 hover:bg-surface-hover/60 border-default/[0.04] hover:bg-surface/[0.03]"
  >
- <td className="px-4 py-3 font-medium text-ink text-ink-disabled">
+ <td className="px-4 py-3 font-medium text-ink-disabled">
  {row.name}
  {row.lastError ? (
  <span className="block max-w-[260px] truncate text-[11.5px] font-normal text-tone-critical-fg" title={row.lastError}>
@@ -216,10 +216,10 @@ export function SettingsIntegrationsConnectionsPage() {
  >
  <img src={appLogoSrc(row.provider, row.logo || undefined)} alt="" className="size-full object-contain" />
  </span>
- <span className="text-ink text-ink-disabled">{row.providerName}</span>
+ <span className="text-ink-disabled">{row.providerName}</span>
  </span>
  </td>
- <td className="px-3 py-3 text-ink text-ink-disabled">{row.account}</td>
+ <td className="px-3 py-3 text-ink-disabled">{row.account}</td>
  <td className="px-3 py-3">
  <IntegrationStatusPill
  status={row.status}
@@ -251,7 +251,7 @@ export function SettingsIntegrationsConnectionsPage() {
  return (
  <span
  key={`${use.kind}-${use.label}`}
- className="text-ink text-ink-disabled"
+ className="text-ink-disabled"
  >
  {text}
  </span>

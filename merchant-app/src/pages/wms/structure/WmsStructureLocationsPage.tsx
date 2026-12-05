@@ -408,7 +408,7 @@ export function WmsStructureLocationsPage() {
  'flex size-8 shrink-0 items-center justify-center rounded-lg',
  groupAisle === GROUP_UNORGANIZED
  ? 'bg-tone-warning/15 text-tone-warning-fg text-tone-warning'
- : 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ : 'bg-fill text-ink-disabled',
  )}
  >
  <GroupIcon className="size-4" />
@@ -445,10 +445,10 @@ export function WmsStructureLocationsPage() {
  </span>
  ) : null}
  </DataTableCell>
- <DataTableCell className="text-ink text-ink-disabled">
+ <DataTableCell className="text-ink-disabled">
  {r.areaName ?? (r.aisle ? t('wms.structure.zone.none') : r.zoneName)}
  </DataTableCell>
- <DataTableCell className="text-ink text-ink-disabled">
+ <DataTableCell className="text-ink-disabled">
  {r.rackType ? t(RACK_TYPE_META[r.rackType].label) : '—'}
  </DataTableCell>
  <DataTableCell align="end" className="tabular-nums">

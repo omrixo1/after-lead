@@ -205,7 +205,7 @@ export function SettingsStockSourcePage() {
  </div>
 
  {modeSummary ? (
- <p className="mt-3 text-body-md text-ink text-ink-disabled">{modeSummary}</p>
+ <p className="mt-3 text-body-md text-ink-disabled">{modeSummary}</p>
  ) : null}
 
  {s.stockMutationsLocked ? (
@@ -398,7 +398,7 @@ function SourceCard({
  </span>
  <div className="min-w-0">
  <div className="flex flex-wrap items-center gap-2">
- <span className="text-body-md leading-5 text-ink text-ink-disabled">
+ <span className="text-body-md leading-5 text-ink-disabled">
  {title}
  </span>
  <InfoTip text={description} />

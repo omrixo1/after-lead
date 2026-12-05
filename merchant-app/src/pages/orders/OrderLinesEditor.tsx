@@ -110,7 +110,7 @@ export function OrderLinesEditor({
 
  return (
  <div data-testid="order-lines-editor">
- <h3 className="mb-1 text-body-md text-ink text-ink-disabled">
+ <h3 className="mb-1 text-body-md text-ink-disabled">
  {t('orderDrawer.products')}
  </h3>
  <ul className="divide-y divide-subtle dark:divide-white/[0.06]" data-testid="order-lines">
@@ -153,8 +153,8 @@ export function OrderLinesEditor({
  className={cn(
  'ms-1.5 inline-flex rounded-md px-1.5 py-0.5 text-body-xs uppercase tracking-wide',
  line.source === 'upsell'
- ? 'bg-tone-info text-tone-info-fg bg-tone-info-fg/40 text-tone-info'
- : 'bg-tone-info text-tone-info-fg bg-tone-info-fg/40 text-tone-info',
+ ? 'bg-tone-info text-tone-info-fg'
+ : 'bg-tone-info text-tone-info-fg',
  )}
  >
  {t(`confirmationQueue.line.tag.${line.source}`)}
@@ -245,7 +245,7 @@ export function OrderLinesEditor({
  <span className={dt.secondary}>
  {discountLabelText ?? t('confirmationQueue.totals.discount')}
  </span>
- <span className={cn('tabular-nums text-tone-success-fg text-tone-success-fg', dt.nums)}>
+ <span className={cn('tabular-nums text-tone-success-fg', dt.nums)}>
  −{money(totals.discount ?? 0, currency)}
  </span>
  </div>
@@ -274,7 +274,7 @@ export function OrderLinesEditor({
  setFeeEdit(null)
  }
  }}
- className="h-7 w-24 rounded-md border border-default bg-surface px-2 text-end text-body-md tabular-nums outline-none focus:border-default border-default bg-surface-0"
+ className="h-7 w-24 rounded-md border border-default bg-surface px-2 text-end text-body-md tabular-nums outline-none focus:border-default bg-surface-0"
  />
  <Button
  type="button"

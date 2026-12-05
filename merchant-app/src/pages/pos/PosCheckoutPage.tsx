@@ -121,7 +121,7 @@ export function PosCheckoutPage() {
  'min-h-10 rounded-xl border-2 px-3 py-2 text-body-md',
  method === m
  ? 'border-primary bg-primary/5'
- : 'border-default border-default',
+ : 'border-default',
  )}
  >
  {m === 'CASH' ? t('pos.pay.cash') : t('pos.pay.other')}
@@ -131,7 +131,7 @@ export function PosCheckoutPage() {
 
  {method === 'OTHER' ? (
  <input
- className="mt-3 h-10 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="shadow-none mt-3 h-10 w-full rounded-xl border-0 px-3 text-body-md bg-surface-0"
  placeholder={t('pos.pay.otherNote')}
  value={otherNote}
  onChange={(e) => setOtherNote(e.target.value)}
@@ -141,7 +141,7 @@ export function PosCheckoutPage() {
  <label className="block">
  <span className="text-label-sm text-ink-secondary">{t('pos.checkout.received')}</span>
  <input
- className="mt-1 h-11 w-full rounded-xl border border-default px-3 text-heading-lg tabular-nums border-default bg-surface-0"
+ className="shadow-none mt-1 h-11 w-full rounded-xl border-0 px-3 text-heading-lg tabular-nums bg-surface-0"
  type="number"
  step="0.001"
  value={received}

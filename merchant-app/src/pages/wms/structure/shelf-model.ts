@@ -11,8 +11,8 @@ import type {
 /** Place colours shared by cards, wizard, Locations and the place drawer. */
 export const FILL_BOX: Record<StructureBinFill, string> = {
  empty: 'bg-surface ring-1 ring-inset ring-default bg-surface/[0.04] dark:ring-white/20',
- partial: 'bg-tone-success bg-tone-success',
- full: 'bg-tone-warning bg-tone-warning',
+ partial: 'bg-tone-success',
+ full: 'bg-tone-warning',
  over: 'bg-tone-critical',
 }
 
