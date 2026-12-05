@@ -7,6 +7,7 @@ import {
   Avatar,
   Button,
   buttonVariants,
+  Card,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
@@ -66,9 +67,10 @@ const PRESET_KEY: Record<DashboardPreset, MessageKey> = {
   custom: 'home.preset.custom',
 }
 
-const CARD = 'rounded-xl border border-surface-border bg-surface-2 shadow-card p-4'
+/** Inner KPI tile inside one Card — never a bordered card-in-card. */
+const TILE = 'rounded-xl border-0 bg-surface-secondary p-3 shadow-none'
 const SELECT =
-  'h-8 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2 text-body-md text-neutral-800 dark:border-neutral-600 dark:text-neutral-100'
+  'h-8 w-full rounded-lg border border-surface-border bg-surface-2 px-2 text-body-md text-content'
 
 /** Oldest-order age (hours) of a card, from the per-status ages the attention endpoint returns. */
 function stepAgeHours(attention: DashboardAttention, step: FlowStep): number | null {
@@ -276,7 +278,7 @@ export function HomePage() {
       <div className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur">
         <div className="flex flex-nowrap items-center gap-2 overflow-x-auto">
           <div
-            className="inline-flex shrink-0 rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-700"
+            className="inline-flex shrink-0 rounded-full border-0 bg-transparent p-0.5"
             role="group"
             aria-label={t('home.period')}
           >
@@ -286,10 +288,10 @@ export function HomePage() {
                 type="button"
                 onClick={() => setPreset(p)}
                 className={cn(
-                  'h-7 shrink-0 rounded-md px-2.5 text-body-sm whitespace-nowrap transition-colors',
+                  'h-7 shrink-0 rounded-full px-3 text-button whitespace-nowrap transition-colors',
                   preset === p
-                    ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                    : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
+                    ? 'bg-inverse text-on-inverse'
+                    : 'text-content-secondary hover:bg-fill-hover',
                 )}
               >
                 {t(PRESET_KEY[p])}
@@ -334,14 +336,14 @@ export function HomePage() {
             <PopoverContent align="start" className="w-72 gap-3 p-3">
               {preset === 'custom' ? (
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-label-sm text-neutral-500">{t('home.customFrom')}</label>
+                  <label className="text-label-sm text-content-secondary">{t('home.customFrom')}</label>
                   <input
                     type="date"
                     className={SELECT}
                     value={customFrom}
                     onChange={(e) => setCustomFrom(e.target.value)}
                   />
-                  <label className="text-label-sm text-neutral-500">{t('home.customTo')}</label>
+                  <label className="text-label-sm text-content-secondary">{t('home.customTo')}</label>
                   <input
                     type="date"
                     className={SELECT}
@@ -351,7 +353,7 @@ export function HomePage() {
                 </div>
               ) : null}
               <div className="flex flex-col gap-1.5">
-                <label className="text-label-sm text-neutral-500">{t('home.shop')}</label>
+                <label className="text-label-sm text-content-secondary">{t('home.shop')}</label>
                 <FilterSelect
                   className={SELECT}
                   value={shopId ?? ''}
@@ -366,7 +368,7 @@ export function HomePage() {
                 </FilterSelect>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-label-sm text-neutral-500">{t('home.channel')}</label>
+                <label className="text-label-sm text-content-secondary">{t('home.channel')}</label>
                 <FilterSelect
                   className={SELECT}
                   value={channel ?? ''}
@@ -382,14 +384,14 @@ export function HomePage() {
               </div>
               {!restricted ? (
                 <div className="flex flex-col gap-1.5">
-                  <p className="text-body-sm text-neutral-500">{t('home.members')}</p>
-                  <div className="max-h-40 overflow-auto rounded-lg border border-neutral-200 dark:border-neutral-700">
+                  <p className="text-body-sm text-content-secondary">{t('home.members')}</p>
+                  <div className="max-h-40 overflow-auto rounded-lg border border-surface-border">
                     {(data?.filtersData.members ?? []).map((m) => {
                       const checked = memberIds.includes(m.id)
                       return (
                         <label
                           key={m.id}
-                          className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-body-md hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                          className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-body-md text-content hover:bg-surface-hover"
                         >
                           <input
                             type="checkbox"
@@ -427,7 +429,7 @@ export function HomePage() {
           </Button>
 
           {stamp && !cardsLoading ? (
-            <p className="ms-auto shrink-0 text-body-sm tabular-nums text-neutral-400">
+            <p className="ms-auto shrink-0 text-body-sm tabular-nums text-content-secondary">
               {t('home.updatedAgo', { ago: updatedLabel })}
             </p>
           ) : (
@@ -437,12 +439,12 @@ export function HomePage() {
       </div>
 
       {restricted ? (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-body-md text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+        <p className="rounded-xl border-0 bg-warning-soft px-3 py-2 text-body-md text-warning-strong">
           {t('home.restrictedNote')}
         </p>
       ) : null}
 
-      {error ? <p className="text-body-md text-red-600 dark:text-red-400">{error}</p> : null}
+      {error ? <p className="text-body-md text-critical-strong">{error}</p> : null}
 
       <OverdueHandoutsBanner inline />
 
@@ -450,8 +452,8 @@ export function HomePage() {
         <HomePageSkeleton />
       ) : attention ? (
         <ContentFade className="flex flex-col gap-4">
-          <div>
-            <h2 className="mb-2 text-body-md uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+          <Card>
+            <h2 className="mb-3 text-kpi-label text-content-secondary">
               {t('home.attention.title')}
             </h2>
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
@@ -464,19 +466,19 @@ export function HomePage() {
                     key={step.id}
                     to={stepHref(step)}
                     className={cn(
-                      CARD,
-                      'block transition-opacity hover:border-brand-orange/40',
+                      TILE,
+                      'block transition-opacity hover:bg-fill-hover',
                       muted && 'opacity-45',
                     )}
                   >
-                    <p className="flex items-center gap-1 text-body-sm text-neutral-500 dark:text-neutral-400">
+                    <p className="flex items-center gap-1 text-body-sm text-content-secondary">
                       <span>{step.label}</span>
                     </p>
-                    <p className="mt-1 text-display-sm tabular-nums text-neutral-900 dark:text-neutral-50">
+                    <p className="mt-1 text-display-sm tabular-nums text-content">
                       {numFmt.format(count)}
                     </p>
                     {age ? (
-                      <p className="mt-1 inline-flex items-center gap-1 text-body-xs text-neutral-400">
+                      <p className="mt-1 inline-flex items-center gap-1 text-body-xs text-content-secondary">
                         <Clock className="size-3" aria-hidden />
                         {age}
                       </p>
@@ -488,7 +490,7 @@ export function HomePage() {
               })}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1 text-body-sm text-neutral-500 dark:text-neutral-400">
+              <span className="flex items-center gap-1 text-body-sm text-content-secondary">
                 <Filter className="size-3.5" aria-hidden />
                 {t('home.filters.title')}
                 <InfoTip text={t('home.filters.tip')} />
@@ -498,20 +500,20 @@ export function HomePage() {
                   key={chip.key}
                   to={chip.href}
                   className={cn(
-                    'inline-flex h-8 items-center gap-2 rounded-lg border border-dashed border-surface-border bg-surface-2 px-2.5 text-body-sm text-neutral-600 transition-opacity hover:border-brand-orange/40 dark:text-neutral-300',
+                    'inline-flex h-8 items-center gap-2 rounded-full border-0 bg-fill px-2.5 text-body-sm text-content-secondary transition-opacity hover:bg-fill-hover',
                     chip.count === 0 && 'opacity-45',
                   )}
                 >
                   <span>{chip.label}</span>
-                  <span className="tabular-nums text-neutral-900 dark:text-neutral-50">{numFmt.format(chip.count)}</span>
+                  <span className="tabular-nums text-content">{numFmt.format(chip.count)}</span>
                   {chip.tip ? <InfoTip text={chip.tip} /> : null}
                 </Link>
               ))}
             </div>
-          </div>
+          </Card>
 
           {noOrders && !chartLoading ? (
-            <div className={CARD}>
+            <Card>
               <EmptyState
                 icon={ShoppingCart}
                 title={t('home.empty.ordersTitle')}
@@ -522,7 +524,7 @@ export function HomePage() {
                   </Link>
                 }
               />
-            </div>
+            </Card>
           ) : (
             <ChartGrid>
               {(() => {
@@ -645,10 +647,10 @@ export function HomePage() {
             </ChartGrid>
           )}
 
-          <p className="text-body-sm text-neutral-500 dark:text-neutral-400">
+          <p className="text-body-sm text-content-secondary">
             <Link
               to="/app/analytics"
-              className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+              className="font-medium text-content underline-offset-2 hover:underline"
             >
               {t('home.moreInAnalytics')}
             </Link>
