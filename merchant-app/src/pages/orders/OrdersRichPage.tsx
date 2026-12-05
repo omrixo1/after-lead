@@ -477,32 +477,32 @@ const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
 
 const STATUS_KEY: Record<Status, MessageKey> = ORDER_UI_STATUS_LABEL_KEY
 
+/** §4 Shopify tones — keep aligned with LIFECYCLE_SOFT_TONE. */
 const STATUS_TONE: Record<Status, StatusTone> = {
- pending: 'amber',
- confirmed: 'blue',
- fulfillment: 'sky',
- stock: 'violet',
- /** Mockup: À étiqueter = yellow / warning */
- parcel: 'warning',
- packing: 'indigo',
- ready: 'indigo',
- rescheduled: 'orange',
- shipped: 'sky',
- delivering: 'cyan',
- deliveryFailed: 'red',
- delivered: 'green',
- returnPending: 'rose',
- cancelled: 'red',
- returnReceived: 'stone',
- paid: 'emerald',
- unreachable: 'stone',
- storePickup: 'cyan',
- returnRequested: 'rose',
- exchangeRequested: 'rose',
- returnQc: 'rose',
- onHold: 'amber',
- partiallyDelivered: 'green',
- lost: 'stone',
+ pending: 'warning',
+ confirmed: 'success',
+ fulfillment: 'info',
+ stock: 'caution',
+ parcel: 'caution', // Attente colis
+ packing: 'caution', // À étiqueter
+ ready: 'caution', // Prêt à expédier
+ rescheduled: 'warning',
+ shipped: 'info',
+ delivering: 'info',
+ deliveryFailed: 'critical',
+ delivered: 'neutral', // Livrée + green dot
+ returnPending: 'critical',
+ cancelled: 'critical',
+ returnReceived: 'critical',
+ paid: 'success',
+ unreachable: 'caution',
+ storePickup: 'info',
+ returnRequested: 'critical',
+ exchangeRequested: 'critical',
+ returnQc: 'critical',
+ onHold: 'neutral',
+ partiallyDelivered: 'neutral',
+ lost: 'critical',
 }
 
 const STAGE_SET = new Set<string>([
