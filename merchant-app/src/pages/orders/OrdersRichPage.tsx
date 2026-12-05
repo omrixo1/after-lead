@@ -5279,7 +5279,7 @@ export function OrdersRichPage() {
  {hoverPreview ? (
  <div
  aria-hidden
- className="pointer-events-none fixed z-50 w-[292px] rounded-xl border border-surface-border bg-surface-3 p-3 shadow-pop"
+ className="pointer-events-none fixed z-50 w-[292px] rounded-[20px] bg-surface shadow-card border-0-3 p-3 shadow-pop"
  style={{ top: hoverPreview.top, left: hoverPreview.left }}
  >
  <p className={cn('truncate text-body-md', dt.primary)}>
@@ -5370,7 +5370,7 @@ export function OrdersRichPage() {
  animate={{ opacity: 1, y: 0 }}
  exit={motionEnabled ? { opacity: 0, y: 24 } : { opacity: 0 }}
  transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
- className="pointer-events-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-3 p-1.5 shadow-pop"
+ className="pointer-events-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-[20px] bg-surface shadow-card border-0-3 p-1.5 shadow-pop"
  >
  <span
  className={cn(
@@ -5825,7 +5825,7 @@ export function OrdersRichPage() {
  {t('orders.prepare.printPicking')}
  </label>
  {prepareProgress ? (
- <div className="space-y-2 rounded-lg border border-default bg-surface-secondary px-3 py-2.5 border-default bg-surface/[0.04]">
+ <div className="space-y-2 rounded-[20px] bg-surface shadow-card border-0-secondary px-3 py-2.5 border-default bg-surface/[0.04]">
  <div className="flex justify-between gap-2 text-body-sm">
  <span className="text-ink text-ink-disabled">
  {prepareProgress.phase === 'checking'

@@ -328,7 +328,7 @@ export function AddProductPopover({
  onKeyDown={onKeyDown}
  placeholder={t('confirmationQueue.add.searchPh')}
  aria-label={t('confirmationQueue.add.searchPh')}
- className="h-10 w-full rounded-lg border border-default px-3 text-body-md outline-none focus:border-default border-default bg-surface/[0.04]"
+ className="h-10 w-full rounded-[20px] px-3 text-body-md outline-none focus: bg-surface shadow-card border-0/[0.04]"
  />
  <div className="mt-1.5 max-h-[min(55vh,380px)] min-h-[3rem] overflow-y-auto">
  {noRows ? (

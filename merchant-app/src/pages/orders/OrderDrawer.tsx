@@ -657,7 +657,7 @@ export function OrderDrawer({
  onBlur={onNotesBlur}
  rows={2}
  placeholder={t('orderDrawer.courierNotePh')}
- className="w-full resize-none rounded-lg border border-default bg-surface px-3 py-2 text-body-md outline-none focus:border-default disabled:opacity-50 border-default bg-surface/[0.04]"
+ className="w-full resize-none rounded-[20px] bg-surface shadow-card border-0 px-3 py-2 text-body-md outline-none focus:border-default disabled:opacity-50 border-default bg-surface/[0.04]"
  />
  </div>
  <div>
@@ -672,7 +672,7 @@ export function OrderDrawer({
  onBlur={onInternalNoteBlur}
  rows={2}
  placeholder={t('orderDrawer.internalNotePh')}
- className="w-full resize-none rounded-lg border border-default bg-surface px-3 py-2 text-body-md outline-none focus:border-default disabled:opacity-50 border-default bg-surface/[0.04]"
+ className="w-full resize-none rounded-[20px] bg-surface shadow-card border-0 px-3 py-2 text-body-md outline-none focus:border-default disabled:opacity-50 border-default bg-surface/[0.04]"
  />
  </div>
  <label className="flex items-center justify-between gap-3 text-label">

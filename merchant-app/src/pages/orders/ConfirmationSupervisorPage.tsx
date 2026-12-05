@@ -181,7 +181,7 @@ export function ConfirmationSupervisorPage() {
  ) : null}
 
  {leaderboard.length > 0 ? (
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="border-b border-subtle px-3 py-2 text-body-md border-default/[0.06]">
  {t('supervision.leaderboard.title')}
  </div>
@@ -218,7 +218,7 @@ export function ConfirmationSupervisorPage() {
  </div>
  ) : null}
 
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full text-start text-body-md">
  <thead className="sticky top-0 border-b border-default bg-surface/85 text-body-xs uppercase tracking-[0.04em] text-ink-secondary backdrop-blur-md border-default/[0.08] bg-surface-0/85">
  <tr>

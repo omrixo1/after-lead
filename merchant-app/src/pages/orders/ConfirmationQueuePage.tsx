@@ -564,7 +564,7 @@ function DecisionPanel(props: {
  aria-label={t('confirmationQueue.copyNumber')}
  title={t('confirmationQueue.copyHint')}
  onClick={props.onCopyPhone}
- className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-default text-ink hover:bg-surface-hover border-default text-ink-disabled hover:bg-surface/5"
+ className="inline-flex size-10 shrink-0 items-center justify-center rounded-[20px] text-ink hover:bg-surface shadow-card border-0-hover border-default text-ink-disabled hover:bg-surface/5"
  >
  {copied ? <Check className="size-4 text-tone-success-fg" /> : <ClipboardCopy className="size-4" />}
  </button>
@@ -912,7 +912,7 @@ function DecisionPanel(props: {
  type="button"
  disabled={disabled}
  onClick={() => onOutcome(chip.outcome, { reason: chip.reason })}
- className="inline-flex h-10 min-w-0 items-center gap-2 rounded-lg border border-tone-critical bg-surface px-2.5 text-start text-body-md text-ink transition-colors hover:bg-tone-critical disabled:opacity-50 border-tone-critical/30 bg-surface/[0.06] text-ink-disabled hover:bg-tone-critical/15"
+ className="inline-flex h-10 min-w-0 items-center gap-2 rounded-[20px] bg-surface shadow-card border-0 px-2.5 text-start text-body-md text-ink transition-colors hover:bg-tone-critical disabled:opacity-50 border-tone-critical/30 bg-surface/[0.06] text-ink-disabled hover:bg-tone-critical/15"
  >
  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-tone-critical-fg text-body-xs text-ink">
  {chip.key}
@@ -2789,7 +2789,7 @@ export function ConfirmationQueuePage() {
  {/* Bloc client */}
  <div className="min-w-0">
  {order.boutique?.confirmationScript ? (
- <details className="mb-2 rounded-lg border border-default bg-surface-2 px-3 py-2 text-body-md border-default">
+ <details className="mb-2 rounded-[20px] bg-surface-2 shadow-card border-0 px-3 py-2 text-body-md border-default">
  <summary className="cursor-pointer font-medium text-ink text-ink-disabled">
  {t('confirmationQueue.storeScript')}
  </summary>
@@ -2977,7 +2977,7 @@ export function ConfirmationQueuePage() {
  })()}
 
  {/* Livraison : carte claire, grosses cibles, remarques en 1 clic */}
- <div className="space-y-3 rounded-xl border border-default bg-surface-secondary/70 px-3 py-3 border-default bg-surface/[0.03]">
+ <div className="space-y-3 rounded-[20px] bg-surface shadow-card border-0-secondary/70 px-3 py-3 border-default bg-surface/[0.03]">
  <div className="flex items-center gap-2">
  <span className="inline-flex size-7 items-center justify-center rounded-lg bg-surface text-ink-secondary bg-surface/[0.06] text-ink-disabled">
  <Truck className="size-4" />
@@ -3004,7 +3004,7 @@ export function ConfirmationQueuePage() {
  }}
  rows={deliveryNoteFocus ? 3 : 1}
  placeholder={t('orderDrawer.courierNotePh')}
- className="w-full resize-none rounded-lg border border-default bg-surface px-2.5 py-2 text-body-md outline-none focus:border-default border-default bg-surface-0"
+ className="w-full resize-none rounded-[20px] bg-surface shadow-card border-0 px-2.5 py-2 text-body-md outline-none focus:border-default border-default bg-surface-0"
  />
  </label>
 
@@ -3023,14 +3023,14 @@ export function ConfirmationQueuePage() {
  }}
  rows={2}
  placeholder={t('confirmationQueue.delivery.internalNotePh')}
- className="w-full resize-none rounded-lg border border-tone-warning/80 bg-surface px-2.5 py-2 text-body-md outline-none focus:border-tone-warning border-tone-warning/20 bg-surface-0"
+ className="w-full resize-none rounded-[20px] bg-surface shadow-card border-0 px-2.5 py-2 text-body-md outline-none focus:border-tone-warning border-tone-warning/20 bg-surface-0"
  />
  </label>
  ) : (
  <button
  type="button"
  onClick={() => setInternalNoteOpen(true)}
- className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-default text-body-md text-ink-secondary transition-colors hover:bg-surface border-default text-ink-disabled hover:bg-surface/[0.04]"
+ className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[20px] text-body-md text-ink-secondary transition-colors hover:bg-surface shadow-card border-0 border-default text-ink-disabled hover:bg-surface/[0.04]"
  >
  <StickyNote className="size-4" />
  {t('confirmationQueue.delivery.addInternalNote')}
@@ -3486,7 +3486,7 @@ export function ConfirmationQueuePage() {
 
  <ModalBody className="py-5">
  <div className="grid grid-cols-2 gap-2.5">
- <div className="rounded-xl border border-default bg-surface px-4 py-3 border-default bg-surface/[0.04]">
+ <div className="rounded-[20px] bg-surface shadow-card border-0 px-4 py-3 border-default bg-surface/[0.04]">
  <div className="flex items-center gap-1.5 text-body-sm text-ink-secondary">
  <Phone className="size-3.5" />
  {t('confirmationQueue.endSummary.processed')}
@@ -3495,7 +3495,7 @@ export function ConfirmationQueuePage() {
  {endSummary.processed}
  </p>
  </div>
- <div className="rounded-xl border border-default bg-surface px-4 py-3 border-default bg-surface/[0.04]">
+ <div className="rounded-[20px] bg-surface shadow-card border-0 px-4 py-3 border-default bg-surface/[0.04]">
  <div className="flex items-center gap-1.5 text-body-sm text-ink-secondary">
  <CheckCircle2 className="size-3.5 text-tone-success-fg" />
  {t('confirmationQueue.endSummary.confirmed')}
@@ -3504,7 +3504,7 @@ export function ConfirmationQueuePage() {
  {endSummary.confirmed}
  </p>
  </div>
- <div className="col-span-2 rounded-xl border border-default bg-surface px-4 py-3 border-default bg-surface/[0.04]">
+ <div className="col-span-2 rounded-[20px] bg-surface shadow-card border-0 px-4 py-3 border-default bg-surface/[0.04]">
  <div className="text-body-sm text-ink-secondary">{t('confirmationQueue.endSummary.duration')}</div>
  <p className={cn('mt-1 text-display-sm tracking-tight', dt.primary, dt.nums)}>
  {formatSessionDuration(endSummary.durationMs)}

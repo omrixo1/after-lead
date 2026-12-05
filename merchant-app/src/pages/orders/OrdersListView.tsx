@@ -168,7 +168,7 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
         </p>
       ) : null}
 
-      <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-card shadow-card">
+      <div className="min-w-0 overflow-visible rounded-[20px] bg-card shadow-card border-0 shadow-card">
         <DataTable
           bare
           stickyTop={chrome.stickyTop}

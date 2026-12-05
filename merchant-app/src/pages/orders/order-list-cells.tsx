@@ -590,7 +590,7 @@ export function RowQuickActions({
  return (
  <span
  className={cn(
- 'pointer-events-none absolute end-full top-1/2 z-[3] me-1 flex -translate-y-1/2 translate-x-1 items-center gap-0.5 rounded-lg border border-surface-border bg-surface-3 p-0.5 opacity-0 shadow-pop transition-[opacity,transform] duration-[140ms] ease-out rtl:-translate-x-1',
+ 'pointer-events-none absolute end-full top-1/2 z-[3] me-1 flex -translate-y-1/2 translate-x-1 items-center gap-0.5 rounded-[20px] bg-surface shadow-card border-0-3 p-0.5 opacity-0 shadow-pop transition-[opacity,transform] duration-[140ms] ease-out rtl:-translate-x-1',
  'group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-x-0 group-focus-within:opacity-100',
  )}
  >
