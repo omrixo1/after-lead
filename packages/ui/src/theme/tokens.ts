@@ -28,7 +28,7 @@ export const surface = {
  card: 'rounded-[20px] border-0 bg-surface p-4 shadow-card',
  cardFlat: 'rounded-[20px] border-0 bg-surface',
  /** Inner tile §5: radius 12, surface-secondary, no border/shadow. */
- cardSubtle: 'rounded-xl border-0 bg-surface-secondary p-3 shadow-none',
+ cardSubtle: 'rounded-[20px] bg-surface shadow-card border-0-secondary p-3 shadow-none',
  /** Popover / menu §5: radius 16, pop shadow. */
  overlay: 'rounded-2xl bg-popover shadow-pop',
  inset: 'bg-surface-secondary',

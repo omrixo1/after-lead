@@ -9,7 +9,7 @@ const cardVariants = cva('text-ink', {
       /** §5 outer card — radius 20, no border, card shadow, padding 16 */
       default: 'rounded-[20px] border-0 bg-surface p-4 shadow-card',
       /** Inner tile — radius 12, surface-secondary, no border, no shadow */
-      subtle: 'rounded-xl border-0 bg-surface-secondary p-3 shadow-none',
+      subtle: 'rounded-[20px] bg-surface shadow-card border-0-secondary p-3 shadow-none',
       /** Flat surface without padding (compose your own) */
       bare: 'rounded-[20px] border-0 bg-surface shadow-card',
     },
