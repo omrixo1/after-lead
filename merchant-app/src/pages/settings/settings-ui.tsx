@@ -37,32 +37,29 @@ export const sx = {
   // Checkpoint pages can wrap content in max-w-[720px] themselves.
   page: 'w-full pb-8',
   title: 'text-chart-value leading-7 text-neutral-900 dark:text-neutral-50',
-  pageDesc: 'mt-1 text-heading-md text-neutral-600 dark:text-neutral-300',
-  sectionTitle: 'text-heading-lg leading-5 text-neutral-900 dark:text-neutral-50',
-  sectionDesc: 'mt-1 text-label leading-5 text-neutral-600 dark:text-neutral-300',
-  label: 'text-label text-neutral-800 dark:text-neutral-100',
-  help: 'mt-1 text-body-sm font-normal leading-4 text-neutral-600 dark:text-neutral-300',
-  card: 'rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card sm:p-6',
-  helperLine: 'mt-1 text-details text-neutral-500 dark:text-neutral-400',
+  pageDesc: 'mt-1 text-heading-md text-ink-secondary',
+  sectionTitle: 'text-heading-lg leading-5 text-ink',
+  sectionDesc: 'mt-1 text-label leading-5 text-ink-secondary',
+  label: 'text-label text-ink',
+  help: 'mt-1 text-body-sm font-normal leading-4 text-ink-secondary',
+  /** Outer settings card — radius 20, no border, card shadow (never nest bordered cards). */
+  card: 'rounded-[20px] border-0 bg-surface p-5 shadow-card sm:p-6',
+  helperLine: 'mt-1 text-details text-ink-secondary',
   control: cn(
-    'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-body-md text-neutral-900 outline-none',
-    'placeholder:text-neutral-400',
-    'focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15',
-    'disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400',
-    'dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500',
-    'dark:focus:border-neutral-400 dark:focus:ring-white/20',
-    'dark:disabled:bg-neutral-900 dark:disabled:text-neutral-500',
+    'h-8 w-full rounded-lg border-0 bg-field px-3 text-body-md text-ink shadow-field outline-none',
+    'placeholder:text-ink-disabled',
+    'focus:shadow-[0_0_0_2px_var(--border-focus)]',
+    'disabled:cursor-not-allowed disabled:opacity-60',
   ),
   btnPrimary: cn(
-    'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5',
-    'bg-primary text-body-md text-primary-foreground [&_svg]:text-white [&_svg]:opacity-100',
+    'inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-3',
+    'bg-primary text-button text-primary-foreground [&_svg]:text-white [&_svg]:opacity-100',
     'hover:opacity-90 disabled:opacity-50',
   ),
   btnSecondary: cn(
-    'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5',
-    'border border-neutral-200 bg-white text-body-md text-neutral-800',
-    'hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100',
-    'dark:hover:bg-neutral-800',
+    'inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-3',
+    'border-0 bg-surface text-button text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.07)]',
+    'hover:bg-fill-active',
   ),
 } as const
 
@@ -70,7 +67,7 @@ export function SettingsSoonPill({ label }: { label?: string }) {
   const { t } = useI18n()
   const text = label ?? t('settings.common.soon')
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+    <span className="inline-flex shrink-0 items-center rounded-full bg-fill px-2 py-0.5 text-body-xs text-ink-secondary">
       {text}
     </span>
   )
@@ -81,7 +78,7 @@ export function SettingsReadonlyBanner() {
   return (
     <div
       role="status"
-      className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+      className="mb-5 rounded-xl border-0 bg-tone-warning px-3.5 py-2.5 text-body-md text-tone-warning-fg"
     >
       {t('settings.common.readonly')}
     </div>
@@ -154,7 +151,7 @@ export function SettingsAdvanced({
 }) {
   const { t } = useI18n()
   return (
-    <details className="group rounded-xl border border-dashed border-neutral-300 bg-surface-2/60 open:border-solid open:border-surface-border dark:border-neutral-600">
+    <details className="group rounded-xl border-0 bg-surface-secondary open:shadow-card">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-body-md text-neutral-700 marker:content-none dark:text-neutral-200 [&::-webkit-details-marker]:hidden">
         <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
         {title ?? t('settings.common.advanced')}

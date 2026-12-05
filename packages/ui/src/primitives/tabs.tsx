@@ -1,32 +1,32 @@
-import * as React from "react"
-import { cva, type VariantProps } from "class-variance-authority"
-import { motion } from "motion/react"
-import { Tabs as TabsPrimitive } from "radix-ui"
+import * as React from 'react'
+import { cva, type VariantProps } from 'class-variance-authority'
+import { motion } from 'motion/react'
+import { Tabs as TabsPrimitive } from 'radix-ui'
 
-import { cn } from "../cn"
-import { useMotionEnabled } from "../motion/motion-env"
-import { MOTION_SPRING } from "../motion/tokens"
+import { cn } from '../cn'
+import { useMotionEnabled } from '../motion/motion-env'
+import { MOTION_SPRING } from '../motion/tokens'
 
 const TabsCtx = React.createContext<{ value: string; id: string } | null>(null)
 const TabsListCtx = React.createContext<{
-  variant: "default" | "line"
+  variant: 'default' | 'line' | 'segmented'
   indicatorClassName?: string
-}>({ variant: "default" })
+}>({ variant: 'segmented' })
 
 /**
- * Onglets partagés : l’indicateur (pastille ou soulignement) glisse d’un
- * onglet à l’autre (layoutId, ressort snappy) et le contenu arrive en fondu.
+ * Onglets partagés. Défaut = pastilles tertiaires Shopify (28px, radius full,
+ * actif = bg-fill-active). Variante `line` = soulignement (legacy).
  */
 function Tabs({
   className,
-  orientation = "horizontal",
+  orientation = 'horizontal',
   value,
   defaultValue,
   onValueChange,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   const id = React.useId()
-  const [innerValue, setInnerValue] = React.useState(defaultValue ?? "")
+  const [innerValue, setInnerValue] = React.useState(defaultValue ?? '')
   const controlled = value !== undefined
   const current = controlled ? value : innerValue
   const ctx = React.useMemo(() => ({ value: current, id }), [current, id])
@@ -41,10 +41,7 @@ function Tabs({
           if (!controlled) setInnerValue(next)
           onValueChange?.(next)
         }}
-        className={cn(
-          "group/tabs flex gap-2 data-horizontal:flex-col",
-          className
-        )}
+        className={cn('group/tabs flex gap-2 data-horizontal:flex-col', className)}
         {...props}
       />
     </TabsCtx.Provider>
@@ -52,40 +49,42 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-muted-foreground group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
+  'group/tabs-list inline-flex w-fit items-center justify-center text-ink-secondary group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col',
   {
     variants: {
       variant: {
-        default: "bg-muted",
-        line: "gap-1 bg-transparent",
+        /** Shopify tertiary segmented pills */
+        segmented: 'h-7 gap-0.5 rounded-full bg-transparent p-0',
+        default: 'h-7 gap-0.5 rounded-full bg-transparent p-0',
+        line: 'h-8 gap-1 rounded-none bg-transparent p-0',
       },
     },
     defaultVariants: {
-      variant: "default",
+      variant: 'segmented',
     },
-  }
+  },
 )
 
 function TabsList({
   className,
-  variant = "default",
+  variant = 'segmented',
   indicatorClassName,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> &
   VariantProps<typeof tabsListVariants> & {
-    /** Classes de l’indicateur glissant (couleur, position du soulignement). */
     indicatorClassName?: string
   }) {
+  const resolved = variant === 'default' ? 'segmented' : (variant ?? 'segmented')
   const listCtx = React.useMemo(
-    () => ({ variant: variant ?? "default", indicatorClassName }),
-    [variant, indicatorClassName],
+    () => ({ variant: resolved as 'default' | 'line' | 'segmented', indicatorClassName }),
+    [resolved, indicatorClassName],
   )
   return (
     <TabsListCtx.Provider value={listCtx}>
       <TabsPrimitive.List
         data-slot="tabs-list"
-        data-variant={variant}
-        className={cn(tabsListVariants({ variant }), className)}
+        data-variant={resolved}
+        className={cn(tabsListVariants({ variant: resolved }), className)}
         {...props}
       />
     </TabsListCtx.Provider>
@@ -102,14 +101,17 @@ function TabsTrigger({
   const list = React.useContext(TabsListCtx)
   const enabled = useMotionEnabled()
   const active = tabs != null && tabs.value === value
+  const segmented = list.variant !== 'line'
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       value={value}
       className={cn(
-        "text-button relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 whitespace-nowrap text-foreground/60 transition-colors duration-[120ms] group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pe-1 has-data-[icon=inline-start]:ps-1 dark:text-muted-foreground dark:hover:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "data-active:text-foreground dark:data-active:text-foreground",
-        className
+        'text-button relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-[150ms] focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--border-focus)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=\'size-\'])]:size-4',
+        segmented
+          ? 'h-7 rounded-full border-0 px-3 text-ink-secondary hover:bg-fill-hover hover:text-ink data-active:text-ink'
+          : 'h-[calc(100%-1px)] rounded-md border border-transparent px-1.5 py-0.5 text-ink-secondary hover:text-ink data-active:text-ink',
+        className,
       )}
       {...props}
     >
@@ -119,10 +121,10 @@ function TabsTrigger({
           aria-hidden
           data-slot="tabs-indicator"
           className={cn(
-            "pointer-events-none absolute",
-            list.variant === "line"
-              ? "rounded-full bg-foreground group-data-horizontal/tabs:inset-x-0 group-data-horizontal/tabs:bottom-[-5px] group-data-horizontal/tabs:h-0.5 group-data-vertical/tabs:inset-y-0 group-data-vertical/tabs:-end-1 group-data-vertical/tabs:w-0.5"
-              : "inset-0 rounded-md bg-background shadow-sm dark:border dark:border-input dark:bg-input/30",
+            'pointer-events-none absolute',
+            segmented
+              ? 'inset-0 rounded-full bg-fill-active shadow-none'
+              : 'rounded-full bg-foreground group-data-horizontal/tabs:inset-x-0 group-data-horizontal/tabs:bottom-[-5px] group-data-horizontal/tabs:h-0.5 group-data-vertical/tabs:inset-y-0 group-data-vertical/tabs:-end-1 group-data-vertical/tabs:w-0.5',
             list.indicatorClassName,
           )}
           transition={enabled ? MOTION_SPRING.snappy : { duration: 0 }}
@@ -133,14 +135,11 @@ function TabsTrigger({
   )
 }
 
-function TabsContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Content>) {
+function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex-1 text-sm outline-none", className)}
+      className={cn('flex-1 text-body-md outline-none', className)}
       {...props}
     />
   )

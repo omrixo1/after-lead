@@ -39,6 +39,17 @@ export {
 } from './components/modal'
 export { Dropzone, type DropzoneValue } from './components/dropzone'
 export { PageShell, SurfaceCard } from './components/surface'
+export {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+  CardAction,
+  cardVariants,
+  type CardProps,
+} from './components/card'
 export { StatusPill } from './components/status-pill'
 export { Spinner, RefreshIcon } from './components/spinner'
 export { FilterSelect, FilterSelectItem, type FilterSelectProps } from './components/filter-select'
@@ -89,7 +100,7 @@ export {
   ASYNC_MIN_SKELETON_MS,
   ASYNC_TIMEOUT_MS,
 } from './components/async-boundary'
-export { Input } from './components/input'
+export { Input, fieldChromeClassName } from './components/input'
 export { Badge, badgeVariants } from './components/badge'
 export {
   Dialog,

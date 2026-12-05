@@ -10,7 +10,7 @@ export const typo = {
   body: 'text-body-md text-foreground',
   secondary: 'text-body-md text-muted-foreground',
   meta: 'text-body-sm text-muted-foreground',
-  tableHeader: 'text-th text-[#4a4a4a] dark:text-[#a3a3a3]',
+  tableHeader: 'text-th text-ink-secondary',
   button: 'text-button',
   badge: 'text-badge',
   mono: 'font-mono nums',
@@ -23,14 +23,19 @@ export const surface = {
   /** surface-1: page / main panel background. */
   page: 'bg-surface-1',
   /**
-   * Card §5: radius 20, no border, card shadow.
+   * Card §5: radius 20, no border, card shadow, padding 16.
    */
-  card: 'rounded-[20px] bg-card p-4 shadow-card',
-  cardFlat: 'rounded-[20px] bg-card',
+  card: 'rounded-[20px] border-0 bg-surface p-4 shadow-card',
+  cardFlat: 'rounded-[20px] border-0 bg-surface',
+  /** Inner tile §5: radius 12, surface-secondary, no border/shadow. */
+  cardSubtle: 'rounded-xl border-0 bg-surface-secondary p-3 shadow-none',
   /** Popover / menu §5: radius 16, pop shadow. */
   overlay: 'rounded-2xl bg-popover shadow-pop',
   inset: 'bg-surface-secondary',
-  divider: 'border-surface-border-subtle',
+  divider: 'border-subtle',
+  fill: 'bg-fill',
+  fillHover: 'bg-fill-hover',
+  fillActive: 'bg-fill-active',
 } as const
 
 export const space = {
@@ -107,99 +112,37 @@ export type SoftTone =
 
 export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
   /** neutral — Livrée, Imprimée, Réimprimée */
-  neutral: {
-    wrap: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
-    dot: 'bg-[#4a4a4a] dark:bg-[#d4d4d4]',
-  },
-  slate: {
-    wrap: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
-    dot: 'bg-[#4a4a4a] dark:bg-[#d4d4d4]',
-  },
-  stone: {
-    wrap: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
-    dot: 'bg-[#4a4a4a] dark:bg-[#d4d4d4]',
-  },
+  neutral: { wrap: 'border-transparent bg-tone-neutral text-tone-neutral-fg', dot: 'bg-tone-neutral-fg' },
+  slate: { wrap: 'border-transparent bg-tone-neutral text-tone-neutral-fg', dot: 'bg-tone-neutral-fg' },
+  stone: { wrap: 'border-transparent bg-tone-neutral text-tone-neutral-fg', dot: 'bg-tone-neutral-fg' },
   /** warning — En attente, Paiement en attente */
-  attention: {
-    wrap: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
-    dot: 'bg-[#6f2e01] dark:bg-[#ffbf80]',
-  },
-  amber: {
-    wrap: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
-    dot: 'bg-[#6f2e01] dark:bg-[#ffbf80]',
-  },
-  orange: {
-    wrap: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
-    dot: 'bg-[#6f2e01] dark:bg-[#ffbf80]',
-  },
-  warning: {
-    wrap: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
-    dot: 'bg-[#6f2e01] dark:bg-[#ffbf80]',
-  },
+  attention: { wrap: 'border-transparent bg-tone-warning text-tone-warning-fg', dot: 'bg-tone-warning-fg' },
+  amber: { wrap: 'border-transparent bg-tone-warning text-tone-warning-fg', dot: 'bg-tone-warning-fg' },
+  orange: { wrap: 'border-transparent bg-tone-warning text-tone-warning-fg', dot: 'bg-tone-warning-fg' },
+  warning: { wrap: 'border-transparent bg-tone-warning text-tone-warning-fg', dot: 'bg-tone-warning-fg' },
   /** caution — À étiqueter, Adresse incomplète, Attente colis */
-  caution: {
-    wrap: 'border-transparent bg-[#ffe45c] text-[#574100] dark:bg-[#4d3d00] dark:text-[#ffe45c]',
-    dot: 'bg-[#574100] dark:bg-[#ffe45c]',
-  },
-  rose: {
-    wrap: 'border-transparent bg-[#ffe45c] text-[#574100] dark:bg-[#4d3d00] dark:text-[#ffe45c]',
-    dot: 'bg-[#574100] dark:bg-[#ffe45c]',
-  },
+  caution: { wrap: 'border-transparent bg-tone-caution text-tone-caution-fg', dot: 'bg-tone-caution-fg' },
+  /** rose alias kept for legacy callers — maps to critical (Annulée/Retour), not caution */
+  rose: { wrap: 'border-transparent bg-tone-critical text-tone-critical-fg', dot: 'bg-tone-critical-fg' },
   /** info — Expédiée, En livraison, En cours */
-  info: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  blue: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  sky: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  cyan: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  indigo: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  violet: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  teal: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
+  info: { wrap: 'border-transparent bg-tone-info text-tone-info-fg', dot: 'bg-tone-info-fg' },
+  blue: { wrap: 'border-transparent bg-tone-info text-tone-info-fg', dot: 'bg-tone-info-fg' },
+  sky: { wrap: 'border-transparent bg-tone-info text-tone-info-fg', dot: 'bg-tone-info-fg' },
+  cyan: { wrap: 'border-transparent bg-tone-info text-tone-info-fg', dot: 'bg-tone-info-fg' },
+  indigo: { wrap: 'border-transparent bg-tone-info text-tone-info-fg', dot: 'bg-tone-info-fg' },
+  violet: { wrap: 'border-transparent bg-tone-caution text-tone-caution-fg', dot: 'bg-tone-caution-fg' },
+  teal: { wrap: 'border-transparent bg-tone-info text-tone-info-fg', dot: 'bg-tone-info-fg' },
   /** success — Confirmée, Payée/Encaissée */
-  success: {
-    wrap: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
-    dot: 'bg-[#214b03] dark:bg-[#b3f782]',
-  },
-  green: {
-    wrap: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
-    dot: 'bg-[#214b03] dark:bg-[#b3f782]',
-  },
-  emerald: {
-    wrap: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
-    dot: 'bg-[#214b03] dark:bg-[#b3f782]',
-  },
+  success: { wrap: 'border-transparent bg-tone-success text-tone-success-fg', dot: 'bg-tone-success-fg' },
+  green: { wrap: 'border-transparent bg-tone-success text-tone-success-fg', dot: 'bg-tone-success-fg' },
+  emerald: { wrap: 'border-transparent bg-tone-success text-tone-success-fg', dot: 'bg-tone-success-fg' },
   /** critical — Annulée, Retour, En retard */
-  critical: {
-    wrap: 'border-transparent bg-[#ffd0cc] text-[#7e100c] dark:bg-[#5c1512] dark:text-[#ffd0cc]',
-    dot: 'bg-[#7e100c] dark:bg-[#ffd0cc]',
-  },
-  red: {
-    wrap: 'border-transparent bg-[#ffd0cc] text-[#7e100c] dark:bg-[#5c1512] dark:text-[#ffd0cc]',
-    dot: 'bg-[#7e100c] dark:bg-[#ffd0cc]',
-  },
+  critical: { wrap: 'border-transparent bg-tone-critical text-tone-critical-fg', dot: 'bg-tone-critical-fg' },
+  red: { wrap: 'border-transparent bg-tone-critical text-tone-critical-fg', dot: 'bg-tone-critical-fg' },
   /** read-only — "Pas appelé" style hints */
   readonly: {
-    wrap: 'border-transparent bg-transparent font-normal text-[#4a4a4a] dark:text-[#a3a3a3]',
-    dot: 'bg-[#4a4a4a] dark:bg-[#a3a3a3]',
+    wrap: 'border-transparent bg-transparent font-normal text-ink-secondary',
+    dot: 'bg-ink-secondary',
   },
 }
 
@@ -210,14 +153,14 @@ export const LIFECYCLE_SOFT_TONE: Record<string, SoftTone> = {
   CONFIRMED: 'success',
   AWAITING_STOCK: 'caution',
   AWAITING_PARCEL: 'caution',
-  PACKING: 'info',
+  PACKING: 'caution', // À étiqueter
   PREPARING: 'info',
   READY: 'caution',
-  READY_TO_SHIP: 'caution',
+  READY_TO_SHIP: 'caution', // Prêt à expédier / À étiqueter family
   SHIPPED: 'info',
   OUT_FOR_DELIVERY: 'info',
   DELIVERY_FAILED: 'critical',
-  DELIVERED: 'neutral',
+  DELIVERED: 'neutral', // Livrée = neutral + green dot
   PAID: 'success',
   CANCELLED: 'critical',
   RETURN_IN_TRANSIT: 'critical',
@@ -233,4 +176,9 @@ export const LIFECYCLE_SOFT_TONE: Record<string, SoftTone> = {
   CLOSED: 'neutral',
   HANDED_OVER: 'info',
   DONE: 'success',
+  /** Print state badges (Imprimée / Réimprimée) */
+  PRINTED: 'neutral',
+  REPRINTED: 'neutral',
+  LATE: 'critical',
+  ADDRESS_INCOMPLETE: 'caution',
 }
