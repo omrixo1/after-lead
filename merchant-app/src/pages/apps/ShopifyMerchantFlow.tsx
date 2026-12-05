@@ -458,7 +458,7 @@ function Field({
  value={value}
  onChange={(e) => onChange(e.target.value)}
  placeholder={placeholder}
- className="h-10 w-full rounded-lg border border-default bg-surface px-3 text-body-md outline-none transition-colors placeholder:text-ink-disabled focus:border-default border-default bg-surface/[0.04] focus:border-default"
+ className="h-10 w-full rounded-[20px] bg-surface shadow-card border-0 px-3 text-body-md outline-none transition-colors placeholder:text-ink-disabled focus:border-default border-default bg-surface/[0.04] focus:border-default"
  />
  </label>
  )

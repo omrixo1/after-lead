@@ -181,7 +181,7 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
  </div>
 
  {data && data.rows.length ? (
- <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2">
+ <div className="overflow-x-auto rounded-[20px] bg-surface-2 shadow-card border-0">
  <table className="w-full min-w-[640px] text-start text-body-md">
  <thead>
  <tr className="border-b border-subtle text-body-xs uppercase tracking-wide text-ink-disabled border-default/[0.06]">

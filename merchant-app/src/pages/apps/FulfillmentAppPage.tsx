@@ -164,7 +164,7 @@ function ShipperConnectPanel() {
  <AppSettingsPanelsSkeleton />
  ) : (
  <div className="space-y-4">
- <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="border-b border-subtle px-5 py-3.5 border-default/[0.06]">
  <h2 className="text-body-md text-ink text-ink-disabled">
  {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
@@ -402,7 +402,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
  <p className="text-body-md text-ink-secondary">{t('common.loading')}</p>
  ) : (
  <div className="max-w-2xl space-y-3">
- <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3 text-body-md">
+ <div className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card px-4 py-3 text-body-md">
  <p className="text-ink-secondary">{t('shippingUi.app.status')}</p>
  <p className="mt-1 font-medium text-ink text-ink-disabled">
  {accounts.some((row) => row.active) ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
@@ -422,7 +422,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
  <div
  key={acc.id}
  className={cn(
- 'flex items-center gap-3 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3.5 py-3',
+ 'flex items-center gap-3 rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card px-3.5 py-3',
  !acc.active && 'opacity-60',
  )}
  >

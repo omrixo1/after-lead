@@ -121,7 +121,7 @@ export function CarrierStageMappingSection({ token, accounts, canManage }: Props
  </div>
  ) : null}
 
- <section className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="border-b border-subtle px-5 py-3.5 border-default/[0.06]">
  <h2 className="text-body-md text-ink text-ink-disabled">
  {t('settings.carrierStages.defaultTitle')}
