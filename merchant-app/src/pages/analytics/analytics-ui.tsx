@@ -117,7 +117,7 @@ export function AnalyticsSection({
 }) {
  const hint = tip ?? description
  return (
- <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-subtle px-4 py-3 border-default">
  <div className="min-w-0 flex flex-wrap items-center gap-1.5">
  <h2 className="text-body-md tracking-tight text-ink text-ink-disabled">

@@ -223,7 +223,7 @@ function ReportCard({
  return (
  <Link
  to={card.to}
- className="group flex flex-col rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card outline-none transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/40"
+ className="group flex flex-col rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card outline-none transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/40"
  >
  <span className="flex items-center gap-3">
  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-fill text-ink bg-surface-0 text-ink-disabled">
