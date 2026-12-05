@@ -39,6 +39,7 @@ export {
 } from './components/modal'
 export { Dropzone, type DropzoneValue } from './components/dropzone'
 export { PageShell, SurfaceCard } from './components/surface'
+export { Card, cardVariants, type CardProps } from './components/card'
 export { StatusPill } from './components/status-pill'
 export { Spinner, RefreshIcon } from './components/spinner'
 export { FilterSelect, FilterSelectItem, type FilterSelectProps } from './components/filter-select'

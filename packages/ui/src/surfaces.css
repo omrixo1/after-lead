@@ -28,6 +28,26 @@
   --dt-header-bg: #f7f7f7;
   --dt-header-fg: #4a4a4a;
   --segment-active: #dddddd;
+  /* Content text (§1) — flips with theme; never use on shell/sidebar */
+  --content-primary: #101010;
+  --content-secondary: #4a4a4a;
+  --content-disabled: #a6a6a6;
+  /* Inverse surfaces (active pills, dark chips on light) — flip in .dark */
+  --inverse: #101010;
+  --on-inverse: #ffffff;
+  /* Soft status pairs (§4) — always use bg-* + text-* from the SAME tone */
+  --success-soft: #b3f782;
+  --success-strong: #214b03;
+  --info-soft: #8ce1f8;
+  --info-strong: #01596f;
+  --warning-soft: #ffbf80;
+  --warning-strong: #6f2e01;
+  --critical-soft: #ffd0cc;
+  --critical-strong: #7e100c;
+  --caution-soft: #ffe45c;
+  --caution-strong: #574100;
+  --neutral-soft: rgba(0, 0, 0, 0.08);
+  --neutral-strong: #4a4a4a;
   /* Card §5 — no border line; glow stack */
   --elevation-card:
     0 0 2px rgba(0, 0, 0, 0.24),
@@ -61,6 +81,23 @@
   --dt-header-bg: #1c1c1c;
   --dt-header-fg: #a3a3a3;
   --segment-active: #2b2b2b;
+  --content-primary: #f2f2f2;
+  --content-secondary: #a3a3a3;
+  --content-disabled: #6b6b6b;
+  --inverse: #f2f2f2;
+  --on-inverse: #101010;
+  --success-soft: #24470b;
+  --success-strong: #b3f782;
+  --info-soft: #0b4a5c;
+  --info-strong: #8ce1f8;
+  --warning-soft: #5c2d08;
+  --warning-strong: #ffbf80;
+  --critical-soft: #5c1512;
+  --critical-strong: #ffd0cc;
+  --caution-soft: #4d3d00;
+  --caution-strong: #ffe45c;
+  --neutral-soft: rgba(255, 255, 255, 0.1);
+  --neutral-strong: #d4d4d4;
   --elevation-card: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 24px rgba(0, 0, 0, 0.4);
   --elevation-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.45);
   --elevation-modal: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.55);
@@ -81,7 +118,39 @@
   --color-surface-border: var(--surface-border);
   --color-surface-border-strong: var(--surface-border-strong);
   --color-surface-border-subtle: var(--surface-border-subtle);
+  --color-fill: var(--surface-fill);
+  --color-fill-hover: var(--surface-fill-hover);
+  --color-fill-active: var(--surface-fill-active);
+  --color-inverse: var(--inverse);
+  --color-on-inverse: var(--on-inverse);
+  --color-success-soft: var(--success-soft);
+  --color-success-strong: var(--success-strong);
+  --color-info-soft: var(--info-soft);
+  --color-info-strong: var(--info-strong);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-strong: var(--warning-strong);
+  --color-critical-soft: var(--critical-soft);
+  --color-critical-strong: var(--critical-strong);
+  --color-caution-soft: var(--caution-soft);
+  --color-caution-strong: var(--caution-strong);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-strong: var(--neutral-strong);
   --shadow-card: var(--elevation-card);
   --shadow-pop: var(--elevation-pop);
   --shadow-modal: var(--elevation-modal);
+}
+
+/*
+ * Content text utilities — theme-aware. Do NOT use on shell/sidebar
+ * (those stay on sidebar-foreground / #dcdcdc). Named text-content-* to
+ * avoid clobbering button `text-primary` (bg-primary / text-primary-foreground).
+ */
+@utility text-content {
+  color: var(--content-primary);
+}
+@utility text-content-secondary {
+  color: var(--content-secondary);
+}
+@utility text-content-disabled {
+  color: var(--content-disabled);
 }
