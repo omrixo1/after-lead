@@ -6,540 +6,540 @@ import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+ DropdownMenu,
+ DropdownMenuContent,
+ DropdownMenuItem,
+ DropdownMenuSeparator,
+ DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import type { AppCatalogItem } from '@/lib/apps-api'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 import {
-  connectShipper,
-  disconnectShipper,
-  fetchShipperAccount,
-  patchShipperSettings,
-  syncShipper,
-  type ShipperAccount,
-  type ShipperSettings,
+ connectShipper,
+ disconnectShipper,
+ fetchShipperAccount,
+ patchShipperSettings,
+ syncShipper,
+ type ShipperAccount,
+ type ShipperSettings,
 } from '@/lib/shipper-api'
 import { AppSettingsPanelsSkeleton } from '@/components/skeletons/page-skeletons'
 import { ShipperSettingsSection } from './ShipperSettingsSection'
 import { InfoTip } from '@afterlead/ui'
 import {
-  createCarrierAccount,
-  fetchCarrierAccounts,
-  patchCarrierAccount,
-  type CarrierAccount,
+ createCarrierAccount,
+ fetchCarrierAccounts,
+ patchCarrierAccount,
+ type CarrierAccount,
 } from '@/lib/shipping-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { IntigoSettingsPanel } from '@/pages/settings/IntigoSettingsPanel'
 import {
-  SettingsAdvanced,
-  SettingsField,
-  SettingsModalBody,
-  SettingsModalContent,
-  SettingsModalFooter,
-  SettingsModalHeader,
-  SettingsToast,
-  sx,
-  useSettingsToast,
+ SettingsAdvanced,
+ SettingsField,
+ SettingsModalBody,
+ SettingsModalContent,
+ SettingsModalFooter,
+ SettingsModalHeader,
+ SettingsToast,
+ sx,
+ useSettingsToast,
 } from '@/pages/settings/settings-ui'
 
 const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 
 /** Fil d’Ariane : Réglages / Livraison / {nom}. */
 function ShippingBreadcrumb({ name }: { name: string }) {
-  const { t } = useI18n()
-  return (
-    <nav aria-label={t('shippingUi.app.breadcrumb')} className="mb-4 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400">
-      <Link to="/app/settings/profil" className="hover:text-neutral-700 dark:hover:text-neutral-200">
-        {t('nav.settings')}
-      </Link>
-      <ChevronRight className="size-3.5" />
-      <Link to="/app/settings/livraison?tab=transporteurs" className="hover:text-neutral-700 dark:hover:text-neutral-200">
-        {t('settings.nav.shipping')}
-      </Link>
-      <ChevronRight className="size-3.5" />
-      <span className="font-medium text-neutral-700 dark:text-neutral-200">{name}</span>
-    </nav>
-  )
+ const { t } = useI18n()
+ return (
+ <nav aria-label={t('shippingUi.app.breadcrumb')} className="mb-4 flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-disabled">
+ <Link to="/app/settings/profil" className="hover:text-ink hover:text-ink-disabled">
+ {t('nav.settings')}
+ </Link>
+ <ChevronRight className="size-3.5" />
+ <Link to="/app/settings/livraison?tab=transporteurs" className="hover:text-ink hover:text-ink-disabled">
+ {t('settings.nav.shipping')}
+ </Link>
+ <ChevronRight className="size-3.5" />
+ <span className="font-medium text-ink text-ink-disabled">{name}</span>
+ </nav>
+ )
 }
 
 function ShipperConnectPanel() {
-  const { token, user } = useAuth()
-  const { t } = useI18n()
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
-  const [account, setAccount] = useState<ShipperAccount | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [apiKey, setApiKey] = useState('')
-  const [showKey, setShowKey] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [settingsSaving, setSettingsSaving] = useState(false)
-  const saveInFlight = useRef(false)
+ const { token, user } = useAuth()
+ const { t } = useI18n()
+ const canManage = MANAGERS.has(user?.membershipRole ?? '')
+ const [account, setAccount] = useState<ShipperAccount | null>(null)
+ const [loading, setLoading] = useState(true)
+ const [apiKey, setApiKey] = useState('')
+ const [showKey, setShowKey] = useState(false)
+ const [error, setError] = useState<string | null>(null)
+ const [notice, setNotice] = useState<string | null>(null)
+ const [busy, setBusy] = useState(false)
+ const [settingsSaving, setSettingsSaving] = useState(false)
+ const saveInFlight = useRef(false)
 
-  useEffect(() => {
-    if (!token) return
-    setLoading(true)
-    void fetchShipperAccount(token)
-      .then(setAccount)
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false))
-  }, [token])
+ useEffect(() => {
+ if (!token) return
+ setLoading(true)
+ void fetchShipperAccount(token)
+ .then(setAccount)
+ .catch((e: Error) => setError(e.message))
+ .finally(() => setLoading(false))
+ }, [token])
 
-  async function saveSetting(patch: Partial<ShipperSettings>) {
-    if (!token || !account) return
-    if (saveInFlight.current) return
-    const previous = account
-    saveInFlight.current = true
-    setSettingsSaving(true)
-    setError(null)
-    setAccount({ ...account, ...patch })
-    try {
-      const next = await patchShipperSettings(token, patch)
-      setAccount((current) => (current ? { ...current, ...next } : current))
-      setNotice(
-        patch.serviceMode === 'DELIVERY_ONLY' && account.serviceMode !== 'DELIVERY_ONLY'
-          ? t('shippingUi.app.switchedToDelivery')
-          : t('shippingUi.app.settingSaved'),
-      )
-    } catch (err) {
-      setAccount(previous)
-      const message = err instanceof Error ? err.message : t('common.error')
-      setError(message)
-      throw err instanceof Error ? err : new Error(message)
-    } finally {
-      saveInFlight.current = false
-      setSettingsSaving(false)
-    }
-  }
+ async function saveSetting(patch: Partial<ShipperSettings>) {
+ if (!token || !account) return
+ if (saveInFlight.current) return
+ const previous = account
+ saveInFlight.current = true
+ setSettingsSaving(true)
+ setError(null)
+ setAccount({ ...account, ...patch })
+ try {
+ const next = await patchShipperSettings(token, patch)
+ setAccount((current) => (current ? { ...current, ...next } : current))
+ setNotice(
+ patch.serviceMode === 'DELIVERY_ONLY' && account.serviceMode !== 'DELIVERY_ONLY'
+ ? t('shippingUi.app.switchedToDelivery')
+ : t('shippingUi.app.settingSaved'),
+ )
+ } catch (err) {
+ setAccount(previous)
+ const message = err instanceof Error ? err.message : t('common.error')
+ setError(message)
+ throw err instanceof Error ? err : new Error(message)
+ } finally {
+ saveInFlight.current = false
+ setSettingsSaving(false)
+ }
+ }
 
-  return (
-    <section className="min-h-full bg-surface-1 px-4 py-5">
-      <div className="mx-auto max-w-3xl">
-        <ShippingBreadcrumb name="Shipper" />
+ return (
+ <section className="min-h-full bg-surface-1 px-4 py-5">
+ <div className="mx-auto max-w-3xl">
+ <ShippingBreadcrumb name="Shipper" />
 
-        <header className="mb-6 flex items-center gap-3.5">
-          <img
-            src="/apps/shipper.svg?v=favicon"
-            alt=""
-            className="size-12 shrink-0 rounded-xl object-cover"
-          />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-heading-lg tracking-tight text-neutral-900 dark:text-neutral-100">
-                Shipper
-              </h1>
-              <InfoTip text={t('shippingUi.app.howItWorksTip')} />
-              <span
-                className={cn(
-                  'rounded-md px-1.5 py-0.5 text-body-xs',
-                  account?.connected
-                    ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
-                    : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
-                )}
-              >
-                {account?.connected ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
-              </span>
-            </div>
-          </div>
-        </header>
+ <header className="mb-6 flex items-center gap-3.5">
+ <img
+ src="/apps/shipper.svg?v=favicon"
+ alt=""
+ className="size-12 shrink-0 rounded-xl object-cover"
+ />
+ <div className="min-w-0">
+ <div className="flex flex-wrap items-center gap-2">
+ <h1 className="text-heading-lg tracking-tight text-ink text-ink-disabled">
+ Shipper
+ </h1>
+ <InfoTip text={t('shippingUi.app.howItWorksTip')} />
+ <span
+ className={cn(
+ 'rounded-md px-1.5 py-0.5 text-body-xs',
+ account?.connected
+ ? 'bg-tone-success text-tone-success-fg bg-tone-success-fg/50 text-tone-success'
+ : 'bg-fill text-ink bg-surface/10 text-ink-disabled',
+ )}
+ >
+ {account?.connected ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
+ </span>
+ </div>
+ </div>
+ </header>
 
-        {error ? (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-            {error}
-          </div>
-        ) : null}
-        {notice ? (
-          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-body-md text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-            {notice}
-          </div>
-        ) : null}
+ {error ? (
+ <div className="mb-4 rounded-xl border border-tone-critical bg-tone-critical px-3.5 py-2.5 text-body-md text-tone-critical-fg border-tone-critical bg-tone-critical-fg/40 text-tone-critical">
+ {error}
+ </div>
+ ) : null}
+ {notice ? (
+ <div className="mb-4 rounded-xl border border-tone-success bg-tone-success px-3.5 py-2.5 text-body-md text-tone-success-fg border-tone-success bg-tone-success-fg/40 text-tone-success">
+ {notice}
+ </div>
+ ) : null}
 
-        {loading ? (
-          <AppSettingsPanelsSkeleton />
-        ) : (
-          <div className="space-y-4">
-            <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
-              <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
-                <h2 className="text-body-md text-neutral-900 dark:text-neutral-100">
-                  {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
-                </h2>
-              </div>
-              <div className="p-5">
-                {account?.connected ? (
-                  <div className="space-y-5">
-                    <dl className="grid grid-cols-2 gap-3 text-body-md">
-                      <div>
-                        <dt className="text-body-xs uppercase tracking-wide text-neutral-400">{t('shippingUi.app.organisation')}</dt>
-                        <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
-                          {account.orgName || 'Shipper'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-body-xs uppercase tracking-wide text-neutral-400">
-                          {account.serviceMode === 'DELIVERY_ONLY'
-                            ? t('shippingUi.app.serviceMode')
-                            : t('shippingUi.app.warehouse')}
-                        </dt>
-                        <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
-                          {account.serviceMode === 'DELIVERY_ONLY'
-                            ? t('shippingUi.app.modeDelivery')
-                            : (account.warehouse?.name ?? 'Shipper')}
-                        </dd>
-                      </div>
-                    </dl>
-                    {token ? (
-                      <ShipperSettingsSection
-                        token={token}
-                        account={account}
-                        canManage={canManage}
-                        saving={settingsSaving}
-                        onSave={saveSetting}
-                        preferStock={Boolean(account.preferWhenStock)}
-                        onPreferStockChange={(checked) => {
-                          void saveSetting({ preferWhenStock: checked })
-                        }}
-                      />
-                    ) : null}
-                    <div className="flex flex-wrap gap-2 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
-                      {/* Delivery only: « Synchroniser les produits Shipper » sits in the products table. */}
-                      {account.serviceMode !== 'DELIVERY_ONLY' ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          loading={busy}
-                          onClick={() => {
-                            if (!token) return
-                            setBusy(true)
-                            setError(null)
-                            setNotice(null)
-                            void syncShipper(token)
-                              .then(() => setNotice(t('shippingUi.app.synced')))
-                              .catch((err: Error) => setError(err.message))
-                              .finally(() => setBusy(false))
-                          }}
-                        >
-                          <RefreshCw className="size-3.5" />
-                          {t('shippingUi.app.sync')}
-                        </Button>
-                      ) : null}
-                      {canManage ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="text-red-700 hover:text-red-800 dark:text-red-300"
-                          onClick={() => {
-                            if (!token) return
-                            setBusy(true)
-                            void disconnectShipper(token)
-                              .then(() => {
-                                setAccount({ connected: false })
-                                setNotice(null)
-                              })
-                              .catch((err: Error) => setError(err.message))
-                              .finally(() => setBusy(false))
-                          }}
-                        >
-                          {t('shippingUi.app.disconnect')}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : canManage ? (
-                  <form
-                    className="space-y-4"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (!token) return
-                      setBusy(true)
-                      setError(null)
-                      void connectShipper(token, apiKey)
-                        .then(async () => {
-                          const next = await fetchShipperAccount(token)
-                          setAccount(next)
-                          setApiKey('')
-                          setNotice(t('shippingUi.app.shipperConnected'))
-                        })
-                        .catch((err: Error) => setError(err.message))
-                        .finally(() => setBusy(false))
-                    }}
-                  >
-                    <label className="block">
-                      <span className="text-label text-neutral-800 dark:text-neutral-100">{t('shippingUi.app.apiKey')}</span>
-                      <span className="mt-1 block text-body-sm text-neutral-500">
-                        {t('shippingUi.app.apiKeyHint')}
-                      </span>
-                      <span className="relative mt-2 block">
-                        <input
-                          value={apiKey}
-                          onChange={(e) => setApiKey(e.target.value)}
-                          type={showKey ? 'text' : 'password'}
-                          autoComplete="off"
-                          placeholder={t('shippingUi.app.pasteKey')}
-                          className={cn(sx.control, 'pe-10')}
-                        />
-                        <button
-                          type="button"
-                          className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-neutral-400 hover:text-neutral-700"
-                          onClick={() => setShowKey((value) => !value)}
-                          aria-label={showKey ? t('shippingUi.app.hideKey') : t('shippingUi.app.showKey')}
-                        >
-                          {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                        </button>
-                      </span>
-                    </label>
-                    <Button type="submit" className="w-full" disabled={busy || apiKey.trim().length < 8} loading={busy}>
-                      {t('shippingUi.app.testConnect')}
-                    </Button>
-                  </form>
-                ) : (
-                  <p className="text-body-md text-neutral-500">{t('shippingUi.app.ownerOnly')}</p>
-                )}
-              </div>
-            </div>
+ {loading ? (
+ <AppSettingsPanelsSkeleton />
+ ) : (
+ <div className="space-y-4">
+ <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="border-b border-subtle px-5 py-3.5 border-default/[0.06]">
+ <h2 className="text-body-md text-ink text-ink-disabled">
+ {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
+ </h2>
+ </div>
+ <div className="p-5">
+ {account?.connected ? (
+ <div className="space-y-5">
+ <dl className="grid grid-cols-2 gap-3 text-body-md">
+ <div>
+ <dt className="text-body-xs uppercase tracking-wide text-ink-disabled">{t('shippingUi.app.organisation')}</dt>
+ <dd className="mt-0.5 font-medium text-ink text-ink-disabled">
+ {account.orgName || 'Shipper'}
+ </dd>
+ </div>
+ <div>
+ <dt className="text-body-xs uppercase tracking-wide text-ink-disabled">
+ {account.serviceMode === 'DELIVERY_ONLY'
+ ? t('shippingUi.app.serviceMode')
+ : t('shippingUi.app.warehouse')}
+ </dt>
+ <dd className="mt-0.5 font-medium text-ink text-ink-disabled">
+ {account.serviceMode === 'DELIVERY_ONLY'
+ ? t('shippingUi.app.modeDelivery')
+ : (account.warehouse?.name ?? 'Shipper')}
+ </dd>
+ </div>
+ </dl>
+ {token ? (
+ <ShipperSettingsSection
+ token={token}
+ account={account}
+ canManage={canManage}
+ saving={settingsSaving}
+ onSave={saveSetting}
+ preferStock={Boolean(account.preferWhenStock)}
+ onPreferStockChange={(checked) => {
+ void saveSetting({ preferWhenStock: checked })
+ }}
+ />
+ ) : null}
+ <div className="flex flex-wrap gap-2 border-t border-subtle pt-4 border-default/[0.06]">
+ {/* Delivery only: « Synchroniser les produits Shipper » sits in the products table. */}
+ {account.serviceMode !== 'DELIVERY_ONLY' ? (
+ <Button
+ type="button"
+ variant="outline"
+ loading={busy}
+ onClick={() => {
+ if (!token) return
+ setBusy(true)
+ setError(null)
+ setNotice(null)
+ void syncShipper(token)
+ .then(() => setNotice(t('shippingUi.app.synced')))
+ .catch((err: Error) => setError(err.message))
+ .finally(() => setBusy(false))
+ }}
+ >
+ <RefreshCw className="size-3.5" />
+ {t('shippingUi.app.sync')}
+ </Button>
+ ) : null}
+ {canManage ? (
+ <Button
+ type="button"
+ variant="outline"
+ className="text-tone-critical-fg hover:text-tone-critical-fg text-tone-critical"
+ onClick={() => {
+ if (!token) return
+ setBusy(true)
+ void disconnectShipper(token)
+ .then(() => {
+ setAccount({ connected: false })
+ setNotice(null)
+ })
+ .catch((err: Error) => setError(err.message))
+ .finally(() => setBusy(false))
+ }}
+ >
+ {t('shippingUi.app.disconnect')}
+ </Button>
+ ) : null}
+ </div>
+ </div>
+ ) : canManage ? (
+ <form
+ className="space-y-4"
+ onSubmit={(e) => {
+ e.preventDefault()
+ if (!token) return
+ setBusy(true)
+ setError(null)
+ void connectShipper(token, apiKey)
+ .then(async () => {
+ const next = await fetchShipperAccount(token)
+ setAccount(next)
+ setApiKey('')
+ setNotice(t('shippingUi.app.shipperConnected'))
+ })
+ .catch((err: Error) => setError(err.message))
+ .finally(() => setBusy(false))
+ }}
+ >
+ <label className="block">
+ <span className="text-label text-ink text-ink-disabled">{t('shippingUi.app.apiKey')}</span>
+ <span className="mt-1 block text-body-sm text-ink-secondary">
+ {t('shippingUi.app.apiKeyHint')}
+ </span>
+ <span className="relative mt-2 block">
+ <input
+ value={apiKey}
+ onChange={(e) => setApiKey(e.target.value)}
+ type={showKey ? 'text' : 'password'}
+ autoComplete="off"
+ placeholder={t('shippingUi.app.pasteKey')}
+ className={cn(sx.control, 'pe-10')}
+ />
+ <button
+ type="button"
+ className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-ink-disabled hover:text-ink"
+ onClick={() => setShowKey((value) => !value)}
+ aria-label={showKey ? t('shippingUi.app.hideKey') : t('shippingUi.app.showKey')}
+ >
+ {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+ </button>
+ </span>
+ </label>
+ <Button type="submit" className="w-full" disabled={busy || apiKey.trim().length < 8} loading={busy}>
+ {t('shippingUi.app.testConnect')}
+ </Button>
+ </form>
+ ) : (
+ <p className="text-body-md text-ink-secondary">{t('shippingUi.app.ownerOnly')}</p>
+ )}
+ </div>
+ </div>
 
-            <SettingsAdvanced>
-              <Link
-                to="/app/settings/workflow/transporteurs"
-                className="text-body-md text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
-              >
-                {t('settings.carrierStages.customizeLink')}
-              </Link>
-            </SettingsAdvanced>
-          </div>
-        )}
-      </div>
-    </section>
-  )
+ <SettingsAdvanced>
+ <Link
+ to="/app/settings/workflow/transporteurs"
+ className="text-body-md text-ink underline-offset-2 hover:underline text-ink-disabled"
+ >
+ {t('settings.carrierStages.customizeLink')}
+ </Link>
+ </SettingsAdvanced>
+ </div>
+ )}
+ </div>
+ </section>
+ )
 }
 
 function IntigoAppPage() {
-  const { t } = useI18n()
-  return (
-    <section className="mx-auto w-full max-w-[1600px] px-4 py-5 lg:px-6" style={{ fontFamily: 'var(--font-sans)' }}>
-      <ShippingBreadcrumb name="Intigo" />
-      <Link
-        to="/app/settings/livraison?tab=transporteurs"
-        className="mb-5 inline-flex items-center gap-1.5 text-button text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
-      >
-        <ArrowLeft className="size-3.5" />
-        {t('settings.shipping.tab.carriers')}
-      </Link>
-      <IntigoSettingsPanel />
-    </section>
-  )
+ const { t } = useI18n()
+ return (
+ <section className="mx-auto w-full max-w-[1600px] px-4 py-5 lg:px-6" style={{ fontFamily: 'var(--font-sans)' }}>
+ <ShippingBreadcrumb name="Intigo" />
+ <Link
+ to="/app/settings/livraison?tab=transporteurs"
+ className="mb-5 inline-flex items-center gap-1.5 text-button text-ink-secondary transition-colors hover:text-ink hover:text-ink-disabled"
+ >
+ <ArrowLeft className="size-3.5" />
+ {t('settings.shipping.tab.carriers')}
+ </Link>
+ <IntigoSettingsPanel />
+ </section>
+ )
 }
 
 export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
-  if (meta.key === 'shipper') return <ShipperConnectPanel />
-  if (meta.key === 'intigo') return <IntigoAppPage />
-  const { token, user } = useAuth()
-  const { t } = useI18n()
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
-  const { toast, showSuccess, showError, dismiss } = useSettingsToast()
-  const [accounts, setAccounts] = useState<CarrierAccount[]>([])
-  const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string }>>([])
-  const [loading, setLoading] = useState(true)
-  const [linkWhId, setLinkWhId] = useState<string | null>(null)
+ if (meta.key === 'shipper') return <ShipperConnectPanel />
+ if (meta.key === 'intigo') return <IntigoAppPage />
+ const { token, user } = useAuth()
+ const { t } = useI18n()
+ const canManage = MANAGERS.has(user?.membershipRole ?? '')
+ const { toast, showSuccess, showError, dismiss } = useSettingsToast()
+ const [accounts, setAccounts] = useState<CarrierAccount[]>([])
+ const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string }>>([])
+ const [loading, setLoading] = useState(true)
+ const [linkWhId, setLinkWhId] = useState<string | null>(null)
 
-  async function reload() {
-    if (!token) return
-    const rows = await fetchCarrierAccounts(token)
-    setAccounts(rows.items.filter((row) => row.carrierKey === meta.key))
-  }
+ async function reload() {
+ if (!token) return
+ const rows = await fetchCarrierAccounts(token)
+ setAccounts(rows.items.filter((row) => row.carrierKey === meta.key))
+ }
 
-  useEffect(() => {
-    if (!token || meta.comingSoon) {
-      setLoading(false)
-      return
-    }
-    let cancelled = false
-    ;(async () => {
-      try {
-        const [rows, wh] = await Promise.all([
-          fetchCarrierAccounts(token),
-          fetchWarehouses(token).catch(() => []),
-        ])
-        if (cancelled) return
-        setAccounts(rows.items.filter((row) => row.carrierKey === meta.key))
-        setWarehouses(operationalWarehouses(wh).map((w) => ({ id: w.id, name: w.name })))
-      } catch (e) {
-        if (!cancelled) showError(e instanceof Error ? e.message : t('common.error'))
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, meta.key, meta.comingSoon])
+ useEffect(() => {
+ if (!token || meta.comingSoon) {
+ setLoading(false)
+ return
+ }
+ let cancelled = false
+ ;(async () => {
+ try {
+ const [rows, wh] = await Promise.all([
+ fetchCarrierAccounts(token),
+ fetchWarehouses(token).catch(() => []),
+ ])
+ if (cancelled) return
+ setAccounts(rows.items.filter((row) => row.carrierKey === meta.key))
+ setWarehouses(operationalWarehouses(wh).map((w) => ({ id: w.id, name: w.name })))
+ } catch (e) {
+ if (!cancelled) showError(e instanceof Error ? e.message : t('common.error'))
+ } finally {
+ if (!cancelled) setLoading(false)
+ }
+ })()
+ return () => {
+ cancelled = true
+ }
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [token, meta.key, meta.comingSoon])
 
-  const current = accounts.find((row) => row.isDefault) ?? accounts[0]
+ const current = accounts.find((row) => row.isDefault) ?? accounts[0]
 
-  return (
-    <section className="min-h-full bg-surface-1 px-4 py-4">
-      <ShippingBreadcrumb name={meta.displayName} />
-      <div className="mb-5 flex items-start gap-3">
-        <div className="flex size-12 items-center justify-center rounded-xl bg-neutral-100 dark:bg-neutral-800">
-          <Truck className="size-6 text-neutral-700 dark:text-neutral-200" />
-        </div>
-        <div>
-          <h1 className="text-heading-lg text-neutral-900 dark:text-neutral-50">{meta.displayName}</h1>
-        </div>
-      </div>
+ return (
+ <section className="min-h-full bg-surface-1 px-4 py-4">
+ <ShippingBreadcrumb name={meta.displayName} />
+ <div className="mb-5 flex items-start gap-3">
+ <div className="flex size-12 items-center justify-center rounded-xl bg-fill bg-surface-0">
+ <Truck className="size-6 text-ink text-ink-disabled" />
+ </div>
+ <div>
+ <h1 className="text-heading-lg text-ink text-ink-disabled">{meta.displayName}</h1>
+ </div>
+ </div>
 
-      {meta.comingSoon ? (
-        <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-body-md text-neutral-500">
-          {t('shippingUi.app.comingSoon')}
-        </p>
-      ) : loading ? (
-        <p className="text-body-md text-neutral-500">{t('common.loading')}</p>
-      ) : (
-        <div className="max-w-2xl space-y-3">
-          <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3 text-body-md">
-            <p className="text-neutral-500">{t('shippingUi.app.status')}</p>
-            <p className="mt-1 font-medium text-neutral-900 dark:text-neutral-50">
-              {accounts.some((row) => row.active) ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
-            </p>
-            {current ? (
-              <p className="mt-2 text-neutral-600 dark:text-neutral-300">
-                {t('shippingUi.app.accountLine', { name: current.name })}
-                {current.isDefault ? t('shippingUi.app.defaultCarrierSuffix') : ''}
-                {current.warehouseName ? ` · ${current.warehouseName}` : ''}
-              </p>
-            ) : (
-              <p className="mt-2 text-neutral-500">{t('shippingUi.app.noAccount')}</p>
-            )}
-          </div>
+ {meta.comingSoon ? (
+ <p className="rounded-xl border border-dashed border-default px-4 py-6 text-body-md text-ink-secondary">
+ {t('shippingUi.app.comingSoon')}
+ </p>
+ ) : loading ? (
+ <p className="text-body-md text-ink-secondary">{t('common.loading')}</p>
+ ) : (
+ <div className="max-w-2xl space-y-3">
+ <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3 text-body-md">
+ <p className="text-ink-secondary">{t('shippingUi.app.status')}</p>
+ <p className="mt-1 font-medium text-ink text-ink-disabled">
+ {accounts.some((row) => row.active) ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
+ </p>
+ {current ? (
+ <p className="mt-2 text-ink text-ink-disabled">
+ {t('shippingUi.app.accountLine', { name: current.name })}
+ {current.isDefault ? t('shippingUi.app.defaultCarrierSuffix') : ''}
+ {current.warehouseName ? ` · ${current.warehouseName}` : ''}
+ </p>
+ ) : (
+ <p className="mt-2 text-ink-secondary">{t('shippingUi.app.noAccount')}</p>
+ )}
+ </div>
 
-          {accounts.map((acc) => (
-            <div
-              key={acc.id}
-              className={cn(
-                'flex items-center gap-3 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3.5 py-3',
-                !acc.active && 'opacity-60',
-              )}
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-body-md text-neutral-900 dark:text-neutral-50">{acc.name}</p>
-                <p className="text-body-sm text-neutral-500">
-                  {acc.isDefault ? `${t('orderActions.accountDefault')} · ` : ''}
-                  {acc.active ? t('orderActions.accountActive') : t('orderActions.accountInactive')}
-                  {acc.warehouseName ? ` · ${acc.warehouseName}` : ''}
-                </p>
-              </div>
-              {canManage ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button type="button" className={cn(sx.btnSecondary, 'size-8 shrink-0 p-0')} aria-label={t('shippingUi.app.actions')}>
-                      <MoreHorizontal className="size-4" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-[11rem]">
-                    {!acc.isDefault ? (
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          void patchCarrierAccount(token!, acc.id, { isDefault: true })
-                            .then(() => reload())
-                            .then(() => showSuccess(t('shippingUi.app.defaultUpdated')))
-                            .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
-                        }}
-                      >
-                        {t('shippingUi.app.setDefault')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        void patchCarrierAccount(token!, acc.id, { active: !acc.active })
-                          .then(() => reload())
-                          .then(() => showSuccess(acc.active ? t('shippingUi.app.accountDisabled') : t('shippingUi.app.accountEnabled')))
-                          .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
-                      }}
-                    >
-                      {acc.active ? t('shippingUi.app.disable') : t('shippingUi.app.enable')}
-                    </DropdownMenuItem>
-                    {warehouses.length > 0 ? (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => setLinkWhId(acc.id)}>{t('shippingUi.app.linkWarehouseEllipsis')}</DropdownMenuItem>
-                      </>
-                    ) : null}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
-            </div>
-          ))}
+ {accounts.map((acc) => (
+ <div
+ key={acc.id}
+ className={cn(
+ 'flex items-center gap-3 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3.5 py-3',
+ !acc.active && 'opacity-60',
+ )}
+ >
+ <div className="min-w-0 flex-1">
+ <p className="truncate text-body-md text-ink text-ink-disabled">{acc.name}</p>
+ <p className="text-body-sm text-ink-secondary">
+ {acc.isDefault ? `${t('orderActions.accountDefault')} · ` : ''}
+ {acc.active ? t('orderActions.accountActive') : t('orderActions.accountInactive')}
+ {acc.warehouseName ? ` · ${acc.warehouseName}` : ''}
+ </p>
+ </div>
+ {canManage ? (
+ <DropdownMenu>
+ <DropdownMenuTrigger asChild>
+ <button type="button" className={cn(sx.btnSecondary, 'size-8 shrink-0 p-0')} aria-label={t('shippingUi.app.actions')}>
+ <MoreHorizontal className="size-4" />
+ </button>
+ </DropdownMenuTrigger>
+ <DropdownMenuContent align="end" className="min-w-[11rem]">
+ {!acc.isDefault ? (
+ <DropdownMenuItem
+ onSelect={() => {
+ void patchCarrierAccount(token!, acc.id, { isDefault: true })
+ .then(() => reload())
+ .then(() => showSuccess(t('shippingUi.app.defaultUpdated')))
+ .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
+ }}
+ >
+ {t('shippingUi.app.setDefault')}
+ </DropdownMenuItem>
+ ) : null}
+ <DropdownMenuItem
+ onSelect={() => {
+ void patchCarrierAccount(token!, acc.id, { active: !acc.active })
+ .then(() => reload())
+ .then(() => showSuccess(acc.active ? t('shippingUi.app.accountDisabled') : t('shippingUi.app.accountEnabled')))
+ .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
+ }}
+ >
+ {acc.active ? t('shippingUi.app.disable') : t('shippingUi.app.enable')}
+ </DropdownMenuItem>
+ {warehouses.length > 0 ? (
+ <>
+ <DropdownMenuSeparator />
+ <DropdownMenuItem onSelect={() => setLinkWhId(acc.id)}>{t('shippingUi.app.linkWarehouseEllipsis')}</DropdownMenuItem>
+ </>
+ ) : null}
+ </DropdownMenuContent>
+ </DropdownMenu>
+ ) : null}
+ </div>
+ ))}
 
-          {canManage && accounts.length === 0 ? (
-            <button
-              type="button"
-              className={sx.btnPrimary}
-              onClick={() => {
-                void createCarrierAccount(token!, { carrierKey: meta.key, name: meta.displayName, isDefault: false })
-                  .then(() => reload())
-                  .then(() => showSuccess(t('shippingUi.app.accountAdded')))
-                  .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
-              }}
-            >
-              {t('shippingUi.app.connect')}
-            </button>
-          ) : null}
+ {canManage && accounts.length === 0 ? (
+ <button
+ type="button"
+ className={sx.btnPrimary}
+ onClick={() => {
+ void createCarrierAccount(token!, { carrierKey: meta.key, name: meta.displayName, isDefault: false })
+ .then(() => reload())
+ .then(() => showSuccess(t('shippingUi.app.accountAdded')))
+ .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
+ }}
+ >
+ {t('shippingUi.app.connect')}
+ </button>
+ ) : null}
 
-          <SettingsAdvanced>
-            <Link
-              to="/app/settings/workflow/transporteurs"
-              className="text-body-md text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
-            >
-              {t('settings.carrierStages.customizeLink')}
-            </Link>
-          </SettingsAdvanced>
-        </div>
-      )}
+ <SettingsAdvanced>
+ <Link
+ to="/app/settings/workflow/transporteurs"
+ className="text-body-md text-ink underline-offset-2 hover:underline text-ink-disabled"
+ >
+ {t('settings.carrierStages.customizeLink')}
+ </Link>
+ </SettingsAdvanced>
+ </div>
+ )}
 
-      {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
+ {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
 
-      <Dialog open={Boolean(linkWhId)} onOpenChange={(open) => !open && setLinkWhId(null)}>
-        <SettingsModalContent size="sm">
-          <SettingsModalHeader title={t('shippingUi.app.linkWarehouse')} description={t('shippingUi.app.linkWarehouseHint')} />
-          <SettingsModalBody>
-            <SettingsField label={t('shippingUi.app.warehouse')}>
-              <select
-                className={sx.control}
-                defaultValue=""
-                onChange={(e) => {
-                  const wh = e.target.value || null
-                  if (!linkWhId || !token) return
-                  void patchCarrierAccount(token, linkWhId, { warehouseId: wh })
-                    .then(() => reload())
-                    .then(() => {
-                      setLinkWhId(null)
-                      showSuccess(wh ? t('shippingUi.app.warehouseLinked') : t('shippingUi.app.warehouseUnlinked'))
-                    })
-                    .catch((err) => showError(err instanceof Error ? err.message : t('common.error')))
-                }}
-              >
-                <option value="">{t('shippingUi.app.allWarehouses')}</option>
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-            </SettingsField>
-          </SettingsModalBody>
-          <SettingsModalFooter>
-            <button type="button" className={sx.btnSecondary} onClick={() => setLinkWhId(null)}>
-              {t('common.close')}
-            </button>
-          </SettingsModalFooter>
-        </SettingsModalContent>
-      </Dialog>
-    </section>
-  )
+ <Dialog open={Boolean(linkWhId)} onOpenChange={(open) => !open && setLinkWhId(null)}>
+ <SettingsModalContent size="sm">
+ <SettingsModalHeader title={t('shippingUi.app.linkWarehouse')} description={t('shippingUi.app.linkWarehouseHint')} />
+ <SettingsModalBody>
+ <SettingsField label={t('shippingUi.app.warehouse')}>
+ <select
+ className={sx.control}
+ defaultValue=""
+ onChange={(e) => {
+ const wh = e.target.value || null
+ if (!linkWhId || !token) return
+ void patchCarrierAccount(token, linkWhId, { warehouseId: wh })
+ .then(() => reload())
+ .then(() => {
+ setLinkWhId(null)
+ showSuccess(wh ? t('shippingUi.app.warehouseLinked') : t('shippingUi.app.warehouseUnlinked'))
+ })
+ .catch((err) => showError(err instanceof Error ? err.message : t('common.error')))
+ }}
+ >
+ <option value="">{t('shippingUi.app.allWarehouses')}</option>
+ {warehouses.map((w) => (
+ <option key={w.id} value={w.id}>
+ {w.name}
+ </option>
+ ))}
+ </select>
+ </SettingsField>
+ </SettingsModalBody>
+ <SettingsModalFooter>
+ <button type="button" className={sx.btnSecondary} onClick={() => setLinkWhId(null)}>
+ {t('common.close')}
+ </button>
+ </SettingsModalFooter>
+ </SettingsModalContent>
+ </Dialog>
+ </section>
+ )
 }
