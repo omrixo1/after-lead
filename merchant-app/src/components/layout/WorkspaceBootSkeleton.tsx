@@ -206,7 +206,8 @@ export function WorkspaceProgressBar({ className }: { className?: string } = {})
  )}
  aria-hidden
  >
- <div className="workspace-progress-bar h-full w-full bg-gradient-to-r from-brand-orange to-[#ff9a6b] shadow-[0_0_10px_var(--brand-orange)]" />
+ {/* shopify-color-ignore: brand progress highlight */}
+ <div className="workspace-progress-bar h-full w-full bg-gradient-to-r from-brand-orange to-brand-orange-light shadow-[0_0_10px_var(--brand-orange)]" />
  </div>
  )
 }

@@ -88,10 +88,10 @@ function ThemePreview({ mode }: { mode: 'light' | 'dark' | 'system' }) {
  </div>
  <div className="flex w-1/2 flex-col bg-surface-0">
  <div className="flex h-full">
- <div className="w-4 bg-[#111]" />
+ <div className="w-4 bg-surface-0" />
  <div className="flex flex-1 flex-col gap-1 p-1.5">
  <div className="h-1.5 w-full rounded-sm bg-fill-active" />
- <div className="h-6 rounded-sm border border-default bg-[#222]" />
+ <div className="h-6 rounded-sm border border-default bg-fill-active" />
  </div>
  </div>
  </div>
@@ -106,7 +106,7 @@ function ThemePreview({ mode }: { mode: 'light' | 'dark' | 'system' }) {
  dark ? 'border-default bg-surface-0' : 'border-default bg-surface',
  )}
  >
- <div className={cn('w-5 shrink-0', dark ? 'bg-[#111]' : 'bg-surface-secondary')}>
+ <div className={cn('w-5 shrink-0', dark ? 'bg-surface-0' : 'bg-surface-secondary')}>
  <div className={cn('mx-auto mt-2 h-1.5 w-2.5 rounded-sm', dark ? 'bg-primary/80' : 'bg-primary')} />
  <div className={cn('mx-auto mt-1.5 h-1 w-2.5 rounded-sm', dark ? 'bg-fill-active' : 'bg-fill-active')} />
  <div className={cn('mx-auto mt-1 h-1 w-2.5 rounded-sm', dark ? 'bg-fill-active' : 'bg-fill-active')} />
@@ -115,7 +115,7 @@ function ThemePreview({ mode }: { mode: 'light' | 'dark' | 'system' }) {
  <div
  className={cn(
  'flex h-4 items-center border-b px-1.5',
- dark ? 'border-default bg-[#222]' : 'border-default bg-surface',
+ dark ? 'border-default bg-fill-active' : 'border-default bg-surface',
  )}
  >
  <div className={cn('h-1 w-8 rounded-sm', dark ? 'bg-fill' : 'bg-fill-active')} />
@@ -124,7 +124,7 @@ function ThemePreview({ mode }: { mode: 'light' | 'dark' | 'system' }) {
  <div
  className={cn(
  'h-9 rounded-md border p-1.5',
- dark ? 'border-default bg-[#222]' : 'border-default bg-surface',
+ dark ? 'border-default bg-fill-active' : 'border-default bg-surface',
  )}
  >
  <div className={cn('h-1 w-10 rounded-sm', dark ? 'bg-fill' : 'bg-fill-active')} />

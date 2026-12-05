@@ -557,7 +557,7 @@ export function IntigoSettingsPanel() {
  {/* Header — owns chips (parent page skips Intigo header) */}
  <header className="flex flex-wrap items-center gap-3">
  <IntegrationLogo provider="intigo" displayName="Intigo" logo="/apps/intigo.png" />
- <h1 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-100">Intigo</h1>
+ <h1 className="text-chart-value tracking-tight text-ink text-ink-disabled">Intigo</h1>
  {showConnected ? (
  <>
  <IntegrationStatusPill status="connected" />

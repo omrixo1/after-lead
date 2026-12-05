@@ -132,7 +132,11 @@ function transform(src) {
     /((?:(?:dark|hover|focus|active|focus-visible|group-hover|group-focus|data-\[[^\]]+\]|aria-\[[^\]]+\]):)*)(bg|text|border|ring|from|to|via|divide|outline|fill|stroke|placeholder|decoration)-(neutral|slate|gray|zinc|stone|emerald|amber|rose|sky|blue|green|red|orange|violet|cyan|yellow|lime|teal|indigo|fuchsia|pink|purple)-(\d{2,3})((?:\/\d{1,3})?)/g,
     (m, mods, prefix, family, shade, opacity, offset) => {
       const before = text.slice(Math.max(0, offset - 60), offset)
-      if (/shopify-color-ignore|chart-|recharts|AvatarHue|AVATAR/.test(before + m)) {
+      // Skip only real chart/illustration colour props — not typography token `text-chart-value`
+      if (
+        /shopify-color-ignore|recharts|AvatarHue|AVATAR_HUES|stroke=|fill=\{/.test(before + m) ||
+        /(?:^|[\s"`'])(?:stroke|fill|stopColor|color)-(?:neutral|slate|gray)/.test(before)
+      ) {
         skipped++
         return m
       }

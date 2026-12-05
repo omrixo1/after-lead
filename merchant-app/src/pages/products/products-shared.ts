@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 export const px = {
  page: 'flex h-full min-h-0 flex-col overflow-hidden px-4 py-4 sm:px-6',
- title: 'text-chart-value leading-7 text-neutral-900 dark:text-neutral-50',
+ title: 'text-chart-value leading-7 text-ink text-ink-disabled',
  pageDesc: 'mt-1 max-w-2xl text-body-md text-ink-secondary text-ink-disabled',
  kpiCard:
  'rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3.5',

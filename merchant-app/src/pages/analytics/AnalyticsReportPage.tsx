@@ -653,7 +653,7 @@ function CountIconCard({
  </span>
  <div className="min-w-0">
  <p className="truncate text-label-sm text-ink-secondary">{label}</p>
- <p className="text-chart-value tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+ <p className="text-chart-value tabular-nums tracking-tight text-ink text-ink-disabled">
  {formatCount(value)}
  </p>
  </div>

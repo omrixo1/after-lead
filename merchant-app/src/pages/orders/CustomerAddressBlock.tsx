@@ -50,7 +50,7 @@ export function CustomerAddressBlock({
  return (
  <div className="min-w-0 space-y-2" data-testid="customer-block">
  <div className="flex h-8 items-center gap-2">
- <p className="min-w-0 shrink truncate text-chart-value text-neutral-900 dark:text-neutral-50" dir="auto">
+ <p className="min-w-0 shrink truncate text-chart-value text-ink text-ink-disabled" dir="auto">
  {order.customerName}
  </p>
  <div className="flex min-w-0 max-w-[65%] items-center gap-1.5 overflow-hidden">

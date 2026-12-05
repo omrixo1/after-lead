@@ -158,7 +158,7 @@ export function AppsDetailPage() {
  </div>
  <div className="min-w-0 flex-1">
  <div className="flex flex-wrap items-center gap-2">
- <h1 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-100">
+ <h1 className="text-chart-value tracking-tight text-ink text-ink-disabled">
  {meta?.displayName ?? provider}
  </h1>
  {meta && !isShopify && meta.category in CATEGORY_KEY ? (

@@ -36,7 +36,7 @@ export const sx = {
  // Largeur gérée par le layout Réglages (max-w-[1600px] centré).
  // Checkpoint pages can wrap content in max-w-[720px] themselves.
  page: 'w-full pb-8',
- title: 'text-chart-value leading-7 text-neutral-900 dark:text-neutral-50',
+ title: 'text-chart-value leading-7 text-ink text-ink-disabled',
  pageDesc: 'mt-1 text-heading-md text-ink-secondary',
  sectionTitle: 'text-heading-lg leading-5 text-ink',
  sectionDesc: 'mt-1 text-label leading-5 text-ink-secondary',

@@ -199,7 +199,7 @@ export function CourierOrderPage() {
  {[order.address, order.city, govLabel(order.gov)].filter(Boolean).join(' · ')}
  </p>
  <p className="mt-2 text-chart-value">
- <span className="text-red-700">
+ <span className="text-tone-critical-fg">
  {t('courierUi.cod', { amount: formatMoneyAmount(order.total), currency: order.currency })}
  </span>
  </p>

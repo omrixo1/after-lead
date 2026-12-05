@@ -345,13 +345,13 @@ export function SuppliersPage() {
  <div className="grid grid-cols-2 sm:grid-cols-4 [&>div]:border-e [&>div]:border-subtle [&>div:nth-child(2n)]:border-e-0 sm:[&>div:nth-child(2n)]:border-e sm:[&>div:last-child]:border-e-0 dark:[&>div]:border-default">
  <div className="px-3.5 py-3">
  <p className="text-body-sm text-ink-secondary text-ink-disabled">{t('supplier.kpi.activeSuppliers')}</p>
- <p className="mt-1 text-chart-value tabular-nums text-neutral-900 dark:text-neutral-50">
+ <p className="mt-1 text-chart-value tabular-nums text-ink text-ink-disabled">
  {summary?.activeCount ?? '—'}
  </p>
  </div>
  <div className="px-3.5 py-3">
  <p className="text-body-sm text-ink-secondary text-ink-disabled">{t('supplier.kpi.purchasedMonth')}</p>
- <p className="mt-1 text-chart-value tabular-nums text-neutral-900 dark:text-neutral-50">
+ <p className="mt-1 text-chart-value tabular-nums text-ink text-ink-disabled">
  {summary ? millimesToLabel(summary.purchasedThisMonthMillimes) : '—'}
  </p>
  </div>
@@ -370,7 +370,7 @@ export function SuppliersPage() {
  </div>
  <div className="px-3.5 py-3">
  <p className="text-body-sm text-ink-secondary text-ink-disabled">{t('supplier.kpi.pendingReceipts')}</p>
- <p className="mt-1 text-chart-value tabular-nums text-neutral-900 dark:text-neutral-50">
+ <p className="mt-1 text-chart-value tabular-nums text-ink text-ink-disabled">
  {summary?.pendingReceiptCount ?? '—'}
  </p>
  </div>

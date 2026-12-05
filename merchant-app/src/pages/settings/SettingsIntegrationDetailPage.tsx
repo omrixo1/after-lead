@@ -341,7 +341,7 @@ export function SettingsIntegrationDetailPage() {
  />
  <div className="min-w-0 flex-1">
  <div className="flex flex-wrap items-center gap-2">
- <h1 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-100">
+ <h1 className="text-chart-value tracking-tight text-ink text-ink-disabled">
  {entry.displayName}
  </h1>
  {entry.comingSoon ? (
