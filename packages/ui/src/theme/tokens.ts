@@ -107,101 +107,46 @@ export type SoftTone =
   | 'caution'
   | 'readonly'
 
+const NEUTRAL = { wrap: 'border-transparent bg-neutral-soft text-neutral-strong', dot: 'bg-neutral-strong' }
+const WARNING = { wrap: 'border-transparent bg-warning-soft text-warning-strong', dot: 'bg-warning-strong' }
+const CAUTION = { wrap: 'border-transparent bg-caution-soft text-caution-strong', dot: 'bg-caution-strong' }
+const INFO = { wrap: 'border-transparent bg-info-soft text-info-strong', dot: 'bg-info-strong' }
+const SUCCESS = { wrap: 'border-transparent bg-success-soft text-success-strong', dot: 'bg-success-strong' }
+const CRITICAL = { wrap: 'border-transparent bg-critical-soft text-critical-strong', dot: 'bg-critical-strong' }
+
 export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
   /** neutral — Livrée, Imprimée, Réimprimée */
-  neutral: {
-    wrap: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
-    dot: 'bg-[#4a4a4a] dark:bg-[#d4d4d4]',
-  },
-  slate: {
-    wrap: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
-    dot: 'bg-[#4a4a4a] dark:bg-[#d4d4d4]',
-  },
-  stone: {
-    wrap: 'border-transparent bg-black/[0.08] text-[#4a4a4a] dark:bg-white/10 dark:text-[#d4d4d4]',
-    dot: 'bg-[#4a4a4a] dark:bg-[#d4d4d4]',
-  },
+  neutral: NEUTRAL,
+  slate: NEUTRAL,
+  stone: NEUTRAL,
   /** warning — En attente, Paiement en attente */
-  attention: {
-    wrap: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
-    dot: 'bg-[#6f2e01] dark:bg-[#ffbf80]',
-  },
-  amber: {
-    wrap: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
-    dot: 'bg-[#6f2e01] dark:bg-[#ffbf80]',
-  },
-  orange: {
-    wrap: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
-    dot: 'bg-[#6f2e01] dark:bg-[#ffbf80]',
-  },
-  warning: {
-    wrap: 'border-transparent bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]',
-    dot: 'bg-[#6f2e01] dark:bg-[#ffbf80]',
-  },
+  attention: WARNING,
+  amber: WARNING,
+  orange: WARNING,
+  warning: WARNING,
   /** caution — À étiqueter, Adresse incomplète, Attente colis */
-  caution: {
-    wrap: 'border-transparent bg-[#ffe45c] text-[#574100] dark:bg-[#4d3d00] dark:text-[#ffe45c]',
-    dot: 'bg-[#574100] dark:bg-[#ffe45c]',
-  },
-  rose: {
-    wrap: 'border-transparent bg-[#ffe45c] text-[#574100] dark:bg-[#4d3d00] dark:text-[#ffe45c]',
-    dot: 'bg-[#574100] dark:bg-[#ffe45c]',
-  },
+  caution: CAUTION,
+  rose: CAUTION,
   /** info — Expédiée, En livraison, En cours */
-  info: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  blue: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  sky: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  cyan: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  indigo: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  violet: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
-  teal: {
-    wrap: 'border-transparent bg-[#8ce1f8] text-[#01596f] dark:bg-[#0b4a5c] dark:text-[#8ce1f8]',
-    dot: 'bg-[#01596f] dark:bg-[#8ce1f8]',
-  },
+  info: INFO,
+  blue: INFO,
+  sky: INFO,
+  cyan: INFO,
+  indigo: INFO,
+  /** violet kept as caution alias for address / print flags */
+  violet: CAUTION,
+  teal: INFO,
   /** success — Confirmée, Payée/Encaissée */
-  success: {
-    wrap: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
-    dot: 'bg-[#214b03] dark:bg-[#b3f782]',
-  },
-  green: {
-    wrap: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
-    dot: 'bg-[#214b03] dark:bg-[#b3f782]',
-  },
-  emerald: {
-    wrap: 'border-transparent bg-[#b3f782] text-[#214b03] dark:bg-[#24470b] dark:text-[#b3f782]',
-    dot: 'bg-[#214b03] dark:bg-[#b3f782]',
-  },
+  success: SUCCESS,
+  green: SUCCESS,
+  emerald: SUCCESS,
   /** critical — Annulée, Retour, En retard */
-  critical: {
-    wrap: 'border-transparent bg-[#ffd0cc] text-[#7e100c] dark:bg-[#5c1512] dark:text-[#ffd0cc]',
-    dot: 'bg-[#7e100c] dark:bg-[#ffd0cc]',
-  },
-  red: {
-    wrap: 'border-transparent bg-[#ffd0cc] text-[#7e100c] dark:bg-[#5c1512] dark:text-[#ffd0cc]',
-    dot: 'bg-[#7e100c] dark:bg-[#ffd0cc]',
-  },
+  critical: CRITICAL,
+  red: CRITICAL,
   /** read-only — "Pas appelé" style hints */
   readonly: {
-    wrap: 'border-transparent bg-transparent font-normal text-[#4a4a4a] dark:text-[#a3a3a3]',
-    dot: 'bg-[#4a4a4a] dark:bg-[#a3a3a3]',
+    wrap: 'border-transparent bg-transparent font-normal text-content-secondary',
+    dot: 'bg-neutral-strong',
   },
 }
 

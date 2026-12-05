@@ -123,7 +123,7 @@ function ModalHeader({
             "grid size-9 shrink-0 place-items-center rounded-[10px] text-heading-lg",
             tone === "danger"
               ? "bg-red-500/10 text-red-500"
-              : "bg-neutral-100 text-neutral-700 dark:bg-[#26262b] dark:text-neutral-200",
+              : "bg-fill text-content",
           )}
         >
           {icon}
@@ -134,7 +134,7 @@ function ModalHeader({
           data-slot="dialog-title"
           className={cn(
             titleSize === "display" ? "text-display-sm" : "text-heading-lg",
-            "text-neutral-950 dark:text-[#f4f4f5]",
+            "text-content",
           )}
         >
           {title}
@@ -143,7 +143,7 @@ function ModalHeader({
           <DialogPrimitive.Description
             data-slot="dialog-description"
             className={cn(
-              "text-body-md mt-[3px] text-neutral-500 dark:text-[#a1a1aa]",
+              "text-body-md mt-[3px] text-content-secondary",
               truncateDescription ? "truncate" : "break-words",
             )}
           >
@@ -159,7 +159,7 @@ function ModalHeader({
           type="button"
           data-slot="modal-close"
           onClick={onClose}
-          className="ms-auto grid size-7 shrink-0 place-items-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 dark:text-[#71717a] dark:hover:bg-white/5 dark:hover:text-neutral-200"
+          className="ms-auto grid size-7 shrink-0 place-items-center rounded-lg text-content-secondary transition-colors hover:bg-fill-hover hover:text-content"
           aria-label="Close"
         >
           <XIcon className="size-4" strokeWidth={2} />
@@ -169,7 +169,7 @@ function ModalHeader({
           <button
             type="button"
             data-slot="modal-close"
-            className="ms-auto grid size-7 shrink-0 place-items-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 dark:text-[#71717a] dark:hover:bg-white/5 dark:hover:text-neutral-200"
+            className="ms-auto grid size-7 shrink-0 place-items-center rounded-lg text-content-secondary transition-colors hover:bg-fill-hover hover:text-content"
             aria-label="Close"
           >
             <XIcon className="size-4" strokeWidth={2} />
@@ -188,7 +188,7 @@ function ModalBody({
     <div
       data-slot="modal-body"
       className={cn(
-        "grid min-h-0 flex-1 gap-3.5 overflow-y-auto px-5 py-4 text-body-md text-neutral-800 dark:text-neutral-100",
+        "grid min-h-0 flex-1 gap-3.5 overflow-y-auto px-5 py-4 text-body-md text-content",
         className,
       )}
       {...props}
@@ -228,13 +228,13 @@ function ModalFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex h-auto min-h-12 shrink-0 flex-wrap items-center gap-2 border-t border-neutral-200 bg-neutral-50/80 px-5 py-3 dark:border-[#222227] dark:bg-[#151518]",
+        'flex h-auto min-h-12 shrink-0 flex-wrap items-center gap-2 border-t border-surface-border bg-surface-secondary/80 px-5 py-3',
         className,
       )}
       {...props}
     >
       {hint != null ? (
-        <span className="text-body-sm me-auto max-w-[50%] text-neutral-500 dark:text-[#71717a]">
+        <span className="text-body-sm me-auto max-w-[50%] text-content-secondary">
           {hint}
         </span>
       ) : (
@@ -294,13 +294,13 @@ function ModalFieldLabel({
       htmlFor={htmlFor}
       className={cn(
         // Stay in-column (min-w-0 parent): never truncate, never spill into the next field.
-        "text-label mb-1.5 block text-neutral-900 dark:text-neutral-100",
+        'text-label mb-1.5 block text-content',
         className,
       )}
     >
       <span className="inline">{children}</span>
       {optional ? (
-        <span className="ms-1 inline whitespace-nowrap font-normal text-neutral-400 dark:text-[#71717a]">
+        <span className="ms-1 inline whitespace-nowrap font-normal text-content-secondary">
           {optionalLabel}
         </span>
       ) : null}
@@ -322,7 +322,7 @@ function ModalFieldHelp({
     <p
       className={cn(
         "text-body-sm mt-1.5",
-        error ? "text-red-500" : "text-neutral-500 dark:text-[#71717a]",
+        error ? "text-critical-strong" : "text-content-secondary",
         className,
       )}
     >
