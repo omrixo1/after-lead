@@ -1,15 +1,15 @@
 /** Boutons alignés sur OrdersRichPage — même hauteur, radius, typo. */
 export const btnSecondary =
-  'inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-body-md text-neutral-700 hover:bg-neutral-50 disabled:pointer-events-none disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200 dark:hover:bg-white/[0.08]'
+ 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-default bg-surface px-3 text-body-md text-ink hover:bg-surface-hover disabled:pointer-events-none disabled:opacity-50 border-default bg-surface/[0.04] text-ink-disabled hover:bg-surface/[0.08]'
 
 export const btnPrimary =
-  'inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-button text-white hover:bg-[#e24e2a] disabled:pointer-events-none disabled:opacity-50 [&_svg]:text-white [&_svg]:opacity-100'
+ 'inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-button text-ink hover:bg-fill-active disabled:pointer-events-none disabled:opacity-50 [&_svg]:text-ink [&_svg]:opacity-100'
 
 export const btnGhostIcon =
-  'inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-200/70 disabled:pointer-events-none disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-800'
+ 'inline-flex size-8 items-center justify-center rounded-lg text-ink-secondary hover:bg-surface-hover/70 disabled:pointer-events-none disabled:opacity-50 text-ink-disabled hover:bg-surface-0'
 
 export const filterSelect =
-  'h-9 max-w-[180px] shrink-0 rounded-lg border border-neutral-200 bg-white px-2.5 text-body-sm text-neutral-800 outline-none hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:hover:bg-white/[0.08]'
+ 'h-9 max-w-[180px] shrink-0 rounded-lg border border-default bg-surface px-2.5 text-body-sm text-ink outline-none hover:bg-surface-hover border-default bg-surface/[0.04] text-ink-disabled hover:bg-surface/[0.08]'
 
 export const searchField =
-  'flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-[#fafafa] px-2.5 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]'
+ 'flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-default bg-surface px-2.5 focus-within:border-default focus-within:bg-surface border-default bg-surface/[0.04] dark:focus-within:bg-surface/[0.06]'
