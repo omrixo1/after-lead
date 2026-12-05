@@ -99,7 +99,7 @@ export function FinanceNetHero({
  return (
  <div
  className={cn(
- 'relative overflow-hidden rounded-xl border p-5 sm:p-6',
+ 'relative overflow-hidden rounded-[20px] border-0 p-5 shadow-card sm:p-6',
  positive
  ? 'border-tone-success bg-gradient-to-br bg-tone-success via-white to-white border-tone-success/40 bg-tone-success-fg/40 bg-surface-0 bg-surface-0'
  : 'border-tone-critical bg-gradient-to-br bg-tone-critical via-white to-white border-tone-critical/40 bg-tone-critical-fg/30 bg-surface-0 bg-surface-0',
@@ -248,7 +248,7 @@ export function FinanceAgingBars({
  return (
  <div
  key={b.key}
- className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4"
+ className="rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-4"
  >
  <div className="flex items-baseline justify-between gap-2">
  <p className="text-label-sm font-medium text-ink-secondary">
@@ -410,12 +410,12 @@ export function FinanceSkeleton() {
  ))}
  </div>
  <div className="grid gap-4 lg:grid-cols-5">
- <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card lg:col-span-3">
+ <div className="space-y-3 rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card lg:col-span-3">
  <Skeleton className="h-4 w-40" />
  <Skeleton className="h-3 w-56 max-w-full" />
  <Skeleton className="h-52 w-full rounded-lg" />
  </div>
- <div className="space-y-4 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card lg:col-span-2">
+ <div className="space-y-4 rounded-[20px] bg-surface-2 shadow-card border-0 p-4 shadow-card lg:col-span-2">
  <Skeleton className="h-4 w-28" />
  <div className="space-y-2">
  {Array.from({ length: 4 }).map((_, i) => (

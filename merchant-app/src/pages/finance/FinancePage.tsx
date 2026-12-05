@@ -179,7 +179,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
  </div>
  <div className="flex flex-wrap items-center gap-3">
  {isOwner && panelPath === 'salaires' ? (
- <label className="flex items-center gap-2.5 rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-body-md shadow-card">
+ <label className="flex items-center gap-2.5 rounded-[20px] bg-surface-2 shadow-card border-0 px-3 py-2 text-body-md shadow-card">
  <Switch
  checked={adminsPayroll}
  onCheckedChange={async (next) => {
@@ -530,7 +530,7 @@ function RemittancesPanel({
  />
  </FinanceSection>
  ) : (
- <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="p-4">
  <FinanceTable
  stickyTop={chrome.stickyTop}
@@ -644,7 +644,7 @@ function ExpensesPanel({
  <div className="flex flex-col gap-4">
  <div className="grid gap-3 sm:grid-cols-2">
  <FinanceMoneyKpi label={t('finance.kpi.expenses')} millimes={total} />
- <div className="flex h-full flex-col rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
+ <div className="flex h-full flex-col rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card p-4">
  <p className="text-body-sm text-ink-secondary text-ink-disabled">
  {t('finance.col.category')}
  </p>
@@ -683,7 +683,7 @@ function ExpensesPanel({
  />
  </FinanceSection>
  ) : (
- <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="p-4">
  <FinanceTable
  stickyTop={chrome.stickyTop}
@@ -972,7 +972,7 @@ function PayrollPanel({
  {employees.map((e) => (
  <div
  key={String(e.id)}
- className="rounded-xl border border-default bg-surface-secondary/60 p-4 border-default bg-surface-0/40"
+ className="rounded-[20px] bg-surface shadow-card border-0-secondary/60 p-4 border-default bg-surface-0/40"
  >
  <div className="flex items-start justify-between gap-2">
  <div>
@@ -998,7 +998,7 @@ function PayrollPanel({
  </FinanceSection>
 
  {lines.length > 0 ? (
- <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="p-4">
  <FinanceTable
  stickyTop={chrome.stickyTop}
@@ -1156,7 +1156,7 @@ function PayablesPanel({
  />
  </FinanceSection>
  ) : (
- <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <section className="overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <div className="p-4">
  <FinanceTable
  stickyTop={chrome.stickyTop}
@@ -1296,7 +1296,7 @@ function ReportsPanel({ token, t }: { token: string; t: TFn }) {
  <FlowBar label={t('finance.reports.cashOutPurchases')} value={cash.outPurchases.amountMillimes} max={Math.max(cash.in.amountMillimes, outTotal, 1)} color="#737373" />
  <FlowBar label={t('finance.reports.cashOutSalaries')} value={cash.outSalaries.amountMillimes} max={Math.max(cash.in.amountMillimes, outTotal, 1)} color="#525252" />
  </div>
- <div className="flex flex-col justify-center rounded-xl border border-dashed border-default bg-surface-secondary/50 p-6 border-default bg-surface-0/30">
+ <div className="flex flex-col justify-center rounded-[20px] bg-surface shadow-card border-0-secondary/50 p-6 border-default bg-surface-0/30">
  <p className="text-th uppercase tracking-[0.05em] text-ink-secondary">
  {t('finance.reports.cashNet')}
  </p>
