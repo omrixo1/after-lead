@@ -23,22 +23,22 @@ import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 
 const STATUS_TONE: Record<string, keyof typeof statusTone> = {
-  PENDING: 'amber',
-  CONFIRMED: 'blue',
-  AWAITING_STOCK: 'violet',
-  AWAITING_PARCEL: 'violet',
-  PACKING: 'indigo',
-  READY_TO_SHIP: 'indigo',
-  POSTPONED: 'orange',
-  SHIPPED: 'sky',
-  OUT_FOR_DELIVERY: 'cyan',
-  DELIVERY_FAILED: 'red',
-  DELIVERED: 'green',
-  CANCELLED: 'red',
-  RETURN_IN_TRANSIT: 'rose',
-  RETURNED: 'stone',
-  PAID: 'emerald',
-  UNREACHABLE: 'stone',
+  PENDING: 'warning',
+  CONFIRMED: 'success',
+  AWAITING_STOCK: 'caution',
+  AWAITING_PARCEL: 'caution',
+  PACKING: 'info',
+  READY_TO_SHIP: 'caution',
+  POSTPONED: 'warning',
+  SHIPPED: 'info',
+  OUT_FOR_DELIVERY: 'info',
+  DELIVERY_FAILED: 'critical',
+  DELIVERED: 'neutral',
+  CANCELLED: 'critical',
+  RETURN_IN_TRANSIT: 'critical',
+  RETURNED: 'critical',
+  PAID: 'success',
+  UNREACHABLE: 'caution',
 }
 
 type EmptyKey =

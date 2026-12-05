@@ -104,7 +104,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
             </div>
           ) : null}
           {!loading && options.length === 0 && !error ? (
-            <p className="py-6 text-center text-body-md text-neutral-500">{t('changeWarehouse.none')}</p>
+            <p className="py-6 text-center text-body-md text-content-secondary">{t('changeWarehouse.none')}</p>
           ) : null}
           {!loading
             ? options.map((o) => {
@@ -130,7 +130,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
                       tone={o.ok ? 'default' : 'danger'}
                     />
                     {o.externalLocationMissing ? (
-                      <p className="flex items-center gap-1.5 px-1 text-body-xs text-amber-700 dark:text-amber-300">
+                      <p className="flex items-center gap-1.5 px-1 text-body-xs text-warning-strong">
                         <AlertTriangle className="size-3 shrink-0" />
                         {t('changeWarehouse.locationMissing')}
                       </p>
@@ -142,7 +142,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
           {error ? (
             <p
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200"
+              className="rounded-lg border-0 bg-critical-soft px-3 py-2 text-body-sm text-critical-strong"
             >
               {error}
             </p>

@@ -57,7 +57,7 @@ export function LineOfferPicker({
           aria-label={t('offers.pickTitle')}
           aria-haspopup="menu"
           aria-expanded={open}
-          className={cn(OFFER_CHIP_CLASS, 'cursor-pointer gap-1 transition-colors hover:bg-neutral-200/80 dark:hover:bg-white/15')}
+          className={cn(OFFER_CHIP_CLASS, 'cursor-pointer gap-1 transition-colors hover:bg-fill-hover')}
         >
           <OfferChipLabel line={line} t={t} />
           <ChevronDown className="size-3 opacity-60" aria-hidden />
@@ -70,7 +70,7 @@ export function LineOfferPicker({
             <Skeleton className="h-8 w-full rounded-md" />
           </div>
         ) : shopLocked ? (
-          <p className="px-2 py-2 text-body-sm text-neutral-500">{t('offers.shopLocked')}</p>
+          <p className="px-2 py-2 text-body-sm text-content-secondary">{t('offers.shopLocked')}</p>
         ) : (
           <ul role="menu" aria-label={t('offers.pickTitle')}>
             {choices.map((offer) => {
@@ -92,8 +92,8 @@ export function LineOfferPicker({
                     className={cn(
                       'flex h-8 w-full items-center gap-2 rounded-md px-2 text-start text-body-md tabular-nums transition-colors',
                       disabled
-                        ? 'cursor-not-allowed text-neutral-400 line-through'
-                        : 'hover:bg-neutral-100 dark:hover:bg-white/10',
+                        ? 'cursor-not-allowed text-content-secondary line-through'
+                        : 'hover:bg-fill-hover',
                       current && 'font-medium',
                     )}
                   >
@@ -104,11 +104,11 @@ export function LineOfferPicker({
                     )}
                     <span className="min-w-0 flex-1 truncate">{unitsLabel(t, offer.units)}</span>
                     {offer.discountPct > 0 ? (
-                      <span className="text-body-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span className="text-body-xs font-semibold text-success-strong">
                         {t('offers.discountBadge', { pct: Number(offer.discountPct.toFixed(1)) })}
                       </span>
                     ) : null}
-                    <span className="shrink-0 text-neutral-600 dark:text-neutral-300">{formatMoney(offer.price, currency)}</span>
+                    <span className="shrink-0 text-content-secondary">{formatMoney(offer.price, currency)}</span>
                   </button>
                 </li>
               )

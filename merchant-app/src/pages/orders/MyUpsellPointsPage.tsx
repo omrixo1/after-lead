@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/auth-context'
 import { KpiBoardSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { fetchMyUpsellHistory } from '@/lib/upsell-points-api'
-import { PageHeader } from '@afterlead/ui'
+import { Card, PageHeader } from '@afterlead/ui'
 
 const KINDS = new Set([
   'QUANTITY_UPSELL',
@@ -68,7 +68,7 @@ export function MyUpsellPointsPage() {
             />
           </div>
           {data.rank.rank ? (
-            <p className="text-body-md text-neutral-600 dark:text-neutral-300">
+            <p className="text-body-md text-content-secondary">
               {t('upsell.points.rank', {
                 rank: data.rank.rank,
                 total: data.rank.totalAgents,
@@ -76,10 +76,10 @@ export function MyUpsellPointsPage() {
               })}
             </p>
           ) : null}
-          <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+          <Card className="overflow-hidden p-0">
             <table className="w-full text-body-md">
               <thead>
-                <tr className="border-b text-start text-body-xs uppercase text-neutral-500">
+                <tr className="border-b text-start text-body-xs uppercase text-content-secondary">
                   <th className="px-3 py-2">{t('upsell.points.col.order')}</th>
                   <th className="px-3 py-2">{t('upsell.points.col.type')}</th>
                   <th className="px-3 py-2 text-end">{t('upsell.points.col.value')}</th>
@@ -110,14 +110,14 @@ export function MyUpsellPointsPage() {
                 ))}
                 {!data.rows.length ? (
                   <tr>
-                    <td colSpan={5} className="px-3 py-8 text-center text-neutral-500">
+                    <td colSpan={5} className="px-3 py-8 text-center text-content-secondary">
                       {t('upsell.points.empty')}
                     </td>
                   </tr>
                 ) : null}
               </tbody>
             </table>
-          </div>
+          </Card>
         </>
       ) : null}
     </div>
@@ -126,9 +126,9 @@ export function MyUpsellPointsPage() {
 
 function Kpi({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-800">
-      <p className="text-body-xs text-neutral-500">{label}</p>
-      <p className="text-lg font-semibold tabular-nums">{value}</p>
-    </div>
+    <Card variant="subtle">
+      <p className="text-body-xs text-content-secondary">{label}</p>
+      <p className="text-lg font-semibold tabular-nums text-content">{value}</p>
+    </Card>
   )
 }

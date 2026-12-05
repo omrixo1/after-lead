@@ -53,7 +53,7 @@ function LotCarrierLogo({ carrierKey }: { carrierKey: string | null }) {
       style={shipper ? { backgroundColor: '#7ddb40' } : undefined}
       className={cn(
         'inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-black/5 dark:border-white/10',
-        shipper ? '' : cn('p-1', appLogoBg(carrierKey), 'dark:bg-neutral-900'),
+        shipper ? '' : cn('p-1', appLogoBg(carrierKey), 'dark:bg-surface-2'),
       )}
     >
       <img src={appLogoSrc(carrierKey)} alt="" className="size-full object-contain" loading="lazy" />
@@ -105,9 +105,9 @@ export function LotGroupHeaderBar({
       }}
       className={cn(
         'flex min-h-[52px] w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 select-none',
-        'bg-neutral-50 dark:bg-neutral-900',
-        'border-b border-neutral-200/80 dark:border-white/[0.08]',
-        'hover:bg-neutral-100/80 dark:hover:bg-neutral-900/80',
+        'bg-surface-secondary',
+        'border-b border-surface-border/80 dark:border-white/[0.08]',
+        'hover:bg-fill-hover',
         className,
       )}
     >
@@ -121,11 +121,11 @@ export function LotGroupHeaderBar({
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => onCheckChange?.(e.target.checked)}
           aria-label={t('lots.selectGroup')}
-          className="size-3.5 shrink-0 accent-neutral-900 dark:accent-neutral-100"
+          className="size-3.5 shrink-0 accent-inverse dark:accent-neutral-100"
         />
       ) : null}
 
-      <span className="inline-flex size-6 shrink-0 items-center justify-center text-neutral-600 dark:text-neutral-300">
+      <span className="inline-flex size-6 shrink-0 items-center justify-center text-content-secondary">
         <motion.span
           animate={{ rotate: collapsed ? -90 : 0 }}
           transition={motionEnabled ? { ...MOTION_SPRING.snappy, duration: 0.15 } : { duration: 0 }}
@@ -137,14 +137,14 @@ export function LotGroupHeaderBar({
 
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <LotCarrierLogo carrierKey={carrierKey} />
-        <span className="truncate text-body-md tracking-tight text-neutral-900 dark:text-white">
+        <span className="truncate text-body-md tracking-tight text-content">
           {t('lot.title', { carrier: name, date: lotDayLabel(day) })}
         </span>
-        <span className="shrink-0 text-label-sm font-medium tabular-nums text-neutral-700 dark:text-neutral-200">
+        <span className="shrink-0 text-label-sm font-medium tabular-nums text-content">
           · {t('lots.parcelsCount', { count: orderCount })}
         </span>
         {codLabel ? (
-          <span className="hidden shrink-0 text-label-sm font-medium tabular-nums text-neutral-700 sm:inline dark:text-neutral-200">
+          <span className="hidden shrink-0 text-label-sm font-medium tabular-nums text-content sm:inline">
             · {codLabel}
           </span>
         ) : null}

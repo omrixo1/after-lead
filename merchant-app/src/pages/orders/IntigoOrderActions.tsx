@@ -53,7 +53,7 @@ const ACTION_LABEL: Record<ActionId, MessageKey> = {
 }
 
 const inputClass =
-  'h-9 w-full rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100'
+  'h-9 w-full rounded-lg border border-surface-border bg-white px-2.5 text-body-md font-normal text-content outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-content'
 
 type Props = {
   orderId: string
@@ -212,26 +212,26 @@ export function IntigoOrderActions({
   actions.push('cancel')
 
   return (
-    <div className="mt-4 rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-500/20 dark:bg-violet-500/[0.06]">
+    <div className="mt-4 rounded-xl border-0 bg-info-soft/60 p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <span className="text-body-xs uppercase tracking-wide text-violet-700 dark:text-violet-300">
+        <span className="text-body-xs uppercase tracking-wide text-info-strong">
           {t('orders.intigo.section')}
         </span>
-        <code className="rounded bg-white px-1.5 py-0.5 font-mono text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+        <code className="rounded bg-white px-1.5 py-0.5 font-mono text-body-xs text-content-secondary dark:bg-fill dark:text-content-secondary">
           {trackingNumber}
         </code>
         {carrierStatusRaw ? (
-          <span className="text-body-xs text-neutral-500">
+          <span className="text-body-xs text-content-secondary">
             {t('orders.intigo.statusCode')} : {carrierStatusRaw}
           </span>
         ) : null}
         {districtFallback ? (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-body-xs text-warning-strong">
             {t('orders.intigo.districtFallback')}
           </span>
         ) : null}
       </div>
-      <dl className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-neutral-600 dark:text-neutral-300">
+      <dl className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-content-secondary">
         <span>
           {t('orders.intigo.attempts')} : {deliveryAttempts ?? 0}
         </span>
@@ -281,8 +281,8 @@ export function IntigoOrderActions({
           className={cn(
             'mt-2 rounded-lg px-2.5 py-1.5 text-body-sm',
             notice.tone === 'ok'
-              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200'
-              : 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-200',
+              ? 'bg-success-soft text-success-strong'
+              : 'bg-critical-soft text-critical-strong',
           )}
           role="status"
         >
@@ -408,12 +408,12 @@ export function IntigoOrderActions({
                       className={inputClass}
                     />
                   </div>
-                  <label className="flex items-center gap-2 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
+                  <label className="flex items-center gap-2 text-[12.5px] font-medium text-content">
                     <input
                       type="checkbox"
                       checked={form.canOpen}
                       onChange={(e) => setForm({ ...form, canOpen: e.target.checked })}
-                      className="size-4 accent-neutral-900"
+                      className="size-4 accent-inverse"
                     />
                     {t('orders.intigo.canOpen')}
                   </label>
@@ -431,7 +431,7 @@ export function IntigoOrderActions({
                 </div>
               ) : null}
               {notice?.tone === 'err' ? (
-                <p className="rounded-lg bg-red-100 px-2.5 py-1.5 text-body-sm text-red-800 dark:bg-red-500/15 dark:text-red-200" role="alert">
+                <p className="rounded-lg bg-critical-soft px-2.5 py-1.5 text-body-sm text-critical-strong" role="alert">
                   {notice.text}
                 </p>
               ) : null}

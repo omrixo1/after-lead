@@ -24,9 +24,9 @@ import {
 } from '@/pages/orders/label-scan-view'
 
 export const TONE_PANEL: Record<ScanTone, string> = {
-  ok: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100',
-  warn: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100',
-  err: 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100',
+  ok: 'border-transparent bg-success-soft text-success-strong',
+  warn: 'border-transparent bg-warning-soft text-warning-strong',
+  err: 'border-transparent bg-critical-soft text-critical-strong',
 }
 
 /** One section per carrier: its name, the number of parcels and the COD total, then its lines. */
@@ -49,8 +49,8 @@ export function CarrierSection({
         className={cn(
           'flex flex-wrap items-baseline justify-between gap-x-3 rounded-lg px-3 py-2',
           group.name
-            ? 'bg-neutral-900 text-white dark:bg-neutral-50 dark:text-neutral-900'
-            : 'bg-red-600 text-white',
+            ? 'bg-inverse text-on-inverse'
+            : 'bg-critical-strong text-on-inverse',
         )}
       >
         <h4 className="flex items-center gap-2 text-heading-lg tracking-tight">
@@ -107,19 +107,19 @@ export function ScanLineRow({
     <div
       className={cn(
         'rounded-lg border text-body-md',
-        sent ? 'border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900' : TONE_PANEL[tone],
+        sent ? 'border-surface-border bg-white dark:border-surface-border dark:bg-surface-2' : TONE_PANEL[tone],
         recent && 'ring-2 ring-emerald-500',
       )}
     >
       <div className="flex items-center gap-3 px-3 py-2">
         {sendingNow ? (
-          <Spinner className="size-5 shrink-0 text-neutral-500" />
+          <Spinner className="size-5 shrink-0 text-content-secondary" />
         ) : error ? (
-          <XCircle className="size-5 shrink-0 text-red-600" aria-hidden />
+          <XCircle className="size-5 shrink-0 text-critical-strong" aria-hidden />
         ) : warn ? (
-          <AlertTriangle className="size-5 shrink-0 text-amber-600" aria-hidden />
+          <AlertTriangle className="size-5 shrink-0 text-warning-strong" aria-hidden />
         ) : (
-          <CheckCircle2 className="size-5 shrink-0 text-emerald-600" aria-hidden />
+          <CheckCircle2 className="size-5 shrink-0 text-success-strong" aria-hidden />
         )}
         <span className="w-16 shrink-0 font-mono font-medium">#{cleanRef(item.ref)}</span>
         <div className="min-w-0 flex-1">
@@ -239,7 +239,7 @@ export function FixForm({
 
   return (
     <form
-      className="grid gap-3 border-t border-current/15 bg-white/70 p-3 text-neutral-900 dark:bg-neutral-900/70 dark:text-neutral-100"
+      className="grid gap-3 border-t border-current/15 bg-surface-2/70 p-3 text-content"
       onSubmit={(e) => {
         e.preventDefault()
         save()

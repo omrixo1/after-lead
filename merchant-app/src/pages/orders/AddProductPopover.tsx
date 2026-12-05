@@ -291,7 +291,7 @@ export function AddProductPopover({
   const heading = (label: MessageKey) => (
     <li
       role="presentation"
-      className="px-1.5 pb-1 pt-2 text-body-xs uppercase tracking-[0.06em] text-neutral-500 first:pt-0.5"
+      className="px-1.5 pb-1 pt-2 text-body-xs uppercase tracking-[0.06em] text-content-secondary first:pt-0.5"
     >
       {t(label)}
     </li>
@@ -328,11 +328,11 @@ export function AddProductPopover({
           onKeyDown={onKeyDown}
           placeholder={t('confirmationQueue.add.searchPh')}
           aria-label={t('confirmationQueue.add.searchPh')}
-          className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-body-md outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
+          className="h-10 w-full rounded-lg border border-surface-border px-3 text-body-md outline-none focus:border-surface-border-strong dark:border-white/10 dark:bg-white/[0.04]"
         />
         <div className="mt-1.5 max-h-[min(55vh,380px)] min-h-[3rem] overflow-y-auto">
           {noRows ? (
-            <p className="px-1.5 py-3 text-body-md text-neutral-500">{t('confirmationQueue.add.none')}</p>
+            <p className="px-1.5 py-3 text-body-md text-content-secondary">{t('confirmationQueue.add.none')}</p>
           ) : (
             <ul id="add-product-list" ref={listRef} role="listbox">
               {rows.map((row, rowIdx) => {
@@ -346,18 +346,18 @@ export function AddProductPopover({
                       className={cn(
                         'flex items-center gap-2.5 px-1.5 py-2',
                         // A hairline between rows of a section, none under a section title.
-                        rowHeading == null && rowIdx > 0 && 'border-t border-neutral-100 dark:border-white/[0.06]',
+                        rowHeading == null && rowIdx > 0 && 'border-t border-surface-border-subtle',
                       )}
                     >
-                      <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 dark:bg-white/10">
-                        {row.imageUrl ? <img src={row.imageUrl} alt="" className="size-full object-cover" /> : <Package className="size-4 text-neutral-400" />}
+                      <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-fill">
+                        {row.imageUrl ? <img src={row.imageUrl} alt="" className="size-full object-cover" /> : <Package className="size-4 text-content-secondary" />}
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-heading-md" dir="auto">
                           {displayProductTitle(row.title, row.variantTitle)}
                         </p>
                         {row.subtitle || free != null ? (
-                          <p className="truncate text-body-xs text-neutral-500" data-testid="add-product-meta">
+                          <p className="truncate text-body-xs text-content-secondary" data-testid="add-product-meta">
                             {[row.subtitle, free != null ? t('confirmationQueue.add.available', { count: free }) : null]
                               .filter(Boolean)
                               .join(' · ')}
@@ -395,16 +395,16 @@ export function AddProductPopover({
                                     className={cn(
                                       'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-body-sm tabular-nums transition-colors',
                                       soldOut
-                                        ? 'cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400 dark:border-white/10 dark:bg-white/[0.02] dark:text-neutral-500'
+                                        ? 'cursor-not-allowed border-surface-border bg-surface-secondary text-content-secondary dark:border-white/10'
                                         : disabled
-                                          ? 'cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400 line-through decoration-neutral-300 dark:border-white/10 dark:bg-white/[0.02] dark:text-neutral-500'
+                                          ? 'cursor-not-allowed border-surface-border bg-surface-secondary text-content-secondary line-through decoration-surface-border dark:border-white/10 dark:bg-white/[0.02] dark:text-content-secondary'
                                           : isActive
-                                            ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
-                                            : 'border-neutral-200 bg-white text-neutral-800 hover:border-neutral-400 dark:border-white/15 dark:bg-white/[0.04] dark:text-neutral-100',
+                                            ? 'border-inverse bg-inverse text-on-inverse'
+                                            : 'border-surface-border bg-surface-2 text-content hover:border-surface-border-strong dark:border-white/15',
                                     )}
                                   >
                                     {bagReady && !disabled ? (
-                                      <span data-testid="offer-chip-bag" aria-label={t('confirmationQueue.add.bagReady')} className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                      <span data-testid="offer-chip-bag" aria-label={t('confirmationQueue.add.bagReady')} className="size-1.5 shrink-0 rounded-full bg-success-strong" />
                                     ) : null}
                                     {soldOut ? (
                                       t('confirmationQueue.add.soldOut')
@@ -414,7 +414,7 @@ export function AddProductPopover({
                                       </>
                                     )}
                                     {offer.discountPct > 0 && !soldOut ? (
-                                      <span className={cn('text-body-xs', disabled ? 'text-neutral-400' : isActive ? 'text-emerald-300 dark:text-emerald-700' : 'text-emerald-700 dark:text-emerald-300')}>
+                                      <span className={cn('text-body-xs', disabled ? 'text-content-secondary' : isActive ? 'text-success-strong' : 'text-success-strong')}>
                                         {t('offers.discountBadge', { pct: Number(offer.discountPct.toFixed(1)) })}
                                       </span>
                                     ) : null}

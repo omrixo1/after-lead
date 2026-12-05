@@ -14,12 +14,12 @@ export function NewOrdersBanner({ count, onShow }: { count: number; onShow: () =
     <div
       role="status"
       aria-live="polite"
-      className="motion-row-enter flex shrink-0 items-center justify-center gap-2 border-b border-surface-border bg-primary/10 px-4 py-1.5 text-body-md text-neutral-900 dark:text-neutral-50"
+      className="motion-row-enter flex shrink-0 items-center justify-center gap-2 border-b border-surface-border bg-primary/10 px-4 py-1.5 text-body-md text-content"
     >
       <span className="tabular-nums">
         {count === 1 ? t('ordersUi.newArrivals.one') : t('ordersUi.newArrivals.other', { count })}
       </span>
-      <span aria-hidden className="text-neutral-400">
+      <span aria-hidden className="text-content-secondary">
         ·
       </span>
       <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-primary" onClick={onShow}>

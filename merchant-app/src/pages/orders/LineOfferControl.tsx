@@ -25,7 +25,7 @@ export function offerChoices(offers: VariantOffers | null | undefined, unitPrice
 
 /** One look for the offer of every line: a grey chip, the discount in green inside it. */
 export const OFFER_CHIP_CLASS =
-  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-sm font-semibold tabular-nums text-neutral-700 dark:bg-white/10 dark:text-neutral-200'
+  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-fill px-1.5 py-0.5 text-body-sm font-semibold tabular-nums text-content'
 
 /** « 2 unités −20 % » (the −20 % in green), the content of every offer chip. */
 export function OfferChipLabel({ line, t }: { line: OfferLine; t: T }) {
@@ -34,7 +34,7 @@ export function OfferChipLabel({ line, t }: { line: OfferLine; t: T }) {
     <>
       {unitsLabel(t, line.quantity)}
       {pct > 0 ? (
-        <span className="font-medium text-emerald-700 dark:text-emerald-400">{t('offers.discountBadge', { pct })}</span>
+        <span className="font-medium text-success-strong">{t('offers.discountBadge', { pct })}</span>
       ) : null}
     </>
   )

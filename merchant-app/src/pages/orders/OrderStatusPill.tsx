@@ -70,7 +70,7 @@ export function OrderStatusPill({ label, tone, status, next, onSelect, disabled,
               <span
                 className={cn(
                   'block text-[11.5px] leading-4',
-                  entry.destructive ? 'text-red-500/80 dark:text-red-300/80' : 'text-neutral-500 dark:text-neutral-400',
+                  entry.destructive ? 'text-critical-strong' : 'text-content-secondary',
                 )}
               >
                 {t(entry.hint)}

@@ -22,7 +22,7 @@ import { fetchUpsellLeaderboard } from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
 import { PriorityCriteriaDialog } from '@/pages/orders/confirmation-priority-criteria'
 import { formatAppTime } from '@/lib/date-format'
-import { Avatar, Button, KpiCard, PageHeader, StatusBadge } from '@afterlead/ui'
+import { Avatar, Button, Card, KpiCard, PageHeader, StatusBadge } from '@afterlead/ui'
 
 function fmtMs(ms: number | null | undefined) {
   if (ms == null || !Number.isFinite(ms)) return '—'
@@ -155,7 +155,7 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       {board.alerts.length ? (
-        <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+        <ul className="space-y-1 rounded-xl border-0 bg-warning-soft px-3 py-2 text-body-sm text-warning-strong">
           {board.alerts.map((a, i) => (
             <li key={`${a.type}-${i}`}>{apiMessageText(a, locale, t) || a.message}</li>
           ))}
@@ -163,7 +163,7 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       {qc && qc.overdueCount > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border-0 bg-critical-soft px-3 py-2 text-body-sm text-critical-strong">
           <span>
             {t('supervision.qcAlert', {
               count: qc.items.filter((i) => i.overdue).reduce((sum, i) => sum + i.qty, 0),
@@ -181,12 +181,12 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       {leaderboard.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <div className="border-b border-neutral-100 px-3 py-2 text-body-md dark:border-white/[0.06]">
+        <Card className="overflow-x-auto p-0">
+          <div className="border-b border-surface-border-subtle px-3 py-2 text-body-md dark:border-white/[0.06]">
             {t('supervision.leaderboard.title')}
           </div>
           <table className="w-full text-start text-heading-md">
-            <thead className="border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
+            <thead className="border-b border-surface-border bg-white/85 text-body-xs uppercase tracking-[0.04em] text-content-secondary backdrop-blur-md dark:border-white/[0.08] dark:bg-surface-2/85">
               <tr>
                 <th className="px-3 py-2">#</th>
                 <th className="px-3 py-2">{t('supervision.col.agent')}</th>
@@ -198,7 +198,7 @@ export function ConfirmationSupervisorPage() {
             </thead>
             <tbody>
               {leaderboard.map((row) => (
-                <tr key={row.agentUserId} className="border-t border-neutral-100 dark:border-white/[0.06]">
+                <tr key={row.agentUserId} className="border-t border-surface-border-subtle">
                   <td className="px-3 py-2 tabular-nums">{row.rank}</td>
                   <td className="px-3 py-2 font-medium">{row.name}</td>
                   <td className="px-3 py-2 text-end tabular-nums">{Math.round(row.points)}</td>
@@ -215,12 +215,12 @@ export function ConfirmationSupervisorPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </Card>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+      <Card className="overflow-x-auto p-0">
         <table className="w-full text-start text-body-md">
-          <thead className="sticky top-0 border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
+          <thead className="sticky top-0 border-b border-surface-border bg-white/85 text-body-xs uppercase tracking-[0.04em] text-content-secondary backdrop-blur-md dark:border-white/[0.08] dark:bg-surface-2/85">
             <tr>
               <th className="px-3 py-2">{t('supervision.col.agent')}</th>
               <th className="px-3 py-2">{t('supervision.col.level')}</th>
@@ -246,7 +246,7 @@ export function ConfirmationSupervisorPage() {
               </tr>
             ) : (
               board.agents.map((a) => (
-                <tr key={a.userId} className="border-t border-neutral-100 dark:border-white/[0.06]">
+                <tr key={a.userId} className="border-t border-surface-border-subtle">
                   <td className="px-3 py-2">
                     <span className="flex items-center gap-2 font-medium">
                       <Avatar
@@ -316,9 +316,9 @@ export function ConfirmationSupervisorPage() {
                       >
                         {Math.round(a.agentScore)}
                         {a.scoreTrend != null && a.scoreTrend >= 2 ? (
-                          <TrendingUp className="size-3.5 text-emerald-500" aria-label={t('supervision.trendUp')} />
+                          <TrendingUp className="size-3.5 text-success-strong" aria-label={t('supervision.trendUp')} />
                         ) : a.scoreTrend != null && a.scoreTrend <= -2 ? (
-                          <TrendingDown className="size-3.5 text-red-500" aria-label={t('supervision.trendDown')} />
+                          <TrendingDown className="size-3.5 text-critical-strong" aria-label={t('supervision.trendDown')} />
                         ) : null}
                       </span>
                     ) : (
@@ -395,7 +395,7 @@ export function ConfirmationSupervisorPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </Card>
       <p className={cn('text-body-xs', dt.tertiary)}>
         {t('supervision.footer', {
           time: formatAppTime(board.at),

@@ -68,12 +68,13 @@ export function statusTone(status: OrderStatusApi): SoftTone {
   return (LIFECYCLE_SOFT_TONE[status] as SoftTone | undefined) ?? 'neutral'
 }
 
-/** 8px dot in the stage colour (workflow) or the lifecycle tone. */
+/** 8px dot in the stage colour (workflow) or the lifecycle tone. Livrée uses a green dot on a neutral pill. */
 export function StatusDot({ status, color, className }: { status: OrderStatusApi; color?: string | null; className?: string }) {
+  const tone = status === 'DELIVERED' ? softTone.success.dot : softTone[statusTone(status)].dot
   return (
     <span
       aria-hidden
-      className={cn('size-2 shrink-0 rounded-full', !color && softTone[statusTone(status)].dot, className)}
+      className={cn('size-2 shrink-0 rounded-full', !color && tone, className)}
       style={color ? { background: color } : undefined}
     />
   )

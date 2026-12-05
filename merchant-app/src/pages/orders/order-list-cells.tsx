@@ -68,7 +68,7 @@ function HoverIconLink({
   children: ReactNode
 }) {
   const className =
-    'size-5 rounded-md text-neutral-400 focus-visible:ring-offset-0 hover:text-neutral-800 dark:hover:text-neutral-100 [&_svg]:size-3'
+    'size-5 rounded-md text-content-secondary focus-visible:ring-offset-0 hover:text-content [&_svg]:size-3'
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -344,7 +344,7 @@ export function OrderProductsCell({
                 setOpen((v) => !v)
               }}
               className={cn(
-                'h-5 rounded-full px-1.5 text-body-xs text-neutral-600 focus-visible:ring-offset-0 dark:text-neutral-300',
+                'h-5 rounded-full px-1.5 text-body-xs text-content-secondary focus-visible:ring-offset-0 dark:text-content-secondary',
                 dt.nums,
               )}
             >
@@ -407,7 +407,7 @@ export function OrderTotalCell({
       {cod ? null : (
         <span
           title={t('ordersUi.list.paidTitle')}
-          className="rounded bg-emerald-500/10 px-1 text-body-xs text-emerald-700 dark:text-emerald-300"
+          className="rounded bg-success-soft px-1 text-body-xs text-success-strong"
         >
           {t('ordersUi.list.paid')}
         </span>
@@ -421,8 +421,8 @@ export type OrderAgeTone = 'ok' | 'warn' | 'late'
 
 const AGE_TONE: Record<OrderAgeTone, string> = {
   ok: '',
-  warn: 'font-medium text-amber-600 dark:text-amber-400',
-  late: 'font-medium text-red-600 dark:text-red-400',
+  warn: 'font-medium text-warning-strong',
+  late: 'font-medium text-critical-strong',
 }
 
 export function OrderAgeCell({ label, tone, title }: { label: string; tone: OrderAgeTone; title?: string }) {
@@ -611,8 +611,8 @@ export function RowQuickActions({
                 className={cn(
                   'rounded-md focus-visible:ring-offset-0',
                   action.primary
-                    ? 'text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-400/15 dark:hover:text-emerald-200'
-                    : 'text-neutral-600 dark:text-neutral-300',
+                    ? 'text-success-strong hover:bg-success-soft hover:text-success-strong'
+                    : 'text-content-secondary',
                 )}
               >
                 <Icon className="size-4" aria-hidden />

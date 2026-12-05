@@ -110,7 +110,7 @@ export function OrderLinesEditor({
 
   return (
     <div data-testid="order-lines-editor">
-      <h3 className="mb-1 text-body-md text-neutral-900 dark:text-neutral-50">
+      <h3 className="mb-1 text-body-md text-content">
         {t('orderDrawer.products')}
       </h3>
       <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]" data-testid="order-lines">
@@ -138,11 +138,11 @@ export function OrderLinesEditor({
                   .join(' — ') || undefined
               }
             >
-              <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-100 dark:bg-white/10">
+              <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-fill">
                 {line.imageUrl ? (
                   <img src={line.imageUrl} alt="" className="size-full object-cover" />
                 ) : (
-                  <span className="text-body-sm text-neutral-400">{(line.title || '?').slice(0, 2).toUpperCase()}</span>
+                  <span className="text-body-sm text-content-secondary">{(line.title || '?').slice(0, 2).toUpperCase()}</span>
                 )}
               </div>
               <p className={cn('min-w-0 flex-1 truncate text-heading-md', dt.primary)} dir="auto">
@@ -153,15 +153,15 @@ export function OrderLinesEditor({
                     className={cn(
                       'ms-1.5 inline-flex rounded-md px-1.5 py-0.5 text-body-xs uppercase tracking-wide',
                       line.source === 'upsell'
-                        ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-200'
-                        : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-200',
+                        ? 'bg-info-soft text-info-strong'
+                        : 'bg-info-soft text-info-strong',
                     )}
                   >
                     {t(`confirmationQueue.line.tag.${line.source}`)}
                   </span>
                 ) : null}
                 {line.isBundle ? (
-                  <span className="ms-1.5 inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">
+                  <span className="ms-1.5 inline-flex rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-caution-strong">
                     {t('packs.badge')}
                   </span>
                 ) : null}
@@ -191,7 +191,7 @@ export function OrderLinesEditor({
               </span>
               <span className="flex size-8 shrink-0 items-center justify-center">
                 {line.pending ? (
-                  <Spinner className="size-4 text-neutral-400" aria-label={t('confirmationQueue.line.saving')} />
+                  <Spinner className="size-4 text-content-secondary" aria-label={t('confirmationQueue.line.saving')} />
                 ) : (
                   <Button
                     type="button"
@@ -199,7 +199,7 @@ export function OrderLinesEditor({
                     size="icon"
                     aria-label={t('confirmationQueue.line.remove')}
                     onClick={() => onRemove(i)}
-                    className="text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                    className="text-content-secondary hover:bg-critical-soft hover:text-critical-strong"
                   >
                     <Trash2 className="size-4" />
                   </Button>
@@ -235,7 +235,7 @@ export function OrderLinesEditor({
         />
       </div>
 
-      <div className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-body-md dark:border-white/[0.06]">
+      <div className="mt-2 space-y-1 border-t border-surface-border-subtle pt-2 text-body-md dark:border-white/[0.06]">
         <div className="flex items-center justify-between">
           <span className={dt.secondary}>{t('confirmationQueue.totals.subtotal')}</span>
           <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(totals.subtotal, currency)}</span>
@@ -245,7 +245,7 @@ export function OrderLinesEditor({
             <span className={dt.secondary}>
               {discountLabelText ?? t('confirmationQueue.totals.discount')}
             </span>
-            <span className={cn('tabular-nums text-emerald-700 dark:text-emerald-400', dt.nums)}>
+            <span className={cn('tabular-nums text-success-strong', dt.nums)}>
               −{money(totals.discount ?? 0, currency)}
             </span>
           </div>
@@ -274,7 +274,7 @@ export function OrderLinesEditor({
                       setFeeEdit(null)
                     }
                   }}
-                  className="h-7 w-24 rounded-md border border-neutral-300 bg-white px-2 text-end text-body-md tabular-nums outline-none focus:border-neutral-500 dark:border-white/15 dark:bg-neutral-900"
+                  className="h-7 w-24 rounded-md border border-surface-border bg-surface-2 px-2 text-end text-body-md tabular-nums outline-none focus:border-surface-border-strong dark:border-white/15 dark:bg-surface-2"
                 />
                 <Button
                   type="button"
@@ -284,7 +284,7 @@ export function OrderLinesEditor({
                   title={t('common.save')}
                   disabled={busy}
                   onClick={saveFee}
-                  className="size-6 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                  className="size-6 text-success-strong hover:bg-success-soft"
                 >
                   <Check className="size-3.5" />
                 </Button>
@@ -295,7 +295,7 @@ export function OrderLinesEditor({
                   aria-label={t('common.cancel')}
                   title={t('common.cancel')}
                   onClick={() => setFeeEdit(null)}
-                  className="size-6 text-neutral-400"
+                  className="size-6 text-content-secondary"
                 >
                   <X className="size-3.5" />
                 </Button>
@@ -314,7 +314,7 @@ export function OrderLinesEditor({
                       title={t('confirmationQueue.delivery.edit')}
                       disabled={busy}
                       onClick={() => setFeeEdit(String(totals.fee))}
-                      className="size-6 text-neutral-400 hover:text-neutral-700"
+                      className="size-6 text-content-secondary hover:text-content"
                     >
                       <Pencil className="size-3.5" />
                     </Button>
@@ -327,7 +327,7 @@ export function OrderLinesEditor({
                         title={t('confirmationQueue.delivery.removeFee')}
                         disabled={busy}
                         onClick={() => onFeeChange(0)}
-                        className="size-6 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                        className="size-6 text-content-secondary hover:bg-critical-soft hover:text-critical-strong"
                       >
                         <X className="size-3.5" />
                       </Button>

@@ -130,7 +130,7 @@ function SortableRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2.5',
+        'rounded-xl border-0 bg-surface-secondary px-3 py-2.5 shadow-none',
         isDragging && ['z-10', 'shadow-md'],
         !item.enabled && 'opacity-55',
       )}
@@ -139,7 +139,7 @@ function SortableRow({
         <button
           type="button"
           className={cn(
-            'mt-0.5 cursor-grab touch-none px-0.5 text-neutral-400 active:cursor-grabbing',
+            'mt-0.5 cursor-grab touch-none px-0.5 text-content-secondary active:cursor-grabbing',
             readOnly && 'cursor-default opacity-40',
           )}
           aria-label={t('callPriority.reorder')}
@@ -149,17 +149,17 @@ function SortableRow({
         >
           ⋮⋮
         </button>
-        <span className="mt-0.5 w-5 shrink-0 text-center text-button text-neutral-500">
+        <span className="mt-0.5 w-5 shrink-0 text-center text-button text-content-secondary">
           {index + 1}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-body-md text-neutral-900 dark:text-neutral-100">
+              <p className="text-body-md text-content">
                 {t(meta.label)}
               </p>
               {item.key === 'sla_waiting' ? (
-                <p className="mt-0.5 text-body-sm text-neutral-500">
+                <p className="mt-0.5 text-body-sm text-content-secondary">
                   {t('callPriority.sla.before')}{' '}
                   <input
                     type="number"
@@ -173,12 +173,12 @@ function SortableRow({
                         slaHours: Math.max(1, Number(e.target.value) || 24),
                       })
                     }
-                    className="mx-0.5 inline-block h-7 w-14 rounded-md border border-neutral-300 bg-white px-1.5 text-center text-body-sm outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-950"
+                    className="mx-0.5 inline-block h-7 w-14 rounded-md border border-surface-border bg-surface-2 px-1.5 text-center text-body-sm outline-none focus:border-surface-border-strong focus:ring-2 focus:ring-inverse/15 disabled:opacity-50"
                   />{' '}
                   {t('callPriority.hours')}
                 </p>
               ) : (
-                <p className="mt-0.5 text-body-sm text-neutral-500">{meta.help ? t(meta.help) : ''}</p>
+                <p className="mt-0.5 text-body-sm text-content-secondary">{meta.help ? t(meta.help) : ''}</p>
               )}
             </div>
             <Switch
@@ -189,7 +189,7 @@ function SortableRow({
             />
           </div>
           {item.key === 'callbacks' ? (
-            <p className="mt-1.5 text-body-sm text-neutral-500">
+            <p className="mt-1.5 text-body-sm text-content-secondary">
               {t('callPriority.callbacks.before')}{' '}
               <input
                 type="number"
@@ -204,7 +204,7 @@ function SortableRow({
                     lateCapHours: Math.max(0, Number(e.target.value) || 0),
                   })
                 }
-                className="mx-0.5 inline-block h-7 w-14 rounded-md border border-neutral-300 bg-white px-1.5 text-center text-body-sm outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-950"
+                className="mx-0.5 inline-block h-7 w-14 rounded-md border border-surface-border bg-surface-2 px-1.5 text-center text-body-sm outline-none focus:border-surface-border-strong focus:ring-2 focus:ring-inverse/15 disabled:opacity-50"
               />{' '}
               {t('callPriority.callbacks.after')}
             </p>
@@ -214,7 +214,7 @@ function SortableRow({
               disabled={readOnly || !item.enabled}
               value={preferredStoreId}
               onChange={(e) => onStore(e.target.value)}
-              className="mt-1.5 h-8 w-full max-w-xs rounded-md border border-neutral-200 px-2 text-body-sm disabled:opacity-50 dark:border-white/10 dark:bg-[#242424]"
+              className="mt-1.5 h-8 w-full max-w-xs rounded-md border border-surface-border px-2 text-body-sm disabled:opacity-50 dark:border-white/10 dark:bg-[#242424]"
             >
               <option value="">{t('callPriority.chooseStore')}</option>
               {stores.map((s) => (
@@ -284,15 +284,15 @@ export function CallOrderPriorityEditor({
 
   return (
     <div className={cn('space-y-4', embedded && 'space-y-3')}>
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 px-3 py-2.5 dark:border-white/10">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-surface-border px-3 py-2.5 dark:border-white/10">
         <div>
           <p className="text-heading-md">{t('callPriority.smart.title')}</p>
           {prioritizeOn ? (
-            <p className="mt-0.5 text-body-sm text-neutral-500">
+            <p className="mt-0.5 text-body-sm text-content-secondary">
               {t('callPriority.smart.on')}
             </p>
           ) : (
-            <p className="mt-0.5 text-body-sm text-neutral-500">
+            <p className="mt-0.5 text-body-sm text-content-secondary">
               {t('callPriority.smart.off')}
             </p>
           )}
@@ -305,7 +305,7 @@ export function CallOrderPriorityEditor({
       </div>
 
       {!prioritizeOn ? (
-        <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-2.5 text-body-sm text-neutral-500 dark:border-white/10">
+        <p className="rounded-xl border border-dashed border-surface-border px-3 py-2.5 text-body-sm text-content-secondary dark:border-white/10">
           {t('callPriority.smart.enableHint')}
         </p>
       ) : (
@@ -460,9 +460,9 @@ export function PriorityCriteriaDialog({
                 stores={stores}
                 readOnly={readOnly}
               />
-              {error ? <p className="mt-3 text-body-sm text-red-600">{error}</p> : null}
+              {error ? <p className="mt-3 text-body-sm text-critical-strong">{error}</p> : null}
               {readOnly && user?.membershipRole === 'AGENT' ? (
-                <p className="mt-3 text-body-xs text-neutral-500">{t('callPriority.dialog.managed')}</p>
+                <p className="mt-3 text-body-xs text-content-secondary">{t('callPriority.dialog.managed')}</p>
               ) : null}
             </>
           )}
