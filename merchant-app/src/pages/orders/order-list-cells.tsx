@@ -1,23 +1,23 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Check,
-  ChevronDown,
-  Clock,
-  Copy,
-  Eye,
-  MapPin,
-  MessageCircle,
-  Package,
-  Phone,
-  Printer,
-  RotateCcw,
-  ScanLine,
-  Tag,
-  Trash2,
-  Truck,
-  Warehouse,
-  X,
-  type LucideIcon,
+ Check,
+ ChevronDown,
+ Clock,
+ Copy,
+ Eye,
+ MapPin,
+ MessageCircle,
+ Package,
+ Phone,
+ Printer,
+ RotateCcw,
+ ScanLine,
+ Tag,
+ Trash2,
+ Truck,
+ Warehouse,
+ X,
+ type LucideIcon,
 } from 'lucide-react'
 import { Skeleton, StatusPill } from '@afterlead/ui'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@afterlead/ui/primitives/hover-card'
@@ -30,356 +30,356 @@ import { cn } from '@/lib/utils'
 import type { OrderAction, OrderActionIcon } from '@/pages/orders/order-actions'
 
 export const ORDER_ACTION_ICON: Record<OrderActionIcon, LucideIcon> = {
-  eye: Eye,
-  phone: Phone,
-  message: MessageCircle,
-  check: Check,
-  clock: Clock,
-  x: X,
-  package: Package,
-  warehouse: Warehouse,
-  printer: Printer,
-  truck: Truck,
-  scan: ScanLine,
-  tag: Tag,
-  rotate: RotateCcw,
-  trash: Trash2,
-  map: MapPin,
+ eye: Eye,
+ phone: Phone,
+ message: MessageCircle,
+ check: Check,
+ clock: Clock,
+ x: X,
+ package: Package,
+ warehouse: Warehouse,
+ printer: Printer,
+ truck: Truck,
+ scan: ScanLine,
+ tag: Tag,
+ rotate: RotateCcw,
+ trash: Trash2,
+ map: MapPin,
 }
 
 function telHref(phone: string) {
-  const digits = phone.replace(/\D/g, '')
-  const local = digits.startsWith('216') ? digits.slice(3) : digits.replace(/^0+/, '')
-  return local ? `tel:+216${local}` : null
+ const digits = phone.replace(/\D/g, '')
+ const local = digits.startsWith('216') ? digits.slice(3) : digits.replace(/^0+/, '')
+ return local ? `tel:+216${local}` : null
 }
 
 /** Petite icône d’action visible au survol de la ligne. */
 function HoverIconLink({
-  label,
-  href,
-  onClick,
-  external,
-  children,
+ label,
+ href,
+ onClick,
+ external,
+ children,
 }: {
-  label: string
-  href?: string
-  onClick?: () => void
-  external?: boolean
-  children: ReactNode
+ label: string
+ href?: string
+ onClick?: () => void
+ external?: boolean
+ children: ReactNode
 }) {
-  const className =
-    'size-5 rounded-md text-neutral-400 focus-visible:ring-offset-0 hover:text-neutral-800 dark:hover:text-neutral-100 [&_svg]:size-3'
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {href ? (
-          <Button asChild variant="ghost" size="icon-sm" className={className}>
-            <a
-              href={href}
-              aria-label={label}
-              onClick={(e) => e.stopPropagation()}
-              {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
-            >
-              {children}
-            </a>
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label}
-            className={className}
-            onClick={(e) => {
-              e.stopPropagation()
-              onClick?.()
-            }}
-          >
-            {children}
-          </Button>
-        )}
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  )
+ const className =
+ 'size-5 rounded-md text-ink-disabled focus-visible:ring-offset-0 hover:text-ink hover:text-ink-disabled [&_svg]:size-3'
+ return (
+ <Tooltip>
+ <TooltipTrigger asChild>
+ {href ? (
+ <Button asChild variant="ghost" size="icon-sm" className={className}>
+ <a
+ href={href}
+ aria-label={label}
+ onClick={(e) => e.stopPropagation()}
+ {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
+ >
+ {children}
+ </a>
+ </Button>
+ ) : (
+ <Button
+ type="button"
+ variant="ghost"
+ size="icon-sm"
+ aria-label={label}
+ className={className}
+ onClick={(e) => {
+ e.stopPropagation()
+ onClick?.()
+ }}
+ >
+ {children}
+ </Button>
+ )}
+ </TooltipTrigger>
+ <TooltipContent>{label}</TooltipContent>
+ </Tooltip>
+ )
 }
 
 /** Client : nom seul (une ligne) ; ref / canal si la colonne Commande est masquée. */
 export function OrderClientCell({
-  name,
-  orderNumber,
-  channel,
-  onOpen,
-  className,
+ name,
+ orderNumber,
+ channel,
+ onOpen,
+ className,
 }: {
-  name: string
-  /** Absent quand la colonne Réf. est affichée. */
-  orderNumber?: string
-  channel?: ReactNode
-  onOpen: () => void
-  className?: string
+ name: string
+ /** Absent quand la colonne Réf. est affichée. */
+ orderNumber?: string
+ channel?: ReactNode
+ onOpen: () => void
+ className?: string
 }) {
-  return (
-    <div className={cn('flex min-w-0 items-center', className)}>
-      <Button
-        type="button"
-        variant="link"
-        onClick={onOpen}
-        title={name}
-        className={cn(
-          'h-auto min-w-0 max-w-full justify-start rounded-sm border-0 p-0 text-body-md focus-visible:ring-offset-0 active:not-aria-[haspopup]:scale-100',
-          dt.primary,
-        )}
-      >
-        <span className={dt.truncate}>{name}</span>
-      </Button>
-      {orderNumber ? (
-        <span
-          className={cn('ms-1.5 inline-flex min-w-0 shrink-[4] items-center gap-1 text-body-xs', dt.tertiary, dt.nums)}
-          title={`#${orderNumber}`}
-        >
-          {channel}
-          <span className={cn('min-w-0 font-mono', dt.truncate)}>#{orderNumber}</span>
-        </span>
-      ) : null}
-    </div>
-  )
+ return (
+ <div className={cn('flex min-w-0 items-center', className)}>
+ <Button
+ type="button"
+ variant="link"
+ onClick={onOpen}
+ title={name}
+ className={cn(
+ 'h-auto min-w-0 max-w-full justify-start rounded-sm border-0 p-0 text-body-md focus-visible:ring-offset-0 active:not-aria-[haspopup]:scale-100',
+ dt.primary,
+ )}
+ >
+ <span className={dt.truncate}>{name}</span>
+ </Button>
+ {orderNumber ? (
+ <span
+ className={cn('ms-1.5 inline-flex min-w-0 shrink-[4] items-center gap-1 text-body-xs', dt.tertiary, dt.nums)}
+ title={`#${orderNumber}`}
+ >
+ {channel}
+ <span className={cn('min-w-0 font-mono', dt.truncate)}>#{orderNumber}</span>
+ </span>
+ ) : null}
+ </div>
+ )
 }
 
 /** Numéro de commande (#ref en gras). */
 export function OrderRefCell({
-  id,
-  channel,
-  onOpen,
+ id,
+ channel,
+ onOpen,
 }: {
-  id: string
-  channel?: ReactNode
-  onOpen?: () => void
+ id: string
+ channel?: ReactNode
+ onOpen?: () => void
 }) {
-  const body = (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-      {channel ? <span className="shrink-0">{channel}</span> : null}
-      <span className={cn('text-body-md font-semibold', dt.primary, dt.nums)}>#{id}</span>
-    </span>
-  )
-  if (onOpen) {
-    return (
-      <Button
-        type="button"
-        variant="link"
-        onClick={onOpen}
-        title={`#${id}`}
-        className="h-auto min-w-0 justify-start rounded-sm border-0 p-0 focus-visible:ring-offset-0"
-      >
-        {body}
-      </Button>
-    )
-  }
-  return body
+ const body = (
+ <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+ {channel ? <span className="shrink-0">{channel}</span> : null}
+ <span className={cn('text-body-md font-semibold', dt.primary, dt.nums)}>#{id}</span>
+ </span>
+ )
+ if (onOpen) {
+ return (
+ <Button
+ type="button"
+ variant="link"
+ onClick={onOpen}
+ title={`#${id}`}
+ className="h-auto min-w-0 justify-start rounded-sm border-0 p-0 focus-visible:ring-offset-0"
+ >
+ {body}
+ </Button>
+ )
+ }
+ return body
 }
 
 /** Téléphone seul (colonne dédiée). */
 export function OrderPhoneCell({ phone }: { phone: string }) {
-  const { t } = useI18n()
-  const tel = phone ? telHref(phone) : null
-  if (!phone) return <span className={cn('text-body-md', dt.tertiary)}>—</span>
-  return (
-    <span className={cn('inline-flex min-w-0 items-center gap-0.5 text-heading-md', dt.secondary, dt.nums)}>
-      <span className={dt.truncate} title={phone}>
-        {formatPhoneGroups(phone)}
-      </span>
-      <span className="inline-flex items-center gap-0.5 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100">
-        {tel ? (
-          <HoverIconLink label={t('ordersUi.list.call')} href={tel}>
-            <Phone aria-hidden />
-          </HoverIconLink>
-        ) : null}
-        <HoverIconLink label={t('ordersUi.list.whatsapp')} href={whatsappUrl(phone)} external>
-          <MessageCircle aria-hidden />
-        </HoverIconLink>
-        <HoverIconLink
-          label={t('ordersUi.list.copyPhone')}
-          onClick={() => void navigator.clipboard?.writeText(phone.replace(/\D/g, '') || phone)}
-        >
-          <Copy aria-hidden />
-        </HoverIconLink>
-      </span>
-    </span>
-  )
+ const { t } = useI18n()
+ const tel = phone ? telHref(phone) : null
+ if (!phone) return <span className={cn('text-body-md', dt.tertiary)}>—</span>
+ return (
+ <span className={cn('inline-flex min-w-0 items-center gap-0.5 text-heading-md', dt.secondary, dt.nums)}>
+ <span className={dt.truncate} title={phone}>
+ {formatPhoneGroups(phone)}
+ </span>
+ <span className="inline-flex items-center gap-0.5 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100">
+ {tel ? (
+ <HoverIconLink label={t('ordersUi.list.call')} href={tel}>
+ <Phone aria-hidden />
+ </HoverIconLink>
+ ) : null}
+ <HoverIconLink label={t('ordersUi.list.whatsapp')} href={whatsappUrl(phone)} external>
+ <MessageCircle aria-hidden />
+ </HoverIconLink>
+ <HoverIconLink
+ label={t('ordersUi.list.copyPhone')}
+ onClick={() => void navigator.clipboard?.writeText(phone.replace(/\D/g, '') || phone)}
+ >
+ <Copy aria-hidden />
+ </HoverIconLink>
+ </span>
+ </span>
+ )
 }
 
 export type OrderProductItem = {
-  name: string
-  qty: number
-  imageUrl?: string
-  variant?: string
-  /** Formatted unit price for the articles popover. */
-  unitPrice?: string
-  nonPhysical?: boolean
+ name: string
+ qty: number
+ imageUrl?: string
+ variant?: string
+ /** Formatted unit price for the articles popover. */
+ unitPrice?: string
+ nonPhysical?: boolean
 }
 
 function variantSuffix(variant?: string) {
-  return variant && !/^default(\s*title)?$/i.test(variant.trim()) ? variant : null
+ return variant && !/^default(\s*title)?$/i.test(variant.trim()) ? variant : null
 }
 
 /** Articles : « N articles ▾ » (units) avec vignettes / prix unitaire au survol. */
 export function OrderArticlesCell({
-  items,
-  count,
-  lineCount,
+ items,
+ count,
+ lineCount,
 }: {
-  items: OrderProductItem[]
-  /** Total units (sum of quantities). */
-  count: number
-  /** Total lines when the API truncated `items`. */
-  lineCount?: number
+ items: OrderProductItem[]
+ /** Total units (sum of quantities). */
+ count: number
+ /** Total lines when the API truncated `items`. */
+ lineCount?: number
 }) {
-  const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const units = Math.max(count, items.reduce((s, p) => s + (p.qty || 0), 0))
-  const lines = lineCount ?? items.length
-  if (units === 0) return <span className={cn('text-label', dt.tertiary)}>—</span>
-  const label = units === 1 ? t('ordersUi.list.oneArticle') : t('ordersUi.list.nArticles', { count: units })
-  return (
-    <HoverCard open={open} onOpenChange={setOpen} openDelay={120} closeDelay={80}>
-      <HoverCardTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-expanded={open}
-          onClick={(e) => {
-            e.stopPropagation()
-            setOpen((v) => !v)
-          }}
-          className={cn(
-            'h-5 gap-0.5 rounded-md px-0 text-body-md font-normal text-foreground hover:bg-transparent focus-visible:ring-offset-0',
-            dt.nums,
-          )}
-        >
-          <span>{label}</span>
-          <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
-        </Button>
-      </HoverCardTrigger>
-      <HoverCardContent
-        align="start"
-        className="min-w-[20rem] w-[min(100vw-2rem,26.25rem)] max-w-[26.25rem] p-2"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <p className={cn('px-1 pb-1.5 text-body-xs uppercase', dt.secondary)}>
-          {t('ordersUi.list.itemsTitle', { count: units })}
-        </p>
-        <ul className="flex flex-col gap-1.5">
-          {items.map((p, i) => (
-            <li key={`${p.name}-${i}`} className="flex items-center gap-2.5 rounded-md px-1 py-0.5">
-              <ImageThumb src={p.imageUrl} name={p.name} size={32} />
-              <span className="min-w-0 flex-1">
-                <span className={cn('block text-body-md line-clamp-2', dt.primary)}>
-                  {p.name}
-                </span>
-                {variantSuffix(p.variant) ? (
-                  <span className={cn('mt-0.5 block text-body-xs', dt.truncate, dt.secondary)}>
-                    {variantSuffix(p.variant)}
-                  </span>
-                ) : null}
-              </span>
-              <span className="shrink-0 text-end">
-                <span className={cn('block text-body-sm font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
-                {p.unitPrice ? (
-                  <span className={cn('block text-body-xs', dt.nums, dt.secondary)}>{p.unitPrice}</span>
-                ) : null}
-              </span>
-            </li>
-          ))}
-          {lines > items.length ? (
-            <li className={cn('px-1 text-body-xs', dt.tertiary)}>
-              {t('ordersUi.list.moreItems', { count: lines - items.length })}
-            </li>
-          ) : null}
-        </ul>
-      </HoverCardContent>
-    </HoverCard>
-  )
+ const { t } = useI18n()
+ const [open, setOpen] = useState(false)
+ const units = Math.max(count, items.reduce((s, p) => s + (p.qty || 0), 0))
+ const lines = lineCount ?? items.length
+ if (units === 0) return <span className={cn('text-label', dt.tertiary)}>—</span>
+ const label = units === 1 ? t('ordersUi.list.oneArticle') : t('ordersUi.list.nArticles', { count: units })
+ return (
+ <HoverCard open={open} onOpenChange={setOpen} openDelay={120} closeDelay={80}>
+ <HoverCardTrigger asChild>
+ <Button
+ type="button"
+ variant="ghost"
+ size="sm"
+ aria-expanded={open}
+ onClick={(e) => {
+ e.stopPropagation()
+ setOpen((v) => !v)
+ }}
+ className={cn(
+ 'h-5 gap-0.5 rounded-md px-0 text-body-md font-normal text-foreground hover:bg-transparent focus-visible:ring-offset-0',
+ dt.nums,
+ )}
+ >
+ <span>{label}</span>
+ <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
+ </Button>
+ </HoverCardTrigger>
+ <HoverCardContent
+ align="start"
+ className="min-w-[20rem] w-[min(100vw-2rem,26.25rem)] max-w-[26.25rem] p-2"
+ onClick={(e) => e.stopPropagation()}
+ >
+ <p className={cn('px-1 pb-1.5 text-body-xs uppercase', dt.secondary)}>
+ {t('ordersUi.list.itemsTitle', { count: units })}
+ </p>
+ <ul className="flex flex-col gap-1.5">
+ {items.map((p, i) => (
+ <li key={`${p.name}-${i}`} className="flex items-center gap-2.5 rounded-md px-1 py-0.5">
+ <ImageThumb src={p.imageUrl} name={p.name} size={32} />
+ <span className="min-w-0 flex-1">
+ <span className={cn('block text-body-md line-clamp-2', dt.primary)}>
+ {p.name}
+ </span>
+ {variantSuffix(p.variant) ? (
+ <span className={cn('mt-0.5 block text-body-xs', dt.truncate, dt.secondary)}>
+ {variantSuffix(p.variant)}
+ </span>
+ ) : null}
+ </span>
+ <span className="shrink-0 text-end">
+ <span className={cn('block text-body-sm font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
+ {p.unitPrice ? (
+ <span className={cn('block text-body-xs', dt.nums, dt.secondary)}>{p.unitPrice}</span>
+ ) : null}
+ </span>
+ </li>
+ ))}
+ {lines > items.length ? (
+ <li className={cn('px-1 text-body-xs', dt.tertiary)}>
+ {t('ordersUi.list.moreItems', { count: lines - items.length })}
+ </li>
+ ) : null}
+ </ul>
+ </HoverCardContent>
+ </HoverCard>
+ )
 }
 
 /** Produits : vignette + nom du premier article, puce « +N » avec la liste au survol. */
 export function OrderProductsCell({
-  items,
-  count,
-  trailing,
+ items,
+ count,
+ trailing,
 }: {
-  items: OrderProductItem[]
-  /** Nombre total de lignes (peut dépasser `items` sur les anciennes réponses). */
-  count: number
-  trailing?: ReactNode
+ items: OrderProductItem[]
+ /** Nombre total de lignes (peut dépasser `items` sur les anciennes réponses). */
+ count: number
+ trailing?: ReactNode
 }) {
-  const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const first = items[0]
-  if (!first) return <span className={dt.tertiary}>—</span>
-  const extra = Math.max(0, count - 1)
-  return (
-    <div className="flex min-w-0 max-w-full items-center gap-2">
-      <ImageThumb src={first.imageUrl} name={first.name} size={28} />
-      <span className="min-w-0 flex-1 leading-4">
-        <span className={cn('block text-heading-md', dt.truncate, dt.primary)} title={first.name}>
-          {first.name}
-        </span>
-        {first.qty > 1 || variantSuffix(first.variant) ? (
-          <span className={cn('block text-body-xs', dt.truncate, dt.secondary, dt.nums)}>
-            {[variantSuffix(first.variant), first.qty > 1 ? `×${first.qty}` : null].filter(Boolean).join(' · ')}
-          </span>
-        ) : null}
-      </span>
-      {extra > 0 ? (
-        <HoverCard open={open} onOpenChange={setOpen} openDelay={120} closeDelay={80}>
-          <HoverCardTrigger asChild>
-            <Button
-              type="button"
-              variant="subtle"
-              size="sm"
-              aria-expanded={open}
-              onClick={(e) => {
-                e.stopPropagation()
-                setOpen((v) => !v)
-              }}
-              className={cn(
-                'h-5 rounded-full px-1.5 text-body-xs text-neutral-600 focus-visible:ring-offset-0 dark:text-neutral-300',
-                dt.nums,
-              )}
-            >
-              {t('ordersUi.list.moreItems', { count: extra })}
-            </Button>
-          </HoverCardTrigger>
-          <HoverCardContent align="start" className="w-72 p-2" onClick={(e) => e.stopPropagation()}>
-            <p className={cn('px-1 pb-1.5 text-body-xs uppercase', dt.secondary)}>
-              {t('ordersUi.list.itemsTitle', { count })}
-            </p>
-            <ul className="flex flex-col gap-1.5">
-              {items.map((p, i) => (
-                <li key={`${p.name}-${i}`} className="flex items-center gap-2.5 rounded-md px-1 py-0.5">
-                  <ImageThumb src={p.imageUrl} name={p.name} size={32} />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn('block text-body-md', dt.truncate, dt.primary)}>{p.name}</span>
-                    {variantSuffix(p.variant) ? (
-                      <span className={cn('block text-body-xs', dt.truncate, dt.secondary)}>{variantSuffix(p.variant)}</span>
-                    ) : null}
-                  </span>
-                  <span className={cn('shrink-0 text-body-sm font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
-                </li>
-              ))}
-              {count > items.length ? (
-                <li className={cn('px-1 text-body-xs', dt.tertiary)}>
-                  {t('ordersUi.list.moreItems', { count: count - items.length })}
-                </li>
-              ) : null}
-            </ul>
-          </HoverCardContent>
-        </HoverCard>
-      ) : null}
-      {trailing}
-    </div>
-  )
+ const { t } = useI18n()
+ const [open, setOpen] = useState(false)
+ const first = items[0]
+ if (!first) return <span className={dt.tertiary}>—</span>
+ const extra = Math.max(0, count - 1)
+ return (
+ <div className="flex min-w-0 max-w-full items-center gap-2">
+ <ImageThumb src={first.imageUrl} name={first.name} size={28} />
+ <span className="min-w-0 flex-1 leading-4">
+ <span className={cn('block text-heading-md', dt.truncate, dt.primary)} title={first.name}>
+ {first.name}
+ </span>
+ {first.qty > 1 || variantSuffix(first.variant) ? (
+ <span className={cn('block text-body-xs', dt.truncate, dt.secondary, dt.nums)}>
+ {[variantSuffix(first.variant), first.qty > 1 ? `×${first.qty}` : null].filter(Boolean).join(' · ')}
+ </span>
+ ) : null}
+ </span>
+ {extra > 0 ? (
+ <HoverCard open={open} onOpenChange={setOpen} openDelay={120} closeDelay={80}>
+ <HoverCardTrigger asChild>
+ <Button
+ type="button"
+ variant="subtle"
+ size="sm"
+ aria-expanded={open}
+ onClick={(e) => {
+ e.stopPropagation()
+ setOpen((v) => !v)
+ }}
+ className={cn(
+ 'h-5 rounded-full px-1.5 text-body-xs text-ink focus-visible:ring-offset-0 text-ink-disabled',
+ dt.nums,
+ )}
+ >
+ {t('ordersUi.list.moreItems', { count: extra })}
+ </Button>
+ </HoverCardTrigger>
+ <HoverCardContent align="start" className="w-72 p-2" onClick={(e) => e.stopPropagation()}>
+ <p className={cn('px-1 pb-1.5 text-body-xs uppercase', dt.secondary)}>
+ {t('ordersUi.list.itemsTitle', { count })}
+ </p>
+ <ul className="flex flex-col gap-1.5">
+ {items.map((p, i) => (
+ <li key={`${p.name}-${i}`} className="flex items-center gap-2.5 rounded-md px-1 py-0.5">
+ <ImageThumb src={p.imageUrl} name={p.name} size={32} />
+ <span className="min-w-0 flex-1">
+ <span className={cn('block text-body-md', dt.truncate, dt.primary)}>{p.name}</span>
+ {variantSuffix(p.variant) ? (
+ <span className={cn('block text-body-xs', dt.truncate, dt.secondary)}>{variantSuffix(p.variant)}</span>
+ ) : null}
+ </span>
+ <span className={cn('shrink-0 text-body-sm font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>
+ </li>
+ ))}
+ {count > items.length ? (
+ <li className={cn('px-1 text-body-xs', dt.tertiary)}>
+ {t('ordersUi.list.moreItems', { count: count - items.length })}
+ </li>
+ ) : null}
+ </ul>
+ </HoverCardContent>
+ </HoverCard>
+ ) : null}
+ {trailing}
+ </div>
+ )
 }
 
 /**
@@ -387,112 +387,112 @@ export function OrderProductsCell({
  * seule l’exception (déjà payée) est signalée.
  */
 export function OrderTotalCell({
-  amount,
-  currency,
-  zero,
-  cod,
+ amount,
+ currency,
+ zero,
+ cod,
 }: {
-  amount: string
-  currency?: string
-  zero?: boolean
-  cod: boolean
+ amount: string
+ currency?: string
+ zero?: boolean
+ cod: boolean
 }) {
-  const { t } = useI18n()
-  return (
-    <div className={cn('inline-flex flex-col items-end', dt.nums, dt.nowrap)}>
-      <span className={cn('inline-flex items-baseline gap-0.5 leading-5', zero ? dt.tertiary : dt.primary)}>
-        <span className={cn('text-body-md', zero ? 'font-normal' : 'font-medium')}>{amount}</span>
-        {currency ? <span className={cn('text-body-sm', dt.secondary)}>{currency}</span> : null}
-      </span>
-      {cod ? null : (
-        <span
-          title={t('ordersUi.list.paidTitle')}
-          className="rounded bg-emerald-500/10 px-1 text-body-xs text-emerald-700 dark:text-emerald-300"
-        >
-          {t('ordersUi.list.paid')}
-        </span>
-      )}
-    </div>
-  )
+ const { t } = useI18n()
+ return (
+ <div className={cn('inline-flex flex-col items-end', dt.nums, dt.nowrap)}>
+ <span className={cn('inline-flex items-baseline gap-0.5 leading-5', zero ? dt.tertiary : dt.primary)}>
+ <span className={cn('text-body-md', zero ? 'font-normal' : 'font-medium')}>{amount}</span>
+ {currency ? <span className={cn('text-body-sm', dt.secondary)}>{currency}</span> : null}
+ </span>
+ {cod ? null : (
+ <span
+ title={t('ordersUi.list.paidTitle')}
+ className="rounded bg-tone-success/10 px-1 text-body-xs text-tone-success-fg text-tone-success"
+ >
+ {t('ordersUi.list.paid')}
+ </span>
+ )}
+ </div>
+ )
 }
 
 /** Âge dans l’étape : « il y a 22 h », orange puis rouge quand le SLA de l’étape est dépassé. */
 export type OrderAgeTone = 'ok' | 'warn' | 'late'
 
 const AGE_TONE: Record<OrderAgeTone, string> = {
-  ok: '',
-  warn: 'font-medium text-amber-600 dark:text-amber-400',
-  late: 'font-medium text-red-600 dark:text-red-400',
+ ok: '',
+ warn: 'font-medium text-tone-warning-fg text-tone-warning-fg',
+ late: 'font-medium text-tone-critical-fg text-tone-critical-fg',
 }
 
 export function OrderAgeCell({ label, tone, title }: { label: string; tone: OrderAgeTone; title?: string }) {
-  return (
-    <span title={title} className={cn('text-heading-md', dt.nowrap, dt.nums, tone === 'ok' ? dt.secondary : AGE_TONE[tone])}>
-      {label}
-    </span>
-  )
+ return (
+ <span title={title} className={cn('text-heading-md', dt.nowrap, dt.nums, tone === 'ok' ? dt.secondary : AGE_TONE[tone])}>
+ {label}
+ </span>
+ )
 }
 
 /** Numéro de suivi du livreur, en police monospace, ou un tiret tant que le colis n’est pas envoyé. */
 export function OrderTrackingCell({ value }: { value?: string | null }) {
-  if (!value) return <span className={cn('text-body-md', dt.tertiary)}>—</span>
-  return (
-    <span className={cn('font-mono text-body-xs', dt.secondary, dt.truncate)} title={value}>
-      {value}
-    </span>
-  )
+ if (!value) return <span className={cn('text-body-md', dt.tertiary)}>—</span>
+ return (
+ <span className={cn('font-mono text-body-xs', dt.secondary, dt.truncate)} title={value}>
+ {value}
+ </span>
+ )
 }
 
 export type OrderFlagTone = 'amber' | 'red' | 'violet' | 'blue' | 'neutral' | 'green'
 
 export type OrderFlag = {
-  id: string
-  icon: LucideIcon
-  tone: OrderFlagTone
-  label: string
-  /** Text pill (icon + label) instead of an icon-only chip — for state badges like « Imprimée ». */
-  showLabel?: boolean
-  /** Short wording of the text pill (the full `label` stays in the tooltip). */
-  short?: string
-  /** Contour seul (ex. « Pas appelé »). */
-  ghost?: boolean
+ id: string
+ icon: LucideIcon
+ tone: OrderFlagTone
+ label: string
+ /** Text pill (icon + label) instead of an icon-only chip — for state badges like « Imprimée ». */
+ showLabel?: boolean
+ /** Short wording of the text pill (the full `label` stays in the tooltip). */
+ short?: string
+ /** Contour seul (ex. « Pas appelé »). */
+ ghost?: boolean
 }
 
 const FLAG_PILL_TONE: Record<OrderFlagTone, 'green' | 'amber' | 'red' | 'blue' | 'neutral' | 'violet'> = {
-  green: 'green',
-  amber: 'amber',
-  red: 'red',
-  violet: 'violet',
-  blue: 'blue',
-  neutral: 'neutral',
+ green: 'green',
+ amber: 'amber',
+ red: 'red',
+ violet: 'violet',
+ blue: 'blue',
+ neutral: 'neutral',
 }
 
 /** Puce d’alerte : pastille 20px (StatusPill), détail dans l’infobulle. */
 export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
-  const Icon = flag.icon
-  const text = flag.short ?? flag.label
-  const tone = FLAG_PILL_TONE[flag.tone]
-  const pill = (
-    <StatusPill
-      label={text}
-      tone={tone}
-      icon={<Icon className="size-3" strokeWidth={2.25} />}
-      className={cn(
-        'max-w-[10.5rem] px-1.5 font-medium',
-        flag.ghost && 'border-surface-border bg-transparent text-muted-foreground shadow-[inset_0_0_0_1px] shadow-surface-border',
-      )}
-    />
-  )
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span role="img" aria-label={flag.label} tabIndex={0} className="inline-flex shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
-          {pill}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64">{flag.label}</TooltipContent>
-    </Tooltip>
-  )
+ const Icon = flag.icon
+ const text = flag.short ?? flag.label
+ const tone = FLAG_PILL_TONE[flag.tone]
+ const pill = (
+ <StatusPill
+ label={text}
+ tone={tone}
+ icon={<Icon className="size-3" strokeWidth={2.25} />}
+ className={cn(
+ 'max-w-[10.5rem] px-1.5 font-medium',
+ flag.ghost && 'border-surface-border bg-transparent text-muted-foreground shadow-[inset_0_0_0_1px] shadow-surface-border',
+ )}
+ />
+ )
+ return (
+ <Tooltip>
+ <TooltipTrigger asChild>
+ <span role="img" aria-label={flag.label} tabIndex={0} className="inline-flex shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+ {pill}
+ </span>
+ </TooltipTrigger>
+ <TooltipContent className="max-w-64">{flag.label}</TooltipContent>
+ </Tooltip>
+ )
 }
 
 /**
@@ -500,166 +500,166 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
  * Never clip (« En retard » + « Pas appelé » must not overflow the column).
  */
 export function OrderFlagsCell({ flags, max = 2 }: { flags: OrderFlag[]; max?: number }) {
-  const hostRef = useRef<HTMLSpanElement>(null)
-  const measureRef = useRef<HTMLSpanElement>(null)
-  const [fit, setFit] = useState(Math.min(max, flags.length || 1))
-  // State badges (« Imprimée ») come first so they are never pushed into the « +N » overflow.
-  const ordered = [...flags.filter((f) => f.showLabel), ...flags.filter((f) => !f.showLabel)]
+ const hostRef = useRef<HTMLSpanElement>(null)
+ const measureRef = useRef<HTMLSpanElement>(null)
+ const [fit, setFit] = useState(Math.min(max, flags.length || 1))
+ // State badges (« Imprimée ») come first so they are never pushed into the « +N » overflow.
+ const ordered = [...flags.filter((f) => f.showLabel), ...flags.filter((f) => !f.showLabel)]
 
-  useLayoutEffect(() => {
-    if (!ordered.length) return
-    const measure = () => {
-      const host = hostRef.current
-      const row = measureRef.current
-      if (!host || !row) return
-      const avail = host.clientWidth
-      if (avail <= 0) return
-      const chips = [...row.querySelectorAll<HTMLElement>('[data-flag-measure]')]
-      if (!chips.length) return
-      const gap = 4
-      const plusW = 28
-      const w0 = chips[0]?.getBoundingClientRect().width ?? 0
-      const w1 = chips[1]?.getBoundingClientRect().width ?? 0
-      let next = 1
-      if (ordered.length === 1) {
-        next = 1
-      } else if (w0 + gap + w1 <= avail + 0.5) {
-        // Two fit — show at most `max`, then +N for the rest.
-        next = Math.min(max, ordered.length)
-        if (ordered.length > max) {
-          // Ensure +N still fits beside the two badges.
-          if (w0 + gap + w1 + gap + plusW > avail + 0.5) next = 1
-        }
-      } else {
-        // Two don't fit → 1 + +N (never clip).
-        next = 1
-      }
-      setFit((prev) => (prev === next ? prev : next))
-    }
-    measure()
-    const host = hostRef.current
-    if (!host) return
-    const ro = new ResizeObserver(measure)
-    ro.observe(host)
-    return () => ro.disconnect()
-  }, [ordered, max])
+ useLayoutEffect(() => {
+ if (!ordered.length) return
+ const measure = () => {
+ const host = hostRef.current
+ const row = measureRef.current
+ if (!host || !row) return
+ const avail = host.clientWidth
+ if (avail <= 0) return
+ const chips = [...row.querySelectorAll<HTMLElement>('[data-flag-measure]')]
+ if (!chips.length) return
+ const gap = 4
+ const plusW = 28
+ const w0 = chips[0]?.getBoundingClientRect().width ?? 0
+ const w1 = chips[1]?.getBoundingClientRect().width ?? 0
+ let next = 1
+ if (ordered.length === 1) {
+ next = 1
+ } else if (w0 + gap + w1 <= avail + 0.5) {
+ // Two fit — show at most `max`, then +N for the rest.
+ next = Math.min(max, ordered.length)
+ if (ordered.length > max) {
+ // Ensure +N still fits beside the two badges.
+ if (w0 + gap + w1 + gap + plusW > avail + 0.5) next = 1
+ }
+ } else {
+ // Two don't fit → 1 + +N (never clip).
+ next = 1
+ }
+ setFit((prev) => (prev === next ? prev : next))
+ }
+ measure()
+ const host = hostRef.current
+ if (!host) return
+ const ro = new ResizeObserver(measure)
+ ro.observe(host)
+ return () => ro.disconnect()
+ }, [ordered, max])
 
-  if (!flags.length) return <span className={cn('text-body-sm', dt.tertiary)}>—</span>
-  const visible = ordered.slice(0, fit)
-  const hidden = ordered.slice(fit)
-  return (
-    <span ref={hostRef} className="relative flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-hidden whitespace-nowrap">
-      {/* Offscreen measure of every badge at full width. */}
-      <span
-        ref={measureRef}
-        aria-hidden
-        className="pointer-events-none absolute flex h-0 overflow-hidden opacity-0"
-      >
-        {ordered.map((flag) => (
-          <span key={flag.id} data-flag-measure className="inline-flex shrink-0">
-            <OrderFlagChip flag={flag} />
-          </span>
-        ))}
-      </span>
-      {visible.map((flag) => (
-        <OrderFlagChip key={flag.id} flag={flag} />
-      ))}
-      {hidden.length ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span tabIndex={0} className={cn('shrink-0 text-body-xs outline-none', dt.secondary, dt.nums)}>
-              +{hidden.length}
-            </span>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-64">{hidden.map((f) => f.label).join(' · ')}</TooltipContent>
-        </Tooltip>
-      ) : null}
-    </span>
-  )
+ if (!flags.length) return <span className={cn('text-body-sm', dt.tertiary)}>—</span>
+ const visible = ordered.slice(0, fit)
+ const hidden = ordered.slice(fit)
+ return (
+ <span ref={hostRef} className="relative flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-hidden whitespace-nowrap">
+ {/* Offscreen measure of every badge at full width. */}
+ <span
+ ref={measureRef}
+ aria-hidden
+ className="pointer-events-none absolute flex h-0 overflow-hidden opacity-0"
+ >
+ {ordered.map((flag) => (
+ <span key={flag.id} data-flag-measure className="inline-flex shrink-0">
+ <OrderFlagChip flag={flag} />
+ </span>
+ ))}
+ </span>
+ {visible.map((flag) => (
+ <OrderFlagChip key={flag.id} flag={flag} />
+ ))}
+ {hidden.length ? (
+ <Tooltip>
+ <TooltipTrigger asChild>
+ <span tabIndex={0} className={cn('shrink-0 text-body-xs outline-none', dt.secondary, dt.nums)}>
+ +{hidden.length}
+ </span>
+ </TooltipTrigger>
+ <TooltipContent className="max-w-64">{hidden.map((f) => f.label).join(' · ')}</TooltipContent>
+ </Tooltip>
+ ) : null}
+ </span>
+ )
 }
 
 /** Barre d’actions rapides, affichée au survol de la ligne à gauche du menu « … ». */
 export function RowQuickActions({
-  actions,
-  onRun,
+ actions,
+ onRun,
 }: {
-  actions: OrderAction[]
-  onRun: (action: OrderAction) => void
+ actions: OrderAction[]
+ onRun: (action: OrderAction) => void
 }) {
-  if (!actions.length) return null
-  return (
-    <span
-      className={cn(
-        'pointer-events-none absolute end-full top-1/2 z-[3] me-1 flex -translate-y-1/2 translate-x-1 items-center gap-0.5 rounded-lg border border-surface-border bg-surface-3 p-0.5 opacity-0 shadow-pop transition-[opacity,transform] duration-[140ms] ease-out rtl:-translate-x-1',
-        'group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-x-0 group-focus-within:opacity-100',
-      )}
-    >
-      {actions.map((action) => {
-        const Icon = ORDER_ACTION_ICON[action.icon]
-        return (
-          <Tooltip key={action.id}>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={action.label}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onRun(action)
-                }}
-                className={cn(
-                  'rounded-md focus-visible:ring-offset-0',
-                  action.primary
-                    ? 'text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-400/15 dark:hover:text-emerald-200'
-                    : 'text-neutral-600 dark:text-neutral-300',
-                )}
-              >
-                <Icon className="size-4" aria-hidden />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{action.label}</TooltipContent>
-          </Tooltip>
-        )
-      })}
-    </span>
-  )
+ if (!actions.length) return null
+ return (
+ <span
+ className={cn(
+ 'pointer-events-none absolute end-full top-1/2 z-[3] me-1 flex -translate-y-1/2 translate-x-1 items-center gap-0.5 rounded-lg border border-surface-border bg-surface-3 p-0.5 opacity-0 shadow-pop transition-[opacity,transform] duration-[140ms] ease-out rtl:-translate-x-1',
+ 'group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-x-0 group-focus-within:opacity-100',
+ )}
+ >
+ {actions.map((action) => {
+ const Icon = ORDER_ACTION_ICON[action.icon]
+ return (
+ <Tooltip key={action.id}>
+ <TooltipTrigger asChild>
+ <Button
+ type="button"
+ variant="ghost"
+ size="icon-sm"
+ aria-label={action.label}
+ onClick={(e) => {
+ e.stopPropagation()
+ onRun(action)
+ }}
+ className={cn(
+ 'rounded-md focus-visible:ring-offset-0',
+ action.primary
+ ? 'text-tone-success-fg hover:bg-tone-success/10 hover:text-tone-success-fg text-tone-success hover:bg-tone-success/15 hover:text-tone-success'
+ : 'text-ink text-ink-disabled',
+ )}
+ >
+ <Icon className="size-4" aria-hidden />
+ </Button>
+ </TooltipTrigger>
+ <TooltipContent>{action.label}</TooltipContent>
+ </Tooltip>
+ )
+ })}
+ </span>
+ )
 }
 
 /** Cellules de chargement calquées sur la nouvelle mise en page de la liste. */
 export function OrderSkeletonCell({ columnId, index }: { columnId: string; index: number }) {
-  const w = (base: number) => `${base + ((index * 7) % 5) * 6}%`
-  const line = (width: string | number) => <Skeleton className="h-3 max-h-3 w-full rounded-sm" style={{ width }} />
-  switch (columnId) {
-    case 'select':
-      return <Skeleton className="mx-auto size-3.5 rounded-[4px]" />
-    case 'client':
-    case 'ref':
-    case 'phone':
-    case 'created':
-      return line(w(42))
-    case 'products':
-      return line(w(36))
-    case 'total':
-      return <Skeleton className="ms-auto h-3 w-16 rounded-sm" />
-    case 'status':
-      return <Skeleton className="h-5 w-24 rounded-lg" />
-    case 'assignedCarrier':
-      return line(w(55))
-    case 'age':
-      return line(56)
-    case 'flags':
-      return (
-        <div className="flex gap-1">
-          <Skeleton className="h-5 w-16 rounded-lg" />
-          {index % 2 === 0 ? <Skeleton className="h-5 w-14 rounded-lg" /> : null}
-        </div>
-      )
-    case 'gov':
-      return line(w(40))
-    case 'actions':
-      return <Skeleton className="ms-auto size-3.5" />
-    default:
-      return line(w(50))
-  }
+ const w = (base: number) => `${base + ((index * 7) % 5) * 6}%`
+ const line = (width: string | number) => <Skeleton className="h-3 max-h-3 w-full rounded-sm" style={{ width }} />
+ switch (columnId) {
+ case 'select':
+ return <Skeleton className="mx-auto size-3.5 rounded-[4px]" />
+ case 'client':
+ case 'ref':
+ case 'phone':
+ case 'created':
+ return line(w(42))
+ case 'products':
+ return line(w(36))
+ case 'total':
+ return <Skeleton className="ms-auto h-3 w-16 rounded-sm" />
+ case 'status':
+ return <Skeleton className="h-5 w-24 rounded-lg" />
+ case 'assignedCarrier':
+ return line(w(55))
+ case 'age':
+ return line(56)
+ case 'flags':
+ return (
+ <div className="flex gap-1">
+ <Skeleton className="h-5 w-16 rounded-lg" />
+ {index % 2 === 0 ? <Skeleton className="h-5 w-14 rounded-lg" /> : null}
+ </div>
+ )
+ case 'gov':
+ return line(w(40))
+ case 'actions':
+ return <Skeleton className="ms-auto size-3.5" />
+ default:
+ return line(w(50))
+ }
 }
