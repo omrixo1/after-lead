@@ -483,7 +483,7 @@ export function HomePage() {
                         {age}
                       </p>
                     ) : (
-                      <p className="mt-1 text-body-xs text-transparent">—</p>
+                      <span className="mt-1 block h-4" aria-hidden />
                     )}
                   </Link>
                 )

@@ -41,8 +41,8 @@ export function OverdueHandoutsBanner({ warehouseId = null, inline = false }: { 
       role="status"
       data-testid="overdue-handouts"
       className={cn(
-        'flex items-start gap-2.5 bg-amber-500/[0.08] text-sm text-amber-900 dark:text-amber-100',
-        inline ? 'rounded-xl border border-amber-500/30 p-3' : 'border-b border-amber-500/20 px-4 py-2',
+        'flex items-start gap-2.5 bg-warning-soft text-sm text-warning-strong',
+        inline ? 'rounded-xl border-0 p-3' : 'border-b border-warning-soft px-4 py-2',
       )}
     >
       <PackageX className="mt-0.5 size-4 shrink-0" />

@@ -140,12 +140,12 @@ export function ChartCard({
     <>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-kpi-label inline-flex items-center gap-1 text-foreground">
-            <span className={cn(titleHelp && 'border-b border-dotted border-muted-foreground')}>{title}</span>
+          <h3 className="text-kpi-label inline-flex items-center gap-1 text-content">
+            <span className={cn(titleHelp && 'border-b border-dotted border-content-secondary')}>{title}</span>
             {titleHelp ? <HelpTooltip text={titleHelp} side="bottom" /> : null}
           </h3>
           {subtitle != null && subtitle !== '' ? (
-            <p className="text-body-sm mt-0.5 text-muted-foreground">{subtitle}</p>
+            <p className="text-body-sm mt-0.5 text-content-secondary">{subtitle}</p>
           ) : null}
           {headline != null || (delta != null && Number.isFinite(delta)) ? (
             <div className="mt-1 flex flex-wrap items-baseline gap-2">
@@ -154,25 +154,25 @@ export function ChartCard({
                   {headline}
                 </p>
               ) : null}
-              {delta == null || !Number.isFinite(delta) ? (
-                <p className="text-delta nums text-muted-foreground">—</p>
-              ) : delta === 0 ? (
-                <p className="text-delta nums text-muted-foreground">0%</p>
-              ) : (
-                <p
-                  className="text-delta nums"
-                  style={{ color: delta > 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
-                >
-                  {delta > 0 ? '↗' : '↘'} {Math.abs(delta)}%
-                </p>
-              )}
+              {delta != null && Number.isFinite(delta) ? (
+                delta === 0 ? (
+                  <p className="text-delta nums text-content-secondary">0%</p>
+                ) : (
+                  <p
+                    className="text-delta nums"
+                    style={{ color: delta > 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
+                  >
+                    {delta > 0 ? '↗' : '↘'} {Math.abs(delta)}%
+                  </p>
+                )
+              ) : null}
             </div>
           ) : null}
         </div>
         <div className="flex items-center gap-1.5">
           {groupByOptions && groupBy != null && onGroupByChange ? (
             <div className="flex items-center gap-1.5">
-              <span className="text-body-xs text-neutral-400">{t('chart.groupBy')}</span>
+              <span className="text-body-xs text-content-secondary">{t('chart.groupBy')}</span>
               <FilterSelect
                 value={groupBy}
                 onValueChange={(v) => onGroupByChange(v as ChartGroupBy)}
@@ -191,7 +191,7 @@ export function ChartCard({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="inline-flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                className="inline-flex size-7 items-center justify-center rounded-md text-content-secondary hover:bg-fill-hover hover:text-content"
                 aria-label={t('chart.menu')}
               >
                 <MoreHorizontal className="size-4" aria-hidden />
@@ -269,7 +269,7 @@ export function ChartCard({
           <ChartSkeleton height={height} />
         ) : error ? (
           <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 text-center">
-            <p className="text-button text-neutral-500">{error}</p>
+            <p className="text-button text-content-secondary">{error}</p>
             {onRetry ? (
               <Button type="button" size="sm" variant="secondary" onClick={onRetry}>
                 {t('chart.retry')}
@@ -278,7 +278,7 @@ export function ChartCard({
           </div>
         ) : isEmpty ? (
           <div className="flex h-full min-h-[160px] items-center justify-center">
-            <p className="text-body-md text-neutral-500">
+            <p className="text-body-md text-content-secondary">
               {emptyMessage ?? t('chart.empty')}
             </p>
           </div>
@@ -294,11 +294,11 @@ export function ChartCard({
       {showTable && !loading && !isEmpty ? (
         <div className="mt-3 max-h-48 overflow-auto rounded-lg border border-surface-border">
           <table className="w-full text-left text-body-sm">
-            <thead className="sticky top-0 bg-neutral-50 dark:bg-neutral-950">
+            <thead className="sticky top-0 bg-surface-secondary">
               <tr>
-                <th className="px-2 py-1.5 font-medium text-neutral-500">{xKey}</th>
+                <th className="px-2 py-1.5 font-medium text-content-secondary">{xKey}</th>
                 {series.map((s) => (
-                  <th key={s.key} className="px-2 py-1.5 font-medium text-neutral-500">
+                  <th key={s.key} className="px-2 py-1.5 font-medium text-content-secondary">
                     {s.label}
                   </th>
                 ))}
@@ -306,7 +306,7 @@ export function ChartCard({
             </thead>
             <tbody>
               {data.map((row, i) => (
-                <tr key={i} className="border-t border-neutral-100 dark:border-neutral-800">
+                <tr key={i} className="border-t border-surface-border-subtle">
                   <td className="px-2 py-1 tabular-nums">{String(row[xKey] ?? '')}</td>
                   {series.map((s) => (
                     <td key={s.key} className="px-2 py-1 tabular-nums">
