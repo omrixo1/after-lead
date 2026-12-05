@@ -56,7 +56,7 @@ describe('LineOfferPicker (offer chip of a line)', () => {
     stock = { ...stock, available: 10 }
     const { onPick, host } = setup({ quantity: 2, unitPrice: 24.95, discountPct: 20 })
     const trigger = host.querySelector<HTMLButtonElement>('button[data-testid="offer-current"]')!
-    expect(trigger.className).toContain('bg-neutral-100')
+    expect(trigger.className).toContain('bg-fill')
     await act(async () => {
       trigger.click()
     })

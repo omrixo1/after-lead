@@ -58,8 +58,8 @@ describe('confirmation line offers', () => {
     const plain = render(<LineOfferChip line={{ quantity: 1, unitPrice: 24.95 }} t={t as never} />).querySelector('[data-testid="offer-current"]')!
     const disc = render(<LineOfferChip line={{ quantity: 2, unitPrice: 24.95, discountPct: 20 }} t={t as never} />).querySelector('[data-testid="offer-current"]')!
     expect(disc.className).toBe(plain.className)
-    expect(disc.className).toContain('bg-neutral-100')
-    expect(disc.querySelector('.text-emerald-700')?.textContent).toContain('pct=20')
+    expect(disc.className).toContain('bg-fill')
+    expect(disc.querySelector('.text-success-strong')?.textContent).toContain('pct=20')
   })
 
   it('no discount → no percentage on the chip', () => {
