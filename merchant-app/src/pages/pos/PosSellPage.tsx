@@ -371,7 +371,7 @@ export function PosSellPage() {
  <button
  type="button"
  onClick={() => navigate('/app/pos/reglages')}
- className="hidden h-11 max-w-[220px] shrink-0 items-center rounded-xl border border-default bg-surface-secondary px-3 text-start transition hover:border-default hover:bg-surface-hover sm:flex border-default bg-surface-0 hover:bg-surface-0"
+ className="hidden h-11 max-w-[220px] shrink-0 items-center rounded-[20px] bg-surface shadow-card border-0-secondary px-3 text-start transition hover:border-default hover:bg-surface-hover sm:flex border-default bg-surface-0 hover:bg-surface-0"
  title={t('pos.register.openSettings')}
  >
  <span className="truncate text-body-md text-ink text-ink-disabled">
@@ -384,7 +384,7 @@ export function PosSellPage() {
  <input
  ref={searchRef}
  autoFocus
- className="h-11 w-full rounded-xl border border-default bg-surface-secondary pe-12 ps-10 text-heading-lg outline-none transition focus:border-primary focus:bg-surface border-default bg-surface-0 focus:bg-surface-0"
+ className="h-11 w-full rounded-[20px] bg-surface shadow-card border-0-secondary pe-12 ps-10 text-heading-lg outline-none transition focus:border-primary focus:bg-surface border-default bg-surface-0 focus:bg-surface-0"
  placeholder={t('pos.searchPlaceholder')}
  value={q}
  onChange={(e) => setQ(e.target.value)}
@@ -569,7 +569,7 @@ export function PosSellPage() {
  )
 
  const cardClass = cn(
- 'group relative flex min-w-[160px] flex-col overflow-hidden rounded-2xl border border-default/90 bg-surface-2 text-start shadow-card transition duration-200 border-default',
+ 'group relative flex min-w-[160px] flex-col overflow-hidden rounded-[20px] bg-surface-2 shadow-card border-0 text-start shadow-card transition duration-200 border-default',
  'hover:-translate-y-0.5 hover:shadow-md',
  blocked && 'pointer-events-none opacity-45 grayscale-[0.35]',
  pulseId === group.productId && 'animate-[posPulse_0.4s_ease]',
@@ -731,7 +731,7 @@ export function PosSellPage() {
  return (
  <li
  key={line.key}
- className="group/line animate-[posLineIn_0.28s_ease] rounded-xl border border-transparent px-2 py-2 transition hover:border-default hover:bg-surface-hover hover:border-default hover:bg-surface-0/60"
+ className="group/line animate-[posLineIn_0.28s_ease] rounded-[20px] px-2 py-2 transition hover: hover:bg-surface shadow-card border-0-hover hover:border-default hover:bg-surface-0/60"
  >
  <div className="flex gap-2.5">
  <div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-fill bg-surface-0">

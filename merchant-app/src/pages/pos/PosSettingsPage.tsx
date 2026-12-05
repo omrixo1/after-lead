@@ -89,7 +89,7 @@ export function PosSettingsPage() {
 
  <Field label={t('pos.settings.boutique')}>
  <select
- className="h-10 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="h-10 w-full rounded-[20px] px-3 text-body-md bg-surface shadow-card border-0-0"
  value={reg.boutiqueId}
  onChange={(e) => setReg({ ...reg, boutiqueId: e.target.value })}
  >
@@ -103,7 +103,7 @@ export function PosSettingsPage() {
 
  <Field label={t('pos.settings.warehouse')}>
  <select
- className="h-10 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="h-10 w-full rounded-[20px] px-3 text-body-md bg-surface shadow-card border-0-0"
  value={reg.warehouseId}
  onChange={(e) => setReg({ ...reg, warehouseId: e.target.value })}
  >
@@ -117,7 +117,7 @@ export function PosSettingsPage() {
 
  <Field label={t('pos.settings.completionStage')}>
  <select
- className="h-10 w-full rounded-xl border border-default px-3 text-body-md border-default bg-surface-0"
+ className="h-10 w-full rounded-[20px] px-3 text-body-md bg-surface shadow-card border-0-0"
  value={reg.completionStageId ?? ''}
  onChange={(e) => setReg({ ...reg, completionStageId: e.target.value || null })}
  >

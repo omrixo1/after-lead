@@ -76,7 +76,7 @@ export function PosSalesPage() {
  </div>
  </div>
 
- <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+ <div className="min-h-0 flex-1 overflow-auto rounded-[20px] bg-surface-2 shadow-card border-0 shadow-card">
  <table className="w-full min-w-[720px] text-start text-body-md">
  <thead className="border-b border-default text-ink-secondary border-default">
  <tr>
