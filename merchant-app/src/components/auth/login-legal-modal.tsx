@@ -10,62 +10,62 @@ const LANDING_URL = (import.meta.env.VITE_LANDING_URL as string | undefined)?.re
 export type LoginLegalDoc = 'terms' | 'privacy'
 
 const DOC_META: Record<LoginLegalDoc, { titleKey: MessageKey; path: string; externalLabelKey: MessageKey }> = {
- terms: {
- titleKey: 'auth.legal.termsTitle',
- path: LANDING_ROUTES.terms,
- externalLabelKey: 'auth.legal.openTerms',
- },
- privacy: {
- titleKey: 'auth.legal.privacyTitle',
- path: LANDING_ROUTES.privacy,
- externalLabelKey: 'auth.legal.openPrivacy',
- },
+  terms: {
+    titleKey: 'auth.legal.termsTitle',
+    path: LANDING_ROUTES.terms,
+    externalLabelKey: 'auth.legal.openTerms',
+  },
+  privacy: {
+    titleKey: 'auth.legal.privacyTitle',
+    path: LANDING_ROUTES.privacy,
+    externalLabelKey: 'auth.legal.openPrivacy',
+  },
 }
 
 type LoginLegalModalProps = {
- doc: LoginLegalDoc | null
- onOpenChange: (open: boolean) => void
+  doc: LoginLegalDoc | null
+  onOpenChange: (open: boolean) => void
 }
 
 /** Legal documents live on afterlead.io (single source of truth); the modal only points to them. */
 export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
- const { t } = useI18n()
- const open = doc !== null
- const meta = doc ? DOC_META[doc] : null
- const externalUrl = meta ? `${LANDING_URL}${meta.path}` : ''
+  const { t } = useI18n()
+  const open = doc !== null
+  const meta = doc ? DOC_META[doc] : null
+  const externalUrl = meta ? `${LANDING_URL}${meta.path}` : ''
 
- return (
- <Dialog open={open} onOpenChange={onOpenChange}>
- <ModalContent
- overlayClassName="z-[100] bg-surface-0/70 backdrop-blur-[2px]"
- className={cn('z-[101] w-[min(calc(100vw-2rem),480px)] max-w-none border-default bg-surface-0 shadow-2xl')}
- size="sm"
- onOpenAutoFocus={(e) => e.preventDefault()}
- >
- {meta ? (
- <>
- <ModalHeader
- className="border-default [&_[data-slot=dialog-title]]:text-ink [&_[data-slot=dialog-description]]:text-ink/45"
- title={t(meta.titleKey)}
- description={t('auth.legal.info')}
- onClose={() => onOpenChange(false)}
- />
- <ModalBody className="space-y-4 text-ink/70">
- <p className="text-sm leading-relaxed">{t('auth.legal.onSite')}</p>
- <a
- href={externalUrl}
- target="_blank"
- rel="noopener noreferrer"
- className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-3.5 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface/90"
- >
- {t(meta.externalLabelKey)}
- <ExternalLink className="size-3.5 shrink-0" aria-hidden />
- </a>
- </ModalBody>
- <DialogClose className="sr-only" />
- </>
- ) : null}
- </ModalContent>
- </Dialog>
- )
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <ModalContent
+        overlayClassName="z-[100] bg-black/70 backdrop-blur-[2px]"
+        className={cn('z-[101] w-[min(calc(100vw-2rem),480px)] max-w-none border-white/10 bg-[#0c0c0c] shadow-2xl')}
+        size="sm"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        {meta ? (
+          <>
+            <ModalHeader
+              className="border-white/10 [&_[data-slot=dialog-title]]:text-white [&_[data-slot=dialog-description]]:text-white/45"
+              title={t(meta.titleKey)}
+              description={t('auth.legal.info')}
+              onClose={() => onOpenChange(false)}
+            />
+            <ModalBody className="space-y-4 text-white/70">
+              <p className="text-sm leading-relaxed">{t('auth.legal.onSite')}</p>
+              <a
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-neutral-950 transition-colors hover:bg-white/90"
+              >
+                {t(meta.externalLabelKey)}
+                <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+              </a>
+            </ModalBody>
+            <DialogClose className="sr-only" />
+          </>
+        ) : null}
+      </ModalContent>
+    </Dialog>
+  )
 }

@@ -3,79 +3,79 @@
  * Admin accent (teal) vs merchant primary (coral) pour éviter toute confusion.
  */
 :root {
- --font-sans: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
- --font-display: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
- --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
- /* Typography scale */
- --text-meta: 0.75rem; /* 12 */
- --text-xs: 0.75rem;
- --text-sm: 0.8125rem; /* 13 */
- --text-base: 0.875rem; /* 14 */
- --text-section: 0.9375rem; /* 15 */
- --text-lg: 1rem;
- --text-page-title: 1.375rem; /* 22 */
+  /* Typography scale */
+  --text-meta: 0.75rem; /* 12 */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem; /* 13 */
+  --text-base: 0.875rem; /* 14 */
+  --text-section: 0.9375rem; /* 15 */
+  --text-lg: 1rem;
+  --text-page-title: 1.375rem; /* 22 */
 
- /* Spacing 4/8/12/16/24/32 */
- --space-1: 0.25rem;
- --space-2: 0.5rem;
- --space-3: 0.75rem;
- --space-4: 1rem;
- --space-6: 1.5rem;
- --space-8: 2rem;
+  /* Spacing 4/8/12/16/24/32 */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
 
- /* Controls — Shopify 2026 §3 / §5 */
- --control-h: 1.75rem; /* 28 button */
- --control-h-compact: 1.75rem;
- --radius-control: 9999px;
- --radius-badge: 0.5rem; /* 8 */
- --radius-md: 0.5rem;
- --radius-lg: 1.25rem; /* 20 cards */
- --radius-panel: 1rem; /* 16 */
- --radius-nav: 13px;
- --radius-pill: 9999px;
+  /* Controls — Shopify 2026 §3 / §5 */
+  --control-h: 1.75rem; /* 28 button */
+  --control-h-compact: 1.75rem;
+  --radius-control: 9999px;
+  --radius-badge: 0.5rem; /* 8 */
+  --radius-md: 0.5rem;
+  --radius-lg: 1.25rem; /* 20 cards */
+  --radius-panel: 1rem; /* 16 */
+  --radius-nav: 13px;
+  --radius-pill: 9999px;
 
- /* Surfaces — aliases of the elevation scale in surfaces.css */
- --page-bg: var(--surface-1);
- --card-bg: var(--surface-2);
- --card-shadow: var(--elevation-card);
- --card-border: var(--surface-border);
+  /* Surfaces — aliases of the elevation scale in surfaces.css */
+  --page-bg: var(--surface-1);
+  --card-bg: var(--surface-2);
+  --card-shadow: var(--elevation-card);
+  --card-border: var(--surface-border);
 
- /* Merchant default accent (coral) */
- --brand-accent: #f05a28;
- /* Admin dashboard — distinct teal */
- --admin-accent: #0f766e;
- --admin-accent-hover: #0d9488;
+  /* Merchant default accent (coral) */
+  --brand-accent: #f05a28;
+  /* Admin dashboard — distinct teal */
+  --admin-accent: #0f766e;
+  --admin-accent-hover: #0d9488;
 
- /* Settings shell — WCAG AA neutrals */
- --settings-nav-width: 220px;
- --settings-content-max: 880px;
- --settings-gap: 32px;
- --settings-title: #171717; /* neutral-900 */
- --settings-body: #525252; /* neutral-600 */
- --settings-label: #262626; /* neutral-800 */
- --settings-nav-item: #404040; /* neutral-700 */
- --settings-nav-group: #737373; /* neutral-500 */
- --settings-border: #e5e5e5; /* neutral-200 */
- --settings-surface: var(--surface-2);
- --settings-hover: #f5f5f5; /* neutral-100 */
- --settings-primary-soft: color-mix(in srgb, var(--brand-accent, #f05a28) 10%, white);
+  /* Settings shell — WCAG AA neutrals */
+  --settings-nav-width: 220px;
+  --settings-content-max: 880px;
+  --settings-gap: 32px;
+  --settings-title: #171717; /* neutral-900 */
+  --settings-body: #525252; /* neutral-600 */
+  --settings-label: #262626; /* neutral-800 */
+  --settings-nav-item: #404040; /* neutral-700 */
+  --settings-nav-group: #737373; /* neutral-500 */
+  --settings-border: #e5e5e5; /* neutral-200 */
+  --settings-surface: var(--surface-2);
+  --settings-hover: #f5f5f5; /* neutral-100 */
+  --settings-primary-soft: color-mix(in srgb, var(--brand-accent, #f05a28) 10%, white);
 }
 
 .dark,
 [data-theme='dark'] {
- --settings-title: #fafafa;
- --settings-body: #a3a3a3;
- --settings-label: #e5e5e5;
- --settings-nav-item: #d4d4d4;
- --settings-nav-group: #a3a3a3;
- --settings-border: #404040;
- --settings-surface: var(--surface-2);
- --settings-hover: #262626;
- --settings-primary-soft: color-mix(in srgb, var(--brand-accent, #f05a28) 18%, #171717);
+  --settings-title: #fafafa;
+  --settings-body: #a3a3a3;
+  --settings-label: #e5e5e5;
+  --settings-nav-item: #d4d4d4;
+  --settings-nav-group: #a3a3a3;
+  --settings-border: #404040;
+  --settings-surface: var(--surface-2);
+  --settings-hover: #262626;
+  --settings-primary-soft: color-mix(in srgb, var(--brand-accent, #f05a28) 18%, #171717);
 }
 
 [data-app='admin'] {
- --brand-accent: var(--admin-accent);
- --primary: var(--admin-accent);
+  --brand-accent: var(--admin-accent);
+  --primary: var(--admin-accent);
 }

@@ -63,7 +63,7 @@ export function AcceptTeamInvitePage() {
 
   return (
     <div className="flex min-h-svh items-center justify-center p-6">
- <form onSubmit={onSubmit} className="border-0 shadow-card w-full max-w-md space-y-4 rounded-xl border-0 p-6">
+      <form onSubmit={onSubmit} className="w-full max-w-md space-y-4 rounded-xl border border-border p-6">
         <div>
           <h1 className="text-xl font-medium">{t('team.inviteTab')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('team.inviteLead')}</p>

@@ -22,24 +22,23 @@ import { currentAppDateLocale } from '@/lib/date-format'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 
-/** §4 status mapping — keep in sync with LIFECYCLE_SOFT_TONE. */
 const STATUS_TONE: Record<string, keyof typeof statusTone> = {
-  PENDING: 'warning',
-  CONFIRMED: 'success',
-  AWAITING_STOCK: 'caution',
-  AWAITING_PARCEL: 'caution',
-  PACKING: 'caution',
-  READY_TO_SHIP: 'caution',
-  POSTPONED: 'warning',
-  SHIPPED: 'info',
-  OUT_FOR_DELIVERY: 'info',
-  DELIVERY_FAILED: 'critical',
-  DELIVERED: 'neutral',
-  CANCELLED: 'critical',
-  RETURN_IN_TRANSIT: 'critical',
-  RETURNED: 'critical',
-  PAID: 'success',
-  UNREACHABLE: 'caution',
+  PENDING: 'amber',
+  CONFIRMED: 'blue',
+  AWAITING_STOCK: 'violet',
+  AWAITING_PARCEL: 'violet',
+  PACKING: 'indigo',
+  READY_TO_SHIP: 'indigo',
+  POSTPONED: 'orange',
+  SHIPPED: 'sky',
+  OUT_FOR_DELIVERY: 'cyan',
+  DELIVERY_FAILED: 'red',
+  DELIVERED: 'green',
+  CANCELLED: 'red',
+  RETURN_IN_TRANSIT: 'rose',
+  RETURNED: 'stone',
+  PAID: 'emerald',
+  UNREACHABLE: 'stone',
 }
 
 type EmptyKey =
@@ -168,7 +167,7 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
         </p>
       ) : null}
 
-      <div className="min-w-0 overflow-visible rounded-[20px] bg-card shadow-card border-0 shadow-card">
+      <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-card shadow-card">
         <DataTable
           bare
           stickyTop={chrome.stickyTop}

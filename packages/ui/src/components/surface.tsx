@@ -26,19 +26,17 @@ export function PageShell({
   )
 }
 
-/** Carte / panneau principal §5 (radius 20, sans bordure, shadow-card). Prefer `<Card>`. */
+/** Carte / panneau principal §5 (radius 20, sans bordure, shadow-card). */
 export function SurfaceCard({
   children,
   className,
   flat = false,
-  subtle = false,
 }: {
   children: ReactNode
   className?: string
   flat?: boolean
-  /** Inner tile: radius 12, surface-secondary, no shadow. */
-  subtle?: boolean
 }) {
-  const base = subtle ? surface.cardSubtle : flat ? surface.cardFlat : surface.card
-  return <div className={cn(base, className)}>{children}</div>
+  return (
+    <div className={cn(flat ? surface.cardFlat : surface.card, 'border-0', className)}>{children}</div>
+  )
 }

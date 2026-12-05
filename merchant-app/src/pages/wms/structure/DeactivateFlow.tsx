@@ -11,10 +11,10 @@ import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
- checkStructureDeactivate,
- deactivateStructure,
- type DeactivateScope,
- type RemovalConflict,
+  checkStructureDeactivate,
+  deactivateStructure,
+  type DeactivateScope,
+  type RemovalConflict,
 } from '@/lib/wms-structure-api'
 
 import { structureErrorMessage } from './structure-utils'
@@ -22,13 +22,13 @@ import { structureErrorMessage } from './structure-utils'
 export type DeactivateRequest = { scope: DeactivateScope; label: string } | null
 
 function moveLink(c: RemovalConflict) {
- const p = c.products[0]
- const qs = new URLSearchParams({ from: c.code })
- if (p?.sku && c.products.length === 1) {
- qs.set('sku', p.sku)
- qs.set('qty', String(p.onHand))
- }
- return `/app/wms/move?${qs.toString()}`
+  const p = c.products[0]
+  const qs = new URLSearchParams({ from: c.code })
+  if (p?.sku && c.products.length === 1) {
+    qs.set('sku', p.sku)
+    qs.set('qty', String(p.onHand))
+  }
+  return `/app/wms/move?${qs.toString()}`
 }
 
 /**
@@ -36,130 +36,130 @@ function moveLink(c: RemovalConflict) {
  * (or reserved / in open tasks) block it and are listed with a "Move stock" shortcut.
  */
 export function DeactivateFlow({
- warehouseId,
- request,
- onClose,
- onDone,
+  warehouseId,
+  request,
+  onClose,
+  onDone,
 }: {
- warehouseId: string
- request: DeactivateRequest
- onClose: () => void
- onDone: () => void
+  warehouseId: string
+  request: DeactivateRequest
+  onClose: () => void
+  onDone: () => void
 }) {
- const { token } = useAuth()
- const scope = useQueryScope()
- const { t } = useI18n()
- const [busy, setBusy] = useState(false)
- const check = useQuery({
- queryKey: scope
- ? queryKeys.wms.deactivateCheck(scope, warehouseId, request?.scope ?? {})
- : ['wms', 'deactivateCheck', 'disabled'],
- queryFn: () => checkStructureDeactivate(token!, warehouseId, request!.scope),
- enabled: Boolean(request && token && scope),
- staleTime: 0,
- gcTime: 0,
- retry: false,
- })
- const checking = Boolean(request) && check.isFetching
- const result = request && !check.isFetching ? (check.data ?? null) : null
+  const { token } = useAuth()
+  const scope = useQueryScope()
+  const { t } = useI18n()
+  const [busy, setBusy] = useState(false)
+  const check = useQuery({
+    queryKey: scope
+      ? queryKeys.wms.deactivateCheck(scope, warehouseId, request?.scope ?? {})
+      : ['wms', 'deactivateCheck', 'disabled'],
+    queryFn: () => checkStructureDeactivate(token!, warehouseId, request!.scope),
+    enabled: Boolean(request && token && scope),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
+  const checking = Boolean(request) && check.isFetching
+  const result = request && !check.isFetching ? (check.data ?? null) : null
 
- useEffect(() => {
- if (!request || !check.isError) return
- toast.error(structureErrorMessage(check.error, t))
- onClose()
- }, [request, check.isError, check.error, t, onClose])
+  useEffect(() => {
+    if (!request || !check.isError) return
+    toast.error(structureErrorMessage(check.error, t))
+    onClose()
+  }, [request, check.isError, check.error, t, onClose])
 
- const confirm = async () => {
- if (!request || !token) return
- setBusy(true)
- try {
- const r = await deactivateStructure(token, warehouseId, request.scope)
- toast.success(t('wms.structure.deactivate.done', { n: r.deactivated }))
- onDone()
- onClose()
- } catch (e) {
- toast.error(structureErrorMessage(e, t))
- } finally {
- setBusy(false)
- }
- }
+  const confirm = async () => {
+    if (!request || !token) return
+    setBusy(true)
+    try {
+      const r = await deactivateStructure(token, warehouseId, request.scope)
+      toast.success(t('wms.structure.deactivate.done', { n: r.deactivated }))
+      onDone()
+      onClose()
+    } catch (e) {
+      toast.error(structureErrorMessage(e, t))
+    } finally {
+      setBusy(false)
+    }
+  }
 
- const blocked = Boolean(result?.conflicts.length)
+  const blocked = Boolean(result?.conflicts.length)
 
- if (request && checking) {
- return (
- <Dialog open onOpenChange={(o) => !o && onClose()}>
- <ModalContent size="sm">
- <ModalHeader
- title={t('wms.structure.deactivate.checking')}
- description={t('wms.structure.deactivate.checkingDesc')}
- onClose={onClose}
- />
- <ModalBody className="flex justify-center py-6">
- <Spinner className="size-5 text-ink-disabled" />
- </ModalBody>
- </ModalContent>
- </Dialog>
- )
- }
+  if (request && checking) {
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <ModalContent size="sm">
+          <ModalHeader
+            title={t('wms.structure.deactivate.checking')}
+            description={t('wms.structure.deactivate.checkingDesc')}
+            onClose={onClose}
+          />
+          <ModalBody className="flex justify-center py-6">
+            <Spinner className="size-5 text-neutral-400" />
+          </ModalBody>
+        </ModalContent>
+      </Dialog>
+    )
+  }
 
- if (request && result && blocked) {
- return (
- <Dialog open onOpenChange={(o) => !o && onClose()}>
- <ModalContent size="lg">
- <ModalHeader
- icon={<Ban className="size-4" />}
- tone="danger"
- title={t('wms.structure.blocked.title', { label: request.label })}
- description={t('wms.structure.blocked.body', { n: result.conflicts.length })}
- onClose={onClose}
- />
- <ModalBody className="overflow-visible py-3">
- <ul className="max-h-80 divide-y divide-subtle overflow-y-auto rounded-lg border border-default dark:divide-white/[0.06] border-default">
- {result.conflicts.map((c) => (
- <li key={c.locationId} className="flex items-start gap-3 px-3 py-2.5">
- <div className="min-w-0 flex-1">
- <p className="font-mono text-body-md">{c.code}</p>
- <p className="truncate text-body-sm text-ink-secondary">
- {c.products.length
- ? c.products.map((p) => `${p.sku ?? p.title} × ${p.onHand}`).join(' · ')
- : t('wms.structure.blocked.openTasks')}
- </p>
- {c.reserved > 0 ? (
- <p className="text-body-xs text-tone-warning-fg text-tone-warning">
- {t('wms.structure.blocked.reserved', { n: c.reserved })}
- </p>
- ) : null}
- </div>
- {c.onHand > 0 ? (
- <Button asChild size="sm" variant="secondary">
- <Link to={moveLink(c)}>
- <ArrowRightLeft className="size-3.5" />
- {t('wms.structure.blocked.move')}
- </Link>
- </Button>
- ) : null}
- </li>
- ))}
- </ul>
- </ModalBody>
- <ModalFooter cancelLabel={t('common.close')} onCancel={onClose} />
- </ModalContent>
- </Dialog>
- )
- }
+  if (request && result && blocked) {
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <ModalContent size="lg">
+          <ModalHeader
+            icon={<Ban className="size-4" />}
+            tone="danger"
+            title={t('wms.structure.blocked.title', { label: request.label })}
+            description={t('wms.structure.blocked.body', { n: result.conflicts.length })}
+            onClose={onClose}
+          />
+          <ModalBody className="overflow-visible py-3">
+          <ul className="max-h-80 divide-y divide-neutral-100 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-white/[0.06] dark:border-white/10">
+            {result.conflicts.map((c) => (
+              <li key={c.locationId} className="flex items-start gap-3 px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-body-md">{c.code}</p>
+                  <p className="truncate text-body-sm text-neutral-500">
+                    {c.products.length
+                      ? c.products.map((p) => `${p.sku ?? p.title} × ${p.onHand}`).join(' · ')
+                      : t('wms.structure.blocked.openTasks')}
+                  </p>
+                  {c.reserved > 0 ? (
+                    <p className="text-body-xs text-amber-700 dark:text-amber-300">
+                      {t('wms.structure.blocked.reserved', { n: c.reserved })}
+                    </p>
+                  ) : null}
+                </div>
+                {c.onHand > 0 ? (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link to={moveLink(c)}>
+                      <ArrowRightLeft className="size-3.5" />
+                      {t('wms.structure.blocked.move')}
+                    </Link>
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          </ModalBody>
+          <ModalFooter cancelLabel={t('common.close')} onCancel={onClose} />
+        </ModalContent>
+      </Dialog>
+    )
+  }
 
- return (
- <ConfirmDialog
- open={Boolean(request && result && !blocked)}
- onOpenChange={(o) => !o && onClose()}
- title={t('wms.structure.deactivate.title', { label: request?.label ?? '' })}
- description={t('wms.structure.deactivate.body', { n: result?.locations ?? 0 })}
- confirmLabel={t('wms.structure.action.deactivate')}
- cancelLabel={t('common.cancel')}
- destructive
- loading={busy}
- onConfirm={() => void confirm()}
- />
- )
+  return (
+    <ConfirmDialog
+      open={Boolean(request && result && !blocked)}
+      onOpenChange={(o) => !o && onClose()}
+      title={t('wms.structure.deactivate.title', { label: request?.label ?? '' })}
+      description={t('wms.structure.deactivate.body', { n: result?.locations ?? 0 })}
+      confirmLabel={t('wms.structure.action.deactivate')}
+      cancelLabel={t('common.cancel')}
+      destructive
+      loading={busy}
+      onConfirm={() => void confirm()}
+    />
+  )
 }

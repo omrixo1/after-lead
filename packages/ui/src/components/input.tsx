@@ -1,27 +1,25 @@
-import * as React from 'react'
+import * as React from "react"
 
-import { cn } from '../cn'
+import { cn } from "../cn"
 
-/** Shopify admin text field — h-32px, radius 8, field shadow, orange focus. */
-export const fieldChromeClassName = cn(
-  'h-8 w-full min-w-0 rounded-lg border-0 bg-field px-3 text-input text-ink shadow-field outline-none transition-[box-shadow,background-color] duration-[150ms]',
-  'placeholder:text-ink-disabled',
-  'focus-visible:shadow-[0_0_0_2px_var(--border-focus)]',
-  'disabled:cursor-not-allowed disabled:opacity-60',
-  'aria-invalid:shadow-[0_0_0_2px_var(--tone-critical-bg)]',
-)
-
-function Input({ className, type = 'text', ...props }: React.ComponentProps<'input'>) {
+function Input({ className, type = "text", ...props }: React.ComponentProps<"input">) {
   return (
     <input
       type={type}
       data-slot="input"
       className={cn(
-        fieldChromeClassName,
-        'file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-ink',
-        type === 'password' &&
-          'font-sans tracking-normal [-webkit-text-security:disc] [text-security:disc]',
-        className,
+        "text-input h-9 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-neutral-900 shadow-none transition-colors outline-none",
+        "placeholder:text-neutral-400",
+        "focus-visible:border-neutral-400 focus-visible:ring-2 focus-visible:ring-neutral-900/10",
+        "disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400 disabled:opacity-70",
+        "file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-neutral-800",
+        "aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-500/20",
+        "dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500",
+        "dark:focus-visible:border-neutral-500 dark:focus-visible:ring-white/15",
+        "dark:disabled:bg-neutral-900 dark:disabled:text-neutral-500",
+        type === "password" &&
+          "font-sans tracking-normal [-webkit-text-security:disc] [text-security:disc]",
+        className
       )}
       {...props}
     />

@@ -18,19 +18,19 @@ import { useLocationsOff } from './use-return-locations'
 import { bagKindLabel } from './handout-utils'
 
 const COLS: { key: MessageKey; value: (l: HandoutLine) => number }[] = [
- { key: 'wmsHandout.col.taken', value: (l) => l.taken },
- { key: 'wmsHandout.col.prepacked', value: (l) => l.prepacked },
- { key: 'wmsHandout.col.returnedGood', value: (l) => l.returnedGood },
- { key: 'wmsHandout.col.returnedDamaged', value: (l) => l.returnedDamaged },
+  { key: 'wmsHandout.col.taken', value: (l) => l.taken },
+  { key: 'wmsHandout.col.prepacked', value: (l) => l.prepacked },
+  { key: 'wmsHandout.col.returnedGood', value: (l) => l.returnedGood },
+  { key: 'wmsHandout.col.returnedDamaged', value: (l) => l.returnedDamaged },
 ]
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
- return (
- <section className="border-t border-surface-border px-5 py-4">
- <h3 className="mb-2 text-sm font-medium">{title}</h3>
- {children}
- </section>
- )
+  return (
+    <section className="border-t border-surface-border px-5 py-4">
+      <h3 className="mb-2 text-sm font-medium">{title}</h3>
+      {children}
+    </section>
+  )
 }
 
 /**
@@ -38,256 +38,256 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * Red « Manquant N » only once closed (sorti ≠ en colis + retour bon + endommagé).
  */
 export function GapCell({ n, className, open = false, name = '' }: { n: number; className?: string; open?: boolean; name?: string }) {
- const { t } = useI18n()
- if (open) {
- return n > 0 ? (
- <span className={cn('text-ink-secondary tabular-nums text-ink-disabled', className)}>
- {t('wmsHandout.gap.with', { n, name })}
- </span>
- ) : (
- <span className={cn('text-ink-disabled tabular-nums', className)}>0</span>
- )
- }
- return n > 0 ? (
- <span className={cn('font-semibold text-tone-critical-fg tabular-nums text-tone-critical-fg', className)}>
- {t('wmsHandout.missing', { n })}
- </span>
- ) : (
- <span className={cn('text-ink-disabled tabular-nums', className)}>0</span>
- )
+  const { t } = useI18n()
+  if (open) {
+    return n > 0 ? (
+      <span className={cn('text-neutral-500 tabular-nums dark:text-neutral-400', className)}>
+        {t('wmsHandout.gap.with', { n, name })}
+      </span>
+    ) : (
+      <span className={cn('text-neutral-400 tabular-nums', className)}>0</span>
+    )
+  }
+  return n > 0 ? (
+    <span className={cn('font-semibold text-red-600 tabular-nums dark:text-red-400', className)}>
+      {t('wmsHandout.missing', { n })}
+    </span>
+  ) : (
+    <span className={cn('text-neutral-400 tabular-nums', className)}>0</span>
+  )
 }
 
 /** One handout: live reconciliation per product, declared parcels, damaged returns and the actions. */
 export function HandoutDrawer({
- handoutId,
- onClose,
- onTopUp,
- onDeclare,
- onFinish,
+  handoutId,
+  onClose,
+  onTopUp,
+  onDeclare,
+  onFinish,
 }: {
- handoutId: string | null
- onClose: () => void
- onTopUp: (h: HandoutDetail) => void
- onDeclare: (h: HandoutDetail) => void
- onFinish: (h: HandoutDetail) => void
+  handoutId: string | null
+  onClose: () => void
+  onTopUp: (h: HandoutDetail) => void
+  onDeclare: (h: HandoutDetail) => void
+  onFinish: (h: HandoutDetail) => void
 }) {
- const { t, locale } = useI18n()
- const q = useHandoutDetail(handoutId)
- const h = q.data?.id === handoutId ? q.data : undefined
- const gap = h ? h.totals.held + h.totals.lost : 0
- const isOpen = h?.status === 'OPEN'
- const locationsOff = useLocationsOff()
+  const { t, locale } = useI18n()
+  const q = useHandoutDetail(handoutId)
+  const h = q.data?.id === handoutId ? q.data : undefined
+  const gap = h ? h.totals.held + h.totals.lost : 0
+  const isOpen = h?.status === 'OPEN'
+  const locationsOff = useLocationsOff()
 
- return (
- <Sheet open={Boolean(handoutId)} onOpenChange={(v) => !v && onClose()}>
- <SheetContent side="right" showCloseButton={false} className="w-full gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[720px]">
- <ModalHeader
- title={
- <span className="flex min-w-0 items-center gap-2">
- {h ? <Avatar name={h.worker.name} size="sm" /> : null}
- <span className="truncate">{h?.worker.name ?? t('common.loading')}</span>
- {h ? (
- <StatusBadge tone={isOpen ? 'blue' : 'green'}>{t(`wmsHandout.status.${h.status}`)}</StatusBadge>
- ) : null}
- </span>
- }
- description={
- h
- ? [
- h.warehouse.name,
- `${h.shiftDate} · ${t(`wmsHandout.shift.${h.shift}`)}`,
- locationsOff
- ? t('wmsHandout.drawer.with', { name: h.worker.name })
- : t('wmsHandout.drawer.location', { code: h.location.code }),
- ].join(' · ')
- : undefined
- }
- onClose={onClose}
- />
- <ModalBody className="block px-0 py-0">
- {!h ? (
- <DrawerSkeleton />
- ) : (
- <>
- <div className="flex flex-wrap gap-2 px-5 pb-3">
- {isOpen ? (
- <>
- <Button size="sm" variant="secondary" onClick={() => onTopUp(h)}>
- <Plus className="size-4" />
- {t('wmsHandout.action.add')}
- </Button>
- <Button size="sm" variant="secondary" onClick={() => onDeclare(h)} disabled={h.totals.held <= 0}>
- <PackagePlus className="size-4" />
- {t('wmsHandout.action.declare')}
- </Button>
- <Button size="sm" onClick={() => onFinish(h)}>
- <ClipboardCheck className="size-4" />
- {t('wmsHandout.action.finish')}
- </Button>
- </>
- ) : null}
- <Button size="sm" variant="ghost" className="ms-auto" onClick={() => void printHandoutSlip(t, h, locale, !locationsOff)}>
- <Printer className="size-4" />
- {t('wmsHandout.action.print')}
- </Button>
- </div>
+  return (
+    <Sheet open={Boolean(handoutId)} onOpenChange={(v) => !v && onClose()}>
+      <SheetContent side="right" showCloseButton={false} className="w-full gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[720px]">
+        <ModalHeader
+          title={
+            <span className="flex min-w-0 items-center gap-2">
+              {h ? <Avatar name={h.worker.name} size="sm" /> : null}
+              <span className="truncate">{h?.worker.name ?? t('common.loading')}</span>
+              {h ? (
+                <StatusBadge tone={isOpen ? 'blue' : 'green'}>{t(`wmsHandout.status.${h.status}`)}</StatusBadge>
+              ) : null}
+            </span>
+          }
+          description={
+            h
+              ? [
+                  h.warehouse.name,
+                  `${h.shiftDate} · ${t(`wmsHandout.shift.${h.shift}`)}`,
+                  locationsOff
+                    ? t('wmsHandout.drawer.with', { name: h.worker.name })
+                    : t('wmsHandout.drawer.location', { code: h.location.code }),
+                ].join(' · ')
+              : undefined
+          }
+          onClose={onClose}
+        />
+        <ModalBody className="block px-0 py-0">
+        {!h ? (
+          <DrawerSkeleton />
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2 px-5 pb-3">
+              {isOpen ? (
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => onTopUp(h)}>
+                    <Plus className="size-4" />
+                    {t('wmsHandout.action.add')}
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => onDeclare(h)} disabled={h.totals.held <= 0}>
+                    <PackagePlus className="size-4" />
+                    {t('wmsHandout.action.declare')}
+                  </Button>
+                  <Button size="sm" onClick={() => onFinish(h)}>
+                    <ClipboardCheck className="size-4" />
+                    {t('wmsHandout.action.finish')}
+                  </Button>
+                </>
+              ) : null}
+              <Button size="sm" variant="ghost" className="ms-auto" onClick={() => void printHandoutSlip(t, h, locale, !locationsOff)}>
+                <Printer className="size-4" />
+                {t('wmsHandout.action.print')}
+              </Button>
+            </div>
 
- <div
- className={cn(
- 'mx-5 mb-3 rounded-lg border px-3 py-2 text-sm',
- isOpen && h.totals.held > 0
- ? 'border-default bg-surface-secondary text-ink border-default bg-surface/5 text-ink-disabled'
- : gap > 0
- ? 'border-tone-critical bg-tone-critical text-tone-critical-fg border-tone-critical/60 bg-tone-critical-fg/30 text-tone-critical'
- : 'border-tone-success bg-tone-success text-tone-success-fg border-tone-success/60 bg-tone-success-fg/30 text-tone-success',
- )}
- >
- <p className="font-medium">
- {h.totals.held > 0
- ? t('wmsHandout.drawer.stillHeld', { n: h.totals.held, name: h.worker.name })
- : h.totals.lost > 0
- ? t('wmsHandout.drawer.lost', { n: h.totals.lost })
- : t('wmsHandout.drawer.reconciled')}
- </p>
- <p className="text-xs opacity-80">{t('wmsHandout.drawer.formula')}</p>
- </div>
+            <div
+              className={cn(
+                'mx-5 mb-3 rounded-lg border px-3 py-2 text-sm',
+                isOpen && h.totals.held > 0
+                  ? 'border-neutral-200 bg-neutral-50 text-neutral-700 dark:border-white/10 dark:bg-white/5 dark:text-neutral-200'
+                  : gap > 0
+                  ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200',
+              )}
+            >
+              <p className="font-medium">
+                {h.totals.held > 0
+                  ? t('wmsHandout.drawer.stillHeld', { n: h.totals.held, name: h.worker.name })
+                  : h.totals.lost > 0
+                    ? t('wmsHandout.drawer.lost', { n: h.totals.lost })
+                    : t('wmsHandout.drawer.reconciled')}
+              </p>
+              <p className="text-xs opacity-80">{t('wmsHandout.drawer.formula')}</p>
+            </div>
 
- <div className="overflow-x-auto px-5 pb-4">
- {h.lines.length === 0 ? (
- <p className="text-xs text-ink-secondary">{t('wmsHandout.drawer.empty')}</p>
- ) : (
- <table className="w-full min-w-[560px] text-sm">
- <thead className="text-xs text-ink-secondary">
- <tr>
- <th className="py-1.5 text-start font-medium">{t('wmsHandout.col.product')}</th>
- {COLS.map((c) => (
- <th key={c.key} className="px-2 py-1.5 text-end font-medium">
- {t(c.key)}
- </th>
- ))}
- <th className="px-2 py-1.5 text-end font-medium">{t('wmsHandout.col.gap')}</th>
- </tr>
- </thead>
- <tbody>
- {h.lines.map((l) => (
- <tr
- key={l.id}
- className={cn(
- 'border-t border-subtle border-default/[0.06]',
- !isOpen && l.held + l.lost > 0 && 'bg-tone-critical/60 bg-tone-critical-fg/20',
- )}
- >
- <td className="py-1.5">
- <div className="flex items-center gap-2">
- <ImageThumb src={l.variant?.imageUrl ?? undefined} name={l.variant?.title ?? ''} size={28} />
- <div className="min-w-0">
- <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
- {l.variant?.sku ? <p className="truncate text-xs text-ink-secondary">{l.variant.sku}</p> : null}
- {!isOpen && (l.declared ?? []).length > 0 ? (
- <p
- className="truncate text-xs font-medium text-tone-info-fg text-tone-info"
- title={
- (l.plan ?? []).length > 0 && declaredDiffersFromPlan(l)
- ? t('wmsHandout.line.plannedTip', { plan: planText(t, l) })
- : undefined
- }
- >
- {declaredText(t, l)}
- </p>
- ) : (l.plan ?? []).length > 0 ? (
- <p className="truncate text-xs font-medium text-tone-info-fg text-tone-info">{planText(t, l)}</p>
- ) : l.packAs != null ? (
- <p className="truncate text-xs font-medium text-tone-info-fg text-tone-info">
- {t('wmsHandout.line.packAs', { kind: bagKindLabel(t, l.packAs) ?? '' })}
- </p>
- ) : null}
- </div>
- </div>
- </td>
- {COLS.map((c) => (
- <td key={c.key} className={cn('px-2 py-1.5 text-end tabular-nums', !c.value(l) && 'text-ink-disabled')}>
- {c.value(l)}
- </td>
- ))}
- <td className="px-2 py-1.5 text-end">
- <GapCell n={isOpen ? l.held : l.held + l.lost} open={isOpen} name={h.worker.name} />
- </td>
- </tr>
- ))}
- <tr className="border-t border-default font-medium border-default/[0.1]">
- <td className="py-1.5">{t('wmsHandout.total')}</td>
- <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.taken}</td>
- <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.prepacked}</td>
- <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.returnedGood}</td>
- <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.returnedDamaged}</td>
- <td className="px-2 py-1.5 text-end">
- <GapCell n={isOpen ? h.totals.held : gap} open={isOpen} name={h.worker.name} />
- </td>
- </tr>
- </tbody>
- </table>
- )}
- </div>
+            <div className="overflow-x-auto px-5 pb-4">
+              {h.lines.length === 0 ? (
+                <p className="text-xs text-neutral-500">{t('wmsHandout.drawer.empty')}</p>
+              ) : (
+                <table className="w-full min-w-[560px] text-sm">
+                  <thead className="text-xs text-neutral-500">
+                    <tr>
+                      <th className="py-1.5 text-start font-medium">{t('wmsHandout.col.product')}</th>
+                      {COLS.map((c) => (
+                        <th key={c.key} className="px-2 py-1.5 text-end font-medium">
+                          {t(c.key)}
+                        </th>
+                      ))}
+                      <th className="px-2 py-1.5 text-end font-medium">{t('wmsHandout.col.gap')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {h.lines.map((l) => (
+                      <tr
+                        key={l.id}
+                        className={cn(
+                          'border-t border-neutral-100 dark:border-white/[0.06]',
+                          !isOpen && l.held + l.lost > 0 && 'bg-red-50/60 dark:bg-red-950/20',
+                        )}
+                      >
+                        <td className="py-1.5">
+                          <div className="flex items-center gap-2">
+                            <ImageThumb src={l.variant?.imageUrl ?? undefined} name={l.variant?.title ?? ''} size={28} />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
+                              {l.variant?.sku ? <p className="truncate text-xs text-neutral-500">{l.variant.sku}</p> : null}
+                              {!isOpen && (l.declared ?? []).length > 0 ? (
+                                <p
+                                  className="truncate text-xs font-medium text-sky-700 dark:text-sky-300"
+                                  title={
+                                    (l.plan ?? []).length > 0 && declaredDiffersFromPlan(l)
+                                      ? t('wmsHandout.line.plannedTip', { plan: planText(t, l) })
+                                      : undefined
+                                  }
+                                >
+                                  {declaredText(t, l)}
+                                </p>
+                              ) : (l.plan ?? []).length > 0 ? (
+                                <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">{planText(t, l)}</p>
+                              ) : l.packAs != null ? (
+                                <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">
+                                  {t('wmsHandout.line.packAs', { kind: bagKindLabel(t, l.packAs) ?? '' })}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+                        </td>
+                        {COLS.map((c) => (
+                          <td key={c.key} className={cn('px-2 py-1.5 text-end tabular-nums', !c.value(l) && 'text-neutral-400')}>
+                            {c.value(l)}
+                          </td>
+                        ))}
+                        <td className="px-2 py-1.5 text-end">
+                          <GapCell n={isOpen ? l.held : l.held + l.lost} open={isOpen} name={h.worker.name} />
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="border-t border-neutral-200 font-medium dark:border-white/[0.1]">
+                      <td className="py-1.5">{t('wmsHandout.total')}</td>
+                      <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.taken}</td>
+                      <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.prepacked}</td>
+                      <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.returnedGood}</td>
+                      <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.returnedDamaged}</td>
+                      <td className="px-2 py-1.5 text-end">
+                        <GapCell n={isOpen ? h.totals.held : gap} open={isOpen} name={h.worker.name} />
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+            </div>
 
- {h.batches.length > 0 ? (
- <Section title={t('wmsHandout.drawer.batches')}>
- <ul className="space-y-1 text-sm">
- {h.batches.map((b) => (
- <li key={b.id} className="flex items-center gap-2">
- <span className="min-w-0 flex-1 truncate font-medium">
- {t('wmsHandout.drawer.batch', { parcels: b.parcels, name: b.template.name })}
- </span>
- <span className="tabular-nums text-xs text-ink-secondary">{formatAppTime(b.createdAt)}</span>
- </li>
- ))}
- </ul>
- </Section>
- ) : null}
+            {h.batches.length > 0 ? (
+              <Section title={t('wmsHandout.drawer.batches')}>
+                <ul className="space-y-1 text-sm">
+                  {h.batches.map((b) => (
+                    <li key={b.id} className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {t('wmsHandout.drawer.batch', { parcels: b.parcels, name: b.template.name })}
+                      </span>
+                      <span className="tabular-nums text-xs text-neutral-500">{formatAppTime(b.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
 
- {h.damages.length > 0 ? (
- <Section title={t('wmsHandout.drawer.damages')}>
- <ul className="space-y-2 text-sm">
- {h.damages.map((d) => (
- <li key={d.id} className="flex items-start gap-2">
- {d.photoUrl ? (
- <a href={d.photoUrl} target="_blank" rel="noreferrer" title={t('wmsHandout.drawer.photo')}>
- <img src={d.photoUrl} alt={t('wmsHandout.drawer.photo')} className="size-12 rounded-md object-cover" />
- </a>
- ) : null}
- <div className="min-w-0 flex-1">
- <p className="truncate font-medium">
- <span className="tabular-nums">{d.qty}</span> × {d.variant?.title ?? d.variantId}
- </p>
- <p className="text-xs text-ink-secondary">
- {d.reasonCode ? t(`wmsHandout.reason.${d.reasonCode}` as MessageKey) : null}
- {d.note ? ` · ${d.note}` : null}
- </p>
- </div>
- </li>
- ))}
- </ul>
- </Section>
- ) : null}
+            {h.damages.length > 0 ? (
+              <Section title={t('wmsHandout.drawer.damages')}>
+                <ul className="space-y-2 text-sm">
+                  {h.damages.map((d) => (
+                    <li key={d.id} className="flex items-start gap-2">
+                      {d.photoUrl ? (
+                        <a href={d.photoUrl} target="_blank" rel="noreferrer" title={t('wmsHandout.drawer.photo')}>
+                          <img src={d.photoUrl} alt={t('wmsHandout.drawer.photo')} className="size-12 rounded-md object-cover" />
+                        </a>
+                      ) : null}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">
+                          <span className="tabular-nums">{d.qty}</span> × {d.variant?.title ?? d.variantId}
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          {d.reasonCode ? t(`wmsHandout.reason.${d.reasonCode}` as MessageKey) : null}
+                          {d.note ? ` · ${d.note}` : null}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
 
- <Section title={t('wmsHandout.col.opened')}>
- <p className="text-xs text-ink-disabled">
- {t('wmsHandout.drawer.openedBy', { name: h.openedBy ?? '—', time: formatAppTime(h.openedAt) })}
- </p>
- {h.closedAt ? (
- <p className="text-xs text-ink-disabled">
- {t('wmsHandout.drawer.closedBy', { name: h.closedBy ?? '—', time: formatAppTime(h.closedAt) })}
- </p>
- ) : null}
- {h.closeNote ? (
- <p className="mt-1 rounded-md bg-surface-secondary px-2 py-1 text-xs bg-surface/5">
- <span className="font-medium">{t('wmsHandout.drawer.closeNote')}</span> — {closeNoteText(t, h.closeNote)}
- </p>
- ) : null}
- </Section>
- </>
- )}
- </ModalBody>
- </SheetContent>
- </Sheet>
- )
+            <Section title={t('wmsHandout.col.opened')}>
+              <p className="text-xs text-neutral-600 dark:text-neutral-300">
+                {t('wmsHandout.drawer.openedBy', { name: h.openedBy ?? '—', time: formatAppTime(h.openedAt) })}
+              </p>
+              {h.closedAt ? (
+                <p className="text-xs text-neutral-600 dark:text-neutral-300">
+                  {t('wmsHandout.drawer.closedBy', { name: h.closedBy ?? '—', time: formatAppTime(h.closedAt) })}
+                </p>
+              ) : null}
+              {h.closeNote ? (
+                <p className="mt-1 rounded-md bg-neutral-50 px-2 py-1 text-xs dark:bg-white/5">
+                  <span className="font-medium">{t('wmsHandout.drawer.closeNote')}</span> — {closeNoteText(t, h.closeNote)}
+                </p>
+              ) : null}
+            </Section>
+          </>
+        )}
+        </ModalBody>
+      </SheetContent>
+    </Sheet>
+  )
 }

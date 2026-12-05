@@ -16,70 +16,70 @@
 
 /* After Lead loading — afterlead_stroke_v2.html (logo-draw) */
 @keyframes after-lead-stroke-draw {
- 0% {
- stroke-dashoffset: 2200;
- opacity: 0;
- }
- 8% {
- opacity: 1;
- }
- 65% {
- stroke-dashoffset: 0;
- opacity: 1;
- }
- 75% {
- stroke-dashoffset: 0;
- opacity: 1;
- }
- 90% {
- stroke-dashoffset: 0;
- opacity: 0;
- }
- 100% {
- stroke-dashoffset: 2200;
- opacity: 0;
- }
+  0% {
+    stroke-dashoffset: 2200;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  65% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  75% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  90% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: 2200;
+    opacity: 0;
+  }
 }
 
 /* Surface blur pleine largeur (logo chargement — sans boîte) */
 .after-lead-page-loading::before {
- content: '';
- position: absolute;
- inset: 0;
- z-index: 0;
- pointer-events: none;
- backdrop-filter: blur(16px) saturate(1.15);
- -webkit-backdrop-filter: blur(16px) saturate(1.15);
- background: color-mix(in srgb, var(--brand-canvas) 72%, transparent);
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  backdrop-filter: blur(16px) saturate(1.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  background: color-mix(in srgb, var(--brand-canvas) 72%, transparent);
 }
 
 .dark .after-lead-page-loading::before {
- background: color-mix(in srgb, var(--brand-black) 45%, transparent);
+  background: color-mix(in srgb, var(--brand-black) 45%, transparent);
 }
 
 .after-lead-loading-svg {
- transform: translateZ(0);
+  transform: translateZ(0);
 }
 
 .after-lead-stroke-draw {
- fill: none;
- stroke: #fc5a31;
- stroke-width: 10;
- stroke-linecap: round;
- stroke-linejoin: round;
- stroke-miterlimit: 2;
- paint-order: stroke fill;
- stroke-dasharray: 2200;
- stroke-dashoffset: 2200;
- animation: after-lead-stroke-draw 2.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  fill: none;
+  stroke: #fc5a31;
+  stroke-width: 10;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-miterlimit: 2;
+  paint-order: stroke fill;
+  stroke-dasharray: 2200;
+  stroke-dashoffset: 2200;
+  animation: after-lead-stroke-draw 2.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
- .after-lead-stroke-draw {
- animation: none;
- stroke-dashoffset: 0;
- opacity: 1;
- }
+  .after-lead-stroke-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
 }
 
 /*
@@ -87,561 +87,520 @@
  * Graisse accentuée : corps 400→500, titres/semibold 600→700.
  */
 [data-font-weight='strong'] body {
- font-weight: 500;
+  font-weight: 500;
 }
 
 [data-font-weight='strong'] .font-semibold,
 [data-font-weight='strong'] h1,
 [data-font-weight='strong'] h2,
 [data-font-weight='strong'] h3 {
- font-weight: 700;
+  font-weight: 700;
 }
 
 /* Densité spacieuse : hauteurs de lignes et paddings relevés (jetons). */
 :root[data-ui-density='spacious'] .academy-shell main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
- margin-top: 1.5rem;
+  margin-top: 1.5rem;
 }
 
 :root[data-ui-density='spacious'] .academy-shell main .space-y-5 > :not([hidden]) ~ :not([hidden]) {
- margin-top: 1.25rem;
+  margin-top: 1.25rem;
 }
 
 :root[data-ui-density='spacious'] .academy-shell main .pb-10 {
- padding-bottom: 2.5rem;
+  padding-bottom: 2.5rem;
 }
 
 :root[data-ui-density='spacious'] .academy-shell [data-slot='card'] {
- padding-top: 0.875rem !important;
- padding-bottom: 0.875rem !important;
- gap: 0.75rem !important;
+  padding-top: 0.875rem !important;
+  padding-bottom: 0.875rem !important;
+  gap: 0.75rem !important;
 }
 
 :root[data-ui-density='spacious'] .academy-shell [data-slot='card-content'] {
- padding-top: 0.25rem !important;
- padding-bottom: 0.25rem !important;
+  padding-top: 0.25rem !important;
+  padding-bottom: 0.25rem !important;
 }
 
 :root[data-ui-density='spacious'] .academy-shell [data-slot='table-head'] {
- height: 2.25rem;
- padding-top: 0.375rem;
- padding-bottom: 0.375rem;
+  height: 2.25rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
 }
 
 :root[data-ui-density='spacious'] .academy-shell [data-slot='table-cell'] {
- padding-top: 0.5rem;
- padding-bottom: 0.5rem;
- padding-left: 0.625rem;
- padding-right: 0.625rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
 }
 
 /* Hauteur des contrôles selon la densité (formulaires, barres d’outils). Spec §4 = 28px. */
 :root {
- --erp-control-height: 1.75rem; /* 28px */
+  --erp-control-height: 1.75rem; /* 28px */
 }
 
 :root[data-ui-density='compact'] {
- --erp-control-height: 1.5rem;
+  --erp-control-height: 1.5rem;
 }
 
 :root[data-ui-density='spacious'] {
- --erp-control-height: 2rem;
+  --erp-control-height: 2rem;
 }
 
 /* Animations réduites (choix utilisateur ou préférence système). */
 [data-motion='reduced'] *,
 [data-motion='reduced'] *::before,
 [data-motion='reduced'] *::after {
- animation-duration: 0.01ms !important;
- animation-iteration-count: 1 !important;
- transition-duration: 0.01ms !important;
- scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
- :root:not([data-motion='normal']) *,
- :root:not([data-motion='normal']) *::before,
- :root:not([data-motion='normal']) *::after {
- animation-duration: 0.01ms !important;
- animation-iteration-count: 1 !important;
- transition-duration: 0.01ms !important;
- scroll-behavior: auto !important;
- }
+  :root:not([data-motion='normal']) *,
+  :root:not([data-motion='normal']) *::before,
+  :root:not([data-motion='normal']) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @theme inline {
- --font-heading: var(--font-sans);
- /* §10: Inter Variable + Noto Sans Arabic (IBM Plex kept selectable in Apparence). */
- --font-sans: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
- --font-brand: var(--font-sans);
- --color-sidebar-ring: var(--sidebar-ring);
- --color-sidebar-border: var(--sidebar-border);
- --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
- --color-sidebar-accent: var(--sidebar-accent);
- --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
- --color-sidebar-primary: var(--sidebar-primary);
- --color-sidebar-foreground: var(--sidebar-foreground);
- --color-sidebar: var(--sidebar);
- --color-chart-5: var(--chart-5);
- --color-chart-4: var(--chart-4);
- --color-chart-3: var(--chart-3);
- --color-chart-2: var(--chart-2);
- --color-chart-1: var(--chart-1);
- --color-ring: var(--ring);
- --color-input: var(--input);
- --color-border: var(--border);
- --color-destructive: var(--destructive);
- --color-accent-foreground: var(--accent-foreground);
- --color-accent: var(--accent);
- --color-muted-foreground: var(--muted-foreground);
- --color-muted: var(--muted);
- --color-secondary-foreground: var(--secondary-foreground);
- --color-secondary: var(--secondary);
- --color-primary-foreground: var(--primary-foreground);
- --color-primary: var(--primary);
- --color-popover-foreground: var(--popover-foreground);
- --color-popover: var(--popover);
- --color-card-foreground: var(--card-foreground);
- --color-card: var(--card);
- --color-foreground: var(--foreground);
- --color-background: var(--background);
- --color-brand-orange: var(--brand-orange);
- --color-brand-orange-light: var(--brand-orange-light);
- --color-brand-black: var(--brand-black);
- --color-brand-navy: var(--brand-navy);
- --color-brand-white: var(--brand-white);
- --color-brand-muted: var(--brand-muted);
- --color-brand-green: var(--brand-green);
- --color-brand-red: var(--brand-red);
- --color-success: var(--success);
- --color-success-foreground: var(--success-foreground);
- /* ERP semantic tokens (Phase 0) — see merchant-app/CONTRIBUTING.md */
- --color-erp-strong: var(--erp-text-strong);
- --color-erp-muted: var(--erp-text-muted);
- --color-erp-subtle: var(--erp-border-subtle);
- --color-erp-surface-segmented: var(--erp-surface-segmented);
- --color-erp-surface-segmented-70: var(--erp-surface-segmented-70);
- --color-erp-surface-segmented-60: var(--erp-surface-segmented-60);
- --color-erp-surface-faint: var(--erp-surface-faint);
- --color-erp-surface-toolbar: var(--erp-surface-toolbar);
- --color-erp-text-on-toolbar: var(--erp-text-on-toolbar);
- --text-erp-xs: var(--erp-text-xs);
- --text-erp-caption: var(--erp-text-caption);
- --radius-sm: calc(var(--radius) * 0.65);
- --radius-md: calc(var(--radius) * 0.85);
- --radius-lg: var(--radius);
- --radius-xl: calc(var(--radius) * 1.15);
- --radius-2xl: calc(var(--radius) * 1.3);
- --radius-3xl: calc(var(--radius) * 1.45);
- --radius-4xl: calc(var(--radius) * 1.6);
+  --font-heading: var(--font-sans);
+  /* §10: Inter Variable + Noto Sans Arabic (IBM Plex kept selectable in Apparence). */
+  --font-sans: 'Inter Variable', Inter, 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-orange-light: var(--brand-orange-light);
+  --color-brand-black: var(--brand-black);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-white: var(--brand-white);
+  --color-brand-muted: var(--brand-muted);
+  --color-brand-green: var(--brand-green);
+  --color-brand-red: var(--brand-red);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  /* ERP semantic tokens (Phase 0) — see merchant-app/CONTRIBUTING.md */
+  --color-erp-strong: var(--erp-text-strong);
+  --color-erp-muted: var(--erp-text-muted);
+  --color-erp-subtle: var(--erp-border-subtle);
+  --color-erp-surface-segmented: var(--erp-surface-segmented);
+  --color-erp-surface-segmented-70: var(--erp-surface-segmented-70);
+  --color-erp-surface-segmented-60: var(--erp-surface-segmented-60);
+  --color-erp-surface-faint: var(--erp-surface-faint);
+  --color-erp-surface-toolbar: var(--erp-surface-toolbar);
+  --color-erp-text-on-toolbar: var(--erp-text-on-toolbar);
+  --text-erp-xs: var(--erp-text-xs);
+  --text-erp-caption: var(--erp-text-caption);
+  --radius-sm: calc(var(--radius) * 0.65);
+  --radius-md: calc(var(--radius) * 0.85);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.15);
+  --radius-2xl: calc(var(--radius) * 1.3);
+  --radius-3xl: calc(var(--radius) * 1.45);
+  --radius-4xl: calc(var(--radius) * 1.6);
 }
 
 :root {
- /*
- * Shopify admin 2026 + After Lead brand (docs/design/style-spec-shopify-2026.md).
- * --brand-orange is accent-only (logo, active nav marker, focus ring, links, progress).
- * Primary actions use near-black pill (--primary / --btn-primary-bg).
- */
- --brand-orange: #fc5a31;
- --brand-orange-light: #f07a5f;
- --brand-black: #101010;
- --brand-navy: #0a0a0a;
- --brand-white: #ffffff;
- --brand-muted: #a6a6a6;
- --brand-green: #078d4e;
- --brand-red: #c70a24;
- --brand-canvas: #ffffff;
+  /*
+   * Shopify admin 2026 + After Lead brand (docs/design/style-spec-shopify-2026.md).
+   * --brand-orange is accent-only (logo, active nav marker, focus ring, links, progress).
+   * Primary actions use near-black pill (--primary / --btn-primary-bg).
+   */
+  --brand-orange: #fc5a31;
+  --brand-orange-light: #f07a5f;
+  --brand-black: #101010;
+  --brand-navy: #0a0a0a;
+  --brand-white: #ffffff;
+  --brand-muted: #a6a6a6;
+  --brand-green: #078d4e;
+  --brand-red: #c70a24;
+  --brand-canvas: #ffffff;
 
- /* Neutrals §1 — override packages/ui surfaces.css for merchant */
- --surface-0: #0a0a0a;
- --surface-1: #ffffff;
- --surface-2: #ffffff;
- --surface-3: #ffffff;
- --surface-hover: #f7f7f7;
- --surface-active: #f2f2f2;
- --surface-secondary: #f7f7f7;
- --surface-tertiary: #f2f2f2;
- --surface-fill: #f2f2f2;
- --surface-fill-hover: #ebebeb;
- --surface-fill-active: #dddddd;
- --surface-fill-secondary: #ebebeb;
- --surface-border: #dddddd;
- --surface-border-strong: #c0c0c0;
- --surface-border-subtle: #f2f2f2;
- --dt-selected: #fff4ec;
- --dt-header-bg: #f7f7f7;
- --dt-header-fg: #4a4a4a;
- --dt-row-h: 33px;
- --dt-header-h: 31px;
- --segment-active: #dddddd;
+  /* Neutrals §1 — override packages/ui surfaces.css for merchant */
+  --surface-0: #0a0a0a;
+  --surface-1: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #ffffff;
+  --surface-hover: #f7f7f7;
+  --surface-active: #f2f2f2;
+  --surface-secondary: #f7f7f7;
+  --surface-tertiary: #f2f2f2;
+  --surface-fill: #f2f2f2;
+  --surface-fill-hover: #ebebeb;
+  --surface-fill-active: #dddddd;
+  --surface-fill-secondary: #ebebeb;
+  --surface-border: #dddddd;
+  --surface-border-strong: #c0c0c0;
+  --surface-border-subtle: #f2f2f2;
+  --dt-selected: #fff4ec;
+  --dt-header-bg: #f7f7f7;
+  --dt-header-fg: #4a4a4a;
+  --dt-row-h: 33px;
+  --dt-header-h: 31px;
+  --segment-active: #dddddd;
 
- /* Shadows §5 — no bevel */
- --elevation-card:
- 0 0 2px rgba(0, 0, 0, 0.24),
- 0 2px 12px rgba(0, 0, 0, 0.02),
- 0 4px 16px rgba(0, 0, 0, 0.02),
- 0 4px 48px rgba(0, 0, 0, 0.02);
- --elevation-pop: 0 0 2px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.08);
- --elevation-modal: 0 0 2px rgba(0, 0, 0, 0.24), 0 16px 48px rgba(0, 0, 0, 0.16);
- --shadow-card: var(--elevation-card);
- --shadow-pop: var(--elevation-pop);
- --shadow-modal: var(--elevation-modal);
+  /* Shadows §5 — no bevel */
+  --elevation-card:
+    0 0 2px rgba(0, 0, 0, 0.24),
+    0 2px 12px rgba(0, 0, 0, 0.02),
+    0 4px 16px rgba(0, 0, 0, 0.02),
+    0 4px 48px rgba(0, 0, 0, 0.02);
+  --elevation-pop: 0 0 2px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --elevation-modal: 0 0 2px rgba(0, 0, 0, 0.24), 0 16px 48px rgba(0, 0, 0, 0.16);
+  --shadow-card: var(--elevation-card);
+  --shadow-pop: var(--elevation-pop);
+  --shadow-modal: var(--elevation-modal);
 
- /* Buttons §3 — pill primary with radial highlights (no bevel) */
- --btn-primary-bg: #101010;
- --btn-primary-bg-hover: #0a0a0a;
- --btn-primary-bg-active: #0a0a0a;
- --btn-primary-fg: #ffffff;
- --btn-primary-fg-active: #dddddd;
- --btn-primary-highlight:
- radial-gradient(50% 50% at 50% 0%, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 100%),
- radial-gradient(49.59% 37.11% at 50.41% 101.56%, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0) 66.46%);
- --btn-primary-shadow:
- 0 1px 0.5px -0.5px rgba(0, 0, 0, 0.13),
- 0 1px 2px -0.5px rgba(0, 0, 0, 0.13),
- 0 4px 6px -2px rgba(0, 0, 0, 0.13),
- 0 2px 3px -1.5px rgba(0, 0, 0, 0.13),
- inset 0 0 4px 1px #101010,
- inset 0 0 4px 2px rgba(255, 255, 255, 0.1),
- inset 0 0 12px -6px rgba(255, 255, 255, 0.75);
- --btn-primary-shadow-active: var(--btn-primary-shadow);
- --btn-secondary-bg: #ffffff;
- --btn-secondary-bg-hover: #dddddd;
- --btn-secondary-bg-active: #d0d0d0;
- --btn-secondary-shadow:
- 0 0 0 1px rgba(0, 0, 0, 0.07),
- 0 2px 20px rgba(0, 0, 0, 0.03),
- 0 5px 20px rgba(0, 0, 0, 0.03),
- 0 8px 60px rgba(0, 0, 0, 0.03);
- --btn-tertiary-hover: rgba(0, 0, 0, 0.08);
- --btn-tertiary-active: rgba(0, 0, 0, 0.13);
- --btn-disabled-bg: rgba(0, 0, 0, 0.13);
- --btn-icon-fg: #606060;
- --btn-icon-fg-active: #303030;
- --btn-brand-bg: var(--brand-orange);
+  /* Buttons §3 — pill primary with radial highlights (no bevel) */
+  --btn-primary-bg: #101010;
+  --btn-primary-bg-hover: #0a0a0a;
+  --btn-primary-bg-active: #0a0a0a;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-fg-active: #dddddd;
+  --btn-primary-highlight:
+    radial-gradient(50% 50% at 50% 0%, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(49.59% 37.11% at 50.41% 101.56%, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0) 66.46%);
+  --btn-primary-shadow:
+    0 1px 0.5px -0.5px rgba(0, 0, 0, 0.13),
+    0 1px 2px -0.5px rgba(0, 0, 0, 0.13),
+    0 4px 6px -2px rgba(0, 0, 0, 0.13),
+    0 2px 3px -1.5px rgba(0, 0, 0, 0.13),
+    inset 0 0 4px 1px #101010,
+    inset 0 0 4px 2px rgba(255, 255, 255, 0.1),
+    inset 0 0 12px -6px rgba(255, 255, 255, 0.75);
+  --btn-primary-shadow-active: var(--btn-primary-shadow);
+  --btn-secondary-bg: #ffffff;
+  --btn-secondary-bg-hover: #dddddd;
+  --btn-secondary-bg-active: #d0d0d0;
+  --btn-secondary-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.07),
+    0 2px 20px rgba(0, 0, 0, 0.03),
+    0 5px 20px rgba(0, 0, 0, 0.03),
+    0 8px 60px rgba(0, 0, 0, 0.03);
+  --btn-tertiary-hover: rgba(0, 0, 0, 0.08);
+  --btn-tertiary-active: rgba(0, 0, 0, 0.13);
+  --btn-disabled-bg: rgba(0, 0, 0, 0.13);
+  --btn-icon-fg: #606060;
+  --btn-icon-fg-active: #303030;
+  --btn-brand-bg: var(--brand-orange);
 
- /* Radii §3–§5 — control/button pill, badge 8, card 20, panel 16, nav 13 */
- --radius: 0.5rem; /* 8px badge / appearance scale base */
- --radius-badge: 0.5rem; /* 8px */
- --radius-card: 1.25rem; /* 20px */
- --radius-panel: 1rem; /* 16px main panel / popovers */
- --radius-control: 9999px;
- --radius-pill: 9999px;
- --radius-nav: 13px;
- --panel-inset: 4px;
+  /* Radii §3–§5 — control/button pill, badge 8, card 20, panel 16, nav 13 */
+  --radius: 0.5rem; /* 8px badge / appearance scale base */
+  --radius-badge: 0.5rem; /* 8px */
+  --radius-card: 1.25rem; /* 20px */
+  --radius-panel: 1rem; /* 16px main panel / popovers */
+  --radius-control: 9999px;
+  --radius-pill: 9999px;
+  --radius-nav: 13px;
+  --panel-inset: 4px;
 
- /* Motion §9 */
- --motion-duration-micro: 120ms;
- --motion-duration-fast: 150ms;
- --motion-duration-base: 200ms;
- --motion-duration-control: 400ms;
- --motion-duration-slow: 450ms;
- --motion-duration-layout: 450ms;
- --motion-ease-micro: cubic-bezier(0.25, 0.1, 0.25, 1);
- --motion-ease-enter: cubic-bezier(0.2, 0.8, 0, 1);
- --motion-ease-layout: cubic-bezier(0.2, 0.8, 0, 1);
- --motion-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
- --motion-ease-emphasized: cubic-bezier(0.2, 0.8, 0, 1);
- --motion-ease-control: cubic-bezier(0.2, 0.8, 0, 1);
- --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
- --motion-press-scale: 0.97;
+  /* Motion §9 */
+  --motion-duration-micro: 120ms;
+  --motion-duration-fast: 150ms;
+  --motion-duration-base: 200ms;
+  --motion-duration-control: 400ms;
+  --motion-duration-slow: 450ms;
+  --motion-duration-layout: 450ms;
+  --motion-ease-micro: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --motion-ease-enter: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-layout: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --motion-ease-emphasized: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-control: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-press-scale: 0.97;
 
- /* Skeleton */
- --skeleton-bg: #f2f2f2;
- --skeleton-radius: 8px;
- --skeleton-shimmer-duration: 1.4s;
+  /* Skeleton */
+  --skeleton-bg: #f2f2f2;
+  --skeleton-radius: 8px;
+  --skeleton-shimmer-duration: 1.4s;
 
- /* AppTopbar — erpShellChromeHeaderRowClass (min-h-[52px] + py-2) */
- --topbar-height: 52px;
- /* AppSidebar — largeurs pilotées par applyUiPreferences (Settings → taille sidebar) */
- --sidebar-width: var(--erp-sidebar-expanded-width);
- --sidebar-width-collapsed: var(--erp-sidebar-collapsed-width);
- /* Idea dump compose : en-tête titre (~56px) + barre d’outils (~48px) */
- --idea-dump-compose-chrome-height: 6.5rem;
+  /* AppTopbar — erpShellChromeHeaderRowClass (min-h-[52px] + py-2) */
+  --topbar-height: 52px;
+  /* AppSidebar — largeurs pilotées par applyUiPreferences (Settings → taille sidebar) */
+  --sidebar-width: var(--erp-sidebar-expanded-width);
+  --sidebar-width-collapsed: var(--erp-sidebar-collapsed-width);
+  /* Idea dump compose : en-tête titre (~56px) + barre d’outils (~48px) */
+  --idea-dump-compose-chrome-height: 6.5rem;
 
- --background: var(--surface-1);
- --foreground: #101010;
- --card: var(--surface-2);
- --card-foreground: #101010;
- --popover: var(--surface-3);
- --popover-foreground: #101010;
- /* Near-black primary — orange is brand accent only */
- --primary: var(--btn-primary-bg);
- --primary-foreground: var(--btn-primary-fg);
- --secondary: #ffffff;
- --secondary-foreground: #101010;
- --muted: #f7f7f7;
- --muted-foreground: #4a4a4a;
- --accent: color-mix(in srgb, var(--brand-orange) 10%, transparent);
- --accent-foreground: #101010;
- --destructive: #c70a24;
- --success: #078d4e;
- --success-foreground: #ffffff;
- --border: #dddddd;
- --input: #dddddd;
- /* Focus ring: brand orange at 40% alpha */
- --ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
- --inverse: #0a0a0a;
- --inverse-foreground: #ffffff;
- --text-primary: #101010;
- --text-secondary: #4a4a4a;
- --text-disabled: #a6a6a6;
- --border-default: #dddddd;
- --border-subtle: #f2f2f2;
- --border-focus: color-mix(in srgb, var(--brand-orange) 55%, transparent);
- --tone-success-bg: #b3f782;
- --tone-success-fg: #214b03;
- --tone-info-bg: #8ce1f8;
- --tone-info-fg: #01596f;
- --tone-warning-bg: #ffbf80;
- --tone-warning-fg: #6f2e01;
- --tone-critical-bg: #ffd0cc;
- --tone-critical-fg: #7e100c;
- --tone-caution-bg: #ffe45c;
- --tone-caution-fg: #574100;
- --tone-neutral-bg: rgba(0, 0, 0, 0.08);
- --tone-neutral-fg: #4a4a4a;
- --field-bg: #ffffff;
- --field-ring: #8a8a8a33;
- --field-inset: inset 0 1px 0 rgba(0, 0, 0, 0.04);
- --field-shadow: 0 0 0 1px var(--field-ring), var(--field-inset);
- --icon-secondary: #606060;
- --critical: #c70a24;
+  --background: var(--surface-1);
+  --foreground: #101010;
+  --card: var(--surface-2);
+  --card-foreground: #101010;
+  --popover: var(--surface-3);
+  --popover-foreground: #101010;
+  /* Near-black primary — orange is brand accent only */
+  --primary: var(--btn-primary-bg);
+  --primary-foreground: var(--btn-primary-fg);
+  --secondary: #ffffff;
+  --secondary-foreground: #101010;
+  --muted: #f7f7f7;
+  --muted-foreground: #4a4a4a;
+  --accent: color-mix(in srgb, var(--brand-orange) 10%, transparent);
+  --accent-foreground: #101010;
+  --destructive: #c70a24;
+  --success: #078d4e;
+  --success-foreground: #ffffff;
+  --border: #dddddd;
+  --input: #dddddd;
+  /* Focus ring: brand orange at 40% alpha */
+  --ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
+  --inverse: #0a0a0a;
+  --inverse-foreground: #ffffff;
+  --text-secondary: #4a4a4a;
+  --text-disabled: #a6a6a6;
+  --icon-secondary: #606060;
+  --critical: #c70a24;
 
- /* Charts §8 */
- --chart-1: #13acf0;
- --chart-2: #0a6ebd;
- --chart-3: #5c5fd8;
- --chart-4: #c55fd8;
- --chart-5: #f28c28;
+  /* Charts §8 */
+  --chart-1: #13acf0;
+  --chart-2: #0a6ebd;
+  --chart-3: #5c5fd8;
+  --chart-4: #c55fd8;
+  --chart-5: #f28c28;
 
- /* Shell / sidebar §5–§6 */
- --sidebar: #0a0a0a;
- --sidebar-foreground: #dcdcdc;
- --sidebar-primary: var(--brand-orange);
- --sidebar-primary-foreground: #ffffff;
- --sidebar-accent: rgba(255, 255, 255, 0.11);
- --sidebar-accent-foreground: #fcfcfc;
- --sidebar-border: rgba(255, 255, 255, 0.08);
- --sidebar-ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
- --sidebar-nav-hover: rgba(255, 255, 255, 0.06);
- --sidebar-nav-active: rgba(255, 255, 255, 0.11);
- --sidebar-counter-bg: rgba(255, 255, 255, 0.15);
- --sidebar-search-bg: rgba(255, 255, 255, 0.12);
+  /* Shell / sidebar §5–§6 */
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #dcdcdc;
+  --sidebar-primary: var(--brand-orange);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(255, 255, 255, 0.11);
+  --sidebar-accent-foreground: #fcfcfc;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
+  --sidebar-nav-hover: rgba(255, 255, 255, 0.06);
+  --sidebar-nav-active: rgba(255, 255, 255, 0.11);
+  --sidebar-counter-bg: rgba(255, 255, 255, 0.15);
+  --sidebar-search-bg: rgba(255, 255, 255, 0.12);
 
- /* Spec §2: 13px base */
- --erp-font-scale: 1;
- --erp-sidebar-expanded-width: 220px;
- --erp-sidebar-collapsed-width: 64px;
- --erp-content-max-width: 1642px;
- --erp-control-height: 1.75rem; /* 28px */
- /* Duotone Lucide */
- --erp-icon-fill-mix: 5%;
- --erp-icon-stroke-from: #101010;
+  /* Spec §2: 13px base */
+  --erp-font-scale: 1;
+  --erp-sidebar-expanded-width: 220px;
+  --erp-sidebar-collapsed-width: 64px;
+  --erp-content-max-width: 1642px;
+  --erp-control-height: 1.75rem; /* 28px */
+  /* Duotone Lucide */
+  --erp-icon-fill-mix: 5%;
+  --erp-icon-stroke-from: #101010;
 
- --erp-text-strong: #101010;
- --erp-text-muted: #4a4a4a;
- --erp-border-subtle: #f2f2f2;
- --erp-surface-segmented: color-mix(in srgb, #f7f7f7 80%, transparent);
- --erp-surface-segmented-70: color-mix(in srgb, #f7f7f7 70%, transparent);
- --erp-surface-segmented-60: color-mix(in srgb, #f7f7f7 60%, transparent);
- --erp-surface-faint: #f7f7f7;
- --erp-surface-toolbar: #101010;
- --erp-text-on-toolbar: #ffffff;
- --erp-text-xs: 0.6875rem; /* 11px */
- --erp-text-caption: 0.75rem; /* 12px */
- --erp-letter-spacing-body: -0.01em;
- --erp-letter-spacing-control: -0.01em;
- --type-body-rem: 0.9286rem;
+  --erp-text-strong: #101010;
+  --erp-text-muted: #4a4a4a;
+  --erp-border-subtle: #f2f2f2;
+  --erp-surface-segmented: color-mix(in srgb, #f7f7f7 80%, transparent);
+  --erp-surface-segmented-70: color-mix(in srgb, #f7f7f7 70%, transparent);
+  --erp-surface-segmented-60: color-mix(in srgb, #f7f7f7 60%, transparent);
+  --erp-surface-faint: #f7f7f7;
+  --erp-surface-toolbar: #101010;
+  --erp-text-on-toolbar: #ffffff;
+  --erp-text-xs: 0.6875rem; /* 11px */
+  --erp-text-caption: 0.75rem; /* 12px */
+  --erp-letter-spacing-body: -0.01em;
+  --erp-letter-spacing-control: -0.01em;
+  --type-body-rem: 0.9286rem;
 }
 
 .dark {
- --brand-canvas: #141414;
- --brand-muted: #a3a3a3;
- --brand-white: #f2f2f2;
+  --brand-canvas: #141414;
+  --brand-muted: #a3a3a3;
+  --brand-white: #f2f2f2;
 
- --surface-0: #050505;
- --surface-1: #141414;
- --surface-2: #1c1c1c;
- --surface-3: #232323;
- --surface-hover: #1c1c1c;
- --surface-active: #232323;
- --surface-secondary: #1c1c1c;
- --surface-tertiary: #232323;
- --surface-fill: #232323;
- --surface-fill-hover: #2b2b2b;
- --surface-fill-active: #333333;
- --surface-fill-secondary: #2b2b2b;
- --surface-border: rgba(255, 255, 255, 0.1);
- --surface-border-strong: rgba(255, 255, 255, 0.14);
- --surface-border-subtle: rgba(255, 255, 255, 0.06);
- --text-primary: #f2f2f2;
- --text-secondary: #a3a3a3;
- --text-disabled: #6b6b6b;
- --border-default: rgba(255, 255, 255, 0.1);
- --border-subtle: rgba(255, 255, 255, 0.06);
- --tone-success-bg: #24470b;
- --tone-success-fg: #b3f782;
- --tone-info-bg: #0b4a5c;
- --tone-info-fg: #8ce1f8;
- --tone-warning-bg: #5c2d08;
- --tone-warning-fg: #ffbf80;
- --tone-critical-bg: #5c1512;
- --tone-critical-fg: #ffd0cc;
- --tone-caution-bg: #4d3d00;
- --tone-caution-fg: #ffe45c;
- --tone-neutral-bg: rgba(255, 255, 255, 0.1);
- --tone-neutral-fg: #d4d4d4;
- --field-bg: #232323;
- --field-ring: rgba(255, 255, 255, 0.14);
- --field-inset: inset 0 1px 0 rgba(255, 255, 255, 0.04);
- --field-shadow: 0 0 0 1px var(--field-ring), var(--field-inset);
- --dt-selected: #2b211b;
- --dt-header-bg: #1c1c1c;
- --dt-header-fg: #a3a3a3;
- --segment-active: #2b2b2b;
+  --surface-0: #050505;
+  --surface-1: #141414;
+  --surface-2: #1c1c1c;
+  --surface-3: #232323;
+  --surface-hover: #1c1c1c;
+  --surface-active: #232323;
+  --surface-secondary: #1c1c1c;
+  --surface-tertiary: #232323;
+  --surface-fill: #232323;
+  --surface-fill-hover: #2b2b2b;
+  --surface-fill-active: #333333;
+  --surface-fill-secondary: #2b2b2b;
+  --surface-border: rgba(255, 255, 255, 0.1);
+  --surface-border-strong: rgba(255, 255, 255, 0.14);
+  --surface-border-subtle: rgba(255, 255, 255, 0.06);
+  --dt-selected: #2b211b;
+  --dt-header-bg: #1c1c1c;
+  --dt-header-fg: #a3a3a3;
+  --segment-active: #2b2b2b;
 
- --elevation-card: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 24px rgba(0, 0, 0, 0.4);
- --elevation-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.45);
- --elevation-modal: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.55);
+  --elevation-card: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 24px rgba(0, 0, 0, 0.4);
+  --elevation-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --elevation-modal: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.55);
 
- --skeleton-bg: #232323;
+  --skeleton-bg: #232323;
 
- --btn-primary-bg: #f2f2f2;
- --btn-primary-bg-hover: #ffffff;
- --btn-primary-bg-active: #ffffff;
- --btn-primary-fg: #101010;
- --btn-primary-fg-active: #101010;
- --btn-primary-highlight: radial-gradient(
- 50% 50% at 50% 0%,
- rgba(255, 255, 255, 0.5) 0%,
- rgba(255, 255, 255, 0) 100%
- );
- --btn-primary-shadow:
- 0 1px 2px rgba(0, 0, 0, 0.5),
- inset 0 0 4px 1px #f2f2f2,
- inset 0 -1px 0 rgba(0, 0, 0, 0.12);
- --btn-primary-shadow-active: var(--btn-primary-shadow);
- --btn-secondary-bg: #232323;
- --btn-secondary-bg-hover: #333333;
- --btn-secondary-bg-active: #3a3a3a;
- --btn-secondary-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
- --btn-tertiary-hover: rgba(255, 255, 255, 0.08);
- --btn-tertiary-active: rgba(255, 255, 255, 0.13);
- --btn-disabled-bg: rgba(255, 255, 255, 0.13);
- --btn-icon-fg: #a3a3a3;
- --btn-icon-fg-active: #f2f2f2;
+  --btn-primary-bg: #f2f2f2;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-bg-active: #ffffff;
+  --btn-primary-fg: #101010;
+  --btn-primary-fg-active: #101010;
+  --btn-primary-highlight: radial-gradient(
+    50% 50% at 50% 0%,
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  --btn-primary-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    inset 0 0 4px 1px #f2f2f2,
+    inset 0 -1px 0 rgba(0, 0, 0, 0.12);
+  --btn-primary-shadow-active: var(--btn-primary-shadow);
+  --btn-secondary-bg: #232323;
+  --btn-secondary-bg-hover: #333333;
+  --btn-secondary-bg-active: #3a3a3a;
+  --btn-secondary-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --btn-tertiary-hover: rgba(255, 255, 255, 0.08);
+  --btn-tertiary-active: rgba(255, 255, 255, 0.13);
+  --btn-disabled-bg: rgba(255, 255, 255, 0.13);
+  --btn-icon-fg: #a3a3a3;
+  --btn-icon-fg-active: #f2f2f2;
 
- --background: var(--surface-1);
- --foreground: #f2f2f2;
- --card: var(--surface-2);
- --card-foreground: #f2f2f2;
- --popover: var(--surface-3);
- --popover-foreground: #f2f2f2;
- --primary: var(--btn-primary-bg);
- --primary-foreground: var(--btn-primary-fg);
- --secondary: #232323;
- --secondary-foreground: #f2f2f2;
- --muted: #1c1c1c;
- --muted-foreground: #a3a3a3;
- --accent: color-mix(in srgb, var(--brand-orange) 16%, transparent);
- --accent-foreground: #f2f2f2;
- --destructive: #ffd0cc;
- --success: #b3f782;
- --success-foreground: #214b03;
- --border: rgba(255, 255, 255, 0.1);
- --input: rgba(255, 255, 255, 0.12);
- --ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
- --inverse: #f2f2f2;
- --inverse-foreground: #101010;
- --text-secondary: #a3a3a3;
- --text-disabled: #6e6e6e;
- --icon-secondary: #a3a3a3;
- --critical: #ffd0cc;
+  --background: var(--surface-1);
+  --foreground: #f2f2f2;
+  --card: var(--surface-2);
+  --card-foreground: #f2f2f2;
+  --popover: var(--surface-3);
+  --popover-foreground: #f2f2f2;
+  --primary: var(--btn-primary-bg);
+  --primary-foreground: var(--btn-primary-fg);
+  --secondary: #232323;
+  --secondary-foreground: #f2f2f2;
+  --muted: #1c1c1c;
+  --muted-foreground: #a3a3a3;
+  --accent: color-mix(in srgb, var(--brand-orange) 16%, transparent);
+  --accent-foreground: #f2f2f2;
+  --destructive: #ffd0cc;
+  --success: #b3f782;
+  --success-foreground: #214b03;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
+  --inverse: #f2f2f2;
+  --inverse-foreground: #101010;
+  --text-secondary: #a3a3a3;
+  --text-disabled: #6e6e6e;
+  --icon-secondary: #a3a3a3;
+  --critical: #ffd0cc;
 
- --chart-1: #13acf0;
- --chart-2: #8fd3f5;
- --chart-3: #5c5fd8;
- --chart-4: #c55fd8;
- --chart-5: #f28c28;
+  --chart-1: #13acf0;
+  --chart-2: #8fd3f5;
+  --chart-3: #5c5fd8;
+  --chart-4: #c55fd8;
+  --chart-5: #f28c28;
 
- --sidebar: #050505;
- --sidebar-foreground: #dcdcdc;
- --sidebar-primary: var(--brand-orange);
- --sidebar-primary-foreground: #ffffff;
- --sidebar-accent: rgba(255, 255, 255, 0.11);
- --sidebar-accent-foreground: #fcfcfc;
- --sidebar-border: rgba(255, 255, 255, 0.08);
- --sidebar-ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
+  --sidebar: #050505;
+  --sidebar-foreground: #dcdcdc;
+  --sidebar-primary: var(--brand-orange);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(255, 255, 255, 0.11);
+  --sidebar-accent-foreground: #fcfcfc;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: color-mix(in srgb, var(--brand-orange) 40%, transparent);
 
- --erp-icon-fill-mix: 4%;
- --erp-icon-stroke-from: #a3a3a3;
+  --erp-icon-fill-mix: 4%;
+  --erp-icon-stroke-from: #a3a3a3;
 
- --erp-text-strong: #f7f7f7;
- --erp-text-muted: #a3a3a3;
- --erp-border-subtle: rgba(255, 255, 255, 0.06);
- --erp-surface-segmented: color-mix(in srgb, var(--muted) 20%, transparent);
- --erp-surface-segmented-70: color-mix(in srgb, var(--muted) 20%, transparent);
- --erp-surface-segmented-60: color-mix(in srgb, var(--muted) 15%, transparent);
- --erp-surface-faint: color-mix(in srgb, var(--muted) 30%, transparent);
- --erp-surface-toolbar: #f2f2f2;
- --erp-text-on-toolbar: #101010;
+  --erp-text-strong: #f7f7f7;
+  --erp-text-muted: #a3a3a3;
+  --erp-border-subtle: rgba(255, 255, 255, 0.06);
+  --erp-surface-segmented: color-mix(in srgb, var(--muted) 20%, transparent);
+  --erp-surface-segmented-70: color-mix(in srgb, var(--muted) 20%, transparent);
+  --erp-surface-segmented-60: color-mix(in srgb, var(--muted) 15%, transparent);
+  --erp-surface-faint: color-mix(in srgb, var(--muted) 30%, transparent);
+  --erp-surface-toolbar: #f2f2f2;
+  --erp-text-on-toolbar: #101010;
 }
 
 @layer base {
- * {
- @apply border-border outline-ring/50;
- }
- html {
- @apply font-sans;
- /*
- * Rem root stays 16px × appearance scale so Tailwind rem utilities (h-7, p-4, text-sm)
- * keep their designed sizes. Polaris 13/20 density lives on body, not on html.
- */
- font-size: calc(16px * var(--erp-font-scale));
- }
- body {
- @apply bg-background text-foreground;
- /*
- * §10: 13px/20px 400, letter-spacing -0.01em.
- * 0.9286rem ≈ 13/14 of rem root (16px × --erp-font-scale) so text-size prefs scale all tokens.
- * Tabular nums live on .nums / money / KPI cells — not on body.
- */
- font-size: var(--type-body-rem, 0.9286rem);
- line-height: calc(var(--type-body-rem, 0.9286rem) * 20 / 13);
- font-weight: 400;
- letter-spacing: var(--erp-letter-spacing-body, -0.01em);
- font-feature-settings: 'calt' 0;
- font-variant-numeric: normal;
- -webkit-font-smoothing: antialiased;
- -moz-osx-font-smoothing: grayscale;
- text-rendering: optimizeLegibility;
- }
- button,
- [data-slot='badge'],
- .al-badge {
- letter-spacing: var(--erp-letter-spacing-control, -0.01em);
- }
- /* Orange focus ring (§2) — replace default ring-offset look */
- :focus-visible {
- outline: 2px solid var(--ring);
- outline-offset: 1px;
- }
- .academy-shell select {
- appearance: none;
- -webkit-appearance: none;
- -moz-appearance: none;
- padding-right: 2.5rem !important;
- background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='M6 8l4 4 4-4' stroke='%236B7280' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
- background-repeat: no-repeat;
- background-size: 1rem 1rem;
- background-position: right 0.9rem center;
- }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    /*
+     * Rem root stays 16px × appearance scale so Tailwind rem utilities (h-7, p-4, text-sm)
+     * keep their designed sizes. Polaris 13/20 density lives on body, not on html.
+     */
+    font-size: calc(16px * var(--erp-font-scale));
+  }
+  body {
+    @apply bg-background text-foreground;
+    /*
+     * §10: 13px/20px 400, letter-spacing -0.01em.
+     * 0.9286rem ≈ 13/14 of rem root (16px × --erp-font-scale) so text-size prefs scale all tokens.
+     * Tabular nums live on .nums / money / KPI cells — not on body.
+     */
+    font-size: var(--type-body-rem, 0.9286rem);
+    line-height: calc(var(--type-body-rem, 0.9286rem) * 20 / 13);
+    font-weight: 400;
+    letter-spacing: var(--erp-letter-spacing-body, -0.01em);
+    font-feature-settings: 'calt' 0;
+    font-variant-numeric: normal;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  button,
+  [data-slot='badge'],
+  .al-badge {
+    letter-spacing: var(--erp-letter-spacing-control, -0.01em);
+  }
+  /* Orange focus ring (§2) — replace default ring-offset look */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  .academy-shell select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    padding-right: 2.5rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='M6 8l4 4 4-4' stroke='%236B7280' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 1rem 1rem;
+    background-position: right 0.9rem center;
+  }
 }
 
 /* Lucide : rendu duotone global (tous les svg.lucide de l’app) */
 svg.lucide {
- stroke-width: 1.65;
- opacity: 0.8;
+  stroke-width: 1.65;
+  opacity: 0.8;
 }
 
 svg.lucide path,
@@ -650,26 +609,26 @@ svg.lucide line,
 svg.lucide polyline,
 svg.lucide rect,
 svg.lucide ellipse {
- fill: color-mix(in oklab, currentColor var(--erp-icon-fill-mix), transparent);
- stroke: color-mix(in oklab, currentColor 74%, var(--erp-icon-stroke-from) 26%);
+  fill: color-mix(in oklab, currentColor var(--erp-icon-fill-mix), transparent);
+  stroke: color-mix(in oklab, currentColor 74%, var(--erp-icon-stroke-from) 26%);
 }
 
 /* Spinners : contours uniquement */
 svg.lucide[class*='lucide-loader'] path,
 svg.lucide[class*='lucide-loader'] circle {
- fill: none !important;
+  fill: none !important;
 }
 
 /* Icônes des CTA orange (bg-primary / orange marque) : blanc plein.
- Sans cela, le rendu duotone global ci-dessus teinte les tracés Lucide
- (mélange currentColor + noir, opacité 0,8) et l'icône ressort orange/terne
- sur le fond orange du bouton. */
+   Sans cela, le rendu duotone global ci-dessus teinte les tracés Lucide
+   (mélange currentColor + noir, opacité 0,8) et l'icône ressort orange/terne
+   sur le fond orange du bouton. */
 .bg-primary svg.lucide,
-.bg-tone-warning svg.lucide,
-.bg-tone-warning-fg svg.lucide,
+.bg-orange-500 svg.lucide,
+.bg-orange-600 svg.lucide,
 .bg-\[var\(--brand-orange\)\] svg.lucide {
- color: #fff;
- opacity: 1;
+  color: #fff;
+  opacity: 1;
 }
 
 .bg-primary svg.lucide path,
@@ -678,339 +637,339 @@ svg.lucide[class*='lucide-loader'] circle {
 .bg-primary svg.lucide polyline,
 .bg-primary svg.lucide rect,
 .bg-primary svg.lucide ellipse,
-.bg-tone-warning svg.lucide path,
-.bg-tone-warning svg.lucide circle,
-.bg-tone-warning svg.lucide line,
-.bg-tone-warning svg.lucide polyline,
-.bg-tone-warning svg.lucide rect,
-.bg-tone-warning svg.lucide ellipse,
-.bg-tone-warning-fg svg.lucide path,
-.bg-tone-warning-fg svg.lucide circle,
-.bg-tone-warning-fg svg.lucide line,
-.bg-tone-warning-fg svg.lucide polyline,
-.bg-tone-warning-fg svg.lucide rect,
-.bg-tone-warning-fg svg.lucide ellipse,
+.bg-orange-500 svg.lucide path,
+.bg-orange-500 svg.lucide circle,
+.bg-orange-500 svg.lucide line,
+.bg-orange-500 svg.lucide polyline,
+.bg-orange-500 svg.lucide rect,
+.bg-orange-500 svg.lucide ellipse,
+.bg-orange-600 svg.lucide path,
+.bg-orange-600 svg.lucide circle,
+.bg-orange-600 svg.lucide line,
+.bg-orange-600 svg.lucide polyline,
+.bg-orange-600 svg.lucide rect,
+.bg-orange-600 svg.lucide ellipse,
 .bg-\[var\(--brand-orange\)\] svg.lucide path,
 .bg-\[var\(--brand-orange\)\] svg.lucide circle,
 .bg-\[var\(--brand-orange\)\] svg.lucide line,
 .bg-\[var\(--brand-orange\)\] svg.lucide polyline,
 .bg-\[var\(--brand-orange\)\] svg.lucide rect,
 .bg-\[var\(--brand-orange\)\] svg.lucide ellipse {
- fill: none;
- stroke: #fff;
+  fill: none;
+  stroke: #fff;
 }
 
 /* Global compact density defaults for data-heavy ERP screens. */
 .academy-shell main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
- margin-top: 1rem;
+  margin-top: 1rem;
 }
 
 .academy-shell main .space-y-5 > :not([hidden]) ~ :not([hidden]) {
- margin-top: 0.875rem;
+  margin-top: 0.875rem;
 }
 
 .academy-shell main .pb-10 {
- padding-bottom: 1.5rem;
+  padding-bottom: 1.5rem;
 }
 
 .academy-shell [data-slot='table-head'] {
- height: 1.75rem;
- padding-top: 0.1875rem;
- padding-bottom: 0.1875rem;
+  height: 1.75rem;
+  padding-top: 0.1875rem;
+  padding-bottom: 0.1875rem;
 }
 
 .academy-shell [data-slot='table-cell'] {
- padding-top: 0.25rem;
- padding-bottom: 0.25rem;
- padding-left: 0.375rem;
- padding-right: 0.375rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  padding-left: 0.375rem;
+  padding-right: 0.375rem;
 }
 
 .academy-shell [role='toolbar'] button,
 .academy-shell [role='toolbar'] [data-slot='button'] {
- min-height: var(--erp-control-height);
- font-size: 0.75rem;
+  min-height: var(--erp-control-height);
+  font-size: 0.75rem;
 }
 
 .academy-shell [role='dialog'] [data-slot='card-content'],
 .academy-shell [role='dialog'] [data-slot='sheet-content'] {
- padding: 0.875rem;
+  padding: 0.875rem;
 }
 
 /* Densité cartes : compact par défaut ; « confortable » dans Paramètres restaure plus d’air. */
 .academy-shell [data-slot='card'] {
- padding-top: 0.5rem !important;
- padding-bottom: 0.5rem !important;
- gap: 0.5rem !important;
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
+  gap: 0.5rem !important;
 }
 
 .academy-shell [data-slot='card-content'] {
- padding-top: 0 !important;
- padding-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
 }
 
 .academy-shell [data-slot='card-header'] {
- padding-left: 0.75rem !important;
- padding-right: 0.75rem !important;
+  padding-left: 0.75rem !important;
+  padding-right: 0.75rem !important;
 }
 
 :root[data-ui-density='comfortable'] .academy-shell main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
- margin-top: 1.5rem;
+  margin-top: 1.5rem;
 }
 
 :root[data-ui-density='comfortable'] .academy-shell main .space-y-5 > :not([hidden]) ~ :not([hidden]) {
- margin-top: 1.25rem;
+  margin-top: 1.25rem;
 }
 
 :root[data-ui-density='comfortable'] .academy-shell main .pb-10 {
- padding-bottom: 2.5rem;
+  padding-bottom: 2.5rem;
 }
 
 :root[data-ui-density='comfortable'] .academy-shell [data-slot='card'] {
- padding-top: 0.75rem !important;
- padding-bottom: 0.75rem !important;
- gap: 0.75rem !important;
+  padding-top: 0.75rem !important;
+  padding-bottom: 0.75rem !important;
+  gap: 0.75rem !important;
 }
 
 :root[data-ui-density='comfortable'] .academy-shell [data-slot='card-content'] {
- padding-top: 0.125rem !important;
- padding-bottom: 0.125rem !important;
+  padding-top: 0.125rem !important;
+  padding-bottom: 0.125rem !important;
 }
 
 :root[data-ui-density='comfortable'] .academy-shell [data-slot='table-head'] {
- height: 1.875rem;
- padding-top: 0.25rem;
- padding-bottom: 0.25rem;
+  height: 1.875rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
 }
 
 :root[data-ui-density='comfortable'] .academy-shell [data-slot='table-cell'] {
- padding-top: 0.3125rem;
- padding-bottom: 0.3125rem;
- padding-left: 0.5rem;
- padding-right: 0.5rem;
+  padding-top: 0.3125rem;
+  padding-bottom: 0.3125rem;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
 }
 
 /* Pastille qui voyage le long du connecteur de direction (sync du stock). */
 @keyframes stock-flow-dot {
- 0% {
- transform: translateX(0);
- opacity: 0;
- }
- 18% {
- opacity: 1;
- }
- 82% {
- opacity: 1;
- }
- 100% {
- transform: translateX(1.9rem);
- opacity: 0;
- }
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(1.9rem);
+    opacity: 0;
+  }
 }
 
 .stock-flow-dot {
- animation: stock-flow-dot 1.8s ease-in-out infinite;
+  animation: stock-flow-dot 1.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
- .stock-flow-dot {
- animation: none;
- }
+  .stock-flow-dot {
+    animation: none;
+  }
 }
 
 @keyframes skeleton-shimmer {
- 0% {
- transform: translateX(-120%);
- }
- 100% {
- transform: translateX(120%);
- }
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
 }
 
 .skeleton-shimmer {
- background: var(--skeleton-bg, #f2f2f2);
- border-radius: var(--skeleton-radius, 6px);
+  background: var(--skeleton-bg, #f2f2f2);
+  border-radius: var(--skeleton-radius, 6px);
 }
 
 .skeleton-shimmer::after {
- content: '';
- position: absolute;
- inset: 0;
- background: linear-gradient(
- 100deg,
- transparent 0%,
- rgba(255, 255, 255, 0.45) 50%,
- transparent 100%
- );
- animation: skeleton-shimmer var(--skeleton-shimmer-duration, 1.4s) linear infinite;
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  animation: skeleton-shimmer var(--skeleton-shimmer-duration, 1.4s) linear infinite;
 }
 
 .dark .skeleton-shimmer::after {
- background: linear-gradient(
- 100deg,
- transparent 0%,
- rgba(255, 255, 255, 0.08) 50%,
- transparent 100%
- );
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 100%
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {
- .skeleton-shimmer::after {
- animation: none;
- }
+  .skeleton-shimmer::after {
+    animation: none;
+  }
 }
 
 /* Connecteurs NavTree : tronc scaleY + coudes stroke-dashoffset —
- voir components/layout/nav-tree.tsx. */
+   voir components/layout/nav-tree.tsx. */
 
 /* Zone scrollable de la nav principale : barre fine au survol.
- scroll-padding keeps section headers (e.g. Products) clear of the sticky search. */
+   scroll-padding keeps section headers (e.g. Products) clear of the sticky search. */
 .sidebar-nav-scroll {
- scrollbar-width: thin;
- scrollbar-color: transparent transparent;
- scroll-padding-top: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scroll-padding-top: 12px;
 }
 .sidebar-nav-scroll .navtree-group,
 .sidebar-nav-scroll [data-nav-group] {
- scroll-margin-top: 8px;
+  scroll-margin-top: 8px;
 }
 .sidebar-nav-scroll:hover {
- scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
 }
 .sidebar-nav-scroll::-webkit-scrollbar {
- width: 6px;
+  width: 6px;
 }
 .sidebar-nav-scroll::-webkit-scrollbar-track {
- background: transparent;
+  background: transparent;
 }
 .sidebar-nav-scroll::-webkit-scrollbar-thumb {
- background: transparent;
- border-radius: 999px;
+  background: transparent;
+  border-radius: 999px;
 }
 .sidebar-nav-scroll:hover::-webkit-scrollbar-thumb {
- background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.22);
 }
 .sidebar-nav-scroll::-webkit-scrollbar-thumb:hover {
- background: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.35);
 }
 
 /* Pastilles NavTree — valeurs exactes de la maquette (sombre / clair).
- Repos : aucun fond, texte atténué. Survol (non actif) : fond discret,
- texte éclairci, jamais identique à l’actif. Actif : fond plein doux. */
+   Repos : aucun fond, texte atténué. Survol (non actif) : fond discret,
+   texte éclairci, jamais identique à l’actif. Actif : fond plein doux. */
 /* Géométrie arbre : défauts avant mesure (icône ~22, pastille ~44). */
 .navtree-group {
- --trunk-x: 22px;
- --pill-x: 28px;
- --radius: 8px;
+  --trunk-x: 22px;
+  --pill-x: 28px;
+  --radius: 8px;
 }
 .navtree-children {
- padding-inline-start: var(--pill-x);
+  padding-inline-start: var(--pill-x);
 }
 
 .navtree-child-auto {
- color: #52525b;
- font-weight: 400;
+  color: #52525b;
+  font-weight: 400;
 }
 .navtree-child-auto:hover {
- color: #27272a;
+  color: #27272a;
 }
 .dark .navtree-child-auto {
- color: #a1a1aa;
+  color: #a1a1aa;
 }
 .dark .navtree-child-auto:hover {
- color: #e4e4e7;
+  color: #e4e4e7;
 }
 .navtree-child-auto.navtree-active {
- background-color: #ecedf0;
- color: #111111;
- font-weight: 500;
+  background-color: #ecedf0;
+  color: #111111;
+  font-weight: 500;
 }
 .navtree-child-auto.navtree-active:hover {
- color: #111111;
+  color: #111111;
 }
 .dark .navtree-child-auto.navtree-active {
- background-color: #26282d;
- color: #fafafa;
+  background-color: #26282d;
+  color: #fafafa;
 }
 .dark .navtree-child-auto.navtree-active:hover {
- color: #fafafa;
+  color: #fafafa;
 }
 /* Surface toujours sombre (sidebar principale, quel que soit le thème). */
 .navtree-child-on-dark {
- color: #b5b5b5;
- font-weight: 450;
+  color: #b5b5b5;
+  font-weight: 450;
 }
 .navtree-child-on-dark:hover:not(.navtree-active) {
- background-color: var(--sidebar-nav-hover);
- color: #dcdcdc;
+  background-color: var(--sidebar-nav-hover);
+  color: #dcdcdc;
 }
 .navtree-child-on-dark.navtree-active,
 .navtree-child-on-dark.navtree-active:hover {
- background-color: var(--sidebar-nav-active);
- color: #fcfcfc;
- font-weight: 450;
- box-shadow:
- inset 0 0 0 1px rgba(255, 255, 255, 0.02),
- inset 0 1px 1px rgba(255, 255, 255, 0.06),
- inset 0 0 12px 1px rgba(255, 255, 255, 0.06),
- 0 1px 2px rgba(0, 0, 0, 0.1),
- 0 0 0 1px rgba(0, 0, 0, 0.1);
+  background-color: var(--sidebar-nav-active);
+  color: #fcfcfc;
+  font-weight: 450;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.02),
+    inset 0 1px 1px rgba(255, 255, 255, 0.06),
+    inset 0 0 12px 1px rgba(255, 255, 255, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 0 0 1px rgba(0, 0, 0, 0.1);
 }
 /* §9 active: orange 2px marker on the inline-start edge */
 .navtree-child-on-dark.navtree-active::before,
 .sidebar-row-active::before {
- content: '';
- position: absolute;
- inset-inline-start: 0;
- top: 6px;
- bottom: 6px;
- width: 2px;
- border-radius: 1px;
- background: var(--brand-orange, #fc5a31);
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--brand-orange, #fc5a31);
 }
 /* Connecteurs : teintes SOLIDES identiques actif/survol (pas d’alpha). */
 .navtree-lines {
- stroke: #c7cad1;
+  stroke: #c7cad1;
 }
 .dark .navtree-lines {
- stroke: #3f4249;
+  stroke: #3f4249;
 }
 .navtree-lines.navtree-lines-on-dark {
- stroke: #26282d;
+  stroke: #26282d;
 }
 /* Pastille de survol (non actif) — distincte de l’actif. */
 .navtree-hoverpill {
- background-color: #f5f6f8;
+  background-color: #f5f6f8;
 }
 .dark .navtree-hoverpill {
- background-color: #1d1f23;
+  background-color: #1d1f23;
 }
 .navtree-hoverpill-on-dark {
- background-color: var(--sidebar-nav-hover);
+  background-color: var(--sidebar-nav-hover);
 }
 /* Sidebar §6 : actif = white 11% + inner glow + marqueur orange. */
 .sidebar-row-active,
 .sidebar-row-active:hover {
- background-color: var(--sidebar-nav-active);
- color: #fcfcfc;
- font-weight: 450;
- box-shadow:
- inset 0 0 0 1px rgba(255, 255, 255, 0.02),
- inset 0 1px 1px rgba(255, 255, 255, 0.06),
- inset 0 0 12px 1px rgba(255, 255, 255, 0.06),
- 0 1px 2px rgba(0, 0, 0, 0.1),
- 0 0 0 1px rgba(0, 0, 0, 0.1);
+  background-color: var(--sidebar-nav-active);
+  color: #fcfcfc;
+  font-weight: 450;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.02),
+    inset 0 1px 1px rgba(255, 255, 255, 0.06),
+    inset 0 0 12px 1px rgba(255, 255, 255, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 0 0 1px rgba(0, 0, 0, 0.1);
 }
 
 @keyframes drive-upload-progress {
- 0% {
- transform: translateX(-100%);
- }
- 100% {
- transform: translateX(350%);
- }
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
 }
 
 .drive-upload-progress-bar {
- animation: drive-upload-progress 1.35s ease-in-out infinite;
+  animation: drive-upload-progress 1.35s ease-in-out infinite;
 }

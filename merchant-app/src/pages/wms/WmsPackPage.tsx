@@ -32,197 +32,197 @@ import { nextPackOrder, stationOrderRef } from '@/pages/wms/next-order'
  * Label → items.
  */
 export function WmsPackPage() {
- const { token } = useAuth()
- const { t } = useI18n()
- const [params, setParams] = useSearchParams()
- const orderIdParam = params.get('orderId')?.trim() || ''
- const [inputOrder, setInputOrder] = useState(orderIdParam)
- const [scan, setScan] = useState('')
- const { access, can } = useMyAccess(token)
- const canManualConfirm = Boolean(access?.isAdmin || can('wms.pack.manual_confirm'))
- const queryScope = useQueryScope()
- const queryClient = useQueryClient()
- const { warehouseId, loading: whLoading } = useWmsWarehouse()
- const queueQ = useWmsPackQueueQuery(token, queryScope, warehouseId, !orderIdParam && !whLoading)
- useOrdersSse(token, queryScope)
- const [openingId, setOpeningId] = useState<string | null>(null)
+  const { token } = useAuth()
+  const { t } = useI18n()
+  const [params, setParams] = useSearchParams()
+  const orderIdParam = params.get('orderId')?.trim() || ''
+  const [inputOrder, setInputOrder] = useState(orderIdParam)
+  const [scan, setScan] = useState('')
+  const { access, can } = useMyAccess(token)
+  const canManualConfirm = Boolean(access?.isAdmin || can('wms.pack.manual_confirm'))
+  const queryScope = useQueryScope()
+  const queryClient = useQueryClient()
+  const { warehouseId, loading: whLoading } = useWmsWarehouse()
+  const queueQ = useWmsPackQueueQuery(token, queryScope, warehouseId, !orderIdParam && !whLoading)
+  useOrdersSse(token, queryScope)
+  const [openingId, setOpeningId] = useState<string | null>(null)
 
- const session = useWmsPackSession({
- token,
- autoCompleteOnAllDone: false,
- onPassed: () => {
- if (queryScope) {
- void queryClient.invalidateQueries({ queryKey: queryKeys.orders.packQueue(queryScope, warehouseId) })
- }
- },
- })
+  const session = useWmsPackSession({
+    token,
+    autoCompleteOnAllDone: false,
+    onPassed: () => {
+      if (queryScope) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.orders.packQueue(queryScope, warehouseId) })
+      }
+    },
+  })
 
- const startOrder = useCallback(
- async (id: string) => {
- // The orderId effect below starts the session; same order → start it here.
- if (id === orderIdParam) await session.start(id)
- else setParams({ orderId: id })
- },
- // eslint-disable-next-line react-hooks/exhaustive-deps
- [session.start, setParams, orderIdParam],
- )
+  const startOrder = useCallback(
+    async (id: string) => {
+      // The orderId effect below starts the session; same order → start it here.
+      if (id === orderIdParam) await session.start(id)
+      else setParams({ orderId: id })
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session.start, setParams, orderIdParam],
+  )
 
- useEffect(() => {
- if (orderIdParam && token) void session.start(orderIdParam)
- // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [orderIdParam, token])
+  useEffect(() => {
+    if (orderIdParam && token) void session.start(orderIdParam)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderIdParam, token])
 
- const openOrder = async (raw: string) => {
- const id = raw.trim()
- if (!token || !id) return
- try {
- const verified = await verifyScan(token, { raw: id, context: 'pack' })
- await startOrder(verified.orderId || id)
- } catch {
- await startOrder(id)
- }
- }
+  const openOrder = async (raw: string) => {
+    const id = raw.trim()
+    if (!token || !id) return
+    try {
+      const verified = await verifyScan(token, { raw: id, context: 'pack' })
+      await startOrder(verified.orderId || id)
+    } catch {
+      await startOrder(id)
+    }
+  }
 
- const [goingNext, setGoingNext] = useState(false)
- const onNextOrder = async () => {
- if (!token) return
- setGoingNext(true)
- try {
- const { items } = await fetchWmsPackQueue(token, { warehouseId })
- const next = nextPackOrder(items, orderIdParam)
- if (next) {
- await startOrder(next)
- } else {
- toast.info(t('wms.st.noNextOrder'))
- setParams({})
- }
- } catch (e) {
- toast.error(e instanceof Error ? e.message : t('wms.st.err.load'))
- } finally {
- setGoingNext(false)
- }
- }
+  const [goingNext, setGoingNext] = useState(false)
+  const onNextOrder = async () => {
+    if (!token) return
+    setGoingNext(true)
+    try {
+      const { items } = await fetchWmsPackQueue(token, { warehouseId })
+      const next = nextPackOrder(items, orderIdParam)
+      if (next) {
+        await startOrder(next)
+      } else {
+        toast.info(t('wms.st.noNextOrder'))
+        setParams({})
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t('wms.st.err.load'))
+    } finally {
+      setGoingNext(false)
+    }
+  }
 
- const packOrder = orderIdParam && session.pack?.orderId === orderIdParam ? session.pack.order : null
+  const packOrder = orderIdParam && session.pack?.orderId === orderIdParam ? session.pack.order : null
 
- return (
- <WmsStation
- title={
- packOrder
- ? t('wms.st.order', { ref: stationOrderRef(packOrder) })
- : t('wms.pack.title')
- }
- help={packOrder?.customerName || t('wms.pack.subtitle')}
- meta={<WmsMyStats kind="pack" />}
- back={
- orderIdParam
- ? { to: '/app/wms/pack', label: t('wms.st.packQueue.title') }
- : { to: '/app/orders?stage=packing', label: t('orders.packing') }
- }
- >
+  return (
+    <WmsStation
+      title={
+        packOrder
+          ? t('wms.st.order', { ref: stationOrderRef(packOrder) })
+          : t('wms.pack.title')
+      }
+      help={packOrder?.customerName || t('wms.pack.subtitle')}
+      meta={<WmsMyStats kind="pack" />}
+      back={
+        orderIdParam
+          ? { to: '/app/wms/pack', label: t('wms.st.packQueue.title') }
+          : { to: '/app/orders?stage=packing', label: t('orders.packing') }
+      }
+    >
 
- {!orderIdParam ? <MyHandoutStrip /> : null}
+      {!orderIdParam ? <MyHandoutStrip /> : null}
 
- {!orderIdParam ? (
- <div className="mb-4 flex w-full max-w-2xl gap-2">
- <input
- className="shadow-none h-11 flex-1 rounded-md border-0 bg-background px-3"
- placeholder={t('wms.st.pack.orderPlaceholder')}
- value={inputOrder}
- onChange={(e) => setInputOrder(e.target.value)}
- onKeyDown={(e) => {
- if (e.key === 'Enter' && inputOrder.trim()) void openOrder(inputOrder)
- }}
- />
- <Button
- disabled={session.busy || !inputOrder.trim()}
- onClick={() => void openOrder(inputOrder)}
- >
- {t('wms.st.pack.open')}
- </Button>
- </div>
- ) : null}
+      {!orderIdParam ? (
+        <div className="mb-4 flex w-full max-w-2xl gap-2">
+          <input
+            className="h-11 flex-1 rounded-md border bg-background px-3"
+            placeholder={t('wms.st.pack.orderPlaceholder')}
+            value={inputOrder}
+            onChange={(e) => setInputOrder(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && inputOrder.trim()) void openOrder(inputOrder)
+            }}
+          />
+          <Button
+            disabled={session.busy || !inputOrder.trim()}
+            onClick={() => void openOrder(inputOrder)}
+          >
+            {t('wms.st.pack.open')}
+          </Button>
+        </div>
+      ) : null}
 
- <WmsOfflineBanner />
+      <WmsOfflineBanner />
 
- {session.error ? (
- <p
- className={cn(
- 'mb-3 rounded-md border px-3 py-2 text-sm',
- session.wrongFlash
- ? 'border-tone-critical bg-tone-critical-fg text-ink'
- : 'border-destructive/40 bg-destructive/10 text-destructive',
- )}
- >
- {session.error}
- </p>
- ) : null}
- {session.okMsg ? (
- <p className="mb-3 rounded-md border border-tone-success/40 bg-tone-success/10 px-3 py-2 text-sm text-tone-success-fg text-tone-success">
- {session.okMsg}
- </p>
- ) : null}
+      {session.error ? (
+        <p
+          className={cn(
+            'mb-3 rounded-md border px-3 py-2 text-sm',
+            session.wrongFlash
+              ? 'border-red-600 bg-red-600 text-white'
+              : 'border-destructive/40 bg-destructive/10 text-destructive',
+          )}
+        >
+          {session.error}
+        </p>
+      ) : null}
+      {session.okMsg ? (
+        <p className="mb-3 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200">
+          {session.okMsg}
+        </p>
+      ) : null}
 
- {!orderIdParam ? (
- queueQ.isLoading || whLoading ? (
- <WmsPackStationSkeleton withHeader={false} withScan={false} />
- ) : (
- <StickyTableShell className="min-h-0 flex-1">
- <WmsPackQueue
- rows={queueQ.data ?? []}
- busyId={openingId}
- onStart={(id) => {
- setOpeningId(id)
- void startOrder(id).finally(() => setOpeningId(null))
- }}
- />
- </StickyTableShell>
- )
- ) : null}
+      {!orderIdParam ? (
+        queueQ.isLoading || whLoading ? (
+          <WmsPackStationSkeleton withHeader={false} withScan={false} />
+        ) : (
+          <StickyTableShell className="min-h-0 flex-1">
+            <WmsPackQueue
+              rows={queueQ.data ?? []}
+              busyId={openingId}
+              onStart={(id) => {
+                setOpeningId(id)
+                void startOrder(id).finally(() => setOpeningId(null))
+              }}
+            />
+          </StickyTableShell>
+        )
+      ) : null}
 
- {orderIdParam && session.pack?.orderId === orderIdParam ? (
- <OrderPrepackBanner orderId={orderIdParam} passed={session.pack.status === 'PASSED'} />
- ) : null}
+      {orderIdParam && session.pack?.orderId === orderIdParam ? (
+        <OrderPrepackBanner orderId={orderIdParam} passed={session.pack.status === 'PASSED'} />
+      ) : null}
 
- {session.pack ? (
- <WmsPackPanel
- variant="station"
- pack={session.pack}
- busy={session.busy}
- scan={scan}
- onScanChange={setScan}
- onScanSubmit={() => {
- void session.scanLine(scan).then(() => setScan(''))
- }}
- onMarkMissing={(lineId, reason) => {
- void session.markMissing(lineId, reason)
- }}
- onManualConfirm={
- canManualConfirm
- ? (lineId) => {
- void session.confirmLine(lineId)
- }
- : undefined
- }
- onComplete={() => {
- void session.complete()
- }}
- onReset={() => {
- void session.reset()
- }}
- />
- ) : null}
+      {session.pack ? (
+        <WmsPackPanel
+          variant="station"
+          pack={session.pack}
+          busy={session.busy}
+          scan={scan}
+          onScanChange={setScan}
+          onScanSubmit={() => {
+            void session.scanLine(scan).then(() => setScan(''))
+          }}
+          onMarkMissing={(lineId, reason) => {
+            void session.markMissing(lineId, reason)
+          }}
+          onManualConfirm={
+            canManualConfirm
+              ? (lineId) => {
+                  void session.confirmLine(lineId)
+                }
+              : undefined
+          }
+          onComplete={() => {
+            void session.complete()
+          }}
+          onReset={() => {
+            void session.reset()
+          }}
+        />
+      ) : null}
 
- {orderIdParam && session.pack?.status === 'PASSED' ? (
- <div className="mt-4 flex flex-wrap justify-center gap-2">
- <Button loading={goingNext} onClick={() => void onNextOrder()}>
- {t('wms.st.nextOrder')}
- </Button>
- <Button variant="secondary" onClick={() => setParams({})}>
- {t('wms.st.backToList')}
- </Button>
- </div>
- ) : null}
- </WmsStation>
- )
+      {orderIdParam && session.pack?.status === 'PASSED' ? (
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Button loading={goingNext} onClick={() => void onNextOrder()}>
+            {t('wms.st.nextOrder')}
+          </Button>
+          <Button variant="secondary" onClick={() => setParams({})}>
+            {t('wms.st.backToList')}
+          </Button>
+        </div>
+      ) : null}
+    </WmsStation>
+  )
 }

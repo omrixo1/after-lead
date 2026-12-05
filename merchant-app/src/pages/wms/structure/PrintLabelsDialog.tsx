@@ -9,59 +9,59 @@ export type PrintRequest = { ids: string[]; name: string } | null
 
 /** Label size is picked here (and remembered as the default for next time). */
 export function PrintLabelsDialog({ request, onClose }: { request: PrintRequest; onClose: () => void }) {
- const { t } = useI18n()
- const [format, setFormat] = useLabelFormat()
- const { print, busy } = usePrintLabels()
- const n = request?.ids.length ?? 0
- const label = (f: LabelFormat) => (f === 'A4' ? t('wms.structure.labels.a4') : f.replace('x', '×'))
+  const { t } = useI18n()
+  const [format, setFormat] = useLabelFormat()
+  const { print, busy } = usePrintLabels()
+  const n = request?.ids.length ?? 0
+  const label = (f: LabelFormat) => (f === 'A4' ? t('wms.structure.labels.a4') : f.replace('x', '×'))
 
- const go = async () => {
- if (!request) return
- await print(request.ids, format, request.name)
- onClose()
- }
+  const go = async () => {
+    if (!request) return
+    await print(request.ids, format, request.name)
+    onClose()
+  }
 
- return (
- <Dialog open={Boolean(request)} onOpenChange={(o) => !o && !busy && onClose()}>
- <ModalContent size="sm">
- <ModalHeader
- title={t('wms.labels.dialog.title', { n })}
- description={t('wms.labels.dialog.size')}
- onClose={onClose}
- />
- <ModalBody>
- <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('wms.labels.dialog.size')}>
- {LABEL_FORMATS.map((f) => (
- <Button
- key={f}
- type="button"
- variant="ghost"
- role="radio"
- aria-checked={f === format}
- onClick={() => setFormat(f)}
- className={cn(
- 'h-14 flex-col gap-0 rounded-xl border-2 font-normal',
- f === format
- ? 'border-primary bg-primary/[0.05] hover:bg-primary/[0.08]'
- : 'border-default hover:bg-surface-hover border-default hover:bg-surface/[0.04]',
- )}
- >
- <span className="text-heading-lg tabular-nums">{label(f)}</span>
- <span className="text-body-xs text-ink-secondary">{t(f === 'A4' ? 'wms.labels.dialog.sheet' : 'wms.labels.dialog.roll')}</span>
- </Button>
- ))}
- </div>
- <p className="text-button text-ink-secondary">{t('wms.labels.dialog.remember')}</p>
- </ModalBody>
- <ModalFooter
- cancelLabel={t('common.cancel')}
- onCancel={onClose}
- confirmLabel={t('wms.labels.dialog.print', { n })}
- confirmLoading={busy}
- confirmDisabled={!n || busy}
- onConfirm={() => void go()}
- />
- </ModalContent>
- </Dialog>
- )
+  return (
+    <Dialog open={Boolean(request)} onOpenChange={(o) => !o && !busy && onClose()}>
+      <ModalContent size="sm">
+        <ModalHeader
+          title={t('wms.labels.dialog.title', { n })}
+          description={t('wms.labels.dialog.size')}
+          onClose={onClose}
+        />
+        <ModalBody>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('wms.labels.dialog.size')}>
+            {LABEL_FORMATS.map((f) => (
+              <Button
+                key={f}
+                type="button"
+                variant="ghost"
+                role="radio"
+                aria-checked={f === format}
+                onClick={() => setFormat(f)}
+                className={cn(
+                  'h-14 flex-col gap-0 rounded-xl border-2 font-normal',
+                  f === format
+                    ? 'border-primary bg-primary/[0.05] hover:bg-primary/[0.08]'
+                    : 'border-neutral-200 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.04]',
+                )}
+              >
+                <span className="text-heading-lg tabular-nums">{label(f)}</span>
+                <span className="text-body-xs text-neutral-500">{t(f === 'A4' ? 'wms.labels.dialog.sheet' : 'wms.labels.dialog.roll')}</span>
+              </Button>
+            ))}
+          </div>
+          <p className="text-button text-neutral-500">{t('wms.labels.dialog.remember')}</p>
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('common.cancel')}
+          onCancel={onClose}
+          confirmLabel={t('wms.labels.dialog.print', { n })}
+          confirmLoading={busy}
+          confirmDisabled={!n || busy}
+          onConfirm={() => void go()}
+        />
+      </ModalContent>
+    </Dialog>
+  )
 }

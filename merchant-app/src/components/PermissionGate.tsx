@@ -12,48 +12,48 @@ import { useMyAccess } from '@/lib/use-my-access'
  * `anyOf` : une seule permission parmi la liste suffit.
  */
 export function PermissionGate({
- anyOf,
- children,
+  anyOf,
+  children,
 }: {
- anyOf: string[]
- children: ReactNode
+  anyOf: string[]
+  children: ReactNode
 }) {
- const { token, user } = useAuth()
- const { t } = useI18n()
- const { access, loaded, can } = useMyAccess(token)
+  const { token, user } = useAuth()
+  const { t } = useI18n()
+  const { access, loaded, can } = useMyAccess(token)
 
- if (!loaded || !access || access.isAdmin) return <>{children}</>
- // Préparateur WMS : inventaire / wms.* sans équipe dédiée.
- if (
- user?.membershipRole === 'PREPARATEUR' &&
- anyOf.every(
- (k) =>
- k === 'inventory.view' ||
- k === 'inventory.adjust' ||
- k.startsWith('wms.'),
- )
- ) {
- return <>{children}</>
- }
- if (anyOf.some((key) => can(key))) return <>{children}</>
- // « Voir uniquement assignées » ouvre quand même la liste des commandes.
- if (anyOf.includes('orders.view') && access.viewAssignedOnly) return <>{children}</>
- if (anyOf.includes('confirmation.view') && access.permissions.includes('confirmation.view_assigned'))
- return <>{children}</>
+  if (!loaded || !access || access.isAdmin) return <>{children}</>
+  // Préparateur WMS : inventaire / wms.* sans équipe dédiée.
+  if (
+    user?.membershipRole === 'PREPARATEUR' &&
+    anyOf.every(
+      (k) =>
+        k === 'inventory.view' ||
+        k === 'inventory.adjust' ||
+        k.startsWith('wms.'),
+    )
+  ) {
+    return <>{children}</>
+  }
+  if (anyOf.some((key) => can(key))) return <>{children}</>
+  // « Voir uniquement assignées » ouvre quand même la liste des commandes.
+  if (anyOf.includes('orders.view') && access.viewAssignedOnly) return <>{children}</>
+  if (anyOf.includes('confirmation.view') && access.permissions.includes('confirmation.view_assigned'))
+    return <>{children}</>
 
- return (
- <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 px-6 text-center">
- <ShieldX className="size-10 text-ink-disabled" strokeWidth={1.5} />
- <h1 className="text-lg font-medium">{t('permission.denied.title')}</h1>
- <p className="max-w-md text-sm text-ink-secondary">
- {t('permission.denied.body')}
- </p>
- <Link
- to="/app"
- className="mt-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
- >
- {t('permission.denied.home')}
- </Link>
- </div>
- )
+  return (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 px-6 text-center">
+      <ShieldX className="size-10 text-neutral-400" strokeWidth={1.5} />
+      <h1 className="text-lg font-medium">{t('permission.denied.title')}</h1>
+      <p className="max-w-md text-sm text-neutral-500">
+        {t('permission.denied.body')}
+      </p>
+      <Link
+        to="/app"
+        className="mt-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+      >
+        {t('permission.denied.home')}
+      </Link>
+    </div>
+  )
 }
