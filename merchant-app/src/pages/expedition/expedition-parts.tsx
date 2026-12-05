@@ -341,7 +341,7 @@ export function ToScanSection({
  {preview.map((m) => (
  <li
  key={m.orderId}
- className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-default bg-surface px-3 py-2 text-body-md border-default bg-surface-0"
+ className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[20px] bg-surface shadow-card border-0 px-3 py-2 text-body-md border-default bg-surface-0"
  >
  <span className="font-mono font-medium">#{cleanRef(m.ref)}</span>
  <span className="min-w-0 flex-1 truncate">{m.customerName}</span>

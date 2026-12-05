@@ -607,7 +607,7 @@ export function ExpeditionLotParcelsPage() {
  </nav>
 
  {isLot && lotMeta ? (
- <header className="flex flex-wrap items-start gap-3 rounded-xl border border-default bg-surface p-3 border-default bg-surface-0">
+ <header className="flex flex-wrap items-start gap-3 rounded-[20px] bg-surface shadow-card border-0 p-3 border-default bg-surface-0">
  <LivreurLogo carrierKey={lotMeta.carrier?.carrierKey ?? 'none'} size="md" />
  <div className="min-w-0 flex-1">
  <h1 className="truncate text-page-title tracking-tight">{lotMeta.carrier?.name ?? lotMeta.lotRef}</h1>

@@ -971,7 +971,7 @@ export function ExpeditionPage() {
  const rightPanel = (
  <section
  ref={todayRef}
- className="min-w-0 overflow-hidden rounded-xl border border-default bg-surface border-default bg-surface-0"
+ className="min-w-0 overflow-hidden rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0"
  >
  <AnimatedTabs
  variant="underline"
@@ -1213,7 +1213,7 @@ export function ExpeditionPage() {
  )}
  >
  {stationOn ? (
- <section className="sticky top-3 flex min-w-0 flex-col overflow-hidden rounded-xl border border-default bg-surface border-default bg-surface-0">
+ <section className="sticky top-3 flex min-w-0 flex-col overflow-hidden rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0">
  <header className="flex items-center gap-2 border-b border-subtle px-3.5 py-3 border-default">
  <h3 className="text-heading-md tracking-tight">{t('exp.station.title')}</h3>
  <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-tone-success px-2 py-0.5 text-[11.5px] font-medium text-tone-success-fg bg-tone-success-fg/40 text-tone-success">
@@ -1290,15 +1290,15 @@ export function ExpeditionPage() {
  <p className="text-body-md text-tone-success-fg text-tone-success">{t('exp.toSend.allSent')}</p>
  ) : null}
  <div className="grid grid-cols-3 gap-2">
- <div className="rounded-lg border border-subtle bg-surface-secondary px-2.5 py-2 border-default bg-surface-0/50">
+ <div className="rounded-[20px] bg-surface shadow-card border-0-secondary px-2.5 py-2 border-default bg-surface-0/50">
  <b className="block text-heading-lg tabular-nums">{sessionStats.scanned}</b>
  <span className="text-body-xs text-ink-secondary">{t('exp.station.sessionScanned')}</span>
  </div>
- <div className="rounded-lg border border-subtle bg-surface-secondary px-2.5 py-2 border-default bg-surface-0/50">
+ <div className="rounded-[20px] bg-surface shadow-card border-0-secondary px-2.5 py-2 border-default bg-surface-0/50">
  <b className="block text-heading-lg tabular-nums">{sessionStats.dup}</b>
  <span className="text-body-xs text-ink-secondary">{t('exp.station.sessionDup')}</span>
  </div>
- <div className="rounded-lg border border-subtle bg-surface-secondary px-2.5 py-2 border-default bg-surface-0/50">
+ <div className="rounded-[20px] bg-surface shadow-card border-0-secondary px-2.5 py-2 border-default bg-surface-0/50">
  <b className={cn('block text-heading-lg tabular-nums', sessionStats.err > 0 && 'text-tone-critical-fg')}>{sessionStats.err}</b>
  <span className="text-body-xs text-ink-secondary">{t('exp.station.sessionErr')}</span>
  </div>
@@ -1429,7 +1429,7 @@ export function ExpeditionPage() {
  </div>
  ) : null}
  {sendSummary && !sending ? (
- <div className="space-y-1.5 rounded-lg border border-default bg-surface px-2.5 py-2 border-default bg-surface-0">
+ <div className="space-y-1.5 rounded-[20px] bg-surface shadow-card border-0 px-2.5 py-2 border-default bg-surface-0">
  <p className="text-body-sm">
  {sendSummary.errors.length
  ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })

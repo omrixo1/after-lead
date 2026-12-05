@@ -29,7 +29,7 @@ export type TodayFilter = 'sent' | 'handed' | null
 /** Parcels of a livreur being sent right now (before the server lists them in its manifest). */
 export type PendingSend = { carrierId: string; name: string; carrierKey: string; count: number }
 
-const CARD = 'rounded-xl border border-default bg-surface border-default bg-surface-0'
+const CARD = 'rounded-[20px] bg-surface shadow-card border-0 border-default bg-surface-0'
 
 type LivreurGroup = {
  key: string
