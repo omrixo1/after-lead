@@ -124,7 +124,7 @@ export function OrderLinesEditor({
   return (
     <div data-testid="order-lines-editor">
       <div className={cn('mb-2 flex items-center gap-2', confirmation && 'mb-3')}>
-        <h3 className={cn(confirmation ? 'text-body-md font-semibold text-foreground' : 'text-body-md text-content')}>
+        <h3 className={cn(confirmation ? 'text-call-title text-foreground' : 'text-body-md text-content')}>
           {t('orderDrawer.products')}
         </h3>
         {confirmation ? (
@@ -164,7 +164,7 @@ export function OrderLinesEditor({
               data-testid="order-line"
               className={cn(
                 confirmation
-                  ? 'grid grid-cols-[40px_1fr_auto_auto] items-center gap-3 py-2'
+                  ? 'grid grid-cols-[48px_1fr_auto_auto] items-center gap-3 py-2'
                   : 'flex h-14 items-center gap-2.5',
               )}
               title={
@@ -187,7 +187,7 @@ export function OrderLinesEditor({
               <div
                 className={cn(
                   'flex shrink-0 items-center justify-center overflow-hidden bg-fill',
-                  confirmation ? 'size-10 rounded-[10px]' : 'size-10 rounded-lg',
+                  confirmation ? 'relative size-[48px] rounded-[10px] after:pointer-events-none after:absolute after:inset-0 after:rounded-[10px] after:shadow-[inset_0_0_0_1px_var(--border)] after:content-[""]' : 'size-10 rounded-lg',
                 )}
               >
                 {line.imageUrl ? (
@@ -197,7 +197,7 @@ export function OrderLinesEditor({
                 )}
               </div>
               <div className="min-w-0">
-                <p className={cn('truncate font-medium leading-[18px] text-foreground', !confirmation && 'text-heading-md', dt.primary)} dir="auto">
+                <p className={cn('truncate font-medium text-foreground', confirmation ? 'text-body-md' : 'text-heading-md', dt.primary)} dir="auto">
                   {confirmation ? names.product : line.title}
                 </p>
                 {confirmation ? (

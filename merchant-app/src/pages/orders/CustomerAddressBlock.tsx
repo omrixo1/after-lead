@@ -68,7 +68,7 @@ export function CustomerAddressBlock({
 
   if (confirmation) {
     return (
-      <div className="min-w-0 space-y-3" data-testid="customer-block">
+      <div className="flex min-w-0 flex-col gap-[12px]" data-testid="customer-block">
         <MotionlessCustomerCard
           order={order}
           statusLabel={statusLabel}
@@ -226,8 +226,9 @@ function MotionlessCustomerCard({
   )
 }
 
+/** Client header card: 20px padding (other cards 16px). */
 function MotionlessCard({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-[20px] border-0 bg-card p-4 shadow-card">{children}</div>
+    <div className="rounded-[20px] border-0 bg-card p-[20px] shadow-card">{children}</div>
   )
 }

@@ -101,8 +101,7 @@ export function AddressFields({
             <Input
               id={`${uid}-locality`}
               data-testid="address-locality"
-              className="h-9"
-              value={value.shippingLocality}
+                            value={value.shippingLocality}
               onChange={(e) => onChange({ ...value, shippingLocality: e.target.value })}
               dir="auto"
             />
@@ -117,8 +116,7 @@ export function AddressFields({
             <Input
               id={`${uid}-zip`}
               data-testid="address-zip"
-              className="h-9"
-              value={value.shippingZip}
+                            value={value.shippingZip}
               inputMode="numeric"
               maxLength={4}
               dir="ltr"
@@ -138,8 +136,7 @@ export function AddressFields({
         <Input
           id={`${uid}-street`}
           data-testid="address-street"
-          className="h-9"
-          value={value.shippingAddress}
+                    value={value.shippingAddress}
           placeholder={t('address.streetHint')}
           aria-invalid={(showErrors && issues.street) || undefined}
           autoFocus={focusField === 'shippingAddress'}
@@ -158,8 +155,7 @@ export function AddressFields({
           <Input
             id={`${uid}-landmark`}
             data-testid="address-landmark"
-            className="h-9"
-            value={value.shippingLandmark}
+                        value={value.shippingLandmark}
             placeholder={t('address.landmarkHint')}
             onChange={(e) => onChange({ ...value, shippingLandmark: e.target.value })}
             dir="auto"

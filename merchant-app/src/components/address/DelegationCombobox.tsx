@@ -107,7 +107,7 @@ export const DelegationCombobox = forwardRef<
           setOpen(true)
         }}
         onKeyDown={onKeyDown}
-        className="h-9 pe-8"
+        className="pe-8"
         dir="auto"
       />
       <ChevronDown
@@ -121,7 +121,7 @@ export const DelegationCombobox = forwardRef<
           className="absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border border-surface-border bg-surface-2 p-1 shadow-lg"
         >
           {options.length === 0 ? (
-            <p className="px-2.5 py-2 text-[0.8125rem] text-neutral-500 dark:text-neutral-400">{t('address.noDelegation')}</p>
+            <p className="px-2.5 py-2 text-input text-neutral-500 dark:text-neutral-400">{t('address.noDelegation')}</p>
           ) : (
             options.map((d, i) => (
               <Button
@@ -134,7 +134,7 @@ export const DelegationCombobox = forwardRef<
                 onMouseEnter={() => setActive(i)}
                 onClick={() => choose(d)}
                 className={cn(
-                  'h-9 w-full justify-start gap-2 rounded-lg px-2.5 text-[0.8125rem] font-normal',
+                  'h-[36px] w-full justify-start gap-2 rounded-[10px] px-[12px] text-input font-normal',
                   i === current && 'bg-neutral-100 dark:bg-white/[0.08]',
                 )}
               >

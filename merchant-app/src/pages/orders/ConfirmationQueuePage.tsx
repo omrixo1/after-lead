@@ -30,6 +30,7 @@ import {
   RefreshCw,
   ShoppingBag,
   Pencil,
+  UserRound,
   SkipForward,
   Square,
   Users,
@@ -220,7 +221,7 @@ const btnBase =
   'inline-flex h-10 items-center justify-center rounded-md text-button transition-colors disabled:opacity-50'
 const btnSoft =
   'border border-surface-border bg-surface-2 text-content hover:bg-surface-hover'
-const confirmShellCard = 'rounded-[20px] border-0 bg-card p-4 shadow-card'
+const confirmShellCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
 /** Right column cards: exact 16px padding (rem is scaled by the text-size setting). */
 const callPanelCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
 const sessionStatChip =
@@ -449,7 +450,11 @@ export function CallHistoryCard({ order }: { order: ConfirmationOrderCard }) {
         <span className="ms-auto text-body-sm text-muted-foreground">{t('confirmationQueue.history.samePhone')}</span>
       </div>
       {attempts.length === 0 && previous.length === 0 ? (
-        <p className="py-2 text-call-meta text-muted-foreground">{t('confirmationQueue.history.firstContact')}</p>
+        <div className="flex flex-1 flex-col items-center justify-center gap-1 p-[16px] text-center">
+          <UserRound className="size-5 text-muted-foreground" aria-hidden />
+          <p className="text-body-md text-content-secondary">{t('confirmationQueue.history.firstContact')}</p>
+          <p className="text-body-sm text-muted-foreground">{t('confirmationQueue.history.noPreviousForPhone')}</p>
+        </div>
       ) : (
         <ul className="-me-2 min-h-0 flex-1 overflow-y-auto pe-2 text-call-meta text-foreground">
           {attempts.map((a) => (
@@ -2529,9 +2534,9 @@ export function ConfirmationQueuePage() {
           ) : null}
         </div>
 
-        <span className="ms-2 flex items-center gap-2 text-body-sm text-muted-foreground">
+        <span className="ms-2 flex items-center gap-2 text-body-md text-muted-foreground">
           <span
-            className="h-1.5 w-[120px] overflow-hidden rounded-full bg-fill"
+            className="h-[6px] w-[160px] overflow-hidden rounded-full bg-fill-active"
             role="progressbar"
             aria-valuenow={stats.processedInSession}
             aria-valuemin={0}
@@ -2778,7 +2783,7 @@ export function ConfirmationQueuePage() {
           }
         />
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-3 overflow-hidden px-4 pt-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:pb-4 min-[1280px]:lg:grid-cols-[minmax(0,1fr)_420px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-3 overflow-hidden px-4 pt-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:gap-x-[16px] lg:pb-4 min-[1280px]:lg:grid-cols-[minmax(0,1fr)_420px]">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={order.id}
@@ -2795,7 +2800,8 @@ export function ConfirmationQueuePage() {
                   : { duration: 0 }
               }
               className={cn(
-                'flex min-h-0 flex-col gap-3 overflow-auto transition-shadow duration-500',
+                // -m-[8px] + p-[8px]: the scroll box keeps 8px around the cards so their ring / glow is never clipped.
+                '-m-[8px] flex min-h-0 flex-col gap-[12px] overflow-auto p-[8px] transition-shadow duration-500',
                 arriveFlash && 'rounded-xl ring-2 ring-emerald-400/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
               )}
             >
@@ -2849,7 +2855,7 @@ export function ConfirmationQueuePage() {
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-[12px]">
               {order.boutique?.confirmationScript ? (
                 <details className={cn(confirmShellCard, 'text-body-md')}>
                   <summary className="cursor-pointer font-medium text-content-secondary">
@@ -3021,7 +3027,7 @@ export function ConfirmationQueuePage() {
 
               <div className={cn(confirmShellCard, 'space-y-3')}>
                 <div className="flex items-center gap-2">
-                  <span className={cn('text-body-md font-semibold', dt.primary)}>{t('confirmationQueue.totals.delivery')}</span>
+                  <span className="text-call-title text-foreground">{t('confirmationQueue.totals.delivery')}</span>
                   <div className="ms-auto">
                     {carrierPreviewQ.data?.carrierId && carrierPreviewQ.data.carrierKey ? (
                       <LivreurPopover
@@ -3070,7 +3076,7 @@ export function ConfirmationQueuePage() {
                     }}
                     rows={deliveryNoteFocus ? 3 : 1}
                     placeholder={t('orderDrawer.courierNotePh')}
-                    className="w-full resize-none rounded-lg border border-surface-border bg-white px-2.5 py-2 text-body-md outline-none focus:border-surface-border-strong dark:border-white/10 dark:bg-[#1c1c1c]"
+                    className="min-h-[36px] w-full resize-none rounded-[10px] border border-surface-border bg-white px-[12px] py-2 text-input outline-none focus:border-surface-border-strong dark:border-white/10 dark:bg-[#1c1c1c]"
                   />
                 </label>
 
@@ -3244,7 +3250,8 @@ export function ConfirmationQueuePage() {
           </AnimatePresence>
 
           {/* Panneau décision — colonne droite sticky (desktop) */}
-          <aside className="sticky top-0 hidden h-full min-h-0 w-full flex-col gap-3 overflow-y-auto lg:flex lg:w-[360px] lg:shrink-0 min-[1280px]:lg:w-[420px]">
+          {/* 16px wider than the column with -m-[8px] / p-[8px]: the cards keep the column width, their ring is not clipped. */}
+          <aside className="sticky top-0 -m-[8px] hidden min-h-0 flex-col gap-[12px] overflow-y-auto p-[8px] lg:flex lg:w-[376px] lg:shrink-0 min-[1280px]:lg:w-[436px]">
             <DecisionPanel
               okFlash={okFlash}
               order={order}

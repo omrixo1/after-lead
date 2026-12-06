@@ -143,7 +143,7 @@ export function AddressCard({
       data-incomplete={issues.incomplete || undefined}
       className={cn(
         confirmation
-          ? 'rounded-[20px] border-0 bg-card p-4 shadow-card'
+          ? 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
           : 'rounded-xl border px-3.5 py-3 transition-colors',
         !confirmation &&
           (issues.incomplete
@@ -159,7 +159,7 @@ export function AddressCard({
         <h3
           className={cn(
             confirmation
-              ? 'text-body-md font-semibold text-foreground'
+              ? 'text-call-title text-foreground'
               : 'text-xs font-medium uppercase tracking-[0.04em] text-neutral-600 dark:text-neutral-300',
           )}
         >
