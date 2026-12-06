@@ -169,7 +169,7 @@ export const queryKeys = {
 export const PERSISTABLE_QUERY_ROOTS = new Set(['config', 'dashboard', 'stock', 'manifests', 'reports'])
 
 /** `orders` is persisted per list view only: details and live pack queues stay in memory. */
-const PERSISTABLE_ORDER_VIEWS = new Set(['list', 'counts', 'pickBoard'])
+const PERSISTABLE_ORDER_VIEWS = new Set(['list', 'counts', 'pickBoard', 'expeditionPage'])
 
 export function isPersistableQueryKey(queryKey: readonly unknown[]): boolean {
   const root = queryKey[0]

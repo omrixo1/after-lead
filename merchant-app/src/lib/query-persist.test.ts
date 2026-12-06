@@ -45,6 +45,7 @@ describe('query persist filter', () => {
     expect(isPersistableQueryKey(queryKeys.orders.list(scope, { page: 1 }))).toBe(true)
     expect(isPersistableQueryKey(queryKeys.orders.counts(scope, {}))).toBe(true)
     expect(isPersistableQueryKey(queryKeys.orders.pickBoard(scope, null))).toBe(true)
+    expect(isPersistableQueryKey(queryKeys.orders.expeditionPage(scope))).toBe(true)
   })
 
   it('keeps live or sensitive state in memory only', () => {
