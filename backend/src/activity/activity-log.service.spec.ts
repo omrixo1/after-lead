@@ -72,6 +72,35 @@ describe('ActivityLogService', () => {
     expect(b.rowHash).not.toBe(a.rowHash)
   })
 
+  it('retention run with nothing to archive writes no journal row', async () => {
+    const store = { logs: [] as Array<Record<string, unknown>>, chain: { lastHash: GENESIS_HASH, lastId: null as string | null } }
+    const prisma = makePrisma(store)
+    const svc = new ActivityLogService(prisma as never)
+    await expect(svc.purgeOlderThan('t1', new Date('2026-01-01'), null)).resolves.toEqual({ archived: 0 })
+    expect(store.logs).toHaveLength(0)
+  })
+
+  it('retention run that archives events is journaled with its count', async () => {
+    const store = { logs: [] as Array<Record<string, unknown>>, chain: { lastHash: GENESIS_HASH, lastId: null as string | null } }
+    const prisma = makePrisma(store)
+    prisma.auditLog.count.mockResolvedValueOnce(12)
+    const svc = new ActivityLogService(prisma as never)
+    await expect(svc.purgeOlderThan('t1', new Date('2026-01-01'), null)).resolves.toEqual({ archived: 12 })
+    expect(store.logs).toHaveLength(1)
+    expect(store.logs[0]).toMatchObject({ action: 'activity.retention.purged', summaryParams: { count: 12 } })
+  })
+
+  it('journal list hides legacy retention rows that archived 0 events', async () => {
+    const store = { logs: [] as Array<Record<string, unknown>>, chain: { lastHash: GENESIS_HASH, lastId: null as string | null } }
+    const prisma = makePrisma(store)
+    const svc = new ActivityLogService(prisma as never)
+    await svc.list('t1', {})
+    const where = (prisma.auditLog.findMany.mock.calls[0] as unknown as [{ where: { AND: unknown[] } }])[0].where
+    expect(where.AND).toContainEqual({
+      NOT: { action: 'activity.retention.purged', summaryParams: { path: ['count'], equals: 0 } },
+    })
+  })
+
   it('permissions AGENT → onlyActorUserId', () => {
     const svc = new ActivityLogService({} as never)
     const scope = svc.resolveViewerScope({

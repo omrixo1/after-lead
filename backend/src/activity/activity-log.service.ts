@@ -198,6 +198,7 @@ export class ActivityLogService {
     if (query.hideFinance) {
       and.push({ OR: [{ category: { not: 'finance' } }, { category: null }] })
     }
+    and.push({ NOT: { action: 'activity.retention.purged', summaryParams: { path: ['count'], equals: 0 } } })
     if (query.q?.trim()) {
       const q = query.q.trim()
       and.push({
@@ -444,6 +445,7 @@ export class ActivityLogService {
     const count = await this.prisma.auditLog.count({
       where: { tenantId, occurredAt: { lt: olderThan } },
     })
+    if (count === 0) return { archived: 0 }
     await this.record({
       tenantId,
       action: 'activity.retention.purged',
