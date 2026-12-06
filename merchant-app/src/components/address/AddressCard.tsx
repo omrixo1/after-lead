@@ -126,7 +126,13 @@ export function AddressCard({
     .join(', ')
   const zone = zoneOnly && value.shippingZip.trim() ? `${zoneOnly} · ${value.shippingZip.trim()}` : zoneOnly
   const street = addressStreetLine(value)
-  const raw = customerRaw?.trim()
+  // « Saisi par le client »: only the filled parts (no trailing « - » or « , »).
+  const raw =
+    (customerRaw ?? '')
+      .split(/[,·;]/)
+      .map((x) => x.trim())
+      .filter((x) => x && !/^[-–—.]+$/.test(x))
+      .join(', ') || undefined
   const draftIssues = addressIssues(draft, { requireDelegation })
   const confirmation = layout === 'confirmation'
   const showDelegationBanner = confirmation && (issues.delegation || issues.governorate)
