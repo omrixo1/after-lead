@@ -1,6 +1,6 @@
 import { toast } from '@afterlead/ui'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { AuthContext, type AuthStatus, type RegisterInput } from '@/auth/auth-context'
 import { TotpRequiredError } from '@/auth/totp-error'
@@ -51,6 +51,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const meQ = useAuthMeQuery(token)
   const bootstrapping = Boolean(token && (meQ.isPending || meQ.isFetching) && !meQ.data)
+
+  // The shell renders from the cached session before /auth/me answers: scope the cache now
+  // so restored and fresh queries persist for this workspace from the first frame.
+  useLayoutEffect(() => {
+    if (initialUser?.id && initialUser.tenantId) {
+      ensureCacheScope(queryClient, { userId: initialUser.id, tenantId: initialUser.tenantId })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const applySession = useCallback(
     (res: LoginResponse, rememberMe = true) => {

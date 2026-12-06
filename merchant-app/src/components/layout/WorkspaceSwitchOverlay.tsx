@@ -1,5 +1,4 @@
 import { toast } from '@afterlead/ui'
-import { useIsFetching, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -12,7 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { fetchWorkspaces } from '@/lib/workspace-api'
+import { useMyAccess } from '@/lib/use-my-access'
 import {
   clearWorkspaceSwitchSelf,
   consumeWorkspaceSwitchToast,
@@ -27,9 +26,9 @@ import {
 } from '@/lib/workspace-switch-state'
 
 /**
- * Full-app skeleton while a workspace switch is in flight (soft remount).
- * Old workspace UI stays mounted underneath until success remounts the tree;
- * on error the host unmounts and the previous UI is visible again.
+ * Full-app skeleton while a workspace switch is in flight (soft remount), only until the new
+ * session and its permissions are known. Old workspace UI stays mounted underneath until success
+ * remounts the tree; on error the host unmounts and the previous UI is visible again.
  */
 export function WorkspaceSwitchOverlayHost() {
   const { token, user } = useAuth()
@@ -54,56 +53,13 @@ export function WorkspaceSwitchOverlayHost() {
     firstContentLogged.current = false
   }, [state?.tenantId, state?.startedAt])
 
-  const targetTenantId = state?.tenantId
   const meReady = Boolean(
     state && user?.tenantId && user.tenantId === state.tenantId && token,
   )
-
-  const wsQ = useQuery({
-    queryKey: ['auth', 'workspaces', user?.id, targetTenantId ?? 'switching'],
-    queryFn: () => fetchWorkspaces(token!),
-    enabled: Boolean(state && token && meReady),
-    staleTime: 60_000,
-  })
-  const wsReady = Boolean(
-    wsQ.isSuccess &&
-      targetTenantId &&
-      (wsQ.data?.activeTenantId === targetTenantId ||
-        wsQ.data?.workspaces.some((w) => w.tenantId === targetTenantId && w.active)),
-  )
-
-  const fetching = useIsFetching({
-    predicate: (q) => {
-      const key = q.queryKey
-      if (!Array.isArray(key) || !targetTenantId) return false
-      if (key[0] === 'auth') return false
-      return key.includes(targetTenantId)
-    },
-  })
-
-  const [sawFetch, setSawFetch] = useState(false)
-  const [pageReady, setPageReady] = useState(false)
-
-  useEffect(() => {
-    if (!state || !meReady || !wsReady) {
-      setSawFetch(false)
-      setPageReady(false)
-      return
-    }
-    if (fetching > 0) setSawFetch(true)
-  }, [state, meReady, wsReady, fetching])
-
-  useEffect(() => {
-    if (!state || !meReady || !wsReady) return
-    if (sawFetch && fetching === 0) {
-      setPageReady(true)
-      return
-    }
-    if (!sawFetch && fetching === 0) {
-      const tmr = window.setTimeout(() => setPageReady(true), 600)
-      return () => window.clearTimeout(tmr)
-    }
-  }, [state, meReady, wsReady, sawFetch, fetching])
+  // The real shell (sidebar from the static nav + this workspace's permissions) replaces the
+  // skeleton as soon as the new session is known; pages then show their own loading states.
+  const { loaded: accessLoaded } = useMyAccess(meReady ? token : null)
+  const ready = meReady && accessLoaded
 
   useEffect(() => {
     if (!state) return
@@ -120,7 +76,7 @@ export function WorkspaceSwitchOverlayHost() {
 
   useEffect(() => {
     if (!state) return
-    if (!(meReady && wsReady && pageReady)) return
+    if (!ready) return
     const name = state.name
     const startedAt = state.startedAt
     if (!firstContentLogged.current) {
@@ -144,7 +100,7 @@ export function WorkspaceSwitchOverlayHost() {
     clearWorkspaceSwitchSelf()
     setState(null)
     removeBootWorkspaceSwitchOverlay()
-  }, [state, meReady, wsReady, pageReady, t])
+  }, [state, ready, t])
 
   if (!state) return null
   const title = t('workspace.opening', { name: state.name })

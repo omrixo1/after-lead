@@ -19,6 +19,7 @@ import {
 } from '@/components/layout/WorkspaceSwitchOverlay'
 import { setAppNavigate } from '@/lib/app-navigate'
 import { setNavTarget } from '@/lib/nav-pending'
+import { prefetchRoute } from '@/lib/route-prefetch'
 import { readWorkspaceSwitching, removeBootWorkspaceSwitchOverlay } from '@/lib/workspace-switch-state'
 import {
   loadAnalyticsWorkspacePage,
@@ -379,7 +380,7 @@ function AuthProviderLayout() {
 
 function HomeRedirect() {
   const { user, status, bootstrapping } = useAuth()
-  if (status === 'loading' || bootstrapping) return <WorkspaceColdBootSkeleton />
+  if (status === 'loading' || (bootstrapping && !user)) return <WorkspaceColdBootSkeleton />
   if (isPlatformUser(user)) return <Navigate to="/use-admin-portal" replace />
   return <Navigate to={homePathForUser(user)} replace />
 }
@@ -1385,6 +1386,8 @@ const router = createBrowserRouter(appRoutes)
 setAppNavigate((to) => void router.navigate(to))
 setNavTarget(router.state.location)
 router.subscribe((state) => setNavTarget(state.location))
+// Cold boot: fetch the current page's chunk alongside the shell instead of after it.
+prefetchRoute(router.state.location.pathname, null)
 
 export default function App() {
   useLayoutEffect(() => {

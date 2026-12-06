@@ -5,10 +5,14 @@ import { WorkspaceColdBootSkeleton } from '@/components/layout/WorkspaceSwitchOv
 import { isWorkspaceSwitchInFlight } from '@/lib/workspace-switch-state'
 
 export function RequireAuth() {
-  const { status, bootstrapping } = useAuth()
+  const { status, bootstrapping, user } = useAuth()
   const location = useLocation()
 
-  if (status === 'loading' || (status === 'authenticated' && bootstrapping && !isWorkspaceSwitchInFlight())) {
+  // With a cached session the real shell renders at once; /auth/me only refreshes it.
+  if (
+    status === 'loading' ||
+    (status === 'authenticated' && bootstrapping && !user && !isWorkspaceSwitchInFlight())
+  ) {
     return <WorkspaceColdBootSkeleton />
   }
 
