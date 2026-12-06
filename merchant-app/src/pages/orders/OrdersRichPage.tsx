@@ -1127,6 +1127,8 @@ export function OrdersRichPage() {
   )
   const kpiDashQ = useDashboardOverviewQuery(token, queryScope, kpiDashFilters)
   const kpiRefreshing = kpiDashQ.isFetching && kpiDashQ.isPlaceholderData
+  /** No numbers yet: the strip keeps its layout with value bars (never zeros). */
+  const kpiFirstLoad = kpiDashQ.isPending && !kpiDashQ.data
   const sourcesQ = useOrderSourcesQuery(token, queryScope)
   const confSettingsQ = useConfirmationSettingsQuery(token, queryScope)
   const channelsQ = useChannelOptionsQuery(token, queryScope)
@@ -4254,9 +4256,9 @@ export function OrdersRichPage() {
     void loadOrders({ silent: true })
   }
 
+  const kpiLoading = kpiRefreshing || kpiFirstLoad || (countsQ.isPending && !countsQ.data)
   const orderKpiItems = useMemo(() => {
     const counts = countsQ.data
-    if (!counts) return []
     const period = kpiDashQ.data?.period
     const seriesRaw = kpiDashQ.data?.series ?? []
     const compare = kpiDashQ.data?.compareSeries ?? []
@@ -4307,7 +4309,7 @@ export function OrdersRichPage() {
         key: 'pending',
         label: t('orders.kpi.pending'),
         definition: t('orders.kpi.pending.def'),
-        value: counts.byStatus.PENDING ?? 0,
+        value: counts?.byStatus.PENDING ?? 0,
         // Live backlog — not a period metric (no delta / sparkline).
       },
       {
@@ -4352,14 +4354,12 @@ export function OrdersRichPage() {
 
   return (
     <PageShell className={cn(dt.primary, 'h-auto min-h-0 gap-4 overflow-visible p-0')} style={dtFont}>
-      {orderKpiItems.length > 0 ? (
-        <KpiStrip
-          items={orderKpiItems}
-          leading={<PeriodSelect value={kpiPeriod} onChange={setKpiPeriod} />}
-          loading={kpiRefreshing}
-          aria-label={t('orders.kpi.strip')}
-        />
-      ) : null}
+      <KpiStrip
+        items={orderKpiItems}
+        leading={<PeriodSelect value={kpiPeriod} onChange={setKpiPeriod} />}
+        loading={kpiLoading}
+        aria-label={t('orders.kpi.strip')}
+      />
       <OrdersHeaderActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
           <Tooltip>

@@ -252,8 +252,7 @@ export function AnalyticsFilterBar({
             size="icon-sm"
             icon={<RefreshIcon spinning={loading} />}
             label={t('home.refresh')}
-            onClick={onRefresh}
-            disabled={loading}
+            onClick={loading ? undefined : onRefresh}
             className="shrink-0"
           />
         ) : null}

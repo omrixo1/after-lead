@@ -18,9 +18,10 @@ import { cn } from '@/lib/utils'
 
 /**
  * Skeletons de pages (marchand) — docs/design/loading-spec-shopify.md.
- * Affichés seulement sans données en cache et après 250 ms. Chaque skeleton
- * reprend la grille réelle de sa page ; les cartes gardent leur vrai habillage
- * et seul le texte devient des barres fines. Aucun bloc gris, aucun faux graphique.
+ * Affichés seulement sans données en cache : dès la première image au démarrage
+ * à froid, après 250 ms dans l’app. Chaque skeleton reprend la grille réelle de
+ * sa page ; les cartes gardent leur vrai habillage et seul le texte devient des
+ * barres fines. Seul bloc gris : la zone de tracé d’un graphique.
  */
 
 export function withPagePad(node: ReactNode) {
@@ -81,27 +82,42 @@ function ListRows({ rows, cols = 2 }: { rows: number; cols?: number }) {
   )
 }
 
+function HomeAttentionCard() {
+  return (
+    <Card className="p-4">
+      <SkeletonBar width={120} className="mb-4" />
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="space-y-3 rounded-xl bg-surface-secondary p-3">
+            <SkeletonBar width={skeletonBarWidth(i)} />
+            <SkeletonBar value width={40} />
+            <span className="block h-2" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        {[64, 88, 72, 96, 80].map((w, i) => (
+          <SkeletonBar key={i} width={w} />
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+/** Accueil · carte « à traiter » seule (tuiles + filtres) : elle arrive indépendamment des graphiques. */
+export function HomeAttentionSkeleton() {
+  return (
+    <Root>
+      <HomeAttentionCard />
+    </Root>
+  )
+}
+
 /** Accueil : carte « à traiter » (tuiles + filtres) puis trois cartes graphiques (même grille que HomePage). */
 export function HomePageSkeleton() {
   return (
     <Root className="flex flex-col gap-4">
-      <Card className="p-4">
-        <SkeletonBar width={120} className="mb-4" />
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="space-y-3 rounded-xl bg-surface-secondary p-3">
-              <SkeletonBar width={skeletonBarWidth(i)} />
-              <SkeletonBar value width={40} />
-              <span className="block h-2" />
-            </div>
-          ))}
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          {[64, 88, 72, 96, 80].map((w, i) => (
-            <SkeletonBar key={i} width={w} />
-          ))}
-        </div>
-      </Card>
+      <HomeAttentionCard />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <SkeletonChartCard height={240} />
         <SkeletonChartCard height={240} />
