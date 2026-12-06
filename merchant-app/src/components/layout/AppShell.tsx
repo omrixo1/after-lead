@@ -17,7 +17,6 @@ import { MotionPage, useScrollRestoration } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
-import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog'
 import {
@@ -47,8 +46,7 @@ import {
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
-import { WorkspaceSwitcher } from '@/components/layout/WorkspaceSwitcher'
-import { UserMenu } from '@/components/layout/user-menu'
+import { AccountSwitcher } from '@/components/layout/account-switcher'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
 import { useNavGroupState } from '@/lib/nav-groups'
@@ -485,9 +483,6 @@ export function AppShell() {
         sidebar={
           <>
             <SidebarBrand collapsed={collapsed} onToggle={toggle} canExpand={!belowLg} />
-            <div className={cn('mb-2 shrink-0', collapsed ? 'flex justify-center' : 'px-1')}>
-              <WorkspaceSwitcher compact={collapsed} />
-            </div>
             <div className="sticky top-0 z-20 shrink-0 bg-sidebar pb-1">
               <SidebarSearch collapsed={collapsed} />
             </div>
@@ -627,8 +622,7 @@ export function AppShell() {
                   <RailLink to="/app/pos" icon={<Store />} label={t('nav.pos')} />
                 ) : null}
                 <RailLink to="/app/settings" icon={<Settings />} label={t('nav.settings')} />
-                <UserMenu variant="sidebar" collapsed />
-                <BugReportNavButton />
+                <AccountSwitcher />
               </div>
             ) : (
               <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
@@ -642,12 +636,7 @@ export function AppShell() {
                   <Settings />
                   <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
                 </NavLink>
-                <div className="flex shrink-0 items-center gap-[2px]">
-                  <div className="min-w-0 flex-1">
-                    <UserMenu variant="sidebar" />
-                  </div>
-                  <BugReportNavButton />
-                </div>
+                <AccountSwitcher />
               </div>
             )}
           </>

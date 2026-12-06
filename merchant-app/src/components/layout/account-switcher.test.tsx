@@ -1,0 +1,235 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { AuthContext, type AuthContextValue } from '@/auth/auth-context'
+import type { MembershipRole } from '@/auth/types'
+import { AccountSwitcher } from '@/components/layout/account-switcher'
+import { SidebarStateProvider } from '@/components/layout/shell-frame'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { requestOpenAccountSwitcher } from '@/lib/account-switcher-events'
+import type { WorkspaceRow } from '@/lib/workspace-api'
+import { readWorkspaceSwitching, clearWorkspaceSwitching } from '@/lib/workspace-switch-state'
+
+const { switchWorkspaceMock, applyWorkspaceSwitchMock } = vi.hoisted(() => ({
+  switchWorkspaceMock: vi.fn(async () => ({ access_token: 'new', user: { tenantId: 't2' } })),
+  applyWorkspaceSwitchMock: vi.fn(),
+}))
+
+vi.mock('@/lib/workspace-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/workspace-api')>()),
+  switchWorkspace: switchWorkspaceMock,
+}))
+vi.mock('@/lib/workspace-switch', () => ({ applyWorkspaceSwitch: applyWorkspaceSwitchMock }))
+
+function ws(i: number, over: Partial<WorkspaceRow> = {}): WorkspaceRow {
+  return {
+    tenantId: `t${i}`,
+    name: i === 1 ? 'Vea' : `Boutique ${i}`,
+    slug: `b${i}`,
+    logo: null,
+    shopDomain: i === 1 ? 'vea.myshopify.com' : null,
+    role: 'OWNER',
+    active: i === 1,
+    ...over,
+  }
+}
+
+let host: HTMLDivElement
+let root: Root
+
+function mount(opts: { count?: number; role?: MembershipRole; collapsed?: boolean } = {}) {
+  const { count = 2, role = 'OWNER', collapsed = false } = opts
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc.setQueryData(['auth', 'workspaces', 'u1', 't1'], {
+    activeTenantId: 't1',
+    workspaces: Array.from({ length: count }, (_, i) => ws(i + 1, { role })),
+  })
+  const auth: AuthContextValue = {
+    token: 'tok',
+    user: {
+      id: 'u1',
+      email: 'dali@afterlead.test',
+      fullName: 'Dali',
+      tenantId: 't1',
+      tenantName: 'Vea',
+      membershipRole: role,
+      isSuperAdmin: false,
+      roles: [],
+    },
+    status: 'authenticated',
+    bootstrapping: false,
+    login: async () => {
+      throw new Error('unused')
+    },
+    loginTotp: async () => {
+      throw new Error('unused')
+    },
+    register: async () => {
+      throw new Error('unused')
+    },
+    logout: () => undefined,
+    refreshUser: async () => undefined,
+    applySession: () => undefined,
+  }
+  act(() => {
+    root.render(
+      <QueryClientProvider client={qc}>
+        <AuthContext.Provider value={auth}>
+          <MemoryRouter>
+            <TooltipProvider>
+              <SidebarStateProvider value={{ collapsed, toggle: () => undefined }}>
+                <AccountSwitcher />
+              </SidebarStateProvider>
+            </TooltipProvider>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    )
+  })
+}
+
+const trigger = () => host.querySelector<HTMLButtonElement>('[data-testid="account-switcher-trigger"]')!
+const popover = () => document.body.querySelector<HTMLElement>('[data-slot="popover-content"]')
+const options = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
+
+async function openMenu() {
+  await act(async () => {
+    trigger().click()
+  })
+}
+
+beforeEach(() => {
+  ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class {
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  }
+  clearWorkspaceSwitching()
+  switchWorkspaceMock.mockClear()
+  applyWorkspaceSwitchMock.mockClear()
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  clearWorkspaceSwitching()
+})
+
+describe('AccountSwitcher', () => {
+  it('shows the store and « user · role » in the 48px block', () => {
+    mount()
+    const t = trigger()
+    expect(t.className).toContain('h-12')
+    expect(t.textContent).toContain('Vea')
+    expect(t.textContent).toContain('Dali · Propriétaire')
+  })
+
+  it('collapsed: only the store mark, no text', () => {
+    mount({ collapsed: true })
+    expect(trigger().textContent).toBe('V')
+    expect(trigger().getAttribute('aria-label')).toBe('Vea · Dali')
+  })
+
+  it('opens upward at 280px with the stores and the account rows', async () => {
+    mount()
+    await openMenu()
+    const pop = popover()!
+    expect(pop.getAttribute('data-side')).toBe('top')
+    expect(pop.className).toContain('w-[280px]')
+    expect(options().map((o) => o.textContent)).toEqual([
+      expect.stringContaining('Vea'),
+      expect.stringContaining('Boutique 2'),
+    ])
+    expect(options()[0]!.getAttribute('aria-selected')).toBe('true')
+    const text = pop.textContent ?? ''
+    for (const label of [
+      'Ajouter une boutique',
+      'Mon compte',
+      'Apparence',
+      'Thème',
+      'Clair',
+      'Sombre',
+      'Système',
+      'Langue',
+      'Raccourcis clavier',
+      'Signaler un bug',
+      'Se déconnecter',
+      'dali@afterlead.test',
+    ]) {
+      expect(text).toContain(label)
+    }
+    expect(pop.querySelector('input')).toBeNull()
+  })
+
+  it('collapsed: the popover opens to the side', async () => {
+    mount({ collapsed: true })
+    await openMenu()
+    expect(popover()!.getAttribute('data-side')).toBe('right')
+  })
+
+  it('hides « Ajouter une boutique » for roles that cannot manage the workspace', async () => {
+    mount({ role: 'AGENT' })
+    await openMenu()
+    expect(popover()!.textContent).not.toContain('Ajouter une boutique')
+  })
+
+  it('shows the search field only past 6 stores', async () => {
+    mount({ count: 7 })
+    await openMenu()
+    expect(popover()!.querySelector('input')).not.toBeNull()
+  })
+
+  it('⌘⇧S opens, Esc closes', async () => {
+    mount()
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', key: 'S', metaKey: true, shiftKey: true }))
+    })
+    expect(popover()).not.toBeNull()
+    await act(async () => {
+      popover()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(popover()).toBeNull()
+  })
+
+  it('requestOpenAccountSwitcher() opens the same menu', async () => {
+    mount()
+    await act(async () => {
+      requestOpenAccountSwitcher()
+    })
+    expect(popover()).not.toBeNull()
+  })
+
+  it('arrow keys move between rows and Enter switches through the existing flow', async () => {
+    mount()
+    await openMenu()
+    expect(document.activeElement).toBe(options()[0])
+    await act(async () => {
+      options()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(options()[1])
+    await act(async () => {
+      // Enter on a focused <button> is a click.
+      options()[1]!.click()
+    })
+    expect(readWorkspaceSwitching()).toMatchObject({ tenantId: 't2', name: 'Boutique 2' })
+    expect(switchWorkspaceMock).toHaveBeenCalledWith('tok', 't2')
+    expect(applyWorkspaceSwitchMock).toHaveBeenCalledTimes(1)
+    expect(popover()).toBeNull()
+  })
+
+  it('does not re-switch to the current store', async () => {
+    mount()
+    await openMenu()
+    await act(async () => {
+      options()[0]!.click()
+    })
+    expect(switchWorkspaceMock).not.toHaveBeenCalled()
+  })
+})

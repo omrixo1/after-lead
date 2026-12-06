@@ -11,7 +11,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
+import { useBugReport } from '@/components/bug-report/bug-report-context'
 import { BugReportProvider } from '@/components/bug-report/BugReportProvider'
 import { SidebarStateProvider } from '@/components/layout/shell-frame'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -50,11 +50,17 @@ const authStub: AuthContextValue = {
   applySession: () => undefined,
 }
 
+/** Shell stand-in: consumes useBugReport like the real shell's bug-report menu row. */
+function BugReportProbe() {
+  const { openBugReport } = useBugReport()
+  return <button type="button" aria-label="bug-report-probe" onClick={() => openBugReport()} />
+}
+
 function Shell() {
   const { pathname, search } = useLocation()
   return (
     <div data-testid="settings-shell">
-      <BugReportNavButton />
+      <BugReportProbe />
       <div data-testid="settings-path">
         {pathname}
         {search}

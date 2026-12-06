@@ -5,11 +5,14 @@
  * `StoreBadge` and MembershipStoreAccess remain for settings/admin edges.
  */
 
+import { requestOpenAccountSwitcher } from '@/lib/account-switcher-events'
+
 export const STORE_URL_PARAM = 'store'
 export const OPEN_STORE_SWITCHER_EVENT = 'afterlead:open-store-switcher'
 
+/** The store selector now lives in the sidebar account block: open that one. */
 export function requestOpenStoreSwitcher() {
-  /* no-op: shop switcher removed in favour of workspace switcher */
+  requestOpenAccountSwitcher()
 }
 
 export function useStoreScope() {

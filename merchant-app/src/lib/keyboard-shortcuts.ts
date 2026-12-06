@@ -11,3 +11,14 @@ export const SIDEBAR_TOGGLE_SHORTCUT = IS_MAC ? '⌘\\' : 'Ctrl+\\'
 export const SIDEBAR_TOGGLE_ARIA = 'Meta+Backslash Control+Backslash'
 
 export const SEARCH_ARIA = 'Meta+K Control+K'
+
+/** Store + account menu (⌘⇧S / Ctrl+Shift+S) — `KeyboardEvent.code`. */
+export const ACCOUNT_SWITCHER_CODE = 'KeyS'
+export const ACCOUNT_SWITCHER_SHORTCUT = IS_MAC ? '⌘⇧S' : 'Ctrl+Shift+S'
+export const ACCOUNT_SWITCHER_ARIA = 'Meta+Shift+S Control+Shift+S'
+
+/** Display labels for the shortcuts dialog. */
+export const SHORTCUT_SEARCH = IS_MAC ? '⌘K' : 'Ctrl+K'
+export const SHORTCUT_ASK_AI = IS_MAC ? '⌘J' : 'Ctrl+J'
+export const SHORTCUT_SCANNER = IS_MAC ? '⌘B' : 'Ctrl+B'
+export const SHORTCUT_BUG = IS_MAC ? '⌘⇧B' : 'Ctrl+Shift+B'

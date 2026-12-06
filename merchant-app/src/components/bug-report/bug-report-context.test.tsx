@@ -3,10 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { useBugReport } from '@/components/bug-report/bug-report-context'
-import { SidebarStateProvider } from '@/components/layout/shell-frame'
-import { TooltipProvider } from '@/components/ui/tooltip'
 
 const BUG_EVENT = 'afterlead:open-bug-report'
 
@@ -52,21 +49,5 @@ describe('useBugReport without provider', () => {
     })
     expect(seen).toEqual([{ prefillsDescription: 'x' }])
     window.removeEventListener(BUG_EVENT, onOpen)
-  })
-
-  it('renders BugReportNavButton without a provider (shell crash regression)', () => {
-    expect(() => {
-      act(() => {
-        root.render(
-          <TooltipProvider>
-            <SidebarStateProvider value={{ collapsed: false, toggle: () => undefined }}>
-              <BugReportNavButton />
-            </SidebarStateProvider>
-          </TooltipProvider>,
-        )
-      })
-    }).not.toThrow()
-    expect(host.querySelector('button')).not.toBeNull()
-    expect(host.textContent ?? '').not.toMatch(/useBugReport outside provider/)
   })
 })

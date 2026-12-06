@@ -5,7 +5,6 @@
   "components/ask-ai/ask-ai-panel.tsx": 1,
   "components/auth/login-legal-modal.tsx": 1,
   "components/bug-report/BugReportDialog.tsx": 2,
-  "components/bug-report/BugReportNavButton.tsx": 1,
   "components/layout/after-lead-logo.tsx": 1,
   "components/layout/AppShell.tsx": 2,
   "components/layout/nav-tree.tsx": 1,

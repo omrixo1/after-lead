@@ -62,23 +62,18 @@ export function WorkspaceBootSkeleton({
           collapsed ? (
             <div className="flex h-full flex-col items-center gap-2" aria-hidden>
               <AfterLeadLogo markOnly className="mb-1 mt-1 h-4" />
-              <TargetMark name={name} logo={logo} seed={seed} compact />
+              <Skeleton className="size-10 rounded-[10px] bg-white/10" />
               {Array.from({ length: 7 }).map((_, i) => (
                 <Skeleton key={i} className="size-10 rounded-[10px] bg-white/10" />
               ))}
+              <div className="mt-auto flex size-10 items-center justify-center">
+                <TargetMark name={name} logo={logo} seed={seed} />
+              </div>
             </div>
           ) : (
             <div className="flex h-full flex-col gap-2.5" aria-hidden>
               <div className="flex h-7 items-center px-1">
                 <AfterLeadLogo onDark className="h-4" />
-              </div>
-              <div className="flex items-center gap-2.5 rounded-[9px] border border-white/10 bg-white/[0.04] p-1.5">
-                <TargetMark name={name} logo={logo} seed={seed} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-body-md leading-tight text-white">{name}</p>
-                  <p className="truncate text-body-xs text-neutral-400">{subline}</p>
-                </div>
-                <span className="workspace-boot-spin size-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-brand-orange" aria-hidden />
               </div>
               <Skeleton className="h-8 w-full rounded-lg bg-white/10" />
               <nav className="flex flex-col gap-0.5">
@@ -94,6 +89,15 @@ export function WorkspaceBootSkeleton({
                   </div>
                 ))}
               </nav>
+              {/* Store + account block lives at the bottom of the sidebar. */}
+              <div className="mt-auto flex h-12 items-center gap-2.5 rounded-[13px] px-2">
+                <TargetMark name={name} logo={logo} seed={seed} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-body-md font-medium text-[#fcfcfc]">{name}</p>
+                  <p className="truncate text-body-sm text-[#a6a6a6]">{subline}</p>
+                </div>
+                <span className="workspace-boot-spin size-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-brand-orange" aria-hidden />
+              </div>
             </div>
           )
         }
@@ -118,26 +122,15 @@ export function WorkspaceBootSkeleton({
   )
 }
 
-function TargetMark({
-  name,
-  logo,
-  seed,
-  compact = false,
-}: {
-  name: string
-  logo: string | null
-  seed: string
-  compact?: boolean
-}) {
-  const size = compact ? 'size-8' : 'size-[30px]'
+function TargetMark({ name, logo, seed }: { name: string; logo: string | null; seed: string }) {
   if (logo) {
     return (
       <img
         src={logo}
         alt=""
-        width={compact ? 32 : 30}
-        height={compact ? 32 : 30}
-        className={cn(size, 'shrink-0 rounded-[7px] object-cover')}
+        width={28}
+        height={28}
+        className="size-7 shrink-0 rounded-[8px] object-cover"
       />
     )
   }
@@ -145,11 +138,8 @@ function TargetMark({
   return (
     <span
       aria-hidden
-      className={cn(
-        size,
-        'inline-flex shrink-0 items-center justify-center rounded-[7px] text-body-sm text-white',
-      )}
-      style={{ backgroundColor: stableLogoColor(seed) }}
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-body-sm text-white"
+      style={{ backgroundColor: stableLogoColor(seed, 32) }}
     >
       {initial}
     </span>
