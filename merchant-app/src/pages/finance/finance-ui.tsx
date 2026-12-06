@@ -15,7 +15,6 @@ import {
   SkeletonBar,
   SkeletonChartCard,
   SkeletonKpi,
-  SkeletonTabs,
   skeletonBarWidth,
   skeletonCardClass,
   skeletonRootClass,
@@ -412,7 +411,6 @@ export function FinanceTable({
 export function FinanceSkeleton() {
   return (
     <div aria-busy="true" className={cn(skeletonRootClass, 'flex flex-col gap-4')}>
-      <SkeletonTabs count={6} />
       <div className={cn(skeletonCardClass, 'grid grid-cols-2 gap-4 p-5 md:grid-cols-4')}>
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="space-y-3">
