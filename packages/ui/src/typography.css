@@ -201,3 +201,47 @@
   font-weight: 400;
   letter-spacing: 0;
 }
+
+/* Call-centre panel (confirmation queue): bigger targets and numbers for hundreds of calls a day. */
+@utility text-call-phone {
+  font-size: calc(var(--type-body-rem) * 28 / 13);
+  line-height: calc(var(--type-body-rem) * 34 / 13);
+  font-weight: 600;
+  letter-spacing: var(--type-densest);
+  font-variant-numeric: tabular-nums;
+}
+
+@utility text-call-confirm {
+  font-size: calc(var(--type-body-rem) * 15 / 13);
+  line-height: calc(var(--type-body-rem) * 22 / 13);
+  font-weight: 600;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-call-action {
+  font-size: calc(var(--type-body-rem) * 14 / 13);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 500;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-call-title {
+  font-size: calc(var(--type-body-rem) * 14 / 13);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 600;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-call-meta {
+  font-size: calc(var(--type-body-rem) * 13 / 13);
+  line-height: calc(var(--type-body-rem) * 18 / 13);
+  font-weight: 400;
+  letter-spacing: var(--type-dense);
+}
+
+@utility text-call-key {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 16 / 13);
+  font-weight: 500;
+  letter-spacing: 0;
+}
