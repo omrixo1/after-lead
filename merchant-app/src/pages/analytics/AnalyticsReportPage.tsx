@@ -31,7 +31,7 @@ import { isApiMessageCode, type ApiText, type AppLocale } from '@afterlead/share
 import { apiTextLabel } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
-import { ORDER_STATUS_TONE } from '@afterlead/ui'
+import { LoadingCrossfade, ORDER_STATUS_TONE } from '@afterlead/ui'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
 import {
   formatCount,
@@ -183,14 +183,15 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
 
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
-          {loading && !data ? <AnalyticsReportSkeleton /> : null}
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
-          {data ? (
-            <>
-              <EmptyHint messages={emptyHintTexts(data, locale, t)} />
-              <ReportBody reportId={reportId} data={data} onExport={(table) => void downloadCsv(table)} />
-            </>
-          ) : null}
+          <LoadingCrossfade loading={loading && !data} skeleton={<AnalyticsReportSkeleton />}>
+            {data ? (
+              <div className="flex flex-col gap-4">
+                <EmptyHint messages={emptyHintTexts(data, locale, t)} />
+                <ReportBody reportId={reportId} data={data} onExport={(table) => void downloadCsv(table)} />
+              </div>
+            ) : null}
+          </LoadingCrossfade>
         </div>
       </div>
     </div>
