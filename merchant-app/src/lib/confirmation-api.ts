@@ -703,6 +703,12 @@ export type PendingOutcomeItem = {
     expectedUpdatedAt?: string
   }
   savedAt: string
+  /** « #1063 », shown in the sync list. */
+  orderRef?: string
+  /** `failed`: the server rejected it (4xx); it is never sent again without « Réessayer ». */
+  status?: 'pending' | 'failed'
+  lastError?: string
+  retryCount?: number
 }
 
 export function readPendingOutcomes(): PendingOutcomeItem[] {

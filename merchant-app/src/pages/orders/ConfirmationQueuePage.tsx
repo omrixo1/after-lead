@@ -142,9 +142,17 @@ import {
   type ConfirmReasonSlotState,
 } from '@/pages/orders/confirm-block-reasons'
 import { parcelCheckPending, parcelConfirmState } from '@/pages/orders/confirmation-parcel'
+import { useConfirmationAddress, zoneBlocks } from '@/pages/orders/confirmation-address'
+import {
+  abandonPendingOutcome,
+  classifyOutcomeError,
+  nextPendingOutcome,
+  recordOutcomeAttemptError,
+  retryPendingOutcome,
+} from '@/pages/orders/pending-outcomes'
+import { PendingSyncChip } from '@/pages/orders/PendingSyncChip'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
 import {
-  addressIssues,
   addressPatch,
   EMPTY_ADDRESS,
   toAddressValue,
@@ -618,6 +626,8 @@ function DecisionPanel(props: {
   parcelMode: boolean
   /** « Confirmer sans colis prêt » is OFF and no ready bag matches: the message, and « Confirmer » is disabled. */
   parcelBlock: string | null
+  /** The address card as the agent sees it (unsaved edits included): the blocking reasons read this. */
+  address: AddressValue
   /** The ready-parcel check of this card has not loaded yet: « Confirmer » is a disabled skeleton. */
   parcelChecking?: boolean
   /** Missing bag formats (« x1 ») when the parcel rule blocks « Confirmer »; null otherwise. */
@@ -673,7 +683,7 @@ function DecisionPanel(props: {
   const reasonSlot = resolveConfirmReasonSlot(reasonSlotState, {
     orderId: order.id,
     emptyOrder,
-    address: toAddressValue(order),
+    address: props.address,
     parcelFormats: parcelBlock ? (props.parcelBlockFormats ?? '') : null,
     parcelChecking: Boolean(props.parcelChecking),
   })
@@ -1158,7 +1168,13 @@ export function ConfirmationQueuePage() {
   const outcomeRetryRef = useRef<OutcomeRetryItem[]>(readPendingOutcomes())
   const outcomeRetryFlushing = useRef(false)
   const outcomeInflightRef = useRef(new Set<string>())
-  const [pendingSyncCount, setPendingSyncCount] = useState(() => readPendingOutcomes().length)
+  const [pendingOutcomes, setPendingOutcomes] = useState<OutcomeRetryItem[]>(readPendingOutcomes)
+  const [syncListOpen, setSyncListOpen] = useState(false)
+  const commitOutcomeQueue = useCallback((next: OutcomeRetryItem[]) => {
+    outcomeRetryRef.current = next
+    writePendingOutcomes(next)
+    setPendingOutcomes(next)
+  }, [])
   /** Server rejected the outcome (4xx) — blocking, not a sync-queue item. */
   const [outcomeReject, setOutcomeReject] = useState<{
     orderId: string
@@ -1239,12 +1255,14 @@ export function ConfirmationQueuePage() {
     placeholderData: keepPreviousData,
   })
   const livreursQ = useLivreursQuery(token)
-  // Gouvernorat + délégation (of that gouvernorat, from the list) are mandatory to confirm: every workspace, every carrier.
-  const zoneBlocks = (o: AddressValue) => {
-    const issues = addressIssues(o, { requireDelegation: true })
-    return issues.governorate || issues.delegation
-  }
-  const zoneMissing = Boolean(order) && zoneBlocks(toAddressValue(order!))
+  // The address card as the agent sees it (unsaved edits included) decides « Délégation manquante » and Confirmer.
+  const {
+    addressNow,
+    zoneMissing,
+    onDraftChange: onAddressDraftChange,
+    currentAddress: draftAddressOf,
+    flushAddressDraft: flushDraftOf,
+  } = useConfirmationAddress(order)
   const stateRef = useRef<ConfirmationSessionState | null>(null)
   const baseTitleRef = useRef(typeof document !== 'undefined' ? document.title : 'After Lead')
   const [editForm, setEditForm] = useState({
@@ -1758,43 +1776,41 @@ export function ConfirmationQueuePage() {
     })
   }
 
+  /**
+   * Sends the waiting call results in order. A 4xx (noReadyParcel, validation…) marks its item failed with the
+   * server's reason and the next one goes on; failed items are never sent again without « Réessayer ».
+   */
   const flushOutcomeRetries = useCallback(async () => {
     if (!token || outcomeRetryFlushing.current) return
     outcomeRetryFlushing.current = true
     try {
-      while (outcomeRetryRef.current.length > 0) {
-        const item = outcomeRetryRef.current[0]!
+      for (let item = nextPendingOutcome(outcomeRetryRef.current); item; item = nextPendingOutcome(outcomeRetryRef.current)) {
+        const sent = item
         try {
-          const res = await submitConfirmationOutcome(token, item.body)
-          outcomeRetryRef.current.shift()
-          writePendingOutcomes(outcomeRetryRef.current)
-          setPendingSyncCount(outcomeRetryRef.current.length)
-          rejectBlockRef.current.delete(item.orderId)
+          const res = await submitConfirmationOutcome(token, sent.body)
+          commitOutcomeQueue(abandonPendingOutcome(outcomeRetryRef.current, sent.id))
+          rejectBlockRef.current.delete(sent.orderId)
           if (res.undo) {
             scheduleUndo(res.undo.attemptId, t('confirmationQueue.saved'), res.undo.expiresAt)
           }
           if (res.order) applyNextPayload(res)
           else await loadNext({ refreshSession: false })
         } catch (err) {
-          const network =
-            err instanceof ApiError
-              ? isUnreachableStatus(err.status) || err.status === NETWORK_ERROR_STATUS
-              : /Failed to fetch|NETWORK|Proxy Vite|timeout|AbortError/i.test(
-                  err instanceof Error ? err.message : '',
+          const kind = classifyOutcomeError(err)
+          const msg =
+            kind === 'network'
+              ? t('confirmationQueue.sync.networkError')
+              : apiMessageText(
+                  err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
+                  getAppLocale(),
+                  t,
+                  err instanceof Error ? err.message : t('confirmationQueue.saveOutcomeFailed'),
                 )
-          if (!network) {
-            outcomeRetryRef.current.shift()
-            writePendingOutcomes(outcomeRetryRef.current)
-            setPendingSyncCount(outcomeRetryRef.current.length)
-            rejectBlockRef.current.add(item.orderId)
-            const msg = apiMessageText(
-              err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
-              getAppLocale(),
-              t,
-              err instanceof Error ? err.message : t('confirmationQueue.saveOutcomeFailed'),
-            )
-            setOutcomeReject({ orderId: item.orderId, message: msg, lastBody: item.body })
-            break
+          commitOutcomeQueue(recordOutcomeAttemptError(outcomeRetryRef.current, sent.id, kind, msg))
+          if (kind === 'rejected') {
+            rejectBlockRef.current.add(sent.orderId)
+            setOutcomeReject({ orderId: sent.orderId, message: msg, lastBody: sent.body })
+            continue
           }
           toast.error(t('confirmationQueue.outcomeNotSaved'), {
             action: {
@@ -1808,7 +1824,23 @@ export function ConfirmationQueuePage() {
     } finally {
       outcomeRetryFlushing.current = false
     }
-  }, [token, t, loadNext, applyNextPayload])
+  }, [token, t, loadNext, applyNextPayload, commitOutcomeQueue])
+
+  function retryOutcome(id: string) {
+    commitOutcomeQueue(retryPendingOutcome(outcomeRetryRef.current, id))
+    void flushOutcomeRetries()
+  }
+
+  function abandonOutcome(id: string) {
+    const item = outcomeRetryRef.current.find((i) => i.id === id)
+    if (item) {
+      rejectBlockRef.current.delete(item.orderId)
+      setOutcomeReject((r) => (r?.orderId === item.orderId ? null : r))
+    }
+    const next = abandonPendingOutcome(outcomeRetryRef.current, id)
+    commitOutcomeQueue(next)
+    if (!next.length) setSyncListOpen(false)
+  }
 
   async function onOutcome(
     outcome: CallOutcome,
@@ -1822,8 +1854,13 @@ export function ConfirmationQueuePage() {
     if (!token || !order) return
     if (outcomeInflightRef.current.has(order.id)) return
     // Never confirm without gouvernorat + délégation (the address card is already open on the missing field).
-    if (outcome === 'confirmed' && zoneBlocks(toAddressValue(orderRef.current?.id === order.id ? orderRef.current : order))) {
+    // The card as the agent sees it counts: a délégation picked but not saved yet is saved just below.
+    if (outcome === 'confirmed' && zoneBlocks(currentAddress(order))) {
       toast.error(t('confirmationQueue.zoneRequired'))
+      return
+    }
+    if (outcome === 'confirmed' && zipInvalid(currentAddress(order).shippingZip)) {
+      toast.error(t('confirmationQueue.address.zipInvalid'))
       return
     }
     // No ready parcel and « Confirmer sans colis prêt » is OFF: blocked (the server rejects it too). The other call
@@ -1839,6 +1876,11 @@ export function ConfirmationQueuePage() {
       return
     }
     outcomeInflightRef.current.add(order.id)
+    // Unsaved address edits go with the outcome (saved first); a failed save keeps the card and sends nothing.
+    if (!(await flushAddressDraft())) {
+      outcomeInflightRef.current.delete(order.id)
+      return
+    }
     // Pending line changes first: the card (and its updatedAt) must be current for the outcome.
     if (lineOpsRef.current.size > 0 || pendingDeleteRef.current) {
       await flushLineOps()
@@ -1946,11 +1988,9 @@ export function ConfirmationQueuePage() {
       try {
         const res = await submitConfirmationOutcome(token, body)
         rejectBlockRef.current.delete(current.id)
-        outcomeRetryRef.current = outcomeRetryRef.current.filter(
-          (p) => p.clientMutationId !== clientMutationId && p.orderId !== current.id,
+        commitOutcomeQueue(
+          outcomeRetryRef.current.filter((p) => p.clientMutationId !== clientMutationId && p.orderId !== current.id),
         )
-        writePendingOutcomes(outcomeRetryRef.current)
-        setPendingSyncCount(outcomeRetryRef.current.length)
         setOutcomeReject(null)
         if (res.undo) {
           const confirmKey = extra?.confirmStatus
@@ -1987,12 +2027,7 @@ export function ConfirmationQueuePage() {
           setUpsellPreview(bundled.upsell)
         }
 
-        const network =
-          err instanceof ApiError
-            ? isUnreachableStatus(err.status) || err.status === NETWORK_ERROR_STATUS
-            : /Failed to fetch|NETWORK|Proxy Vite|timeout|AbortError/i.test(
-                err instanceof Error ? err.message : '',
-              )
+        const network = classifyOutcomeError(err) === 'network'
 
         if (network) {
           // Persist for offline retry — badge only for network failures.
@@ -2002,13 +2037,12 @@ export function ConfirmationQueuePage() {
             orderId: current.id,
             body,
             savedAt: new Date().toISOString(),
+            orderRef: formatOrderRef(current.externalNumber, current.id),
+            status: 'pending',
+            lastError: t('confirmationQueue.sync.networkError'),
+            retryCount: 0,
           }
-          outcomeRetryRef.current = [
-            ...outcomeRetryRef.current.filter((p) => p.orderId !== current.id),
-            pendingItem,
-          ]
-          writePendingOutcomes(outcomeRetryRef.current)
-          setPendingSyncCount(outcomeRetryRef.current.length)
+          commitOutcomeQueue([...outcomeRetryRef.current.filter((p) => p.orderId !== current.id), pendingItem])
           toast.error(t('confirmationQueue.outcomeNotSaved'), {
             action: {
               label: t('confirmationQueue.retry'),
@@ -2017,11 +2051,9 @@ export function ConfirmationQueuePage() {
           })
         } else {
           // Validation / business rejection — never queue; block on this card.
-          outcomeRetryRef.current = outcomeRetryRef.current.filter(
-            (p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId,
+          commitOutcomeQueue(
+            outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
           )
-          writePendingOutcomes(outcomeRetryRef.current)
-          setPendingSyncCount(outcomeRetryRef.current.length)
           rejectBlockRef.current.add(current.id)
           const msg = apiMessageText(
             err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
@@ -2121,7 +2153,7 @@ export function ConfirmationQueuePage() {
       customerName: order.customerName,
       customerPhone: order.phoneE164 || order.phone,
       customerPhone2: order.phone2E164 || order.phone2 || '',
-      ...toAddressValue(order),
+      ...(addressNow ?? toAddressValue(order)),
     })
     setEditOpen(true)
     setConfirmThenSave(forConfirm)
@@ -2293,13 +2325,13 @@ export function ConfirmationQueuePage() {
     onMutate: (v) => {
       const cur = orderRef.current
       if (!cur || cur.id !== v.orderId) return { prev: null }
-      const prev = { shippingAddress: cur.shippingAddress, shippingGov: cur.shippingGov, shippingCity: cur.shippingCity }
-      setLocalOrder({
-        ...cur,
-        ...(v.patch.shippingAddress !== undefined ? { shippingAddress: v.patch.shippingAddress } : {}),
-        ...(v.patch.shippingGov !== undefined ? { shippingGov: v.patch.shippingGov || null } : {}),
-        ...(v.patch.shippingCity !== undefined ? { shippingCity: v.patch.shippingCity } : {}),
-      })
+      const prev: Partial<ConfirmationOrderCard> = {}
+      const next: Partial<ConfirmationOrderCard> = {}
+      for (const [k, val] of Object.entries(v.patch) as Array<[keyof AddressPatch, string]>) {
+        Object.assign(prev, { [k]: cur[k] })
+        Object.assign(next, { [k]: k === 'shippingGov' ? val || null : val })
+      }
+      setLocalOrder({ ...cur, ...next })
       return { prev }
     },
     onSuccess: (res, v) => {
@@ -2512,10 +2544,23 @@ export function ConfirmationQueuePage() {
   }, [token, order?.id, linesKey])
 
   /** Inline address edit: the card changes at once, the page never dims; the server card wins when nothing else is queued. */
-  function saveAddress(patch: AddressPatch) {
+  function saveAddress(patch: AddressPatch): Promise<unknown> {
     const cur = orderRef.current
-    if (!token || !cur) return
-    void trackLineOp(addressMutation.mutateAsync({ orderId: cur.id, patch }))
+    if (!token || !cur) return Promise.resolve()
+    const p = addressMutation.mutateAsync({ orderId: cur.id, patch })
+    void trackLineOp(p)
+    return p
+  }
+
+  /** The address of this card as the agent sees it: unsaved edits of the address card first. */
+  function currentAddress(o: ConfirmationOrderCard): AddressValue {
+    return draftAddressOf(orderRef.current?.id === o.id ? orderRef.current : o)
+  }
+
+  /** Saves what the address card still holds unsaved. False when the save failed (the error toast is already shown). */
+  function flushAddressDraft(): Promise<boolean> {
+    const cur = orderRef.current
+    return cur ? flushDraftOf(cur, saveAddress) : Promise.resolve(true)
   }
 
   useEffect(() => {
@@ -2703,15 +2748,13 @@ export function ConfirmationQueuePage() {
           {t('confirmationQueue.stat.remaining')}
         </span>
 
-        {pendingSyncCount > 0 ? (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-body-sm text-warning-strong"
-            onClick={() => void flushOutcomeRetries()}
-          >
-            {t('confirmationQueue.pendingSync', { count: pendingSyncCount })}
-          </button>
-        ) : null}
+        <PendingSyncChip
+          items={pendingOutcomes}
+          open={syncListOpen}
+          onOpenChange={setSyncListOpen}
+          onRetry={retryOutcome}
+          onAbandon={abandonOutcome}
+        />
 
         <span className="min-w-2 flex-1" />
 
@@ -3002,6 +3045,7 @@ export function ConfirmationQueuePage() {
                 order={order}
                 requireDelegation
                 onSave={saveAddress}
+                onDraftChange={onAddressDraftChange}
                 statusLabel={orderStatusLabel(order.status)}
                 statusToneClass={orderStatusTone(order.status)}
                 createdAgo={timeAgo(order.createdAt)}
@@ -3393,6 +3437,7 @@ export function ConfirmationQueuePage() {
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               emptyOrder={(order.lines ?? []).length === 0}
               zoneMissing={zoneMissing}
+              address={addressNow ?? toAddressValue(order)}
               parcelMode={(orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'}
               parcelBlock={parcelBlock}
               parcelChecking={parcelChecking}
@@ -3521,6 +3566,7 @@ export function ConfirmationQueuePage() {
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 emptyOrder={(order.lines ?? []).length === 0}
               zoneMissing={zoneMissing}
+                address={addressNow ?? toAddressValue(order)}
                 parcelMode={(orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'}
                 parcelBlock={parcelBlock}
                 parcelChecking={parcelChecking}
