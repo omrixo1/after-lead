@@ -8,6 +8,7 @@ import {
   YAxis,
 } from 'recharts'
 
+import { useId, useMemo, type CSSProperties } from 'react'
 import type { ChartSeriesDef } from '@/components/charts/chart-export'
 import {
   formatChartCompact,
@@ -16,7 +17,9 @@ import {
 } from '@/components/charts/chart-format'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
 import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
-import { useChartIntro } from '@/components/charts/use-chart-intro'
+import { foldOpenPayload, splitUnfinishedPeriod, OPEN_SUFFIX } from '@/components/charts/chart-unfinished'
+import { ChartRevealClip } from '@/components/charts/ChartRevealClip'
+import { chartDatasetKey, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 
 export function ChartLine({
   data,
@@ -38,13 +41,42 @@ export function ChartLine({
   hiddenKeys?: Set<string>
 }) {
   const visible = series.filter((s) => !hiddenKeys?.has(s.key))
-  const intro = useChartIntro(500)
-  const ticks = sparseTickIndices(data.length).map((i) => String(data[i]?.[xKey] ?? ''))
+  const clipId = `chart-reveal-${svgSafeId(useId())}`
+  const { run, revealing } = useChartReveal(
+    chartDatasetKey(data, xKey, series.map((s) => s.key)),
+    CHART_THEME.revealLineMs,
+  )
+  const split = useMemo(
+    () =>
+      splitUnfinishedPeriod(
+        data,
+        xKey,
+        series.filter((s) => !s.comparison).map((s) => s.key),
+      ),
+    [data, xKey, series],
+  )
+  const rows = split?.data ?? data
+  const ticks = sparseTickIndices(rows.length).map((i) => String(rows[i]?.[xKey] ?? ''))
+  const lines = [...visible]
+    // Comparison series first so they sit under the primary stroke
+    .sort((a, b) => Number(Boolean(b.comparison)) - Number(Boolean(a.comparison)))
+    .flatMap((s): Array<{ def: ChartSeriesDef; dataKey: string; dash?: string }> =>
+      split && !s.comparison
+        ? [
+            { def: s, dataKey: s.key, dash: undefined },
+            { def: s, dataKey: `${s.key}${OPEN_SUFFIX}`, dash: CHART_THEME.unfinishedDash },
+          ]
+        : [{ def: s, dataKey: s.key, dash: s.comparison ? CHART_THEME.compareDash : undefined }],
+    )
 
   return (
-    <div className="w-full" style={{ height }}>
+    <div
+      className={revealing ? 'chart-revealing w-full' : 'w-full'}
+      style={{ height, '--chart-reveal-clip': `url(#${clipId})` } as CSSProperties}
+    >
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <LineChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <ChartRevealClip id={clipId} run={run} durationMs={CHART_THEME.revealLineMs} />
           <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
           <XAxis
             dataKey={xKey}
@@ -65,52 +97,52 @@ export function ChartLine({
             allowDecimals={!money}
             tickCount={5}
           />
-          <Tooltip
-            offset={CHART_THEME.tooltipOffset}
-            cursor={{ stroke: CHART_CSS_VARS.crosshair, strokeWidth: 1 }}
-            content={({ active, label, payload }) => (
-              <ChartTooltipContent
-                active={active}
-                label={label as string}
-                payload={
-                  payload as unknown as Array<{
-                    dataKey?: string | number
-                    value?: number | string
-                    color?: string
-                  }>
-                }
-                series={visible}
-                money={money}
-                locale={locale}
-              />
-            )}
-          />
-          {/* Comparison series first so they sit under the primary stroke */}
-          {[...visible]
-            .sort((a, b) => Number(Boolean(b.comparison)) - Number(Boolean(a.comparison)))
-            .map((s) => (
-              <Line
-                key={s.key}
-                type="monotone"
-                dataKey={s.key}
-                name={s.label}
-                stroke={s.color}
-                strokeWidth={CHART_THEME.strokeWidth}
-                strokeDasharray={s.comparison ? CHART_THEME.compareDash : undefined}
-                dot={false}
-                activeDot={
-                  s.comparison
-                    ? false
-                    : {
-                        r: CHART_THEME.activeDotR,
-                        strokeWidth: CHART_THEME.activeDotStrokeWidth,
-                        stroke: CHART_THEME.activeDotStroke,
-                        fill: s.color,
-                      }
-                }
-                {...intro}
-              />
-            ))}
+          {revealing ? null : (
+            <Tooltip
+              offset={CHART_THEME.tooltipOffset}
+              cursor={{ stroke: CHART_CSS_VARS.crosshair, strokeWidth: 1 }}
+              content={({ active, label, payload }) => (
+                <ChartTooltipContent
+                  active={active}
+                  label={label as string}
+                  payload={foldOpenPayload(
+                    (payload ?? []) as unknown as Array<{
+                      dataKey?: string | number
+                      value?: number | string
+                      color?: string
+                    }>,
+                  )}
+                  series={visible}
+                  money={money}
+                  locale={locale}
+                />
+              )}
+            />
+          )}
+          {lines.map(({ def: s, dataKey, dash }) => (
+            <Line
+              key={dataKey}
+              type="monotone"
+              dataKey={dataKey}
+              name={s.label}
+              stroke={s.color}
+              strokeWidth={CHART_THEME.strokeWidth}
+              strokeDasharray={dash}
+              strokeLinecap={dash ? 'round' : undefined}
+              dot={false}
+              activeDot={
+                s.comparison || revealing
+                  ? false
+                  : {
+                      r: CHART_THEME.activeDotR,
+                      strokeWidth: CHART_THEME.activeDotStrokeWidth,
+                      stroke: CHART_THEME.activeDotStroke,
+                      fill: s.color,
+                    }
+              }
+              isAnimationActive={false}
+            />
+          ))}
         </LineChart>
       </ResponsiveContainer>
     </div>

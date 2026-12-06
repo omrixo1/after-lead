@@ -1,8 +1,9 @@
+import { RollingNumber } from '@afterlead/ui'
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 
 import { CHART_CATEGORICAL, CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
 import { formatChartCount } from '@/components/charts/chart-format'
-import { useChartIntro } from '@/components/charts/use-chart-intro'
+import { useChartReveal } from '@/components/charts/use-chart-reveal'
 import { cn } from '@/lib/utils'
 
 export type DonutSlice = {
@@ -13,7 +14,7 @@ export type DonutSlice = {
 }
 
 /**
- * Donut §8: 14px thickness, center total 20px/650 + optional delta.
+ * Donut §8: 14px thickness, center total 20px/650 + optional delta. Load reveal: clockwise sweep.
  */
 export function ChartDonut({
   slices,
@@ -32,34 +33,36 @@ export function ChartDonut({
   const total = data.reduce((sum, s) => sum + s.value, 0)
   const inner = Math.max(0, size / 2 - CHART_THEME.donutThickness)
   const outer = size / 2
-  const intro = useChartIntro(500)
+  const { run, revealing } = useChartReveal(data.map((s) => s.key).join(','), CHART_THEME.revealDonutMs)
 
   return (
     <div className={cn('relative inline-flex items-center justify-center', className)} style={{ width: size, height: size }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie
-            data={data}
-            dataKey="value"
-            nameKey="label"
-            cx="50%"
-            cy="50%"
-            innerRadius={inner}
-            outerRadius={outer}
-            strokeWidth={0}
-            startAngle={90}
-            endAngle={-270}
-            {...intro}
-          >
-            {data.map((s, i) => (
-              <Cell key={s.key} fill={s.color ?? CHART_CATEGORICAL[i % CHART_CATEGORICAL.length]} />
-            ))}
-          </Pie>
-        </PieChart>
-      </ResponsiveContainer>
+      <div key={run} className={cn('absolute inset-0', revealing && 'chart-donut-sweep')}>
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={data}
+              dataKey="value"
+              nameKey="label"
+              cx="50%"
+              cy="50%"
+              innerRadius={inner}
+              outerRadius={outer}
+              strokeWidth={0}
+              startAngle={90}
+              endAngle={-270}
+              isAnimationActive={false}
+            >
+              {data.map((s, i) => (
+                <Cell key={s.key} fill={s.color ?? CHART_CATEGORICAL[i % CHART_CATEGORICAL.length]} />
+              ))}
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
         <p className="text-chart-value leading-6 tabular-nums text-foreground">
-          {formatChartCount(total)}
+          <RollingNumber value={formatChartCount(total)} />
         </p>
         {totalLabel ? (
           <p className="text-label-sm text-muted-foreground">{totalLabel}</p>

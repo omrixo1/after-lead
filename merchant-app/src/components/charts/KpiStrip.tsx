@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { RollingNumber, useMotionEnabled } from '@afterlead/ui'
+import { RevealOnMountProvider, RollingNumber, useMotionEnabled } from '@afterlead/ui'
 
 import { Sparkline } from '@/components/charts/Sparkline'
 import { CHART_CSS_VARS } from '@/components/charts/chart-tokens'
@@ -27,6 +27,8 @@ export type KpiStripItem = {
   deltaInvert?: boolean
   sparkline?: number[]
   compareSparkline?: number[]
+  /** The last sparkline bucket is still in progress (drawn dotted). */
+  sparklineOpenEnd?: boolean
   onClick?: () => void
   active?: boolean
 }
@@ -93,103 +95,115 @@ export function KpiStrip({
   className?: string
   'aria-label'?: string
 }) {
+  // Each finished load is a new dataset for the sparklines (they replay their reveal); cached
+  // strips that never load show their final state.
+  const [prevLoading, setPrevLoading] = useState(Boolean(loading))
+  const [loadEpoch, setLoadEpoch] = useState(0)
+  if (prevLoading !== Boolean(loading)) {
+    setPrevLoading(Boolean(loading))
+    if (!loading) setLoadEpoch((n) => n + 1)
+  }
   return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className={cn('flex items-stretch overflow-x-auto rounded-xl bg-card p-2 shadow-card', className)}
-    >
-      {leading ? <div className="me-2 flex shrink-0 items-stretch">{leading}</div> : null}
-      {items.map((item, i) => {
-        const Comp = item.onClick ? 'button' : 'div'
-        // `undefined` → hide delta (live backlog KPIs); `null` → show "—".
-        const delta =
-          item.delta === undefined
-            ? null
-            : formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
-        const labelEl = (
-          <span
-            className={cn(
-              'text-kpi-label inline-block whitespace-nowrap text-foreground',
-              item.definition && 'cursor-help border-b border-dashed border-surface-border',
-            )}
-          >
-            {item.label}
-          </span>
-        )
-        return (
-          <Comp
-            key={item.key}
-            type={item.onClick ? 'button' : undefined}
-            onClick={item.onClick}
-            aria-pressed={item.onClick ? item.active : undefined}
-            className={cn(
-              'flex min-w-36 flex-1 items-end justify-between gap-3 rounded-lg px-4 py-2 text-start transition-colors',
-              i > 0 && 'border-s border-surface-border-subtle',
-              'hover:bg-surface-hover',
-              item.active && 'bg-surface-hover',
-            )}
-          >
-            <div className="min-w-0">
-              {item.definition ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex">{labelEl}</span>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" className="max-w-64">
-                    {item.definition}
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                labelEl
+    <RevealOnMountProvider value={loadEpoch > 0}>
+      <div
+        role="group"
+        aria-label={ariaLabel}
+        className={cn('flex items-stretch overflow-x-auto rounded-xl bg-card p-2 shadow-card', className)}
+      >
+        {leading ? <div className="me-2 flex shrink-0 items-stretch">{leading}</div> : null}
+        {items.map((item, i) => {
+          const Comp = item.onClick ? 'button' : 'div'
+          // `undefined` → hide delta (live backlog KPIs); `null` → show "—".
+          const delta =
+            item.delta === undefined
+              ? null
+              : formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
+          const labelEl = (
+            <span
+              className={cn(
+                'text-kpi-label inline-block whitespace-nowrap text-foreground',
+                item.definition && 'cursor-help border-b border-dashed border-surface-border',
               )}
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="text-kpi-value nums text-foreground">
-                  <ValueShimmer loading={loading}>
-                    {typeof item.value === 'string' || typeof item.value === 'number' ? (
-                      <RollingNumber value={item.value} />
+            >
+              {item.label}
+            </span>
+          )
+          return (
+            <Comp
+              key={item.key}
+              type={item.onClick ? 'button' : undefined}
+              onClick={item.onClick}
+              aria-pressed={item.onClick ? item.active : undefined}
+              className={cn(
+                'flex min-w-36 flex-1 items-end justify-between gap-3 rounded-lg px-4 py-2 text-start transition-colors',
+                i > 0 && 'border-s border-surface-border-subtle',
+                'hover:bg-surface-hover',
+                item.active && 'bg-surface-hover',
+              )}
+            >
+              <div className="min-w-0">
+                {item.definition ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-flex">{labelEl}</span>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="max-w-64">
+                      {item.definition}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  labelEl
+                )}
+                <div className="mt-1 flex items-baseline gap-1.5">
+                  <span className="text-kpi-value nums text-foreground">
+                    <ValueShimmer loading={loading}>
+                      {typeof item.value === 'string' || typeof item.value === 'number' ? (
+                        <RollingNumber value={item.value} />
+                      ) : (
+                        item.value
+                      )}
+                    </ValueShimmer>
+                  </span>
+                  {delta ? (
+                    item.deltaTooltip ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span
+                            className="text-delta nums cursor-default"
+                            style={{ color: delta.color }}
+                          >
+                            <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">{item.deltaTooltip}</TooltipContent>
+                      </Tooltip>
                     ) : (
-                      item.value
-                    )}
-                  </ValueShimmer>
-                </span>
-                {delta ? (
-                  item.deltaTooltip ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span
-                          className="text-delta nums cursor-default"
-                          style={{ color: delta.color }}
-                        >
-                          <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom">{item.deltaTooltip}</TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <span className="text-delta nums" style={{ color: delta.color }}>
-                      <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
-                    </span>
-                  )
-                ) : null}
+                      <span className="text-delta nums" style={{ color: delta.color }}>
+                        <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
+                      </span>
+                    )
+                  ) : null}
+                </div>
               </div>
-            </div>
-            {item.sparkline && item.sparkline.length > 1 ? (
-              <ValueShimmer loading={loading}>
-                <Sparkline
-                  values={item.sparkline}
-                  compare={item.compareSparkline}
-                  width={72}
-                  height={24}
-                  className="mb-0.5 shrink-0"
-                />
-              </ValueShimmer>
-            ) : (
-              <span className="mb-0.5 inline-block h-6 w-18 shrink-0" aria-hidden />
-            )}
-          </Comp>
-        )
-      })}
-    </div>
+              {item.sparkline && item.sparkline.length > 1 ? (
+                <ValueShimmer loading={loading}>
+                  <Sparkline
+                    values={item.sparkline}
+                    compare={item.compareSparkline}
+                    openEnd={item.sparklineOpenEnd}
+                    revealKey={loadEpoch}
+                    width={72}
+                    height={24}
+                    className="mb-0.5 shrink-0"
+                  />
+                </ValueShimmer>
+              ) : (
+                <span className="mb-0.5 inline-block h-6 w-18 shrink-0" aria-hidden />
+              )}
+            </Comp>
+          )
+        })}
+      </div>
+    </RevealOnMountProvider>
   )
 }

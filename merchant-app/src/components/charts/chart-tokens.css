@@ -14,7 +14,7 @@
   /* Semantic success green — never alias to blue */
   --chart-green: #078d4e;
   --chart-muted: #8a8a8a;
-  --chart-compare: #8fd3f5;
+  --chart-compare: rgba(10, 151, 213, 0.5);
 
   /* Status breakdowns: Confirmées cyan, Livrées green, En attente orange, Annulées muted */
   --chart-status-confirmed: #13acf0;
@@ -50,7 +50,7 @@
   --chart-teal: #8fd3f5;
   --chart-green: #078d4e;
   --chart-muted: #a8a8a8;
-  --chart-compare: #4a90b0;
+  --chart-compare: rgba(10, 151, 213, 0.5);
 
   --chart-status-confirmed: #13acf0;
   --chart-status-delivered: #078d4e;
@@ -71,4 +71,74 @@
   --chart-delta-up: #078d4e;
   --chart-delta-down: #c70a24;
   --chart-link: #5b9cff;
+}
+
+/*
+ * Load reveal (docs/design/loading-spec-shopify.md §4). The frame (axes, grid, legend) is drawn at
+ * once; only the data animates, and only while a component carries its "revealing" class — never
+ * on re-render, resize or theme change. JS skips the classes under reduced motion; these guards
+ * are a backstop.
+ */
+@property --chart-sweep {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 360deg;
+}
+
+/* Lines and sparklines: a clipPath rect wiping left → right. */
+.chart-reveal-rect {
+  transform-box: view-box;
+  animation: chart-reveal-wipe var(--chart-reveal-ms, 800ms) cubic-bezier(0.2, 0.8, 0, 1) both;
+}
+.chart-revealing .recharts-line {
+  clip-path: var(--chart-reveal-clip);
+}
+@keyframes chart-reveal-wipe {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Bars grow from the plot baseline, staggered per bar (delay set inline). */
+.chart-bar-grow {
+  transform-box: view-box;
+  animation: chart-bar-grow 300ms cubic-bezier(0.2, 0.8, 0, 1) both;
+}
+@keyframes chart-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Donut: clockwise sweep from 12 o'clock. */
+.chart-donut-sweep {
+  mask-image: conic-gradient(#000 var(--chart-sweep), transparent 0);
+  animation: chart-donut-sweep 600ms cubic-bezier(0.2, 0.8, 0, 1) both;
+}
+@keyframes chart-donut-sweep {
+  from {
+    --chart-sweep: 0deg;
+  }
+  to {
+    --chart-sweep: 360deg;
+  }
+}
+
+[data-motion='reduced'] .chart-reveal-rect,
+[data-motion='reduced'] .chart-bar-grow,
+[data-motion='reduced'] .chart-donut-sweep {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='normal']) .chart-reveal-rect,
+  :root:not([data-motion='normal']) .chart-bar-grow,
+  :root:not([data-motion='normal']) .chart-donut-sweep {
+    animation: none !important;
+  }
 }

@@ -4260,16 +4260,19 @@ export function OrdersRichPage() {
     const period = kpiDashQ.data?.period
     const seriesRaw = kpiDashQ.data?.series ?? []
     const compare = kpiDashQ.data?.compareSeries ?? []
-    // Cut the current-period series at "now" so today's sparkline does not flat-line into future hours.
-    const series = (() => {
-      if (!seriesRaw.length || !period) return seriesRaw
+    // Cut the current-period series at "now" so today's sparkline does not flat-line into future
+    // hours; the bucket still in progress is drawn dotted.
+    const { series, openEnd } = (() => {
+      if (!seriesRaw.length || !period) return { series: seriesRaw, openEnd: false }
       const fromMs = Date.parse(period.from)
       const toMs = Date.parse(period.to)
-      if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return seriesRaw
+      if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return { series: seriesRaw, openEnd: false }
       const hourly = (seriesRaw[0]?.day ?? '').includes('T')
       const stepMs = hourly ? 3_600_000 : 86_400_000
-      const n = Math.min(seriesRaw.length, Math.max(1, Math.floor((toMs - fromMs) / stepMs) + 1))
-      return seriesRaw.slice(0, n)
+      const upToNow = Math.max(1, Math.floor((toMs - fromMs) / stepMs) + 1)
+      const n = Math.min(seriesRaw.length, upToNow)
+      // `period.to` is "now": when the series reaches it, its last bucket is still in progress.
+      return { series: seriesRaw.slice(0, n), openEnd: n === upToNow }
     })()
     const spark = (key: 'orders' | 'pending' | 'confirmed' | 'delivered' | 'cancelled') =>
       series.map((p) => Number(p[key] ?? 0))
@@ -4298,6 +4301,7 @@ export function OrdersRichPage() {
         deltaTooltip: tip(kpis?.orders.value ?? 0, kpis?.orders.previous),
         sparkline: spark('orders'),
         compareSparkline: compareSpark('orders'),
+        sparklineOpenEnd: openEnd,
       },
       {
         key: 'pending',
@@ -4318,6 +4322,7 @@ export function OrdersRichPage() {
         deltaTooltip: tip(kpis?.confirmed.value ?? 0, kpis?.confirmed.previous),
         sparkline: spark('confirmed'),
         compareSparkline: compareSpark('confirmed'),
+        sparklineOpenEnd: openEnd,
       },
       {
         key: 'delivered',
@@ -4328,6 +4333,7 @@ export function OrdersRichPage() {
         deltaTooltip: tip(kpis?.delivered.value ?? 0, kpis?.delivered.previous),
         sparkline: spark('delivered'),
         compareSparkline: compareSpark('delivered'),
+        sparklineOpenEnd: openEnd,
       },
       {
         key: 'returns',
@@ -4339,6 +4345,7 @@ export function OrdersRichPage() {
         deltaInvert: true,
         sparkline: spark('cancelled'),
         compareSparkline: compareSpark('cancelled'),
+        sparklineOpenEnd: openEnd,
       },
     ]
   }, [countsQ.data, kpiDashQ.data, kpiPeriod, t])

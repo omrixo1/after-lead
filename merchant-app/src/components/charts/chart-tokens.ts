@@ -84,7 +84,14 @@ export const CHART_CSS_VARS = {
 /** Recharts defaults (§8). */
 export const CHART_THEME = {
   strokeWidth: 2,
-  compareDash: '2 4',
+  compareDash: '2 6',
+  /** Unfinished part of the current period (e.g. today after the current hour): round-capped dots. */
+  unfinishedDash: '0.1 5',
+  revealLineMs: 800,
+  revealSparklineMs: 500,
+  revealBarMs: 300,
+  revealBarStaggerMs: 20,
+  revealDonutMs: 600,
   activeDotR: 6,
   activeDotStroke: '#ffffff',
   activeDotStrokeWidth: 2,

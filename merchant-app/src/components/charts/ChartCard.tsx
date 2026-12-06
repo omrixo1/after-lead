@@ -10,6 +10,9 @@ import {
   FilterSelect,
   FilterSelectItem,
   HelpTooltip,
+  LoadingCrossfade,
+  RevealOnMountProvider,
+  RollingNumber,
   SkeletonBar,
   SkeletonChartPlot,
   surface,
@@ -109,6 +112,11 @@ export function ChartCard({
   }, [data, series])
 
   const isEmpty = empty ?? (data.length === 0 || series.every((s) => (totals.get(s.key) ?? 0) === 0))
+  const showsChart = !loading && !error && !isEmpty
+  // A chart that appears after a skeleton / empty / error state plays its reveal; one shown from
+  // the first render (cache) does not.
+  const [sawNoChart, setSawNoChart] = useState(!showsChart)
+  if (!showsChart && !sawNoChart) setSawNoChart(true)
 
   function toggleSeries(key: string) {
     setHidden((prev) => {
@@ -148,29 +156,36 @@ export function ChartCard({
           {subtitle != null && subtitle !== '' ? (
             <p className="text-body-sm mt-0.5 text-content-secondary">{subtitle}</p>
           ) : null}
-          {loading && headline == null ? (
-            <SkeletonBar value width={96} className="mt-3" />
-          ) : headline != null || (delta != null && Number.isFinite(delta)) ? (
-            <div className="mt-1 flex flex-wrap items-baseline gap-2">
-              {headline != null ? (
-                <p className="text-chart-value nums text-foreground">
-                  {headline}
-                </p>
-              ) : null}
-              {delta != null && Number.isFinite(delta) ? (
-                delta === 0 ? (
-                  <p className="text-delta nums text-content-secondary">0%</p>
-                ) : (
-                  <p
-                    className="text-delta nums"
-                    style={{ color: delta > 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
-                  >
-                    {delta > 0 ? '↗' : '↘'} {Math.abs(delta)}%
+          <LoadingCrossfade
+            loading={Boolean(loading) && headline == null}
+            skeleton={<SkeletonBar value width={96} className="mt-3" />}
+          >
+            {headline != null || (delta != null && Number.isFinite(delta)) ? (
+              <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                {headline != null ? (
+                  <p className="text-chart-value nums text-foreground">
+                    {typeof headline === 'string' || typeof headline === 'number' ? (
+                      <RollingNumber value={headline} />
+                    ) : (
+                      headline
+                    )}
                   </p>
-                )
-              ) : null}
-            </div>
-          ) : null}
+                ) : null}
+                {delta != null && Number.isFinite(delta) ? (
+                  delta === 0 ? (
+                    <p className="text-delta nums text-content-secondary">0%</p>
+                  ) : (
+                    <p
+                      className="text-delta nums"
+                      style={{ color: delta > 0 ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown }}
+                    >
+                      {delta > 0 ? '↗' : '↘'} <RollingNumber value={`${Math.abs(delta)}%`} />
+                    </p>
+                  )
+                ) : null}
+              </div>
+            ) : null}
+          </LoadingCrossfade>
         </div>
         <div className="flex items-center gap-1.5">
           {groupByOptions && groupBy != null && onGroupByChange ? (
@@ -268,8 +283,10 @@ export function ChartCard({
       ) : null}
 
       <div className="mt-3 min-h-0 flex-1">
-        {loading ? (
-          <ChartSkeleton height={height} />
+        {loading || showsChart ? (
+          <LoadingCrossfade loading={Boolean(loading)} skeleton={<ChartSkeleton height={height} />}>
+            <RevealOnMountProvider value={sawNoChart}>{children({ hiddenKeys: hidden })}</RevealOnMountProvider>
+          </LoadingCrossfade>
         ) : error ? (
           <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 text-center">
             <p className="text-button text-content-secondary">{error}</p>
@@ -279,18 +296,18 @@ export function ChartCard({
               </Button>
             ) : null}
           </div>
-        ) : isEmpty ? (
+        ) : (
           <div className="flex h-full min-h-[160px] items-center justify-center">
             <p className="text-body-md text-content-secondary">
               {emptyMessage ?? t('chart.empty')}
             </p>
           </div>
-        ) : (
-          children({ hiddenKeys: hidden })
         )}
       </div>
 
-      {!loading && !error && !isEmpty && legendBelow ? (
+      {legendBelow && loading ? (
+        <div aria-hidden className="mt-3 h-4" />
+      ) : showsChart && legendBelow ? (
         <ChartLegend series={series} hiddenKeys={hidden} onToggle={toggleSeries} />
       ) : null}
 
@@ -342,7 +359,7 @@ export function ChartCard({
   )
 }
 
-/** Chart loading: an empty plot with faint grid lines — never fake bars or a fake line. */
+/** Chart loading: one soft grey block over the plot area — never fake bars or a fake line. */
 function ChartSkeleton({ height = 240 }: { height?: number }) {
   return <SkeletonChartPlot height={height} className="skeleton-root" />
 }

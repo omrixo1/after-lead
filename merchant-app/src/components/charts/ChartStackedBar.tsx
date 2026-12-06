@@ -1,11 +1,15 @@
+import type { CSSProperties } from 'react'
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Rectangle,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
+  usePlotArea,
+  type BarShapeProps,
 } from 'recharts'
 
 import type { ChartSeriesDef } from '@/components/charts/chart-export'
@@ -16,7 +20,38 @@ import {
 } from '@/components/charts/chart-format'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
 import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
-import { useChartIntro } from '@/components/charts/use-chart-intro'
+import { chartDatasetKey, useChartReveal } from '@/components/charts/use-chart-reveal'
+
+/** Long ranges: the stagger stops growing so the whole reveal stays under a second. */
+const MAX_STAGGER_MS = 600
+
+function staggerMs(index: number): number {
+  return Math.min(index * CHART_THEME.revealBarStaggerMs, MAX_STAGGER_MS)
+}
+
+/** Bar segment that grows from the plot baseline (so a whole stack rises from the axis) while revealing. */
+function RevealBar({ revealing, run, ...props }: BarShapeProps & { revealing: boolean; run: number }) {
+  const plot = usePlotArea()
+  const rect = (
+    <Rectangle x={props.x} y={props.y} width={props.width} height={props.height} fill={props.fill} radius={0} />
+  )
+  if (!revealing || !plot) return rect
+  return (
+    <g
+      key={run}
+      className="chart-bar-grow"
+      style={
+        {
+          transformOrigin: `0px ${plot.y + plot.height}px`,
+          animationDelay: `${staggerMs(props.index ?? 0)}ms`,
+          animationDuration: `${CHART_THEME.revealBarMs}ms`,
+        } as CSSProperties
+      }
+    >
+      {rect}
+    </g>
+  )
+}
 
 export function ChartStackedBar({
   data,
@@ -41,7 +76,10 @@ export function ChartStackedBar({
   stackId?: string
 }) {
   const visible = series.filter((s) => !hiddenKeys?.has(s.key))
-  const intro = useChartIntro(300)
+  const { run, revealing } = useChartReveal(
+    chartDatasetKey(data, xKey, series.map((s) => s.key)),
+    staggerMs(Math.max(0, data.length - 1)) + CHART_THEME.revealBarMs,
+  )
   const ticks = sparseTickIndices(data.length).map((i) => String(data[i]?.[xKey] ?? ''))
 
   return (
@@ -73,26 +111,28 @@ export function ChartStackedBar({
             allowDecimals={false}
             tickCount={5}
           />
-          <Tooltip
-            offset={CHART_THEME.tooltipOffset}
-            cursor={{ fill: CHART_CSS_VARS.crosshair, fillOpacity: 0.12 }}
-            content={({ active, label, payload }) => (
-              <ChartTooltipContent
-                active={active}
-                label={label as string}
-                payload={
-                  payload as unknown as Array<{
-                    dataKey?: string | number
-                    value?: number | string
-                    color?: string
-                  }>
-                }
-                series={visible}
-                money={money}
-                locale={locale}
-              />
-            )}
-          />
+          {revealing ? null : (
+            <Tooltip
+              offset={CHART_THEME.tooltipOffset}
+              cursor={{ fill: CHART_CSS_VARS.crosshair, fillOpacity: 0.12 }}
+              content={({ active, label, payload }) => (
+                <ChartTooltipContent
+                  active={active}
+                  label={label as string}
+                  payload={
+                    payload as unknown as Array<{
+                      dataKey?: string | number
+                      value?: number | string
+                      color?: string
+                    }>
+                  }
+                  series={visible}
+                  money={money}
+                  locale={locale}
+                />
+              )}
+            />
+          )}
           {visible.map((s) => (
             <Bar
               key={s.key}
@@ -102,7 +142,8 @@ export function ChartStackedBar({
               fill={s.color}
               radius={0}
               maxBarSize={28}
-              {...intro}
+              shape={(props: BarShapeProps) => <RevealBar {...props} revealing={revealing} run={run} />}
+              isAnimationActive={false}
             />
           ))}
         </BarChart>
