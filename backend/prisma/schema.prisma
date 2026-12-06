@@ -2468,6 +2468,8 @@ model TenantInventorySettings {
   manualOrderShippingFee Decimal @default(0) @db.Decimal(12, 3)
   /// Commandes importées en livraison gratuite : ajoute les frais par défaut (boutique, sinon réglage ci-dessus). Défaut OFF.
   addShippingToFreeChannelOrders Boolean @default(false)
+  /// Mode colis prêts : autoriser « Confirmer » sans colis prêt (la commande attend un colis à préparer). Défaut OFF = strict.
+  allowConfirmWithoutParcel Boolean @default(false)
   /// Compteur séquentiel pour externalNumber des commandes manuelles (#M1, #M2, …).
   manualOrderSeq Int @default(0)
   /// Règle de choix d’entrepôt pour fulfillment.

@@ -69,6 +69,7 @@ export type TransitionContext = {
     stockSourceMode: StockSourceMode
     allowConfirmUnmapped: boolean
     reservationMode?: 'SHELF' | 'PARCEL_ONLY'
+    allowConfirmWithoutParcel?: boolean
   }
   /**
    * Skip RESERVE/DEDUCT/RESTOCK/… in this transition. Étiquetage already moved

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   type OnModuleInit,
   Optional,
@@ -96,6 +97,8 @@ export type UnitDemand = {
 
 @Injectable()
 export class WmsPrepackService implements OnModuleInit {
+  private readonly logger = new Logger(WmsPrepackService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly stock: StockService,
@@ -118,7 +121,11 @@ export class WmsPrepackService implements OnModuleInit {
         OrderStatus.STORE_PICKUP,
       ]
       if (keep.includes(change.toStatus)) return
-      await this.releaseForOrder(change.tenantId, change.orderId)
+      const freed = await this.releaseForOrder(change.tenantId, change.orderId)
+      if (freed > 0) {
+        // The bag this order held is free again: the oldest waiting confirmed order takes it.
+        void this.promoteWhenParcelMode(change.tenantId)
+      }
     })
   }
 
@@ -690,6 +697,99 @@ export class WmsPrepackService implements OnModuleInit {
     }
   }
 
+  /**
+   * « Colis à préparer » (Préparation › Colis prêts): confirmed orders waiting for a ready bag, oldest confirmation
+   * first, plus the same demand grouped by bag format with the loose stock a packer can draw on. Read-only.
+   */
+  async waitingToPack(tenantId: string, warehouseIds: string[] | null) {
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: OrderStatus.AWAITING_PARCEL,
+        ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
+      },
+      select: {
+        id: true,
+        externalNumber: true,
+        confirmedAt: true,
+        createdAt: true,
+        warehouseId: true,
+        parcelWaitJson: true,
+      },
+      orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
+      take: 200,
+    })
+    type Missing = { templateId: string | null; name: string; qty: number }
+    const missingOf = (json: unknown): Missing[] =>
+      Array.isArray(json)
+        ? (json as Array<Partial<Missing>>)
+            .map((m) => ({ templateId: m.templateId ?? null, name: String(m.name ?? ''), qty: Math.trunc(Number(m.qty) || 0) }))
+            .filter((m) => m.qty > 0 && m.name)
+        : []
+
+    const formats = new Map<
+      string,
+      { templateId: string | null; name: string; bags: number; orders: number; oldestConfirmedAt: string | null }
+    >()
+    const items = orders.map((o) => {
+      const missing = missingOf(o.parcelWaitJson)
+      const at = (o.confirmedAt ?? o.createdAt).toISOString()
+      for (const m of missing) {
+        const key = m.templateId ?? `name:${m.name}`
+        const cur = formats.get(key) ?? { templateId: m.templateId, name: m.name, bags: 0, orders: 0, oldestConfirmedAt: at }
+        cur.bags += m.qty
+        cur.orders += 1
+        formats.set(key, cur)
+      }
+      return {
+        id: o.id,
+        externalNumber: o.externalNumber,
+        warehouseId: o.warehouseId,
+        confirmedAt: at,
+        missing,
+      }
+    })
+
+    // Loose units (onHand − reserved) of each format's product: what a packer can still turn into bags.
+    const templateIds = [...formats.values()].map((f) => f.templateId).filter((x): x is string => Boolean(x))
+    const templates = templateIds.length
+      ? await this.prisma.wmsPackTemplate.findMany({
+          where: { tenantId, id: { in: templateIds } },
+          select: { id: true, lines: { select: { variantId: true, qty: true } } },
+        })
+      : []
+    const variantIds = [...new Set(templates.flatMap((t) => t.lines.map((l) => l.variantId)))]
+    const levels = variantIds.length
+      ? await this.prisma.inventoryLevel.groupBy({
+          by: ['variantId'],
+          where: {
+            variantId: { in: variantIds },
+            warehouse: { tenantId },
+            ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
+          },
+          _sum: { onHand: true, reserved: true },
+        })
+      : []
+    const looseByVariant = new Map(
+      levels.map((r) => [r.variantId, Math.max(0, (r._sum?.onHand ?? 0) - (r._sum?.reserved ?? 0))] as const),
+    )
+    const templateById = new Map(templates.map((t) => [t.id, t]))
+    return {
+      orders: items,
+      formats: [...formats.values()].map((f) => {
+        const t = f.templateId ? templateById.get(f.templateId) : null
+        // Only single-product bags have a clear loose-stock figure (units in the bag = its size).
+        const line = t && t.lines.length === 1 ? t.lines[0]! : null
+        const loose = line ? (looseByVariant.get(line.variantId) ?? 0) : null
+        return {
+          ...f,
+          looseUnits: loose,
+          packable: line && loose != null ? Math.floor(loose / Math.max(1, line.qty)) : null,
+        }
+      }),
+    }
+  }
+
   /** « Défaire des colis » : free parcels back to a location, or to Endommagé. */
   async unpack(
     tenantId: string,
@@ -867,7 +967,7 @@ export class WmsPrepackService implements OnModuleInit {
     orderId: string,
     tx?: Prisma.TransactionClient,
   ) {
-    await this.releaseForOrdersBatch(tenantId, [orderId], tx)
+    return this.releaseForOrdersBatch(tenantId, [orderId], tx)
   }
 
   /** Set-based release of RESERVED parcel allocations for many orders. */
@@ -875,11 +975,12 @@ export class WmsPrepackService implements OnModuleInit {
     tenantId: string,
     orderIds: string[],
     tx?: Prisma.TransactionClient,
-  ) {
-    if (!orderIds.length) return
+  ): Promise<number> {
+    if (!orderIds.length) return 0
     const ids = Prisma.join(orderIds)
     const db = tx ?? this.prisma
-    await db.$executeRaw`
+    /** Number of bag models whose reservation was freed (0 = nothing was held). */
+    return db.$executeRaw`
       WITH released AS (
         UPDATE "WmsPrepackAllocation"
         SET status = 'RELEASED'::"WmsPrepackAllocationStatus",
@@ -2079,8 +2180,35 @@ export class WmsPrepackService implements OnModuleInit {
     return { cleared: take, left: row.labelsToRemove - take }
   }
 
-  /** After packers declare parcels: promote oldest AWAITING_PARCEL orders FIFO. */
+  private readonly promoteChain = new Map<string, Promise<unknown>>()
+
+  /** Frees from cancels / label removal: promote only in « Colis prêts uniquement » workspaces. Never throws. */
+  async promoteWhenParcelMode(tenantId: string): Promise<void> {
+    try {
+      const settings = await this.inventorySettings.getSettings(tenantId)
+      if (settings.reservationMode !== 'PARCEL_ONLY') return
+      await this.promoteAwaitingParcelFifo(tenantId)
+    } catch (err) {
+      this.logger.warn(`promote parcels: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  /**
+   * A ready bag became available (declared, returned, freed): promote the oldest AWAITING_PARCEL orders first
+   * (by confirmation date). Runs one at a time per workspace so two triggers never fight over the same bag.
+   */
   async promoteAwaitingParcelFifo(tenantId: string, warehouseId?: string) {
+    const previous = this.promoteChain.get(tenantId) ?? Promise.resolve()
+    const run = previous.catch(() => undefined).then(() => this.promoteWaitingNow(tenantId, warehouseId))
+    this.promoteChain.set(tenantId, run)
+    try {
+      return await run
+    } finally {
+      if (this.promoteChain.get(tenantId) === run) this.promoteChain.delete(tenantId)
+    }
+  }
+
+  private async promoteWaitingNow(tenantId: string, warehouseId?: string) {
     const waiting = await this.prisma.order.findMany({
       where: {
         tenantId,

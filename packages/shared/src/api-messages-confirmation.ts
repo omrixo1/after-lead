@@ -5,6 +5,11 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Agent not found or disabled',
     ar: 'الوكيل غير موجود أو معطّل',
   },
+  'confirmation.noReadyParcel': {
+    fr: 'Aucun colis prêt ({detail}) — confirmation bloquée',
+    en: 'No ready parcel ({detail}) — confirmation blocked',
+    ar: 'لا يوجد طرد جاهز ({detail}) — التأكيد محظور',
+  },
   'confirmation.memberInactive': {
     fr: 'Membre inactif',
     en: 'Inactive member',

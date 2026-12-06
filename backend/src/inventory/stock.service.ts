@@ -93,6 +93,7 @@ export class StockService {
       manualOrderStageId: string | null
       manualOrderShippingFee: number
       addShippingToFreeChannelOrders: boolean
+      allowConfirmWithoutParcel: boolean
       qcAlertHours: number
       wmsEnabled: boolean
       wmsPackVerify: boolean
@@ -2896,6 +2897,8 @@ export class StockService {
       /** Shelf units available (onHand − reserved) for the physical variant — shown next to colis prêts. */
       shelfAvailable: number | null
       need: number
+      /** Units of the product the line asks for (× offer size): « Aucun colis prêt (x2) ». */
+      units?: number
       reorderPoint: number | null
       label: string
       warehouseId: string | null
@@ -3009,6 +3012,7 @@ export class StockService {
           available: 0,
           shelfAvailable: null,
           need,
+          units,
           reorderPoint: null,
           label: 'Sans modèle',
           warehouseId: defaultWh,
@@ -3043,6 +3047,7 @@ export class StockService {
         available: 0,
         shelfAvailable: null,
         need,
+        units,
         reorderPoint: null,
         label: 'Colis prêts',
         warehouseId: defaultWh,
@@ -3127,6 +3132,8 @@ export class StockService {
       warehouseId: defaultWh,
       warehouseName: settings.defaultWarehouse?.name ?? null,
       allowConfirmUnmapped: settings.allowConfirmUnmapped,
+      /** Confirmer sans colis prêt (réglage) : OFF = la confirmation est bloquée quand un colis manque. */
+      allowConfirmWithoutParcel: settings.allowConfirmWithoutParcel,
       reservationMode: 'PARCEL_ONLY' as const,
     }
   }

@@ -2026,6 +2026,7 @@ export class InventoryController {
       manualOrderStageId: string | null
       manualOrderShippingFee: number
       addShippingToFreeChannelOrders: boolean
+      allowConfirmWithoutParcel: boolean
       qcAlertHours: number
       warehouseReleaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
       warehouseReleaseTimes: string[]

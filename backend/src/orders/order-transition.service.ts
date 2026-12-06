@@ -60,6 +60,15 @@ const HANDED_OVER_STATUSES = new Set<OrderStatus>([
 ])
 /** Transitions not triggered by a person (sync, carrier, background jobs). */
 const AUTOMATIC_SOURCES = new Set<TransitionContext['source']>(['webhook', 'system', 'courier', 'shipping', 'reconciliation'])
+/** An agent confirming (call queue, orders table / drawer, bulk): the strict « no ready parcel » rule applies to them only. */
+const AGENT_CONFIRM_SOURCES = new Set<TransitionContext['source']>(['queue', 'table', 'drawer', 'bulk'])
+/** Statuses that hold no reservation yet: leaving them for Confirmée is a (re)confirmation. */
+const NOT_RESERVED_FROM = new Set<OrderStatus>([
+  OrderStatus.PENDING,
+  OrderStatus.POSTPONED,
+  OrderStatus.UNREACHABLE,
+  OrderStatus.CANCELLED,
+])
 
 const STAGE_ROW_SELECT = {
   id: true,
@@ -115,6 +124,7 @@ export class OrderTransitionService implements OnModuleInit {
         channelMode,
         allowConfirmUnmapped: settings.allowConfirmUnmapped,
         reservationMode,
+        allowConfirmWithoutParcel: settings.allowConfirmWithoutParcel === true,
       })
 
     const result = ctx.tx
@@ -141,6 +151,8 @@ export class OrderTransitionService implements OnModuleInit {
     if (result.stagedRestore && !ctx.tx) {
       for (const warehouseId of result.stagedRestore.warehouseIds) this.prepack?.notify(ctx.tenantId, warehouseId)
       this.stock.scheduleVariantPushes(ctx.tenantId, result.stagedRestore.variantIds)
+      // Bags put back by a cancelled / unlabelled order are ready again: the oldest waiting order takes them.
+      if (reservationMode === 'PARCEL_ONLY') void this.prepack?.promoteWhenParcelMode(ctx.tenantId)
     }
 
     if (result.stockEffect === 'RETURN' && !ctx.tx) {
@@ -383,6 +395,7 @@ export class OrderTransitionService implements OnModuleInit {
       channelMode: boolean
       allowConfirmUnmapped: boolean
       reservationMode: 'SHELF' | 'PARCEL_ONLY'
+      allowConfirmWithoutParcel: boolean
     },
   ): Promise<TransitionResult & { isCod: boolean; stagedRestore?: StagedRestore | null }> {
     const locked = await tx.$queryRaw<
@@ -471,6 +484,15 @@ export class OrderTransitionService implements OnModuleInit {
     this.assertCodCollection(toStatus, ctx)
     this.assertAllowed(fromStatus, toStatus, ctx)
 
+    // « Colis prêts uniquement » + « Confirmer sans colis prêt » OFF (default): an agent cannot confirm an order whose
+    // bags (product × quantity format) are not ready. Jobs, sync and the oldest-first promotion are never blocked.
+    const strictParcel =
+      opts.reservationMode === 'PARCEL_ONLY' &&
+      !opts.allowConfirmWithoutParcel &&
+      toStatus === OrderStatus.CONFIRMED &&
+      NOT_RESERVED_FROM.has(fromStatus) &&
+      AGENT_CONFIRM_SOURCES.has(ctx.source)
+
     let appliedStatus = toStatus
     const inventory = await tx.tenantInventorySettings.findUnique({
       where: { tenantId: ctx.tenantId },
@@ -554,6 +576,7 @@ export class OrderTransitionService implements OnModuleInit {
                 channelMode: opts.channelMode,
                 allowConfirmUnmapped: opts.allowConfirmUnmapped,
                 reservationMode: opts.reservationMode,
+                strictParcel,
               })
               if (!reserve.ok) {
                 appliedStatus = reserve.awaitingStatus
@@ -666,6 +689,7 @@ export class OrderTransitionService implements OnModuleInit {
           channelMode: opts.channelMode,
           allowConfirmUnmapped: opts.allowConfirmUnmapped,
           reservationMode: opts.reservationMode,
+          strictParcel,
         })
         if (!reserve.ok) {
           appliedStatus = reserve.awaitingStatus
@@ -1105,6 +1129,8 @@ export class OrderTransitionService implements OnModuleInit {
     channelMode: boolean
     allowConfirmUnmapped: boolean
     reservationMode: 'SHELF' | 'PARCEL_ONLY'
+    /** Reject (rolls the transaction back) instead of waiting for a parcel. */
+    strictParcel?: boolean
   }): Promise<
     | { ok: true }
     | {
@@ -1122,6 +1148,10 @@ export class OrderTransitionService implements OnModuleInit {
         tx: args.tx,
       })
       if (!reserve.ok) {
+        if (args.strictParcel) {
+          const detail = [...new Set(reserve.missing.map((m) => m.name))].join(', ')
+          throw new BadRequestException(apiMessage('confirmation.noReadyParcel', { detail }))
+        }
         return {
           ok: false,
           awaitingStatus: OrderStatus.AWAITING_PARCEL,

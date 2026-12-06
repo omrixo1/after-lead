@@ -213,6 +213,18 @@ export class WmsHandoutController {
     return this.prepack.stockView(tenantId, warehouseIds)
   }
 
+  /** Confirmed orders waiting for a ready bag (oldest first) + the demand per bag format. */
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE, 'wms.view', 'inventory.view', 'wms.pack')
+  @TenantRoles(...WMS_OPS)
+  @Get('prepack/waiting')
+  async prepackWaiting(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const { tenantId, warehouseIds } = await this.scopeIds(req, warehouseId)
+    return this.prepack.waitingToPack(tenantId, warehouseIds)
+  }
+
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)

@@ -44,6 +44,7 @@ const LOGGED_SETTING_KEYS = [
   'manualOrderStageId',
   'manualOrderShippingFee',
   'addShippingToFreeChannelOrders',
+  'allowConfirmWithoutParcel',
   'channelInventoryLocationId',
   'stockRules',
 ] as const
@@ -67,6 +68,8 @@ export type InventorySettingsView = {
   manualOrderShippingFee: number
   /** Commandes canal en livraison gratuite : ajouter les frais par défaut à l’import (défaut OFF). */
   addShippingToFreeChannelOrders: boolean
+  /** Mode colis prêts : « Confirmer » autorisé sans colis prêt (défaut OFF = strict). */
+  allowConfirmWithoutParcel: boolean
   warehouseSelectionMode: WarehouseSelectionMode
   /** Expédition fractionnée — bientôt (toujours false). */
   allowSplitShipment: boolean
@@ -145,6 +148,7 @@ export class InventorySettingsService {
       manualOrderStageId: null,
       manualOrderShippingFee: 0,
       addShippingToFreeChannelOrders: false,
+      allowConfirmWithoutParcel: false,
       warehouseSelectionMode: WarehouseSelectionMode.DEFAULT,
       lastSourceSwitchAt: null,
       lastSourceSwitchByUserId: null,
@@ -176,6 +180,7 @@ export class InventorySettingsService {
       manualOrderStageId: s.manualOrderStageId ?? null,
       manualOrderShippingFee: Number(s.manualOrderShippingFee ?? 0),
       addShippingToFreeChannelOrders: Boolean((s as { addShippingToFreeChannelOrders?: boolean }).addShippingToFreeChannelOrders),
+      allowConfirmWithoutParcel: Boolean(s.allowConfirmWithoutParcel),
       warehouseSelectionMode: s.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
       allowSplitShipment: false, // bientôt
       wmsEnabled: 'wmsEnabled' in s ? Boolean((s as { wmsEnabled?: boolean }).wmsEnabled) : false,
@@ -235,6 +240,7 @@ export class InventorySettingsService {
       manualOrderStageId: string | null
       manualOrderShippingFee: number
       addShippingToFreeChannelOrders: boolean
+      allowConfirmWithoutParcel: boolean
       qcAlertHours: number
       wmsEnabled?: boolean
       wmsPackVerify?: boolean
@@ -329,6 +335,9 @@ export class InventorySettingsService {
     if (patch.addShippingToFreeChannelOrders != null) {
       data.addShippingToFreeChannelOrders = Boolean(patch.addShippingToFreeChannelOrders)
     }
+    if (patch.allowConfirmWithoutParcel != null) {
+      data.allowConfirmWithoutParcel = Boolean(patch.allowConfirmWithoutParcel)
+    }
     if (patch.warehouseSelectionMode != null) {
       const mode = patch.warehouseSelectionMode
       if (mode !== 'DEFAULT' && mode !== 'PRIORITY' && mode !== 'PROXIMITY') {
@@ -350,6 +359,7 @@ export class InventorySettingsService {
       create: {
         tenantId,
         allowConfirmUnmapped: patch.allowConfirmUnmapped ?? false,
+        allowConfirmWithoutParcel: patch.allowConfirmWithoutParcel ?? false,
         lowStockNotify: patch.lowStockNotify ?? true,
         defaultReorderPoint:
           patch.defaultReorderPoint != null ? Math.floor(patch.defaultReorderPoint) : 0,
