@@ -541,10 +541,20 @@ export function AnalyticsHubSkeleton() {
   return (
     <Root className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {Array.from({ length: 8 }).map((_, i) => (
-        <Card key={i} className="space-y-3 p-4">
-          <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[160px]" />
-          <SkeletonBar width={skeletonBarWidth(i, 2)} className="max-w-[220px]" />
-          <SkeletonBar value width={72} className="mt-4" />
+        // Same box and line heights as the real report card: the swap never shifts the grid.
+        <Card key={i} className="flex flex-col rounded-xl border border-surface-border p-4">
+          <span className="flex h-9 items-center">
+            <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[160px]" />
+          </span>
+          <span className="mt-2 flex h-lh items-center text-body-md">
+            <SkeletonBar width={skeletonBarWidth(i, 2)} className="max-w-[220px]" />
+          </span>
+          <span className="mt-4 flex h-lh items-center text-display-sm">
+            <SkeletonBar value width={72} />
+          </span>
+          <span className="mt-1 flex h-lh items-center text-body-sm">
+            <SkeletonBar width={96} />
+          </span>
         </Card>
       ))}
     </Root>

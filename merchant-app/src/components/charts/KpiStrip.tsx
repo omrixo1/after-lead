@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { RollingNumber, useMotionEnabled } from '@afterlead/ui'
 
 import { Sparkline } from '@/components/charts/Sparkline'
 import { CHART_CSS_VARS } from '@/components/charts/chart-tokens'
@@ -49,12 +50,28 @@ function formatDelta(
   }
 }
 
+/** Value bar while loading (real text kept invisible for its width), then an in-place crossfade. */
 function ValueShimmer({ loading, children }: { loading?: boolean; children: ReactNode }) {
-  if (!loading) return <>{children}</>
+  const motion = useMotionEnabled()
+  const [prevLoading, setPrevLoading] = useState(Boolean(loading))
+  const [fading, setFading] = useState(false)
+  if (prevLoading !== Boolean(loading)) {
+    setPrevLoading(Boolean(loading))
+    setFading(prevLoading && motion)
+  }
+  useEffect(() => {
+    if (!fading) return
+    const id = setTimeout(() => setFading(false), 150)
+    return () => clearTimeout(id)
+  }, [fading])
+
+  if (!loading && !fading) return <>{children}</>
   return (
-    <span className="relative inline-flex min-w-[2.5rem] items-center">
-      <span className="invisible">{children}</span>
-      <span className="skeleton-bar absolute inset-x-0 h-3" aria-hidden />
+    <span className={cn('relative inline-flex items-center', loading && 'min-w-[2.5rem]')}>
+      <span className={loading ? 'invisible' : 'content-reveal'}>{children}</span>
+      <span className={cn('absolute inset-0 flex items-center', fading && 'skeleton-crossfade-out')} aria-hidden>
+        <span className="skeleton-bar block h-3 w-full" />
+      </span>
     </span>
   )
 }
@@ -128,7 +145,13 @@ export function KpiStrip({
               )}
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span className="text-kpi-value nums text-foreground">
-                  <ValueShimmer loading={loading}>{item.value}</ValueShimmer>
+                  <ValueShimmer loading={loading}>
+                    {typeof item.value === 'string' || typeof item.value === 'number' ? (
+                      <RollingNumber value={item.value} />
+                    ) : (
+                      item.value
+                    )}
+                  </ValueShimmer>
                 </span>
                 {delta ? (
                   item.deltaTooltip ? (

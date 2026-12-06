@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, ExternalLink, Printer, WifiOff } from 'lucide-react'
 
-import { AnimatedTabs, Button, ConfirmDialog, Input, PageHeader, Skeleton, Spinner, toast } from '@afterlead/ui'
+import { AnimatedTabs, Button, ConfirmDialog, Input, PageHeader, Skeleton, Spinner, toast, useSkeletonExit } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
@@ -864,17 +864,13 @@ export function ExpeditionPage() {
   const pageRequestRef = formatRequestRef(pageFacing?.requestId)
   const hasPageShell = Boolean(pageQ.data || localState || localToday || localToPrint)
 
+  const skeletonShown = !inventoryQ.isSuccess || !accessLoaded || (pageQ.isPending && !hasPageShell)
+  const skeletonExit = useSkeletonExit(skeletonShown)
+
   // Keep the station usable after a failed refetch if we already have a shell; first-load failure → error panel (not « Connexion perdue »).
-  if (!inventoryQ.isSuccess || !accessLoaded) {
+  if (skeletonShown) {
     return (
-      <div className="p-4">
-        <ExpeditionPageSkeleton />
-      </div>
-    )
-  }
-  if (pageQ.isPending && !hasPageShell) {
-    return (
-      <div className="p-4">
+      <div className="mx-auto w-full max-w-[1600px] p-3 sm:p-4">
         <ExpeditionPageSkeleton />
       </div>
     )
@@ -1053,6 +1049,15 @@ export function ExpeditionPage() {
       onKeyDownCapture={onKeyDownCapture}
       onKeyUpCapture={onKeyUpCapture}
     >
+      {skeletonExit ? (
+        <div
+          aria-hidden
+          className="skeleton-crossfade-out absolute inset-0 z-10 bg-surface-1 p-3 sm:p-4"
+          style={{ ['--skeleton-delay' as string]: '0ms' }}
+        >
+          <ExpeditionPageSkeleton />
+        </div>
+      ) : null}
       {flash ? (
         <div
           key={flash.n}

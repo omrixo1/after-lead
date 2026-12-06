@@ -24,7 +24,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
-import { useScrollRestoration } from '@afterlead/ui'
+import { RollingNumber, useScrollRestoration } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -181,7 +181,7 @@ function SidebarSection({
               <span className="truncate">{title}</span>
               {badge ? (
                 <span className={cn(academyNavBadge, 'shrink-0')}>
-                  {badge}
+                  <RollingNumber value={badge} />
                 </span>
               ) : null}
             </span>
@@ -483,7 +483,7 @@ export function AppShell() {
           <span className={sidebarFadeClass(false)}>{t(item.labelKey as MessageKey)}</span>
           {badge ? (
             <span className={cn(academyNavBadge, 'ms-auto')} title={tip}>
-              {badge}
+              <RollingNumber value={badge} />
             </span>
           ) : null}
         </NavTreeLink>
@@ -719,7 +719,7 @@ export function AppShell() {
           >
             {/* Single boundary: on cold load the panel stays plain, on navigation the previous page stays. */}
             <Suspense fallback={null}>
-              <div key={location.pathname} className="content-reveal h-full min-h-0">
+              <div key={location.pathname} className="h-full min-h-0">
                 {outlet}
               </div>
             </Suspense>

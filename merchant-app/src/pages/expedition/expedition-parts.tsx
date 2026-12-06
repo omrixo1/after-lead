@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Printer, ScanLine } from 'lucide-react'
 
-import { Button, Checkbox, Skeleton } from '@afterlead/ui'
+import { Button, Checkbox, RollingNumber, Skeleton } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
@@ -149,7 +149,7 @@ export function ExpeditionPipeline({
               <Skeleton className="mt-1 h-7 w-10 rounded" />
             ) : (
               <div className={cn('text-chart-value tabular-nums leading-7', value > 0 ? COUNTER_TONE[key] : 'text-muted-foreground')}>
-                {value}
+                <RollingNumber value={value} />
               </div>
             )}
             <div className="text-body-sm tabular-nums text-muted-foreground">{cods[key] ?? '—'}</div>

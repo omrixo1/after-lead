@@ -9,7 +9,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { Switch, RefreshIcon } from '@afterlead/ui'
+import { LoadingCrossfade, Switch, RefreshIcon } from '@afterlead/ui'
 
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -18,7 +18,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SupplierCombobox } from '@/components/finance/SupplierCombobox'
 import { SupplierPaymentModal } from '@/components/finance/SupplierPaymentModal'
 import { useAuth } from '@/auth/auth-context'
-import { ContentFade } from '@/components/ui/content-fade'
 import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
@@ -280,14 +279,20 @@ function OverviewPanel({
   loading: boolean
   t: TFn
 }) {
-  if (loading && !overview) return <FinanceSkeleton />
-  if (!overview) {
-    return (
-      <FinanceSection title={t('finance.overview.title')}>
-        <FinanceEmpty title={t('finance.empty.overview')} description={t('finance.empty.overviewDesc')} />
-      </FinanceSection>
-    )
-  }
+  return (
+    <LoadingCrossfade loading={loading && !overview} skeleton={<FinanceSkeleton />}>
+      {overview ? (
+        <OverviewContent overview={overview} t={t} />
+      ) : (
+        <FinanceSection title={t('finance.overview.title')}>
+          <FinanceEmpty title={t('finance.empty.overview')} description={t('finance.empty.overviewDesc')} />
+        </FinanceSection>
+      )}
+    </LoadingCrossfade>
+  )
+}
+
+function OverviewContent({ overview, t }: { overview: FinanceOverview; t: TFn }) {
   const k = overview.kpis
   const hasActivity =
     k.revenueDelivered.amountMillimes !== 0 ||
@@ -295,7 +300,7 @@ function OverviewPanel({
     overview.monthly.length > 0
 
   return (
-    <ContentFade className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <FinanceNetHero
         netMillimes={k.net.amountMillimes}
         marginPct={k.marginPct}
@@ -388,7 +393,7 @@ function OverviewPanel({
           </div>
         </FinanceSection>
       </div>
-    </ContentFade>
+    </div>
   )
 }
 

@@ -23,6 +23,7 @@ import {
   useFreshIds,
   useMotionEnabled,
   RefreshIcon,
+  RollingNumber,
   Skeleton,
   toast,
 } from '@afterlead/ui'
@@ -1056,9 +1057,8 @@ function TabTip({ tip, children }: { tip: string | null; children: ReactElement 
   )
 }
 
-/** Compteur d’onglet : pulse doucement quand la valeur change ; `null` tant que les compteurs du filtre arrivent. */
+/** Compteur d’onglet : les chiffres qui changent roulent ; `null` tant que les compteurs du filtre arrivent. */
 function PulseCount({ value, className }: { value: number | null; className?: string }) {
-  const enabled = useMotionEnabled()
   if (value === null) {
     return (
       <span className={className} aria-hidden>
@@ -1066,19 +1066,7 @@ function PulseCount({ value, className }: { value: number | null; className?: st
       </span>
     )
   }
-  return (
-    <span className={className}>
-      <motion.span
-        key={value}
-        initial={enabled ? { scale: 1.4, opacity: 0.6 } : false}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ duration: 0.28, ease: [0.2, 0, 0, 1] }}
-        className="inline-block"
-      >
-        {value}
-      </motion.span>
-    </span>
-  )
+  return <RollingNumber value={value} className={className} />
 }
 
 /** Orange badge: the printed label no longer matches the order's carrier. */
@@ -4572,7 +4560,7 @@ export function OrdersRichPage() {
                   <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-medium')}>
                     {step.label}
                   </span>
-                  <span className="ms-3 tabular-nums text-content-secondary">{tabCount(step)}</span>
+                  <RollingNumber value={tabCount(step)} className="ms-3 tabular-nums text-content-secondary" />
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

@@ -14,7 +14,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from 'lucide-react'
-import { InfoTip, Skeleton } from '@afterlead/ui'
+import { InfoTip, LoadingCrossfade, RollingNumber, SkeletonBar } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { AnalyticsHubSkeleton } from '@/components/skeletons/page-skeletons'
@@ -167,30 +167,24 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
     packedToday: teamQ.data?.summary.ordersPacked,
   }
 
-  if (!loaded || !settingsReady) {
-    return (
-      <div className={cn(!embedded && 'p-4 md:p-6')}>
-        <AnalyticsHubSkeleton />
-      </div>
-    )
-  }
-
   const body = (
     <div className={cn('mx-auto flex max-w-[1400px] flex-col gap-6', !embedded && 'p-4 md:p-6')}>
-      {reports.length === 0 ? (
-        <p className="py-12 text-center text-body-md text-neutral-500">{t('analyticsHub.empty')}</p>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {reports.map((card) => (
-            <ReportCard
-              key={card.id}
-              card={card}
-              value={card.value(numbers)}
-              failed={card.id === 'warehouseTeam' ? teamQ.isError : hubQ.isError}
-            />
-          ))}
-        </div>
-      )}
+      <LoadingCrossfade loading={!loaded || !settingsReady} skeleton={<AnalyticsHubSkeleton />}>
+        {reports.length === 0 ? (
+          <p className="py-12 text-center text-body-md text-neutral-500">{t('analyticsHub.empty')}</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {reports.map((card) => (
+              <ReportCard
+                key={card.id}
+                card={card}
+                value={card.value(numbers)}
+                failed={card.id === 'warehouseTeam' ? teamQ.isError : hubQ.isError}
+              />
+            ))}
+          </div>
+        )}
+      </LoadingCrossfade>
     </div>
   )
 
@@ -236,13 +230,18 @@ function ReportCard({
         />
       </span>
       <span className="mt-2 truncate text-body-md text-neutral-500">{t(card.descKey)}</span>
-      {value == null && !failed ? (
-        <Skeleton className="mt-4 h-7 w-24 rounded-md" />
-      ) : (
-        <span className="mt-4 text-display-sm leading-7 tabular-nums tracking-tight">
-          {failed ? '—' : value}
-        </span>
-      )}
+      <div className="mt-4 h-lh text-display-sm">
+        <LoadingCrossfade
+          loading={value == null && !failed}
+          skeleton={
+            <span className="flex h-lh items-center">
+              <SkeletonBar value width={96} />
+            </span>
+          }
+        >
+          <RollingNumber value={failed ? '—' : value} className="block tabular-nums tracking-tight" />
+        </LoadingCrossfade>
+      </div>
       <span className="mt-1 text-body-sm text-neutral-500">{t(card.metricKey)}</span>
     </Link>
   )

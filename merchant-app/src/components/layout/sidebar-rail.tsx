@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useMatch, useResolvedPath } from 'react-router-dom'
+import { RollingNumber } from '@afterlead/ui'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -31,7 +32,7 @@ export function RailBadge({ value, label }: { value: string | null; label?: stri
       aria-label={label}
       className="pointer-events-none absolute -end-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-body-xs font-semibold leading-none text-primary-foreground tabular-nums ring-2 ring-surface-0"
     >
-      {value}
+      <RollingNumber value={value} />
     </span>
   )
 }

@@ -15,7 +15,9 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   InfoTip,
+  LoadingCrossfade,
   RefreshIcon,
+  RollingNumber,
 } from '@afterlead/ui'
 
 import {
@@ -28,7 +30,6 @@ import {
   type ChartGroupBy,
   type ChartSeriesDef,
 } from '@/components/charts'
-import { ContentFade } from '@/components/ui/content-fade'
 import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { OverdueHandoutsBanner } from '@/components/wms/OverdueHandoutsBanner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -452,215 +453,215 @@ export function HomePage() {
 
       <OverdueHandoutsBanner inline />
 
-      {cardsLoading ? (
-        <HomePageSkeleton />
-      ) : attention ? (
-        <ContentFade className="flex flex-col gap-4">
-          <Card>
-            <h2 className="mb-3 text-kpi-label text-content-secondary">
-              {t('home.attention.title')}
-            </h2>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-              {cardSteps.map((step) => {
-                const count = flowStepTotal(attention.counts, step)
-                const muted = count === 0
-                const age = ageLabel(stepAgeHours(attention, step), t)
-                return (
-                  <Link
-                    key={step.id}
-                    to={stepHref(step)}
-                    className={cn(
-                      TILE,
-                      'block transition-opacity hover:bg-fill-hover',
-                      muted && 'opacity-45',
-                    )}
-                  >
-                    <p className="flex items-center gap-1 text-body-sm text-content-secondary">
-                      <span>{step.label}</span>
-                    </p>
-                    <p className="mt-1 text-display-sm tabular-nums text-content">
-                      {numFmt.format(count)}
-                    </p>
-                    {age ? (
-                      <p className="mt-1 inline-flex items-center gap-1 text-body-xs text-content-secondary">
-                        <Clock className="size-3" aria-hidden />
-                        {age}
-                      </p>
-                    ) : (
-                      <span className="mt-1 block h-4" aria-hidden />
-                    )}
-                  </Link>
-                )
-              })}
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1 text-body-sm text-content-secondary">
-                <Filter className="size-3.5" aria-hidden />
-                {t('home.filters.title')}
-                <InfoTip text={t('home.filters.tip')} />
-              </span>
-              {filterChips.map((chip) => (
-                <Link
-                  key={chip.key}
-                  to={chip.href}
-                  className={cn(
-                    'inline-flex h-8 items-center gap-2 rounded-full border-0 bg-fill px-2.5 text-body-sm text-content-secondary transition-opacity hover:bg-fill-hover',
-                    chip.count === 0 && 'opacity-45',
-                  )}
-                >
-                  <span>{chip.label}</span>
-                  <span className="tabular-nums text-content">{numFmt.format(chip.count)}</span>
-                  {chip.tip ? <InfoTip text={chip.tip} /> : null}
-                </Link>
-              ))}
-            </div>
-          </Card>
-
-          {noOrders && !chartLoading ? (
+      <LoadingCrossfade loading={cardsLoading} skeleton={<HomePageSkeleton />}>
+        {attention ? (
+          <div className="flex flex-col gap-4">
             <Card>
-              <EmptyState
-                icon={ShoppingCart}
-                title={t('home.empty.ordersTitle')}
-                description={t('home.empty.ordersDesc')}
-                action={
-                  <Link to="/app/orders" className={buttonVariants({ variant: 'primary' })}>
-                    {t('home.empty.ordersAction')}
-                  </Link>
-                }
-              />
-            </Card>
-          ) : (
-            <ChartGrid>
-              {(() => {
-                const ordersFlat = series.map((d) => ({
-                  day: d.day,
-                  orders: d.confirmed + d.pending + d.cancelled + d.delivered,
-                }))
-                const ordersFlatSeries: ChartSeriesDef[] = [
-                  {
-                    key: 'orders',
-                    label: t('home.chart.ordersTitle'),
-                    color: 'var(--chart-blue)',
-                  },
-                ]
-                const ordersByStatus = ordersGroupBy === 'status'
-                return (
-                  <ChartCard
-                    title={t('home.chart.ordersTitle')}
-                    headline={
-                      data?.kpis.orders.value != null
-                        ? numFmt.format(data.kpis.orders.value)
-                        : undefined
-                    }
-                    delta={data?.kpis.orders.delta ?? null}
-                    series={ordersByStatus ? orderSeriesDefs : ordersFlatSeries}
-                    data={
-                      (ordersByStatus ? series : ordersFlat) as unknown as Array<
-                        Record<string, unknown>
-                      >
-                    }
-                    loading={chartLoading}
-                    error={dashQ.isError && !data ? t('home.error') : null}
-                    onRetry={() => void dashQ.refetch()}
-                    groupBy={ordersGroupBy}
-                    groupByOptions={['status', 'none']}
-                    onGroupByChange={setOrdersGroupBy}
-                    exportName="home-orders"
-                  >
-                    {({ hiddenKeys }) =>
-                      ordersByStatus ? (
-                        <ChartStackedBar
-                          data={series as unknown as Array<Record<string, unknown>>}
-                          series={orderSeriesDefs}
-                          locale={locale}
-                          rangeDays={chartRangeDays}
-                          hiddenKeys={hiddenKeys}
-                        />
+              <h2 className="mb-3 text-kpi-label text-content-secondary">
+                {t('home.attention.title')}
+              </h2>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+                {cardSteps.map((step) => {
+                  const count = flowStepTotal(attention.counts, step)
+                  const muted = count === 0
+                  const age = ageLabel(stepAgeHours(attention, step), t)
+                  return (
+                    <Link
+                      key={step.id}
+                      to={stepHref(step)}
+                      className={cn(
+                        TILE,
+                        'block transition-opacity hover:bg-fill-hover',
+                        muted && 'opacity-45',
+                      )}
+                    >
+                      <p className="flex items-center gap-1 text-body-sm text-content-secondary">
+                        <span>{step.label}</span>
+                      </p>
+                      <p className="mt-1 text-display-sm tabular-nums text-content">
+                        <RollingNumber value={numFmt.format(count)} />
+                      </p>
+                      {age ? (
+                        <p className="mt-1 inline-flex items-center gap-1 text-body-xs text-content-secondary">
+                          <Clock className="size-3" aria-hidden />
+                          {age}
+                        </p>
                       ) : (
-                        <ChartLine
-                          data={ordersFlat}
-                          series={ordersFlatSeries}
-                          locale={locale}
-                          rangeDays={chartRangeDays}
-                          hiddenKeys={hiddenKeys}
-                        />
-                      )
-                    }
-                  </ChartCard>
-                )
-              })()}
+                        <span className="mt-1 block h-4" aria-hidden />
+                      )}
+                    </Link>
+                  )
+                })}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="flex items-center gap-1 text-body-sm text-content-secondary">
+                  <Filter className="size-3.5" aria-hidden />
+                  {t('home.filters.title')}
+                  <InfoTip text={t('home.filters.tip')} />
+                </span>
+                {filterChips.map((chip) => (
+                  <Link
+                    key={chip.key}
+                    to={chip.href}
+                    className={cn(
+                      'inline-flex h-8 items-center gap-2 rounded-full border-0 bg-fill px-2.5 text-body-sm text-content-secondary transition-opacity hover:bg-fill-hover',
+                      chip.count === 0 && 'opacity-45',
+                    )}
+                  >
+                    <span>{chip.label}</span>
+                    <RollingNumber value={numFmt.format(chip.count)} className="tabular-nums text-content" />
+                    {chip.tip ? <InfoTip text={chip.tip} /> : null}
+                  </Link>
+                ))}
+              </div>
+            </Card>
 
-              <ChartCard
-                title={t('home.chart.revenueTitle')}
-                subtitle={t('home.chart.revenueSubtitle')}
-                headline={
-                  data?.kpis.revenue.value != null
-                    ? formatMoney(data.kpis.revenue.value, 'TND')
-                    : undefined
-                }
-                delta={data?.kpis.revenue.delta ?? null}
-                series={revenueSeriesDefs}
-                data={series as unknown as Array<Record<string, unknown>>}
-                money
-                loading={chartLoading}
-                error={dashQ.isError && !data ? t('home.error') : null}
-                onRetry={() => void dashQ.refetch()}
-                emptyMessage={t('home.chart.revenueEmpty')}
-                exportName="home-revenue"
+            {noOrders && !chartLoading ? (
+              <Card>
+                <EmptyState
+                  icon={ShoppingCart}
+                  title={t('home.empty.ordersTitle')}
+                  description={t('home.empty.ordersDesc')}
+                  action={
+                    <Link to="/app/orders" className={buttonVariants({ variant: 'primary' })}>
+                      {t('home.empty.ordersAction')}
+                    </Link>
+                  }
+                />
+              </Card>
+            ) : (
+              <ChartGrid>
+                {(() => {
+                  const ordersFlat = series.map((d) => ({
+                    day: d.day,
+                    orders: d.confirmed + d.pending + d.cancelled + d.delivered,
+                  }))
+                  const ordersFlatSeries: ChartSeriesDef[] = [
+                    {
+                      key: 'orders',
+                      label: t('home.chart.ordersTitle'),
+                      color: 'var(--chart-blue)',
+                    },
+                  ]
+                  const ordersByStatus = ordersGroupBy === 'status'
+                  return (
+                    <ChartCard
+                      title={t('home.chart.ordersTitle')}
+                      headline={
+                        data?.kpis.orders.value != null
+                          ? numFmt.format(data.kpis.orders.value)
+                          : undefined
+                      }
+                      delta={data?.kpis.orders.delta ?? null}
+                      series={ordersByStatus ? orderSeriesDefs : ordersFlatSeries}
+                      data={
+                        (ordersByStatus ? series : ordersFlat) as unknown as Array<
+                          Record<string, unknown>
+                        >
+                      }
+                      loading={chartLoading}
+                      error={dashQ.isError && !data ? t('home.error') : null}
+                      onRetry={() => void dashQ.refetch()}
+                      groupBy={ordersGroupBy}
+                      groupByOptions={['status', 'none']}
+                      onGroupByChange={setOrdersGroupBy}
+                      exportName="home-orders"
+                    >
+                      {({ hiddenKeys }) =>
+                        ordersByStatus ? (
+                          <ChartStackedBar
+                            data={series as unknown as Array<Record<string, unknown>>}
+                            series={orderSeriesDefs}
+                            locale={locale}
+                            rangeDays={chartRangeDays}
+                            hiddenKeys={hiddenKeys}
+                          />
+                        ) : (
+                          <ChartLine
+                            data={ordersFlat}
+                            series={ordersFlatSeries}
+                            locale={locale}
+                            rangeDays={chartRangeDays}
+                            hiddenKeys={hiddenKeys}
+                          />
+                        )
+                      }
+                    </ChartCard>
+                  )
+                })()}
+
+                <ChartCard
+                  title={t('home.chart.revenueTitle')}
+                  subtitle={t('home.chart.revenueSubtitle')}
+                  headline={
+                    data?.kpis.revenue.value != null
+                      ? formatMoney(data.kpis.revenue.value, 'TND')
+                      : undefined
+                  }
+                  delta={data?.kpis.revenue.delta ?? null}
+                  series={revenueSeriesDefs}
+                  data={series as unknown as Array<Record<string, unknown>>}
+                  money
+                  loading={chartLoading}
+                  error={dashQ.isError && !data ? t('home.error') : null}
+                  onRetry={() => void dashQ.refetch()}
+                  emptyMessage={t('home.chart.revenueEmpty')}
+                  exportName="home-revenue"
+                >
+                  {({ hiddenKeys }) => (
+                    <ChartLine
+                      data={series as unknown as Array<Record<string, unknown>>}
+                      series={revenueSeriesDefs}
+                      money
+                      locale={locale}
+                      rangeDays={chartRangeDays}
+                      hiddenKeys={hiddenKeys}
+                    />
+                  )}
+                </ChartCard>
+
+                <ChartCard
+                  title={t('home.chart.revenueCodTitle')}
+                  headline={
+                    data?.kpis.toCollect.value != null
+                      ? formatMoney(data.kpis.toCollect.value, 'TND')
+                      : undefined
+                  }
+                  delta={data?.kpis.toCollect.delta ?? null}
+                  series={codSeriesDefs}
+                  data={series as unknown as Array<Record<string, unknown>>}
+                  money
+                  loading={chartLoading}
+                  error={dashQ.isError && !data ? t('home.error') : null}
+                  onRetry={() => void dashQ.refetch()}
+                  exportName="home-cod"
+                  className="xl:col-span-2"
+                >
+                  {({ hiddenKeys }) => (
+                    <ChartLine
+                      data={series as unknown as Array<Record<string, unknown>>}
+                      series={codSeriesDefs}
+                      money
+                      locale={locale}
+                      rangeDays={chartRangeDays}
+                      hiddenKeys={hiddenKeys}
+                    />
+                  )}
+                </ChartCard>
+              </ChartGrid>
+            )}
+
+            <p className="text-body-sm text-content-secondary">
+              <Link
+                to="/app/analytics"
+                className="font-medium text-content underline-offset-2 hover:underline"
               >
-                {({ hiddenKeys }) => (
-                  <ChartLine
-                    data={series as unknown as Array<Record<string, unknown>>}
-                    series={revenueSeriesDefs}
-                    money
-                    locale={locale}
-                    rangeDays={chartRangeDays}
-                    hiddenKeys={hiddenKeys}
-                  />
-                )}
-              </ChartCard>
-
-              <ChartCard
-                title={t('home.chart.revenueCodTitle')}
-                headline={
-                  data?.kpis.toCollect.value != null
-                    ? formatMoney(data.kpis.toCollect.value, 'TND')
-                    : undefined
-                }
-                delta={data?.kpis.toCollect.delta ?? null}
-                series={codSeriesDefs}
-                data={series as unknown as Array<Record<string, unknown>>}
-                money
-                loading={chartLoading}
-                error={dashQ.isError && !data ? t('home.error') : null}
-                onRetry={() => void dashQ.refetch()}
-                exportName="home-cod"
-                className="xl:col-span-2"
-              >
-                {({ hiddenKeys }) => (
-                  <ChartLine
-                    data={series as unknown as Array<Record<string, unknown>>}
-                    series={codSeriesDefs}
-                    money
-                    locale={locale}
-                    rangeDays={chartRangeDays}
-                    hiddenKeys={hiddenKeys}
-                  />
-                )}
-              </ChartCard>
-            </ChartGrid>
-          )}
-
-          <p className="text-body-sm text-content-secondary">
-            <Link
-              to="/app/analytics"
-              className="font-medium text-content underline-offset-2 hover:underline"
-            >
-              {t('home.moreInAnalytics')}
-            </Link>
-          </p>
-        </ContentFade>
-      ) : null}
+                {t('home.moreInAnalytics')}
+              </Link>
+            </p>
+          </div>
+        ) : null}
+      </LoadingCrossfade>
     </section>
   )
 }
