@@ -1,4 +1,4 @@
-import { Skeleton, SkeletonForm, SkeletonTable } from '@afterlead/ui'
+import { Skeleton, SkeletonForm, SkeletonTable, skeletonRootClass } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 
 /**
@@ -17,7 +17,7 @@ export function SettingsPageSkeleton({
 }) {
   const { t } = useI18n()
   return (
-    <div className="w-full pb-8" aria-busy="true" aria-label={t('common.loading')}>
+    <div className={`${skeletonRootClass} w-full pb-8`} aria-busy="true" aria-label={t('common.loading')}>
       {withHeader ? (
         <div className="mb-6 space-y-2">
           <Skeleton className="h-7 w-40" />
@@ -29,14 +29,14 @@ export function SettingsPageSkeleton({
         // Order workflow: toolbar, flow banner, then stages grouped by phase (header row + stage rows).
         <div aria-hidden>
           <div className="mb-4 flex items-center justify-between gap-3">
-            <Skeleton className="h-9 w-full max-w-sm rounded-lg" />
-            <Skeleton className="h-9 w-32 rounded-lg" />
+            <div className="h-9 w-full max-w-sm rounded-lg border border-input" />
+            <div className="h-9 w-32 rounded-lg border border-input" />
           </div>
           <Skeleton className="mb-3 h-5 w-80 max-w-full" />
           <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
             {[3, 3, 2, 3, 3].map((rows, g) => (
               <div key={g}>
-                <div className="border-b border-surface-border bg-neutral-50 px-3 py-2 dark:bg-white/[0.03]">
+                <div className="border-b border-surface-border bg-[var(--dt-header-bg,#f7f7f7)] px-3 py-2">
                   <Skeleton className="h-3 w-24" />
                 </div>
                 {Array.from({ length: rows }).map((_, r) => (

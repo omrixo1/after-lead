@@ -2,6 +2,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 
 import { CHART_CATEGORICAL, CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
 import { formatChartCount } from '@/components/charts/chart-format'
+import { useChartIntro } from '@/components/charts/use-chart-intro'
 import { cn } from '@/lib/utils'
 
 export type DonutSlice = {
@@ -31,6 +32,7 @@ export function ChartDonut({
   const total = data.reduce((sum, s) => sum + s.value, 0)
   const inner = Math.max(0, size / 2 - CHART_THEME.donutThickness)
   const outer = size / 2
+  const intro = useChartIntro(500)
 
   return (
     <div className={cn('relative inline-flex items-center justify-center', className)} style={{ width: size, height: size }}>
@@ -45,7 +47,9 @@ export function ChartDonut({
             innerRadius={inner}
             outerRadius={outer}
             strokeWidth={0}
-            isAnimationActive={false}
+            startAngle={90}
+            endAngle={-270}
+            {...intro}
           >
             {data.map((s, i) => (
               <Cell key={s.key} fill={s.color ?? CHART_CATEGORICAL[i % CHART_CATEGORICAL.length]} />

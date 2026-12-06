@@ -10,7 +10,8 @@ import {
   FilterSelect,
   FilterSelectItem,
   HelpTooltip,
-  Skeleton,
+  SkeletonBar,
+  SkeletonChartPlot,
   surface,
 } from '@afterlead/ui'
 
@@ -147,7 +148,9 @@ export function ChartCard({
           {subtitle != null && subtitle !== '' ? (
             <p className="text-body-sm mt-0.5 text-content-secondary">{subtitle}</p>
           ) : null}
-          {headline != null || (delta != null && Number.isFinite(delta)) ? (
+          {loading && headline == null ? (
+            <SkeletonBar value width={96} className="mt-3" />
+          ) : headline != null || (delta != null && Number.isFinite(delta)) ? (
             <div className="mt-1 flex flex-wrap items-baseline gap-2">
               {headline != null ? (
                 <p className="text-chart-value nums text-foreground">
@@ -339,17 +342,9 @@ export function ChartCard({
   )
 }
 
-export function ChartSkeleton({ height = 240 }: { height?: number }) {
-  return (
-    <div className="flex flex-col gap-2" style={{ height }} aria-busy="true">
-      <div className="flex gap-3">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-3 w-16" />
-        <Skeleton className="h-3 w-24" />
-      </div>
-      <Skeleton className="min-h-0 flex-1 w-full rounded-lg" />
-    </div>
-  )
+/** Chart loading: an empty plot with faint grid lines — never fake bars or a fake line. */
+function ChartSkeleton({ height = 240 }: { height?: number }) {
+  return <SkeletonChartPlot height={height} className="skeleton-root" />
 }
 
 /** 2-col ≥1280px grid for equal-height chart cards. */

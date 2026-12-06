@@ -16,6 +16,7 @@ import {
 } from '@/components/charts/chart-format'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
 import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
+import { useChartIntro } from '@/components/charts/use-chart-intro'
 
 export function ChartLine({
   data,
@@ -37,6 +38,7 @@ export function ChartLine({
   hiddenKeys?: Set<string>
 }) {
   const visible = series.filter((s) => !hiddenKeys?.has(s.key))
+  const intro = useChartIntro(500)
   const ticks = sparseTickIndices(data.length).map((i) => String(data[i]?.[xKey] ?? ''))
 
   return (
@@ -106,7 +108,7 @@ export function ChartLine({
                         fill: s.color,
                       }
                 }
-                isAnimationActive={false}
+                {...intro}
               />
             ))}
         </LineChart>

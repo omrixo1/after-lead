@@ -16,6 +16,7 @@ import {
 } from '@/components/charts/chart-format'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
 import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
+import { useChartIntro } from '@/components/charts/use-chart-intro'
 
 export function ChartStackedBar({
   data,
@@ -40,6 +41,7 @@ export function ChartStackedBar({
   stackId?: string
 }) {
   const visible = series.filter((s) => !hiddenKeys?.has(s.key))
+  const intro = useChartIntro(300)
   const ticks = sparseTickIndices(data.length).map((i) => String(data[i]?.[xKey] ?? ''))
 
   return (
@@ -100,7 +102,7 @@ export function ChartStackedBar({
               fill={s.color}
               radius={0}
               maxBarSize={28}
-              isAnimationActive={false}
+              {...intro}
             />
           ))}
         </BarChart>

@@ -9,7 +9,17 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { EmptyState, KpiCard, Skeleton, SkeletonKpi, SkeletonTabs } from '@afterlead/ui'
+import {
+  EmptyState,
+  KpiCard,
+  SkeletonBar,
+  SkeletonChartCard,
+  SkeletonKpi,
+  SkeletonTabs,
+  skeletonBarWidth,
+  skeletonCardClass,
+  skeletonRootClass,
+} from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { millimesToLabel } from '@/lib/finance-api'
@@ -401,39 +411,38 @@ export function FinanceTable({
 
 export function FinanceSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-4">
+    <div aria-busy="true" className={cn(skeletonRootClass, 'flex flex-col gap-4')}>
       <SkeletonTabs count={6} />
-      <Skeleton className="h-36 w-full rounded-xl" />
+      <div className={cn(skeletonCardClass, 'grid grid-cols-2 gap-4 p-5 md:grid-cols-4')}>
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="space-y-3">
+            <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
+            <SkeletonBar value width={skeletonBarWidth(i, 4)} className="max-w-[120px]" />
+          </div>
+        ))}
+      </div>
       <div className={FINANCE_KPI_GRID}>
         {Array.from({ length: 8 }).map((_, i) => (
-          <SkeletonKpi key={i} />
+          <SkeletonKpi key={i} index={i} />
         ))}
       </div>
       <div className="grid gap-4 lg:grid-cols-5">
-        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card lg:col-span-3">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-3 w-56 max-w-full" />
-          <Skeleton className="h-52 w-full rounded-lg" />
-        </div>
-        <div className="space-y-4 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card lg:col-span-2">
-          <Skeleton className="h-4 w-28" />
-          <div className="space-y-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="flex items-center justify-between gap-3">
-                <Skeleton className="h-3.5 w-24" />
-                <Skeleton className="h-3.5 w-16" />
-              </div>
-            ))}
-          </div>
-          <Skeleton className="h-4 w-32" />
-          <div className="space-y-2">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="flex items-center justify-between gap-3">
-                <Skeleton className="h-3.5 w-20" />
-                <Skeleton className="h-3.5 w-14" />
-              </div>
-            ))}
-          </div>
+        <SkeletonChartCard height={208} className="lg:col-span-3" />
+        <div className={cn(skeletonCardClass, 'space-y-4 p-4 lg:col-span-2')}>
+          <SkeletonBar width={112} />
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex items-center justify-between gap-3">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
+              <SkeletonBar width={64} />
+            </div>
+          ))}
+          <SkeletonBar width={128} className="pt-2" />
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex items-center justify-between gap-3">
+              <SkeletonBar width={skeletonBarWidth(i, 2)} className="max-w-[100px]" />
+              <SkeletonBar width={56} />
+            </div>
+          ))}
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-export { ChartCard, ChartGrid, ChartSkeleton, type ChartCardProps } from './ChartCard'
+export { ChartCard, ChartGrid, type ChartCardProps } from './ChartCard'
 export { ChartLine } from './ChartLine'
 export { ChartStackedBar } from './ChartStackedBar'
 export { ChartTooltipContent } from './ChartTooltip'

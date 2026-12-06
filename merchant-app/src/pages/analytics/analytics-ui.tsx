@@ -1,6 +1,15 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Download } from 'lucide-react'
-import { InfoTip, KpiCard, ORDER_STATUS_TONE, StatusBadge, Skeleton, SkeletonKpi } from '@afterlead/ui'
+import {
+  InfoTip,
+  KpiCard,
+  ORDER_STATUS_TONE,
+  StatusBadge,
+  SkeletonChartCard,
+  SkeletonKpi,
+  SkeletonTable,
+  skeletonRootClass,
+} from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -391,14 +400,14 @@ export function EmptyHint({ messages }: { messages: string[] }) {
 
 export function AnalyticsReportSkeleton() {
   return (
-    <div className="space-y-4">
+    <div aria-busy="true" className={cn(skeletonRootClass, 'space-y-4')}>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <SkeletonKpi key={i} />
+          <SkeletonKpi key={i} index={i} />
         ))}
       </div>
-      <Skeleton className="h-64 w-full rounded-xl" />
-      <Skeleton className="h-48 w-full rounded-xl" />
+      <SkeletonChartCard height={256} />
+      <SkeletonTable rows={4} columns={4} />
     </div>
   )
 }
