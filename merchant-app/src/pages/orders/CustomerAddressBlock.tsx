@@ -26,6 +26,7 @@ export function CustomerAddressBlock({
   createdAgo,
   attemptLine,
   onHistoryClick,
+  parcelBadge,
 }: {
   order: {
     customerName: string
@@ -54,6 +55,8 @@ export function CustomerAddressBlock({
   createdAgo?: string
   attemptLine?: string
   onHistoryClick?: () => void
+  /** Parcel mode: is a ready bag available for this order (green) or not (orange)? Shown next to the status. */
+  parcelBadge?: { ready: boolean; label: string; title?: string } | null
 }) {
   const { t } = useI18n()
   const history = order.history
@@ -77,6 +80,7 @@ export function CustomerAddressBlock({
           attemptLine={attemptLine}
           historyText={historyText}
           onHistoryClick={onHistoryClick}
+          parcelBadge={parcelBadge}
         />
         <AddressCard
           value={toAddressValue(order)}
@@ -155,6 +159,7 @@ function MotionlessCustomerCard({
   attemptLine,
   historyText,
   onHistoryClick,
+  parcelBadge,
 }: {
   order: {
     customerName: string
@@ -172,6 +177,7 @@ function MotionlessCustomerCard({
   attemptLine?: string
   historyText: string
   onHistoryClick?: () => void
+  parcelBadge?: { ready: boolean; label: string; title?: string } | null
 }) {
   const { t } = useI18n()
   return (
@@ -189,6 +195,11 @@ function MotionlessCustomerCard({
               <span className={cn('inline-flex items-center rounded-lg px-1.5 py-0.5 text-badge', statusToneClass)}>
                 {statusLabel}
               </span>
+            ) : null}
+            {parcelBadge ? (
+              <Badge variant={parcelBadge.ready ? 'success' : 'warning'} title={parcelBadge.title} data-testid="parcel-badge">
+                {parcelBadge.label}
+              </Badge>
             ) : null}
             {order.history.count > 0 ? (
               <Badge variant="neutral" title={historyText}>
