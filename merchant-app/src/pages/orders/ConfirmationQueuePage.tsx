@@ -41,7 +41,7 @@ import {
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { TweenNumber, useMotionEnabled, Spinner, toast } from '@afterlead/ui'
+import { SkeletonBar, Spinner, TweenNumber, toast, useMotionEnabled } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { claimHelpKey } from '@/lib/keyboard-shortcuts'
@@ -68,7 +68,11 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useConfirmationSettingsQuery, useOrderSourcesQuery } from '@/lib/config-queries'
+import {
+  useConfirmationSettingsQuery,
+  useInventorySettingsQuery,
+  useOrderSourcesQuery,
+} from '@/lib/config-queries'
 import {
   previewOrderStock,
   type StockPreviewResult,
@@ -133,7 +137,10 @@ import {
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { RECALL_CHIPS, recallChipView } from '@/pages/orders/recall-chips'
 import { CustomerAddressBlock, type AddressPatch } from '@/pages/orders/CustomerAddressBlock'
-import { confirmBlockReasons } from '@/pages/orders/confirm-block-reasons'
+import {
+  resolveConfirmReasonSlot,
+  type ConfirmReasonSlotState,
+} from '@/pages/orders/confirm-block-reasons'
 import { parcelCheckPending, parcelConfirmState } from '@/pages/orders/confirmation-parcel'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
 import {
@@ -662,13 +669,15 @@ function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || zoneMissing || Boolean(parcelBlock)
   const checking = Boolean(props.parcelChecking) && !confirmBlocked
   const confirmOff = confirmBlocked || checking
-  const blockReasons = confirmBlocked
-    ? confirmBlockReasons({
-        emptyOrder,
-        address: toAddressValue(order),
-        parcelFormats: parcelBlock ? (props.parcelBlockFormats ?? '') : null,
-      })
-    : []
+  const [reasonSlotState, setReasonSlotState] = useState<ConfirmReasonSlotState | null>(null)
+  const reasonSlot = resolveConfirmReasonSlot(reasonSlotState, {
+    orderId: order.id,
+    emptyOrder,
+    address: toAddressValue(order),
+    parcelFormats: parcelBlock ? (props.parcelBlockFormats ?? '') : null,
+    parcelChecking: Boolean(props.parcelChecking),
+  })
+  if (reasonSlot.nextState !== reasonSlotState) setReasonSlotState(reasonSlot.nextState)
   const outcomeBtn =
     'inline-flex h-[52px] w-full items-center justify-start gap-2.5 rounded-full border-0 px-4 text-call-action transition-[background-color,box-shadow,transform] duration-300 ease-out outline-none active:scale-[0.97] focus-visible:shadow-[inset_0_0_0_2px_currentColor] disabled:opacity-45 disabled:active:scale-100'
   const outcomeSelected = 'shadow-[inset_0_0_0_2px_currentColor]'
@@ -857,33 +866,58 @@ function DecisionPanel(props: {
           </DropdownMenuContent>
         </DropdownMenu>
         </div>
-        {blockReasons.length ? (
-          <ul className="mt-2 flex shrink-0 flex-col gap-1" role="status" data-testid="confirm-block-reasons">
-            {blockReasons.map((r) => (
+        {reasonSlot.reservedRows > 0 ? (
+          <ul
+            className="mt-2 flex shrink-0 flex-col gap-1"
+            role={reasonSlot.reasons.length ? 'status' : undefined}
+            aria-busy={reasonSlot.showParcelSkeleton || undefined}
+            aria-hidden={!reasonSlot.reasons.length && !reasonSlot.showParcelSkeleton ? true : undefined}
+            data-testid="confirm-block-reasons"
+          >
+            {reasonSlot.reasons.map((r) => {
+              const label = t(r.key as MessageKey, r.params)
+              return (
+                <li
+                  key={r.id}
+                  className="flex h-lh items-center gap-1.5 text-call-meta text-critical-strong"
+                  data-testid="confirm-block-reason"
+                >
+                  <span className="size-1.5 shrink-0 rounded-full bg-critical-strong" aria-hidden />
+                  <span className="min-w-0 truncate" title={label}>
+                    {label}
+                  </span>
+                  {r.fix === 'address' ? (
+                    <button
+                      type="button"
+                      className="-my-[15px] ms-auto shrink-0 py-[15px] font-medium text-foreground underline underline-offset-2"
+                      onClick={props.onCompleteAddress}
+                    >
+                      {t('confirmationQueue.confirm.completeAddress')}
+                    </button>
+                  ) : r.fix === 'preparation' ? (
+                    <Link
+                      to="/app/wms/preparation"
+                      className="ms-auto shrink-0 font-medium text-foreground underline underline-offset-2"
+                    >
+                      {t('confirmationQueue.block.seePreparation')}
+                    </Link>
+                  ) : null}
+                </li>
+              )
+            })}
+            {reasonSlot.showParcelSkeleton ? (
               <li
-                key={r.id}
-                className="flex items-center gap-1.5 text-call-meta text-critical-strong"
-                data-testid="confirm-block-reason"
+                key="parcel-checking"
+                aria-hidden
+                data-testid="confirm-block-reason-skeleton"
+                className="flex h-lh items-center gap-1.5 text-call-meta"
+                style={{ ['--skeleton-delay' as string]: '0ms' }}
               >
-                <span className="size-1.5 shrink-0 rounded-full bg-critical-strong" aria-hidden />
-                <span className="min-w-0">{t(r.key as MessageKey, r.params)}</span>
-                {r.fix === 'address' ? (
-                  <button
-                    type="button"
-                    className="-my-[15px] ms-auto shrink-0 py-[15px] font-medium text-foreground underline underline-offset-2"
-                    onClick={props.onCompleteAddress}
-                  >
-                    {t('confirmationQueue.confirm.completeAddress')}
-                  </button>
-                ) : r.fix === 'preparation' ? (
-                  <Link
-                    to="/app/wms/preparation"
-                    className="ms-auto shrink-0 font-medium text-foreground underline underline-offset-2"
-                  >
-                    {t('confirmationQueue.block.seePreparation')}
-                  </Link>
-                ) : null}
+                <SkeletonBar className="w-44 max-w-full" />
               </li>
+            ) : null}
+            {Array.from({ length: reasonSlot.spacerRows }).map((_, i) => (
+              <li key={`spacer-${i}`} aria-hidden className="h-lh text-call-meta" />
             ))}
           </ul>
         ) : null}
@@ -1107,6 +1141,7 @@ export function ConfirmationQueuePage() {
   const setSessionCache = useSetConfirmationSession()
   const sourcesQ = useOrderSourcesQuery(token, queryScope)
   const confSettingsQ = useConfirmationSettingsQuery(token, queryScope)
+  const invSettingsQ = useInventorySettingsQuery(token, queryScope)
   const [state, setState] = useState<ConfirmationSessionState | null>(null)
   const [order, setOrder] = useState<ConfirmationOrderCard | null>(null)
   /** Server-reserved N+1 card — shown instantly on outcome click. */
@@ -1221,15 +1256,31 @@ export function ConfirmationQueuePage() {
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
   /** Order + lines the preview was computed for: until it matches the card, the ready-parcel check is still loading. */
   const [stockPreviewFor, setStockPreviewFor] = useState<string | null>(null)
-  /** Last known « strict parcel » workspace (PARCEL_ONLY + setting OFF); null until a first preview arrives. */
+  /** Last known « strict parcel » workspace (PARCEL_ONLY + setting OFF); seeded from cached inventory settings. */
   const [strictParcel, setStrictParcel] = useState<boolean | null>(null)
+  const strictParcelFromSettings = invSettingsQ.data
+    ? invSettingsQ.data.reservationMode === 'PARCEL_ONLY' && invSettingsQ.data.allowConfirmWithoutParcel !== true
+    : null
+  const effectiveStrictParcel = strictParcel ?? strictParcelFromSettings
   const applyStockPreview = (key: string | null, res: StockPreviewResult | null) => {
     setStockPreview(res)
     setStockPreviewFor(key)
     if (res) setStrictParcel(res.reservationMode === 'PARCEL_ONLY' && res.allowConfirmWithoutParcel !== true)
   }
+  /** Changes only when a line really changes — a refreshed card object alone must not refetch/flash the stock badges. */
+  const linesKey = linesKeyOf(order?.lines ?? [])
+  const previewKey = order ? stockPreviewKey(order) : null
+  const orderStockPreview = order && stockPreviewFor?.startsWith(`${order.id}|`) ? stockPreview : null
+  const exactStockPreview = previewKey && stockPreviewFor === previewKey ? stockPreview : null
+  // Confirmer stays disabled (skeleton) until this card's ready-parcel check is in — never enabled for a moment.
+  const parcelChecking = parcelCheckPending({
+    hasLines: Boolean(order?.lines?.length),
+    previewFor: stockPreviewFor,
+    currentKey: previewKey,
+    strictParcel: effectiveStrictParcel,
+  })
   // Parcel mode: is a ready bag available for this order's product × quantity? OFF setting + no bag = Confirmer blocked.
-  const parcel = parcelConfirmState(stockPreview)
+  const parcel = parcelConfirmState(exactStockPreview)
   const parcelBlock = parcel?.blocked ? t('confirmationQueue.parcel.blocked', { formats: parcel.formats }) : null
   const parcelBadge = parcel
     ? {
@@ -1265,17 +1316,6 @@ export function ConfirmationQueuePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id])
 
-  /** Changes only when a line really changes — a refreshed card object alone must not refetch/flash the stock badges. */
-  const linesKey = linesKeyOf(order?.lines ?? [])
-  const previewKey = order ? stockPreviewKey(order) : null
-  // Confirmer stays disabled (skeleton) until this card's ready-parcel check is in — never enabled for a moment.
-  const parcelChecking = parcelCheckPending({
-    hasLines: Boolean(order?.lines?.length),
-    previewFor: stockPreviewFor,
-    currentKey: previewKey,
-    strictParcel,
-  })
-
   useEffect(() => {
     const cur = orderRef.current
     if (!token || !cur?.lines?.length) {
@@ -1286,9 +1326,7 @@ export function ConfirmationQueuePage() {
     const key = stockPreviewKey(order)
     const bundled = prefetchBundleRef.current
     if (bundled?.orderId === order.id && justPromotedIdRef.current === order.id) {
-      justPromotedIdRef.current = null
       applyStockPreview(key, bundled.stock)
-      prefetchBundleRef.current = null
       return
     }
     let cancelled = false
@@ -1850,8 +1888,9 @@ export function ConfirmationQueuePage() {
       okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
       if (nextCard && !rejectBlockRef.current.has(nextCard.id)) {
         justPromotedIdRef.current = nextCard.id
-        if (bundled?.orderId === nextCard.id && bundled.upsell) {
-          setUpsellPreview(bundled.upsell)
+        if (bundled?.orderId === nextCard.id) {
+          applyStockPreview(stockPreviewKey(nextCard), bundled.stock)
+          setUpsellPreview(bundled.upsell ?? null)
         } else {
           setUpsellPreview(null)
         }
@@ -2447,7 +2486,9 @@ export function ConfirmationQueuePage() {
       return
     }
     if (justPromotedIdRef.current === order.id && prefetchBundleRef.current?.orderId === order.id) {
-      // Preview already applied in onOutcome from prefetch bundle.
+      // Previews already applied in onOutcome from prefetch bundle.
+      justPromotedIdRef.current = null
+      prefetchBundleRef.current = null
       return
     }
     let cancelled = false
@@ -3030,7 +3071,8 @@ export function ConfirmationQueuePage() {
                 // Channel discount (EasySell / Shopify quantity offers): lines are at the pre-discount unit price, the total is net.
                 const cod = resolveCodTotal({ total: order.total, shippingFee: order.shippingFee })
                 const discount = resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total })
-                const parcelMode = stockPreview?.reservationMode === 'PARCEL_ONLY'
+                const parcelMode =
+                  (orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'
                 return (
                   <>
                   <span className={confirmShellCard}>
@@ -3058,7 +3100,7 @@ export function ConfirmationQueuePage() {
                     onAddOpenChange={setAddOpen}
                     busy={busy}
                     lineBadge={(_line, i) => {
-                      const stock = stockPreview?.lines.find((sl) => sl.index === i)
+                      const stock = orderStockPreview?.lines.find((sl) => sl.index === i)
                       if (!stock) return null
                       const unmapped = isUnmappedStockLine(stock)
                       const waiting = unmapped || stock.tone === 'red'
@@ -3348,10 +3390,10 @@ export function ConfirmationQueuePage() {
               busy={busy}
               active={active}
               copied={copied}
-              willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
+              willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               emptyOrder={(order.lines ?? []).length === 0}
               zoneMissing={zoneMissing}
-              parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
+              parcelMode={(orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'}
               parcelBlock={parcelBlock}
               parcelChecking={parcelChecking}
               parcelBlockFormats={parcel?.blocked ? parcel.formats : null}
@@ -3393,7 +3435,7 @@ export function ConfirmationQueuePage() {
                   parcelChecking && 'skeleton-pulse',
                   (order.lines ?? []).length === 0 || zoneMissing || parcelBlock || parcelChecking
                     ? 'bg-fill text-content-secondary'
-                    : stockPreview?.willAwaitStock
+                    : orderStockPreview?.willAwaitStock
                       ? 'bg-warning-strong text-on-inverse'
                       : 'bg-success-strong text-on-inverse',
                 )}
@@ -3476,10 +3518,10 @@ export function ConfirmationQueuePage() {
                 busy={busy}
                 active={active}
                 copied={copied}
-                willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
+                willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 emptyOrder={(order.lines ?? []).length === 0}
               zoneMissing={zoneMissing}
-                parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
+                parcelMode={(orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'}
                 parcelBlock={parcelBlock}
                 parcelChecking={parcelChecking}
                 parcelBlockFormats={parcel?.blocked ? parcel.formats : null}

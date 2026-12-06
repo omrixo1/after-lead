@@ -35,3 +35,46 @@ export function confirmBlockReasons(args: {
   }
   return out
 }
+
+export type ConfirmReasonSlotState = {
+  orderId: string
+  rows: number
+}
+
+/**
+ * Reserves the blocking-reasons area under « Confirmer » for the lifetime of an order card:
+ * while the ready-parcel check is still loading, one thin skeleton row stands in for `noParcel`;
+ * once painted, the row count for this order never shrinks so the outcome grid below never shifts.
+ */
+export function resolveConfirmReasonSlot(
+  prev: ConfirmReasonSlotState | null,
+  args: {
+    orderId: string
+    emptyOrder: boolean
+    address: AddressValue
+    parcelFormats: string | null
+    parcelChecking: boolean
+  },
+): {
+  reasons: ConfirmBlockReason[]
+  showParcelSkeleton: boolean
+  reservedRows: number
+  spacerRows: number
+  nextState: ConfirmReasonSlotState
+} {
+  const reasons = confirmBlockReasons({
+    emptyOrder: args.emptyOrder,
+    address: args.address,
+    parcelFormats: args.parcelFormats,
+  })
+  const showParcelSkeleton = args.parcelChecking && !args.emptyOrder && args.parcelFormats == null
+  const activeRows = reasons.length + (showParcelSkeleton ? 1 : 0)
+  const reservedRows =
+    prev && prev.orderId === args.orderId ? Math.max(prev.rows, activeRows) : activeRows
+  const spacerRows = reservedRows - activeRows
+  const nextState =
+    prev && prev.orderId === args.orderId && prev.rows === reservedRows
+      ? prev
+      : { orderId: args.orderId, rows: reservedRows }
+  return { reasons, showParcelSkeleton, reservedRows, spacerRows, nextState }
+}
