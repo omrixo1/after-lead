@@ -381,9 +381,8 @@ export function ConfirmationQueueSkeleton() {
           <div className="flex h-10 items-center gap-2.5">
             <Skeleton className="size-8 rounded-lg" />
             <Skeleton className="h-4 min-w-0 flex-1" />
-            <Skeleton className="h-6 w-20 rounded-md" />
+            <Skeleton className="h-7 w-28 rounded-full" />
             <Skeleton className="h-5 w-24" />
-            <Skeleton className="size-6 rounded-md" />
           </div>
           <Skeleton className="h-8 w-24 rounded-lg" />
           <div className="space-y-2 border-t border-surface-border pt-3">
@@ -409,12 +408,12 @@ export function ConfirmationQueueSkeleton() {
           <Skeleton className="h-12 w-full rounded-lg" />
           <div className="grid grid-cols-2 gap-2">
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-10 rounded-lg" />
+              <Skeleton key={i} className="h-9 rounded-full" />
             ))}
           </div>
           <div className="grid grid-cols-2 gap-2 border-t border-surface-border pt-3">
-            <Skeleton className="h-11 rounded-lg" />
-            <Skeleton className="h-11 rounded-lg" />
+            <Skeleton className="h-9 rounded-full" />
+            <Skeleton className="h-9 rounded-full" />
           </div>
         </div>
         </div>

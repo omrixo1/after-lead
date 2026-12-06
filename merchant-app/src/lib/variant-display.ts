@@ -35,6 +35,27 @@ export function displayProductTitle(
   return out.join(' — ') || fallback
 }
 
+/**
+ * A cart line as two rows: the catalog product title once, and the variant only when it adds something (not
+ * « Default Title », not the product title again). The line title usually arrives as « Product — Variant ».
+ */
+export function splitLineTitle(
+  title: string | null | undefined,
+  variantTitle: string | null | undefined,
+  fallback = '',
+): { product: string; variant: string | null } {
+  const variant = variantSubtitle(variantTitle)
+  const key = (x: string) => x.trim().toLowerCase()
+  const segments = (title ?? '')
+    .split(/\s+[—–-]\s+/)
+    .map((x) => x.trim())
+    .filter((x) => x && !isDefaultVariantTitle(x))
+  const kept = segments.filter((x) => !variant || key(x) !== key(variant))
+  const parts = (kept.length ? kept : segments).filter((x, i, all) => all.findIndex((y) => key(y) === key(x)) === i)
+  const product = parts.join(' — ') || variant || fallback
+  return { product, variant: variant && key(variant) !== key(product) ? variant : null }
+}
+
 /** Libellé produit (+ variante seulement si utile). */
 export function formatVariantLabel(
   productTitle: string,

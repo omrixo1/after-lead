@@ -29,6 +29,7 @@ import {
   Printer,
   RefreshCw,
   ShoppingBag,
+  Pencil,
   SkipForward,
   Square,
   Users,
@@ -110,6 +111,7 @@ import {
   useConfirmationSse,
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
+import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
@@ -433,8 +435,8 @@ function OutcomeHint({
   return (
     <kbd
       className={cn(
-        'pointer-events-none shrink-0 rounded px-1 py-px font-sans text-body-xs shadow-[inset_0_0_0_1px_var(--border)]',
-        dark ? 'bg-white/20 text-inherit' : 'bg-fill text-content-secondary',
+        'pointer-events-none ms-auto shrink-0 rounded px-1.5 py-px font-sans text-body-xs',
+        dark ? 'bg-white/20 text-inherit' : 'bg-fill text-content-secondary shadow-[inset_0_0_0_1px_var(--border)]',
         className,
       )}
     >
@@ -633,9 +635,9 @@ function DecisionPanel(props: {
             disabled={disabled || confirmBlocked}
             aria-label={t('confirmationQueue.confirmAria')}
             className={cn(
-              'inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-s-full px-3 text-body-md font-medium transition-colors',
+              'inline-flex h-10 min-w-0 flex-1 items-center justify-start gap-2 rounded-s-full px-3 text-body-md font-medium transition-colors',
               confirmBlocked
-                ? 'cursor-not-allowed bg-fill text-muted-foreground opacity-45'
+                ? 'cursor-not-allowed bg-black/[0.13] text-white dark:bg-white/[0.12] dark:text-[#8a8a8a]'
                 : 'bg-foreground text-background hover:opacity-90 disabled:opacity-50',
             )}
             title={
@@ -671,7 +673,7 @@ function DecisionPanel(props: {
                 ? t('confirmationQueue.saved')
                 : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
             </span>
-            <OutcomeHint dark={!confirmBlocked}>C</OutcomeHint>
+            <OutcomeHint dark>C</OutcomeHint>
           </button>
           <DropdownMenu
             open={props.statusMenuOpen}
@@ -687,7 +689,9 @@ function DecisionPanel(props: {
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
                   'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-e-full border-s border-surface-border transition-colors',
-                  confirmBlocked ? 'bg-fill text-muted-foreground opacity-45' : 'bg-foreground text-background',
+                  confirmBlocked
+                    ? 'cursor-not-allowed bg-black/[0.13] text-white dark:bg-white/[0.12] dark:text-[#8a8a8a]'
+                    : 'bg-foreground text-background',
                 )}
               >
                 <ChevronDown className="size-4 opacity-90" />
@@ -782,7 +786,7 @@ function DecisionPanel(props: {
                 <PhoneForwarded className="size-4 shrink-0" />
                 <span className="truncate">{t('confirmationQueue.outcome.recall')}</span>
                 <ChevronDown className="size-4 shrink-0 opacity-80" />
-                <OutcomeHint className="ms-auto">R</OutcomeHint>
+                <OutcomeHint>R</OutcomeHint>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -872,13 +876,13 @@ function DecisionPanel(props: {
             onClick={() => onChipPanelChange(chipPanel === 'cancel' ? 'none' : 'cancel')}
             className={cn(
               outcomeBtn,
-              'border-transparent bg-transparent text-critical-strong shadow-none hover:bg-surface-hover',
+              'border-transparent bg-transparent text-critical-strong shadow-none hover:bg-surface-hover dark:text-[#ff8a80]',
               chipPanel === 'cancel' && outcomeSelected,
             )}
           >
             <XCircle className="size-4 shrink-0" />
             <span className="truncate">{t('common.cancel')}</span>
-            <OutcomeHint className="ms-auto">A</OutcomeHint>
+            <OutcomeHint>A</OutcomeHint>
           </button>
         </div>
 
@@ -952,7 +956,7 @@ function DecisionPanel(props: {
             type="button"
             disabled={disabled}
             onClick={props.onSkip}
-            className="inline-flex h-9 items-center justify-center gap-1 rounded-full text-body-md text-muted-foreground hover:bg-surface-hover"
+            className="inline-flex h-9 items-center justify-start gap-2 rounded-full px-3 text-body-md text-muted-foreground hover:bg-surface-hover"
           >
             <SkipForward className="size-4" />
             {t('confirmationQueue.skip')}
@@ -962,8 +966,9 @@ function DecisionPanel(props: {
             type="button"
             disabled={disabled}
             onClick={props.onEdit}
-            className="inline-flex h-9 items-center justify-center gap-1 rounded-full text-body-md text-muted-foreground hover:bg-surface-hover"
+            className="inline-flex h-9 items-center justify-start gap-2 rounded-full px-3 text-body-md text-muted-foreground hover:bg-surface-hover"
           >
+            <Pencil className="size-4 shrink-0" />
             {t('common.edit')}
             <OutcomeHint>M</OutcomeHint>
           </button>
@@ -975,6 +980,7 @@ function DecisionPanel(props: {
 
 export function ConfirmationQueuePage() {
   const { token, user } = useAuth()
+  const canEditQuantity = useMyAccess(token).can('confirmation.edit_quantity')
   const { t } = useI18n()
   const queryScope = useQueryScope()
   const sessionQ = useConfirmationSessionQuery(token, queryScope)
@@ -2057,6 +2063,33 @@ export function ConfirmationQueuePage() {
     },
   })
 
+  // Product without quantity offers: the free − / + (owner / admin or « Modifier la quantité librement »), same % per unit.
+  const quantityMutation = useMutation({
+    mutationKey: LINE_MUTATION_KEY,
+    scope: { id: 'confirmation-lines' },
+    mutationFn: (v: { orderId: string; lines: ConfirmationOrderCard['lines'] }) =>
+      patchConfirmationOrder(token!, v.orderId, {
+        lines: v.lines.map((l) => ({
+          title: l.title,
+          variantTitle: l.variantTitle ?? undefined,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          imageUrl: l.imageUrl ?? undefined,
+          variantId: l.variantId ?? undefined,
+          productId: l.productId ?? undefined,
+          mappingStatus: l.mappingStatus ?? undefined,
+          channelDiscountPct: typeof l.discountPct === 'number' ? l.discountPct : undefined,
+        })),
+      }),
+    onSuccess: (res, v) => {
+      if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
+    },
+    onError: (err, v) => {
+      toast.error(lineErrorText(err))
+      void healOrder(v.orderId)
+    },
+  })
+
   const addressMutation = useMutation({
     mutationKey: LINE_MUTATION_KEY,
     scope: { id: 'confirmation-lines' },
@@ -2177,6 +2210,18 @@ export function ConfirmationQueuePage() {
     }
     setLocalOrder(withDiscountTotals(cur, cur.lines.map((l, i) => (i === index ? line : l))))
     void trackLineOp(offerChangeMutation.mutateAsync({ orderId: cur.id, index, units: offer.units }))
+  }
+
+  /** − / + of a product without quantity offers: the line keeps its % per unit, price and discount follow at once. */
+  function changeLineQuantity(index: number, quantity: number) {
+    if (!token || !orderRef.current) return
+    void commitPendingDelete()
+    const cur = orderRef.current
+    const old = cur?.lines[index]
+    if (!cur || !old || quantity < 1 || quantity === old.quantity) return
+    const lines = cur.lines.map((l, i) => (i === index ? { ...l, quantity } : l))
+    setLocalOrder(withDiscountTotals(cur, lines))
+    void trackLineOp(quantityMutation.mutateAsync({ orderId: cur.id, lines: orderRef.current!.lines }))
   }
 
   /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
@@ -2845,6 +2890,8 @@ export function ConfirmationQueuePage() {
                       total: cod.total,
                     }}
                     onChangeOffer={changeLineOffer}
+                    onChangeQuantity={changeLineQuantity}
+                    canEditQuantity={canEditQuantity}
                     onRemove={removeLine}
                     onAdd={addProduct}
                     onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}
@@ -3398,6 +3445,8 @@ export function ConfirmationQueuePage() {
                   }
                 })()}
                 onChangeOffer={changeLineOffer}
+                onChangeQuantity={changeLineQuantity}
+                canEditQuantity={canEditQuantity}
                 onRemove={removeLine}
                 onAdd={addProduct}
                 onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}

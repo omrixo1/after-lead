@@ -10,10 +10,11 @@ import { translateDiscountLabel } from '@/lib/discount-label'
 import { useI18n } from '@/lib/i18n'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
-import { displayProductTitle } from '@/lib/variant-display'
+import { displayProductTitle, splitLineTitle } from '@/lib/variant-display'
 import { AddProductPopover, type AddProductPick, type OrderProduct } from '@/pages/orders/AddProductPopover'
 import { LineOfferChip } from '@/pages/orders/LineOfferControl'
 import { LineOfferPicker } from '@/pages/orders/LineOfferPicker'
+import { LineQuantityControl } from '@/pages/orders/LineQuantityControl'
 
 /** A cart line, optionally an optimistic one still being saved. */
 export type EditorLine = ConfirmationOrderCard['lines'][number] & { pending?: boolean }
@@ -63,6 +64,8 @@ export function OrderLinesEditor({
   lines,
   totals,
   onChangeOffer,
+  onChangeQuantity,
+  canEditQuantity = false,
   onRemove,
   onAdd,
   onFeeChange,
@@ -80,6 +83,9 @@ export function OrderLinesEditor({
   lines: EditorLine[]
   totals: EditorTotals
   onChangeOffer: (index: number, offer: ComputedOffer) => void
+  /** Confirmation: free − / + on a product without quantity offers (needs `canEditQuantity`). */
+  onChangeQuantity?: (index: number, quantity: number) => void
+  canEditQuantity?: boolean
   onRemove: (index: number) => void
   onAdd: (pick: AddProductPick) => void
   /** Absent = the fee is read-only. */
@@ -151,13 +157,14 @@ export function OrderLinesEditor({
         {lines.map((line, i) => {
           const hasDiscount = (line.discountAmount ?? 0) > 0
           const badgeNode = lineBadge ? lineBadge(line, i) : null
+          const names = splitLineTitle(line.title, line.variantTitle, t('confirmationQueue.item'))
           return (
             <li
               key={`${line.variantId ?? line.title}-${i}`}
               data-testid="order-line"
               className={cn(
                 confirmation
-                  ? 'grid grid-cols-[40px_1fr_auto_auto_auto] items-center gap-3 py-2'
+                  ? 'grid grid-cols-[40px_1fr_auto_auto] items-center gap-3 py-2'
                   : 'flex h-14 items-center gap-2.5',
               )}
               title={
@@ -191,11 +198,11 @@ export function OrderLinesEditor({
               </div>
               <div className="min-w-0">
                 <p className={cn('truncate font-medium leading-[18px] text-foreground', !confirmation && 'text-heading-md', dt.primary)} dir="auto">
-                  {line.title}
+                  {confirmation ? names.product : line.title}
                 </p>
                 {confirmation ? (
                   <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm text-muted-foreground">
-                    <span className="truncate">{line.variantTitle ?? displayProductTitle(line.title, line.variantTitle, t('confirmationQueue.item'))}</span>
+                    {names.variant ? <span className="truncate">{names.variant}</span> : null}
                     {badgeNode && lineBadgeAsBadge ? badgeNode : null}
                   </p>
                 ) : (
@@ -217,20 +224,6 @@ export function OrderLinesEditor({
                   </p>
                 )}
               </div>
-              {confirmation ? (
-                <span
-                  className="inline-flex h-7 items-center rounded-full border border-surface-border px-0 text-body-sm text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]"
-                  aria-label={t('confirmationQueue.item')}
-                >
-                  <span className="flex size-7 items-center justify-center opacity-50" aria-hidden>
-                    −
-                  </span>
-                  <span className="min-w-5 text-center font-medium tabular-nums text-foreground">{line.quantity}</span>
-                  <span className="flex size-7 items-center justify-center opacity-50" aria-hidden>
-                    +
-                  </span>
-                </span>
-              ) : null}
               {!confirmation ? (
                 line.variantId && !line.isBundle && !line.pending ? (
                   <LineOfferPicker
@@ -246,19 +239,21 @@ export function OrderLinesEditor({
                 ) : (
                   <LineOfferChip line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }} t={t} />
                 )
-              ) : line.variantId && !line.isBundle && !line.pending ? (
-                <LineOfferPicker
+              ) : (
+                <LineQuantityControl
                   token={token}
                   variantId={line.variantId}
+                  isBundle={line.isBundle}
+                  pending={line.pending}
                   line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
                   unitsInOrder={products.find((p) => p.variantId === line.variantId)?.unitsInOrder ?? line.quantity}
                   currency={currency}
                   formatMoney={money}
                   t={t}
-                  onPick={(offer) => onChangeOffer(i, offer)}
+                  onPickOffer={(offer) => onChangeOffer(i, offer)}
+                  onChangeQuantity={onChangeQuantity ? (qty) => onChangeQuantity(i, qty) : undefined}
+                  canEditQuantity={canEditQuantity}
                 />
-              ) : (
-                <LineOfferChip line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }} t={t} />
               )}
               {!confirmation && badgeNode}
               <span className={cn(confirmation ? 'text-end' : 'w-24 shrink-0 text-right text-body-md font-semibold', dt.nums, dt.primary)}>
