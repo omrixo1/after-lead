@@ -46,6 +46,7 @@ import {
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
+import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { AccountSwitcher } from '@/components/layout/account-switcher'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
@@ -622,7 +623,10 @@ export function AppShell() {
                   <RailLink to="/app/pos" icon={<Store />} label={t('nav.pos')} />
                 ) : null}
                 <RailLink to="/app/settings" icon={<Settings />} label={t('nav.settings')} />
-                <AccountSwitcher />
+                <div className="flex flex-col items-center gap-1">
+                  <AccountSwitcher />
+                  <BugReportNavButton />
+                </div>
               </div>
             ) : (
               <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
@@ -636,7 +640,12 @@ export function AppShell() {
                   <Settings />
                   <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
                 </NavLink>
-                <AccountSwitcher />
+                <div className="flex shrink-0 items-center gap-1">
+                  <div className="min-w-0 flex-1">
+                    <AccountSwitcher />
+                  </div>
+                  <BugReportNavButton />
+                </div>
               </div>
             )}
           </>

@@ -3,7 +3,10 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { useBugReport } from '@/components/bug-report/bug-report-context'
+import { SidebarStateProvider } from '@/components/layout/shell-frame'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 const BUG_EVENT = 'afterlead:open-bug-report'
 
@@ -48,6 +51,44 @@ describe('useBugReport without provider', () => {
       host.querySelector('button')?.click()
     })
     expect(seen).toEqual([{ prefillsDescription: 'x' }])
+    window.removeEventListener(BUG_EVENT, onOpen)
+  })
+
+  it('renders BugReportNavButton without a provider (shell crash regression)', () => {
+    expect(() => {
+      act(() => {
+        root.render(
+          <TooltipProvider>
+            <SidebarStateProvider value={{ collapsed: false, toggle: () => undefined }}>
+              <BugReportNavButton />
+            </SidebarStateProvider>
+          </TooltipProvider>,
+        )
+      })
+    }).not.toThrow()
+    expect(host.querySelector('button')).not.toBeNull()
+    expect(host.textContent ?? '').not.toMatch(/useBugReport outside provider/)
+  })
+
+  it.each([false, true])('is a 28px icon button that opens the bug dialog (collapsed=%s)', (collapsed) => {
+    const seen: unknown[] = []
+    const onOpen = (e: Event) => seen.push((e as CustomEvent).detail)
+    window.addEventListener(BUG_EVENT, onOpen)
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <SidebarStateProvider value={{ collapsed, toggle: () => undefined }}>
+            <BugReportNavButton />
+          </SidebarStateProvider>
+        </TooltipProvider>,
+      )
+    })
+    const btn = host.querySelector<HTMLButtonElement>('[data-testid="bug-report-nav-button"]')!
+    expect(btn.className).toContain('size-7')
+    expect(btn.className).toContain('text-[#a6a6a6]')
+    expect(btn.className).toContain('hover:bg-white/[0.06]')
+    act(() => btn.click())
+    expect(seen).toHaveLength(1)
     window.removeEventListener(BUG_EVENT, onOpen)
   })
 })

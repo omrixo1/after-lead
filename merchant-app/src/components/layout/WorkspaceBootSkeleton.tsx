@@ -66,8 +66,11 @@ export function WorkspaceBootSkeleton({
               {Array.from({ length: 7 }).map((_, i) => (
                 <Skeleton key={i} className="size-10 rounded-[10px] bg-white/10" />
               ))}
-              <div className="mt-auto flex size-10 items-center justify-center">
-                <TargetMark name={name} logo={logo} seed={seed} />
+              <div className="mt-auto flex flex-col items-center gap-1">
+                <div className="flex size-10 items-center justify-center">
+                  <TargetMark name={name} logo={logo} seed={seed} />
+                </div>
+                <Skeleton className="size-7 rounded-[8px] bg-white/10" />
               </div>
             </div>
           ) : (
@@ -90,13 +93,16 @@ export function WorkspaceBootSkeleton({
                 ))}
               </nav>
               {/* Store + account block lives at the bottom of the sidebar. */}
-              <div className="mt-auto flex h-12 items-center gap-2.5 rounded-[13px] px-2">
-                <TargetMark name={name} logo={logo} seed={seed} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-body-md font-medium text-[#fcfcfc]">{name}</p>
-                  <p className="truncate text-body-sm text-[#a6a6a6]">{subline}</p>
+              <div className="mt-auto flex items-center gap-1">
+                <div className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-[13px] px-2">
+                  <TargetMark name={name} logo={logo} seed={seed} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body-md font-medium text-[#fcfcfc]">{name}</p>
+                    <p className="truncate text-body-sm text-[#a6a6a6]">{subline}</p>
+                  </div>
+                  <span className="workspace-boot-spin size-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-brand-orange" aria-hidden />
                 </div>
-                <span className="workspace-boot-spin size-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-brand-orange" aria-hidden />
+                <Skeleton className="size-7 shrink-0 rounded-[8px] bg-white/10" />
               </div>
             </div>
           )
