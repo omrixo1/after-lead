@@ -44,6 +44,7 @@ import { PRODUCTS_UI_I18N } from '@/lib/products-messages'
 import { FINANCE_UI_I18N } from '@/lib/finance-messages'
 import { CHART_I18N } from '@/lib/chart-messages'
 import { ACCOUNT_SWITCHER_I18N } from '@/lib/account-switcher-messages'
+import { ACTIVITY_I18N } from '@/lib/activity-messages'
 import { WORKSPACE_I18N } from '@/lib/workspace-messages'
 import { SUPPLIER_I18N } from '@/lib/supplier-messages'
 import { APPS_FLOW_I18N } from '@/lib/apps-flow-messages'
@@ -719,6 +720,7 @@ const messages = {
     ...CHART_I18N.fr,
     ...WORKSPACE_I18N.fr,
     ...ACCOUNT_SWITCHER_I18N.fr,
+    ...ACTIVITY_I18N.fr,
     ...SUPPLIER_I18N.fr,
     ...APPS_FLOW_I18N.fr,
 
@@ -4031,6 +4033,7 @@ const messages = {
     ...CHART_I18N.en,
     ...WORKSPACE_I18N.en,
     ...ACCOUNT_SWITCHER_I18N.en,
+    ...ACTIVITY_I18N.en,
     ...SUPPLIER_I18N.en,
     ...APPS_FLOW_I18N.en,
 
@@ -7340,6 +7343,7 @@ const messages = {
     ...CHART_I18N.ar,
     ...WORKSPACE_I18N.ar,
     ...ACCOUNT_SWITCHER_I18N.ar,
+    ...ACTIVITY_I18N.ar,
     ...SUPPLIER_I18N.ar,
     ...APPS_FLOW_I18N.ar,
 

@@ -280,6 +280,16 @@ describe('Confirmer sans colis prêt', () => {
       expect((row.changes as Record<string, unknown>).allowConfirmWithoutParcel).toEqual({ before: false, after: true })
     })
 
+    it('the journal lists the change with the workspace name and its before → after', async () => {
+      const res = await call('GET', '/activity?take=20')
+      expect(res.status).toBe(200)
+      const row = (res.body.items as Array<Body>).find((i) => i.action === 'settings.inventory.updated')
+      expect(row).toMatchObject({
+        entityLabel: `CNP ${stamp}`,
+        changes: { allowConfirmWithoutParcel: { before: false, after: true } },
+      })
+    })
+
     it('an unchanged save is not logged again', async () => {
       const count = () => prisma.auditLog.count({ where: { tenantId, action: 'settings.inventory.updated' } })
       const n = await count()

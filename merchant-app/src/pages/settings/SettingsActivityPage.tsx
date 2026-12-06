@@ -24,6 +24,7 @@ import {
   type ActivityDetail,
   type ActivityListItem,
 } from '@/lib/activity-api'
+import { activityEntityLabel, changeFieldLabel, changeValueLabel, summarizeActivity } from '@/lib/activity-summary'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
@@ -108,22 +109,8 @@ function relativeTime(iso: string, locale: string): string {
   return rtf.format(-day, 'day')
 }
 
-function summarize(
-  row: ActivityListItem,
-  t: (k: string, p?: Record<string, unknown>) => string,
-): string {
-  const key = row.summaryKey
-  if (key) {
-    const params = (row.summaryParams || {}) as Record<string, unknown>
-    const withRef = {
-      ...params,
-      ref: row.entityRef || params.ref || row.entityId || '',
-    }
-    const translated = t(key as never, withRef)
-    if (translated && translated !== key) return translated
-  }
-  if (row.description && row.description !== row.action) return row.description
-  return row.action
+function summarize(row: ActivityListItem, t: (k: string, p?: Record<string, unknown>) => string): string {
+  return summarizeActivity(row, t)
 }
 
 type SavedView = { id: string; name: string; filters: Filters }
@@ -543,7 +530,7 @@ export function SettingsActivityPage() {
                       </td>
                       <td className="hidden px-3 py-2.5 align-top md:table-cell">
                         <span className="font-mono text-body-sm text-neutral-600 dark:text-neutral-300">
-                          {row.entityRef || row.entityId || '—'}
+                          {activityEntityLabel(row) ?? '—'}
                         </span>
                       </td>
                       <td className="hidden px-3 py-2.5 align-top text-neutral-500 lg:table-cell">
@@ -647,9 +634,9 @@ export function SettingsActivityPage() {
                     <tbody>
                       {Object.entries(detail.changes).map(([field, v]) => (
                         <tr key={field} className="border-b border-neutral-100 dark:border-white/10">
-                          <td className="py-1.5 font-mono">{field}</td>
-                          <td className="py-1.5 text-neutral-500">{formatVal(v.before)}</td>
-                          <td className="py-1.5 font-medium">{formatVal(v.after)}</td>
+                          <td className="py-1.5">{changeFieldLabel(field, t as never)}</td>
+                          <td className="py-1.5 text-neutral-500">{changeValueLabel(field, v.before, t as never)}</td>
+                          <td className="py-1.5 font-medium">{changeValueLabel(field, v.after, t as never)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -700,12 +687,6 @@ export function SettingsActivityPage() {
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
     </div>
   )
-}
-
-function formatVal(v: unknown): string {
-  if (v == null) return '—'
-  if (typeof v === 'object') return JSON.stringify(v)
-  return String(v)
 }
 
 /** Panneau Historique réutilisable (drawer commande / lot / produit…). */

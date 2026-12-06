@@ -17,6 +17,8 @@ export type ActivityListItem = {
   entityType: string | null
   entityId: string | null
   entityRef: string | null
+  /** Readable « Élément »: the stored ref, else a name resolved by the API (workspace, manifest). */
+  entityLabel?: string | null
   summaryKey: string | null
   summaryParams: Record<string, unknown> | null
   description: string
@@ -25,6 +27,8 @@ export type ActivityListItem = {
   correlationId: string | null
   requestId: string | null
   hasChanges: boolean
+  /** Settings rows only (« field : before → after »). */
+  changes?: Record<string, { before: unknown; after: unknown }> | null
 }
 
 export type ActivityDetail = ActivityListItem & {

@@ -1337,6 +1337,7 @@ export class AuthService {
           path: '/auth/switch-workspace',
           entityType: 'Tenant',
           entityId: membership.tenantId,
+          entityRef: membership.tenant.name,
           metadata: { fromTenantId, toTenantId: membership.tenantId },
           summaryKey: 'activity.action.auth.workspace.switch',
           summaryParams: {

@@ -249,7 +249,8 @@ export class ActivityLogService {
           select,
         }),
       ])
-      const items = rows.map((r) => this.toListItem(r, query.revealPii === true))
+      const labels = await this.entityLabels(tenantId, rows)
+      const items = rows.map((r) => this.toListItem(r, query.revealPii === true, labels))
       const pageCount = Math.max(1, Math.ceil(total / take) || 1)
       const hasMore = page * take < total
       return {
@@ -272,9 +273,9 @@ export class ActivityLogService {
     })
 
     const hasMore = rows.length > take
-    const items = (hasMore ? rows.slice(0, take) : rows).map((r) =>
-      this.toListItem(r, query.revealPii === true),
-    )
+    const pageRows = hasMore ? rows.slice(0, take) : rows
+    const labels = await this.entityLabels(tenantId, pageRows)
+    const items = pageRows.map((r) => this.toListItem(r, query.revealPii === true, labels))
     const nextCursor = hasMore ? items[items.length - 1]?.id ?? null : null
     return { items, nextCursor, take, total: null as number | null, page: null as number | null, pageCount: null as number | null }
   }
@@ -313,7 +314,7 @@ export class ActivityLogService {
       : []
 
     return {
-      ...this.toListItem(row, opts?.revealPii === true),
+      ...this.toListItem(row, opts?.revealPii === true, await this.entityLabels(tenantId, [row])),
       changes: maskChanges(
         (row.changes as Record<string, ChangeEntry> | null) ?? null,
         { revealPii: opts?.revealPii === true },
@@ -505,8 +506,10 @@ export class ActivityLogService {
       changes?: Prisma.JsonValue
       actor?: { fullName: string | null; email: string | null } | null
     },
-    _revealPii: boolean,
+    revealPii: boolean,
+    labels?: Map<string, string>,
   ) {
+    const changes = (row.changes as Record<string, ChangeEntry> | null | undefined) ?? null
     return {
       id: row.id,
       occurredAt: row.occurredAt.toISOString(),
@@ -519,6 +522,8 @@ export class ActivityLogService {
       entityType: row.entityType,
       entityId: row.entityId,
       entityRef: row.entityRef,
+      /** What the « Élément » column shows: the stored ref, else a name resolved now (workspace, manifest). */
+      entityLabel: row.entityRef || (row.entityType && row.entityId ? labels?.get(labelKey(row.entityType, row.entityId)) : null) || null,
       summaryKey: row.summaryKey,
       summaryParams: row.summaryParams,
       description: row.description,
@@ -526,14 +531,46 @@ export class ActivityLogService {
       result: row.result,
       correlationId: row.correlationId,
       requestId: row.requestId,
-      hasChanges: Boolean(
-        row.changes &&
-          typeof row.changes === 'object' &&
-          Object.keys(row.changes as object).length > 0,
-      ),
+      hasChanges: Boolean(changes && typeof changes === 'object' && Object.keys(changes).length > 0),
+      /** Settings rows read « field : before → after » straight from the list. */
+      changes: row.action.startsWith('settings.') ? maskChanges(changes, { revealPii }) : null,
     }
   }
+
+  /** Human names for rows that only stored an id: the workspace itself, shipment lots (manifest ref), suppliers. */
+  private async entityLabels(
+    tenantId: string,
+    rows: Array<{ entityType: string | null; entityId: string | null; entityRef: string | null }>,
+  ): Promise<Map<string, string>> {
+    const labels = new Map<string, string>()
+    const missing = rows.filter((r) => !r.entityRef && r.entityType && r.entityId)
+    if (missing.some((r) => WORKSPACE_ENTITY_TYPES.has(r.entityType!) && r.entityId === tenantId)) {
+      const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } })
+      if (tenant?.name) for (const type of WORKSPACE_ENTITY_TYPES) labels.set(labelKey(type, tenantId), tenant.name)
+    }
+    const lotIds = [...new Set(missing.filter((r) => r.entityType === 'ShipmentLot').map((r) => r.entityId!))]
+    if (lotIds.length) {
+      const lots = await this.prisma.shipmentLot.findMany({
+        where: { tenantId, id: { in: lotIds } },
+        select: { id: true, ref: true },
+      })
+      for (const lot of lots) if (lot.ref) labels.set(labelKey('ShipmentLot', lot.id), lot.ref)
+    }
+    const supplierIds = [...new Set(missing.filter((r) => r.entityType === 'FinanceSupplier').map((r) => r.entityId!))]
+    if (supplierIds.length) {
+      const suppliers = await this.prisma.financeSupplier.findMany({
+        where: { tenantId, id: { in: supplierIds } },
+        select: { id: true, name: true },
+      })
+      for (const s of suppliers) if (s.name) labels.set(labelKey('FinanceSupplier', s.id), s.name)
+    }
+    return labels
+  }
 }
+
+/** Rows about the workspace itself (entityId = tenant id). */
+const WORKSPACE_ENTITY_TYPES = new Set(['Tenant', 'TenantInventorySettings'])
+const labelKey = (type: string, id: string) => `${type}:${id}`
 
 function csvEscape(v: string | null | undefined): string {
   const s = v ?? ''

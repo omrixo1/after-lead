@@ -54,13 +54,24 @@ export class ShipmentLotsService {
     entityId: string,
     metadata?: Record<string, unknown>,
   ) {
+    const ref =
+      typeof metadata?.ref === 'string'
+        ? metadata.ref
+        : ((await this.prisma.shipmentLot.findFirst({ where: { id: entityId, tenantId }, select: { ref: true } }))?.ref ??
+          null)
+    const ids = metadata?.orderIds
+    const count = Array.isArray(ids) ? ids.length : typeof metadata?.parcels === 'number' ? metadata.parcels : null
     await this.prisma.auditLog.create({
       data: {
         tenantId,
         actorUserId: actorUserId ?? null,
         action,
+        category: 'lots',
         entityType: 'ShipmentLot',
         entityId,
+        entityRef: ref,
+        summaryKey: `activity.action.${action}`,
+        summaryParams: { ref: ref ?? '', ...(count != null ? { count } : {}) },
         description: action,
         metadata: (metadata ?? {}) as Prisma.InputJsonValue,
       },
