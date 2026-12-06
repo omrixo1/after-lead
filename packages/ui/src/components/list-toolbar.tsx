@@ -46,7 +46,7 @@ export function ListToolbar({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={searchPlaceholder}
-          className="text-input w-full bg-transparent outline-none placeholder:text-neutral-400"
+          className="text-field w-full bg-transparent outline-none placeholder:text-neutral-400"
         />
       </label>
       {onFiltersOpenChange ? (

@@ -50,7 +50,7 @@ export function Time24Input({
         onChange(next)
       }}
       className={cn(
-        'text-input h-[36px] w-full min-w-0 rounded-[10px] border border-neutral-300 bg-white px-[12px] py-0 tabular-nums text-neutral-900 outline-none transition-colors',
+        'text-field h-[36px] w-full min-w-0 rounded-[10px] border border-neutral-300 bg-white px-[12px] py-0 tabular-nums text-neutral-900 outline-none transition-colors',
         'placeholder:text-neutral-400 focus-visible:border-neutral-500 focus-visible:ring-2 focus-visible:ring-neutral-900/15',
         'disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400 disabled:opacity-70',
         'dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100 dark:focus-visible:border-neutral-400 dark:focus-visible:ring-white/20',

@@ -35,7 +35,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "text-input flex w-full items-center justify-between gap-2 rounded-[10px] border border-input bg-card px-[12px] whitespace-nowrap transition-colors outline-none",
+        "text-field flex w-full items-center justify-between gap-2 rounded-[10px] border border-input bg-card px-[12px] whitespace-nowrap transition-colors outline-none",
         "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
         "disabled:cursor-not-allowed disabled:opacity-50",
         "data-[placeholder]:text-muted-foreground",
@@ -144,8 +144,8 @@ function SelectItem({
       data-slot="select-item"
       data-al-item=""
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 pe-8 ps-2 text-sm outline-none select-none",
-        "focus:bg-muted focus:text-foreground",
+        "relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 pe-8 ps-2 text-sm text-content outline-none select-none",
+        "hover:bg-fill-hover focus:bg-fill-hover data-[highlighted]:bg-fill-hover active:bg-fill-active",
         "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         className,
       )}

@@ -125,7 +125,7 @@
   letter-spacing: 0;
 }
 
-@utility text-input {
+@utility text-field {
   font-size: var(--type-body-rem);
   line-height: calc(var(--type-body-rem) * 20 / 13);
   font-weight: 400;

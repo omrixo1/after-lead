@@ -6,6 +6,8 @@
  *   - font-bold / font-extrabold in merchant-app/src + packages/ui/src
  *   - text-[NNpx] unless the previous non-empty line contains `typography-ignore`
  *     (icon/badge glyph sizes only)
+ *   - text-input: Tailwind also reads it as the `--color-input` border colour (12% white in dark) and the text
+ *     disappears; the input font size is `text-field`
  *
  * Usage: node scripts/check-typography.mjs
  */
@@ -20,6 +22,7 @@ const SKIP = new Set(['node_modules', 'dist', 'coverage', '.git'])
 
 const BOLD_RE = /\bfont-(?:bold|extrabold)\b/g
 const PX_RE = /text-\[(\d+)px\]/g
+const INPUT_COLOR_RE = /(?<![\w-])text-input(?![\w-])/g
 
 function walk(dir, out = []) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -54,6 +57,9 @@ for (const dir of DIRS) {
       const lineNo = i + 1
       for (const m of line.matchAll(BOLD_RE)) {
         errors.push(`${rel}:${lineNo}  forbidden weight '${m[0]}' — use font-medium (or font-semibold for KPI/nums only)`)
+      }
+      for (const _ of line.matchAll(INPUT_COLOR_RE)) {
+        errors.push(`${rel}:${lineNo}  'text-input' is the input border colour — use text-field for the input font size`)
       }
       for (const m of line.matchAll(PX_RE)) {
         const prev = prevNonEmpty(lines, i)

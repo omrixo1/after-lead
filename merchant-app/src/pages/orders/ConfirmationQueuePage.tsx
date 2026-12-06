@@ -3132,7 +3132,7 @@ export function ConfirmationQueuePage() {
                     }}
                     rows={deliveryNoteFocus ? 3 : 1}
                     placeholder={t('orderDrawer.courierNotePh')}
-                    className="min-h-[36px] w-full resize-none rounded-[10px] border border-surface-border bg-white px-[12px] py-2 text-input outline-none focus:border-surface-border-strong dark:border-white/10 dark:bg-[#1c1c1c]"
+                    className="min-h-[36px] w-full resize-none rounded-[10px] border border-surface-border bg-white px-[12px] py-2 text-field outline-none focus:border-surface-border-strong dark:border-white/10 dark:bg-[#1c1c1c]"
                   />
                 </label>
 

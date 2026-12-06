@@ -159,8 +159,8 @@ function transform(src, file) {
     '$1',
   )
   // body utilities default 400 — strip font-medium from plain body
-  text = text.replace(/\b(text-body-(?:lg|md|sm|xs)|text-details|text-input|text-period)\s+font-medium\b/g, '$1')
-  text = text.replace(/\bfont-medium\s+(text-body-(?:lg|md|sm|xs)|text-details|text-input|text-period)\b/g, '$1')
+  text = text.replace(/\b(text-body-(?:lg|md|sm|xs)|text-details|text-field|text-period)\s+font-medium\b/g, '$1')
+  text = text.replace(/\bfont-medium\s+(text-body-(?:lg|md|sm|xs)|text-details|text-field|text-period)\b/g, '$1')
 
   if (text !== src) {
     if (!dry) fs.writeFileSync(file, text)
