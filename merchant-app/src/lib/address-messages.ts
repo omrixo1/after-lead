@@ -31,6 +31,8 @@ export const ADDRESS_I18N = {
     'address.incomplete': 'Adresse incomplète',
     'address.optional': 'optionnel',
     'address.saveError': 'Adresse non enregistrée, réessayez.',
+    'address.saving': 'Enregistrement…',
+    'address.saved': 'Enregistré ✓',
   },
   en: {
     'address.title': 'Delivery address',
@@ -60,6 +62,8 @@ export const ADDRESS_I18N = {
     'address.incomplete': 'Incomplete address',
     'address.optional': 'optional',
     'address.saveError': 'Address not saved, try again.',
+    'address.saving': 'Saving…',
+    'address.saved': 'Saved ✓',
   },
   ar: {
     'address.title': 'عنوان التسليم',
@@ -89,5 +93,7 @@ export const ADDRESS_I18N = {
     'address.incomplete': 'العنوان غير مكتمل',
     'address.optional': 'اختياري',
     'address.saveError': 'لم يتم حفظ العنوان، حاول مجددًا.',
+    'address.saving': 'جارٍ الحفظ…',
+    'address.saved': 'تم الحفظ ✓',
   },
 } as const

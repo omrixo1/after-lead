@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AlertTriangle, MapPin, Pencil } from 'lucide-react'
 import { delegationLabel, governorateLabel } from '@afterlead/shared'
 
@@ -12,19 +12,26 @@ import {
   addressPatch,
   addressStreetLine,
   blankAddressPart,
+  savableAddressPatch,
   zipInvalid,
   zoneEditInvalid,
   type AddressValue,
 } from './address-model'
 
+/** Quiet time after the last change before the card saves itself (auto-save mode). */
+export const ADDRESS_AUTOSAVE_MS = 600
+const SAVED_HINT_MS = 2000
+
 /**
  * Delivery address, the same everywhere: a labelled 2-line block (« Rue / adresse · Repère » then « Localité, Délégation,
  * Gouvernorat · Code postal ») with one « Modifier » button that opens every field in place. A missing required part
  * turns the card orange and opens the editor on that field. The address as the customer typed it sits underneath.
+ * Confirmation layout: always editing, saves itself 600 ms after the last change (Enter / Ctrl+S at once).
  */
 export function AddressCard({
   value,
   onSave,
+  onDraftChange,
   requireDelegation = true,
   readOnly = false,
   autoOpenMissing = true,
@@ -35,6 +42,8 @@ export function AddressCard({
   value: AddressValue
   /** Receives only the changed fields. Throw to keep the editor open. */
   onSave?: (patch: Partial<AddressValue>) => Promise<unknown> | void
+  /** Every edit, saved or not: the page checks what the agent sees, not only the saved order. */
+  onDraftChange?: (draft: AddressValue) => void
   requireDelegation?: boolean
   readOnly?: boolean
   autoOpenMissing?: boolean
@@ -55,10 +64,72 @@ export function AddressCard({
   const [draft, setDraft] = useState<AddressValue>(value)
   const [saving, setSaving] = useState(false)
   const [reopenKey, setReopenKey] = useState(0)
+  const autoSave = layout === 'confirmation' && canEdit
+  const [savedHint, setSavedHint] = useState(false)
 
   useEffect(() => {
     if (!editing) setDraft(value)
   }, [value, editing])
+
+  // Auto-save: once the saved address changes (server card), a draft without newer edits follows it.
+  const [followed, setFollowed] = useState(value)
+  /** Draft last handed to `onSave`. */
+  const [sent, setSent] = useState<AddressValue | null>(null)
+  if (autoSave && Object.keys(addressPatch(followed, value)).length > 0) {
+    setFollowed(value)
+    const untouched = draft === sent || Object.keys(addressPatch(followed, draft)).length === 0
+    if (untouched && Object.keys(addressPatch(draft, value)).length > 0) setDraft(value)
+  }
+
+  const latest = useRef({ value, draft, onSave, onDraftChange })
+  useEffect(() => {
+    latest.current = { value, draft, onSave, onDraftChange }
+  })
+  const timerRef = useRef<number | null>(null)
+  const hintTimerRef = useRef<number | null>(null)
+  const firstDraftRef = useRef(true)
+
+  useEffect(() => {
+    latest.current.onDraftChange?.(draft)
+  }, [draft])
+
+  async function autoSaveNow() {
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = null
+    const { value: saved, draft: d, onSave: persist } = latest.current
+    const { patch } = savableAddressPatch(saved, d)
+    if (Object.keys(patch).length === 0) return
+    setSent(d)
+    setSaving(true)
+    try {
+      await persist?.(patch)
+      setSavedHint(true)
+      if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current)
+      hintTimerRef.current = window.setTimeout(() => setSavedHint(false), SAVED_HINT_MS)
+    } catch {
+      // The caller shows the error; the draft stays as typed and still counts for the page.
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!autoSave) return
+    if (firstDraftRef.current) {
+      firstDraftRef.current = false
+      return
+    }
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => void autoSaveNow(), ADDRESS_AUTOSAVE_MS)
+  }, [draft, autoSave])
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current)
+      if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current)
+    },
+    [],
+  )
 
   const open = () => {
     setDraft(value)
@@ -67,10 +138,11 @@ export function AddressCard({
   }
   const cancel = () => {
     setDraft(value)
-    setEditing(false)
+    if (!autoSave) setEditing(false)
   }
   const blocked = zoneEditInvalid(value, draft) || zipInvalid(draft.shippingZip)
   async function save() {
+    if (autoSave) return autoSaveNow()
     if (blocked) return
     const patch = addressPatch(value, draft)
     if (Object.keys(patch).length === 0) {
@@ -96,6 +168,12 @@ export function AddressCard({
     }
   }
   const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      e.stopPropagation()
+      void save()
+      return
+    }
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
@@ -135,7 +213,7 @@ export function AddressCard({
       .join(', ') || undefined
   const draftIssues = addressIssues(draft, { requireDelegation })
   const confirmation = layout === 'confirmation'
-  const showDelegationBanner = confirmation && (issues.delegation || issues.governorate)
+  const showDelegationBanner = confirmation && (draftIssues.delegation || draftIssues.governorate)
 
   return (
     <section
@@ -172,6 +250,19 @@ export function AddressCard({
           >
             <AlertTriangle className="size-3.5" aria-hidden />
             {missingText}
+          </span>
+        ) : null}
+        {autoSave ? (
+          <span
+            data-testid="address-save-hint"
+            aria-live="polite"
+            className={cn(
+              'shrink-0 text-body-sm transition-opacity duration-150',
+              saving || savedHint ? 'opacity-100' : 'opacity-0',
+              saving ? 'text-muted-foreground' : 'text-success-strong',
+            )}
+          >
+            {saving ? t('address.saving') : savedHint ? t('address.saved') : null}
           </span>
         ) : null}
         {confirmation && raw ? (
@@ -233,12 +324,6 @@ export function AddressCard({
                 {t('address.cancel')}
               </Button>
               <Button type="submit" loading={saving} disabled={saving || blocked}>
-                {t('address.save')}
-              </Button>
-            </div>
-          ) : Object.keys(addressPatch(value, draft)).length > 0 ? (
-            <div className="flex justify-end">
-              <Button type="submit" variant="secondary" size="sm" loading={saving} disabled={saving || blocked}>
                 {t('address.save')}
               </Button>
             </div>

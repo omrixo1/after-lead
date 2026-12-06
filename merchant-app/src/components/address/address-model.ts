@@ -91,6 +91,28 @@ export function addressPatch(before: AddressValue, after: AddressValue): Partial
   return out
 }
 
+/**
+ * The part of an edit the server accepts now: a gouvernorat / délégation pair not of the list and a code postal that is
+ * not 4 digits stay in the draft (`held`) until fixed; every other changed field can be saved.
+ */
+export function savableAddressPatch(
+  before: AddressValue,
+  after: AddressValue,
+): { patch: Partial<AddressValue>; held: boolean } {
+  const patch = addressPatch(before, after)
+  let held = false
+  if (zoneEditInvalid(before, after)) {
+    held = 'shippingGov' in patch || 'shippingCity' in patch
+    delete patch.shippingGov
+    delete patch.shippingCity
+  }
+  if ('shippingZip' in patch && zipInvalid(after.shippingZip)) {
+    held = true
+    delete patch.shippingZip
+  }
+  return { patch, held }
+}
+
 /** Read view, line 1: « Rue / adresse · Repère ». */
 export function addressStreetLine(v: AddressValue): string {
   return [v.shippingAddress, v.shippingLandmark]

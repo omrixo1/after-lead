@@ -20,6 +20,7 @@ export function CustomerAddressBlock({
   order,
   requireDelegation,
   onSave,
+  onDraftChange,
   layout = 'default',
   statusLabel,
   statusToneClass,
@@ -49,6 +50,8 @@ export function CustomerAddressBlock({
   /** The order's carrier needs a délégation (picked from the list). */
   requireDelegation: boolean
   onSave: (patch: AddressPatch) => Promise<unknown> | void
+  /** Unsaved edits of the address card, with the order they belong to. */
+  onDraftChange?: (orderId: string, draft: AddressValue) => void
   layout?: 'default' | 'confirmation'
   statusLabel?: string
   statusToneClass?: string
@@ -86,6 +89,7 @@ export function CustomerAddressBlock({
           value={toAddressValue(order)}
           requireDelegation={requireDelegation}
           onSave={onSave}
+          onDraftChange={onDraftChange ? (draft) => onDraftChange(order.id, draft) : undefined}
           customerRaw={order.customerAddressRaw}
           layout="confirmation"
         />
