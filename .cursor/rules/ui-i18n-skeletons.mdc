@@ -1,15 +1,17 @@
 ---
-description: UI changes must update i18n (FR/EN/AR) and the matching page loading skeleton
+description: UI changes must update i18n (FR/EN/AR) and the page's loading state (Shopify loading spec)
 alwaysApply: true
 ---
 
-# UI → i18n + loading skeleton
+# UI → i18n + loading states
 
 When you change merchant-app UI (layout, chrome, tabs, KPIs, tables, cards, scan stations, settings forms):
 
 1. **i18n** — every new or changed user-visible string goes through the i18n system with FR, EN and AR. CI `check:i18n` (in `npm run verify`) checks FR/EN/AR key parity and scans every `.tsx` and `.ts` in merchant-app and admin-dashboard: merchant `pages/wms/` and `components/wms/` `.tsx` must have zero hardcoded strings; other files are ratcheted against `scripts/i18n-baseline.json` (merchant) and `scripts/i18n-baseline-admin.json` (admin) — never add new literals; after translating legacy copy run `npm run i18n:baseline`. Files that only hold persisted/matched data values (never rendered) opt out with an `i18n-ignore-file` comment in their first lines. New module dictionaries go in `lib/*-messages.ts` (`X_I18N = { fr, en, ar } as const`) spread into `lib/i18n.ts`.
-2. **Skeleton** — update the matching loading skeleton in the **same change**:
-   - Router `LazyOutlet` / `LazySettings` Suspense fallback for that route
-   - In-page full-page loading state (not DataTable row spinners)
-3. Prefer shared family skeletons in `merchant-app/src/components/skeletons/page-skeletons.tsx`, `settings-page-skeleton.tsx`, `FinanceSkeleton`, `AnalyticsReportSkeleton`. Do not invent one-off pulse CSS.
-4. New routes must get a **page-shaped** fallback — never a generic table skeleton for non-table pages (WMS stations, CAD, confirmation, KPI boards, cards, finance, analytics).
+2. **Loading states** (spec: `docs/design/loading-spec-shopify.md`) — update the page's in-page loading state in the **same change**:
+ - Navigation never shows a skeleton: routes have **no** Suspense fallback of their own (`LazyOutlet` is a pass-through); AppShell's single boundary keeps the previous page during the transition, the 2 px top bar appears after 400 ms.
+ - In-page skeleton only when there is **no data** (`isPending && !data`, persisted cache first). Keep the old content on filter/date changes (`keepPreviousData`).
+ - Look: thin bars only (`Skeleton`, `SkeletonBar`, `SkeletonText`, `SkeletonKpi`, `SkeletonTable`, `SkeletonChartCard` from `@afterlead/ui`) inside the real card chrome; roots use `skeletonRootClass` (250 ms delay built in). No grey blocks, no shimmer, no fake chart bars/lines.
+ - Tables: real header + 8 rows at the real column widths. Charts: title + value bar + empty plot with grid lines.
+3. Prefer the shared families in `merchant-app/src/components/skeletons/page-skeletons.tsx`, `settings-page-skeleton.tsx`, `FinanceSkeleton`, `AnalyticsReportSkeleton`. Do not invent one-off pulse CSS.
+4. New page-level loading states must be **page-shaped** (WMS stations, CAD, confirmation, KPI boards, cards, finance, analytics) — never a generic table skeleton for non-table pages.
