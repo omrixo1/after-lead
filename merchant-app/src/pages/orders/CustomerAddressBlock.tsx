@@ -1,8 +1,12 @@
-import { Phone } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { History, Phone } from 'lucide-react'
 
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { statusTone } from '@/components/data-table'
 import { AddressCard } from '@/components/address/AddressCard'
 import { toAddressValue, type AddressValue } from '@/components/address/address-model'
+import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -16,9 +20,17 @@ export function CustomerAddressBlock({
   order,
   requireDelegation,
   onSave,
+  layout = 'default',
+  statusLabel,
+  statusToneClass,
+  createdAgo,
+  attemptLine,
+  onHistoryClick,
 }: {
   order: {
     customerName: string
+    id: string
+    externalNumber?: string | null
     phone2?: string | null
     shippingAddress: string
     shippingGov: string | null
@@ -36,16 +48,46 @@ export function CustomerAddressBlock({
   /** The order's carrier needs a délégation (picked from the list). */
   requireDelegation: boolean
   onSave: (patch: AddressPatch) => Promise<unknown> | void
+  layout?: 'default' | 'confirmation'
+  statusLabel?: string
+  statusToneClass?: string
+  createdAgo?: string
+  attemptLine?: string
+  onHistoryClick?: () => void
 }) {
   const { t } = useI18n()
   const history = order.history
-  const badge = 'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-body-sm'
+  const badge = 'inline-flex shrink-0 items-center whitespace-nowrap rounded-lg px-1.5 py-0.5 text-badge'
   const returns = (history.items ?? []).filter((h) => h.status === 'RETURNED').length
   const historyText =
     history.count > 0
       ? t('confirmationQueue.customer.returning', { orders: history.count, returns }) +
         (history.highRisk ? t('confirmationQueue.customer.returnRate', { rate: history.returnRate ?? 0 }) : '')
       : ''
+  const confirmation = layout === 'confirmation'
+
+  if (confirmation) {
+    return (
+      <div className="min-w-0 space-y-3" data-testid="customer-block">
+        <MotionlessCustomerCard
+          order={order}
+          statusLabel={statusLabel}
+          statusToneClass={statusToneClass}
+          createdAgo={createdAgo}
+          attemptLine={attemptLine}
+          historyText={historyText}
+          onHistoryClick={onHistoryClick}
+        />
+        <AddressCard
+          value={toAddressValue(order)}
+          requireDelegation={requireDelegation}
+          onSave={onSave}
+          customerRaw={order.customerAddressRaw}
+          layout="confirmation"
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="min-w-0 space-y-2" data-testid="customer-block">
@@ -102,5 +144,90 @@ export function CustomerAddressBlock({
         customerRaw={order.customerAddressRaw}
       />
     </div>
+  )
+}
+
+function MotionlessCustomerCard({
+  order,
+  statusLabel,
+  statusToneClass,
+  createdAgo,
+  attemptLine,
+  historyText,
+  onHistoryClick,
+}: {
+  order: {
+    customerName: string
+    id: string
+    externalNumber?: string | null
+    history: { count: number; highRisk?: boolean }
+    probableDuplicate?: boolean
+    phoneOrdersIn48h?: { count: number } | null
+    externalChangedAt?: string | null
+    relatedCount?: number
+  }
+  statusLabel?: string
+  statusToneClass?: string
+  createdAgo?: string
+  attemptLine?: string
+  historyText: string
+  onHistoryClick?: () => void
+}) {
+  const { t } = useI18n()
+  return (
+    <MotionlessCard>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-chart-value leading-6 tracking-tight text-foreground" dir="auto">
+            {order.customerName}
+          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-foreground tabular-nums">
+              {formatOrderRef(order.externalNumber, order.id)}
+            </span>
+            {statusLabel ? (
+              <span className={cn('inline-flex items-center rounded-lg px-1.5 py-0.5 text-badge', statusToneClass)}>
+                {statusLabel}
+              </span>
+            ) : null}
+            {order.history.count > 0 ? (
+              <Badge variant="neutral" title={historyText}>
+                {historyText}
+              </Badge>
+            ) : (
+              <Badge variant="neutral">{t('confirmationQueue.customer.new')}</Badge>
+            )}
+            {order.probableDuplicate || (order.phoneOrdersIn48h?.count ?? 0) > 1 ? (
+              <Badge variant="critical">{t('orderDrawer.probableDuplicate')}</Badge>
+            ) : null}
+            {createdAgo || attemptLine ? (
+              <span className="text-body-sm text-muted-foreground">
+                {createdAgo ? `· ${t('confirmationQueue.meta.createdAgo', { ago: createdAgo })}` : null}
+                {attemptLine ? ` · ${attemptLine}` : null}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        {onHistoryClick ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7 shrink-0 rounded-full text-muted-foreground"
+            title={t('confirmationQueue.history.toggle')}
+            aria-label={t('confirmationQueue.history.toggle')}
+            onClick={onHistoryClick}
+          >
+            <History className="size-4" />
+          </Button>
+        ) : null}
+      </div>
+    </MotionlessCard>
+  )
+}
+
+function MotionlessCard({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-[20px] border-0 bg-card p-4 shadow-card">{children}</div>
   )
 }

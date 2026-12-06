@@ -504,6 +504,16 @@ const STATUS_TONE: Record<Status, StatusTone> = {
   lost: 'neutral',
 }
 
+function orderRowStatusTone(order: {
+  status: Status
+  stageStatus?: string | null
+  stageName?: string | null
+}): StatusTone {
+  if (order.stageStatus === 'READY_TO_SHIP' || order.status === 'ready') return 'caution'
+  if (order.status === 'confirmed' && order.stageName) return 'caution'
+  return STATUS_TONE[order.status]
+}
+
 const STAGE_SET = new Set<string>([
   ...STEPS_BASE.map((s) => s.id),
   'unreachable',
@@ -5163,7 +5173,7 @@ export function OrdersRichPage() {
                               : t(STATUS_KEY[order.status])
                           }
                           title={t(STATUS_KEY[order.status])}
-                          tone={STATUS_TONE[order.status]}
+                          tone={orderRowStatusTone(order)}
                           status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
                           next={nextStatuses(order)}
                           onSelect={(entry) => selectNextStatus(order, entry)}

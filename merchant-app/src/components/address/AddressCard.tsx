@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { AlertTriangle, MapPin, Pencil } from 'lucide-react'
 import { delegationLabel, governorateLabel } from '@afterlead/shared'
 
@@ -30,6 +30,7 @@ export function AddressCard({
   autoOpenMissing = true,
   customerRaw,
   className,
+  layout = 'default',
 }: {
   value: AddressValue
   /** Receives only the changed fields. Throw to keep the editor open. */
@@ -40,16 +41,24 @@ export function AddressCard({
   /** Address exactly as typed in the store (« Saisi par le client »), to compare. */
   customerRaw?: string | null
   className?: string
+  /** `confirmation` — soft banner only (no full-card caution fill), header meta top-right. */
+  layout?: 'default' | 'confirmation'
 }) {
   const { t, locale } = useI18n()
   const issues = addressIssues(value, { requireDelegation })
   const canEdit = !readOnly && Boolean(onSave)
-  const [editing, setEditing] = useState(() => canEdit && autoOpenMissing && issues.incomplete)
+  const [editing, setEditing] = useState(
+    () => canEdit && (layout === 'confirmation' || (autoOpenMissing && issues.incomplete)),
+  )
   // Opened by itself: the first missing zone field takes the keyboard (gouvernorat, then délégation); a missing street does not.
   const [autoOpened, setAutoOpened] = useState(editing)
   const [draft, setDraft] = useState<AddressValue>(value)
   const [saving, setSaving] = useState(false)
   const [reopenKey, setReopenKey] = useState(0)
+
+  useEffect(() => {
+    if (!editing) setDraft(value)
+  }, [value, editing])
 
   const open = () => {
     setDraft(value)
@@ -103,10 +112,10 @@ export function AddressCard({
           governorate: governorateLabel(issues.wrongGovernorate.governorate, locale),
         })
       : issues.delegation
-      ? t('address.missing.delegation')
-      : issues.street
-        ? t('address.missing.street')
-        : null
+        ? t('address.missing.delegation')
+        : issues.street
+          ? t('address.missing.street')
+          : null
   const zoneOnly = [
     value.shippingLocality,
     delegationLabel(value.shippingGov, value.shippingCity, locale),
@@ -119,25 +128,38 @@ export function AddressCard({
   const street = addressStreetLine(value)
   const raw = customerRaw?.trim()
   const draftIssues = addressIssues(draft, { requireDelegation })
+  const confirmation = layout === 'confirmation'
+  const showDelegationBanner = confirmation && (issues.delegation || issues.governorate)
 
   return (
     <section
       data-testid="address-card"
       data-incomplete={issues.incomplete || undefined}
       className={cn(
-        'rounded-xl border px-3.5 py-3 transition-colors',
-        issues.incomplete
-          ? 'border-amber-400 bg-amber-50/70 dark:border-amber-500/60 dark:bg-amber-950/25'
-          : 'border-neutral-200 bg-surface-2 dark:border-white/10',
+        confirmation
+          ? 'rounded-[20px] border-0 bg-card p-4 shadow-card'
+          : 'rounded-xl border px-3.5 py-3 transition-colors',
+        !confirmation &&
+          (issues.incomplete
+            ? 'border-amber-400 bg-amber-50/70 dark:border-amber-500/60 dark:bg-amber-950/25'
+            : 'border-neutral-200 bg-surface-2 dark:border-white/10'),
         className,
       )}
     >
-      <div className="flex min-h-7 items-center gap-2">
-        <MapPin className="size-3.5 shrink-0 text-neutral-500 dark:text-neutral-400" aria-hidden />
-        <h3 className="text-xs font-medium uppercase tracking-[0.04em] text-neutral-600 dark:text-neutral-300">
+      <div className={cn('flex min-h-7 items-center gap-2', confirmation && 'mb-3')}>
+        {!confirmation ? (
+          <MapPin className="size-3.5 shrink-0 text-neutral-500 dark:text-neutral-400" aria-hidden />
+        ) : null}
+        <h3
+          className={cn(
+            confirmation
+              ? 'text-body-md font-semibold text-foreground'
+              : 'text-xs font-medium uppercase tracking-[0.04em] text-neutral-600 dark:text-neutral-300',
+          )}
+        >
           {t('address.title')}
         </h3>
-        {missingText ? (
+        {!confirmation && missingText ? (
           <span
             data-testid="address-missing"
             className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400"
@@ -146,7 +168,17 @@ export function AddressCard({
             {missingText}
           </span>
         ) : null}
-        {canEdit && !editing ? (
+        {confirmation && raw ? (
+          <span
+            data-testid="address-raw"
+            className="ms-auto max-w-[50%] truncate text-body-sm text-muted-foreground"
+            dir="auto"
+            title={t('address.customerRaw', { value: raw })}
+          >
+            {t('address.customerRaw', { value: raw })}
+          </span>
+        ) : null}
+        {canEdit && !editing && !confirmation ? (
           <Button type="button" variant="ghost" size="sm" className="ms-auto h-7 gap-1 px-2 text-xs" onClick={open}>
             <Pencil className="size-3.5" aria-hidden />
             {t('address.edit')}
@@ -154,9 +186,20 @@ export function AddressCard({
         ) : null}
       </div>
 
+      {showDelegationBanner ? (
+        <div
+          role="alert"
+          data-testid="address-delegation-banner"
+          className="mb-3 flex items-center gap-2 rounded-xl bg-[#fff5c2] px-2.5 py-2 text-body-sm font-medium text-caution-strong dark:bg-[#3a2f00]"
+        >
+          <span className="size-1.5 shrink-0 rounded-full bg-caution-strong" aria-hidden />
+          {t('confirmationQueue.address.delegationBanner')}
+        </div>
+      ) : null}
+
       {editing ? (
         <form
-          className="mt-2 space-y-3"
+          className={cn(confirmation ? 'space-y-3' : 'mt-2 space-y-3')}
           onKeyDown={onKeyDown}
           onSubmit={(e) => {
             e.preventDefault()
@@ -178,14 +221,22 @@ export function AddressCard({
                 : (draftIssues.first ?? 'shippingAddress')
             }
           />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={cancel} disabled={saving}>
-              {t('address.cancel')}
-            </Button>
-            <Button type="submit" loading={saving} disabled={saving || blocked}>
-              {t('address.save')}
-            </Button>
-          </div>
+          {!confirmation ? (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={cancel} disabled={saving}>
+                {t('address.cancel')}
+              </Button>
+              <Button type="submit" loading={saving} disabled={saving || blocked}>
+                {t('address.save')}
+              </Button>
+            </div>
+          ) : Object.keys(addressPatch(value, draft)).length > 0 ? (
+            <div className="flex justify-end">
+              <Button type="submit" variant="secondary" size="sm" loading={saving} disabled={saving || blocked}>
+                {t('address.save')}
+              </Button>
+            </div>
+          ) : null}
         </form>
       ) : (
         <div className="mt-1 space-y-0.5 text-sm leading-5" dir="auto">
@@ -201,7 +252,7 @@ export function AddressCard({
           </p>
         </div>
       )}
-      {raw ? (
+      {!confirmation && raw ? (
         <p data-testid="address-raw" className="mt-1.5 break-words text-xs text-neutral-500 dark:text-neutral-400" dir="auto">
           {t('address.customerRaw', { value: raw })}
         </p>

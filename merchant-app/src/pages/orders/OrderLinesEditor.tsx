@@ -72,6 +72,8 @@ export function OrderLinesEditor({
   feeBadge,
   totalAside,
   busy,
+  variant = 'default',
+  lineBadgeAsBadge,
 }: {
   token: string | null
   currency: string
@@ -91,6 +93,9 @@ export function OrderLinesEditor({
   /** Next to the total (points…). */
   totalAside?: ReactNode
   busy?: boolean
+  variant?: 'default' | 'confirmation'
+  /** When true with `confirmation`, wrap `lineBadge` output in a caution/success Badge (no truncation). */
+  lineBadgeAsBadge?: boolean
 }) {
   const { t } = useI18n()
   const [ownAddOpen, setOwnAddOpen] = useState(false)
@@ -108,19 +113,53 @@ export function OrderLinesEditor({
     onFeeChange(Math.round(value * 1000) / 1000)
   }
 
+  const confirmation = variant === 'confirmation'
+
   return (
     <div data-testid="order-lines-editor">
-      <h3 className="mb-1 text-body-md text-content">
-        {t('orderDrawer.products')}
-      </h3>
-      <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]" data-testid="order-lines">
+      <div className={cn('mb-2 flex items-center gap-2', confirmation && 'mb-3')}>
+        <h3 className={cn(confirmation ? 'text-body-md font-semibold text-foreground' : 'text-body-md text-content')}>
+          {t('orderDrawer.products')}
+        </h3>
+        {confirmation ? (
+          <div className="ms-auto">
+            <AddProductPopover
+              token={token}
+              currency={currency}
+              formatMoney={money}
+              t={t}
+              open={isAddOpen}
+              onOpenChange={setAddOpen}
+              orderProducts={products}
+              onPick={onAdd}
+              trigger={
+                <Button type="button" variant="secondary" size="sm" data-testid="add-product-button" className="h-8">
+                  <Plus className="size-3.5" />
+                  {t('confirmationQueue.add.short')}
+                </Button>
+              }
+            />
+          </div>
+        ) : null}
+      </div>
+      <ul
+        className={cn(
+          confirmation ? 'space-y-0' : 'divide-y divide-neutral-100 dark:divide-white/[0.06]',
+        )}
+        data-testid="order-lines"
+      >
         {lines.map((line, i) => {
           const hasDiscount = (line.discountAmount ?? 0) > 0
+          const badgeNode = lineBadge ? lineBadge(line, i) : null
           return (
             <li
               key={`${line.variantId ?? line.title}-${i}`}
               data-testid="order-line"
-              className="flex h-14 items-center gap-2.5"
+              className={cn(
+                confirmation
+                  ? 'grid grid-cols-[40px_1fr_auto_auto_auto] items-center gap-3 py-2'
+                  : 'flex h-14 items-center gap-2.5',
+              )}
               title={
                 [
                   line.unitsPerItem && line.unitsPerItem > 1
@@ -138,35 +177,76 @@ export function OrderLinesEditor({
                   .join(' — ') || undefined
               }
             >
-              <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-fill">
+              <div
+                className={cn(
+                  'flex shrink-0 items-center justify-center overflow-hidden bg-fill',
+                  confirmation ? 'size-10 rounded-[10px]' : 'size-10 rounded-lg',
+                )}
+              >
                 {line.imageUrl ? (
                   <img src={line.imageUrl} alt="" className="size-full object-cover" />
                 ) : (
                   <span className="text-body-sm text-content-secondary">{(line.title || '?').slice(0, 2).toUpperCase()}</span>
                 )}
               </div>
-              <p className={cn('min-w-0 flex-1 truncate text-heading-md', dt.primary)} dir="auto">
-                {displayProductTitle(line.title, line.variantTitle, t('confirmationQueue.item'))}
-                {line.source ? (
-                  <span
-                    data-testid="line-source-tag"
-                    className={cn(
-                      'ms-1.5 inline-flex rounded-md px-1.5 py-0.5 text-body-xs uppercase tracking-wide',
-                      line.source === 'upsell'
-                        ? 'bg-info-soft text-info-strong'
-                        : 'bg-info-soft text-info-strong',
-                    )}
-                  >
-                    {t(`confirmationQueue.line.tag.${line.source}`)}
+              <div className="min-w-0">
+                <p className={cn('truncate font-medium leading-[18px] text-foreground', !confirmation && 'text-heading-md', dt.primary)} dir="auto">
+                  {line.title}
+                </p>
+                {confirmation ? (
+                  <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm text-muted-foreground">
+                    <span className="truncate">{line.variantTitle ?? displayProductTitle(line.title, line.variantTitle, t('confirmationQueue.item'))}</span>
+                    {badgeNode && lineBadgeAsBadge ? badgeNode : null}
+                  </p>
+                ) : (
+                  <p className={cn('min-w-0 flex-1 truncate text-heading-md', dt.primary)} dir="auto">
+                    {displayProductTitle(line.title, line.variantTitle, t('confirmationQueue.item'))}
+                    {line.source ? (
+                      <span
+                        data-testid="line-source-tag"
+                        className="ms-1.5 inline-flex rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-info-strong"
+                      >
+                        {t(`confirmationQueue.line.tag.${line.source}`)}
+                      </span>
+                    ) : null}
+                    {line.isBundle ? (
+                      <span className="ms-1.5 inline-flex rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-caution-strong">
+                        {t('packs.badge')}
+                      </span>
+                    ) : null}
+                  </p>
+                )}
+              </div>
+              {confirmation ? (
+                <span
+                  className="inline-flex h-7 items-center rounded-full border border-surface-border px-0 text-body-sm text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]"
+                  aria-label={t('confirmationQueue.item')}
+                >
+                  <span className="flex size-7 items-center justify-center opacity-50" aria-hidden>
+                    −
                   </span>
-                ) : null}
-                {line.isBundle ? (
-                  <span className="ms-1.5 inline-flex rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-caution-strong">
-                    {t('packs.badge')}
+                  <span className="min-w-5 text-center font-medium tabular-nums text-foreground">{line.quantity}</span>
+                  <span className="flex size-7 items-center justify-center opacity-50" aria-hidden>
+                    +
                   </span>
-                ) : null}
-              </p>
-              {line.variantId && !line.isBundle && !line.pending ? (
+                </span>
+              ) : null}
+              {!confirmation ? (
+                line.variantId && !line.isBundle && !line.pending ? (
+                  <LineOfferPicker
+                    token={token}
+                    variantId={line.variantId}
+                    line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
+                    unitsInOrder={products.find((p) => p.variantId === line.variantId)?.unitsInOrder ?? line.quantity}
+                    currency={currency}
+                    formatMoney={money}
+                    t={t}
+                    onPick={(offer) => onChangeOffer(i, offer)}
+                  />
+                ) : (
+                  <LineOfferChip line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }} t={t} />
+                )
+              ) : line.variantId && !line.isBundle && !line.pending ? (
                 <LineOfferPicker
                   token={token}
                   variantId={line.variantId}
@@ -180,8 +260,8 @@ export function OrderLinesEditor({
               ) : (
                 <LineOfferChip line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }} t={t} />
               )}
-              {lineBadge ? lineBadge(line, i) : null}
-              <span className={cn('w-24 shrink-0 text-right text-body-md font-semibold', dt.nums, dt.primary)}>
+              {!confirmation && badgeNode}
+              <span className={cn(confirmation ? 'text-end' : 'w-24 shrink-0 text-right text-body-md font-semibold', dt.nums, dt.primary)}>
                 {hasDiscount ? (
                   <span className={cn('block text-body-xs font-normal leading-none line-through', dt.tertiary)}>
                     {money(line.lineTotal, currency)}
@@ -189,28 +269,31 @@ export function OrderLinesEditor({
                 ) : null}
                 {money(line.lineTotal - (line.discountAmount ?? 0), currency)}
               </span>
-              <span className="flex size-8 shrink-0 items-center justify-center">
-                {line.pending ? (
-                  <Spinner className="size-4 text-content-secondary" aria-label={t('confirmationQueue.line.saving')} />
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t('confirmationQueue.line.remove')}
-                    onClick={() => onRemove(i)}
-                    className="text-content-secondary hover:bg-critical-soft hover:text-critical-strong"
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                )}
-              </span>
+              {confirmation ? null : (
+                <span className="flex size-8 shrink-0 items-center justify-center">
+                  {line.pending ? (
+                    <Spinner className="size-4 text-content-secondary" aria-label={t('confirmationQueue.line.saving')} />
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t('confirmationQueue.line.remove')}
+                      onClick={() => onRemove(i)}
+                      className="text-content-secondary hover:bg-critical-soft hover:text-critical-strong"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  )}
+                </span>
+              )}
             </li>
           )
         })}
       </ul>
       {lines.length === 0 ? <p className={cn('py-3 text-body-md', dt.secondary)}>{t('confirmationQueue.emptyOrderHint')}</p> : null}
 
+      {!confirmation ? (
       <div className="mt-2 flex">
         <AddProductPopover
           token={token}
@@ -234,8 +317,16 @@ export function OrderLinesEditor({
           }
         />
       </div>
+      ) : null}
 
-      <div className="mt-2 space-y-1 border-t border-surface-border-subtle pt-2 text-body-md dark:border-white/[0.06]">
+      <div
+        className={cn(
+          'mt-2 space-y-1.5 text-body-md',
+          confirmation
+            ? 'mt-2 border-t border-surface-border-subtle pt-2.5 dark:border-white/[0.06]'
+            : 'border-t border-surface-border-subtle pt-2 dark:border-white/[0.06]',
+        )}
+      >
         <div className="flex items-center justify-between">
           <span className={dt.secondary}>{t('confirmationQueue.totals.subtotal')}</span>
           <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(totals.subtotal, currency)}</span>
@@ -338,8 +429,15 @@ export function OrderLinesEditor({
             )}
           </span>
         </div>
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <span className={cn('text-heading-lg', dt.primary)}>{t('confirmationQueue.totals.toCollect')}</span>
+        <div
+          className={cn(
+            'flex items-center justify-between gap-2 border-t border-surface-border-subtle pt-2 dark:border-white/[0.06]',
+            confirmation ? 'text-body-md' : 'pt-1',
+          )}
+        >
+          <span className={cn(confirmation ? 'text-body-md font-semibold' : 'text-heading-lg', dt.primary)}>
+            {t('confirmationQueue.totals.toCollect')}
+          </span>
           <span className="flex items-center gap-2">
             {totalAside}
             <span className={cn('text-chart-value tabular-nums', dt.primary, dt.nums)}>{money(totals.total, currency)}</span>

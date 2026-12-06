@@ -345,7 +345,7 @@ export function ConfirmationQueueSkeleton() {
   return (
     <div aria-busy="true" className="flex h-full min-h-[70vh] flex-col gap-3">
       {/* Session bar: agent · counters · points · sound/help · Pause · Terminer. */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 px-4 py-3 shadow-card">
+      <div className="flex h-[52px] flex-wrap items-center gap-2 border-b border-surface-border bg-surface-2 px-4">
         <Skeleton className="h-5 w-16" />
         <Skeleton className="h-7 w-28 rounded-full" />
         <Skeleton className="h-7 w-24 rounded-full" />
@@ -355,9 +355,10 @@ export function ConfirmationQueueSkeleton() {
         <Skeleton className="h-8 w-20 rounded-lg" />
         <Skeleton className="h-8 w-24 rounded-lg" />
       </div>
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[11fr_9fr]">
-        {/* Order card: ref · customer · address card · products · totals · delivery. */}
-        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_380px]">
+        {/* Order column: customer · address · products · delivery cards. */}
+        <div className="flex flex-col gap-3">
+        <div className="rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
           <div className="flex items-center gap-2">
             <Skeleton className="h-5 w-20" />
             <Skeleton className="h-5 w-20 rounded-full" />
@@ -390,10 +391,12 @@ export function ConfirmationQueueSkeleton() {
             <div className="flex justify-between"><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-28" /></div>
             <div className="flex justify-between"><Skeleton className="h-5 w-32" /><Skeleton className="h-6 w-32" /></div>
           </div>
-          <Skeleton className="h-28 w-full rounded-lg" />
+          <Skeleton className="h-28 w-full rounded-[20px]" />
         </div>
-        {/* Call panel: phone · Appeler / WhatsApp · outcome grid · Passer / Modifier. */}
-        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+        </div>
+        {/* Call + outcome cards (380px). */}
+        <div className="flex flex-col gap-3">
+        <div className="rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
           <div className="flex items-center gap-2">
             <Skeleton className="h-8 w-48" />
             <Skeleton className="size-8 rounded-lg" />
@@ -413,6 +416,7 @@ export function ConfirmationQueueSkeleton() {
             <Skeleton className="h-11 rounded-lg" />
             <Skeleton className="h-11 rounded-lg" />
           </div>
+        </div>
         </div>
       </div>
     </div>

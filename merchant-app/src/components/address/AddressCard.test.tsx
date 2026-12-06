@@ -277,7 +277,7 @@ describe('CustomerAddressBlock', () => {
     act(() => {
       createRoot(host).render(
         <CustomerAddressBlock
-          order={{ customerName: 'Sami Ben Ali', phone2: '+21620111222', history: { count: 0 }, ...complete }}
+          order={{ id: 'ord_test', customerName: 'Sami Ben Ali', phone2: '+21620111222', history: { count: 0 }, ...complete }}
           requireDelegation
           onSave={vi.fn()}
         />,

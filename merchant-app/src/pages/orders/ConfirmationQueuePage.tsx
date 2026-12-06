@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Ban,
@@ -11,7 +11,6 @@ import {
   ClipboardCopy,
   Copy,
   EyeOff,
-  Flame,
   FlaskConical,
   HelpCircle,
   History,
@@ -31,11 +30,7 @@ import {
   RefreshCw,
   ShoppingBag,
   SkipForward,
-  Sparkles,
   Square,
-  StickyNote,
-  Target,
-  Truck,
   Users,
   Volume2,
   VolumeX,
@@ -51,6 +46,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
 import { LivreurPopover } from '@/components/livreur/LivreurPopover'
 import { livreurName, livreurUncoveredFor, useLivreursQuery } from '@/lib/livreur'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
@@ -74,7 +70,6 @@ import {
   previewOrderStock,
   type StockPreviewResult,
 } from '@/lib/inventory-api'
-import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
 import { isUnreachableStatus } from '@/lib/api-reachability'
 import { apiMessageText, type ApiMessageSource } from '@/lib/api-text'
@@ -223,6 +218,23 @@ const btnBase =
   'inline-flex h-10 items-center justify-center rounded-md text-button transition-colors disabled:opacity-50'
 const btnSoft =
   'border border-surface-border bg-surface-2 text-content hover:bg-surface-hover'
+const confirmShellCard = 'rounded-[20px] border-0 bg-card p-4 shadow-card'
+const sessionStatChip =
+  'inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2 text-body-sm text-muted-foreground'
+
+function agentInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return (parts[0]!.charAt(0) + parts[1]!.charAt(0)).toUpperCase()
+  return name.trim().slice(0, 2).toUpperCase() || '?'
+}
+
+function scrollToAddressDelegation() {
+  const card = document.querySelector('[data-testid="address-card"]')
+  card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  const deleg = document.querySelector<HTMLElement>('[data-testid="address-deleg"] button, [data-testid="address-deleg"] input')
+  deleg?.focus()
+  deleg?.click()
+}
 
 function money(n: number, currency = 'TND') {
   return formatMoney(n, currency)
@@ -409,12 +421,21 @@ function orderStatusTone(status: string): string {
 
 type ChipPanel = 'none' | 'cancel'
 
-function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
+function OutcomeHint({
+  children,
+  dark,
+  className,
+}: {
+  children: string
+  dark?: boolean
+  className?: string
+}) {
   return (
     <kbd
       className={cn(
-        'pointer-events-none ms-1.5 shrink-0 rounded px-1 py-px font-sans text-body-xs',
-        dark ? 'bg-white/25 text-white' : 'bg-fill text-content-secondary',
+        'pointer-events-none shrink-0 rounded px-1 py-px font-sans text-body-xs shadow-[inset_0_0_0_1px_var(--border)]',
+        dark ? 'bg-white/20 text-inherit' : 'bg-fill text-content-secondary',
+        className,
       )}
     >
       {children}
@@ -528,6 +549,9 @@ function DecisionPanel(props: {
   onSkip: () => void
   onEdit: () => void
   onCopyPhone: () => void
+  attemptCount: number
+  maxAttempts: number
+  onCompleteAddress: () => void
 }) {
   const {
     order,
@@ -547,20 +571,25 @@ function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || zoneMissing
   const blockReason = confirmBlocked ? confirmBlockReason(emptyOrder, toAddressValue(order), t) : null
   const outcomeBtn =
-    'inline-flex h-14 items-center justify-center gap-1.5 rounded-lg px-2 text-body-md transition-colors disabled:opacity-50'
+    'inline-flex h-9 w-full items-center justify-start gap-2 rounded-full border border-surface-border bg-card px-3 text-body-md shadow-[0_0_0_1px_rgba(0,0,0,0.07)] transition-colors disabled:opacity-45 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
+  const outcomeSelected = 'bg-fill-active shadow-[inset_0_0_0_1.5px_hsl(var(--foreground))]'
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* Téléphone + lancement d’appel */}
-      <div className="border-b border-surface-border-subtle px-4 py-3 dark:border-white/[0.06]">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <section className={confirmShellCard}>
+        <div className="mb-3 flex items-center gap-2">
+          <h3 className="text-body-md font-semibold text-foreground">{t('confirmationQueue.call.panel')}</h3>
+          <span className="ms-auto text-body-sm text-muted-foreground">
+            {t('confirmationQueue.call.attempt', {
+              current: props.attemptCount + 1,
+              max: props.maxAttempts,
+            })}
+          </span>
+        </div>
         <div className="flex items-center gap-2">
           <a
             href={`tel:${order.phoneE164}`}
-            className={cn(
-              'min-w-0 font-mono text-display-md tracking-tight',
-              dt.primary,
-              dt.nums,
-            )}
+            className="min-w-0 text-chart-value leading-7 tracking-tight text-foreground tabular-nums"
             dir="ltr"
           >
             {order.phone}
@@ -570,7 +599,7 @@ function DecisionPanel(props: {
             aria-label={t('confirmationQueue.copyNumber')}
             title={t('confirmationQueue.copyHint')}
             onClick={props.onCopyPhone}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-surface-border text-content-secondary hover:bg-surface-hover dark:border-white/10 dark:text-content-secondary"
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover"
           >
             {copied ? <Check className="size-4 text-success-strong" /> : <ClipboardCopy className="size-4" />}
           </button>
@@ -578,7 +607,7 @@ function DecisionPanel(props: {
         <div className="mt-3 grid grid-cols-2 gap-2">
           <a
             href={`tel:${order.phoneE164}`}
-            className="inline-flex h-[52px] items-center justify-center gap-2 rounded-lg bg-inverse text-heading-lg text-on-inverse transition-colors hover:opacity-90"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-foreground text-body-md font-medium text-background transition-opacity hover:opacity-90"
           >
             <Phone className="size-4" />
             {t('confirmationQueue.call')}
@@ -587,47 +616,27 @@ function DecisionPanel(props: {
             href={whatsappUrl(order.phoneE164 || order.phone)}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-[52px] items-center justify-center gap-2 rounded-lg bg-[#25D366] text-heading-lg text-white transition-colors hover:bg-[#1ebe57]"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-surface-border bg-card text-body-md font-medium text-foreground shadow-[0_0_0_1px_rgba(0,0,0,0.07)] hover:bg-surface-hover"
           >
-            <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="#ffffff">
-              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.435 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
-            </svg>
-            WhatsApp
+            <span className="size-3.5 shrink-0 rounded-full bg-[#25D366]" aria-hidden />
+            {t('confirmationQueue.whatsapp')}
           </a>
         </div>
-      </div>
+      </section>
 
-      {/* Issues de l’appel */}
-      <div className="min-h-0 flex-1 space-y-2.5 overflow-auto px-4 py-3">
-        <p className={cn('text-body-xs uppercase tracking-[0.06em]', dt.secondary)}>
-          {t('confirmationQueue.callResult')}
-        </p>
+      <section className={cn(confirmShellCard, 'flex min-h-0 flex-1 flex-col')}>
+        <h3 className="mb-3 text-body-md font-semibold text-foreground">{t('confirmationQueue.callResult')}</h3>
 
-        <div
-          className={cn(
-            'flex h-16 w-full overflow-hidden rounded-lg',
-            confirmBlocked
-              ? 'bg-fill'
-              : willAwaitStock
-                ? 'bg-warning-strong'
-                : 'bg-success-strong',
-            !confirmBlocked &&
-              props.statusMenuOpen &&
-              (willAwaitStock
-                ? 'ring-2 ring-amber-300 ring-offset-1 dark:ring-offset-neutral-900'
-                : 'ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-neutral-900'),
-          )}
-        >
+        <div className="flex w-full overflow-hidden rounded-full">
           <button
             type="button"
             disabled={disabled || confirmBlocked}
             aria-label={t('confirmationQueue.confirmAria')}
             className={cn(
-              'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-heading-lg transition-colors',
+              'inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-s-full px-3 text-body-md font-medium transition-colors',
               confirmBlocked
-                ? 'text-content-secondary'
-                : 'text-white disabled:opacity-50',
-              !confirmBlocked && (willAwaitStock ? 'hover:opacity-90' : 'hover:opacity-90'),
+                ? 'cursor-not-allowed bg-fill text-muted-foreground opacity-45'
+                : 'bg-foreground text-background hover:opacity-90 disabled:opacity-50',
             )}
             title={
               emptyOrder
@@ -635,35 +644,34 @@ function DecisionPanel(props: {
                 : zoneMissing
                   ? t('confirmationQueue.zoneRequired')
                   : willAwaitStock
-                  ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
-                  : t('confirmationQueue.confirmHint')
+                    ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
+                    : t('confirmationQueue.confirmHint')
             }
             onClick={() =>
               onOutcome('confirmed', {
-                // PARCEL_ONLY: the server reserves the bags or puts the order in « Attente colis » itself.
                 confirmStatus: willAwaitStock && !parcelMode ? 'AWAITING_STOCK' : 'CONFIRMED',
               })
             }
           >
-              {props.okFlash ? (
-                <motion.span
-                  key="outcome-ok"
-                  initial={{ scale: 0.6, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                  className="inline-flex shrink-0"
-                >
-                  <Check className="size-5" />
-                </motion.span>
-              ) : (
-                <CheckCircle2 className="size-5 shrink-0" />
-              )}
-              <span className="truncate">
-                {props.okFlash
-                  ? t('confirmationQueue.saved')
-                  : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
-              </span>
-              <OutcomeHint dark>C</OutcomeHint>
+            {props.okFlash ? (
+              <motion.span
+                key="outcome-ok"
+                initial={{ scale: 0.6, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 22 }}
+                className="inline-flex shrink-0"
+              >
+                <Check className="size-4" />
+              </motion.span>
+            ) : (
+              <CheckCircle2 className="size-4 shrink-0" />
+            )}
+            <span className="truncate">
+              {props.okFlash
+                ? t('confirmationQueue.saved')
+                : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
+            </span>
+            <OutcomeHint dark={!confirmBlocked}>C</OutcomeHint>
           </button>
           <DropdownMenu
             open={props.statusMenuOpen}
@@ -678,14 +686,11 @@ function DecisionPanel(props: {
                 disabled={disabled || confirmBlocked}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
-                  'inline-flex w-12 shrink-0 items-center justify-center border-s transition-colors',
-                  confirmBlocked
-                    ? 'border-surface-border text-content-secondary'
-                    : 'border-white/25 text-white disabled:opacity-50',
-                  !confirmBlocked && (willAwaitStock ? 'hover:opacity-90' : 'hover:opacity-90'),
+                  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-e-full border-s border-surface-border transition-colors',
+                  confirmBlocked ? 'bg-fill text-muted-foreground opacity-45' : 'bg-foreground text-background',
                 )}
               >
-                <ChevronDown className="size-5 opacity-90" />
+                <ChevronDown className="size-4 opacity-90" />
               </button>
             </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -746,12 +751,22 @@ function DecisionPanel(props: {
         </DropdownMenu>
         </div>
         {blockReason ? (
-          <p className={cn('text-body-sm', dt.secondary)} role="status">
-            {blockReason}
+          <p className="mt-2 flex items-center gap-1.5 text-body-sm text-critical-strong dark:text-[#ffb4ab]" role="status">
+            <span className="size-1.5 shrink-0 rounded-full bg-critical-strong" aria-hidden />
+            <span className="min-w-0">{blockReason}</span>
+            {zoneMissing ? (
+              <button
+                type="button"
+                className="ms-auto shrink-0 font-medium text-foreground underline underline-offset-2"
+                onClick={props.onCompleteAddress}
+              >
+                {t('confirmationQueue.confirm.completeAddress')}
+              </button>
+            ) : null}
           </p>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-2">
           <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
             <DropdownMenuTrigger asChild>
               <button
@@ -760,14 +775,14 @@ function DecisionPanel(props: {
                 aria-label={t('confirmationQueue.recallAria')}
                 className={cn(
                   outcomeBtn,
-                  'bg-warning-strong text-on-inverse hover:opacity-90',
-                  props.recallMenuOpen && 'ring-2 ring-orange-300 ring-offset-1 dark:ring-offset-neutral-900',
+                  btnSoft,
+                  props.recallMenuOpen && outcomeSelected,
                 )}
               >
                 <PhoneForwarded className="size-4 shrink-0" />
                 <span className="truncate">{t('confirmationQueue.outcome.recall')}</span>
                 <ChevronDown className="size-4 shrink-0 opacity-80" />
-                <OutcomeHint dark>R</OutcomeHint>
+                <OutcomeHint className="ms-auto">R</OutcomeHint>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -857,13 +872,13 @@ function DecisionPanel(props: {
             onClick={() => onChipPanelChange(chipPanel === 'cancel' ? 'none' : 'cancel')}
             className={cn(
               outcomeBtn,
-              'bg-critical-strong text-on-inverse hover:opacity-90',
-              chipPanel === 'cancel' && 'ring-2 ring-red-300 ring-offset-1 dark:ring-offset-neutral-900',
+              'border-transparent bg-transparent text-critical-strong shadow-none hover:bg-surface-hover',
+              chipPanel === 'cancel' && outcomeSelected,
             )}
           >
             <XCircle className="size-4 shrink-0" />
             <span className="truncate">{t('common.cancel')}</span>
-            <OutcomeHint dark>A</OutcomeHint>
+            <OutcomeHint className="ms-auto">A</OutcomeHint>
           </button>
         </div>
 
@@ -930,30 +945,30 @@ function DecisionPanel(props: {
             </div>
           </div>
         ) : null}
-      </div>
 
-      {/* Actions secondaires */}
-      <div className="grid grid-cols-2 gap-2 border-t border-surface-border-subtle p-3 dark:border-white/[0.06]">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={props.onSkip}
-          className={cn(btnBase, btnSoft, 'h-11 gap-1 text-body-md')}
-        >
-          <SkipForward className="size-4" />
-          {t('confirmationQueue.skip')}
-          <OutcomeHint>P</OutcomeHint>
-        </button>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={props.onEdit}
-          className={cn(btnBase, btnSoft, 'h-11 text-body-md')}
-        >
-          {t('common.edit')}
-          <OutcomeHint>M</OutcomeHint>
-        </button>
-      </div>
+        <div className="my-3 h-px bg-surface-border-subtle dark:bg-white/[0.06]" />
+        <div className="mt-auto grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={props.onSkip}
+            className="inline-flex h-9 items-center justify-center gap-1 rounded-full text-body-md text-muted-foreground hover:bg-surface-hover"
+          >
+            <SkipForward className="size-4" />
+            {t('confirmationQueue.skip')}
+            <OutcomeHint>P</OutcomeHint>
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={props.onEdit}
+            className="inline-flex h-9 items-center justify-center gap-1 rounded-full text-body-md text-muted-foreground hover:bg-surface-hover"
+          >
+            {t('common.edit')}
+            <OutcomeHint>M</OutcomeHint>
+          </button>
+        </div>
+      </section>
     </div>
   )
 }
@@ -2391,109 +2406,88 @@ export function ConfirmationQueuePage() {
   const active = state.state === 'ACTIVE'
   const paused = state.state === 'PAUSED'
 
+  const progressPct = Math.min(1, stats.dailyGoal > 0 ? stats.processedInSession / stats.dailyGoal : 0)
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 bg-surface-1 p-4 md:p-5" style={dtFont}>
-      <header
-        className={cn(
-          'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-2.5',
-          dt.headerLine,
-          dt.surface,
-        )}
-      >
-        <div className={cn('truncate text-heading-lg', dt.primary)}>
-          {state.agent.name}
-          {user?.membershipRole === 'AGENT' ? (
-            <span className={cn('ms-2 text-badge', dt.secondary)}>{t('confirmationQueue.agentBadge')}</span>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-md">
-          <StatChip
-            icon={<Check className="size-3.5 text-success-strong" />}
-            label={
-              <>
-                <TweenNumber value={stats.confirmedInSession} /> {t('confirmationQueue.stat.confirmed')}
-              </>
-            }
-            title={t('confirmationQueue.stat.confirmedTitle')}
-          />
-          <StatChip
-            icon={<Flame className="size-3.5 text-warning-strong" />}
-            label={
-              <>
-                <TweenNumber value={stats.waiting} /> {t('confirmationQueue.stat.remaining')}
-              </>
-            }
-          />
-          {pendingSyncCount > 0 ? (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-full border-0 bg-warning-soft px-2.5 py-1 text-body-sm text-warning-strong"
-              onClick={() => void flushOutcomeRetries()}
-            >
-              {t('confirmationQueue.pendingSync', { count: pendingSyncCount })}
-            </button>
-          ) : null}
-          <span className="inline-flex items-center gap-2">
-            <StatChip
-              icon={<Target className="size-3.5 text-info-strong" />}
-              label={
-                <>
-                  <TweenNumber value={stats.processedInSession} /> {t('confirmationQueue.stat.processedGoal')}{' '}
-                  {stats.dailyGoal}
-                </>
-              }
-              title={t('confirmationQueue.stat.todayTitle', {
-                processed: stats.processedToday ?? 0,
-                confirmed: stats.confirmedToday,
-              })}
-            />
-            <span
-              className="h-1.5 w-24 overflow-hidden rounded-full bg-fill"
-              role="progressbar"
-              aria-valuenow={stats.processedInSession}
-              aria-valuemin={0}
-              aria-valuemax={stats.dailyGoal || undefined}
-            >
-              <span
-                className="motion-progress-fill block h-full w-full rounded-full bg-success-strong"
-                style={{
-                  transform: `scaleX(${Math.min(1, stats.dailyGoal > 0 ? stats.processedInSession / stats.dailyGoal : 0)})`,
-                }}
-              />
-            </span>
+    <div className="flex h-full min-h-0 flex-col bg-card" style={dtFont}>
+      <header className="sticky top-0 z-10 flex h-[52px] shrink-0 flex-wrap items-center gap-2 border-b border-surface-border-subtle bg-card px-4 dark:border-white/[0.06]">
+        <div className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#2f6fde] text-delta font-semibold text-white">
+            {agentInitials(state.agent.name)}
           </span>
+          <span className="truncate">{state.agent.name}</span>
+          {user?.membershipRole === 'AGENT' ? (
+            <span className="text-badge font-normal text-muted-foreground">{t('confirmationQueue.agentBadge')}</span>
+          ) : null}
         </div>
 
-        <div className="ms-auto flex flex-wrap items-center gap-2">
+        <span className="ms-2 flex items-center gap-2 text-body-sm text-muted-foreground">
+          <span
+            className="h-1.5 w-[120px] overflow-hidden rounded-full bg-fill"
+            role="progressbar"
+            aria-valuenow={stats.processedInSession}
+            aria-valuemin={0}
+            aria-valuemax={stats.dailyGoal || undefined}
+            title={t('confirmationQueue.stat.todayTitle', {
+              processed: stats.processedToday ?? 0,
+              confirmed: stats.confirmedToday,
+            })}
+          >
+            <span
+              className="motion-progress-fill block h-full w-full rounded-full bg-foreground"
+              style={{ transform: `scaleX(${progressPct})` }}
+            />
+          </span>
+          <span className="tabular-nums">
+            {t('confirmationQueue.session.progress', {
+              processed: stats.processedInSession,
+              goal: stats.dailyGoal,
+            })}
+          </span>
+        </span>
+
+        <span className={sessionStatChip} title={t('confirmationQueue.stat.confirmedTitle')}>
+          <Check className="size-3.5 text-muted-foreground" aria-hidden />
+          <span className="font-semibold text-foreground tabular-nums">
+            <TweenNumber value={stats.confirmedInSession} />
+          </span>
+          {t('confirmationQueue.stat.confirmed')}
+        </span>
+        <span className={sessionStatChip}>
+          <span className="font-semibold text-foreground tabular-nums">
+            <TweenNumber value={stats.waiting} />
+          </span>
+          {t('confirmationQueue.stat.remaining')}
+        </span>
+
+        {pendingSyncCount > 0 ? (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-body-sm text-warning-strong"
+            onClick={() => void flushOutcomeRetries()}
+          >
+            {t('confirmationQueue.pendingSync', { count: pendingSyncCount })}
+          </button>
+        ) : null}
+
+        <span className="min-w-2 flex-1" />
+
+        <div className="flex flex-wrap items-center gap-2">
           {upsellSummary ? (
             <Link
               to="/app/orders/mes-points"
-              className="inline-flex items-center gap-1.5 rounded-lg border-0 bg-warning-soft/80 px-2.5 py-1.5 text-body-sm text-warning-strong transition-colors hover:bg-warning-soft"
+              className={sessionStatChip}
               title={t('upsell.points.myPoints')}
             >
-              <Sparkles className="size-3.5 shrink-0" />
-              <span>
-                {t('upsell.points.monthTotal', {
-                  n: Math.round(upsellSummary.monthValidated),
-                })}
-                {' · '}
-                <span className="tabular-nums">
-                  {Math.round(upsellSummary.pendingPoints)}
-                </span>{' '}
-                {t('upsell.points.pendingShort')}
-                {upsellSummary.rank != null ? (
-                  <>
-                    {' '}
-                    · #{upsellSummary.rank}
-                    {upsellSummary.totalAgents
-                      ? `/${upsellSummary.totalAgents}`
-                      : ''}
-                  </>
-                ) : null}
-              </span>
+              {t('confirmationQueue.points.monthShort', {
+                n: Math.round(upsellSummary.monthValidated),
+              })}
             </Link>
-          ) : null}
+          ) : (
+            <span className={sessionStatChip}>
+              {t('confirmationQueue.points.monthShort', { n: 0 })}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -2508,7 +2502,7 @@ export function ConfirmationQueuePage() {
                 return next
               })
             }}
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-surface-border text-content-secondary dark:border-white/10"
+            className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover"
             title={
               soundOn ? t('confirmationQueue.sound.on') : t('confirmationQueue.sound.off')
             }
@@ -2518,7 +2512,7 @@ export function ConfirmationQueuePage() {
           <button
             type="button"
             onClick={() => setHelpOpen(true)}
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-surface-border text-content-secondary dark:border-white/10"
+            className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover"
             title={t('confirmationQueue.shortcutsButton')}
           >
             <HelpCircle className="size-4" />
@@ -2586,8 +2580,9 @@ export function ConfirmationQueuePage() {
               )}
               <Button
                 type="button"
-                variant="destructive"
+                variant="outline"
                 disabled={busy}
+                className="text-critical-strong dark:text-[#ff8a80]"
                 onClick={() =>
                   void run(async () => {
                     const snap = state.session
@@ -2612,7 +2607,7 @@ export function ConfirmationQueuePage() {
                 }
               >
                 <Square className="size-3.5" />
-                {t('confirmationQueue.end')}
+                {t('confirmationQueue.session.end')}
               </Button>
             </>
           )}
@@ -2620,7 +2615,7 @@ export function ConfirmationQueuePage() {
       </header>
 
       {error ? (
-        <div className="rounded-lg border-0 bg-critical-soft px-3 py-2 text-body-md text-critical-strong">
+        <div className="mx-4 mt-3 rounded-lg border-0 bg-critical-soft px-3 py-2 text-body-md text-critical-strong">
           <p>{error}</p>
           {claimLoadError === 'network' ? (
             <p className="mt-1 text-body-sm opacity-80">{t('confirmationQueue.reconnecting')}</p>
@@ -2675,9 +2670,9 @@ export function ConfirmationQueuePage() {
           }
         />
       ) : (
-        <div className="grid min-h-0 flex-1 gap-3 pb-[76px] lg:grid-cols-[11fr_9fr] lg:pb-0">
+        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-3 overflow-hidden px-4 pt-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_380px] lg:pb-4">
           <AnimatePresence mode="popLayout" initial={false}>
-            <motion.section
+            <motion.div
               key={order.id}
               initial={motionEnabled ? { opacity: 0, x: 24 } : false}
               animate={{ opacity: 1, x: 0 }}
@@ -2692,57 +2687,12 @@ export function ConfirmationQueuePage() {
                   : { duration: 0 }
               }
               className={cn(
-                'min-h-0 overflow-auto rounded-xl border transition-shadow duration-500',
-                dt.headerLine,
-                dt.surface,
-                arriveFlash && 'ring-2 ring-emerald-400/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
+                'flex min-h-0 flex-col gap-3 overflow-auto transition-shadow duration-500',
+                arriveFlash && 'rounded-xl ring-2 ring-emerald-400/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
               )}
             >
-            {/* Méta commande : réf · canal · âge · tentatives (une ligne discrète) */}
-            <div className="border-b border-surface-border-subtle px-4 py-2.5 dark:border-white/[0.06]">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm">
-                <span
-                  className={cn(
-                    'inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-black/5 p-0.5 dark:border-white/10',
-                    order.connection ? appLogoBg(order.connection.provider) : 'bg-fill',
-                  )}
-                >
-                  <img
-                    src={appLogoSrc(order.connection?.provider ?? 'custom-api')}
-                    alt=""
-                    className="size-full object-contain"
-                  />
-                </span>
-                <span className={cn('font-mono text-body-md font-semibold', dt.primary, dt.nums)}>
-                  {formatOrderRef(order.externalNumber, order.id)}
-                </span>
-                <span
-                  className={cn(
-                    'rounded px-1.5 py-0.5 text-body-xs',
-                    orderStatusTone(order.status),
-                  )}
-                >
-                  {orderStatusLabel(order.status)}
-                </span>
-                {order.slaBreach ? (
-                  <span className={cn('rounded px-1.5 py-0.5 text-body-xs', statusTone.red)}>
-                    SLA {tenantSettings?.slaHours ?? 24}h
-                  </span>
-                ) : null}
-                <span className={cn('ms-auto', dt.secondary, dt.nums)}>
-                  {timeAgo(order.createdAt)} · {order.attemptCount}/{order.maxAttempts ?? 5}{' '}
-                  {t('confirmationQueue.meta.noAnswer')}
-                  {order.callbackAt
-                    ? t('confirmationQueue.meta.callback', {
-                        date: formatAppDateTime(order.callbackAt),
-                      })
-                    : ''}
-                </span>
-              </div>
-            </div>
-
             {outcomeReject && outcomeReject.orderId === order.id ? (
-              <div className="mx-4 mt-3 rounded-lg border-0 bg-warning-soft px-3 py-2.5 text-body-md text-warning-strong">
+              <div className="rounded-[20px] border-0 bg-warning-soft px-3 py-2.5 text-body-md text-warning-strong shadow-card">
                 <p className="font-medium">{t('confirmationQueue.outcomeRejectedTitle')}</p>
                 <p className="mt-1">{outcomeReject.message}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -2791,26 +2741,34 @@ export function ConfirmationQueuePage() {
               </div>
             ) : null}
 
-            <div className="space-y-3 px-4 py-3">
-              {/* Bloc client */}
-              <div className="min-w-0">
-                {order.boutique?.confirmationScript ? (
-                  <details className="mb-2 rounded-lg border border-surface-border bg-surface-2 px-3 py-2 text-body-md dark:border-white/10">
-                    <summary className="cursor-pointer font-medium text-content-secondary">
-                      {t('confirmationQueue.storeScript')}
-                    </summary>
-                    <p className="mt-1.5 whitespace-pre-wrap text-content" dir="auto">
-                      {order.boutique.confirmationScript}
-                    </p>
-                  </details>
-                ) : null}
-                <CustomerAddressBlock
-                  key={order.id}
-                  order={order}
-                  requireDelegation
-                  onSave={saveAddress}
-                />
-              </div>
+            <div className="flex flex-col gap-3">
+              {order.boutique?.confirmationScript ? (
+                <details className={cn(confirmShellCard, 'text-body-md')}>
+                  <summary className="cursor-pointer font-medium text-content-secondary">
+                    {t('confirmationQueue.storeScript')}
+                  </summary>
+                  <p className="mt-1.5 whitespace-pre-wrap text-content" dir="auto">
+                    {order.boutique.confirmationScript}
+                  </p>
+                </details>
+              ) : null}
+              <CustomerAddressBlock
+                key={order.id}
+                layout="confirmation"
+                order={order}
+                requireDelegation
+                onSave={saveAddress}
+                statusLabel={orderStatusLabel(order.status)}
+                statusToneClass={orderStatusTone(order.status)}
+                createdAgo={timeAgo(order.createdAt)}
+                attemptLine={`${order.attemptCount}/${order.maxAttempts ?? 5} ${t('confirmationQueue.meta.noAnswer')}`}
+                onHistoryClick={() => {
+                  setHistoryOpen(true)
+                  window.setTimeout(() => {
+                    document.querySelector('[data-testid="confirmation-history"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+                  }, 0)
+                }}
+              />
 
               {(order.phoneOrdersIn48h?.count ?? 0) > 1 || order.probableDuplicate ? (
                 <div
@@ -2871,8 +2829,11 @@ export function ConfirmationQueuePage() {
                 const parcelMode = stockPreview?.reservationMode === 'PARCEL_ONLY'
                 return (
                   <>
+                  <span className={confirmShellCard}>
                   <OrderLinesEditor
                     key={order.id}
+                    variant="confirmation"
+                    lineBadgeAsBadge
                     token={token}
                     currency={order.currency}
                     lines={order.lines ?? []}
@@ -2892,39 +2853,35 @@ export function ConfirmationQueuePage() {
                     busy={busy}
                     lineBadge={(_line, i) => {
                       const stock = stockPreview?.lines.find((sl) => sl.index === i)
-                      if (!stock) return <span className="inline-block h-5 w-[92px] shrink-0" aria-hidden />
+                      if (!stock) return null
                       const unmapped = isUnmappedStockLine(stock)
                       const waiting = unmapped || stock.tone === 'red'
+                      const label = unmapped
+                        ? t('confirmationQueue.stock.unlinked')
+                        : parcelMode
+                          ? waiting
+                            ? t('confirmationQueue.stock.parcelsWait')
+                            : t('confirmationQueue.stock.parcels')
+                          : waiting
+                            ? t('confirmationQueue.stock.unavailable')
+                            : stock.available != null
+                              ? t('confirmationQueue.stock.available', { count: stock.available })
+                              : t('confirmationQueue.stock.availableNoCount')
                       return (
-                        <span
+                        <Badge
                           data-testid="line-bag-badge"
-                          className={cn(
-                            'inline-flex h-5 w-[92px] shrink-0 items-center justify-center truncate rounded-md px-1.5 text-body-xs uppercase tracking-wide',
-                            waiting
-                              ? 'bg-warning-soft text-warning-strong'
-                              : 'bg-success-soft text-success-strong',
-                          )}
+                          variant={waiting ? 'caution' : 'success'}
                           title={
                             parcelMode
-                              ? undefined // availability only, never the stock numbers (agents don't see them)
+                              ? undefined
                               : [
                                   `${unmapped ? t('confirmationQueue.stock.unlinked') : stock.label}${stock.available != null ? t('orderDrawer.available', { count: stock.available }) : ''}`,
                                   ...(stock.byWarehouse ?? []).map((w) => `${w.warehouseName}: ${w.available}`),
                                 ].join(' · ')
                           }
                         >
-                          {unmapped
-                            ? t('confirmationQueue.stock.unlinked')
-                            : parcelMode
-                              ? waiting
-                                ? t('confirmationQueue.stock.parcelsWait')
-                                : t('confirmationQueue.stock.parcels')
-                              : waiting
-                                ? t('confirmationQueue.stock.unavailable')
-                                : stock.available != null
-                                  ? t('confirmationQueue.stock.available', { count: stock.available })
-                                  : t('confirmationQueue.stock.availableNoCount')}
-                        </span>
+                          {label}
+                        </Badge>
                       )
                     }}
                     feeBadge={
@@ -2947,12 +2904,16 @@ export function ConfirmationQueuePage() {
                       ) : null
                     }
                   />
-                  {carrierPreviewQ.data?.carrierId && carrierPreviewQ.data.carrierKey ? (
-                    <div
-                      data-testid="confirm-livreur-line"
-                      className="-mt-1 flex items-center justify-end gap-1 text-[12.5px] text-content-secondary"
-                    >
-                      <span>{t('livreur.confirm.label')} :</span>
+                  </span>
+                  </>
+                )
+              })()}
+
+              <div className={cn(confirmShellCard, 'space-y-3')}>
+                <div className="flex items-center gap-2">
+                  <span className={cn('text-body-md font-semibold', dt.primary)}>{t('confirmationQueue.totals.delivery')}</span>
+                  <div className="ms-auto">
+                    {carrierPreviewQ.data?.carrierId && carrierPreviewQ.data.carrierKey ? (
                       <LivreurPopover
                         token={token ?? ''}
                         orderIds={[order.id]}
@@ -2962,7 +2923,7 @@ export function ConfirmationQueuePage() {
                         onChanged={() => void carrierPreviewQ.refetch()}
                         triggerClassName="rounded-full"
                       >
-                        <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium text-content transition-colors hover:bg-fill-hover">
+                        <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-surface-border px-2.5 text-body-sm font-medium shadow-[inset_0_0_0_1px_var(--border)]">
                           <span
                             aria-hidden
                             className={cn(
@@ -2973,22 +2934,11 @@ export function ConfirmationQueuePage() {
                             )}
                           />
                           {livreurName({ carrierKey: carrierPreviewQ.data.carrierKey, name: carrierPreviewQ.data.carrierName }, t)}
-                          <ChevronDown className="size-3 text-content-secondary" aria-hidden />
+                          <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
                         </span>
                       </LivreurPopover>
-                    </div>
-                  ) : null}
-                  </>
-                )
-              })()}
-
-              {/* Livraison : carte claire, grosses cibles, remarques en 1 clic */}
-              <div className="space-y-3 rounded-xl border border-surface-border bg-surface-secondary/70 px-3 py-3 dark:border-white/10">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex size-7 items-center justify-center rounded-lg bg-white text-content-secondary dark:bg-white/[0.06] dark:text-content-secondary">
-                    <Truck className="size-4" />
-                  </span>
-                  <span className={cn('text-body-md font-semibold', dt.primary)}>{t('confirmationQueue.totals.delivery')}</span>
+                    ) : null}
+                  </div>
                 </div>
 
                 <label className="grid gap-1">
@@ -3033,19 +2983,19 @@ export function ConfirmationQueuePage() {
                     />
                   </label>
                 ) : (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    className="h-9 justify-start px-0 text-muted-foreground"
                     onClick={() => setInternalNoteOpen(true)}
-                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-surface-border text-body-md text-content-secondary transition-colors hover:bg-surface-hover"
                   >
-                    <StickyNote className="size-4" />
+                    <Plus className="size-4" />
                     {t('confirmationQueue.delivery.addInternalNote')}
-                  </button>
+                  </Button>
                 )}
               </div>
 
-              {/* Historique replié */}
-              <div className="rounded-lg border border-surface-border">
+              <div className={confirmShellCard} data-testid="confirmation-history">
                 <button
                   type="button"
                   onClick={() => setHistoryOpen((v) => !v)}
@@ -3180,11 +3130,11 @@ export function ConfirmationQueuePage() {
                 </Collapsible>
               </div>
             </div>
-            </motion.section>
+            </motion.div>
           </AnimatePresence>
 
           {/* Panneau décision — colonne droite sticky (desktop) */}
-          <aside className={cn('sticky top-0 hidden min-h-0 flex-col rounded-xl border lg:flex', dt.headerLine, dt.surface)}>
+          <aside className="sticky top-[52px] hidden max-h-[calc(100vh-52px-1rem)] min-h-0 w-full flex-col gap-3 overflow-auto lg:flex lg:w-[380px] lg:shrink-0">
             <DecisionPanel
               okFlash={okFlash}
               order={order}
@@ -3211,6 +3161,9 @@ export function ConfirmationQueuePage() {
               onSkip={() => void onSkip()}
               onEdit={() => openEdit(false)}
               onCopyPhone={copyPhone}
+              attemptCount={order.attemptCount}
+              maxAttempts={order.maxAttempts ?? 5}
+              onCompleteAddress={scrollToAddressDelegation}
             />
           </aside>
 
@@ -3264,7 +3217,7 @@ export function ConfirmationQueuePage() {
                   setChipPanel('cancel')
                   setMobileSheet(true)
                 }}
-                className="inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 bg-critical-strong text-body-md text-on-inverse disabled:opacity-50"
+                className={cn(btnBase, 'h-12 min-w-0 gap-1 border-0 bg-transparent px-1 text-button text-critical-strong shadow-none dark:text-[#ff8a80]')}
               >
                 <XCircle className="size-4 shrink-0 max-[479px]:hidden" />
                 {t('common.cancel')}
@@ -3328,6 +3281,9 @@ export function ConfirmationQueuePage() {
                 onSkip={() => void onSkip()}
                 onEdit={() => openEdit(false)}
                 onCopyPhone={copyPhone}
+                attemptCount={order.attemptCount}
+                maxAttempts={order.maxAttempts ?? 5}
+                onCompleteAddress={scrollToAddressDelegation}
               />
             </SheetContent>
           </Sheet>
@@ -3681,14 +3637,3 @@ function QueueIdlePanel({
   )
 }
 
-function StatChip({ icon, label, title }: { icon: ReactNode; label: ReactNode; title?: string }) {
-  return (
-    <span
-      title={title}
-      className={cn('inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-body-sm', dt.count)}
-    >
-      {icon}
-      <span className={dt.nums}>{label}</span>
-    </span>
-  )
-}
