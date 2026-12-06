@@ -1688,7 +1688,8 @@ export function OrdersRichPage() {
     if (!listRes) return
     const scopeChanged = ordersScope !== rowScope
     // Another tab's cached page that is being refetched may be outdated: wait for fresh rows.
-    if (scopeChanged && (rowsStale || rowsRefetching)) return
+    // On first display (reload, coming back to Commandes) the cached rows show and refresh in place.
+    if (scopeChanged && (rowsStale || (rowsRefetching && ordersScope !== null))) return
     const mapped = listRes.items.map(mapListItem)
     const nextIds = new Set(mapped.map((o) => o.internalId))
     if (!rowsStale && !rowsRefetching) {

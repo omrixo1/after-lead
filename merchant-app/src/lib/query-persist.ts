@@ -28,6 +28,17 @@ export function setPersistScope(scope: QueryScope | null) {
   activeScope = scope
 }
 
+const PAGE_LOADED_AT = Date.now()
+
+/**
+ * `refetchOnMount` for queries that skip remount refetches: data restored from disk (older than
+ * this page load) is shown at once, then refreshed in place on first mount.
+ */
+export function refetchIfRestored(query: { state: { dataUpdatedAt: number } }): boolean {
+  const at = query.state.dataUpdatedAt
+  return at > 0 && at < PAGE_LOADED_AT
+}
+
 export function persistScopeKey(scope: QueryScope) {
   return `${scope.tenantId}:${scope.userId}`
 }

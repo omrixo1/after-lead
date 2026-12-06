@@ -25,6 +25,7 @@ import {
   dropPendingArrivals,
 } from '@/lib/orders-live'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
+import { refetchIfRestored } from '@/lib/query-persist'
 
 export const ORDERS_LIST_STALE_MS = 30_000
 export const ORDERS_COUNTS_STALE_MS = 30_000
@@ -54,7 +55,8 @@ export function useOrdersListQuery(
       return prev && prevFilters && listRowScope(prevFilters) === listRowScope(filters) ? prev : undefined
     },
     // SSE + tab prefetch refresh the list; avoid StrictMode / remount double GET /orders.
-    refetchOnMount: false,
+    // Rows restored from disk show at once and refresh in place.
+    refetchOnMount: refetchIfRestored,
     refetchOnWindowFocus: false,
   })
 }
@@ -123,7 +125,7 @@ export function useOrderCountsQuery(
     staleTime: ORDERS_COUNTS_STALE_MS,
     gcTime: 30 * 60_000,
     // AppShell + OrdersRichPage share the same hook; remount must not triple GET /orders/counts.
-    refetchOnMount: false,
+    refetchOnMount: refetchIfRestored,
     // Recounted on window focus and every 30 s while the tab is visible (paused while it is hidden).
     refetchOnWindowFocus: true,
     refetchInterval: ORDERS_COUNTS_POLL_MS,
@@ -161,7 +163,7 @@ export function useOrderExactCountQuery(
     enabled: Boolean(token && scope && exact),
     staleTime: ORDERS_COUNTS_STALE_MS,
     gcTime: 30 * 60_000,
-    refetchOnMount: false,
+    refetchOnMount: refetchIfRestored,
     refetchOnWindowFocus: true,
     refetchInterval: ORDERS_COUNTS_POLL_MS,
     refetchIntervalInBackground: false,

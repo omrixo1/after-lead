@@ -7,6 +7,7 @@ import {
   capPersistedClient,
   clearPersistedQueryClient,
   createAppQueryPersister,
+  refetchIfRestored,
   setPersistScope,
   shouldPersistQuery,
   type PersistStore,
@@ -46,6 +47,14 @@ describe('query persist filter', () => {
     expect(isPersistableQueryKey(queryKeys.orders.counts(scope, {}))).toBe(true)
     expect(isPersistableQueryKey(queryKeys.orders.pickBoard(scope, null))).toBe(true)
     expect(isPersistableQueryKey(queryKeys.orders.expeditionPage(scope))).toBe(true)
+    expect(isPersistableQueryKey(queryKeys.orders.shipBadge(scope))).toBe(true)
+    expect(isPersistableQueryKey(queryKeys.reports.hub(scope, 'analytics'))).toBe(true)
+  })
+
+  it('refetches on mount only data restored from before this page load', () => {
+    expect(refetchIfRestored({ state: { dataUpdatedAt: 0 } })).toBe(false)
+    expect(refetchIfRestored({ state: { dataUpdatedAt: Date.now() - 60 * 60_000 } })).toBe(true)
+    expect(refetchIfRestored({ state: { dataUpdatedAt: Date.now() + 1 } })).toBe(false)
   })
 
   it('keeps live or sensitive state in memory only', () => {
