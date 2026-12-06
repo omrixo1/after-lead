@@ -10,8 +10,9 @@ import { cn } from '../cn'
  *   .55 → 1 (1,6 s). Jamais de dégradé qui défile ni de rectangle gris.
  * - `Skeleton` garde la boîte demandée (largeur / hauteur de la vraie mise en
  *   page, zéro décalage) mais n’y peint qu’une barre fine.
- * - Rien n’est visible avant 250 ms (`.skeleton-bar` / `.skeleton-root`,
- *   motion.css) : un chargement rapide n’affiche aucun skeleton.
+ * - Dans l’app, rien n’est visible avant 250 ms (`.skeleton-bar` /
+ *   `.skeleton-root`, motion.css) : un chargement rapide n’affiche aucun
+ *   skeleton. Au démarrage à froid (`html[data-boot]`) : dès la première image.
  * - Les cartes gardent leur vrai habillage (`skeletonCardClass`) : seul le
  *   texte à l’intérieur est en skeleton.
  */
@@ -21,7 +22,7 @@ type SkeletonVariant = 'line' | 'text' | 'value' | 'block' | 'circle' | 'avatar'
 /** Habillage réel d’une carte (Card « default ») pour les skeletons. */
 export const skeletonCardClass = 'rounded-[20px] bg-surface-2 shadow-card'
 
-/** Racine d’un skeleton de page / section : invisible pendant les 250 premières ms. */
+/** Racine d’un skeleton de page / section : invisible pendant les 250 premières ms (sauf démarrage à froid). */
 export const skeletonRootClass = 'skeleton-root'
 
 /** Largeurs de barres variées (40–80 %), stables pour un index donné. */

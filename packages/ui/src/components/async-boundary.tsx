@@ -7,9 +7,10 @@ import {
 import { Loader2 } from 'lucide-react'
 
 import { cn } from '../cn'
+import { isColdBoot } from '../motion/cold-boot'
 import { useMotionEnabled } from '../motion/motion-env'
 import { Button } from './button'
-import { RevealOnMountProvider } from './reveal-on-mount'
+import { RevealOnMountProvider, useRevealOnMount } from './reveal-on-mount'
 
 export const ASYNC_DELAY_MS = 250
 export const ASYNC_MIN_SKELETON_MS = 300
@@ -21,8 +22,9 @@ type Phase = 'blank' | 'skeleton' | 'content' | 'error'
  * Frontière de chargement unique (marchand + admin).
  *
  * Règles :
- * - le skeleton n’apparaît que si le chargement dépasse `delayMs` (250 ms) —
- *   aucun flash sur les chargements rapides ;
+ * - dans l’app, le skeleton n’apparaît que si le chargement dépasse `delayMs`
+ *   (250 ms) — aucun flash sur les chargements rapides ; au démarrage à froid ou
+ *   juste après le skeleton d’un parent, il est là dès la première image ;
  * - une fois affiché, il reste au moins `minSkeletonMs` (300 ms) ;
  * - après `timeoutMs` (10 s) ou sur erreur, un état d’erreur avec
  *   « Réessayer » remplace le skeleton — jamais de skeleton infini ;
@@ -59,13 +61,19 @@ export function AsyncBoundary({
   retryLabel?: string
   className?: string
 }) {
-  const [phase, setPhase] = useState<Phase>(loading ? 'blank' : 'content')
+  const afterParentSkeleton = useRevealOnMount()
+  // Cold boot / right after a parent skeleton: no delay, the skeleton is there from the first frame.
+  const [mountedAt] = useState(() =>
+    loading && (afterParentSkeleton || isColdBoot()) ? Date.now() : null,
+  )
+  const noHold = mountedAt !== null
+  const [phase, setPhase] = useState<Phase>(loading ? (noHold ? 'skeleton' : 'blank') : 'content')
   const [entered, setEntered] = useState(false)
   const [skeletonFading, setSkeletonFading] = useState(false)
   const motion = useMotionEnabled()
   const hasContentRef = useRef(false)
-  const skeletonShownAtRef = useRef<number | null>(null)
-  const loadingSinceRef = useRef<number | null>(null)
+  const skeletonShownAtRef = useRef<number | null>(mountedAt)
+  const loadingSinceRef = useRef<number | null>(mountedAt)
 
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = []
@@ -100,14 +108,16 @@ export function AsyncBoundary({
       if (loadingSinceRef.current === null) loadingSinceRef.current = Date.now()
       const elapsed = Date.now() - loadingSinceRef.current
       setPhase((current) => (current === 'skeleton' ? current : 'blank'))
-      if (elapsed < delayMs) {
+      if (skeletonShownAtRef.current !== null) {
+        setPhase('skeleton')
+      } else if (elapsed < delayMs) {
         timers.push(
           setTimeout(() => {
             skeletonShownAtRef.current = Date.now()
             setPhase('skeleton')
           }, delayMs - elapsed),
         )
-      } else if (skeletonShownAtRef.current === null) {
+      } else {
         skeletonShownAtRef.current = Date.now()
         setPhase('skeleton')
       }

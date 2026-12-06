@@ -485,13 +485,18 @@
 
 /*
  * Skeleton — docs/design/loading-spec-shopify.md : barres fines, pulsation d’opacité
- * .55 → 1 → .55 (1,6 s), aucun dégradé qui défile. Rien n’est visible pendant
- * les 250 premières ms (chargement rapide = aucun skeleton).
+ * .55 → 1 → .55 (1,6 s), aucun dégradé qui défile. En navigation / rechargement
+ * dans l’app, rien n’est visible pendant les 250 premières ms (chargement rapide =
+ * aucun skeleton). Au démarrage à froid (`html[data-boot]`, cf. motion/cold-boot.ts)
+ * le skeleton est là dès la première image : jamais de panneau vide.
  */
 :root {
   --skeleton-bar: #f1f1f1;
   --skeleton-block: #e9e9e9;
   --skeleton-delay: 250ms;
+}
+:root[data-boot] {
+  --skeleton-delay: 0ms;
 }
 .dark {
   --skeleton-bar: rgb(255 255 255 / 0.06);

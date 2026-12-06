@@ -8,6 +8,7 @@ export {
   MOTION_MAX_ANIMATED_ROWS,
 } from './tokens'
 export { isMotionTestEnv, useIsRtl, useMotionEnabled } from './motion-env'
+export { endColdBoot, installColdBootEnd, isColdBoot } from './cold-boot'
 export { MotionRoot } from './MotionRoot'
 export { MotionPage } from './MotionPage'
 export { useScrollRestoration } from './use-scroll-restoration'

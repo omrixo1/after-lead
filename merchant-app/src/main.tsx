@@ -1,4 +1,4 @@
-import { MotionRoot } from '@afterlead/ui'
+import { MotionRoot, installColdBootEnd } from '@afterlead/ui'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -9,6 +9,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { clearChunkReloadFlag } from '@/lib/lazy-with-retry'
 import { queryClient } from '@/lib/query-client'
 import { createAppQueryPersister, persistOptions } from '@/lib/query-persist'
+import { prefetchRoute } from '@/lib/route-prefetch'
 import { applyAppearance, cachedAppearance } from '@/lib/appearance'
 import { initTheme } from '@/lib/theme'
 import { applyStoredUiPreferences } from '@/lib/ui-preferences'
@@ -21,6 +22,9 @@ applyStoredUiPreferences()
 // Apparence cachée (fusionnée) : réappliquée avant le premier rendu React.
 applyAppearance(cachedAppearance())
 clearChunkReloadFlag()
+installColdBootEnd()
+// Reload / deep link: fetch the page's chunk alongside the app boot (its skeleton is already painted).
+prefetchRoute(window.location.pathname, null)
 
 const persister = createAppQueryPersister()
 
