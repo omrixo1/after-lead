@@ -120,6 +120,9 @@ export class ConfirmationService {
   >()
   private static readonly CACHE_TTL_MS = 30_000
   private static readonly SESSION_TTL_MS = 5_000
+  /** Throttle lock sweep on hot paths (session poll) — cron still sweeps via claim.releaseExpired. */
+  private static readonly SWEEP_TTL_MS = 5_000
+  private lastLockSweepAt = 0
 
   constructor(
     private readonly prisma: PrismaService,
@@ -144,37 +147,62 @@ export class ConfirmationService {
   }
 
   async sessionState(tenantId: string, agentUserId: string) {
-    await this.releaseExpiredLocks()
-    const session = await this.activeSession(tenantId, agentUserId)
-    if (session) await this.touchPresence(tenantId, agentUserId, session)
-    const prefs = await this.getPrefs(tenantId, agentUserId)
-    const stats = await this.stats(tenantId, agentUserId, prefs)
-    const agent = await this.prisma.user.findUnique({
-      where: { id: agentUserId },
-      select: { id: true, fullName: true, email: true },
+    // Hot path: throttle sweep + Promise.all independent reads (target ≤ 8 queries).
+    await this.releaseExpiredLocksThrottled()
+
+    const [session, agent, membership, settings] = await Promise.all([
+      this.activeSession(tenantId, agentUserId),
+      this.prisma.user.findUnique({
+        where: { id: agentUserId },
+        select: { id: true, fullName: true, email: true },
+      }),
+      this.getMembership(tenantId, agentUserId),
+      this.getSettingsCached(tenantId),
+    ])
+    const prefs = await this.prefsFromMembership(tenantId, agentUserId, membership)
+
+    // Presence keepalive is owned by the queue SSE stream — skip it here to stay ≤ 8 queries.
+    const statsP = this.stats(tenantId, agentUserId, prefs, {
+      membership,
+      session,
+      settings,
+      skipSweep: true,
     })
-    const membership = await this.getMembership(tenantId, agentUserId)
-
-    let state: 'NO_SESSION' | 'ACTIVE' | 'PAUSED' | 'ENDED' = 'NO_SESSION'
-    if (session) {
-      state = session.pausedAt ? 'PAUSED' : 'ACTIVE'
-    }
-
-    let currentLock = session
-      ? await this.prisma.confirmationLock.findFirst({
+    const lockP = session
+      ? this.prisma.confirmationLock.findFirst({
           where: {
             agentUserId,
             sessionId: session.id,
             kind: ConfirmationLockKind.CURRENT,
             expiresAt: { gt: new Date() },
           },
+          include: {
+            order: { select: { status: true, callbackAt: true, needsReviewAt: true } },
+          },
         })
-      : null
-    if (currentLock && (await this.dropLockIfOrderNotEligible(currentLock))) {
-      currentLock = null
+      : Promise.resolve(null)
+    const [stats, lockRow] = await Promise.all([statsP, lockP])
+
+    let currentLock = lockRow
+    if (currentLock) {
+      const order = currentLock.order
+      if (!order || !this.isStillQueueEligible(order)) {
+        await this.prisma.confirmationLock.deleteMany({
+          where: { orderId: currentLock.orderId, tenantId: currentLock.tenantId },
+        })
+        this.queueEvents.notifyOrderAvailable(currentLock.tenantId, {
+          reason: 'lock_released',
+          orderId: currentLock.orderId,
+        })
+        currentLock = null
+      }
     }
 
-    const settings = await this.getSettings(tenantId)
+    let state: 'NO_SESSION' | 'ACTIVE' | 'PAUSED' | 'ENDED' = 'NO_SESSION'
+    if (session) {
+      state = session.pausedAt ? 'PAUSED' : 'ACTIVE'
+    }
+
     const callHoursOpen = isWithinCallHours(new Date(), settings)
     return {
       state,
@@ -453,85 +481,119 @@ export class ConfirmationService {
    * - traitées (processed*) = toute ConfirmationAttempt non annulée (confirmée, rappel, no_answer, annulée…).
    * - confirmées (confirmed*) ⊆ traitées = outcome === 'confirmed' uniquement.
    */
-  async stats(tenantId: string, agentUserId: string, prefs?: ConfirmationPrefs) {
-    const p = prefs ?? (await this.getPrefs(tenantId, agentUserId))
-    const membership = await this.getMembership(tenantId, agentUserId)
-    const waiting = await this.countEligible(tenantId, agentUserId, p)
+  async stats(
+    tenantId: string,
+    agentUserId: string,
+    prefs?: ConfirmationPrefs,
+    reuse?: {
+      membership?: Awaited<ReturnType<ConfirmationService['getMembership']>>
+      session?: Awaited<ReturnType<ConfirmationService['activeSession']>> | null
+      settings?: TenantConfirmationSettingsDto
+      skipSweep?: boolean
+    },
+  ) {
+    const p = prefs ?? (await this.getPrefsCached(tenantId, agentUserId))
+    const membership = reuse?.membership ?? (await this.getMembership(tenantId, agentUserId))
+    const session =
+      reuse && 'session' in reuse ? reuse.session : await this.activeSession(tenantId, agentUserId)
 
     const dayStart = new Date()
     dayStart.setHours(0, 0, 0, 0)
     const now = new Date()
-
     const hourAhead = new Date(now.getTime() + 60 * 60 * 1000)
-    const callbackBase = {
-      tenantId,
-      isCod: true as const,
-      unreachableAt: null,
-      callbackAt: { not: null as null },
-      status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
-    }
 
-    const [
-      processedToday,
-      confirmedToday,
-      connectedStores,
-      nextCallback,
-      session,
-      callbacksOverdue,
-      callbacksDueNextHour,
-    ] = await Promise.all([
-      this.prisma.confirmationAttempt.count({
-        where: {
-          tenantId,
-          agentUserId,
-          undoneAt: null,
-          createdAt: { gte: dayStart },
-        },
+    // waiting (locks+count) ∥ one aggregate for today/callback scalars — no N+1 / duplicate session.
+    const [waiting, agg] = await Promise.all([
+      this.countEligible(tenantId, agentUserId, p, {
+        skipSweep: reuse?.skipSweep ?? false,
+        settings: reuse?.settings,
       }),
-      this.prisma.confirmationAttempt.count({
-        where: {
-          tenantId,
-          agentUserId,
-          undoneAt: null,
-          outcome: 'confirmed',
-          createdAt: { gte: dayStart },
-        },
-      }),
-      this.prisma.appConnection.count({
-        where: { tenantId, status: 'CONNECTED' },
-      }),
-      this.prisma.order.findFirst({
-        where: {
-          ...callbackBase,
-          callbackAt: { gt: now },
-        },
-        orderBy: { callbackAt: 'asc' },
-        select: { callbackAt: true },
-      }),
-      this.activeSession(tenantId, agentUserId),
-      this.prisma.order.count({
-        where: { ...callbackBase, callbackAt: { lte: now } },
-      }),
-      this.prisma.order.count({
-        where: { ...callbackBase, callbackAt: { gt: now, lte: hourAhead } },
-      }),
+      this.prisma.$queryRaw<
+        Array<{
+          processedToday: number
+          confirmedToday: number
+          connectedStores: number
+          nextCallbackAt: Date | null
+          callbacksOverdue: number
+          callbacksDueNextHour: number
+        }>
+      >`
+        SELECT
+          (
+            SELECT COUNT(*)::int FROM "ConfirmationAttempt"
+            WHERE "tenantId" = ${tenantId}
+              AND "agentUserId" = ${agentUserId}
+              AND "undoneAt" IS NULL
+              AND "createdAt" >= ${dayStart}
+          ) AS "processedToday",
+          (
+            SELECT COUNT(*)::int FROM "ConfirmationAttempt"
+            WHERE "tenantId" = ${tenantId}
+              AND "agentUserId" = ${agentUserId}
+              AND "undoneAt" IS NULL
+              AND outcome = 'confirmed'
+              AND "createdAt" >= ${dayStart}
+          ) AS "confirmedToday",
+          (
+            SELECT COUNT(*)::int FROM "AppConnection"
+            WHERE "tenantId" = ${tenantId} AND status = 'CONNECTED'
+          ) AS "connectedStores",
+          (
+            SELECT o."callbackAt" FROM "Order" o
+            WHERE o."tenantId" = ${tenantId}
+              AND o."isCod" = true
+              AND o."unreachableAt" IS NULL
+              AND o."callbackAt" IS NOT NULL
+              AND o."callbackAt" > ${now}
+              AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+            ORDER BY o."callbackAt" ASC
+            LIMIT 1
+          ) AS "nextCallbackAt",
+          (
+            SELECT COUNT(*)::int FROM "Order" o
+            WHERE o."tenantId" = ${tenantId}
+              AND o."isCod" = true
+              AND o."unreachableAt" IS NULL
+              AND o."callbackAt" IS NOT NULL
+              AND o."callbackAt" <= ${now}
+              AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+          ) AS "callbacksOverdue",
+          (
+            SELECT COUNT(*)::int FROM "Order" o
+            WHERE o."tenantId" = ${tenantId}
+              AND o."isCod" = true
+              AND o."unreachableAt" IS NULL
+              AND o."callbackAt" IS NOT NULL
+              AND o."callbackAt" > ${now}
+              AND o."callbackAt" <= ${hourAhead}
+              AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+          ) AS "callbacksDueNextHour"
+      `,
     ])
+    const row = agg[0] ?? {
+      processedToday: 0,
+      confirmedToday: 0,
+      connectedStores: 0,
+      nextCallbackAt: null,
+      callbacksOverdue: 0,
+      callbacksDueNextHour: 0,
+    }
 
     return {
       waiting,
       /** Toutes les tentatives agent aujourd’hui (tous outcomes). */
-      processedToday,
+      processedToday: Number(row.processedToday) || 0,
       /** Outcomes confirmed aujourd’hui (⊆ processedToday). */
-      confirmedToday,
+      confirmedToday: Number(row.confirmedToday) || 0,
       /** Tentatives de la session active (compteur session). */
       processedInSession: session?.processedCount ?? 0,
       /** Confirmées de la session (⊆ processedInSession). */
       confirmedInSession: session?.confirmedCount ?? 0,
       dailyGoal: membership.dailyConfirmationGoal,
-      hasConnectedStore: connectedStores > 0,
-      nextCallbackAt: nextCallback?.callbackAt?.toISOString() ?? null,
-      callbacksOverdue,
-      callbacksDueNextHour,
+      hasConnectedStore: (Number(row.connectedStores) || 0) > 0,
+      nextCallbackAt: row.nextCallbackAt ? new Date(row.nextCallbackAt).toISOString() : null,
+      callbacksOverdue: Number(row.callbacksOverdue) || 0,
+      callbacksDueNextHour: Number(row.callbacksDueNextHour) || 0,
     }
   }
 
@@ -3617,26 +3679,23 @@ export class ConfirmationService {
     tenantId: string,
     agentUserId: string,
     prefs: ConfirmationPrefs,
+    opts?: { skipSweep?: boolean; settings?: TenantConfirmationSettingsDto },
   ) {
-    await this.releaseExpiredLocks()
-    const settings = await this.getSettings(tenantId)
+    if (!opts?.skipSweep) await this.releaseExpiredLocksThrottled()
+    const settings = opts?.settings ?? (await this.getSettingsCached(tenantId))
     const now = new Date()
-    const [locked, phoneLocks] = await Promise.all([
-      this.prisma.confirmationLock.findMany({
-        where: { expiresAt: { gt: now } },
-        select: { orderId: true },
-      }),
-      this.prisma.confirmationPhoneLock.findMany({
-        where: { tenantId, expiresAt: { gt: now }, agentUserId: { not: agentUserId } },
-        select: { phoneNormalized: true },
-      }),
-    ])
-    const where = this.eligibleWhere(
-      tenantId,
-      prefs,
-      locked.map((l) => l.orderId),
-      settings,
-    )
+    // Exclude live locks via 1:1 relation (no findMany of all lock ids).
+    const phoneLocks = await this.prisma.confirmationPhoneLock.findMany({
+      where: { tenantId, expiresAt: { gt: now }, agentUserId: { not: agentUserId } },
+      select: { phoneNormalized: true },
+    })
+    const where = this.eligibleWhere(tenantId, prefs, [], settings)
+    ;(where.AND as Prisma.OrderWhereInput[]).push({
+      OR: [
+        { confirmationLock: { is: null } },
+        { confirmationLock: { is: { expiresAt: { lte: now } } } },
+      ],
+    })
     const busyPhones = phoneLocks
       .map((p) => p.phoneNormalized.replace(/\D/g, '').slice(-8))
       .filter((p) => p.length === 8)
@@ -3650,12 +3709,21 @@ export class ConfirmationService {
 
   private async getPrefs(tenantId: string, agentUserId: string): Promise<ConfirmationPrefs> {
     const m = await this.getMembership(tenantId, agentUserId)
+    return this.prefsFromMembership(tenantId, agentUserId, m)
+  }
+
+  private async prefsFromMembership(
+    tenantId: string,
+    agentUserId: string,
+    m: Awaited<ReturnType<ConfirmationService['getMembership']>>,
+  ): Promise<ConfirmationPrefs> {
     const raw = m.confirmationPrefs
     const prefs: ConfirmationPrefs =
       raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as ConfirmationPrefs) } : {}
     delete prefs.boutiqueIds
     if (this.stores) {
       // Store scope enforced on every queue query: switcher store ∩ allowed stores.
+      // OWNER/TENANT_ADMIN → scope.all with no DB hit.
       const scope = await this.stores.scopeFor({ tenantId, userId: agentUserId, role: m.role })
       let ids: string[] | undefined
       try {
@@ -3665,6 +3733,8 @@ export class ConfirmationService {
       }
       if (ids) prefs.boutiqueIds = ids
     }
+    const key = `${tenantId}:${agentUserId}`
+    if (this.cachesEnabled()) this.prefsCache.set(key, { at: Date.now(), value: prefs })
     return prefs
   }
 
@@ -3690,6 +3760,13 @@ export class ConfirmationService {
   }
 
   private async releaseExpiredLocks() {
+    await this.releaseExpiredLocksThrottled(true)
+  }
+
+  private async releaseExpiredLocksThrottled(force = false) {
+    const now = Date.now()
+    if (!force && now - this.lastLockSweepAt < ConfirmationService.SWEEP_TTL_MS) return
+    this.lastLockSweepAt = now
     await this.claim.releaseExpired()
   }
 

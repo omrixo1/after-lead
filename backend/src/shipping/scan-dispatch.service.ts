@@ -1006,41 +1006,146 @@ export class ScanDispatchService implements OnModuleInit {
     return { parcelOnly: true, today, state, toPrint, missing, index: null }
   }
 
+  /** Sidebar badge cache — called on every page; 30s per tenant/user/stores. */
+  private readonly navBadgeCache = new Map<
+    string,
+    { at: number; value: { count: number; late: number; toPrint: number; toScan: number; ready: number; waiting: number } }
+  >()
+  private static readonly NAV_BADGE_TTL_MS = 30_000
+
   /**
    * Sidebar badge for « Expédition »: late parcels + today's to-dos (to print, to scan, scanned waiting to send,
-   * sent waiting for the livreur). Returns the breakdown for the tooltip.
+   * sent waiting for the livreur). One aggregate SQL (≤2 queries) + 30s cache — never loads parcel rows / state().
    */
   async navBadge(tenantId: string, userId: string, storeIds?: string[]) {
-    // Lightweight: counters only — never load parcel rows. Cap fan-out like page().
-    const [{ counters }, station] = await allLimit(
-      [
-        () => this.today(tenantId, storeIds),
-        async () => {
-          try {
-            await this.assertParcelOnly(tenantId)
-            const [print, missing, state] = await allLimit(
-              [
-                () => this.toPrint(tenantId, storeIds),
-                () => this.missing(tenantId, userId, storeIds),
-                () => this.state(tenantId, userId, storeIds),
-              ] as const,
-              Math.min(2, REQUEST_DB_CONCURRENCY),
-            )
-            return {
-              toPrint: print.orderIds.length,
-              toScan: missing.total,
-              ready: state.items.filter((i) => i.status === 'SCANNED' || i.status === 'FAILED').length,
-            }
-          } catch {
-            return { toPrint: 0, toScan: 0, ready: 0 }
-          }
-        },
-      ] as const,
-      Math.min(2, REQUEST_DB_CONCURRENCY),
-    )
-    const late = counters.late
-    const waiting = counters.sent
-    const { toPrint, toScan, ready } = station
+    const key = `${tenantId}|${userId}|${(storeIds ?? []).slice().sort().join(',')}`
+    const hit = this.navBadgeCache.get(key)
+    if (hit && Date.now() - hit.at < ScanDispatchService.NAV_BADGE_TTL_MS) return hit.value
+
+    const value = await this.navBadgeFresh(tenantId, userId, storeIds)
+    this.navBadgeCache.set(key, { at: Date.now(), value })
+    return value
+  }
+
+  /** Cold path: single SQL returning all badge counters (plus optional store filter). */
+  private async navBadgeFresh(tenantId: string, userId: string, storeIds?: string[]) {
+    const { start, end } = tunisDayBounds()
+    const todayDay = tunisDay()
+    const storeSql =
+      storeIds && storeIds.length
+        ? Prisma.sql`AND o."boutiqueId" IN (${Prisma.join(storeIds)})`
+        : Prisma.empty
+
+    type Row = {
+      reservationMode: string | null
+      toPrint: number
+      toScan: number
+      ready: number
+      late: number
+      waiting: number
+    }
+    const rows = await this.prisma.$queryRaw<Row[]>`
+      WITH mode AS (
+        SELECT COALESCE("reservationMode"::text, 'SHELF') AS "reservationMode"
+        FROM "TenantInventorySettings"
+        WHERE "tenantId" = ${tenantId}
+        LIMIT 1
+      ),
+      batch AS (
+        SELECT id
+        FROM "ShipmentScanBatch"
+        WHERE "tenantId" = ${tenantId} AND "userId" = ${userId} AND "closedAt" IS NULL
+        ORDER BY "createdAt" DESC
+        LIMIT 1
+      ),
+      lot_counts AS (
+        SELECT
+          l.id,
+          l.status::text AS status,
+          l."handedOverAt",
+          to_char((l."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD') AS day,
+          (
+            SELECT COUNT(*)::int
+            FROM "Order" o
+            WHERE o."lotId" = l.id AND o.cancelled = false AND o."tenantId" = ${tenantId} ${storeSql}
+          ) AS cnt
+        FROM "ShipmentLot" l
+        WHERE l."tenantId" = ${tenantId}
+          AND l."carrierAccountId" IS NOT NULL
+          AND (
+            (l."createdAt" >= ${start} AND l."createdAt" < ${end})
+            OR (l."handedOverAt" >= ${start} AND l."handedOverAt" < ${end})
+            OR l.status IN ('OPEN'::"ShipmentLotStatus", 'CLOSED'::"ShipmentLotStatus")
+          )
+      )
+      SELECT
+        (SELECT "reservationMode" FROM mode) AS "reservationMode",
+        CASE
+          WHEN (SELECT "reservationMode" FROM mode) IS DISTINCT FROM 'PARCEL_ONLY' THEN 0
+          ELSE (
+            SELECT COUNT(*)::int
+            FROM "Order" o
+            WHERE o."tenantId" = ${tenantId}
+              AND o.status = 'CONFIRMED'::"OrderStatus"
+              AND o.cancelled = false
+              AND (
+                o."labelPrintedAt" IS NULL
+                OR COALESCE(o."labelPrintedVersion", 1) IS DISTINCT FROM o."labelVersion"
+              )
+              ${storeSql}
+          )
+        END AS "toPrint",
+        CASE
+          WHEN (SELECT "reservationMode" FROM mode) IS DISTINCT FROM 'PARCEL_ONLY' THEN 0
+          ELSE (
+            SELECT COUNT(*)::int
+            FROM "Order" o
+            WHERE o."tenantId" = ${tenantId}
+              AND o.status = 'CONFIRMED'::"OrderStatus"
+              AND o.cancelled = false
+              AND o."labelPrintedAt" IS NOT NULL
+              AND COALESCE(o."labelPrintedVersion", 1) = o."labelVersion"
+              AND EXISTS (
+                SELECT 1 FROM "WmsPrepackAllocation" a
+                WHERE a."orderId" = o.id AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM "ShipmentScanBatchItem" i
+                WHERE i."orderId" = o.id AND i."batchId" = (SELECT id FROM batch)
+              )
+              ${storeSql}
+          )
+        END AS "toScan",
+        CASE
+          WHEN (SELECT "reservationMode" FROM mode) IS DISTINCT FROM 'PARCEL_ONLY' THEN 0
+          ELSE (
+            SELECT COUNT(*)::int
+            FROM "ShipmentScanBatchItem" i
+            WHERE i."batchId" = (SELECT id FROM batch)
+              AND i.status IN ('SCANNED'::"ShipmentScanItemStatus", 'FAILED'::"ShipmentScanItemStatus")
+          )
+        END AS "ready",
+        COALESCE((
+          SELECT SUM(lc.cnt)::int
+          FROM lot_counts lc
+          WHERE lc.status NOT IN ('HANDED_OVER', 'DONE')
+            AND lc.day IS DISTINCT FROM ${todayDay}
+            AND lc.cnt > 0
+        ), 0) AS late,
+        COALESCE((
+          SELECT SUM(lc.cnt)::int
+          FROM lot_counts lc
+          WHERE lc.status NOT IN ('HANDED_OVER', 'DONE')
+            AND lc.day = ${todayDay}
+            AND lc.cnt > 0
+        ), 0) AS waiting
+    `
+    const r = rows[0] ?? { reservationMode: null, toPrint: 0, toScan: 0, ready: 0, late: 0, waiting: 0 }
+    const late = Number(r.late) || 0
+    const waiting = Number(r.waiting) || 0
+    const toPrint = Number(r.toPrint) || 0
+    const toScan = Number(r.toScan) || 0
+    const ready = Number(r.ready) || 0
     return { count: late + toPrint + toScan + ready + waiting, late, toPrint, toScan, ready, waiting }
   }
 

@@ -36,6 +36,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private readonly logger = new Logger(PrismaService.name)
   /** Session / direct client for interactive `$transaction` when runtime is PgBouncer txn mode. */
   private sessionClient: PrismaClient | null = null
+  /**
+   * Tiny dedicated pool for `runScheduledJob` bodies (see jobs-prisma.context).
+   * connection_limit=2 so crons cannot exhaust the HTTP runtime pool.
+   */
+  private jobsClient: PrismaClient | null = null
 
   constructor() {
     const rawUrl = resolveRuntimeDatabaseUrl()
@@ -215,11 +220,58 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     dbTrafficMeter.start()
   }
 
+  /**
+   * Background-job Prisma client (limit 2). Created lazily; HTTP keeps the main pool.
+   * Prefer `runWithJobsPrisma` + the PrismaModule proxy over calling this directly.
+   */
+  ensureJobsClient(): PrismaClient {
+    if (this.jobsClient) return this.jobsClient
+    const rawUrl = resolveRuntimeDatabaseUrl()
+    if (!rawUrl) return this
+    const info = describeDatabaseMode(rawUrl)
+    if (info.mode === 'local') return this
+    const jobsUrl = ensurePoolParams(rawUrl, 'jobs')
+    this.logger.log(
+      `Background jobs → dedicated Prisma pool (connection_limit=${readConnectionLimit(jobsUrl) ?? 2})`,
+    )
+    const meterOn =
+      dbTrafficMeter.enabled() ||
+      dbTrafficMeter.perRequestLogEnabled() ||
+      dbTrafficMeter.reqTimingEnabled() ||
+      perfEnabled()
+    let client: PrismaClient = new PrismaClient({
+      datasources: { db: { url: jobsUrl } },
+    })
+    if (meterOn) {
+      client = client.$extends({
+        query: {
+          $allOperations: async ({ args, query, model, operation }) => {
+            const t0 = Date.now()
+            try {
+              return await query(args)
+            } finally {
+              const label = `${model ?? 'raw'}.${operation}`
+              dbTrafficMeter.recordQuery(label, Date.now() - t0, label)
+              perfRecordQuery(Date.now() - t0, label)
+            }
+          },
+        },
+      }) as unknown as PrismaClient
+    }
+    installTransactionWatch(client, client, this.logger)
+    this.jobsClient = client
+    return client
+  }
+
   async onModuleDestroy() {
     dbTrafficMeter.stop()
     if (this.sessionClient) {
       await this.sessionClient.$disconnect().catch(() => undefined)
       this.sessionClient = null
+    }
+    if (this.jobsClient) {
+      await this.jobsClient.$disconnect().catch(() => undefined)
+      this.jobsClient = null
     }
     await this.$disconnect()
   }
@@ -244,19 +296,23 @@ function installTransactionWatch(client: PrismaClient, target: PrismaClient, log
  * Cap Prisma's client-side pool. Without connection_limit, Prisma defaults to
  * num_cpus*2+1 per process — lethal when several orphan Nest processes share Supabase.
  */
-function ensurePoolParams(url: string, kind: 'runtime' | 'session'): string {
+function ensurePoolParams(url: string, kind: 'runtime' | 'session' | 'jobs'): string {
   const info = describeDatabaseMode(url)
   if (info.mode === 'local') return url
   const defaultLimit =
     kind === 'session'
       ? Math.max(1, Number(process.env.DEV_API_SESSION_CONNECTION_LIMIT || 3))
-      : Math.max(1, Number(process.env.DEV_API_CONNECTION_LIMIT || 10))
-  const existing = readConnectionLimit(url)
-  // Transaction pooler (:6543): prefer at least 10 client slots (jobs stay capped separately).
+      : kind === 'jobs'
+        ? Math.max(1, Number(process.env.DEV_API_JOBS_CONNECTION_LIMIT || 2))
+        : Math.max(1, Number(process.env.DEV_API_CONNECTION_LIMIT || 10))
+  const existing = kind === 'jobs' ? null : readConnectionLimit(url)
+  // Transaction pooler (:6543): prefer at least 10 client slots for HTTP (jobs use a separate client).
   const limit =
-    kind === 'runtime' && (info.mode === 'supabase_transaction' || info.pgbouncer)
-      ? Math.max(existing ?? defaultLimit, 10)
-      : (existing ?? defaultLimit)
+    kind === 'jobs'
+      ? defaultLimit
+      : kind === 'runtime' && (info.mode === 'supabase_transaction' || info.pgbouncer)
+        ? Math.max(existing ?? defaultLimit, 10)
+        : (existing ?? defaultLimit)
   const timeout = Math.max(1, Number(process.env.DEV_API_POOL_TIMEOUT || 20))
   return withPrismaPoolParams(url, {
     connectionLimit: limit,
@@ -264,6 +320,7 @@ function ensurePoolParams(url: string, kind: 'runtime' | 'session'): string {
     socketTimeoutSec: Math.max(5, Number(process.env.PRISMA_SOCKET_TIMEOUT_SEC || 60)),
     connectTimeoutSec: Number(process.env.PRISMA_CONNECT_TIMEOUT_SEC) || undefined,
     pgbouncer: info.mode === 'supabase_transaction' || info.pgbouncer,
-    applicationName: kind === 'session' ? 'afterlead-api-session' : 'afterlead-api',
+    applicationName:
+      kind === 'session' ? 'afterlead-api-session' : kind === 'jobs' ? 'afterlead-api-jobs' : 'afterlead-api',
   })
 }

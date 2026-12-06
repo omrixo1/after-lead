@@ -249,6 +249,8 @@ try {
 
 // Always on for local hang diagnosis (ReqTiming + DbTrafficMeter). Never unset from here.
 env.LOG_REQ_TIMING = '1'
+// Local remote-DB: floor cron stamps so jobs cannot starve the HTTP pool.
+if (!env.JOBS_MIN_INTERVAL_MS) env.JOBS_MIN_INTERVAL_MS = '60000'
 
 const logsDir = path.join(backend, 'logs')
 fs.mkdirSync(logsDir, { recursive: true })
