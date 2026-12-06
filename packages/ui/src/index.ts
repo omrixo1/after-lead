@@ -96,6 +96,8 @@ export {
   ASYNC_MIN_SKELETON_MS,
   ASYNC_TIMEOUT_MS,
 } from './components/async-boundary'
+export { LoadingCrossfade, useSkeletonExit } from './components/loading-crossfade'
+export { RollingNumber } from './components/rolling-number'
 export { Input } from './components/input'
 export { Badge, badgeVariants } from './components/badge'
 export {

@@ -236,6 +236,22 @@ export function DataTable({
   }
   const rows = loading || isEmpty ? null : children
   const rowMotion = useRowMotion(rows, motionEnabled)
+  // Skeleton rows that were on screen fade out over the first real rows (same column grid).
+  const loadingSinceRef = useRef<number | null>(null)
+  const [skeletonFading, setSkeletonFading] = useState(false)
+  useLayoutEffect(() => {
+    if (loading) {
+      if (loadingSinceRef.current == null) loadingSinceRef.current = Date.now()
+      setSkeletonFading(false)
+      return
+    }
+    const since = loadingSinceRef.current
+    loadingSinceRef.current = null
+    if (since == null || !motionEnabled || Date.now() - since < 250) return
+    setSkeletonFading(true)
+    const id = setTimeout(() => setSkeletonFading(false), 150)
+    return () => clearTimeout(id)
+  }, [loading, motionEnabled])
   let stickyLeft = 0
   const stickyOffsets = shownColumns.map((column) => {
     if (!column.sticky) return null
@@ -306,46 +322,49 @@ export function DataTable({
     </thead>
   )
 
+  const skeletonRowsEl = Array.from({ length: skeletonRows }, (_, index) => (
+    <tr key={index} className={cn(sizes.row, dt.line)}>
+      {shownColumns.map((column, colIndex) => (
+        <td
+          key={column.id}
+          style={
+            column.stickyEnd
+              ? { right: 0 }
+              : column.sticky
+                ? { left: stickyOffsets[colIndex] ?? 0 }
+                : undefined
+          }
+          className={cn(
+            'px-3 align-middle',
+            sizes.cell,
+            (column.sticky || column.stickyEnd) && cn(dt.stickyCell, dt.surface),
+            column.stickyEnd && 'end-0 px-0',
+          )}
+        >
+          {renderSkeletonCell ? (
+            renderSkeletonCell(column, index)
+          ) : (
+            <SkeletonBar
+              width={skeletonBarWidth(index, colIndex)}
+              className={cn(column.align === 'end' && 'ms-auto')}
+            />
+          )}
+        </td>
+      ))}
+    </tr>
+  ))
+
   const tbody = (
     <tbody
       data-dimmed={dimmed && !loading ? '' : undefined}
       className={cn(
         'relative z-0 transition-opacity duration-150 motion-reduce:transition-none',
         dimmed && !loading && 'pointer-events-none opacity-50',
+        skeletonFading && 'content-reveal',
       )}
     >
       {loading
-        ? Array.from({ length: skeletonRows }, (_, index) => (
-            <tr key={index} className={cn(sizes.row, dt.line)}>
-              {shownColumns.map((column, colIndex) => (
-                <td
-                  key={column.id}
-                  style={
-                    column.stickyEnd
-                      ? { right: 0 }
-                      : column.sticky
-                        ? { left: stickyOffsets[colIndex] ?? 0 }
-                        : undefined
-                  }
-                  className={cn(
-                    'px-3 align-middle',
-                    sizes.cell,
-                    (column.sticky || column.stickyEnd) && cn(dt.stickyCell, dt.surface),
-                    column.stickyEnd && 'end-0 px-0',
-                  )}
-                >
-                  {renderSkeletonCell ? (
-                    renderSkeletonCell(column, index)
-                  ) : (
-                    <SkeletonBar
-                      width={skeletonBarWidth(index, colIndex)}
-                      className={cn(column.align === 'end' && 'ms-auto')}
-                    />
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))
+        ? skeletonRowsEl
         : isEmpty
           ? (
               <tr>
@@ -365,6 +384,19 @@ export function DataTable({
             )}
     </tbody>
   )
+
+  const skeletonOverlay = (withHeader: boolean) =>
+    skeletonFading ? (
+      <table
+        aria-hidden
+        className="skeleton-crossfade-out absolute inset-x-0 top-0 w-full table-fixed border-separate border-spacing-0 text-label [&_thead]:invisible"
+        style={{ ['--skeleton-delay' as string]: '0ms' }}
+      >
+        {colgroup}
+        {withHeader ? theadRow : null}
+        <tbody>{skeletonRowsEl}</tbody>
+      </table>
+    ) : null
 
   const columnPicker =
     pickable.length > 0 ? (
@@ -448,7 +480,7 @@ export function DataTable({
             <div
               ref={bodyScrollRef}
               data-dt-body-scroll
-              className="overflow-x-auto overflow-y-clip"
+              className="relative overflow-x-auto overflow-y-clip"
               onScroll={() => syncScroll('body')}
             >
               <table
@@ -459,6 +491,7 @@ export function DataTable({
                 {colgroup}
                 {tbody}
               </table>
+              {skeletonOverlay(false)}
             </div>
           </>
         ) : (
@@ -468,7 +501,7 @@ export function DataTable({
               Horizontal scroll only: overflow-y:clip so this wrapper is not a Y scrollport
               (overflow-x:auto + overflow-y:visible would compute to auto/auto and break sticky thead).
             */}
-            <div className="overflow-x-auto overflow-y-clip">
+            <div className="relative overflow-x-auto overflow-y-clip">
               <table
                 className="w-full table-fixed border-separate border-spacing-0 text-label"
                 aria-label={label}
@@ -478,6 +511,7 @@ export function DataTable({
                 {theadRow}
                 {tbody}
               </table>
+              {skeletonOverlay(true)}
             </div>
           </>
         )}

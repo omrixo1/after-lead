@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 
 import { cn } from '../cn'
-import { TweenNumber } from '../motion/TweenNumber'
+import { RollingNumber } from './rolling-number'
 
 /**
- * Carte KPI universelle : libellé 12 px, valeur 24 px interpolée
- * quand elle change (400 ms via le système de mouvement).
+ * Carte KPI universelle : libellé 12 px, valeur 24 px dont les chiffres qui
+ * changent roulent (`RollingNumber`).
  */
 function KpiCard({
   label,
@@ -35,7 +35,9 @@ function KpiCard({
         className="text-kpi-value nums mt-1 text-foreground"
         title={valueTitle}
       >
-        {typeof value === 'number' ? <TweenNumber value={value} format={format} /> : value}
+        <RollingNumber
+          value={typeof value === 'number' ? (format ?? ((n: number) => String(Math.round(n))))(value) : value}
+        />
       </p>
       {hint ? (
         <div className="text-body-sm mt-1 min-w-0 truncate text-muted-foreground">

@@ -526,7 +526,7 @@
 .skeleton-root {
   animation: skeleton-hold var(--skeleton-delay) linear;
 }
-/* Sidebar skeleton on the dark shell: white 8–10 %, rows staggered top → bottom (25 ms each). */
+/* Sidebar skeleton on the dark shell: white 8–10 %, rows staggered top → bottom (40 ms each). */
 .skeleton-on-dark {
   --skeleton-bar: rgb(255 255 255 / 0.09);
 }
@@ -540,7 +540,7 @@
 }
 .boot-row {
   animation: boot-row-in 150ms ease-out both;
-  animation-delay: calc(var(--row, 0) * 25ms);
+  animation-delay: calc(var(--row, 0) * 40ms);
 }
 .boot-shell .skeleton-bar {
   animation: skeleton-pulse 1.6s ease-in-out infinite;
@@ -558,6 +558,55 @@
 .async-boundary-enter,
 .content-reveal {
   animation: motion-fade-in 150ms ease-out both;
+}
+
+/* Skeleton → content crossfade: the bars fade out in place (120 ms) over the content fading in. */
+@keyframes motion-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.skeleton-crossfade-out {
+  pointer-events: none;
+  animation: motion-fade-out 120ms ease-out both;
+}
+
+/* Rolling digits: a changed digit drops in from above, the old one leaves upwards. */
+@keyframes rolling-digit-in {
+  from {
+    opacity: 0;
+    transform: translateY(-150%) scale(0.75);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rolling-digit-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-150%) scale(0.75);
+  }
+}
+.rolling-slot {
+  position: relative;
+  display: inline-block;
+}
+.rolling-digit-in {
+  display: inline-block;
+  animation: rolling-digit-in 100ms ease-out both;
+}
+.rolling-digit-out {
+  position: absolute;
+  inset: 0;
+  animation: rolling-digit-out 250ms ease-out both;
 }
 
 /* Top navigation progress bar (2 px, brand orange) — only after 400 ms of pending navigation. */
@@ -595,6 +644,9 @@
 [data-motion='reduced'] .skeleton-pulse,
 [data-motion='reduced'] .boot-row,
 [data-motion='reduced'] .boot-shell .skeleton-bar,
+[data-motion='reduced'] .rolling-digit-in,
+[data-motion='reduced'] .rolling-digit-out,
+[data-motion='reduced'] .skeleton-crossfade-out,
 [data-motion='reduced'] .nav-progress-bar {
   animation: none !important;
 }
@@ -613,6 +665,9 @@
   :root:not([data-motion='normal']) .skeleton-pulse,
   :root:not([data-motion='normal']) .boot-row,
   :root:not([data-motion='normal']) .boot-shell .skeleton-bar,
+  :root:not([data-motion='normal']) .rolling-digit-in,
+  :root:not([data-motion='normal']) .rolling-digit-out,
+  :root:not([data-motion='normal']) .skeleton-crossfade-out,
   :root:not([data-motion='normal']) .nav-progress-bar {
     animation: none !important;
   }

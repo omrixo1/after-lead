@@ -7,6 +7,7 @@ import {
 import { Loader2 } from 'lucide-react'
 
 import { cn } from '../cn'
+import { useMotionEnabled } from '../motion/motion-env'
 import { Button } from './button'
 
 export const ASYNC_DELAY_MS = 250
@@ -26,8 +27,9 @@ type Phase = 'blank' | 'skeleton' | 'content' | 'error'
  *   « Réessayer » remplace le skeleton — jamais de skeleton infini ;
  * - un re-chargement avec du contenu déjà affiché garde le contenu visible
  *   avec un petit spinner (pas de retour au skeleton) ;
- * - la transition skeleton → contenu se fait en fondu (150 ms, classe
- *   `.async-boundary-enter` de motion.css).
+ * - la transition skeleton → contenu est un fondu croisé sur place : le contenu
+ *   entre en 150 ms (`.async-boundary-enter`) pendant que le skeleton, posé
+ *   par-dessus, s’efface en 120 ms (`.skeleton-crossfade-out`).
  */
 export function AsyncBoundary({
   loading,
@@ -58,6 +60,8 @@ export function AsyncBoundary({
 }) {
   const [phase, setPhase] = useState<Phase>(loading ? 'blank' : 'content')
   const [entered, setEntered] = useState(false)
+  const [skeletonFading, setSkeletonFading] = useState(false)
+  const motion = useMotionEnabled()
   const hasContentRef = useRef(false)
   const skeletonShownAtRef = useRef<number | null>(null)
   const loadingSinceRef = useRef<number | null>(null)
@@ -118,10 +122,12 @@ export function AsyncBoundary({
     // Chargement terminé.
     loadingSinceRef.current = null
     const finish = () => {
+      const skeletonWasShown = skeletonShownAtRef.current !== null
       hasContentRef.current = true
       skeletonShownAtRef.current = null
       setPhase('content')
       setEntered(true)
+      if (skeletonWasShown && motion) setSkeletonFading(true)
     }
     if (skeletonShownAtRef.current !== null) {
       const shownFor = Date.now() - skeletonShownAtRef.current
@@ -132,7 +138,13 @@ export function AsyncBoundary({
     }
     finish()
     return () => timers.forEach(clearTimeout)
-  }, [loading, error, delayMs, minSkeletonMs, timeoutMs])
+  }, [loading, error, delayMs, minSkeletonMs, timeoutMs, motion])
+
+  useEffect(() => {
+    if (!skeletonFading) return
+    const id = setTimeout(() => setSkeletonFading(false), 150)
+    return () => clearTimeout(id)
+  }, [skeletonFading])
 
   if (phase === 'error') {
     return (
@@ -171,6 +183,15 @@ export function AsyncBoundary({
   return (
     <div className={cn('relative', className)}>
       <div className={entered ? 'async-boundary-enter' : undefined}>{children}</div>
+      {skeletonFading ? (
+        <div
+          aria-hidden
+          className="skeleton-crossfade-out absolute inset-x-0 top-0"
+          style={{ ['--skeleton-delay' as string]: '0ms' }}
+        >
+          {skeleton}
+        </div>
+      ) : null}
       {refetching ? (
         <span
           aria-hidden
