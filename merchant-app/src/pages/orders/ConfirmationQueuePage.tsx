@@ -435,7 +435,7 @@ function OutcomeHint({
   return (
     <kbd
       className={cn(
-        'pointer-events-none ms-auto shrink-0 rounded px-1.5 py-px font-sans text-body-xs',
+        'pointer-events-none ms-auto inline-flex h-[20px] shrink-0 items-center rounded px-1.5 font-sans text-call-key',
         dark ? 'bg-white/20 text-inherit' : 'bg-fill text-content-secondary shadow-[inset_0_0_0_1px_var(--border)]',
         className,
       )}
@@ -573,15 +573,15 @@ function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || zoneMissing
   const blockReason = confirmBlocked ? confirmBlockReason(emptyOrder, toAddressValue(order), t) : null
   const outcomeBtn =
-    'inline-flex h-9 w-full items-center justify-start gap-2 rounded-full border border-surface-border bg-card px-3 text-body-md shadow-[0_0_0_1px_rgba(0,0,0,0.07)] transition-colors disabled:opacity-45 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
+    'inline-flex h-full max-h-[60px] min-h-[52px] w-full items-center justify-start self-center gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action shadow-[0_0_0_1px_rgba(0,0,0,0.07)] transition-colors disabled:opacity-45 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
   const outcomeSelected = 'bg-fill-active shadow-[inset_0_0_0_1.5px_hsl(var(--foreground))]'
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <section className={confirmShellCard}>
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3">
+      <section className={cn(confirmShellCard, 'flex flex-[1_1_auto] flex-col justify-center')}>
         <div className="mb-3 flex items-center gap-2">
-          <h3 className="text-body-md font-semibold text-foreground">{t('confirmationQueue.call.panel')}</h3>
-          <span className="ms-auto text-body-sm text-muted-foreground">
+          <h3 className="text-call-title text-foreground">{t('confirmationQueue.call.panel')}</h3>
+          <span className="ms-auto text-call-meta text-muted-foreground">
             {t('confirmationQueue.call.attempt', {
               current: props.attemptCount + 1,
               max: props.maxAttempts,
@@ -591,7 +591,7 @@ function DecisionPanel(props: {
         <div className="flex items-center gap-2">
           <a
             href={`tel:${order.phoneE164}`}
-            className="min-w-0 text-chart-value leading-7 tracking-tight text-foreground tabular-nums"
+            className="-my-[5px] min-w-0 py-[5px] text-call-phone text-foreground"
             dir="ltr"
           >
             {order.phone}
@@ -601,41 +601,41 @@ function DecisionPanel(props: {
             aria-label={t('confirmationQueue.copyNumber')}
             title={t('confirmationQueue.copyHint')}
             onClick={props.onCopyPhone}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover"
+            className="relative inline-flex size-[32px] shrink-0 items-center justify-center rounded-full text-muted-foreground after:absolute after:-inset-1.5 after:content-[''] hover:bg-surface-hover"
           >
-            {copied ? <Check className="size-4 text-success-strong" /> : <ClipboardCopy className="size-4" />}
+            {copied ? <Check className="size-[18px] text-success-strong" /> : <ClipboardCopy className="size-[18px]" />}
           </button>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-[10px]">
           <a
             href={`tel:${order.phoneE164}`}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-foreground text-body-md font-medium text-background transition-opacity hover:opacity-90"
+            className="inline-flex h-[48px] items-center justify-center gap-2 rounded-full bg-foreground text-call-action text-background transition-opacity hover:opacity-90"
           >
-            <Phone className="size-4" />
+            <Phone className="size-[18px]" />
             {t('confirmationQueue.call')}
           </a>
           <a
             href={whatsappUrl(order.phoneE164 || order.phone)}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-surface-border bg-card text-body-md font-medium text-foreground shadow-[0_0_0_1px_rgba(0,0,0,0.07)] hover:bg-surface-hover"
+            className="inline-flex h-[48px] items-center justify-center gap-2 rounded-full border border-surface-border bg-card text-call-action text-foreground shadow-[0_0_0_1px_rgba(0,0,0,0.07)] hover:bg-surface-hover"
           >
-            <span className="size-3.5 shrink-0 rounded-full bg-[#25D366]" aria-hidden />
+            <span className="size-[18px] shrink-0 rounded-full bg-[#25D366]" aria-hidden />
             {t('confirmationQueue.whatsapp')}
           </a>
         </div>
       </section>
 
-      <section className={cn(confirmShellCard, 'flex min-h-0 flex-1 flex-col')}>
-        <h3 className="mb-3 text-body-md font-semibold text-foreground">{t('confirmationQueue.callResult')}</h3>
+      <section className={cn(confirmShellCard, 'flex min-h-0 flex-[2_1_auto] flex-col overflow-y-auto')}>
+        <h3 className="mb-3 shrink-0 text-call-title text-foreground">{t('confirmationQueue.callResult')}</h3>
 
-        <div className="flex w-full overflow-hidden rounded-full">
+        <div className="flex w-full shrink-0 overflow-hidden rounded-full">
           <button
             type="button"
             disabled={disabled || confirmBlocked}
             aria-label={t('confirmationQueue.confirmAria')}
             className={cn(
-              'inline-flex h-10 min-w-0 flex-1 items-center justify-start gap-2 rounded-s-full px-3 text-body-md font-medium transition-colors',
+              'inline-flex h-[56px] min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-call-confirm transition-colors',
               confirmBlocked
                 ? 'cursor-not-allowed bg-black/[0.13] text-white dark:bg-white/[0.12] dark:text-[#8a8a8a]'
                 : 'bg-foreground text-background hover:opacity-90 disabled:opacity-50',
@@ -663,10 +663,10 @@ function DecisionPanel(props: {
                 transition={{ type: 'spring', stiffness: 500, damping: 22 }}
                 className="inline-flex shrink-0"
               >
-                <Check className="size-4" />
+                <Check className="size-[20px]" />
               </motion.span>
             ) : (
-              <CheckCircle2 className="size-4 shrink-0" />
+              <CheckCircle2 className="size-[20px] shrink-0" />
             )}
             <span className="truncate">
               {props.okFlash
@@ -688,13 +688,13 @@ function DecisionPanel(props: {
                 disabled={disabled || confirmBlocked}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
-                  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-e-full border-s border-surface-border transition-colors',
+                  'inline-flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-e-full border-s border-surface-border transition-colors',
                   confirmBlocked
                     ? 'cursor-not-allowed bg-black/[0.13] text-white dark:bg-white/[0.12] dark:text-[#8a8a8a]'
                     : 'bg-foreground text-background',
                 )}
               >
-                <ChevronDown className="size-4 opacity-90" />
+                <ChevronDown className="size-[20px] opacity-90" />
               </button>
             </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -755,13 +755,13 @@ function DecisionPanel(props: {
         </DropdownMenu>
         </div>
         {blockReason ? (
-          <p className="mt-2 flex items-center gap-1.5 text-body-sm text-critical-strong dark:text-[#ffb4ab]" role="status">
+          <p className="mt-2 flex shrink-0 items-center gap-1.5 text-call-meta text-critical-strong dark:text-[#ffb4ab]" role="status">
             <span className="size-1.5 shrink-0 rounded-full bg-critical-strong" aria-hidden />
             <span className="min-w-0">{blockReason}</span>
             {zoneMissing ? (
               <button
                 type="button"
-                className="ms-auto shrink-0 font-medium text-foreground underline underline-offset-2"
+                className="-my-[15px] ms-auto shrink-0 py-[15px] font-medium text-foreground underline underline-offset-2"
                 onClick={props.onCompleteAddress}
               >
                 {t('confirmationQueue.confirm.completeAddress')}
@@ -770,7 +770,7 @@ function DecisionPanel(props: {
           </p>
         ) : null}
 
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid min-h-0 flex-1 auto-rows-fr grid-cols-2 gap-[10px]">
           <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
             <DropdownMenuTrigger asChild>
               <button
@@ -783,9 +783,9 @@ function DecisionPanel(props: {
                   props.recallMenuOpen && outcomeSelected,
                 )}
               >
-                <PhoneForwarded className="size-4 shrink-0" />
+                <PhoneForwarded className="size-[18px] shrink-0" />
                 <span className="truncate">{t('confirmationQueue.outcome.recall')}</span>
-                <ChevronDown className="size-4 shrink-0 opacity-80" />
+                <ChevronDown className="size-[18px] shrink-0 opacity-80" />
                 <OutcomeHint>R</OutcomeHint>
               </button>
             </DropdownMenuTrigger>
@@ -836,7 +836,7 @@ function DecisionPanel(props: {
             onClick={() => onOutcome('hesitant')}
             className={cn(outcomeBtn, btnSoft)}
           >
-            <HelpCircle className="size-4 shrink-0" />
+            <HelpCircle className="size-[18px] shrink-0" />
             <span className="truncate">{t('confirmationQueue.outcome.hesitant')}</span>
             <OutcomeHint>H</OutcomeHint>
           </button>
@@ -846,7 +846,7 @@ function DecisionPanel(props: {
             onClick={() => onOutcome('no_answer')}
             className={cn(outcomeBtn, btnSoft)}
           >
-            <PhoneMissed className="size-4 shrink-0" />
+            <PhoneMissed className="size-[18px] shrink-0" />
             <span className="truncate">{t('confirmationQueue.outcome.noAnswer')}</span>
             <OutcomeHint>N</OutcomeHint>
           </button>
@@ -856,7 +856,7 @@ function DecisionPanel(props: {
             onClick={() => onOutcome('busy')}
             className={cn(outcomeBtn, btnSoft)}
           >
-            <Ban className="size-4 shrink-0" />
+            <Ban className="size-[18px] shrink-0" />
             <span className="truncate">{t('confirmationQueue.outcome.busy')}</span>
             <OutcomeHint>O</OutcomeHint>
           </button>
@@ -866,7 +866,7 @@ function DecisionPanel(props: {
             onClick={() => onOutcome('phone_off')}
             className={cn(outcomeBtn, btnSoft)}
           >
-            <PhoneOff className="size-4 shrink-0" />
+            <PhoneOff className="size-[18px] shrink-0" />
             <span className="truncate">{t('confirmationQueue.outcome.phoneOff')}</span>
             <OutcomeHint>E</OutcomeHint>
           </button>
@@ -880,7 +880,7 @@ function DecisionPanel(props: {
               chipPanel === 'cancel' && outcomeSelected,
             )}
           >
-            <XCircle className="size-4 shrink-0" />
+            <XCircle className="size-[18px] shrink-0" />
             <span className="truncate">{t('common.cancel')}</span>
             <OutcomeHint>A</OutcomeHint>
           </button>
@@ -896,7 +896,7 @@ function DecisionPanel(props: {
                 type="datetime-local"
                 value={props.customCallback}
                 onChange={(e) => props.onCustomCallbackChange(e.target.value)}
-                className="h-10 rounded-lg border border-surface-border bg-surface-2 px-2 text-button dark:border-white/10"
+                className="h-[44px] rounded-lg border border-surface-border bg-surface-2 px-2 text-button dark:border-white/10"
               />
               <button
                 type="button"
@@ -907,7 +907,7 @@ function DecisionPanel(props: {
                     callbackAt: new Date(props.customCallback).toISOString(),
                   })
                 }
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-warning-strong px-3.5 text-body-md text-on-inverse disabled:opacity-40"
+                className="inline-flex h-[44px] items-center gap-1.5 rounded-lg bg-warning-strong px-3.5 text-body-md text-on-inverse disabled:opacity-40"
               >
                 <CalendarClock className="size-4" />
                 {t('confirmationQueue.schedule')}
@@ -915,7 +915,7 @@ function DecisionPanel(props: {
               <button
                 type="button"
                 onClick={() => props.onRecallCustomChange(false)}
-                className="h-10 px-2 text-body-md text-content-secondary underline-offset-2 hover:underline"
+                className="h-[44px] px-2 text-body-md text-content-secondary underline-offset-2 hover:underline"
               >
                 {t('common.close')}
               </button>
@@ -937,7 +937,7 @@ function DecisionPanel(props: {
                   type="button"
                   disabled={disabled}
                   onClick={() => onOutcome(chip.outcome, { reason: chip.reason })}
-                  className="inline-flex h-10 min-w-0 items-center gap-2 rounded-lg border border-critical-soft bg-surface-2 px-2.5 text-start text-body-md text-content transition-colors hover:bg-critical-soft disabled:opacity-50"
+                  className="inline-flex h-[44px] min-w-0 items-center gap-2 rounded-lg border border-critical-soft bg-surface-2 px-2.5 text-start text-body-md text-content transition-colors hover:bg-critical-soft disabled:opacity-50"
                 >
                   <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-critical-strong text-body-xs text-on-inverse">
                     {chip.key}
@@ -950,15 +950,15 @@ function DecisionPanel(props: {
           </div>
         ) : null}
 
-        <div className="my-3 h-px bg-surface-border-subtle dark:bg-white/[0.06]" />
-        <div className="mt-auto grid grid-cols-2 gap-2">
+        <div className="my-3 h-px shrink-0 bg-surface-border-subtle dark:bg-white/[0.06]" />
+        <div className="mt-auto grid shrink-0 grid-cols-2 gap-[10px]">
           <button
             type="button"
             disabled={disabled}
             onClick={props.onSkip}
-            className="inline-flex h-9 items-center justify-start gap-2 rounded-full px-3 text-body-md text-muted-foreground hover:bg-surface-hover"
+            className="inline-flex h-[44px] items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action text-content-secondary hover:bg-surface-hover disabled:opacity-50"
           >
-            <SkipForward className="size-4" />
+            <SkipForward className="size-[18px]" />
             {t('confirmationQueue.skip')}
             <OutcomeHint>P</OutcomeHint>
           </button>
@@ -966,9 +966,9 @@ function DecisionPanel(props: {
             type="button"
             disabled={disabled}
             onClick={props.onEdit}
-            className="inline-flex h-9 items-center justify-start gap-2 rounded-full px-3 text-body-md text-muted-foreground hover:bg-surface-hover"
+            className="inline-flex h-[44px] items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action text-content-secondary hover:bg-surface-hover disabled:opacity-50"
           >
-            <Pencil className="size-4 shrink-0" />
+            <Pencil className="size-[18px] shrink-0" />
             {t('common.edit')}
             <OutcomeHint>M</OutcomeHint>
           </button>
@@ -2715,7 +2715,7 @@ export function ConfirmationQueuePage() {
           }
         />
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-3 overflow-hidden px-4 pt-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_380px] lg:pb-4">
+        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-3 overflow-hidden px-4 pt-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:pb-4 min-[1280px]:lg:grid-cols-[minmax(0,1fr)_420px]">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={order.id}
@@ -3181,7 +3181,7 @@ export function ConfirmationQueuePage() {
           </AnimatePresence>
 
           {/* Panneau décision — colonne droite sticky (desktop) */}
-          <aside className="sticky top-[52px] hidden max-h-[calc(100vh-52px-1rem)] min-h-0 w-full flex-col gap-3 overflow-auto lg:flex lg:w-[380px] lg:shrink-0">
+          <aside className="sticky top-0 hidden h-full min-h-0 w-full flex-col gap-3 overflow-y-auto lg:flex lg:w-[360px] lg:shrink-0 min-[1280px]:lg:w-[420px]">
             <DecisionPanel
               okFlash={okFlash}
               order={order}

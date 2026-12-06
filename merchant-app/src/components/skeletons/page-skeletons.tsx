@@ -355,7 +355,7 @@ export function ConfirmationQueueSkeleton() {
         <Skeleton className="h-8 w-20 rounded-lg" />
         <Skeleton className="h-8 w-24 rounded-lg" />
       </div>
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px] min-[1280px]:lg:grid-cols-[minmax(0,1fr)_420px]">
         {/* Order column: customer · address · products · delivery cards. */}
         <div className="flex flex-col gap-3">
         <div className="rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
@@ -393,29 +393,35 @@ export function ConfirmationQueueSkeleton() {
           <Skeleton className="h-28 w-full rounded-[20px]" />
         </div>
         </div>
-        {/* Call + outcome cards (380px). */}
+        {/* Call + outcome cards (420px, 360px under 1280): call card, then a result card that fills the height. */}
         <div className="flex flex-col gap-3">
-        <div className="rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="size-8 rounded-lg" />
+          <div className="space-y-3 rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-5 w-16" />
+              <Skeleton className="h-4 w-20" />
+            </div>
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-9 w-52" />
+              <Skeleton className="size-8 rounded-full" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Skeleton className="h-12 rounded-full" />
+              <Skeleton className="h-12 rounded-full" />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Skeleton className="h-11 rounded-lg" />
-            <Skeleton className="h-11 rounded-lg" />
+          <div className="flex flex-1 flex-col gap-3 rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-14 w-full rounded-full" />
+            <div className="grid flex-1 auto-rows-fr grid-cols-2 gap-2.5">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Skeleton key={i} className="min-h-[52px] rounded-full" />
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 border-t border-surface-border pt-3">
+              <Skeleton className="h-11 rounded-full" />
+              <Skeleton className="h-11 rounded-full" />
+            </div>
           </div>
-          <Skeleton className="h-3 w-32" />
-          <Skeleton className="h-12 w-full rounded-lg" />
-          <div className="grid grid-cols-2 gap-2">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-9 rounded-full" />
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-2 border-t border-surface-border pt-3">
-            <Skeleton className="h-9 rounded-full" />
-            <Skeleton className="h-9 rounded-full" />
-          </div>
-        </div>
         </div>
       </div>
     </div>
