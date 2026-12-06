@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { StockLinePreview, StockPreviewResult } from '@/lib/inventory-api'
 
-import { parcelConfirmState } from './confirmation-parcel'
+import { parcelCheckPending, parcelConfirmState } from './confirmation-parcel'
 
 const line = (over: Partial<StockLinePreview>): StockLinePreview => ({
   index: 0,
@@ -63,5 +63,20 @@ describe('parcelConfirmState', () => {
 
   it('falls back to the line quantity when the API sends no units', () => {
     expect(parcelConfirmState(preview({ lines: [line({ tone: 'red', need: 4 })] }))?.formats).toBe('x4')
+  })
+})
+
+describe('parcelCheckPending (Confirmer never enabled for a moment)', () => {
+  const base = { hasLines: true, previewFor: 'o1|a', currentKey: 'o2|a', strictParcel: true as boolean | null }
+
+  it('pending while the preview belongs to another card, in strict parcel mode or before any preview', () => {
+    expect(parcelCheckPending(base)).toBe(true)
+    expect(parcelCheckPending({ ...base, strictParcel: null, previewFor: null })).toBe(true)
+  })
+
+  it('done once the preview matches the card; never pending in a non-strict workspace or without lines', () => {
+    expect(parcelCheckPending({ ...base, previewFor: 'o2|a' })).toBe(false)
+    expect(parcelCheckPending({ ...base, strictParcel: false })).toBe(false)
+    expect(parcelCheckPending({ ...base, hasLines: false })).toBe(false)
   })
 })

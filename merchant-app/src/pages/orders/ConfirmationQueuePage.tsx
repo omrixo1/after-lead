@@ -133,7 +133,7 @@ import {
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { RECALL_CHIPS, recallChipView } from '@/pages/orders/recall-chips'
 import { CustomerAddressBlock, type AddressPatch } from '@/pages/orders/CustomerAddressBlock'
-import { parcelConfirmState } from '@/pages/orders/confirmation-parcel'
+import { parcelCheckPending, parcelConfirmState } from '@/pages/orders/confirmation-parcel'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
 import {
   addressIssues,
@@ -550,6 +550,17 @@ const LINE_UNDO_MS = 6000
  * le chevron ouvre le menu des autres statuts (1–3 au clavier).
  * l’annulation garde ses motifs en puces inline sous la grille.
  */
+function linesKeyOf(lines: ConfirmationOrderCard['lines']): string {
+  return lines
+    .map((l) => `${l.variantId ?? ''}|${l.title}|${l.quantity}|${l.unitPrice}|${l.mappingStatus ?? ''}`)
+    .join(';')
+}
+
+/** What a stock preview depends on: the order, its lines and its gouvernorat. */
+function stockPreviewKey(o: Pick<ConfirmationOrderCard, 'id' | 'lines' | 'shippingGov'>): string {
+  return `${o.id}|${linesKeyOf(o.lines ?? [])}|${o.shippingGov ?? ''}`
+}
+
 function confirmBlockReason(
   emptyOrder: boolean,
   address: AddressValue,
@@ -613,6 +624,8 @@ function DecisionPanel(props: {
   parcelMode: boolean
   /** « Confirmer sans colis prêt » is OFF and no ready bag matches: the message, and « Confirmer » is disabled. */
   parcelBlock: string | null
+  /** The ready-parcel check of this card has not loaded yet: « Confirmer » is a disabled skeleton. */
+  parcelChecking?: boolean
   chipPanel: ChipPanel
   onChipPanelChange: (p: ChipPanel) => void
   recallMenuOpen: boolean
@@ -658,6 +671,8 @@ function DecisionPanel(props: {
   const { t } = useI18n()
   const disabled = busy || !active
   const confirmBlocked = emptyOrder || zoneMissing || Boolean(parcelBlock)
+  const checking = Boolean(props.parcelChecking) && !confirmBlocked
+  const confirmOff = confirmBlocked || checking
   const blockReason = confirmBlocked ? confirmBlockReason(emptyOrder, toAddressValue(order), t, parcelBlock) : null
   const outcomeBtn =
     'inline-flex h-[52px] w-full items-center justify-start gap-2.5 rounded-full border-0 px-4 text-call-action transition-[background-color,box-shadow,transform] duration-300 ease-out outline-none active:scale-[0.97] focus-visible:shadow-[inset_0_0_0_2px_currentColor] disabled:opacity-45 disabled:active:scale-100'
@@ -719,11 +734,14 @@ function DecisionPanel(props: {
         <div className="flex w-full shrink-0 overflow-hidden rounded-full">
           <button
             type="button"
-            disabled={disabled || confirmBlocked}
+            disabled={disabled || confirmOff}
             aria-label={t('confirmationQueue.confirmAria')}
+            aria-busy={checking || undefined}
+            data-testid="confirm-outcome"
             className={cn(
               'inline-flex h-[56px] min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-call-confirm transition-colors',
-              confirmBlocked
+              checking && 'motion-shimmer relative overflow-hidden',
+              confirmOff
                 ? 'cursor-not-allowed bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
                 : 'bg-[#29845a] text-white shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-[#1f6b48] disabled:opacity-50',
             )}
@@ -760,25 +778,26 @@ function DecisionPanel(props: {
             <span className="truncate">
               {props.okFlash
                 ? t('confirmationQueue.saved')
-                : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
+                : `${t('confirmationQueue.confirm')}${willAwaitStock && !confirmOff ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
             </span>
             <OutcomeHint dark>C</OutcomeHint>
           </button>
           <DropdownMenu
             open={props.statusMenuOpen}
             onOpenChange={(open) => {
-              if (open && (zoneMissing || parcelBlock)) return
+              if (open && (zoneMissing || parcelBlock || checking)) return
               props.onStatusMenuChange(open)
             }}
           >
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                disabled={disabled || confirmBlocked}
+                disabled={disabled || confirmOff}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
                   'inline-flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-e-full border-s transition-colors',
-                  confirmBlocked
+                  checking && 'motion-shimmer relative overflow-hidden',
+                  confirmOff
                     ? 'cursor-not-allowed border-transparent bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
                     : 'border-white/25 bg-[#29845a] text-white shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-[#1f6b48]',
                 )}
@@ -1202,6 +1221,15 @@ export function ConfirmationQueuePage() {
     ...EMPTY_ADDRESS,
   })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
+  /** Order + lines the preview was computed for: until it matches the card, the ready-parcel check is still loading. */
+  const [stockPreviewFor, setStockPreviewFor] = useState<string | null>(null)
+  /** Last known « strict parcel » workspace (PARCEL_ONLY + setting OFF); null until a first preview arrives. */
+  const [strictParcel, setStrictParcel] = useState<boolean | null>(null)
+  const applyStockPreview = (key: string | null, res: StockPreviewResult | null) => {
+    setStockPreview(res)
+    setStockPreviewFor(key)
+    if (res) setStrictParcel(res.reservationMode === 'PARCEL_ONLY' && res.allowConfirmWithoutParcel !== true)
+  }
   // Parcel mode: is a ready bag available for this order's product × quantity? OFF setting + no bag = Confirmer blocked.
   const parcel = parcelConfirmState(stockPreview)
   const parcelBlock = parcel?.blocked ? t('confirmationQueue.parcel.blocked', { formats: parcel.formats }) : null
@@ -1240,21 +1268,28 @@ export function ConfirmationQueuePage() {
   }, [order?.id])
 
   /** Changes only when a line really changes — a refreshed card object alone must not refetch/flash the stock badges. */
-  const linesKey = (order?.lines ?? [])
-    .map((l) => `${l.variantId ?? ''}|${l.title}|${l.quantity}|${l.unitPrice}|${l.mappingStatus ?? ''}`)
-    .join(';')
+  const linesKey = linesKeyOf(order?.lines ?? [])
+  const previewKey = order ? stockPreviewKey(order) : null
+  // Confirmer stays disabled (skeleton) until this card's ready-parcel check is in — never enabled for a moment.
+  const parcelChecking = parcelCheckPending({
+    hasLines: Boolean(order?.lines?.length),
+    previewFor: stockPreviewFor,
+    currentKey: previewKey,
+    strictParcel,
+  })
 
   useEffect(() => {
     const cur = orderRef.current
     if (!token || !cur?.lines?.length) {
-      setStockPreview(null)
+      applyStockPreview(null, null)
       return
     }
     const order = cur
+    const key = stockPreviewKey(order)
     const bundled = prefetchBundleRef.current
     if (bundled?.orderId === order.id && justPromotedIdRef.current === order.id) {
       justPromotedIdRef.current = null
-      setStockPreview(bundled.stock)
+      applyStockPreview(key, bundled.stock)
       prefetchBundleRef.current = null
       return
     }
@@ -1272,10 +1307,10 @@ export function ConfirmationQueuePage() {
       { shippingGov: order.shippingGov ?? null },
     )
       .then((res) => {
-        if (!cancelled) setStockPreview(res)
+        if (!cancelled) applyStockPreview(key, res)
       })
       .catch(() => {
-        if (!cancelled) setStockPreview(null)
+        if (!cancelled) applyStockPreview(key, null)
       })
       .finally(() => {
         if (!cancelled) perfMark('stock', 'end')
@@ -1761,6 +1796,7 @@ export function ConfirmationQueuePage() {
       toast.error(parcelBlock)
       return
     }
+    if (outcome === 'confirmed' && parcelChecking) return
     // Never confirm an empty order (the server rejects it too).
     if (outcome === 'confirmed' && orderRef.current && orderRef.current.lines.length === 0) {
       toast.error(t('confirmationQueue.emptyOrderHint'))
@@ -1910,7 +1946,7 @@ export function ConfirmationQueuePage() {
         setOrder(current)
         setPrefetch(nextCard && !rejectBlockRef.current.has(nextCard.id) ? nextCard : null)
         if (bundled?.orderId === current.id) {
-          setStockPreview(bundled.stock)
+          applyStockPreview(stockPreviewKey(current), bundled.stock)
           setUpsellPreview(bundled.upsell)
         }
 
@@ -2495,7 +2531,7 @@ export function ConfirmationQueuePage() {
       if (e.key === 'Enter') {
         if (statusMenuOpen) return
         e.preventDefault()
-        if (zoneMissing || parcelBlock) return
+        if (zoneMissing || parcelBlock || parcelChecking) return
         setStatusMenuOpen(true)
         setRecallMenuOpen(false)
         setChipPanel('none')
@@ -2506,7 +2542,7 @@ export function ConfirmationQueuePage() {
       if (k === 'c') {
         e.preventDefault()
         // No gouvernorat / délégation yet: « Confirmer » is disabled, so the shortcut does nothing.
-        if (zoneMissing || parcelBlock) return
+        if (zoneMissing || parcelBlock || parcelChecking) return
         setStatusMenuOpen((v) => !v)
         setRecallMenuOpen(false)
         setChipPanel('none')
@@ -2545,7 +2581,7 @@ export function ConfirmationQueuePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, parcelBlock])
+  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, parcelBlock, parcelChecking])
 
   if (loading || !state) {
     if (error && !loading) {
@@ -3319,6 +3355,7 @@ export function ConfirmationQueuePage() {
               zoneMissing={zoneMissing}
               parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
               parcelBlock={parcelBlock}
+              parcelChecking={parcelChecking}
               chipPanel={chipPanel}
               onChipPanelChange={setChipPanel}
               recallMenuOpen={recallMenuOpen && !mobileSheet}
@@ -3346,12 +3383,16 @@ export function ConfirmationQueuePage() {
             <div className="grid grid-cols-[1.3fr_1.15fr_1.2fr_1.05fr_0.72fr] gap-1.5">
               <button
                 type="button"
-                disabled={busy || !active || (order.lines ?? []).length === 0 || zoneMissing || Boolean(parcelBlock)}
+                disabled={
+                  busy || !active || (order.lines ?? []).length === 0 || zoneMissing || Boolean(parcelBlock) || parcelChecking
+                }
+                aria-busy={parcelChecking || undefined}
                 title={parcelBlock ?? undefined}
                 onClick={() => void onOutcome('confirmed')}
                 className={cn(
                   'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-body-md disabled:opacity-50',
-                  (order.lines ?? []).length === 0 || zoneMissing || parcelBlock
+                  parcelChecking && 'motion-shimmer relative overflow-hidden',
+                  (order.lines ?? []).length === 0 || zoneMissing || parcelBlock || parcelChecking
                     ? 'bg-fill text-content-secondary'
                     : stockPreview?.willAwaitStock
                       ? 'bg-warning-strong text-on-inverse'
@@ -3441,6 +3482,7 @@ export function ConfirmationQueuePage() {
               zoneMissing={zoneMissing}
                 parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
                 parcelBlock={parcelBlock}
+                parcelChecking={parcelChecking}
                 chipPanel={chipPanel}
                 onChipPanelChange={setChipPanel}
                 recallMenuOpen={recallMenuOpen && mobileSheet}

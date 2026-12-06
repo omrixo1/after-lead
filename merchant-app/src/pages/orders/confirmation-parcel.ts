@@ -22,3 +22,16 @@ export function parcelConfirmState(preview: StockPreviewResult | null | undefine
   const ready = missing.length === 0
   return { ready, formats, blocked: !ready && preview.allowConfirmWithoutParcel !== true }
 }
+
+/**
+ * « Confirmer » waits (disabled skeleton) while the card's ready-parcel check is not in: the preview was computed for
+ * another order / other lines, and the workspace is (or may be, before any preview) strict parcel mode.
+ */
+export function parcelCheckPending(args: {
+  hasLines: boolean
+  previewFor: string | null
+  currentKey: string | null
+  strictParcel: boolean | null
+}): boolean {
+  return args.hasLines && args.previewFor !== args.currentKey && args.strictParcel !== false
+}
