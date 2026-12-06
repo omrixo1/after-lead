@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Banknote,
   Package,
@@ -40,6 +41,9 @@ import {
   type FinanceOverview,
 } from '@/lib/finance-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { REPORT_PAGE_MAX_W } from '@/lib/page-layout'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
@@ -95,40 +99,36 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
   const fromQuery = searchParams.get('tab')
   const path = pinned ?? (FINANCE_TAB_PATHS.includes(fromQuery as (typeof FINANCE_TAB_PATHS)[number]) ? fromQuery! : null) ?? section ?? 'vue-ensemble'
 
-  const [overview, setOverview] = useState<FinanceOverview | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [payrollAllowed, setPayrollAllowed] = useState(true)
-  const [adminsPayroll, setAdminsPayroll] = useState(false)
+  const scope = useQueryScope()
+  const overviewBoutiqueId = brandFilter.boutiqueId || undefined
+  const overviewQ = useQuery({
+    queryKey: scope
+      ? queryKeys.finance.overview(scope, { boutiqueId: overviewBoutiqueId ?? null })
+      : ['finance', 'overview', 'idle'],
+    queryFn: () => fetchFinanceOverview(token!, { boutiqueId: overviewBoutiqueId }),
+    enabled: Boolean(token && scope),
+    placeholderData: keepPreviousData,
+  })
+  const settingsQ = useQuery({
+    queryKey: scope ? queryKeys.finance.settings(scope) : ['finance', 'settings', 'idle'],
+    queryFn: () => fetchFinanceSettings(token!).catch(() => ({ payrollVisibleToAdmins: false })),
+    enabled: Boolean(token && scope),
+  })
+  const overview = overviewQ.data ?? null
+  const loading = overviewQ.isFetching
+  const error = overviewQ.error
+    ? overviewQ.error instanceof Error
+      ? overviewQ.error.message
+      : String(overviewQ.error)
+    : null
+  const payrollVisible = Boolean(settingsQ.data?.payrollVisibleToAdmins)
+  const role = user?.membershipRole
+  const payrollAllowed = !settingsQ.data || role === 'OWNER' || (role === 'TENANT_ADMIN' && payrollVisible)
+  const [adminsPayrollOverride, setAdminsPayroll] = useState<boolean | null>(null)
+  const adminsPayroll = adminsPayrollOverride ?? payrollVisible
 
   const isOwner = user?.membershipRole === 'OWNER'
   const canManage = can('finance.manage')
-
-  const loadOverview = useCallback(async () => {
-    if (!token) return
-    setLoading(true)
-    setError(null)
-    try {
-      const [ov, settings] = await Promise.all([
-        fetchFinanceOverview(token, { boutiqueId: brandFilter.boutiqueId || undefined }),
-        fetchFinanceSettings(token).catch(() => ({ payrollVisibleToAdmins: false })),
-      ])
-      setOverview(ov)
-      setAdminsPayroll(Boolean(settings.payrollVisibleToAdmins))
-      const role = user?.membershipRole
-      setPayrollAllowed(
-        role === 'OWNER' || (role === 'TENANT_ADMIN' && Boolean(settings.payrollVisibleToAdmins)),
-      )
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [token, user?.membershipRole, brandFilter.boutiqueId])
-
-  useEffect(() => {
-    void loadOverview()
-  }, [loadOverview])
 
   const sections = useMemo(
     () => FINANCE_SECTIONS.filter((tab) => !('payroll' in tab && tab.payroll) || payrollAllowed),
@@ -167,7 +167,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
           return (
             <div className="flex h-full min-h-0 flex-1 flex-col">
               <div className="shrink-0 border-b border-neutral-200 px-1 pb-3 dark:border-neutral-800 sm:px-2">
-                <div className="mx-auto flex max-w-[1400px] flex-wrap items-start justify-between gap-4">
+                <div className={cn('mx-auto flex flex-wrap items-start justify-between gap-4', REPORT_PAGE_MAX_W)}>
                   <div className="flex items-center gap-2.5">
                     <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
                       <PanelIcon className="size-4" aria-hidden />
@@ -197,8 +197,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                         type="button"
                         size="sm"
                         variant="secondary"
-                        onClick={() => void loadOverview()}
-                        disabled={loading}
+                        onClick={() => void overviewQ.refetch({ cancelRefetch: false })}
                       >
                         <RefreshIcon spinning={loading} />
                         {t('home.refresh')}
@@ -210,7 +209,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
 
               <StickyTableShell
                 className="min-h-0 flex-1"
-                contentClassName="mx-auto flex w-full max-w-[1400px] flex-col gap-4 pt-3"
+                contentClassName={cn('mx-auto flex w-full flex-col gap-4 pt-3', REPORT_PAGE_MAX_W)}
               >
                 {error ? (
                   <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-body-md text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
@@ -219,7 +218,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                 ) : null}
 
                 {panelPath === 'vue-ensemble' ? (
-                  <OverviewPanel overview={overview} loading={loading} t={t} />
+                  <OverviewPanel overview={overview} loading={overviewQ.isPending} t={t} />
                 ) : null}
                 {panelPath === 'encaissements' && token ? (
                   <RemittancesPanel token={token} canManage={canManage} t={t} />

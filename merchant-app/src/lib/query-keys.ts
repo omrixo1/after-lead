@@ -138,6 +138,12 @@ export const queryKeys = {
     list: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['manifests', ...scopePrefix(scope), 'list', filters] as const,
   },
+  /** Finance « Vue d’ensemble » (totals only, no PII) and its settings. */
+  finance: {
+    overview: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['finance', ...scopePrefix(scope), 'overview', filters] as const,
+    settings: (scope: QueryScope) => ['finance', ...scopePrefix(scope), 'settings'] as const,
+  },
   wms: {
     all: (scope: QueryScope) => ['wms', ...scopePrefix(scope)] as const,
     structure: (scope: QueryScope, warehouseId: string) =>
@@ -166,7 +172,7 @@ export const queryKeys = {
  * Domains written to IndexedDB so pages paint instantly on the next visit, then revalidate.
  * Never: `integrations` (live connection state), `auth`, `confirmation` (live call claims).
  */
-export const PERSISTABLE_QUERY_ROOTS = new Set(['config', 'dashboard', 'stock', 'manifests', 'reports'])
+export const PERSISTABLE_QUERY_ROOTS = new Set(['config', 'dashboard', 'stock', 'manifests', 'reports', 'finance'])
 
 /** `orders` is persisted per list view only: details and live pack queues stay in memory. */
 const PERSISTABLE_ORDER_VIEWS = new Set(['list', 'counts', 'pickBoard', 'expeditionPage', 'shipBadge'])
