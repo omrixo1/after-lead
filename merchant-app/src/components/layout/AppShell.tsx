@@ -57,6 +57,7 @@ import {
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { NavProgressBar } from '@/components/layout/NavProgressBar'
+import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { AccountSwitcher } from '@/components/layout/account-switcher'
@@ -717,8 +718,14 @@ export function AppShell() {
                 : 'overflow-auto',
             )}
           >
-            {/* Single boundary: on cold load the panel stays plain, on navigation the previous page stays. */}
-            <Suspense fallback={null}>
+            {/* Single boundary: on cold load the page's skeleton frame paints at once, on navigation the previous page stays. */}
+            <Suspense
+              fallback={
+                <div className="h-full min-h-0">
+                  <RouteSkeleton pathname={location.pathname} search={location.search} />
+                </div>
+              }
+            >
               <div key={location.pathname} className="h-full min-h-0">
                 {outlet}
               </div>

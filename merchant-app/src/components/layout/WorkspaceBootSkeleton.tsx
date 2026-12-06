@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ShellFrame, readDeviceSidebarCollapsed } from '@/components/layout/shell-frame'
+import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { WORKSPACE_SWITCH_BOOT_ID } from '@/lib/workspace-switch-state'
@@ -20,8 +21,9 @@ const rowStyle = (row: number) => ({ ['--row' as string]: row }) as CSSPropertie
 
 /**
  * Cold boot + workspace switch: the dark shell with a sidebar skeleton (real logo, search pill,
- * nav rows appearing top → bottom 25 ms apart) next to a plain main panel. No page blocks: the
- * real page fades in (150 ms) once it is ready.
+ * nav rows appearing top → bottom 25 ms apart). On cold boot the main panel already shows the
+ * topbar and the page's skeleton frame (never an empty panel); a workspace switch keeps a plain
+ * panel under its short overlay. The real page fades in (150 ms) once it is ready.
  */
 export function WorkspaceBootSkeleton({
   target,
@@ -111,7 +113,22 @@ export function WorkspaceBootSkeleton({
           </div>
         }
       >
-        <div className="min-h-0 flex-1" />
+        {mode === 'boot' && typeof window !== 'undefined' ? (
+          <>
+            <div
+              aria-hidden
+              className="flex h-12 shrink-0 items-center gap-3 border-b border-surface-border-subtle bg-surface-1 px-4"
+            >
+              <span className="skeleton-bar block size-4 rounded-sm" />
+              <span className="skeleton-bar block h-2 w-24 rounded-full" />
+            </div>
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+              <RouteSkeleton pathname={window.location.pathname} search={window.location.search} />
+            </div>
+          </>
+        ) : (
+          <div className="min-h-0 flex-1" />
+        )}
       </ShellFrame>
     </div>
   )

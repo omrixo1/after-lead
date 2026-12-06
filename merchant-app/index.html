@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" dir="ltr">
+<html lang="fr" dir="ltr" data-boot>
   <head>
     <script>
       // Apparence avant premier paint : lit le cache local des préférences
@@ -79,7 +79,7 @@
       })()
     </script>
     <style>
-      /* Pre-React boot shell — mirrors WorkspaceBootSkeleton (dark shell, sidebar rows, plain panel). */
+      /* Pre-React boot shell — mirrors WorkspaceBootSkeleton (dark shell, sidebar rows, page frame). */
       .erp-boot{position:fixed;inset:0;z-index:300;display:flex;background:#0a0a0a}
       html.dark .erp-boot{background:#050505}
       .erp-boot aside{box-sizing:border-box;display:flex;flex-direction:column;flex-shrink:0;width:var(--erp-sidebar-expanded-width,220px);padding:8px}
@@ -99,8 +99,39 @@
       .erp-boot .b-search,.erp-boot .b-row,.erp-boot .b-ws{opacity:0;animation:erpBootIn 150ms ease-out forwards;animation-delay:calc(var(--row,0) * 40ms)}
       .erp-boot .b-ico,.erp-boot .b-bar{animation:erpBootPulse 1.6s ease-in-out infinite}
       .erp-boot main{display:flex;flex:1;min-width:0;padding:4px;padding-inline-start:0}
-      .erp-boot main>div{flex:1;border-radius:16px;background:#fff}
+      .erp-boot main>div{display:flex;flex-direction:column;flex:1;min-width:0;overflow:hidden;border-radius:16px;background:#fff}
       html.dark .erp-boot main>div{background:#141414}
+      /* Page frame in the panel (mirrors RouteSkeleton): never an empty panel, even before the bundle runs. */
+      html{font-size:calc(16px * var(--erp-font-scale, 0.875))}
+      .erp-boot .p-top{flex-shrink:0;box-sizing:border-box;display:flex;align-items:center;gap:0.75rem;height:3rem;padding:0 1rem}
+      .erp-boot .p-bs{border-bottom:1px solid #f2f2f2}
+      .erp-boot .p-bb{border-bottom:1px solid #ddd}
+      .erp-boot .p-l{display:block;flex-shrink:0;height:0.5rem;border-radius:999px;background:#f1f1f1}
+      .erp-boot .p-v{height:0.75rem}
+      .erp-boot .p-ico{width:1rem;height:1rem;border-radius:5px}
+      .erp-boot .p-plot{display:block;border-radius:8px;background:#e9e9e9}
+      .erp-boot .p-card{box-sizing:border-box;border-radius:20px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.08),0 1px 0.125rem rgba(0,0,0,.06),0 0.25rem 1rem rgba(0,0,0,.03)}
+      .erp-boot .p-tile{box-sizing:border-box;border-radius:0.75rem;background:#f7f7f7}
+      .erp-boot .p-pill{display:block;flex-shrink:0;box-sizing:border-box;height:2rem;border-radius:999px;border:1px solid #ddd}
+      .erp-boot .p-th{background:#f7f7f7}
+      .erp-boot .p-g2,.erp-boot .p-g3,.erp-boot .p-g4,.erp-boot .p-g6{display:grid;gap:1rem}
+      .erp-boot .p-g3,.erp-boot .p-g4{gap:0.75rem}
+      .erp-boot .p-g6{gap:0.5rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+      .erp-boot .p-g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+      @media (min-width:640px){.erp-boot .p-g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media (min-width:768px){.erp-boot .p-g6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+      @media (min-width:1280px){
+        .erp-boot .p-g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+        .erp-boot .p-g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+        .erp-boot .p-g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+        .erp-boot .p-g6{grid-template-columns:repeat(6,minmax(0,1fr))}
+      }
+      html.dark .erp-boot .p-bs{border-color:rgba(255,255,255,.06)}
+      html.dark .erp-boot .p-bb,html.dark .erp-boot .p-pill{border-color:rgba(255,255,255,.1)}
+      html.dark .erp-boot .p-l,html.dark .erp-boot .p-plot{background:rgba(255,255,255,.06)}
+      html.dark .erp-boot .p-card{background:#1c1c1c;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+      html.dark .erp-boot .p-tile,html.dark .erp-boot .p-th{background:#1c1c1c}
+      .erp-boot .p-l,.erp-boot .p-plot{animation:erpBootPulse 1.6s ease-in-out infinite}
       @keyframes erpBootIn{to{opacity:1}}
       @keyframes erpBootPulse{0%,100%{opacity:.55}50%{opacity:1}}
       html[data-motion='reduced'] .erp-boot *{animation:none!important;opacity:1}
@@ -156,6 +187,121 @@
             : name
               ? '<span class="b-av">' + esc(name.trim().slice(0, 1).toUpperCase()) + '</span>'
               : '<span class="b-av" style="background:rgba(255,255,255,.09)"></span>'
+          // Topbar + the page's frame (same positions as RouteSkeleton) with skeleton bars inside.
+          function bootPage(pathname, search) {
+            var W = ['72%', '48%', '64%', '80%', '56%', '40%', '68%', '52%']
+            var rep = function (n, f) {
+              var s = ''
+              for (var i = 0; i < n; i++) s += f(i)
+              return s
+            }
+            var bar = function (w, cls, st) {
+              return '<i class="p-l' + (cls ? ' ' + cls : '') + '" style="width:' + w + (st ? ';' + st : '') + '"></i>'
+            }
+            var px = function (list, cls) {
+              return list.map(function (w) { return bar(w + 'px', cls) }).join('')
+            }
+            var div = function (cls, st, inner) {
+              return '<div' + (cls ? ' class="' + cls + '"' : '') + ' style="' + st + '">' + inner + '</div>'
+            }
+            var flex = 'display:flex;align-items:center;'
+            var pill = function (w, st) {
+              return '<i class="p-pill" style="width:' + w + 'px' + (st ? ';' + st : '') + '"></i>'
+            }
+            var tabs = function (n) {
+              return div('p-bb', flex + 'flex-shrink:0;height:40px;gap:24px;padding:0 4px', px([64, 88, 56, 72, 60, 64, 88, 56, 72].slice(0, n)))
+            }
+            var chart = function (h, st) {
+              return div('p-card', 'padding:16px;' + (st || ''),
+                bar('32%', '', 'max-width:160px') + bar('20%', 'p-v', 'max-width:96px;margin-top:12px') +
+                '<i class="p-plot" style="height:' + h + 'px;margin-top:16px"></i>')
+            }
+            var kpi = function (i) {
+              return div('p-card', 'display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:84px;padding:16px',
+                bar(W[i % 8], '', 'max-width:140px') + bar(W[(i + 3) % 8], 'p-v', 'max-width:96px'))
+            }
+            var table = function (rows, cols, rowH) {
+              var tpl = 'display:grid;align-items:center;gap:12px;padding:0 12px;grid-template-columns:' + cols.join(' ')
+              return div('p-th', tpl + ';height:32px', rep(cols.length, function (c) { return bar(c === cols.length - 1 ? '32px' : '56px') })) +
+                rep(rows, function (r) {
+                  return div('p-bs', tpl + ';height:' + rowH + 'px', rep(cols.length, function (c) {
+                    return '<div style="min-width:0">' + bar(W[(r + c) % 8], '', 'max-width:' + (c === 0 || c === cols.length - 1 ? '16px' : '120px')) + '</div>'
+                  }))
+                })
+            }
+            var path = pathname.replace(/\/+$/, '') || '/app'
+            var tab = new URLSearchParams(search).get('tab')
+            var top = div('p-top p-bs', '', '<i class="p-l p-ico"></i>' + bar('96px'))
+            var body
+            if (path === '/app') {
+              body = div('', 'display:flex;flex-direction:column;gap:16px;padding:0 16px 40px',
+                div('p-bb', 'margin:0 -16px;padding:8px 16px', div('', flex + 'height:32px;gap:8px',
+                  div('', flex + 'gap:24px;padding:0 12px', px([72, 48, 56, 64, 80, 72])) + pill(112) + pill(80) + pill(32))) +
+                div('p-card', 'padding:16px', bar('120px', '', 'margin-bottom:16px') +
+                  div('p-g6', '', rep(6, function (i) {
+                    return div('p-tile', 'padding:12px', bar(W[i]) + bar('40px', 'p-v', 'margin-top:12px') + '<span style="display:block;height:8px;margin-top:12px"></span>')
+                  })) +
+                  div('', flex + 'flex-wrap:wrap;gap:12px;margin-top:16px', px([64, 88, 72, 96, 80]))) +
+                div('p-g2', '', chart(240) + chart(240) + chart(240, 'grid-column:1/-1')))
+            } else if (path === '/app/orders') {
+              body = div('p-bs', flex + 'flex-shrink:0;height:48px;gap:24px;padding:0 20px',
+                bar('40px', '', 'margin-inline-start:8px') + bar('104px') +
+                div('', flex + 'margin-inline-start:auto;gap:8px', pill(32) + pill(80) + pill(144))) +
+                div('', 'display:flex;flex-direction:column;gap:16px;padding:16px 20px 20px',
+                  div('p-card', 'display:flex;border-radius:12px;padding:8px;overflow:hidden',
+                    div('p-tile', flex + 'justify-content:center;flex-shrink:0;width:112px;margin-inline-end:8px;border-radius:8px', bar('64px')) +
+                    rep(5, function (i) {
+                      return div('', 'flex:1;min-width:144px;padding:12px 16px;' + (i ? 'border-inline-start:1px solid #f2f2f2' : ''),
+                        bar(W[i], '', 'max-width:112px') + bar('40px', 'p-v', 'margin-top:12px') + '<span style="display:block;height:8px"></span>')
+                    })) +
+                  div('p-card', 'border-radius:12px;overflow:hidden',
+                    div('', flex + 'height:44px;gap:24px;padding:0 16px', px([56, 72, 72, 88, 80]) + pill(224, 'margin-inline-start:auto') + pill(80)) +
+                    table(10, ['24px', '88px', '120px', '1fr', '112px', '100px', '104px', '96px', '120px', '56px'], 33)))
+            } else if (path === '/app/orders/expedition') {
+              body = div('', 'padding:16px', div('', 'display:flex;flex-direction:column;gap:12px;max-width:1600px;margin:0 auto',
+                bar('160px', 'p-v', 'margin:8px 0') + tabs(4) +
+                div('p-card', 'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;padding:16px',
+                  rep(5, function (i) { return '<div>' + bar(W[i]) + bar('40px', 'p-v', 'margin-top:12px') + '</div>' })) +
+                div('', 'display:grid;grid-template-columns:340px minmax(0,1fr);align-items:start;gap:16px',
+                  div('p-card', 'padding:16px', bar('128px') + pill(0, 'width:100%;height:48px;margin-top:16px;border-radius:999px') +
+                    rep(3, function (i) { return bar(W[i], '', 'margin-top:12px') })) +
+                  div('p-card', 'overflow:hidden', div('p-bb', flex + 'height:44px;gap:24px;padding:0 16px', px([72, 96, 64])) +
+                    rep(4, function (i) {
+                      return div('p-bs', flex + 'height:48px;gap:16px;padding:0 16px',
+                        '<div style="flex:1;min-width:0">' + bar(W[i], '', 'max-width:220px') + bar(W[(i + 3) % 8], '', 'max-width:160px;margin-top:8px') + '</div>' + bar('48px') + bar('64px'))
+                    })))))
+            } else if (path === '/app/analytics') {
+              var report = tab && tab !== 'overview'
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:16px', tabs(9) +
+                div('', 'width:100%;max-width:1400px;margin:0 auto', report
+                  ? div('p-g4', '', rep(4, kpi)) + chart(256, 'margin-top:16px')
+                  : div('p-g3', '', rep(8, function (i) {
+                      return div('p-card', 'border-radius:12px;padding:16px;box-shadow:0 0 0 1px #ddd',
+                        div('', flex + 'height:36px', bar(W[i], '', 'max-width:160px')) +
+                        div('', flex + 'height:20px;margin-top:8px', bar(W[(i + 2) % 8], '', 'max-width:220px')) +
+                        div('', flex + 'height:32px;margin-top:16px', bar('72px', 'p-v')) +
+                        div('', flex + 'height:18px;margin-top:4px', bar('96px')))
+                    }))))
+            } else if (path === '/app/finance') {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:16px', tabs(6) +
+                div('p-bb', 'padding:0 8px 12px', div('', flex + 'justify-content:space-between;gap:16px;max-width:1400px;margin:0 auto',
+                  div('', flex + 'gap:10px', '<span class="p-tile" style="display:block;width:36px;height:36px"></span>' + bar('160px', 'p-v')) + pill(112))) +
+                div('', 'display:flex;flex-direction:column;gap:16px;width:100%;max-width:1400px;margin:0 auto;padding-top:12px',
+                  div('p-card p-g4', 'gap:16px;padding:20px', rep(4, function (i) {
+                    return '<div>' + bar(W[i], '', 'max-width:140px') + bar(W[(i + 4) % 8], 'p-v', 'max-width:120px;margin-top:12px') + '</div>'
+                  })) +
+                  div('p-g4', '', rep(8, kpi))))
+            } else {
+              body = div('', 'padding:20px',
+                bar('176px', 'p-v', 'margin-top:4px') + bar('288px', '', 'max-width:100%;margin:12px 0 24px') +
+                div('p-card', 'overflow:hidden', table(8, ['1fr', '1fr', '1fr', '1fr'], 40)))
+            }
+            // Spacing in rem like the app (the text-size preference scales the root font size); fixed
+            // px widths of the real pages (340 px column, 1400 / 1600 px max widths) stay px.
+            return (top + body).replace(/(\d+(?:\.\d+)?)px/g, function (m, n) {
+              return Number(n) > 1 && Number(n) < 300 ? Number(n) / 16 + 'rem' : m
+            })
+          }
           var el = document.createElement('div')
           el.id = 'erp-ws-switch-boot'
           el.className = 'erp-boot'
@@ -166,7 +312,7 @@
             '<div class="b-search" style="--row:0"><span class="b-ico"></span><span class="b-bar" style="width:64px"></span></div>' +
             rows +
             '<div class="b-ws" style="--row:' + (widths.length + 1) + '">' + av + (name ? '<span class="b-name">' + esc(name) + '</span>' : '') + '</div>' +
-            '</aside><main><div></div></main>'
+            '</aside><main><div>' + (switching ? '' : bootPage(location.pathname, location.search)) + '</div></main>'
           document.body.appendChild(el)
         } catch (e) {}
       })()

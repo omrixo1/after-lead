@@ -1,0 +1,198 @@
+import type { ReactNode } from 'react'
+import {
+  SkeletonBar,
+  SkeletonTable,
+  SkeletonTabs,
+  skeletonBarWidth,
+  skeletonCardClass,
+  skeletonRootClass,
+  type SkeletonCellKind,
+} from '@afterlead/ui'
+
+import {
+  AnalyticsHubSkeleton,
+  ExpeditionLotParcelsSkeleton,
+  ExpeditionPageSkeleton,
+  HomePageSkeleton,
+  PosSellSkeleton,
+  TabbedWorkspaceSkeleton,
+  TablePageSkeleton,
+  WmsStationSkeleton,
+  WmsTeamSkeleton,
+  withPagePad,
+} from '@/components/skeletons/page-skeletons'
+import { REPORT_PAGE_MAX_W } from '@/lib/page-layout'
+import { cn } from '@/lib/utils'
+import { AnalyticsReportSkeleton } from '@/pages/analytics/analytics-ui'
+import { FinanceSkeleton } from '@/pages/finance/finance-ui'
+import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
+
+/**
+ * What the main panel paints while a page's code is still on its way (cold boot / reload):
+ * the page's own frame — header, tab bar, cards in their final positions — with skeleton bars
+ * inside. Never an empty panel. In-app navigation never shows it (the previous page stays).
+ */
+export function RouteSkeleton({ pathname, search }: { pathname: string; search: string }) {
+  const path = pathname.replace(/\/+$/, '') || '/app'
+  const tab = new URLSearchParams(search).get('tab')
+
+  if (path === '/app') return <HomeRouteSkeleton />
+  if (path === '/app/orders') return <OrdersRouteSkeleton />
+  if (path === '/app/orders/expedition') {
+    return (
+      <div className="w-full p-3 sm:p-4">
+        <ExpeditionPageSkeleton />
+      </div>
+    )
+  }
+  if (path.startsWith('/app/orders/expedition/')) return withPagePad(<ExpeditionLotParcelsSkeleton />)
+  if (path === '/app/analytics') return <AnalyticsRouteSkeleton tab={tab} />
+  if (path === '/app/finance') return <FinanceRouteSkeleton />
+  if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)
+  if (path === '/app/wms/preparation' || path === '/app/wms/reception') {
+    return <TabbedWorkspaceSkeleton tabs={3} body="station" />
+  }
+  if (path.startsWith('/app/wms/')) return withPagePad(<WmsStationSkeleton />)
+  if (path === '/app/products' || path === '/app/products/inventory' || path === '/app/products/achats') {
+    return <TabbedWorkspaceSkeleton tabs={4} body="table" />
+  }
+  if (path.startsWith('/app/pos')) return withPagePad(<PosSellSkeleton />)
+  return withPagePad(<TablePageSkeleton />)
+}
+
+function Root({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div aria-busy="true" className={cn(skeletonRootClass, className)}>
+      {children}
+    </div>
+  )
+}
+
+/** Empty real control (outline), same size as the button it stands for. */
+function Control({ className }: { className?: string }) {
+  return <div className={cn('h-8 rounded-full border border-input', className)} />
+}
+
+/** Accueil: sticky period / filter bar, then the « à traiter » card and the three chart cards. */
+function HomeRouteSkeleton() {
+  return (
+    <section className="flex w-full max-w-none flex-col gap-4 p-4 pb-10">
+      <Root className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2">
+        <div className="flex h-8 flex-nowrap items-center gap-2 overflow-hidden">
+          <div className="flex shrink-0 items-center gap-6 px-3">
+            {[72, 48, 56, 64, 80, 72].map((w, i) => (
+              <SkeletonBar key={i} width={w} />
+            ))}
+          </div>
+          <Control className="w-28 shrink-0" />
+          <Control className="w-20 shrink-0" />
+          <Control className="w-8 shrink-0" />
+        </div>
+      </Root>
+      <HomePageSkeleton />
+    </section>
+  )
+}
+
+const ORDER_COLUMNS = ['24px', '88px', '120px', '1fr', '112px', '100px', '104px', '96px', '120px', '56px']
+const ORDER_CELLS: SkeletonCellKind[] = ['icon', 'short', 'short', 'medium', 'short', 'short', 'short', 'money', 'badge', 'icon']
+
+/** Commandes: tab row with actions, KPI strip (period + 5 cells), then the order table card. */
+function OrdersRouteSkeleton() {
+  return (
+    <Root className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="flex h-12 shrink-0 items-center gap-6 border-b border-surface-border-subtle bg-surface-1 px-5">
+        <SkeletonBar width={40} className="ms-2" />
+        <SkeletonBar width={104} />
+        <div className="ms-auto flex items-center gap-2">
+          <Control className="w-8" />
+          <Control className="w-20" />
+          <Control className="w-36" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
+        <div className="flex items-stretch overflow-hidden rounded-xl bg-card p-2 shadow-card">
+          <div className="me-2 flex w-28 shrink-0 items-center justify-center rounded-lg bg-surface-secondary">
+            <SkeletonBar width={64} />
+          </div>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div
+              key={i}
+              className={cn(
+                'flex min-w-36 flex-1 items-end justify-between gap-3 px-4 py-2',
+                i > 0 && 'border-s border-surface-border-subtle',
+              )}
+            >
+              <div className="min-w-0 flex-1 space-y-3 py-1">
+                <SkeletonBar width={skeletonBarWidth(i)} className="max-w-28" />
+                <SkeletonBar value width={40} />
+              </div>
+              <span className="mb-0.5 inline-block h-6 w-18 shrink-0" aria-hidden />
+            </div>
+          ))}
+        </div>
+        <div className={cn(skeletonCardClass, 'overflow-hidden rounded-xl')}>
+          <div className="flex h-11 items-center gap-6 px-4">
+            {[56, 72, 72, 88, 80].map((w, i) => (
+              <SkeletonBar key={i} width={w} />
+            ))}
+            <Control className="ms-auto w-56" />
+            <Control className="w-20" />
+          </div>
+          <SkeletonTable
+            rows={10}
+            rowHeight={33}
+            columnWidths={ORDER_COLUMNS}
+            cellKinds={ORDER_CELLS}
+            className="rounded-none shadow-none"
+          />
+        </div>
+      </div>
+    </Root>
+  )
+}
+
+/** Tabbed workspace frame of Analytique / Finance (same padding as the real pages). */
+function TabbedFrame({ tabs, children }: { tabs: number; children: ReactNode }) {
+  return (
+    <Root className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
+      <SkeletonTabs count={tabs} />
+      {children}
+    </Root>
+  )
+}
+
+function AnalyticsRouteSkeleton({ tab }: { tab: string | null }) {
+  return (
+    <TabbedFrame tabs={9}>
+      <div className={cn('mx-auto w-full', REPORT_PAGE_MAX_W)}>
+        {!tab || tab === 'overview' ? (
+          <AnalyticsHubSkeleton />
+        ) : tab === 'entrepot' ? (
+          <WmsTeamSkeleton />
+        ) : (
+          <AnalyticsReportSkeleton />
+        )}
+      </div>
+    </TabbedFrame>
+  )
+}
+
+function FinanceRouteSkeleton() {
+  return (
+    <TabbedFrame tabs={6}>
+      <div className="shrink-0 border-b border-neutral-200 px-1 pb-3 dark:border-neutral-800 sm:px-2">
+        <div className={cn('mx-auto flex items-center justify-between gap-4', REPORT_PAGE_MAX_W)}>
+          <div className="flex items-center gap-2.5">
+            <span className="size-9 rounded-xl bg-neutral-100 dark:bg-neutral-800" />
+            <SkeletonBar value width={160} />
+          </div>
+          <Control className="w-28" />
+        </div>
+      </div>
+      <div className={cn('mx-auto w-full pt-3', REPORT_PAGE_MAX_W)}>
+        <FinanceSkeleton />
+      </div>
+    </TabbedFrame>
+  )
+}

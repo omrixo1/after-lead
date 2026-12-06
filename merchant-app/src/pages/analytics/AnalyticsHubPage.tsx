@@ -21,6 +21,7 @@ import { AnalyticsHubSkeleton } from '@/components/skeletons/page-skeletons'
 import { fetchAnalyticsHub, type AnalyticsHub } from '@/lib/analytics-api'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { REPORT_PAGE_MAX_W } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -168,7 +169,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
   }
 
   const body = (
-    <div className={cn('mx-auto flex max-w-[1400px] flex-col gap-6', !embedded && 'p-4 md:p-6')}>
+    <div className={cn('mx-auto flex flex-col gap-6', REPORT_PAGE_MAX_W, !embedded && 'p-4 md:p-6')}>
       <LoadingCrossfade loading={!loaded || !settingsReady} skeleton={<AnalyticsHubSkeleton />}>
         {reports.length === 0 ? (
           <p className="py-12 text-center text-body-md text-neutral-500">{t('analyticsHub.empty')}</p>

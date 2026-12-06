@@ -1,0 +1,67 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
+
+let host: HTMLDivElement
+let root: Root
+
+function paint(pathname: string, search = '') {
+  act(() => {
+    root.render(<RouteSkeleton pathname={pathname} search={search} />)
+  })
+  return host.innerHTML
+}
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+describe('RouteSkeleton', () => {
+  it.each([
+    '/app',
+    '/app/orders',
+    '/app/orders/expedition',
+    '/app/orders/expedition/lots/x',
+    '/app/analytics',
+    '/app/finance',
+    '/app/settings/compte',
+    '/app/wms/preparation',
+    '/app/wms/move',
+    '/app/products',
+    '/app/orders/returns',
+  ])('%s paints a busy frame with skeleton bars (never an empty panel)', (path) => {
+    paint(path)
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(host.querySelectorAll('.skeleton-bar').length).toBeGreaterThan(5)
+  })
+
+  it('each main page gets its own frame', () => {
+    const shapes = ['/app', '/app/orders', '/app/orders/expedition', '/app/analytics', '/app/finance'].map((p) =>
+      paint(p),
+    )
+    expect(new Set(shapes).size).toBe(shapes.length)
+  })
+
+  it('Accueil keeps the chart plot blocks; Analytique switches to the report shape on a report tab', () => {
+    paint('/app')
+    expect(host.querySelectorAll('.skeleton-block').length).toBe(3)
+    const hub = paint('/app/analytics')
+    const report = paint('/app/analytics', '?tab=orders')
+    expect(report).not.toBe(hub)
+    expect(host.querySelectorAll('.skeleton-block').length).toBe(1)
+  })
+
+  it('ignores a trailing slash', () => {
+    expect(paint('/app/orders/')).toBe(paint('/app/orders'))
+  })
+})
