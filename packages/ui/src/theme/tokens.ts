@@ -105,6 +105,7 @@ export type SoftTone =
   | 'critical'
   | 'warning'
   | 'caution'
+  | 'ai'
   | 'readonly'
 
 const NEUTRAL = { wrap: 'border-transparent bg-neutral-soft text-neutral-strong', dot: 'bg-neutral-strong' }
@@ -112,6 +113,7 @@ const WARNING = { wrap: 'border-transparent bg-warning-soft text-warning-strong'
 const CAUTION = { wrap: 'border-transparent bg-caution-soft text-caution-strong', dot: 'bg-caution-strong' }
 const INFO = { wrap: 'border-transparent bg-info-soft text-info-strong', dot: 'bg-info-strong' }
 const SUCCESS = { wrap: 'border-transparent bg-success-soft text-success-strong', dot: 'bg-success-strong' }
+const AI = { wrap: 'border-transparent bg-ai-soft text-ai-strong', dot: 'bg-ai-strong' }
 const CRITICAL = { wrap: 'border-transparent bg-critical-soft text-critical-strong', dot: 'bg-critical-strong' }
 
 export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
@@ -133,6 +135,8 @@ export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
   sky: INFO,
   cyan: INFO,
   indigo: INFO,
+  /** ai / violet — Hésitant (confirmation outcome), AI-assisted flags */
+  ai: AI,
   /** violet kept as caution alias for address / print flags */
   violet: CAUTION,
   teal: INFO,
@@ -153,7 +157,7 @@ export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
 /** Map registre lifecycle → soft tone (source unique, §4 table). */
 export const LIFECYCLE_SOFT_TONE: Record<string, SoftTone> = {
   PENDING: 'warning',
-  POSTPONED: 'warning',
+  POSTPONED: 'info',
   CONFIRMED: 'success',
   AWAITING_STOCK: 'caution',
   AWAITING_PARCEL: 'caution',

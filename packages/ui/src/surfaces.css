@@ -48,6 +48,15 @@
   --caution-strong: #574100;
   --neutral-soft: rgba(0, 0, 0, 0.08);
   --neutral-strong: #4a4a4a;
+  --ai-soft: #e7dcff;
+  --ai-strong: #3b1a8f;
+  /* One step stronger than *-soft: hover of tone-filled buttons */
+  --info-soft-hover: #6fd3f2;
+  --warning-soft-hover: #ffad66;
+  --caution-soft-hover: #ffd92e;
+  --critical-soft-hover: #ffbab4;
+  --ai-soft-hover: #d8c8ff;
+  --neutral-soft-hover: rgba(0, 0, 0, 0.14);
   /* Card §5 — no border line; glow stack */
   --elevation-card:
     0 0 0 1px rgba(0, 0, 0, 0.08),
@@ -97,6 +106,14 @@
   --caution-strong: #ffe45c;
   --neutral-soft: rgba(255, 255, 255, 0.1);
   --neutral-strong: #d4d4d4;
+  --ai-soft: #33206b;
+  --ai-strong: #d8c8ff;
+  --info-soft-hover: #0e5c72;
+  --warning-soft-hover: #723a0c;
+  --caution-soft-hover: #5e4b00;
+  --critical-soft-hover: #731b17;
+  --ai-soft-hover: #3f2a82;
+  --neutral-soft-hover: rgba(255, 255, 255, 0.16);
   --elevation-card: 0 0 0 1px rgba(255, 255, 255, 0.08);
   --elevation-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.45);
   --elevation-modal: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.55);
@@ -134,6 +151,14 @@
   --color-caution-strong: var(--caution-strong);
   --color-neutral-soft: var(--neutral-soft);
   --color-neutral-strong: var(--neutral-strong);
+  --color-ai-soft: var(--ai-soft);
+  --color-ai-strong: var(--ai-strong);
+  --color-info-soft-hover: var(--info-soft-hover);
+  --color-warning-soft-hover: var(--warning-soft-hover);
+  --color-caution-soft-hover: var(--caution-soft-hover);
+  --color-critical-soft-hover: var(--critical-soft-hover);
+  --color-ai-soft-hover: var(--ai-soft-hover);
+  --color-neutral-soft-hover: var(--neutral-soft-hover);
   --shadow-card: var(--elevation-card);
   --shadow-pop: var(--elevation-pop);
   --shadow-modal: var(--elevation-modal);

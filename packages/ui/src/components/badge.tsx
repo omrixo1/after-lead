@@ -27,6 +27,9 @@ const badgeVariants = cva(
           "bg-[#ffbf80] text-[#6f2e01] dark:bg-[#5c2d08] dark:text-[#ffbf80]",
         caution:
           "bg-[#ffe45c] text-[#574100] dark:bg-[#4d3d00] dark:text-[#ffe45c]",
+        /** ai / violet — e.g. « Hésitant » */
+        ai:
+          "bg-[#e7dcff] text-[#3b1a8f] dark:bg-[#33206b] dark:text-[#d8c8ff]",
         critical:
           "bg-[#ffd0cc] text-[#7e100c] dark:bg-[#5c1512] dark:text-[#ffd0cc]",
         readonly:

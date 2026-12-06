@@ -29,7 +29,7 @@ const STATUS_TONE: Record<string, keyof typeof statusTone> = {
   AWAITING_PARCEL: 'caution',
   PACKING: 'info',
   READY_TO_SHIP: 'caution',
-  POSTPONED: 'warning',
+  POSTPONED: 'info',
   SHIPPED: 'info',
   OUT_FOR_DELIVERY: 'info',
   DELIVERY_FAILED: 'critical',
