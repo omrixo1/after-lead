@@ -82,6 +82,12 @@ export {
   SkeletonTabs,
   SkeletonTable,
   SkeletonListRow,
+  SkeletonBar,
+  SkeletonChartCard,
+  SkeletonChartPlot,
+  skeletonBarWidth,
+  skeletonCardClass,
+  skeletonRootClass,
   type SkeletonCellKind,
 } from './components/skeleton'
 export {

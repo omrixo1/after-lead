@@ -19,7 +19,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { Skeleton, StatusPill } from '@afterlead/ui'
+import { SkeletonBar, skeletonBarWidth, StatusPill } from '@afterlead/ui'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@afterlead/ui/primitives/hover-card'
 import { dt, formatPhoneGroups, ImageThumb } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
@@ -626,40 +626,25 @@ export function RowQuickActions({
   )
 }
 
-/** Cellules de chargement calquées sur la nouvelle mise en page de la liste. */
+/** Cellules de chargement : une barre fine par cellule, largeurs variées (40–80 %). */
 export function OrderSkeletonCell({ columnId, index }: { columnId: string; index: number }) {
-  const w = (base: number) => `${base + ((index * 7) % 5) * 6}%`
-  const line = (width: string | number) => <Skeleton className="h-3 max-h-3 w-full rounded-sm" style={{ width }} />
+  const bar = (offset: number, className?: string) => (
+    <SkeletonBar width={skeletonBarWidth(index, offset)} className={className} />
+  )
   switch (columnId) {
     case 'select':
-      return <Skeleton className="mx-auto size-3.5 rounded-[4px]" />
-    case 'client':
-    case 'ref':
-    case 'phone':
-    case 'created':
-      return line(w(42))
-    case 'products':
-      return line(w(36))
+      return <span className="skeleton-bar mx-auto block size-3.5 rounded-[4px]" aria-hidden />
     case 'total':
-      return <Skeleton className="ms-auto h-3 w-16 rounded-sm" />
+      return bar(1, 'ms-auto max-w-[64px]')
     case 'status':
-      return <Skeleton className="h-5 w-24 rounded-lg" />
-    case 'assignedCarrier':
-      return line(w(55))
-    case 'age':
-      return line(56)
+      return <SkeletonBar width={72 + (index % 3) * 12} />
     case 'flags':
-      return (
-        <div className="flex gap-1">
-          <Skeleton className="h-5 w-16 rounded-lg" />
-          {index % 2 === 0 ? <Skeleton className="h-5 w-14 rounded-lg" /> : null}
-        </div>
-      )
-    case 'gov':
-      return line(w(40))
+      return <SkeletonBar width={56 + (index % 2) * 20} />
+    case 'age':
+      return <SkeletonBar width={48} />
     case 'actions':
-      return <Skeleton className="ms-auto size-3.5" />
+      return null
     default:
-      return line(w(50))
+      return bar(columnId.length)
   }
 }

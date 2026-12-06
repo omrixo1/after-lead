@@ -483,43 +483,70 @@
   transform-origin: right;
 }
 
-/* Soft diagonal shimmer (1.3 s) — low contrast for light + dark skeletons. */
-@keyframes motion-shimmer {
+/*
+ * Skeleton — docs/design/loading-spec-shopify.md : barres fines, pulsation d’opacité
+ * .55 → 1 → .55 (1,6 s), aucun dégradé qui défile. Rien n’est visible pendant
+ * les 250 premières ms (chargement rapide = aucun skeleton).
+ */
+:root {
+  --skeleton-bar: #f1f1f1;
+  --skeleton-grid: #f1f1f1;
+  --skeleton-delay: 250ms;
+}
+.dark {
+  --skeleton-bar: rgb(255 255 255 / 0.06);
+  --skeleton-grid: rgb(255 255 255 / 0.06);
+}
+@keyframes skeleton-hold {
+  from,
+  to {
+    visibility: hidden;
+  }
+}
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.skeleton-bar {
+  background: var(--skeleton-bar);
+  border-radius: 9999px;
+  animation:
+    skeleton-hold var(--skeleton-delay) linear,
+    skeleton-pulse 1.6s ease-in-out var(--skeleton-delay) infinite;
+}
+/* Same pulse on a real control that is still checking (e.g. « Confirmer » before the parcel check). */
+.skeleton-pulse {
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+}
+.skeleton-root {
+  animation: skeleton-hold var(--skeleton-delay) linear;
+}
+/* Sidebar skeleton on the dark shell: white 8–10 %, rows staggered top → bottom (25 ms each). */
+.skeleton-on-dark {
+  --skeleton-bar: rgb(255 255 255 / 0.09);
+}
+@keyframes boot-row-in {
   from {
-    transform: translateX(-100%);
+    opacity: 0;
   }
   to {
-    transform: translateX(100%);
+    opacity: 1;
   }
 }
-.motion-shimmer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(
-    100deg,
-    transparent 0%,
-    rgb(255 255 255 / 0.045) 45%,
-    rgb(255 255 255 / 0.09) 50%,
-    rgb(255 255 255 / 0.045) 55%,
-    transparent 100%
-  );
-  animation: motion-shimmer var(--skeleton-shimmer-duration, 1.4s) linear infinite;
-  border-radius: inherit;
+.boot-row {
+  animation: boot-row-in 150ms ease-out both;
+  animation-delay: calc(var(--row, 0) * 25ms);
 }
-.dark .motion-shimmer::after {
-  background: linear-gradient(
-    100deg,
-    transparent 0%,
-    rgb(255 255 255 / 0.035) 45%,
-    rgb(255 255 255 / 0.07) 50%,
-    rgb(255 255 255 / 0.035) 55%,
-    transparent 100%
-  );
+.boot-shell .skeleton-bar {
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 
-/* Fondu d’entrée skeleton → contenu (AsyncBoundary, 180 ms). */
+/* Content reveal: opacity 0 → 1, 150 ms, no slide, no scale. */
 @keyframes motion-fade-in {
   from {
     opacity: 0;
@@ -528,8 +555,32 @@
     opacity: 1;
   }
 }
-.async-boundary-enter {
-  animation: motion-fade-in var(--motion-duration-base) var(--motion-ease-standard);
+.async-boundary-enter,
+.content-reveal {
+  animation: motion-fade-in 150ms ease-out both;
+}
+
+/* Top navigation progress bar (2 px, brand orange) — only after 400 ms of pending navigation. */
+@keyframes nav-progress-grow {
+  0% {
+    transform: scaleX(0);
+  }
+  20% {
+    transform: scaleX(0.4);
+  }
+  60% {
+    transform: scaleX(0.75);
+  }
+  100% {
+    transform: scaleX(0.92);
+  }
+}
+.nav-progress-bar {
+  transform-origin: left;
+  animation: nav-progress-grow 6s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+[dir='rtl'] .nav-progress-bar {
+  transform-origin: right;
 }
 
 /* Animations réduites : réglage Apparence ou préférence système. */
@@ -541,8 +592,14 @@
 [data-motion='reduced'] .motion-flash-warn,
 [data-motion='reduced'] .motion-flash-err,
 [data-motion='reduced'] .motion-shake,
-[data-motion='reduced'] .motion-shimmer::after {
+[data-motion='reduced'] .skeleton-pulse,
+[data-motion='reduced'] .boot-row,
+[data-motion='reduced'] .boot-shell .skeleton-bar,
+[data-motion='reduced'] .nav-progress-bar {
   animation: none !important;
+}
+[data-motion='reduced'] .skeleton-bar {
+  animation: skeleton-hold var(--skeleton-delay) linear !important;
 }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion='normal']) .motion-row-enter,
@@ -553,8 +610,14 @@
   :root:not([data-motion='normal']) .motion-flash-warn,
   :root:not([data-motion='normal']) .motion-flash-err,
   :root:not([data-motion='normal']) .motion-shake,
-  :root:not([data-motion='normal']) .motion-shimmer::after {
+  :root:not([data-motion='normal']) .skeleton-pulse,
+  :root:not([data-motion='normal']) .boot-row,
+  :root:not([data-motion='normal']) .boot-shell .skeleton-bar,
+  :root:not([data-motion='normal']) .nav-progress-bar {
     animation: none !important;
+  }
+  :root:not([data-motion='normal']) .skeleton-bar {
+    animation: skeleton-hold var(--skeleton-delay) linear !important;
   }
   :root:not([data-motion='normal']) .motion-press,
   :root:not([data-motion='normal']) .motion-progress-fill {

@@ -47,22 +47,22 @@ afterEach(() => {
 })
 
 describe('AsyncBoundary — règles de timing', () => {
-  it('chargement rapide (< 150 ms) : aucun skeleton, contenu direct', () => {
+  it('chargement rapide (< 250 ms) : aucun skeleton, contenu direct', () => {
     render(boundary(true))
-    advance(100)
+    advance(200)
     expect(host.querySelector('[data-testid="skel"]')).toBeNull()
     render(boundary(false))
     expect(host.querySelector('[data-testid="content"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="skel"]')).toBeNull()
   })
 
-  it('chargement lent : skeleton après 150 ms, gardé au moins 300 ms', () => {
+  it('chargement lent : skeleton après 250 ms, gardé au moins 300 ms', () => {
     render(boundary(true))
-    advance(149)
+    advance(249)
     expect(host.querySelector('[data-testid="skel"]')).toBeNull()
     advance(1)
     expect(host.querySelector('[data-testid="skel"]')).not.toBeNull()
-    // Fin du chargement à 200 ms : le skeleton (affiché à 150 ms) reste jusqu’à 450 ms.
+    // Fin du chargement à 300 ms : le skeleton (affiché à 250 ms) reste jusqu’à 550 ms.
     advance(50)
     render(boundary(false))
     advance(249)
@@ -87,9 +87,9 @@ describe('AsyncBoundary — règles de timing', () => {
 
   it('timeout 10 s : le skeleton est remplacé par l’état d’erreur', () => {
     render(boundary(true, undefined, () => {}))
-    advance(150)
+    advance(250)
     expect(host.querySelector('[data-testid="skel"]')).not.toBeNull()
-    advance(9_849)
+    advance(9_749)
     expect(host.querySelector('[role="alert"]')).toBeNull()
     advance(1)
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
@@ -98,7 +98,7 @@ describe('AsyncBoundary — règles de timing', () => {
 
   it('re-chargement : contenu conservé + spinner, pas de retour au skeleton', () => {
     render(boundary(true))
-    advance(500)
+    advance(600)
     render(boundary(false))
     expect(host.querySelector('[data-testid="content"]')).not.toBeNull()
     render(boundary(true))
@@ -108,9 +108,9 @@ describe('AsyncBoundary — règles de timing', () => {
     expect(host.querySelector('.animate-spin')).not.toBeNull()
   })
 
-  it('transition : le contenu reçoit la classe de fondu 180 ms', () => {
+  it('transition : le contenu reçoit la classe de fondu 150 ms', () => {
     render(boundary(true))
-    advance(500)
+    advance(600)
     render(boundary(false))
     expect(host.querySelector('.async-boundary-enter')).not.toBeNull()
   })

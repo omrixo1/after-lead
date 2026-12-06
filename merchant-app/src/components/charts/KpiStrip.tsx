@@ -52,9 +52,9 @@ function formatDelta(
 function ValueShimmer({ loading, children }: { loading?: boolean; children: ReactNode }) {
   if (!loading) return <>{children}</>
   return (
-    <span className="relative inline-block min-w-[2.5rem]">
+    <span className="relative inline-flex min-w-[2.5rem] items-center">
       <span className="invisible">{children}</span>
-      <span className="skeleton-shimmer absolute inset-0 rounded-md" aria-hidden />
+      <span className="skeleton-bar absolute inset-x-0 h-3" aria-hidden />
     </span>
   )
 }

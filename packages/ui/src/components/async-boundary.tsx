@@ -9,7 +9,7 @@ import { Loader2 } from 'lucide-react'
 import { cn } from '../cn'
 import { Button } from './button'
 
-export const ASYNC_DELAY_MS = 150
+export const ASYNC_DELAY_MS = 250
 export const ASYNC_MIN_SKELETON_MS = 300
 export const ASYNC_TIMEOUT_MS = 10_000
 
@@ -19,14 +19,14 @@ type Phase = 'blank' | 'skeleton' | 'content' | 'error'
  * Frontière de chargement unique (marchand + admin).
  *
  * Règles :
- * - le skeleton n’apparaît que si le chargement dépasse `delayMs` (150 ms) —
+ * - le skeleton n’apparaît que si le chargement dépasse `delayMs` (250 ms) —
  *   aucun flash sur les chargements rapides ;
  * - une fois affiché, il reste au moins `minSkeletonMs` (300 ms) ;
  * - après `timeoutMs` (10 s) ou sur erreur, un état d’erreur avec
  *   « Réessayer » remplace le skeleton — jamais de skeleton infini ;
  * - un re-chargement avec du contenu déjà affiché garde le contenu visible
  *   avec un petit spinner (pas de retour au skeleton) ;
- * - la transition skeleton → contenu se fait en fondu (180 ms, classe
+ * - la transition skeleton → contenu se fait en fondu (150 ms, classe
  *   `.async-boundary-enter` de motion.css).
  */
 export function AsyncBoundary({
@@ -156,7 +156,8 @@ export function AsyncBoundary({
 
   if (phase === 'skeleton') {
     return (
-      <div aria-busy="true" className={className}>
+      // The delay already ran here: the bars' own 250 ms CSS hold must not add to it.
+      <div aria-busy="true" className={className} style={{ ['--skeleton-delay' as string]: '0ms' }}>
         {skeleton}
       </div>
     )

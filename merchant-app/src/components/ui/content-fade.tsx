@@ -2,10 +2,7 @@ import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 
-/**
- * Short fade + 4px rise when swapping skeleton → content (150 ms).
- * Honours prefers-reduced-motion via the `motion-safe:` Tailwind variant.
- */
+/** Content reveal when swapping skeleton → content: opacity 0 → 1, 150 ms, no slide or scale. */
 export function ContentFade({
   children,
   className,
@@ -19,8 +16,7 @@ export function ContentFade({
   return (
     <div
       className={cn(
-        active &&
-          'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-150',
+        active && 'content-reveal',
         className,
       )}
     >

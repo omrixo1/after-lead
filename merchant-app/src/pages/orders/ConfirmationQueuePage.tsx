@@ -735,7 +735,7 @@ function DecisionPanel(props: {
             data-testid="confirm-outcome"
             className={cn(
               'inline-flex h-[56px] min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-call-confirm transition-colors',
-              checking && 'motion-shimmer relative overflow-hidden',
+              checking && 'skeleton-pulse',
               confirmOff
                 ? 'cursor-not-allowed bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
                 : 'bg-[#29845a] text-white shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-[#1f6b48] disabled:opacity-50',
@@ -791,7 +791,7 @@ function DecisionPanel(props: {
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
                   'inline-flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-e-full border-s transition-colors',
-                  checking && 'motion-shimmer relative overflow-hidden',
+                  checking && 'skeleton-pulse',
                   confirmOff
                     ? 'cursor-not-allowed border-transparent bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
                     : 'border-white/25 bg-[#29845a] text-white shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-[#1f6b48]',
@@ -3390,7 +3390,7 @@ export function ConfirmationQueuePage() {
                 onClick={() => void onOutcome('confirmed')}
                 className={cn(
                   'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-body-md disabled:opacity-50',
-                  parcelChecking && 'motion-shimmer relative overflow-hidden',
+                  parcelChecking && 'skeleton-pulse',
                   (order.lines ?? []).length === 0 || zoneMissing || parcelBlock || parcelChecking
                     ? 'bg-fill text-content-secondary'
                     : stockPreview?.willAwaitStock

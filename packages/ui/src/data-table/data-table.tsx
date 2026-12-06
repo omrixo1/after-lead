@@ -17,6 +17,7 @@ import { AnimatePresence, usePresence } from 'motion/react'
 
 import { cn } from '../cn'
 import { IconButton } from '../components/button'
+import { SkeletonBar, skeletonBarWidth } from '../components/skeleton'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -336,13 +337,10 @@ export function DataTable({
                   {renderSkeletonCell ? (
                     renderSkeletonCell(column, index)
                   ) : (
-                    <div className="flex items-center gap-2.5">
-                      <div className="size-8 shrink-0 animate-pulse rounded-full bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="h-3 max-w-[70%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
-                        <div className="h-2.5 max-w-[40%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
-                      </div>
-                    </div>
+                    <SkeletonBar
+                      width={skeletonBarWidth(index, colIndex)}
+                      className={cn(column.align === 'end' && 'ms-auto')}
+                    />
                   )}
                 </td>
               ))}
