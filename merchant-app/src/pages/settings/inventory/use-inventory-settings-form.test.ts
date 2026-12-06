@@ -14,6 +14,7 @@ const base: InventoryDraft = {
   wmsWavePicking: false,
   wmsIssueRule: 'FIFO',
   reservationMode: 'PARCEL_ONLY',
+  allowConfirmWithoutParcel: false,
 }
 
 describe('changedInventoryFields', () => {
@@ -30,5 +31,12 @@ describe('changedInventoryFields', () => {
   it('sends wmsEnabled only when the user toggled it', () => {
     const draft = { ...base, wmsEnabled: false }
     expect(changedInventoryFields({ wmsEnabled: false }, draft, base)).toEqual({ wmsEnabled: false })
+  })
+
+  it('« Confirmer sans colis prêt » is sent only when toggled, and nothing else rides along', () => {
+    const draft = { ...base, allowConfirmWithoutParcel: true }
+    const full = { wmsEnabled: draft.wmsEnabled, allowConfirmWithoutParcel: draft.allowConfirmWithoutParcel }
+    expect(changedInventoryFields(full, draft, base)).toEqual({ allowConfirmWithoutParcel: true })
+    expect(changedInventoryFields(full, base, base)).toEqual({})
   })
 })

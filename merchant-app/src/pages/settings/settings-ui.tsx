@@ -195,6 +195,7 @@ export function SettingsField({
 export function SettingsToggleRow({
   label,
   help,
+  helpLines,
   tip,
   checked,
   onCheckedChange,
@@ -203,6 +204,8 @@ export function SettingsToggleRow({
   label: string
   /** @deprecated Prefer `tip`. */
   help?: string
+  /** Short helper lines under the label, one paragraph each (e.g. what ON and OFF do). */
+  helpLines?: string[]
   tip?: string
   checked: boolean
   onCheckedChange: (v: boolean) => void
@@ -216,6 +219,11 @@ export function SettingsToggleRow({
           {tip ? <InfoTip text={tip} /> : null}
         </div>
         {!tip && help ? <p className={sx.help}>{help}</p> : null}
+        {helpLines?.map((line) => (
+          <p key={line} className={sx.help}>
+            {line}
+          </p>
+        ))}
       </div>
       <Switch
         checked={checked}

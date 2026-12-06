@@ -26,6 +26,7 @@ export type InventoryDraft = {
   wmsWavePicking: boolean
   wmsIssueRule: 'FIFO' | 'FEFO'
   reservationMode: 'SHELF' | 'PARCEL_ONLY'
+  allowConfirmWithoutParcel: boolean
 }
 
 export function toInventoryDraft(s: InventorySettings): InventoryDraft {
@@ -41,6 +42,7 @@ export function toInventoryDraft(s: InventorySettings): InventoryDraft {
     wmsWavePicking: s.wmsWavePicking === true,
     wmsIssueRule: s.wmsIssueRule === 'FEFO' ? 'FEFO' : 'FIFO',
     reservationMode: s.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF',
+    allowConfirmWithoutParcel: s.allowConfirmWithoutParcel === true,
   }
 }
 
@@ -146,6 +148,7 @@ export function useInventorySettingsForm() {
         wmsPackVerify: draft.wmsPackVerify,
         wmsWavePicking: draft.wmsWavePicking,
         wmsIssueRule: draft.wmsIssueRule,
+        allowConfirmWithoutParcel: draft.allowConfirmWithoutParcel,
       }
       const patch = changedInventoryFields(full, draft, baseline)
       const s = Object.keys(patch).length ? await patchInventorySettings(token, patch) : settings

@@ -87,6 +87,8 @@ export type StockLinePreview = {
   /** Loose shelf units (PARCEL_ONLY preview when exposed by the API). */
   shelfAvailable?: number | null
   need: number
+  /** PARCEL_ONLY preview: units of the product the line asks for (« Aucun colis prêt (x2) »). */
+  units?: number
   reorderPoint: number | null
   label: string
   warehouseId?: string | null
@@ -114,6 +116,8 @@ export type StockPreviewResult = {
   allowConfirmUnmapped: boolean
   /** PARCEL_ONLY → show packed bags, not shelf qty. */
   reservationMode?: 'SHELF' | 'PARCEL_ONLY'
+  /** « Confirmer sans colis prêt » (PARCEL_ONLY): OFF = Confirmer is blocked when a bag is missing. */
+  allowConfirmWithoutParcel?: boolean
 }
 
 export type WarehouseSelectionMode = 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
@@ -137,6 +141,8 @@ export type InventorySettings = {
   manualOrderStageId?: string | null
   manualOrderShippingFee?: number
   addShippingToFreeChannelOrders?: boolean
+  /** Parcel mode: allow « Confirmer » without a ready parcel (default OFF = strict). */
+  allowConfirmWithoutParcel?: boolean
   warehouseSelectionMode: WarehouseSelectionMode
   allowSplitShipment: boolean
   wmsEnabled?: boolean
@@ -277,6 +283,7 @@ export function patchInventorySettings(
     manualOrderStageId: string | null
     manualOrderShippingFee: number
     addShippingToFreeChannelOrders: boolean
+    allowConfirmWithoutParcel: boolean
     wmsEnabled: boolean
     wmsPackVerify: boolean
     wmsWavePicking: boolean

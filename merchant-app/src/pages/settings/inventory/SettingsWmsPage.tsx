@@ -320,6 +320,18 @@ export function SettingsWmsPage() {
                   ) : null}
                 </div>
               ) : null}
+              {reservationMode === 'PARCEL_ONLY' ? (
+                <SettingsToggleRow
+                  label={t('settings.inv.wms.confirmWithoutParcel')}
+                  helpLines={[
+                    t('settings.inv.wms.confirmWithoutParcelOff'),
+                    t('settings.inv.wms.confirmWithoutParcelOn'),
+                  ]}
+                  checked={draft.allowConfirmWithoutParcel}
+                  disabled={!canManage}
+                  onCheckedChange={(v) => patchDraft({ allowConfirmWithoutParcel: v })}
+                />
+              ) : null}
               <Link to="/app/wms/preparation" className={linkButtonClass}>
                 {t('settings.inv.wms.openPreparation')}
                 <ArrowRight className="size-4 rtl:-scale-x-100" />
