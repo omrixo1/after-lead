@@ -16,6 +16,7 @@ import {
   withPrismaPoolParams,
 } from './db-url'
 import { dbTrafficMeter } from './db-traffic-meter'
+import { buildSchemaDriftReport } from './schema-drift'
 import { slowTxThresholdMs, transactionNameFromStack, watchTransaction } from './tx-watch'
 import { getJobsScope } from '../common/background-jobs'
 import { perfEnabled, perfRecordQuery } from '../common/perf-trace'
@@ -172,6 +173,23 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     return this.sessionClient
   }
 
+  /**
+   * Dev only: log a loud error when a Prisma model field has no column in the connected DB
+   * (migration committed but not applied). Non-blocking, read-only, never throws.
+   */
+  private startSchemaDriftCheck(nodeEnv: string) {
+    if (nodeEnv === 'production' || nodeEnv === 'test') return
+    if (process.env.JEST_WORKER_ID || process.env.SCHEMA_DRIFT_CHECK === '0') return
+    void buildSchemaDriftReport(this, Prisma.dmmf.datamodel.models)
+      .then((report) => {
+        if (report) this.logger.error(report)
+        else this.logger.log('Schema check: every Prisma model field has a column in the database')
+      })
+      .catch((err: unknown) => {
+        this.logger.warn(`Schema check skipped: ${err instanceof Error ? err.message : String(err)}`)
+      })
+  }
+
   /** Log pool exhaustion with limit + hint (never secrets). */
   logPoolTimeout(err: unknown, context: string) {
     if (!isPrismaPoolTimeoutError(err)) return
@@ -217,6 +235,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
             : 'DB distante en non-production (ALLOW_REMOTE_DB=1). Background jobs disabled; no local webhook registration.',
       )
     }
+    this.startSchemaDriftCheck(nodeEnv)
     dbTrafficMeter.start()
   }
 
