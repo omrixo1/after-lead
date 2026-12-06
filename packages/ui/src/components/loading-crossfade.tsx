@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 
 import { cn } from '../cn'
 import { useMotionEnabled } from '../motion/motion-env'
+import { RevealOnMountProvider } from './reveal-on-mount'
 
 const CROSSFADE_MS = 150
 /** Same as the skeleton bars' CSS hold: a skeleton gone sooner was never seen. */
@@ -42,7 +43,8 @@ export function useSkeletonExit(skeletonShown: boolean): boolean {
  * When data arrives the content takes its place and fades in (150 ms) while the same skeleton
  * node, now laid over the top, fades out (120 ms) — zero layout shift. A skeleton still in its
  * 250 ms hold stays invisible, so fast loads only show the content. Content that is there on
- * first render (cache) appears without any fade.
+ * first render (cache) appears without any fade. Charts that replace the skeleton play their
+ * reveal (`useRevealOnMount`); cached ones show their final state.
  */
 export function LoadingCrossfade({
   loading,
@@ -58,10 +60,12 @@ export function LoadingCrossfade({
   const motion = useMotionEnabled()
   const [prevLoading, setPrevLoading] = useState(loading)
   const [fading, setFading] = useState(false)
+  const [sawLoading, setSawLoading] = useState(loading)
 
   if (prevLoading !== loading) {
     setPrevLoading(loading)
     setFading(!loading && motion)
+    if (loading) setSawLoading(true)
   }
 
   useEffect(() => {
@@ -72,7 +76,11 @@ export function LoadingCrossfade({
 
   return (
     <div className={cn('relative', className)}>
-      {loading ? null : <div className={fading ? 'content-reveal' : undefined}>{children}</div>}
+      {loading ? null : (
+        <div className={fading ? 'content-reveal' : undefined}>
+          <RevealOnMountProvider value={sawLoading}>{children}</RevealOnMountProvider>
+        </div>
+      )}
       {loading || fading ? (
         <div
           aria-busy={loading || undefined}

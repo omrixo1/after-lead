@@ -273,22 +273,9 @@ export function SkeletonListRow({ className }: { className?: string }) {
   )
 }
 
-/**
- * Graphique en chargement : barre de titre + barre de valeur + zone de tracé
- * vide avec 3–4 lignes de grille. Jamais de fausses barres ni de fausse courbe.
- */
-export function SkeletonChartPlot({ height = 200, lines = 4, className }: { height?: number; lines?: number; className?: string }) {
-  return (
-    <div aria-hidden className={cn('relative w-full', className)} style={{ height }}>
-      {Array.from({ length: lines }).map((_, i) => (
-        <span
-          key={i}
-          className="absolute inset-x-0 block h-px bg-[var(--skeleton-grid,#f1f1f1)]"
-          style={{ top: `${((i + 1) / (lines + 1)) * 100}%` }}
-        />
-      ))}
-    </div>
-  )
+/** Chart plot while loading: one soft pulsing block filling the plot area — never fake bars or lines. */
+export function SkeletonChartPlot({ height = 200, className }: { height?: number; className?: string }) {
+  return <div aria-hidden className={cn('skeleton-block w-full', className)} style={{ height }} />
 }
 
 export function SkeletonChartCard({

@@ -98,6 +98,7 @@ export {
 } from './components/async-boundary'
 export { LoadingCrossfade, useSkeletonExit } from './components/loading-crossfade'
 export { RollingNumber } from './components/rolling-number'
+export { RevealOnMountProvider, useRevealOnMount } from './components/reveal-on-mount'
 export { Input } from './components/input'
 export { Badge, badgeVariants } from './components/badge'
 export {

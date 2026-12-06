@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react'
 import { cn } from '../cn'
 import { useMotionEnabled } from '../motion/motion-env'
 import { Button } from './button'
+import { RevealOnMountProvider } from './reveal-on-mount'
 
 export const ASYNC_DELAY_MS = 250
 export const ASYNC_MIN_SKELETON_MS = 300
@@ -182,7 +183,9 @@ export function AsyncBoundary({
   const refetching = loading && hasContentRef.current
   return (
     <div className={cn('relative', className)}>
-      <div className={entered ? 'async-boundary-enter' : undefined}>{children}</div>
+      <div className={entered ? 'async-boundary-enter' : undefined}>
+        <RevealOnMountProvider value={entered}>{children}</RevealOnMountProvider>
+      </div>
       {skeletonFading ? (
         <div
           aria-hidden
