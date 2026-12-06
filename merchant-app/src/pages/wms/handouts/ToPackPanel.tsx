@@ -4,6 +4,7 @@ import { PackagePlus } from 'lucide-react'
 import { formatAppDateTime } from '@/lib/date-format'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
+import type { PrepackWaiting } from '@/lib/wms-handout-api'
 
 import { usePrepackWaiting } from './handout-queries'
 
@@ -38,9 +39,10 @@ export function ToPackPanel({ warehouseId }: { warehouseId: string | null }) {
       </header>
       {formats.length ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
               <tr>
+                <th className="px-3 py-1.5 text-start font-medium">{t('wmsHandout.toPack.col.product')}</th>
                 <th className="px-3 py-1.5 text-start font-medium">{t('wmsHandout.toPack.col.format')}</th>
                 <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.toPack.col.bags')}</th>
                 <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.toPack.col.orders')}</th>
@@ -50,26 +52,22 @@ export function ToPackPanel({ warehouseId }: { warehouseId: string | null }) {
             </thead>
             <tbody>
               {formats.map((f) => (
-                <tr key={f.templateId ?? f.name} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                  <td className="px-3 py-1.5 font-medium">{f.name}</td>
+                <tr
+                  key={f.templateId ?? f.name}
+                  className="border-t border-neutral-100 dark:border-white/[0.06]"
+                  data-testid="to-pack-format-row"
+                >
+                  <td className="px-3 py-1.5 font-medium">{f.productName}</td>
+                  <td className="px-3 py-1.5 whitespace-nowrap">
+                    {f.unitsPerBag != null ? t('wmsHandout.toPack.format.bag', { n: f.unitsPerBag }) : f.name}
+                  </td>
                   <td className="px-3 py-1.5 text-end tabular-nums">{f.bags}</td>
                   <td className="px-3 py-1.5 text-end tabular-nums">{f.orders}</td>
                   <td className="px-3 py-1.5 tabular-nums text-muted-foreground">
                     {f.oldestConfirmedAt ? formatAppDateTime(f.oldestConfirmedAt) : '—'}
                   </td>
                   <td className="px-3 py-1.5">
-                    {f.looseUnits == null ? (
-                      <span className="text-neutral-400">—</span>
-                    ) : f.looseUnits <= 0 ? (
-                      <span className="text-warning-strong">{t('wmsHandout.toPack.loose.none')}</span>
-                    ) : (
-                      <span className="tabular-nums">
-                        {t('wmsHandout.toPack.loose.units', { n: f.looseUnits })}
-                        {f.packable != null ? (
-                          <span className="ms-1.5 text-muted-foreground">{t('wmsHandout.toPack.loose.packable', { n: f.packable })}</span>
-                        ) : null}
-                      </span>
-                    )}
+                    <LooseStock format={f} />
                   </td>
                 </tr>
               ))}
@@ -90,4 +88,27 @@ export function ToPackPanel({ warehouseId }: { warehouseId: string | null }) {
       </footer>
     </section>
   )
+}
+
+/** « 3 unités → 1 sac x2 + 1 sac x1 possible »: the product's loose units planned over its waiting bags. */
+function LooseStock({ format: f }: { format: PrepackWaiting['formats'][number] }) {
+  const { t } = useI18n()
+  if (f.looseUnits == null) return <span className="text-neutral-400">—</span>
+  if (f.looseUnits <= 0) return <span className="text-warning-strong">{t('wmsHandout.toPack.loose.none')}</span>
+  const units = t(f.looseUnits === 1 ? 'wmsHandout.toPack.loose.units.one' : 'wmsHandout.toPack.loose.units.other', {
+    n: f.looseUnits,
+  })
+  const plan = (f.packPlan ?? []).filter((p) => p.bags > 0)
+  if (!plan.length) {
+    return <span className="tabular-nums text-warning-strong">{t('wmsHandout.toPack.loose.nonePossible', { units })}</span>
+  }
+  const bags = plan
+    .map((p) =>
+      t(p.bags === 1 ? 'wmsHandout.toPack.loose.bag.one' : 'wmsHandout.toPack.loose.bag.other', {
+        n: p.bags,
+        size: p.unitsPerBag,
+      }),
+    )
+    .join(' + ')
+  return <span className="tabular-nums">{t('wmsHandout.toPack.loose.possible', { units, plan: bags })}</span>
 }

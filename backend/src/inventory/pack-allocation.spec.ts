@@ -1,4 +1,4 @@
-import { planBags, type BagSupply } from './pack-allocation'
+import { planBags, planWaitingBags, type BagSupply } from './pack-allocation'
 
 const bag = (size: number, free: number): BagSupply => ({ key: `x${size}`, size, free })
 const flat = (p: ReturnType<typeof planBags>) => (p ? p.map((x) => `${x.count}×${x.size}`).join('+') : null)
@@ -36,5 +36,32 @@ describe('planBags (one line = variant × N)', () => {
     expect(planBags(0, [bag(1, 5)])).toBeNull()
     expect(planBags(2, [bag(1, 0), bag(2, 0)])).toBeNull()
     expect(planBags(1, [])).toBeNull()
+  })
+})
+
+describe('planWaitingBags (loose stock → waiting bags of one product)', () => {
+  it('3 loose units → 1 bag ×2 + 1 bag ×1 when both are waited for', () => {
+    const plan = planWaitingBags(3, [
+      { key: 'x1', size: 1, bags: 1 },
+      { key: 'x2', size: 2, bags: 1 },
+    ])
+    expect(Object.fromEntries(plan)).toEqual({ x2: 1, x1: 1 })
+  })
+
+  it('never plans more bags than waited for, and shares the units between formats', () => {
+    expect(Object.fromEntries(planWaitingBags(100, [{ key: 'x1', size: 1, bags: 3 }]))).toEqual({ x1: 3 })
+    expect(
+      Object.fromEntries(
+        planWaitingBags(5, [
+          { key: 'x3', size: 3, bags: 2 },
+          { key: 'x1', size: 1, bags: 4 },
+        ]),
+      ),
+    ).toEqual({ x3: 1, x1: 2 })
+  })
+
+  it('no loose units → nothing possible', () => {
+    expect(Object.fromEntries(planWaitingBags(0, [{ key: 'x2', size: 2, bags: 2 }]))).toEqual({ x2: 0 })
+    expect(Object.fromEntries(planWaitingBags(1, [{ key: 'x2', size: 2, bags: 2 }]))).toEqual({ x2: 0 })
   })
 })

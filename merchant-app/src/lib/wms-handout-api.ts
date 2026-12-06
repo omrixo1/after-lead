@@ -338,17 +338,26 @@ export type PrepackWaiting = {
     confirmedAt: string
     missing: Array<{ templateId: string | null; name: string; qty: number }>
   }>
+  /** One row per bag format (product + units per bag). */
   formats: Array<{
     templateId: string | null
     name: string
+    /** Single-product bag: its product; null for a bundle bag. */
+    variantId: string | null
+    productName: string
+    /** Units of the product in one bag (Sac ×N); null for a bundle bag. */
+    unitsPerBag: number | null
     /** Bags still to make for the waiting orders. */
     bags: number
+    /** Distinct waiting orders that need this format. */
     orders: number
     oldestConfirmedAt: string | null
-    /** Loose units (onHand − reserved) a packer can draw on; null = not a single-product bag. */
+    /** Loose units (onHand − reserved) of the product; null = not a single-product bag. */
     looseUnits: number | null
-    /** Bags of that format the loose stock could make right now. */
+    /** Bags of this format the loose stock can make, shared with the product's other waiting formats. */
     packable: number | null
+    /** What the product's loose units can make over all its waiting formats, largest bag first. */
+    packPlan: Array<{ unitsPerBag: number; bags: number }> | null
   }>
 }
 

@@ -69,3 +69,22 @@ export function planBags(units: number, supply: BagSupply[]): BagPick[] | null {
     .map((f, i) => ({ key: f.key, size: f.size, count: found.counts[i]! }))
     .filter((p) => p.count > 0)
 }
+
+/**
+ * « Colis à préparer »: how many of the waiting bags of ONE product its loose units can still make, largest format
+ * first, never more than the bags waited for. Returns bags per format key (0 when none).
+ */
+export function planWaitingBags(
+  looseUnits: number,
+  waiting: Array<{ key: string; size: number; bags: number }>,
+): Map<string, number> {
+  const plan = new Map<string, number>()
+  let remaining = Math.max(0, Math.trunc(looseUnits) || 0)
+  for (const w of [...waiting].sort((a, b) => b.size - a.size || (a.key < b.key ? -1 : 1))) {
+    const size = Math.max(1, Math.trunc(w.size))
+    const bags = Math.min(Math.max(0, w.bags), Math.floor(remaining / size))
+    plan.set(w.key, (plan.get(w.key) ?? 0) + bags)
+    remaining -= bags * size
+  }
+  return plan
+}

@@ -56,8 +56,10 @@ describe('Confirmer sans colis prêt', () => {
     return { status: response.status, body: parsed }
   }
 
-  async function makeOrder(quantity: number) {
+  /** One line of `quantity` units, or one line per entry of a list (same product on several lines). */
+  async function makeOrder(quantity: number | number[]) {
     seq += 1
+    const quantities = Array.isArray(quantity) ? quantity : [quantity]
     return prisma.order.create({
       data: {
         tenantId,
@@ -75,7 +77,7 @@ describe('Confirmer sans colis prêt', () => {
         shippingCity: 'La Marsa',
         shippingAddress: '10 rue CNP',
         shippingGov: 'Tunis',
-        lines: [{ variantId, quantity, unitPrice: 10, title: 'Ski Wax' }],
+        lines: quantities.map((q) => ({ variantId, quantity: q, unitPrice: 10, title: 'Ski Wax' })),
       },
     })
   }
@@ -172,8 +174,10 @@ describe('Confirmer sans colis prêt', () => {
     await forceDeleteAuditLogs(prisma, { tenantId: t })
     await prisma.tenantAuditChain.deleteMany({ where: { tenantId: t } })
     await prisma.wmsPrepackAllocation.deleteMany({ where: { tenantId: t } })
+    await prisma.wmsPrepackBatch.deleteMany({ where: { tenantId: t } })
     await prisma.wmsPrepackStock.deleteMany({ where: { tenantId: t } })
     await prisma.inventoryMovement.deleteMany({ where: { tenantId: t } })
+    await prisma.wmsHandout.deleteMany({ where: { tenantId: t } })
     await prisma.wmsPackTemplate.deleteMany({ where: { tenantId: t } })
     await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId: t } } })
     await prisma.order.deleteMany({ where: { tenantId: t } })
@@ -321,6 +325,69 @@ describe('Confirmer sans colis prêt', () => {
       expect(await statusOf(older.id)).toBe(OrderStatus.CONFIRMED)
       expect(await reservedBags(older.id)).toBe(1)
       expect(await statusOf(newer.id)).toBe(OrderStatus.AWAITING_PARCEL)
+    })
+
+    it('« Colis à préparer » counts bags per format and DISTINCT orders (one order, same product on two lines)', async () => {
+      await prisma.order.updateMany({ where: { tenantId, status: OrderStatus.AWAITING_PARCEL }, data: { status: OrderStatus.CANCELLED } })
+      await setFree(2, 0)
+      await setFree(1, 0)
+      // ×1 + ×1 of the same product: both lines wait for a Unité bag; ×2 waits for one Pack ×2.
+      const order = await makeOrder([2, 1, 1])
+      await transition(order.id, OrderStatus.CONFIRMED, 'queue')
+      expect(await statusOf(order.id)).toBe(OrderStatus.AWAITING_PARCEL)
+
+      const waiting = await call('GET', `/inventory/wms/handouts/prepack/waiting?warehouseId=${warehouseId}`)
+      expect(waiting.status).toBe(200)
+      const formats = waiting.body.formats as Array<Body>
+      expect(formats).toHaveLength(2)
+      const x1 = formats.find((f) => f.templateId === tpl[1])
+      const x2 = formats.find((f) => f.templateId === tpl[2])
+      expect(x1).toMatchObject({ bags: 2, orders: 1, unitsPerBag: 1, productName: 'Ski Wax' })
+      expect(x2).toMatchObject({ bags: 1, orders: 1, unitsPerBag: 2, productName: 'Ski Wax' })
+      // Loose stock is shared by the product's formats: the plan covers what is waited for, largest first.
+      expect(x2?.packPlan).toEqual([
+        { unitsPerBag: 2, bags: 1 },
+        { unitsPerBag: 1, bags: 2 },
+      ])
+      const row = (waiting.body.orders as Array<Body>).find((o) => o.id === order.id)
+      expect(row?.missing).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ templateId: tpl[1], qty: 2 }),
+          expect.objectContaining({ templateId: tpl[2], qty: 1 }),
+        ]),
+      )
+      expect(row?.missing).toHaveLength(2)
+    })
+
+    it('a newly packed bag is assigned to the oldest waiting confirmed order', async () => {
+      await prisma.order.updateMany({ where: { tenantId, status: OrderStatus.AWAITING_PARCEL }, data: { status: OrderStatus.CANCELLED } })
+      await setFree(2, 0)
+      await setFree(1, 0)
+      const older = await makeOrder(2)
+      const newer = await makeOrder(2)
+      await transition(older.id, OrderStatus.CONFIRMED, 'queue')
+      await new Promise((r) => setTimeout(r, 20))
+      await transition(newer.id, OrderStatus.CONFIRMED, 'queue')
+      expect(await statusOf(older.id)).toBe(OrderStatus.AWAITING_PARCEL)
+      expect(await statusOf(newer.id)).toBe(OrderStatus.AWAITING_PARCEL)
+
+      // Real packing path: a dotation of 2 units, then the packer declares one Pack ×2.
+      const opened = await call('POST', '/inventory/wms/handouts', {
+        warehouseId,
+        workerUserId: ownerId,
+        lines: [{ variantId, qty: 2 }],
+      })
+      expect(opened.status).toBe(201)
+      const declared = await call('POST', `/inventory/wms/handouts/${String(opened.body.id)}/prepack`, {
+        templateId: tpl[2],
+        parcels: 1,
+      })
+      expect(declared.status).toBe(201)
+
+      expect(await waitFor(async () => (await statusOf(older.id)) === OrderStatus.CONFIRMED)).toBe(true)
+      expect(await reservedBags(older.id)).toBe(1)
+      expect(await statusOf(newer.id)).toBe(OrderStatus.AWAITING_PARCEL)
+      expect(await reservedBags(newer.id)).toBe(0)
     })
 
     it('a bag freed by a cancelled order is given automatically to the oldest waiting order', async () => {

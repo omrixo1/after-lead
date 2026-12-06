@@ -26,7 +26,7 @@ import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
-import { planBags } from './pack-allocation'
+import { planBags, planWaitingBags } from './pack-allocation'
 import { offerSizesOf } from './offer-sizes'
 import { loadOfferInfo } from './quantity-offers'
 import { StockEventsService } from './stock-events.service'
@@ -727,18 +727,33 @@ export class WmsPrepackService implements OnModuleInit {
             .filter((m) => m.qty > 0 && m.name)
         : []
 
+    const keyOf = (m: Missing) => m.templateId ?? `name:${m.name}`
+    // One row per bag format (a template = product + units per bag); an order counts once per format even when
+    // several of its lines wait for the same format (« ×2 » + « ×1 » of one product resolved to ×1 bags).
     const formats = new Map<
       string,
-      { templateId: string | null; name: string; bags: number; orders: number; oldestConfirmedAt: string | null }
+      { templateId: string | null; name: string; bags: number; orderIds: Set<string>; oldestConfirmedAt: string | null }
     >()
     const items = orders.map((o) => {
-      const missing = missingOf(o.parcelWaitJson)
+      const merged = new Map<string, Missing>()
+      for (const m of missingOf(o.parcelWaitJson)) {
+        const cur = merged.get(keyOf(m))
+        if (cur) cur.qty += m.qty
+        else merged.set(keyOf(m), { ...m })
+      }
+      const missing = [...merged.values()]
       const at = (o.confirmedAt ?? o.createdAt).toISOString()
       for (const m of missing) {
-        const key = m.templateId ?? `name:${m.name}`
-        const cur = formats.get(key) ?? { templateId: m.templateId, name: m.name, bags: 0, orders: 0, oldestConfirmedAt: at }
+        const key = keyOf(m)
+        const cur = formats.get(key) ?? {
+          templateId: m.templateId,
+          name: m.name,
+          bags: 0,
+          orderIds: new Set<string>(),
+          oldestConfirmedAt: at,
+        }
         cur.bags += m.qty
-        cur.orders += 1
+        cur.orderIds.add(o.id)
         formats.set(key, cur)
       }
       return {
@@ -759,6 +774,7 @@ export class WmsPrepackService implements OnModuleInit {
         })
       : []
     const variantIds = [...new Set(templates.flatMap((t) => t.lines.map((l) => l.variantId)))]
+    const labels = await this.variantLabels(variantIds)
     const levels = variantIds.length
       ? await this.prisma.inventoryLevel.groupBy({
           by: ['variantId'],
@@ -774,17 +790,43 @@ export class WmsPrepackService implements OnModuleInit {
       levels.map((r) => [r.variantId, Math.max(0, (r._sum?.onHand ?? 0) - (r._sum?.reserved ?? 0))] as const),
     )
     const templateById = new Map(templates.map((t) => [t.id, t]))
+    // Only single-product bags have a clear loose-stock figure (units in the bag = its size).
+    const rows = [...formats.values()].map(({ orderIds, ...f }) => {
+      const t = f.templateId ? templateById.get(f.templateId) : null
+      const line = t && t.lines.length === 1 ? t.lines[0]! : null
+      return {
+        ...f,
+        orders: orderIds.size,
+        variantId: line?.variantId ?? null,
+        productName: line ? (labels.get(line.variantId)?.title ?? f.name) : f.name,
+        unitsPerBag: line ? Math.max(1, line.qty) : null,
+      }
+    })
+    // The loose units of one product are shared by its formats: plan them over the waiting bags, largest first.
+    const planByVariant = new Map<string, Map<string, number>>()
+    for (const variantId of new Set(rows.map((r) => r.variantId).filter((x): x is string => Boolean(x)))) {
+      const plan = planWaitingBags(
+        looseByVariant.get(variantId) ?? 0,
+        rows
+          .filter((r) => r.variantId === variantId)
+          .map((r) => ({ key: r.templateId ?? r.name, size: r.unitsPerBag ?? 1, bags: r.bags })),
+      )
+      planByVariant.set(variantId, plan)
+    }
     return {
       orders: items,
-      formats: [...formats.values()].map((f) => {
-        const t = f.templateId ? templateById.get(f.templateId) : null
-        // Only single-product bags have a clear loose-stock figure (units in the bag = its size).
-        const line = t && t.lines.length === 1 ? t.lines[0]! : null
-        const loose = line ? (looseByVariant.get(line.variantId) ?? 0) : null
+      formats: rows.map((r) => {
+        const plan = r.variantId ? planByVariant.get(r.variantId) : null
         return {
-          ...f,
-          looseUnits: loose,
-          packable: line && loose != null ? Math.floor(loose / Math.max(1, line.qty)) : null,
+          ...r,
+          looseUnits: r.variantId ? (looseByVariant.get(r.variantId) ?? 0) : null,
+          packable: plan ? (plan.get(r.templateId ?? r.name) ?? 0) : null,
+          packPlan: plan
+            ? rows
+                .filter((x) => x.variantId === r.variantId && (plan.get(x.templateId ?? x.name) ?? 0) > 0)
+                .sort((a, b) => (b.unitsPerBag ?? 1) - (a.unitsPerBag ?? 1))
+                .map((x) => ({ unitsPerBag: x.unitsPerBag ?? 1, bags: plan.get(x.templateId ?? x.name) ?? 0 }))
+            : null,
         }
       }),
     }
