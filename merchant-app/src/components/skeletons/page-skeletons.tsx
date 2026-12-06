@@ -393,7 +393,7 @@ export function ConfirmationQueueSkeleton() {
           <Skeleton className="h-28 w-full rounded-[20px]" />
         </div>
         </div>
-        {/* Call + outcome cards (420px, 360px under 1280): call card, then a result card that fills the height. */}
+        {/* Call, result and Historique cards (420px, 360px under 1280). */}
         <div className="flex flex-col gap-3">
           <div className="space-y-3 rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
             <div className="flex items-center justify-between">
@@ -409,18 +409,32 @@ export function ConfirmationQueueSkeleton() {
               <Skeleton className="h-12 rounded-full" />
             </div>
           </div>
-          <div className="flex flex-1 flex-col gap-3 rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
+          <div className="space-y-3 rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
             <Skeleton className="h-5 w-32" />
             <Skeleton className="h-14 w-full rounded-full" />
-            <div className="grid flex-1 auto-rows-fr grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="min-h-[52px] rounded-full" />
+                <Skeleton key={i} className="h-[52px] rounded-full" />
               ))}
             </div>
             <div className="grid grid-cols-2 gap-2.5 border-t border-surface-border pt-3">
               <Skeleton className="h-11 rounded-full" />
               <Skeleton className="h-11 rounded-full" />
             </div>
+          </div>
+          {/* Historique: fills the rest of the column. */}
+          <div className="flex-1 space-y-2.5 rounded-[20px] border-0 bg-surface-2 p-4 shadow-card">
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-4 w-20" />
+            </div>
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-2.5">
+                <Skeleton className="h-5 w-24 rounded-lg" />
+                <Skeleton className="h-4 min-w-0 flex-1" />
+                <Skeleton className="h-4 w-14" />
+              </div>
+            ))}
           </div>
         </div>
       </div>

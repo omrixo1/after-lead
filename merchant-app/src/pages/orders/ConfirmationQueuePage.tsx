@@ -221,6 +221,8 @@ const btnBase =
 const btnSoft =
   'border border-surface-border bg-surface-2 text-content hover:bg-surface-hover'
 const confirmShellCard = 'rounded-[20px] border-0 bg-card p-4 shadow-card'
+/** Right column cards: exact 16px padding (rem is scaled by the text-size setting). */
+const callPanelCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
 const sessionStatChip =
   'inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2 text-body-sm text-muted-foreground'
 
@@ -347,6 +349,16 @@ function timeAgo(iso: string): string {
   return formatRelativeAgoIso(iso, getAppLocale())
 }
 
+function formatHistoryDay(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat(currentAppDateLocale(), { timeZone: TUNIS_TIME_ZONE, day: '2-digit', month: 'short' }).format(
+      new Date(iso),
+    )
+  } catch {
+    return iso.slice(0, 10)
+  }
+}
+
 function formatHistoryWhen(iso: string): string {
   try {
     return new Intl.DateTimeFormat(currentAppDateLocale(), {
@@ -422,6 +434,55 @@ function orderStatusTone(status: string): string {
 }
 
 type ChipPanel = 'none' | 'cancel'
+
+/** Last call attempts of this order, then previous orders of the same number; fills the rest of the column. */
+export function CallHistoryCard({ order }: { order: ConfirmationOrderCard }) {
+  const { t } = useI18n()
+  const attempts = [...(order.attempts ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const previous = order.history?.items ?? []
+  const row = 'flex min-w-0 items-center gap-[10px] border-t border-surface-border-subtle py-2 first:border-t-0 dark:border-white/[0.06]'
+  const when = 'ms-auto shrink-0 text-body-sm text-muted-foreground tabular-nums'
+  return (
+    <section data-testid="call-history" className={cn(callPanelCard, 'flex min-h-0 flex-1 flex-col')}>
+      <div className="mb-2 flex shrink-0 items-center gap-2">
+        <h3 className="text-call-title text-foreground">{t('confirmationQueue.history.toggle')}</h3>
+        <span className="ms-auto text-body-sm text-muted-foreground">{t('confirmationQueue.history.samePhone')}</span>
+      </div>
+      {attempts.length === 0 && previous.length === 0 ? (
+        <p className="py-2 text-call-meta text-muted-foreground">{t('confirmationQueue.history.firstContact')}</p>
+      ) : (
+        <ul className="-me-2 min-h-0 flex-1 overflow-y-auto pe-2 text-call-meta text-foreground">
+          {attempts.map((a) => (
+            <li key={a.id} className={row}>
+              <Badge className={cn('shrink-0 border-0', callOutcomeTone(a.outcome))}>
+                {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
+              </Badge>
+              <span className="min-w-0 truncate">
+                {t('confirmationQueue.history.attemptBy', { agent: a.agentName || '—' })}
+              </span>
+              <span className={when}>{formatHistoryWhen(a.createdAt)}</span>
+            </li>
+          ))}
+          {previous.map((h) => (
+            <li key={h.id} className={row}>
+              <Badge variant="neutral" className="shrink-0">
+                {t('confirmationQueue.history.order')}
+              </Badge>
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                <span className="font-medium tabular-nums">{formatOrderRef(h.externalNumber, h.id)}</span>
+                <span className={cn('inline-flex shrink-0 items-center rounded-lg px-1.5 py-0.5 text-badge', orderStatusTone(h.status))}>
+                  {orderStatusLabel(h.status)}
+                </span>
+                <span className="truncate tabular-nums text-muted-foreground">{formatMoney(h.total, h.currency)}</span>
+              </span>
+              <span className={when}>{formatHistoryDay(h.createdAt)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 function OutcomeHint({
   children,
@@ -573,12 +634,12 @@ function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || zoneMissing
   const blockReason = confirmBlocked ? confirmBlockReason(emptyOrder, toAddressValue(order), t) : null
   const outcomeBtn =
-    'inline-flex h-full max-h-[60px] min-h-[52px] w-full items-center justify-start self-center gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action shadow-[0_0_0_1px_rgba(0,0,0,0.07)] transition-colors disabled:opacity-45 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
+    'inline-flex h-[52px] w-full items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action shadow-[0_0_0_1px_rgba(0,0,0,0.07)] transition-colors disabled:opacity-45 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
   const outcomeSelected = 'bg-fill-active shadow-[inset_0_0_0_1.5px_hsl(var(--foreground))]'
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col gap-3">
-      <section className={cn(confirmShellCard, 'flex flex-[1_1_auto] flex-col justify-center')}>
+    <div className="flex h-full min-h-0 flex-col justify-start gap-[12px]">
+      <section className={cn(callPanelCard, 'shrink-0')}>
         <div className="mb-3 flex items-center gap-2">
           <h3 className="text-call-title text-foreground">{t('confirmationQueue.call.panel')}</h3>
           <span className="ms-auto text-call-meta text-muted-foreground">
@@ -626,7 +687,7 @@ function DecisionPanel(props: {
         </div>
       </section>
 
-      <section className={cn(confirmShellCard, 'flex min-h-0 flex-[2_1_auto] flex-col overflow-y-auto')}>
+      <section className={cn(callPanelCard, 'shrink-0')}>
         <h3 className="mb-3 shrink-0 text-call-title text-foreground">{t('confirmationQueue.callResult')}</h3>
 
         <div className="flex w-full shrink-0 overflow-hidden rounded-full">
@@ -637,7 +698,7 @@ function DecisionPanel(props: {
             className={cn(
               'inline-flex h-[56px] min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-call-confirm transition-colors',
               confirmBlocked
-                ? 'cursor-not-allowed bg-black/[0.13] text-white dark:bg-white/[0.12] dark:text-[#8a8a8a]'
+                ? 'cursor-not-allowed bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
                 : 'bg-foreground text-background hover:opacity-90 disabled:opacity-50',
             )}
             title={
@@ -690,7 +751,7 @@ function DecisionPanel(props: {
                 className={cn(
                   'inline-flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-e-full border-s border-surface-border transition-colors',
                   confirmBlocked
-                    ? 'cursor-not-allowed bg-black/[0.13] text-white dark:bg-white/[0.12] dark:text-[#8a8a8a]'
+                    ? 'cursor-not-allowed bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
                     : 'bg-foreground text-background',
                 )}
               >
@@ -770,7 +831,7 @@ function DecisionPanel(props: {
           </p>
         ) : null}
 
-        <div className="mt-3 grid min-h-0 flex-1 auto-rows-fr grid-cols-2 gap-[10px]">
+        <div className="mt-3 grid grid-cols-2 gap-[10px]">
           <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
             <DropdownMenuTrigger asChild>
               <button
@@ -951,7 +1012,7 @@ function DecisionPanel(props: {
         ) : null}
 
         <div className="my-3 h-px shrink-0 bg-surface-border-subtle dark:bg-white/[0.06]" />
-        <div className="mt-auto grid shrink-0 grid-cols-2 gap-[10px]">
+        <div className="grid grid-cols-2 gap-[10px]">
           <button
             type="button"
             disabled={disabled}
@@ -974,6 +1035,8 @@ function DecisionPanel(props: {
           </button>
         </div>
       </section>
+
+      <CallHistoryCard order={order} />
     </div>
   )
 }
