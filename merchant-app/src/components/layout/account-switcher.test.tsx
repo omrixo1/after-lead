@@ -152,13 +152,6 @@ describe('AccountSwitcher', () => {
     for (const label of [
       'Ajouter une boutique',
       'Mon compte',
-      'Apparence',
-      'Thème',
-      'Clair',
-      'Sombre',
-      'Système',
-      'Langue',
-      'Raccourcis clavier',
       'Signaler un bug',
       'Se déconnecter',
       'dali@afterlead.test',
@@ -166,6 +159,11 @@ describe('AccountSwitcher', () => {
       expect(text).toContain(label)
     }
     expect(pop.querySelector('input')).toBeNull()
+    // Theme, language, appearance and shortcuts live elsewhere (top bar, Réglages, « ? »).
+    for (const gone of ['Apparence', 'Thème', 'Langue', 'Raccourcis clavier']) {
+      expect(text).not.toContain(gone)
+    }
+    expect(pop.querySelector('[role="tab"]')).toBeNull()
   })
 
   it('collapsed: the popover opens to the side', async () => {

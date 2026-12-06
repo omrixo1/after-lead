@@ -48,6 +48,7 @@ import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { AccountSwitcher } from '@/components/layout/account-switcher'
+import { KeyboardShortcutsHost } from '@/components/layout/keyboard-shortcuts-dialog'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
 import { useNavGroupState } from '@/lib/nav-groups'
@@ -652,6 +653,7 @@ export function AppShell() {
         }
       >
         <ShellTopbar />
+        <KeyboardShortcutsHost />
         <ApiDownBanner />
         {location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         {location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}

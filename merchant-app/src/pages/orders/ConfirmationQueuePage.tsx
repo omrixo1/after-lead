@@ -44,6 +44,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { TweenNumber, useMotionEnabled, Spinner, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { claimHelpKey } from '@/lib/keyboard-shortcuts'
 import { queryKeys } from '@/lib/query-keys'
 import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
 import { LivreurPopover } from '@/components/livreur/LivreurPopover'
@@ -1133,6 +1134,8 @@ export function ConfirmationQueuePage() {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false)
   const [recallCustom, setRecallCustom] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  // This screen has its own contextual « ? » help: keep the global shortcuts dialog closed here.
+  useEffect(() => claimHelpKey(), [])
   /** Panneau décision en feuille basse (mobile / tablette). */
   const [mobileSheet, setMobileSheet] = useState(false)
   /** Historique (appels + commandes passées) visible d’emblée. */

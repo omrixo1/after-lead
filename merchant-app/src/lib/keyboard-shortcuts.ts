@@ -22,3 +22,21 @@ export const SHORTCUT_SEARCH = IS_MAC ? '⌘K' : 'Ctrl+K'
 export const SHORTCUT_ASK_AI = IS_MAC ? '⌘J' : 'Ctrl+J'
 export const SHORTCUT_SCANNER = IS_MAC ? '⌘B' : 'Ctrl+B'
 export const SHORTCUT_BUG = IS_MAC ? '⌘⇧B' : 'Ctrl+Shift+B'
+export const SHORTCUT_HELP = '?'
+
+let helpKeyClaims = 0
+
+/**
+ * A page with its own contextual « ? » help (e.g. the confirmation screen) claims the key while
+ * mounted, so the global shortcuts dialog stays closed there. Returns the release function.
+ */
+export function claimHelpKey(): () => void {
+  helpKeyClaims += 1
+  return () => {
+    helpKeyClaims = Math.max(0, helpKeyClaims - 1)
+  }
+}
+
+export function isHelpKeyClaimed(): boolean {
+  return helpKeyClaims > 0
+}

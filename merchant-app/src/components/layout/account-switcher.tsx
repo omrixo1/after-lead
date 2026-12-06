@@ -1,17 +1,6 @@
-import { SegmentedControl, toast } from '@afterlead/ui'
+import { toast } from '@afterlead/ui'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Bug,
-  Check,
-  ChevronsUpDown,
-  Keyboard,
-  Languages,
-  LogOut,
-  Palette,
-  Plus,
-  SunMoon,
-  UserRound,
-} from 'lucide-react'
+import { Bug, Check, ChevronsUpDown, LogOut, Plus, UserRound } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -19,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
@@ -30,24 +18,19 @@ import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
 import { useBugReport } from '@/components/bug-report/bug-report-context'
 import { CreateWorkspaceDialog } from '@/components/layout/create-workspace-dialog'
-import { KeyboardShortcutsDialog } from '@/components/layout/keyboard-shortcuts-dialog'
 import { useSidebarCollapsed } from '@/components/layout/shell-frame'
 import { useRailSide, RailTooltip } from '@/components/layout/sidebar-rail'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { OPEN_ACCOUNT_SWITCHER_EVENT } from '@/lib/account-switcher-events'
-import { setAppLocale, useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   ACCOUNT_SWITCHER_ARIA,
   ACCOUNT_SWITCHER_CODE,
   ACCOUNT_SWITCHER_SHORTCUT,
   SHORTCUT_BUG,
 } from '@/lib/keyboard-shortcuts'
-import { persistUserLocale, type AppLocale } from '@/lib/locale-preferences'
-import { patchPreferences } from '@/lib/me-api'
-import { getThemePreference, setThemePreference, subscribeTheme } from '@/lib/theme'
-import type { AppearanceTheme } from '@/lib/appearance'
 import { cn } from '@/lib/utils'
 import { stableLogoColor } from '@/lib/workspace-logo-color'
 import { fetchWorkspaces, switchWorkspace, type WorkspaceRow } from '@/lib/workspace-api'
@@ -67,15 +50,6 @@ const ROLE_KEY: Record<MembershipRole, MessageKey> = {
   AGENT: 'workspace.role.AGENT',
   COURIER: 'workspace.role.COURIER',
   PREPARATEUR: 'workspace.role.PREPARATEUR',
-}
-
-const LOCALE_ORDER: readonly AppLocale[] = ['fr', 'ar', 'en']
-const THEME_ORDER: readonly AppearanceTheme[] = ['light', 'dark', 'system']
-
-const THEME_LABEL: Record<AppearanceTheme, MessageKey> = {
-  light: 'acct.themeLight',
-  dark: 'acct.themeDark',
-  system: 'acct.themeSystem',
 }
 
 function initialsOf(source: string): string {
@@ -168,35 +142,14 @@ function MenuRow({
   )
 }
 
-function SegmentRow({
-  icon,
-  label,
-  children,
-}: {
-  icon: ReactNode
-  label: string
-  children: ReactNode
-}) {
-  return (
-    <div
-      data-segmented=""
-      className="flex h-9 items-center gap-2.5 px-2 text-body-md [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
-    >
-      {icon}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {children}
-    </div>
-  )
-}
-
 /**
  * Sidebar bottom block (Shopify style): store + account in one control.
  * Opens a popover with the user's stores (existing session-pinned switch flow:
- * full-app skeleton, no hard reload) and the account menu.
+ * full-app skeleton, no hard reload) and a short account menu.
  * ⌘⇧S opens it from anywhere; ↑/↓ move, Enter activates, Esc closes.
  */
 export function AccountSwitcher() {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const { token, user, logout, applySession } = useAuth()
   const { collapsed } = useSidebarCollapsed()
   const railSide = useRailSide()
@@ -207,16 +160,9 @@ export function AccountSwitcher() {
 
   const [open, setOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const contentRef = useRef<HTMLDivElement | null>(null)
   const skipFocusRestore = useRef(false)
-
-  const themePref = useSyncExternalStore(
-    subscribeTheme,
-    getThemePreference,
-    (): AppearanceTheme => 'system',
-  )
 
   const listQ = useQuery({
     queryKey: ['auth', 'workspaces', user?.id, user?.tenantId],
@@ -339,29 +285,8 @@ export function AccountSwitcher() {
     switchMut.mutate(row)
   }
 
-  function onSelectTheme(next: AppearanceTheme) {
-    setThemePreference(next)
-    if (!token) return
-    void patchPreferences(token, { appearance: { theme: next } }).catch(() => {
-      /* offline: the local cache is already applied */
-    })
-  }
-
-  async function onSelectLocale(next: AppLocale) {
-    if (!token || next === locale) return
-    const previous = locale
-    setAppLocale(next)
-    try {
-      await persistUserLocale(token, next)
-    } catch {
-      setAppLocale(previous)
-    }
-  }
-
   function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    // Segmented controls own ←/→/↑/↓ inside their own group.
-    if ((e.target as HTMLElement).closest('[data-segmented]')) return
     e.preventDefault()
     const items = Array.from(
       e.currentTarget.querySelectorAll<HTMLElement>('[data-menu-item]:not(:disabled)'),
@@ -536,31 +461,6 @@ export function AccountSwitcher() {
               {t('acct.myAccount')}
             </MenuRow>
             <MenuRow
-              icon={<Palette aria-hidden />}
-              onClick={() => closeThen(() => navigate('/app/settings/compte?tab=apparence'))}
-            >
-              {t('acct.appearance')}
-            </MenuRow>
-            <SegmentRow icon={<SunMoon aria-hidden />} label={t('acct.theme')}>
-              <SegmentedControl
-                ariaLabel={t('acct.theme')}
-                items={THEME_ORDER.map((id) => ({ id, label: t(THEME_LABEL[id]) }))}
-                value={themePref}
-                onChange={(id) => onSelectTheme(id as AppearanceTheme)}
-              />
-            </SegmentRow>
-            <SegmentRow icon={<Languages aria-hidden />} label={t('acct.language')}>
-              <SegmentedControl
-                ariaLabel={t('acct.language')}
-                items={LOCALE_ORDER.map((id) => ({ id, label: id.toUpperCase() }))}
-                value={locale}
-                onChange={(id) => void onSelectLocale(id as AppLocale)}
-              />
-            </SegmentRow>
-            <MenuRow icon={<Keyboard aria-hidden />} onClick={() => closeThen(() => setShortcutsOpen(true))}>
-              {t('acct.shortcuts')}
-            </MenuRow>
-            <MenuRow
               icon={<Bug aria-hidden />}
               hint={SHORTCUT_BUG}
               onClick={() => closeThen(() => openBugReport())}
@@ -584,7 +484,6 @@ export function AccountSwitcher() {
       </Popover>
 
       <CreateWorkspaceDialog open={createOpen} onOpenChange={setCreateOpen} />
-      <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </>
   )
 }

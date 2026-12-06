@@ -1,4 +1,5 @@
 import { Keyboard } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 import { Modal, ModalBody, ModalContent, ModalHeader } from '@/components/ui/dialog'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -6,6 +7,8 @@ import {
   ACCOUNT_SWITCHER_SHORTCUT,
   SHORTCUT_ASK_AI,
   SHORTCUT_BUG,
+  SHORTCUT_HELP,
+  isHelpKeyClaimed,
   SHORTCUT_SCANNER,
   SHORTCUT_SEARCH,
   SIDEBAR_TOGGLE_SHORTCUT,
@@ -18,10 +21,11 @@ const SHORTCUT_ROWS: ReadonlyArray<{ label: MessageKey; keys: string }> = [
   { label: 'shortcuts.stores', keys: ACCOUNT_SWITCHER_SHORTCUT },
   { label: 'shortcuts.scanner', keys: SHORTCUT_SCANNER },
   { label: 'shortcuts.bug', keys: SHORTCUT_BUG },
+  { label: 'shortcuts.help', keys: SHORTCUT_HELP },
 ]
 
-/** Global shell shortcuts, opened from the account menu. */
-export function KeyboardShortcutsDialog({
+/** Global shell shortcuts. */
+function KeyboardShortcutsDialog({
   open,
   onOpenChange,
 }: {
@@ -53,4 +57,28 @@ export function KeyboardShortcutsDialog({
       </ModalContent>
     </Modal>
   )
+}
+
+/** True when a keystroke belongs to a text field (so « ? » must stay a typed character). */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
+}
+
+/** Mounted once in the app shell: « ? » opens the shortcuts dialog on every page. */
+export function KeyboardShortcutsHost() {
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== '?' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
+      if (isTypingTarget(e.target) || isHelpKeyClaimed()) return
+      e.preventDefault()
+      setOpen((v) => !v)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  return <KeyboardShortcutsDialog open={open} onOpenChange={setOpen} />
 }
