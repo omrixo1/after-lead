@@ -192,6 +192,7 @@ import {
 import {
   prefetchOrdersList,
   TERMINAL_API_STATUSES,
+  rememberOrdersListFilters,
   useOrderCountsQuery,
   useOrderExactCountQuery,
   useOrdersListQuery,
@@ -1609,6 +1610,9 @@ export function OrdersRichPage() {
   const listInputsReady =
     !inventorySettingsQ.isPending && (!searchParams.get('stageId') || !workflowQ.isPending)
   const listQ = useOrdersListQuery(token, queryScope, listFilters, listInputsReady)
+  useEffect(() => {
+    if (listInputsReady) rememberOrdersListFilters(queryScope, listFilters)
+  }, [queryScope, listFilters, listInputsReady])
   const countsQ = useOrderCountsQuery(token, queryScope, countFilters)
   // A terminal tab (Livrée, Annulée, Retournée…) shows its whole-history figure; the shared counts only look at 30 days.
   const exactStatuses = useMemo(

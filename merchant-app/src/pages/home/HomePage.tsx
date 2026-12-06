@@ -43,7 +43,11 @@ import {
   type DashboardPreset,
   type DashboardSeriesPoint,
 } from '@/lib/dashboard-api'
-import { useDashboardAttentionQuery, useDashboardOverviewQuery } from '@/lib/dashboard-queries'
+import {
+  HOME_DEFAULT_DASH_FILTERS,
+  useDashboardAttentionQuery,
+  useDashboardOverviewQuery,
+} from '@/lib/dashboard-queries'
 import {
   useConfirmationSettingsQuery,
   useInventorySettingsQuery,
@@ -107,13 +111,13 @@ export function HomePage() {
   const { access, loaded: accessLoaded } = useMyAccess(token)
   const { t, locale } = useI18n()
   const queryScope = useQueryScope()
-  const [preset, setPreset] = useState<DashboardPreset>('30d')
-  const [dateBase, setDateBase] = useState<DashboardDateBase>('created')
+  const [preset, setPreset] = useState<DashboardPreset>(HOME_DEFAULT_DASH_FILTERS.preset)
+  const [dateBase, setDateBase] = useState<DashboardDateBase>(HOME_DEFAULT_DASH_FILTERS.dateBase)
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
-  const [memberIds, setMemberIds] = useState<string[]>([])
-  const [shopId, setShopId] = useState<string | null>(null)
-  const [channel, setChannel] = useState<string | null>(null)
+  const [memberIds, setMemberIds] = useState<string[]>(HOME_DEFAULT_DASH_FILTERS.memberIds)
+  const [shopId, setShopId] = useState<string | null>(HOME_DEFAULT_DASH_FILTERS.connectionId)
+  const [channel, setChannel] = useState<string | null>(HOME_DEFAULT_DASH_FILTERS.provider)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [ordersGroupBy, setOrdersGroupBy] = useState<ChartGroupBy>('status')
 

@@ -59,6 +59,41 @@ export function useOrdersListQuery(
   })
 }
 
+const LAST_LIST_FILTERS_KEY = 'erp_orders_last_list_filters_v1'
+type RememberedListFilters = { scope: string; filters: OrdersQuery }
+let lastListFilters: RememberedListFilters | null = null
+const scopeId = (scope: QueryScope) => `${scope.tenantId}:${scope.userId}`
+
+/** The list the Commandes page last showed (tab, filters, page size): what the sidebar prefetch warms. */
+export function rememberOrdersListFilters(scope: QueryScope | null, filters: OrdersQuery) {
+  if (!scope) return
+  lastListFilters = { scope: scopeId(scope), filters }
+  try {
+    sessionStorage.setItem(LAST_LIST_FILTERS_KEY, JSON.stringify(lastListFilters))
+  } catch {
+    /* storage blocked */
+  }
+}
+
+function readLastListFilters(scope: QueryScope): OrdersQuery | null {
+  let remembered = lastListFilters
+  if (!remembered) {
+    try {
+      const raw = sessionStorage.getItem(LAST_LIST_FILTERS_KEY)
+      remembered = raw ? (JSON.parse(raw) as RememberedListFilters) : null
+    } catch {
+      remembered = null
+    }
+  }
+  return remembered?.scope === scopeId(scope) ? remembered.filters : null
+}
+
+/** Sidebar hover / focus on Commandes: refresh the list it will open on (unknown before the first visit). */
+export function prefetchLastOrdersList(queryClient: QueryClient, token: string, scope: QueryScope) {
+  const filters = readLastListFilters(scope)
+  if (filters) void prefetchOrdersList(queryClient, token, scope, filters)
+}
+
 /** Warm a tab's first page (hover / focus on the tab) so switching is instant. */
 export function prefetchOrdersList(
   queryClient: QueryClient,

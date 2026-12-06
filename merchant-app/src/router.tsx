@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useLayoutEffect, type ReactNode } from 'react'
 import {
   createBrowserRouter,
   Navigate,
@@ -18,6 +18,22 @@ import {
   WorkspaceSwitchOverlayHost,
 } from '@/components/layout/WorkspaceSwitchOverlay'
 import { setAppNavigate } from '@/lib/app-navigate'
+import { setNavTarget } from '@/lib/nav-pending'
+import { readWorkspaceSwitching, removeBootWorkspaceSwitchOverlay } from '@/lib/workspace-switch-state'
+import {
+  loadAnalyticsWorkspacePage,
+  loadCatalogWorkspacePage,
+  loadExpeditionPage,
+  loadFinancePage,
+  loadHomePage,
+  loadOrdersWorkspacePage,
+  loadPurchasingWorkspacePage,
+  loadReturnsPage,
+  loadSettingsLayout,
+  loadStockWorkspacePage,
+  loadWmsPreparationPage,
+  loadWmsReceptionPage,
+} from '@/lib/route-chunks'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { AskAiProviders } from '@/components/ask-ai/ask-ai-providers'
@@ -26,27 +42,6 @@ import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
 import { WmsRouteGuard } from '@/components/layout/WmsRouteGuard'
 import { PermissionGate } from '@/components/PermissionGate'
-import { ShellSkeleton } from '@/components/platform/platform-skeletons'
-import {
-  AiChatSkeleton,
-  HomePageSkeleton,
-  KpiBoardSkeleton,
-  ExpeditionPageSkeleton,
-  ExpeditionLotParcelsSkeleton,
-  OrdersPageSkeleton,
-  PosSellSkeleton,
-  ProcurementPageSkeleton,
-  SettingsShellSkeleton,
-  TabbedWorkspaceSkeleton,
-  TablePageSkeleton,
-  WarehouseLayoutSkeleton,
-  WmsLocationsSkeleton,
-  WmsStationSkeleton,
-  WmsHandoutsSkeleton,
-  withPagePad,
-} from '@/components/skeletons/page-skeletons'
-import { FinanceSkeleton } from '@/pages/finance/finance-ui'
-import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
 
 const LoginPage = lazy(() =>
@@ -71,13 +66,13 @@ const UseAdminPortalPage = lazy(() =>
   import('@/pages/UseAdminPortalPage').then((m) => ({ default: m.UseAdminPortalPage })),
 )
 const HomePage = lazy(() =>
-  import('@/pages/home/HomePage').then((m) => ({ default: m.HomePage })),
+  loadHomePage().then((m) => ({ default: m.HomePage })),
 )
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
 const SignupCompletePage = lazy(() => import('@/pages/auth/SignupCompletePage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 const OrdersWorkspacePage = lazy(() =>
-  import('@/pages/orders/OrdersWorkspacePage').then((m) => ({ default: m.OrdersWorkspacePage })),
+  loadOrdersWorkspacePage().then((m) => ({ default: m.OrdersWorkspacePage })),
 )
 const MyUpsellPointsPage = lazy(() =>
   import('@/pages/orders/MyUpsellPointsPage').then((m) => ({
@@ -88,25 +83,25 @@ const UiGalleryPage = lazy(() =>
   import('@/pages/_ui/UiGalleryPage').then((m) => ({ default: m.UiGalleryPage })),
 )
 const ExpeditionPage = lazy(() =>
-  import('@/pages/expedition/ExpeditionPage').then((m) => ({ default: m.ExpeditionPage })),
+  loadExpeditionPage().then((m) => ({ default: m.ExpeditionPage })),
 )
 const ExpeditionLotParcelsPage = lazy(() =>
   import('@/pages/expedition/ExpeditionLotParcelsPage').then((m) => ({ default: m.ExpeditionLotParcelsPage })),
 )
 const ReturnsPage = lazy(() =>
-  import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
+  loadReturnsPage().then((m) => ({ default: m.ReturnsPage })),
 )
 const NotFoundPage = lazy(() =>
   import('@/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
 )
 const CatalogWorkspacePage = lazy(() =>
-  import('@/pages/products/CatalogWorkspacePage').then((m) => ({ default: m.CatalogWorkspacePage })),
+  loadCatalogWorkspacePage().then((m) => ({ default: m.CatalogWorkspacePage })),
 )
 const StockWorkspacePage = lazy(() =>
-  import('@/pages/products/StockWorkspacePage').then((m) => ({ default: m.StockWorkspacePage })),
+  loadStockWorkspacePage().then((m) => ({ default: m.StockWorkspacePage })),
 )
 const PurchasingWorkspacePage = lazy(() =>
-  import('@/pages/products/PurchasingWorkspacePage').then((m) => ({
+  loadPurchasingWorkspacePage().then((m) => ({
     default: m.PurchasingWorkspacePage,
   })),
 )
@@ -125,10 +120,10 @@ const WmsPutawayPage = lazy(() =>
   import('@/pages/wms/WmsPutawayPage').then((m) => ({ default: m.WmsPutawayPage })),
 )
 const WmsPreparationPage = lazy(() =>
-  import('@/pages/wms/WmsPreparationPage').then((m) => ({ default: m.WmsPreparationPage })),
+  loadWmsPreparationPage().then((m) => ({ default: m.WmsPreparationPage })),
 )
 const WmsReceptionPage = lazy(() =>
-  import('@/pages/wms/WmsReceptionPage').then((m) => ({ default: m.WmsReceptionPage })),
+  loadWmsReceptionPage().then((m) => ({ default: m.WmsReceptionPage })),
 )
 const WmsHandoutsPage = lazy(() =>
   import('@/pages/wms/handouts/WmsHandoutsPage').then((m) => ({ default: m.WmsHandoutsPage })),
@@ -158,7 +153,7 @@ const TenantAppDetailPage = lazy(() =>
   import('@/pages/apps/AppsDetailPage').then((m) => ({ default: m.AppsDetailPage })),
 )
 const SettingsLayout = lazy(() =>
-  import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsLayout })),
+  loadSettingsLayout().then((m) => ({ default: m.SettingsLayout })),
 )
 const SettingsAccountWorkspace = lazy(() =>
   import('@/pages/settings/SettingsAccountWorkspace').then((m) => ({
@@ -207,12 +202,12 @@ const PosProductsPage = lazy(() =>
   import('@/pages/pos/PosProductsPage').then((m) => ({ default: m.PosProductsPage })),
 )
 const AnalyticsWorkspacePage = lazy(() =>
-  import('@/pages/analytics/AnalyticsWorkspacePage').then((m) => ({
+  loadAnalyticsWorkspacePage().then((m) => ({
     default: m.AnalyticsWorkspacePage,
   })),
 )
 const FinancePage = lazy(() =>
-  import('@/pages/finance/FinancePage').then((m) => ({ default: m.FinancePage })),
+  loadFinancePage().then((m) => ({ default: m.FinancePage })),
 )
 const SettingsAiAccessPage = lazy(() =>
   import('@/pages/settings/SettingsAiAccessPage').then((m) => ({
@@ -342,75 +337,18 @@ const CourierOrderPage = lazy(() =>
   })),
 )
 
-/** Routes hors shell (auth, etc.) — shell complet en fallback. */
+/** Routes hors shell (auth, etc.) : panneau vide jusqu’au chunk, puis fondu du contenu. */
 function Lazy({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<ShellSkeleton />}>{children}</Suspense>
+  return <Suspense fallback={null}>{children}</Suspense>
 }
 
-/** Routes sous AppShell — ne pas remonter un 2ᵉ ShellSkeleton (lag + flash). */
-function LazyOutlet({
-  children,
-  fallback,
-}: {
-  children: ReactNode
-  fallback?: ReactNode
-}) {
-  return (
-    <Suspense fallback={fallback ?? settingsShellFallback}>{children}</Suspense>
-  )
-}
-
-const ordersFallback = withPagePad(<OrdersPageSkeleton />)
-const mesPointsFallback = withPagePad(
-  <KpiBoardSkeleton
-    kpis={3}
-    columns={5}
-    maxWidthClass="mx-auto max-w-3xl"
-    columnWidths={['1fr', '1fr', '80px', '100px', '120px']}
-    cellKinds={['medium', 'medium', 'badge', 'money', 'medium']}
-  />,
-)
-const returnsFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px', '120px', '100px']}
-    cellKinds={['long', 'medium', 'medium', 'badge', 'badge', 'money', 'medium']}
-    doubleLineColumns={[0]}
-  />,
-)
-const expeditionFallback = withPagePad(<ExpeditionPageSkeleton />)
-const expeditionParcelsFallback = withPagePad(<ExpeditionLotParcelsSkeleton />)
-const locationsFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px']}
-    cellKinds={['long', 'medium', 'medium', 'badge', 'badge']}
-  />,
-)
-const procurementFallback = withPagePad(<ProcurementPageSkeleton />)
-const wmsStationFallback = withPagePad(<WmsStationSkeleton />)
-const warehouseLayoutFallback = withPagePad(<WarehouseLayoutSkeleton />)
-const wmsLocationsFallback = withPagePad(<WmsLocationsSkeleton />)
-const financeFallback = withPagePad(<FinanceSkeleton />)
-const settingsShellFallback = withPagePad(<SettingsShellSkeleton />)
-const aiChatFallback = <AiChatSkeleton />
-const posSellFallback = withPagePad(<PosSellSkeleton />)
-
-function LazySettings({
-  children,
-  variant = 'form',
-  withHeader = true,
-  sections = 1,
-}: {
-  children: ReactNode
-  variant?: 'inventory' | 'form' | 'team' | 'stages'
-  /** false for sub-pages rendered under a group layout that already shows the header. */
-  withHeader?: boolean
-  sections?: number
-}) {
-  return (
-    <Suspense fallback={<SettingsPageSkeleton variant={variant} withHeader={withHeader} sections={sections} />}>
-      {children}
-    </Suspense>
-  )
+/**
+ * Lazy route under a layout (AppShell, POS): no boundary of its own. Router navigations are
+ * transitions, so the layout's single Suspense boundary keeps the previous page on screen until
+ * this chunk is ready — no skeleton flash between pages.
+ */
+function LazyOutlet({ children }: { children: ReactNode }) {
+  return children
 }
 
 function WorkspaceRemountBoundary({ children }: { children: ReactNode }) {
@@ -489,7 +427,7 @@ function DotationsRedirect() {
   }
   return (
     <PermissionGate anyOf={['wms.handouts.manage']}>
-      <LazyOutlet fallback={<WmsHandoutsSkeleton />}>
+      <LazyOutlet>
         <WmsHandoutsPage />
       </LazyOutlet>
     </PermissionGate>
@@ -611,7 +549,7 @@ export const appRoutes: RouteObject[] = [
           {
             path: '/use-admin-portal',
             element: (
-              <Suspense fallback={<ShellSkeleton />}>
+              <Suspense fallback={null}>
                 <UseAdminPortalPage />
               </Suspense>
             ),
@@ -620,7 +558,7 @@ export const appRoutes: RouteObject[] = [
           {
             path: '/app/ai',
             element: (
-              <Suspense fallback={aiChatFallback}>
+              <Suspense fallback={null}>
                 <AiFullscreenPage />
               </Suspense>
             ),
@@ -628,7 +566,7 @@ export const appRoutes: RouteObject[] = [
           {
             path: '/app/ai/:conversationId',
             element: (
-              <Suspense fallback={aiChatFallback}>
+              <Suspense fallback={null}>
                 <AiFullscreenPage />
               </Suspense>
             ),
@@ -637,7 +575,7 @@ export const appRoutes: RouteObject[] = [
             path: '/app/pos',
             element: (
               <PermissionGate anyOf={['pos.sell', 'pos.settings']}>
-                <Suspense fallback={<ShellSkeleton />}>
+                <Suspense fallback={null}>
                   <PosLayout />
                 </Suspense>
               </PermissionGate>
@@ -646,50 +584,50 @@ export const appRoutes: RouteObject[] = [
               {
                 index: true,
                 element: (
-                  <Suspense fallback={posSellFallback}>
+                  <LazyOutlet>
                     <PosSellPage />
-                  </Suspense>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'encaisser',
                 element: (
-                  <Suspense fallback={posSellFallback}>
+                  <LazyOutlet>
                     <PosCheckoutPage />
-                  </Suspense>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'ventes',
                 element: (
-                  <Suspense fallback={posSellFallback}>
+                  <LazyOutlet>
                     <PosSalesPage />
-                  </Suspense>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'ventes/:id',
                 element: (
-                  <Suspense fallback={posSellFallback}>
+                  <LazyOutlet>
                     <PosSaleDetailPage />
-                  </Suspense>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'produits',
                 element: (
-                  <Suspense fallback={posSellFallback}>
+                  <LazyOutlet>
                     <PosProductsPage />
-                  </Suspense>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'reglages',
                 element: (
                   <PermissionGate anyOf={['pos.settings']}>
-                    <Suspense fallback={posSellFallback}>
+                    <LazyOutlet>
                       <PosSettingsPage />
-                    </Suspense>
+                    </LazyOutlet>
                   </PermissionGate>
                 ),
               },
@@ -702,13 +640,7 @@ export const appRoutes: RouteObject[] = [
               {
                 index: true,
                 element: (
-                  <LazyOutlet
-                    fallback={
-                      <div className="p-4">
-                        <HomePageSkeleton />
-                      </div>
-                    }
-                  >
+                  <LazyOutlet>
                     <HomePage />
                   </LazyOutlet>
                 ),
@@ -725,7 +657,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'orders',
                 element: (
                   <PermissionGate anyOf={['orders.view', 'supervision.view']}>
-                    <LazyOutlet fallback={ordersFallback}>
+                    <LazyOutlet>
                       <OrdersWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -744,7 +676,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'orders/mes-points',
                 element: (
                   <PermissionGate anyOf={['confirmation.view']}>
-                    <LazyOutlet fallback={mesPointsFallback}>
+                    <LazyOutlet>
                       <MyUpsellPointsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -758,7 +690,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'orders/returns',
                 element: (
                   <PermissionGate anyOf={['returns.view']}>
-                    <LazyOutlet fallback={returnsFallback}>
+                    <LazyOutlet>
                       <ReturnsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -769,7 +701,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'orders/expedition',
                 element: (
                   <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
-                    <LazyOutlet fallback={expeditionFallback}>
+                    <LazyOutlet>
                       <ExpeditionPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -779,7 +711,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'orders/expedition/lots/:lotId',
                 element: (
                   <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
-                    <LazyOutlet fallback={expeditionParcelsFallback}>
+                    <LazyOutlet>
                       <ExpeditionLotParcelsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -789,7 +721,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'orders/expedition/parcels',
                 element: (
                   <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
-                    <LazyOutlet fallback={expeditionParcelsFallback}>
+                    <LazyOutlet>
                       <ExpeditionLotParcelsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -808,7 +740,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'products/inventory',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'wms.counts', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={4} body="table" />}>
+                    <LazyOutlet>
                       <StockWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -818,7 +750,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'products/achats',
                 element: (
                   <PermissionGate anyOf={['procurement.view']}>
-                    <LazyOutlet fallback={procurementFallback}>
+                    <LazyOutlet>
                       <PurchasingWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -828,7 +760,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'products/achats/fournisseurs/:id',
                 element: (
                   <PermissionGate anyOf={['procurement.view']}>
-                    <LazyOutlet fallback={financeFallback}>
+                    <LazyOutlet>
                       <SupplierAccountPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -877,7 +809,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/map',
                     element: VISUAL_DESIGNER ? (
                       <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
-                        <LazyOutlet fallback={warehouseLayoutFallback}>
+                        <LazyOutlet>
                           <WmsWarehouseRedirect mode="live" />
                         </LazyOutlet>
                       </PermissionGate>
@@ -889,7 +821,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/layout',
                     element: VISUAL_DESIGNER ? (
                       <PermissionGate anyOf={['wms.layout', 'inventory.adjust']}>
-                        <LazyOutlet fallback={warehouseLayoutFallback}>
+                        <LazyOutlet>
                           <WmsWarehouseRedirect mode="design" />
                         </LazyOutlet>
                       </PermissionGate>
@@ -903,7 +835,7 @@ export const appRoutes: RouteObject[] = [
                       <PermissionGate
                         anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack', 'wms.handouts.manage']}
                       >
-                        <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={3} body="handouts" />}>
+                        <LazyOutlet>
                           <WmsPreparationPage />
                         </LazyOutlet>
                       </PermissionGate>
@@ -913,7 +845,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/reception',
                     element: (
                       <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'wms.putaway', 'procurement.view']}>
-                        <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={2} body="station" />}>
+                        <LazyOutlet>
                           <WmsReceptionPage />
                         </LazyOutlet>
                       </PermissionGate>
@@ -927,7 +859,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/pick/wave/:waveId/sort',
                     element: (
                       <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                        <LazyOutlet fallback={wmsStationFallback}>
+                        <LazyOutlet>
                           <WmsWavePage mode="sort" />
                         </LazyOutlet>
                       </PermissionGate>
@@ -937,7 +869,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/pick/wave/:waveId',
                     element: (
                       <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                        <LazyOutlet fallback={wmsStationFallback}>
+                        <LazyOutlet>
                           <WmsWavePage />
                         </LazyOutlet>
                       </PermissionGate>
@@ -947,7 +879,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/pick/:taskId',
                     element: (
                       <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                        <LazyOutlet fallback={wmsStationFallback}>
+                        <LazyOutlet>
                           <WmsPickPage />
                         </LazyOutlet>
                       </PermissionGate>
@@ -976,11 +908,11 @@ export const appRoutes: RouteObject[] = [
                     element: (
                       <PermissionGate anyOf={['inventory.view', 'wms.view']}>
                         {VISUAL_DESIGNER ? (
-                          <LazyOutlet fallback={locationsFallback}>
+                          <LazyOutlet>
                             <WmsLocationsPage />
                           </LazyOutlet>
                         ) : (
-                          <LazyOutlet fallback={wmsLocationsFallback}>
+                          <LazyOutlet>
                             <WmsStructureLocationsPage />
                           </LazyOutlet>
                         )}
@@ -991,7 +923,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/warehouses/:warehouseId/layout',
                     element: WarehouseLayoutPage ? (
                       <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
-                        <LazyOutlet fallback={warehouseLayoutFallback}>
+                        <LazyOutlet>
                           <WarehouseLayoutPage />
                         </LazyOutlet>
                       </PermissionGate>
@@ -1012,7 +944,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/move',
                     element: (
                       <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                        <LazyOutlet fallback={wmsStationFallback}>
+                        <LazyOutlet>
                           <WmsMovePage />
                         </LazyOutlet>
                       </PermissionGate>
@@ -1022,7 +954,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/putaway/:taskId',
                     element: (
                       <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                        <LazyOutlet fallback={wmsStationFallback}>
+                        <LazyOutlet>
                           <WmsPutawayPage />
                         </LazyOutlet>
                       </PermissionGate>
@@ -1042,7 +974,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'products',
                 element: (
                   <PermissionGate anyOf={['products.view']}>
-                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={6} body="table" />}>
+                    <LazyOutlet>
                       <CatalogWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -1053,7 +985,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'analytics',
                 element: (
                   <PermissionGate anyOf={['analytics.view', 'finance.view', 'wms.team.view', 'wms.all_warehouses']}>
-                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={6} body="hub" />}>
+                    <LazyOutlet>
                       <AnalyticsWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -1079,7 +1011,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'finance',
                 element: (
                   <PermissionGate anyOf={['finance.view']}>
-                    <LazyOutlet fallback={financeFallback}>
+                    <LazyOutlet>
                       <FinancePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -1110,7 +1042,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'settings',
                 element: (
-                  <LazyOutlet fallback={settingsShellFallback}>
+                  <LazyOutlet>
                     <SettingsLayout />
                   </LazyOutlet>
                 ),
@@ -1118,9 +1050,9 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'compte',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <SettingsAccountWorkspace />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                   },
                   {
@@ -1142,9 +1074,9 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'entreprise',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <SettingsCompanyWorkspace />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                   },
                   {
@@ -1154,27 +1086,27 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'marques',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <SettingsBrandsWorkspace />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                   },
                   {
                     path: 'equipe',
                     element: (
                       <PermissionGate anyOf={['users.manage']}>
-                        <LazySettings variant="team">
+                        <LazyOutlet>
                           <SettingsTeamWorkspace />
-                        </LazySettings>
+                        </LazyOutlet>
                       </PermissionGate>
                     ),
                   },
                   {
                     path: 'canaux',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <ChannelsGroupLayout />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                     children: [
                       {
@@ -1188,9 +1120,9 @@ export const appRoutes: RouteObject[] = [
                       {
                         path: 'canaux-vente/:channelId',
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <SettingsChannelConnectionPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                     ],
@@ -1206,9 +1138,9 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'integrations/p/:provider',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <SettingsIntegrationDetailPage />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                   },
                   {
@@ -1227,9 +1159,9 @@ export const appRoutes: RouteObject[] = [
                     path: 'assistant-ia',
                     element: (
                       <PermissionGate anyOf={['users.manage']}>
-                        <LazySettings>
+                        <LazyOutlet>
                           <SettingsAiAccessPage />
-                        </LazySettings>
+                        </LazyOutlet>
                       </PermissionGate>
                     ),
                   },
@@ -1238,18 +1170,18 @@ export const appRoutes: RouteObject[] = [
                     path: 'workflow',
                     element: (
                       <PermissionGate anyOf={['orders.settings']}>
-                        <LazySettings>
+                        <LazyOutlet>
                           <WorkflowGroupLayout />
-                        </LazySettings>
+                        </LazyOutlet>
                       </PermissionGate>
                     ),
                     children: [
                       {
                         index: true,
                         element: (
-                          <LazySettings variant="stages">
+                          <LazyOutlet>
                             <SettingsWorkflowPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
@@ -1259,17 +1191,17 @@ export const appRoutes: RouteObject[] = [
                       {
                         path: 'transporteurs',
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <SettingsCarrierStagesPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'creation',
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <SettingsOrderCreationPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
@@ -1282,57 +1214,57 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'confirmation',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <ConfirmationGroupLayout />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                     children: [
                       {
                         index: true,
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <ConfirmationLegacyRedirect />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'horaires',
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <SettingsConfirmationHorairesPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'file',
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <SettingsConfirmationFilePage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'resultats',
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <SettingsConfirmationResultatsPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'priorisation',
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <SettingsConfirmationPriorisationPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'points',
                         element: (
-                          <LazySettings>
+                          <LazyOutlet>
                             <SettingsConfirmationPointsPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                     ],
@@ -1340,9 +1272,9 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'inventaire',
                     element: (
-                      <LazySettings variant="inventory">
+                      <LazyOutlet>
                         <InventoryGroupLayout />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                     children: [
                       {
@@ -1352,51 +1284,51 @@ export const appRoutes: RouteObject[] = [
                       {
                         path: 'source',
                         element: (
-                          <LazySettings variant="inventory" withHeader={false} sections={3}>
+                          <LazyOutlet>
                             <SettingsStockSourcePage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'regles-stock',
                         element: (
                           <PermissionGate anyOf={['orders.settings']}>
-                            <LazySettings withHeader={false}>
+                            <LazyOutlet>
                               <SettingsStockRulesPage />
-                            </LazySettings>
+                            </LazyOutlet>
                           </PermissionGate>
                         ),
                       },
                       {
                         path: 'alertes',
                         element: (
-                          <LazySettings withHeader={false} sections={2}>
+                          <LazyOutlet>
                             <SettingsStockAlertsPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'entrepot',
                         element: (
-                          <LazySettings withHeader={false} sections={2}>
+                          <LazyOutlet>
                             <SettingsWmsPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'codes-emplacements',
                         element: (
-                          <LazySettings withHeader={false}>
+                          <LazyOutlet>
                             <SettingsLocationCodesPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                       {
                         path: 'entrepots',
                         element: (
-                          <LazySettings withHeader={false} sections={2}>
+                          <LazyOutlet>
                             <SettingsWarehousesPage />
-                          </LazySettings>
+                          </LazyOutlet>
                         ),
                       },
                     ],
@@ -1408,25 +1340,25 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'livraison',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <SettingsShippingPage />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                   },
                   {
                     path: 'livraison/:provider',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <TenantAppDetailPage />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                   },
                   {
                     path: 'activite',
                     element: (
-                      <LazySettings>
+                      <LazyOutlet>
                         <SettingsActivityPage />
-                      </LazySettings>
+                      </LazyOutlet>
                     ),
                   },
                 ],
@@ -1434,9 +1366,9 @@ export const appRoutes: RouteObject[] = [
               {
                 path: '*',
                 element: (
-                  <Suspense fallback={withPagePad(<ShellSkeleton />)}>
+                  <LazyOutlet>
                     <NotFoundPage />
-                  </Suspense>
+                  </LazyOutlet>
                 ),
               },
             ],
@@ -1451,7 +1383,14 @@ export const appRoutes: RouteObject[] = [
 
 const router = createBrowserRouter(appRoutes)
 setAppNavigate((to) => void router.navigate(to))
+setNavTarget(router.state.location)
+router.subscribe((state) => setNavTarget(state.location))
 
 export default function App() {
+  useLayoutEffect(() => {
+    // index.html paints a static dark shell before the bundle; React's own boot shell has replaced
+    // it by now (a live workspace switch removes it from its overlay host instead).
+    if (!readWorkspaceSwitching()) removeBootWorkspaceSwitchOverlay()
+  }, [])
   return <RouterProvider router={router} />
 }

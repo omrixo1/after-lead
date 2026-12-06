@@ -1,0 +1,59 @@
+import { QueryClient } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/route-chunks', () => {
+  const load = () => Promise.resolve({})
+  return {
+    loadAnalyticsWorkspacePage: load,
+    loadCatalogWorkspacePage: load,
+    loadExpeditionPage: load,
+    loadFinancePage: load,
+    loadHomePage: load,
+    loadOrdersWorkspacePage: load,
+    loadPurchasingWorkspacePage: load,
+    loadReturnsPage: load,
+    loadSettingsLayout: load,
+    loadStockWorkspacePage: load,
+    loadWmsPreparationPage: load,
+    loadWmsReceptionPage: load,
+  }
+})
+vi.mock('@/lib/dashboard-api', () => ({
+  fetchDashboardAttention: vi.fn(() => Promise.resolve({ attention: true })),
+  fetchDashboardOverview: vi.fn(() => Promise.resolve({ overview: true })),
+}))
+vi.mock('@/lib/expedition-api', () => ({ fetchExpeditionPage: vi.fn(() => Promise.resolve({ lots: [] })) }))
+vi.mock('@/lib/analytics-api', () => ({ fetchAnalyticsHub: vi.fn(() => Promise.resolve({ hub: true })) }))
+
+import { HOME_DEFAULT_DASH_FILTERS } from '@/lib/dashboard-queries'
+import { queryKeys } from '@/lib/query-keys'
+import { prefetchRoute } from '@/lib/route-prefetch'
+
+const scope = { tenantId: 't1', userId: 'u1' }
+
+describe('prefetchRoute', () => {
+  it('warms the exact keys the pages read (Accueil, Expédition, Analytique)', async () => {
+    const queryClient = new QueryClient()
+    const ctx = { queryClient, token: 'tok', scope, boutiqueId: null }
+    prefetchRoute('/app', ctx)
+    prefetchRoute('/app/orders/expedition?tab=today', ctx)
+    prefetchRoute('/app/analytics', ctx)
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+    // HomePage's initial filters (custom from/to empty → undefined) + store scope.
+    const homeFilters = { ...HOME_DEFAULT_DASH_FILTERS, from: undefined, to: undefined, boutiqueId: null }
+    expect(queryClient.getQueryData(queryKeys.dashboard.overview(scope, homeFilters))).toEqual({ overview: true })
+    expect(
+      queryClient.getQueryData(
+        queryKeys.dashboard.attention(scope, { memberIds: [], connectionId: null, provider: null, boutiqueId: null }),
+      ),
+    ).toEqual({ attention: true })
+    expect(queryClient.getQueryData(queryKeys.orders.expeditionPage(scope))).toEqual({ lots: [] })
+    expect(queryClient.getQueryData([...queryKeys.reports.hub(scope, 'analytics'), 'all'])).toEqual({ hub: true })
+  })
+
+  it('ignores unknown routes and works without a session (chunk only)', () => {
+    expect(() => prefetchRoute('/app/unknown', null)).not.toThrow()
+    expect(() => prefetchRoute('/app/finance', null)).not.toThrow()
+  })
+})

@@ -1,4 +1,15 @@
-import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Fragment,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   BarChart3,
   Home,
@@ -10,10 +21,10 @@ import {
   Wallet,
   Warehouse,
 } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
-import { MotionPage, useScrollRestoration } from '@afterlead/ui'
+import { useScrollRestoration } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -45,6 +56,7 @@ import {
   NavTreeHeading,
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
+import { NavProgressBar } from '@/components/layout/NavProgressBar'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { AccountSwitcher } from '@/components/layout/account-switcher'
@@ -52,6 +64,8 @@ import { KeyboardShortcutsHost } from '@/components/layout/keyboard-shortcuts-di
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
 import { useNavGroupState } from '@/lib/nav-groups'
+import { markNavCommitted, usePendingLocation } from '@/lib/nav-pending'
+import { prefetchRoute } from '@/lib/route-prefetch'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchUnmappedCount } from '@/lib/inventory-api'
 import { fetchExpeditionNavBadge } from '@/lib/expedition-api'
@@ -61,6 +75,7 @@ import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery, useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { useStoreScope } from '@/lib/use-store-scope'
 import {
   ANALYTICS_NAV,
   filterNavByFlags,
@@ -237,14 +252,33 @@ export function AppShell() {
   useScrollRestoration(mainRef, location.pathname, useNavigationType())
   const outlet = useOutlet()
   const locationContext = useContext(UNSAFE_LocationContext)
+  // Navigations are transitions: the page on screen stays until the next one is ready, but the
+  // sidebar follows the target location at once.
+  const pendingLocation = usePendingLocation()
+  const navLocation = pendingLocation ?? location
+  const sidebarLocationContext = useMemo(
+    () => ({ ...locationContext, location: navLocation }),
+    [locationContext, navLocation],
+  )
+  useLayoutEffect(() => {
+    markNavCommitted(location.key)
+  }, [location.key])
   const queryScope = useQueryScope()
+  const queryClient = useQueryClient()
+  const { boutiqueId: storeId } = useStoreScope()
+  const prefetchFromEvent = (target: EventTarget | null) => {
+    const link = target instanceof Element ? target.closest('a[href]') : null
+    const href = link?.getAttribute('href')
+    if (!href) return
+    prefetchRoute(href, token && queryScope ? { queryClient, token, scope: queryScope, boutiqueId: storeId } : null)
+  }
   const invSettingsQ = useInventorySettingsQuery(token, queryScope)
   const shipSettingsQ = useShippingSettingsQuery(token, queryScope)
   const wmsEnabled = Boolean(invSettingsQ.data?.wmsEnabled)
   const parcelOnly = invSettingsQ.data?.reservationMode === 'PARCEL_ONLY'
   const lotsEnabled = shipSettingsQ.data?.lotsEnabled === true
 
-  const path = location.pathname
+  const path = navLocation.pathname
   const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
   const shippingActive = ['/app/orders/expedition', '/app/orders/returns'].some(under)
   const ordersActive = under('/app/orders') && !shippingActive
@@ -476,14 +510,19 @@ export function AppShell() {
       root.querySelector<HTMLElement>('[aria-current="page"]')
     if (!activeEl) return
     activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-  }, [location.pathname, collapsed])
+  }, [navLocation.pathname, collapsed])
 
   return (
     <SidebarStateProvider value={sidebarState}>
       <ShellFrame
         collapsed={collapsed}
         sidebar={
-          <>
+          <UNSAFE_LocationContext.Provider value={sidebarLocationContext}>
+          <div
+            className="contents"
+            onPointerOver={(event) => prefetchFromEvent(event.target)}
+            onFocus={(event) => prefetchFromEvent(event.target)}
+          >
             <SidebarBrand collapsed={collapsed} onToggle={toggle} canExpand={!belowLg} />
             <div className="sticky top-0 z-20 shrink-0 bg-sidebar pb-1">
               <SidebarSearch collapsed={collapsed} />
@@ -649,9 +688,11 @@ export function AppShell() {
                 </div>
               </div>
             )}
-          </>
+          </div>
+          </UNSAFE_LocationContext.Provider>
         }
       >
+        <NavProgressBar pendingKey={pendingLocation?.key ?? null} />
         <ShellTopbar />
         <KeyboardShortcutsHost />
         <ApiDownBanner />
@@ -676,12 +717,12 @@ export function AppShell() {
                 : 'overflow-auto',
             )}
           >
-            <MotionPage routeKey={location.pathname} className="h-full min-h-0">
-              {/* Pinned outlet + location: the leaving page keeps rendering its own route while it fades out. */}
-              <UNSAFE_LocationContext.Provider value={locationContext}>
+            {/* Single boundary: on cold load the panel stays plain, on navigation the previous page stays. */}
+            <Suspense fallback={null}>
+              <div key={location.pathname} className="content-reveal h-full min-h-0">
                 {outlet}
-              </UNSAFE_LocationContext.Provider>
-            </MotionPage>
+              </div>
+            </Suspense>
           </main>
           <AskAiPanel />
         </div>
