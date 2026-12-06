@@ -329,6 +329,34 @@ export function fetchPrepackStock(token: string, warehouseId?: string | null) {
   return apiFetch<PrepackStock>(`${BASE}/prepack/stock${q}`, { token })
 }
 
+/** Confirmed orders waiting for a ready bag (oldest confirmation first) + the demand per bag format. */
+export type PrepackWaiting = {
+  orders: Array<{
+    id: string
+    externalNumber: string | null
+    warehouseId: string | null
+    confirmedAt: string
+    missing: Array<{ templateId: string | null; name: string; qty: number }>
+  }>
+  formats: Array<{
+    templateId: string | null
+    name: string
+    /** Bags still to make for the waiting orders. */
+    bags: number
+    orders: number
+    oldestConfirmedAt: string | null
+    /** Loose units (onHand − reserved) a packer can draw on; null = not a single-product bag. */
+    looseUnits: number | null
+    /** Bags of that format the loose stock could make right now. */
+    packable: number | null
+  }>
+}
+
+export function fetchPrepackWaiting(token: string, warehouseId?: string | null) {
+  const q = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''
+  return apiFetch<PrepackWaiting>(`${BASE}/prepack/waiting${q}`, { token })
+}
+
 export function unpackParcels(
   token: string,
   body: {

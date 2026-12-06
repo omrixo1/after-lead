@@ -31,13 +31,23 @@ import {
 import { usePrepackStock } from './handout-queries'
 import { QtyInput } from './handout-ui'
 import { bagKindLabel, control, errText } from './handout-utils'
+import { ToPackPanel } from './ToPackPanel'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
 /**
  * Colis prêts: ONE table. A row per product holding ready bags, a column per size (Unité, ×2, ×3… = that product's
  * offers). Cell = free bags (big) + « X réservés » (small); « Défaire » lives in the cell's ⋯ menu.
  */
-export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: string | null; canManage: boolean }) {
+export function PrepackStockPanel({
+  warehouseId,
+  canManage,
+  showToPack = false,
+}: {
+  warehouseId: string | null
+  canManage: boolean
+  /** Parcel mode: list the confirmed orders waiting for a ready parcel above the table. */
+  showToPack?: boolean
+}) {
   const scope = useQueryScope()
   const qc = useQueryClient()
   const { t } = useI18n()
@@ -64,6 +74,7 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
 
   return (
     <div className="flex flex-col gap-3">
+      {showToPack ? <ToPackPanel warehouseId={warehouseId} /> : null}
       <p
         className="rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-body-md text-neutral-600 shadow-card dark:text-neutral-300"
         data-testid="prepack-summary"

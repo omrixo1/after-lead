@@ -34,6 +34,7 @@ import { HandoutDeclareDialog } from './HandoutDeclareDialog'
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { useLocationsOff } from './use-return-locations'
 import { HandoutOpenDialog } from './HandoutOpenDialog'
+import { ToPackPanel } from './ToPackPanel'
 import { HandoutFinishDialog } from './HandoutFinishDialog'
 import { printHandoutSlip } from './handout-print'
 
@@ -141,6 +142,8 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
           </Button>
         </div>
       )}
+
+      {embedded ? <ToPackPanel warehouseId={warehouseId} /> : null}
 
       {embedded && packers.length > 0 ? (
         <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">

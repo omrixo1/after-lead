@@ -25,13 +25,13 @@ export function buildColisChip(args: {
 
   if (parcelOnly) {
     if (status === 'parcel' || (parcelWait?.length ?? 0) > 0) {
-      // « Attente colis » (orange); what is missing stays in the tooltip.
+      // « Colis à préparer » (orange): confirmed without a ready bag, a packer makes it. What is missing stays in the tooltip.
       const detail = parcelWait?.length
         ? t('orders.chip.parcelMissing', {
             detail: parcelWait.map((w) => t('orders.chip.parcelMissingItem', { count: w.qty, name: w.name })).join(', '),
           })
         : null
-      return { tone: 'amber', label: t('orders.parcelShort'), detail }
+      return { tone: 'amber', label: t('orders.chip.parcelToPrepare'), detail }
     }
     if (prepack?.status === 'RESERVED' || prepack?.status === 'USED') {
       const n = prepack.packQty

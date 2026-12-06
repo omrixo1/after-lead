@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/auth/auth-context'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { fetchHandout, fetchOrdersPrepack, fetchPrepackStock } from '@/lib/wms-handout-api'
+import { fetchHandout, fetchOrdersPrepack, fetchPrepackStock, fetchPrepackWaiting } from '@/lib/wms-handout-api'
 
 export function useHandoutDetail(id: string | null) {
   const { token } = useAuth()
@@ -24,6 +24,18 @@ export function usePrepackStock(warehouseId: string | null, enabled = true) {
     queryFn: () => fetchPrepackStock(token!, warehouseId),
     enabled: Boolean(enabled && token && scope),
     staleTime: 30_000,
+  })
+}
+
+/** Confirmed orders waiting for a ready bag (« Colis à préparer »). */
+export function usePrepackWaiting(warehouseId: string | null, enabled = true) {
+  const { token } = useAuth()
+  const scope = useQueryScope()
+  return useQuery({
+    queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'waiting', warehouseId ?? 'all') : ['orders', 'handouts', 'waiting', 'off'],
+    queryFn: () => fetchPrepackWaiting(token!, warehouseId),
+    enabled: Boolean(enabled && token && scope),
+    staleTime: 15_000,
   })
 }
 

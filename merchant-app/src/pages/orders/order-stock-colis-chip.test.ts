@@ -29,14 +29,14 @@ describe('buildColisChip — reserved bag', () => {
 })
 
 describe('buildColisChip — waiting for a parcel', () => {
-  it('is the orange « Attente colis »; the missing bags are in the tooltip', () => {
+  it('is the orange « Colis à préparer »; the missing bags are in the tooltip', () => {
     const chip = buildColisChip({
       ...base,
       status: 'parcel',
       parcelWait: [{ name: 'Ski Wax × 3', qty: 1 }],
     })
     expect(chip?.tone).toBe('amber')
-    expect(chip?.label).toBe('Attente colis')
+    expect(chip?.label).toBe('Colis à préparer')
     expect(chip?.detail).toBe('Il manque 1 × Ski Wax × 3')
   })
 })

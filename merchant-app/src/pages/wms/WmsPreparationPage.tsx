@@ -50,7 +50,7 @@ export function WmsPreparationPage() {
         {(active) => {
           if (parcelOnly) {
             if (active === 'emballage') return <WmsHandoutsPage embedded />
-            if (active === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage />
+            if (active === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage showToPack />
             return <WmsHandoutsPage embedded />
           }
           if (active === 'emballage') return <WmsPackPage />
