@@ -33,6 +33,8 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
 - Deploy: every push to main auto-deploys via GitHub Actions. main must always be deployable: push only verified commits.
 - Work directly on main in the main working copy. No feature branches or worktrees. Commit small and often (one logical change per commit).
 - Tell me before pushing anything that needs a migration (list the migrations and their SQL), and wait for my OK: the push applies them to Supabase.
+- NEVER commit code that reads or writes a new column/table (schema.prisma change, regenerated client) before its migration SQL has been shown to me and applied to the DB the local API uses. Local dev runs on the prod DB, so an unapplied migration 500s the dev API. Order: show SQL -> my OK -> backup -> apply by hand + `prisma migrate resolve --applied` -> only then commit the code that uses it. If I have not replied yet, keep the code uncommitted/unstaged and do not regenerate the client against it.
+- Dev API logs a `[schema-drift]` error at startup listing missing columns and pending migrations (disable with SCHEMA_DRIFT_CHECK=0). Treat it as a blocker.
 
 # Working rules
 - One task at a time. If I send a new message while you're working, finish or safely checkpoint the current task (verify + commit) before starting the new one, and say so.
