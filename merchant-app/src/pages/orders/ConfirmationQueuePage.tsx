@@ -221,6 +221,15 @@ const btnBase =
   'inline-flex h-10 items-center justify-center rounded-md text-button transition-colors disabled:opacity-50'
 const btnSoft =
   'border border-surface-border bg-surface-2 text-content hover:bg-surface-hover'
+/** Outcome buttons: same soft tone pairs as the Badge / StatusPill (hover = one step stronger). */
+const OUTCOME_TONE = {
+  info: 'bg-info-soft text-info-strong hover:bg-info-soft-hover',
+  ai: 'bg-ai-soft text-ai-strong hover:bg-ai-soft-hover',
+  warning: 'bg-warning-soft text-warning-strong hover:bg-warning-soft-hover',
+  caution: 'bg-caution-soft text-caution-strong hover:bg-caution-soft-hover',
+  neutral: 'bg-neutral-soft text-[#303030] hover:bg-neutral-soft-hover dark:text-[#e3e3e3]',
+  critical: 'bg-critical-soft text-critical-strong hover:bg-critical-soft-hover',
+} as const
 const confirmShellCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
 /** Right column cards: exact 16px padding (rem is scaled by the text-size setting). */
 const callPanelCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
@@ -379,9 +388,12 @@ function callOutcomeTone(outcome: string): string {
   if (outcome === 'confirmed') {
     return 'bg-success-soft text-success-strong'
   }
-  if (outcome === 'recall' || outcome === 'postpone' || outcome === 'hesitant') {
-    return 'bg-warning-soft text-warning-strong'
-  }
+  // Same tones as the outcome buttons (Rappeler info, Hésitant ai, Ne répond pas warning, Occupé caution, Tél. éteint neutral).
+  if (outcome === 'recall' || outcome === 'postpone') return 'bg-info-soft text-info-strong'
+  if (outcome === 'hesitant') return 'bg-ai-soft text-ai-strong'
+  if (outcome === 'no_answer') return 'bg-warning-soft text-warning-strong'
+  if (outcome === 'busy') return 'bg-caution-soft text-caution-strong'
+  if (outcome === 'phone_off') return 'bg-neutral-soft text-neutral-strong'
   if (
     outcome === 'cancelled' ||
     outcome === 'price_refuse' ||
@@ -417,7 +429,10 @@ function orderStatusTone(status: string): string {
   ) {
     return 'bg-critical-soft text-critical-strong'
   }
-  if (status === 'POSTPONED' || status === 'PENDING') {
+  if (status === 'POSTPONED') {
+    return 'bg-info-soft text-info-strong'
+  }
+  if (status === 'PENDING') {
     return 'bg-warning-soft text-warning-strong'
   }
   if (
@@ -502,7 +517,7 @@ function OutcomeHint({
     <kbd
       className={cn(
         'pointer-events-none ms-auto inline-flex h-[20px] shrink-0 items-center rounded px-1.5 font-sans text-call-key',
-        dark ? 'bg-white/20 text-inherit' : 'bg-fill text-content-secondary shadow-[inset_0_0_0_1px_var(--border)]',
+        dark ? 'bg-black/[0.18] text-white' : 'bg-black/[0.06] text-current dark:bg-white/10',
         className,
       )}
     >
@@ -639,8 +654,8 @@ function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || zoneMissing
   const blockReason = confirmBlocked ? confirmBlockReason(emptyOrder, toAddressValue(order), t) : null
   const outcomeBtn =
-    'inline-flex h-[52px] w-full items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action shadow-[0_0_0_1px_rgba(0,0,0,0.07)] transition-colors disabled:opacity-45 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
-  const outcomeSelected = 'bg-fill-active shadow-[inset_0_0_0_1.5px_hsl(var(--foreground))]'
+    'inline-flex h-[52px] w-full items-center justify-start gap-2.5 rounded-full border-0 px-4 text-call-action transition-[background-color,box-shadow,transform] duration-300 ease-out outline-none active:scale-[0.97] focus-visible:shadow-[inset_0_0_0_2px_currentColor] disabled:opacity-45 disabled:active:scale-100'
+  const outcomeSelected = 'shadow-[inset_0_0_0_2px_currentColor]'
 
   return (
     <div className="flex h-full min-h-0 flex-col justify-start gap-[12px]">
@@ -704,7 +719,7 @@ function DecisionPanel(props: {
               'inline-flex h-[56px] min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-call-confirm transition-colors',
               confirmBlocked
                 ? 'cursor-not-allowed bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
-                : 'bg-foreground text-background hover:opacity-90 disabled:opacity-50',
+                : 'bg-[#29845a] text-white shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-[#1f6b48] disabled:opacity-50',
             )}
             title={
               emptyOrder
@@ -754,10 +769,10 @@ function DecisionPanel(props: {
                 disabled={disabled || confirmBlocked}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
-                  'inline-flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-e-full border-s border-surface-border transition-colors',
+                  'inline-flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-e-full border-s transition-colors',
                   confirmBlocked
-                    ? 'cursor-not-allowed bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
-                    : 'bg-foreground text-background',
+                    ? 'cursor-not-allowed border-transparent bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
+                    : 'border-white/25 bg-[#29845a] text-white shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-[#1f6b48]',
                 )}
               >
                 <ChevronDown className="size-[20px] opacity-90" />
@@ -845,7 +860,7 @@ function DecisionPanel(props: {
                 aria-label={t('confirmationQueue.recallAria')}
                 className={cn(
                   outcomeBtn,
-                  btnSoft,
+                  OUTCOME_TONE.info,
                   props.recallMenuOpen && outcomeSelected,
                 )}
               >
@@ -900,7 +915,7 @@ function DecisionPanel(props: {
             type="button"
             disabled={disabled}
             onClick={() => onOutcome('hesitant')}
-            className={cn(outcomeBtn, btnSoft)}
+            className={cn(outcomeBtn, OUTCOME_TONE.ai)}
           >
             <HelpCircle className="size-[18px] shrink-0" />
             <span className="truncate">{t('confirmationQueue.outcome.hesitant')}</span>
@@ -910,7 +925,7 @@ function DecisionPanel(props: {
             type="button"
             disabled={disabled}
             onClick={() => onOutcome('no_answer')}
-            className={cn(outcomeBtn, btnSoft)}
+            className={cn(outcomeBtn, OUTCOME_TONE.warning)}
           >
             <PhoneMissed className="size-[18px] shrink-0" />
             <span className="truncate">{t('confirmationQueue.outcome.noAnswer')}</span>
@@ -920,7 +935,7 @@ function DecisionPanel(props: {
             type="button"
             disabled={disabled}
             onClick={() => onOutcome('busy')}
-            className={cn(outcomeBtn, btnSoft)}
+            className={cn(outcomeBtn, OUTCOME_TONE.caution)}
           >
             <Ban className="size-[18px] shrink-0" />
             <span className="truncate">{t('confirmationQueue.outcome.busy')}</span>
@@ -930,7 +945,7 @@ function DecisionPanel(props: {
             type="button"
             disabled={disabled}
             onClick={() => onOutcome('phone_off')}
-            className={cn(outcomeBtn, btnSoft)}
+            className={cn(outcomeBtn, OUTCOME_TONE.neutral)}
           >
             <PhoneOff className="size-[18px] shrink-0" />
             <span className="truncate">{t('confirmationQueue.outcome.phoneOff')}</span>
@@ -942,7 +957,7 @@ function DecisionPanel(props: {
             onClick={() => onChipPanelChange(chipPanel === 'cancel' ? 'none' : 'cancel')}
             className={cn(
               outcomeBtn,
-              'border-transparent bg-transparent text-critical-strong shadow-none hover:bg-surface-hover dark:text-[#ff8a80]',
+              OUTCOME_TONE.critical,
               chipPanel === 'cancel' && outcomeSelected,
             )}
           >
