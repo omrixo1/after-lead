@@ -133,6 +133,7 @@ import {
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { RECALL_CHIPS, recallChipView } from '@/pages/orders/recall-chips'
 import { CustomerAddressBlock, type AddressPatch } from '@/pages/orders/CustomerAddressBlock'
+import { confirmBlockReasons } from '@/pages/orders/confirm-block-reasons'
 import { parcelCheckPending, parcelConfirmState } from '@/pages/orders/confirmation-parcel'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
 import {
@@ -561,20 +562,6 @@ function stockPreviewKey(o: Pick<ConfirmationOrderCard, 'id' | 'lines' | 'shippi
   return `${o.id}|${linesKeyOf(o.lines ?? [])}|${o.shippingGov ?? ''}`
 }
 
-function confirmBlockReason(
-  emptyOrder: boolean,
-  address: AddressValue,
-  t: (key: MessageKey) => string,
-  parcelBlock: string | null = null,
-): string | null {
-  if (emptyOrder) return t('confirmationQueue.emptyOrderHint')
-  const issues = addressIssues(address, { requireDelegation: true })
-  if (issues.governorate) return t('address.missing.governorate')
-  if (issues.delegation) return t('address.missing.delegation')
-  if (issues.street) return t('address.missing.street')
-  return parcelBlock
-}
-
 const confirmationPerfOrigin = { t0: 0 }
 
 function perfMark(kind: 'next' | 'carrier' | 'stock' | 'upsell', phase: 'start' | 'end') {
@@ -626,6 +613,8 @@ function DecisionPanel(props: {
   parcelBlock: string | null
   /** The ready-parcel check of this card has not loaded yet: « Confirmer » is a disabled skeleton. */
   parcelChecking?: boolean
+  /** Missing bag formats (« x1 ») when the parcel rule blocks « Confirmer »; null otherwise. */
+  parcelBlockFormats?: string | null
   chipPanel: ChipPanel
   onChipPanelChange: (p: ChipPanel) => void
   recallMenuOpen: boolean
@@ -673,7 +662,13 @@ function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || zoneMissing || Boolean(parcelBlock)
   const checking = Boolean(props.parcelChecking) && !confirmBlocked
   const confirmOff = confirmBlocked || checking
-  const blockReason = confirmBlocked ? confirmBlockReason(emptyOrder, toAddressValue(order), t, parcelBlock) : null
+  const blockReasons = confirmBlocked
+    ? confirmBlockReasons({
+        emptyOrder,
+        address: toAddressValue(order),
+        parcelFormats: parcelBlock ? (props.parcelBlockFormats ?? '') : null,
+      })
+    : []
   const outcomeBtn =
     'inline-flex h-[52px] w-full items-center justify-start gap-2.5 rounded-full border-0 px-4 text-call-action transition-[background-color,box-shadow,transform] duration-300 ease-out outline-none active:scale-[0.97] focus-visible:shadow-[inset_0_0_0_2px_currentColor] disabled:opacity-45 disabled:active:scale-100'
   const outcomeSelected = 'shadow-[inset_0_0_0_2px_currentColor]'
@@ -862,32 +857,35 @@ function DecisionPanel(props: {
           </DropdownMenuContent>
         </DropdownMenu>
         </div>
-        {blockReason ? (
-          <p
-            className={cn(
-              'mt-2 flex shrink-0 items-center gap-1.5 text-call-meta',
-              blockReason === parcelBlock
-                ? 'text-warning-strong'
-                : 'text-critical-strong dark:text-[#ffb4ab]',
-            )}
-            role="status"
-            data-testid="confirm-block-reason"
-          >
-            <span
-              className={cn('size-1.5 shrink-0 rounded-full', blockReason === parcelBlock ? 'bg-warning-strong' : 'bg-critical-strong')}
-              aria-hidden
-            />
-            <span className="min-w-0">{blockReason}</span>
-            {zoneMissing ? (
-              <button
-                type="button"
-                className="-my-[15px] ms-auto shrink-0 py-[15px] font-medium text-foreground underline underline-offset-2"
-                onClick={props.onCompleteAddress}
+        {blockReasons.length ? (
+          <ul className="mt-2 flex shrink-0 flex-col gap-1" role="status" data-testid="confirm-block-reasons">
+            {blockReasons.map((r) => (
+              <li
+                key={r.id}
+                className="flex items-center gap-1.5 text-call-meta text-critical-strong"
+                data-testid="confirm-block-reason"
               >
-                {t('confirmationQueue.confirm.completeAddress')}
-              </button>
-            ) : null}
-          </p>
+                <span className="size-1.5 shrink-0 rounded-full bg-critical-strong" aria-hidden />
+                <span className="min-w-0">{t(r.key as MessageKey, r.params)}</span>
+                {r.fix === 'address' ? (
+                  <button
+                    type="button"
+                    className="-my-[15px] ms-auto shrink-0 py-[15px] font-medium text-foreground underline underline-offset-2"
+                    onClick={props.onCompleteAddress}
+                  >
+                    {t('confirmationQueue.confirm.completeAddress')}
+                  </button>
+                ) : r.fix === 'preparation' ? (
+                  <Link
+                    to="/app/wms/preparation"
+                    className="ms-auto shrink-0 font-medium text-foreground underline underline-offset-2"
+                  >
+                    {t('confirmationQueue.block.seePreparation')}
+                  </Link>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         ) : null}
 
         <div className="mt-3 grid grid-cols-2 gap-[10px]">
@@ -3356,6 +3354,7 @@ export function ConfirmationQueuePage() {
               parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
               parcelBlock={parcelBlock}
               parcelChecking={parcelChecking}
+              parcelBlockFormats={parcel?.blocked ? parcel.formats : null}
               chipPanel={chipPanel}
               onChipPanelChange={setChipPanel}
               recallMenuOpen={recallMenuOpen && !mobileSheet}
@@ -3483,6 +3482,7 @@ export function ConfirmationQueuePage() {
                 parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
                 parcelBlock={parcelBlock}
                 parcelChecking={parcelChecking}
+                parcelBlockFormats={parcel?.blocked ? parcel.formats : null}
                 chipPanel={chipPanel}
                 onChipPanelChange={setChipPanel}
                 recallMenuOpen={recallMenuOpen && mobileSheet}
