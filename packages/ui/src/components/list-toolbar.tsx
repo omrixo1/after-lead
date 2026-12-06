@@ -37,8 +37,7 @@ export function ListToolbar({
       <label
         className={cn(
           'flex min-w-[200px] flex-1 items-center gap-2 border border-neutral-200 bg-neutral-50 px-3 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]',
-          control.height,
-          control.radius,
+          'h-[32px] rounded-[10px]',
         )}
       >
         <Search className="size-3.5 shrink-0 text-neutral-400" />
@@ -47,7 +46,7 @@ export function ListToolbar({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={searchPlaceholder}
-          className="w-full bg-transparent text-label outline-none placeholder:text-neutral-400"
+          className="text-input w-full bg-transparent outline-none placeholder:text-neutral-400"
         />
       </label>
       {onFiltersOpenChange ? (

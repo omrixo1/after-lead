@@ -97,7 +97,7 @@ export function DatePicker({
           variant="secondary"
           disabled={disabled}
           className={cn(
-            'h-9 w-full justify-between px-2.5 font-normal',
+            'h-[36px] w-full justify-between rounded-[10px] px-[12px] font-normal',
             !selected && 'text-neutral-400 dark:text-neutral-500',
             className,
           )}

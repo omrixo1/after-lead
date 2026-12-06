@@ -34,7 +34,7 @@ export function FilterSelect({
 }: FilterSelectProps) {
   return (
     <Select value={toItemValue(value)} onValueChange={(next) => onValueChange(fromItemValue(next))} disabled={disabled}>
-      <SelectTrigger id={id} aria-label={ariaLabel} className={cn('h-9 w-auto min-w-0 gap-1.5 text-label', className)}>
+      <SelectTrigger id={id} aria-label={ariaLabel} className={cn('h-[32px] w-auto min-w-0 gap-1.5 text-label', className)}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent className={contentClassName}>{children}</SelectContent>
