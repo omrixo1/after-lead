@@ -50,6 +50,7 @@ import { AiModule } from './ai/ai.module'
 import { SupportModule } from './support/support.module'
 import { ActivityModule } from './activity/activity.module'
 import { MobileModule } from './mobile/mobile.module'
+import { GeoModule } from './geo/geo.module'
 
 @Module({
   imports: [
@@ -89,6 +90,7 @@ import { MobileModule } from './mobile/mobile.module'
     SupportModule,
     ActivityModule,
     MobileModule,
+    GeoModule,
   ],
   providers: [
     {
