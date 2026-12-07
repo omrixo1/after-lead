@@ -416,9 +416,17 @@ describe('Confirmer sans colis prêt', () => {
     })
 
     it('turning it back OFF is logged as true → false and strict mode is back', async () => {
+      // Prior cases in this block may leave the flag either way; pin ON then OFF so the audit is true → false.
+      expect((await setting(true)).status).toBe(200)
       const res = await setting(false)
       expect(res.status).toBe(200)
-      const row = (await prisma.auditLog.findMany({ where: { tenantId, action: 'settings.inventory.updated' } })).pop()!
+      const row = (
+        await prisma.auditLog.findMany({
+          where: { tenantId, action: 'settings.inventory.updated' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        })
+      )[0]!
       expect((row.changes as Record<string, unknown>).allowConfirmWithoutParcel).toEqual({ before: true, after: false })
       await setFree(2, 0)
       await setFree(1, 0)
