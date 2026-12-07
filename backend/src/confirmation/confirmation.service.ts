@@ -45,6 +45,7 @@ import {
 import { OffersService } from '../inventory/offers.service'
 import { StockService } from '../inventory/stock.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
+import { firstEnabledStageId } from '../orders/order-stages'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { RECALL_TASK_SELECT, dayOf, isRecallTask, isScheduleHeld } from '../orders/scheduled-delivery'
 import type { RecallOutcome, ScheduledDeliveryService, SchedulePlan } from '../shipping/scheduled-delivery.service'
@@ -1475,6 +1476,15 @@ export class ConfirmationService {
             throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))
           }
         }
+        // Lean outcomes used to keep the old stageId while status moved (PENDING stage
+        // « En attente » + status POSTPONED → Commandes vs Confirmation disagreed).
+        let leanStageId = planned.stageId ?? order.stageId
+        if (planned.nextStatus !== order.status) {
+          leanStageId =
+            planned.stageId ??
+            (await firstEnabledStageId(this.prisma, args.tenantId, planned.nextStatus)) ??
+            order.stageId
+        }
         pendingAttemptWrites.push({
           orderId: order.id,
           previousStatus: order.status,
@@ -1483,7 +1493,7 @@ export class ConfirmationService {
           previousUnreachableAt: order.unreachableAt,
           appliedStatus,
           planned,
-          stageId: order.stageId,
+          stageId: leanStageId,
           total: order.total,
           shippingGov: order.shippingGov,
           connectionId: order.connectionId,
@@ -1491,6 +1501,7 @@ export class ConfirmationService {
           orderPatch: {
             ...orderPatch,
             ...(planned.nextStatus !== order.status ? { status: planned.nextStatus } : {}),
+            ...(leanStageId && leanStageId !== order.stageId ? { stageId: leanStageId } : {}),
           },
           expectedUpdatedAt: args.expectedUpdatedAt,
           serverUpdatedAt: order.updatedAt,
@@ -1522,6 +1533,7 @@ export class ConfirmationService {
           WITH occ AS (
             UPDATE "Order" o
             SET status = $3::"OrderStatus",
+                "stageId" = COALESCE($24::text, o."stageId"),
                 "callbackAt" = $4::timestamptz,
                 "attemptCount" = $5,
                 "recallCount" = $6,
@@ -1612,6 +1624,7 @@ export class ConfirmationService {
           mutationId,
           undoAt,
           lock.phoneNormalized ?? '',
+          w.stageId,
         )
         if (!rows[0]?.id) {
           throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))

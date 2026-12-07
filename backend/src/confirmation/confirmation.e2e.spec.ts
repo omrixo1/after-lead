@@ -730,8 +730,13 @@ describe('Confirmation queue', () => {
     const undo = out.body.undo as { attemptId: string }
     expect(undo?.attemptId).toBeTruthy()
 
-    const mid = await prisma.order.findUnique({ where: { id: order.id } })
+    const mid = await prisma.order.findUnique({
+      where: { id: order.id },
+      include: { stage: { select: { globalStatus: true } } },
+    })
     expect(mid?.status).toBe(OrderStatus.POSTPONED)
+    // Lean outcomes must move stageId with status (Commandes vs Confirmation label parity).
+    expect(mid?.stage?.globalStatus).toBe(OrderStatus.POSTPONED)
     // recall = report client, pas « no-contact » → attemptCount inchangé, recallCount +1.
     expect(mid?.attemptCount).toBe(0)
     expect(mid?.recallCount).toBe(1)

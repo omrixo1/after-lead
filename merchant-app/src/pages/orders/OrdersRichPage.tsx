@@ -1380,7 +1380,11 @@ const OrderListRow = memo(function OrderListRow({
             <div className="flex flex-wrap items-center gap-1">
               <OrderStatusPill
                 label={
-                  order.stageName
+                  // Prefer the stage name only when it matches the order status. A stale
+                  // stageId (lean outcomes used to leave PENDING while status became POSTPONED)
+                  // made Commandes show « En attente » while Confirmation showed « À rappeler ».
+                  order.stageName &&
+                  (!order.stageStatus || order.stageStatus === (UI_TO_API_STATUS[order.status] ?? order.status))
                     ? stageLabel({ name: order.stageName, globalStatus: order.stageStatus, nameI18n: order.stageNameI18n })
                     : t(STATUS_KEY[order.status])
                 }
@@ -4284,7 +4288,6 @@ export function OrdersRichPage() {
     return false
   }
   const activeTabId = orderedTabs.find((step) => isTabActive(step))?.id ?? null
-  const scheduledCount = countsQ.data?.scheduled ?? 0
 
   const measureStripFit = useCallback(() => {
     const strip = tabScroll.current
@@ -4296,29 +4299,22 @@ export function OrdersRichPage() {
     const ids = nodes.map((n) => n.dataset.measureTab ?? '')
     const widths = nodes.map((n) => n.getBoundingClientRect().width)
     const gap = 4
-    /** Priority when space is short: active → Toutes → En attente → Programmées (non-empty) → En livraison → Prêt → rest. */
+    const tabCountForStrip = (index: number): number | null => {
+      const step = orderedTabs[index]
+      if (!step) return 0
+      // Until counts arrive, keep every strip tab visible (do not shove them into Plus).
+      if (!countsReady) return null
+      if (step.stageId) return byStage[step.stageId] ?? 0
+      if ('flow' in step && step.flow) return flowTabCount(countsQ.data, step.flow)
+      return step.id === 'all' ? stageCounts.all : stageCounts[step.ui as Stage]
+    }
+    /** Active → Toutes → non-empty tabs (display order); empty tabs go to Plus unless active. */
     const stripRank = (id: string, index: number) => {
       if (id && id === activeTabId) return 0
       if (id === 'all') return 1
-      const step = orderedTabs[index]
-      const ui = String(step?.ui ?? id)
-      if (ui === 'pending' || id === 'pending' || id === 'toConfirm' || ui === 'toConfirm') return 2
-      // « Programmées » stays on the strip (shown just before Plus) while it holds orders; empty, it is under Plus.
-      if (step?.flow?.scheduled === '1') return scheduledCount > 0 ? 2.5 : Number.POSITIVE_INFINITY
-      if (
-        id === 'inDelivery' ||
-        ui === 'inDelivery' ||
-        ui === 'shipped' ||
-        ui === 'delivering' ||
-        id === 'shipped' ||
-        id === 'delivering'
-      ) {
-        return 3
-      }
-      if (id === 'ready' || ui === 'ready' || id === 'toShip' || ui === 'toShip' || id === 'toLabel' || ui === 'toLabel') {
-        return 4
-      }
-      return 50 + index
+      const count = tabCountForStrip(index)
+      if (count == null || count > 0) return 2 + index
+      return Number.POSITIVE_INFINITY
     }
     const ranked = ids
       .map((id, i) => ({ id, i, rank: stripRank(id, i) }))
@@ -4329,16 +4325,20 @@ export function OrdersRichPage() {
       if (!Number.isFinite(item.rank)) continue
       const w = widths[item.i] ?? 0
       const need = w + (fit.size ? gap : 0)
-      if (used + need > avail + 0.5) continue
-      fit.add(item.i)
-      used += need
+      // Tabs that hold orders (or are still loading counts) must stay on the strip.
+      const mustKeep = item.rank < Number.POSITIVE_INFINITY
+      if (!mustKeep && used + need > avail + 0.5) continue
+      if (mustKeep || used + need <= avail + 0.5) {
+        fit.add(item.i)
+        used += need
+      }
     }
     // Keep display order (left-to-right) among the tabs that fit.
     const nextIds = ids.filter((_, i) => fit.has(i))
     setStripTabIds((prev) =>
       prev && prev.length === nextIds.length && prev.every((id, i) => id === nextIds[i]) ? prev : nextIds,
     )
-  }, [activeTabId, orderedTabs, scheduledCount])
+  }, [activeTabId, byStage, countsQ.data, countsReady, orderedTabs, stageCounts])
 
   useLayoutEffect(() => {
     measureStripFit()
@@ -4951,7 +4951,7 @@ export function OrdersRichPage() {
             <div
               ref={tabScroll}
               role="tablist"
-              className="flex items-center gap-1 overflow-hidden"
+              className="flex items-center gap-1 overflow-x-auto overflow-y-hidden"
             >
               {stripTabs.map((step, index) => {
                 const active = isTabActive(step)
