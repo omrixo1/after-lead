@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Ban,
@@ -213,6 +213,36 @@ const CONFIRM_STATUS_OPTIONS: Array<{
     Icon: CalendarClock,
   },
 ]
+
+/** Options of the « Confirmer » split menu, in key order (1, 2, 3…): no « Attente stock » in parcel-only mode. */
+function confirmStatusOptions(parcelMode: boolean) {
+  return CONFIRM_STATUS_OPTIONS.filter((opt) => !(parcelMode && opt.id === 'AWAITING_STOCK'))
+}
+
+const STATUS_TONE: Record<ConfirmStatusTarget, string> = {
+  CONFIRMED: 'bg-success-soft text-success-strong',
+  AWAITING_STOCK: 'bg-warning-soft text-warning-strong',
+  POSTPONED: 'bg-info-soft text-info-strong',
+}
+
+/** Auto height (never a fixed one): the description may wrap to 2 lines. */
+const STATUS_ROW_CLASS = cn(
+  'grid h-auto min-h-[48px] cursor-pointer grid-cols-[20px_28px_minmax(0,1fr)_auto] items-center gap-x-[10px] rounded-[10px] px-[10px] py-[8px] text-popover-foreground',
+  'focus:bg-fill-hover focus:text-popover-foreground dark:focus:bg-fill-hover dark:focus:text-popover-foreground',
+)
+
+function MenuKeyChip({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <span
+      title={title}
+      className={cn(
+        'inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-[6px] border border-surface-border bg-fill px-[4px] text-body-xs font-medium tabular-nums text-content-secondary',
+      )}
+    >
+      {children}
+    </span>
+  )
+}
 
 /** Motifs d’annulation : une seule liste (les anciennes « Autres issues » y sont
  * rangées, sans doublon). Touches 1–9 puis 0 pour « Autre ». */
@@ -676,6 +706,7 @@ function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || zoneMissing || Boolean(outOfZone) || Boolean(parcelBlock)
   const checking = Boolean(props.parcelChecking) && !confirmBlocked
   const confirmOff = confirmBlocked || checking
+  const statusOptions = confirmStatusOptions(parcelMode)
   const [reasonSlotState, setReasonSlotState] = useState<ConfirmReasonSlotState | null>(null)
   const reasonSlot = resolveConfirmReasonSlot(reasonSlotState, {
     orderId: order.id,
@@ -822,19 +853,20 @@ function DecisionPanel(props: {
           <DropdownMenuContent
             align="end"
             sideOffset={6}
-            className="w-72 rounded-xl p-2"
+            className={cn('w-[360px] max-w-[calc(100vw-16px)] rounded-[16px] p-[6px]')}
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
-            <DropdownMenuLabel className="px-2 py-1.5 text-body-xs uppercase tracking-[0.04em] text-content-secondary">
-              {t('confirmationQueue.confirmTo')}{' '}
-              <span className="font-normal normal-case opacity-70">{t('confirmationQueue.keysHint', { range: '1–3' })}</span>
+            <DropdownMenuLabel
+              className={cn(
+                'flex items-center justify-between gap-2 px-[10px] pb-[6px] pt-[6px] text-body-sm font-medium normal-case tracking-normal text-content-secondary',
+              )}
+            >
+              <span>{t('confirmationQueue.confirmTo')}</span>
+              <MenuKeyChip title={t('confirmationQueue.keysTitle', { range: `1–${statusOptions.length}` })}>
+                {`1–${statusOptions.length}`}
+              </MenuKeyChip>
             </DropdownMenuLabel>
-            {willAwaitStock ? (
-              <div className="mb-1 rounded-md bg-warning-soft px-2.5 py-2 text-body-sm text-warning-strong">
-                {t(parcelMode ? 'confirmationQueue.insufficientParcelNote' : 'confirmationQueue.insufficientNote')}
-              </div>
-            ) : null}
-            {CONFIRM_STATUS_OPTIONS.filter((opt) => !(parcelMode && opt.id === 'AWAITING_STOCK')).map((opt, i) => {
+            {statusOptions.map((opt, i) => {
               const isDefault =
                 opt.id === (willAwaitStock && !parcelMode ? 'AWAITING_STOCK' : 'CONFIRMED')
               const hint =
@@ -844,32 +876,25 @@ function DecisionPanel(props: {
               return (
                 <DropdownMenuItem
                   key={opt.id}
-                  className="min-h-[52px] cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-body-md"
+                  data-testid={`confirm-status-${opt.id}`}
+                  className={STATUS_ROW_CLASS}
                   onSelect={() => onOutcome('confirmed', { confirmStatus: opt.id })}
                 >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-success-strong text-body-xs text-on-inverse">
-                    {i + 1}
+                  <MenuKeyChip>{i + 1}</MenuKeyChip>
+                  <span className={cn('inline-flex size-[28px] items-center justify-center rounded-[8px]', STATUS_TONE[opt.id])}>
+                    <opt.Icon className={cn('!size-[16px] !text-current')} />
                   </span>
-                  <span
-                    className={cn(
-                      'inline-flex size-9 shrink-0 items-center justify-center rounded-lg',
-                      opt.id === 'CONFIRMED' && 'bg-success-soft text-success-strong',
-                      opt.id === 'AWAITING_STOCK' && 'bg-warning-soft text-warning-strong',
-                      opt.id === 'POSTPONED' && 'bg-info-soft text-info-strong',
-                    )}
-                  >
-                    <opt.Icon className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium leading-5">{t(opt.label)}</span>
-                    <span className="block text-label-sm text-content-secondary">{hint}</span>
+                  <span className="min-w-0">
+                    <span className={cn('block truncate text-body-md font-semibold leading-[18px]')}>{t(opt.label)}</span>
+                    <span className={cn('line-clamp-2 text-body-sm leading-[16px] text-content-secondary')}>{hint}</span>
                   </span>
                   {isDefault ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
-                      <Check className="size-3" />
+                    <span className={cn('inline-flex h-[20px] items-center rounded-full bg-fill px-[8px] text-body-xs font-medium text-content-secondary')}>
                       {t('confirmationQueue.default')}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span aria-hidden />
+                  )}
                 </DropdownMenuItem>
               )
             })}
@@ -1316,6 +1341,7 @@ export function ConfirmationQueuePage() {
   const linesKey = linesKeyOf(order?.lines ?? [])
   const previewKey = order ? stockPreviewKey(order) : null
   const orderStockPreview = order && stockPreviewFor?.startsWith(`${order.id}|`) ? stockPreview : null
+  const parcelModeNow = (orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'
   const exactStockPreview = previewKey && stockPreviewFor === previewKey ? stockPreview : null
   // Confirmer stays disabled (skeleton) until this card's ready-parcel check is in — never enabled for a moment.
   const parcelChecking = parcelCheckPending({
@@ -2632,7 +2658,7 @@ export function ConfirmationQueuePage() {
         e.preventDefault()
         const n = Number(e.key)
         if (statusMenuOpen) {
-          const opt = CONFIRM_STATUS_OPTIONS[n - 1]
+          const opt = confirmStatusOptions(parcelModeNow)[n - 1]
           if (opt) void onOutcome('confirmed', { confirmStatus: opt.id })
         } else if (recallMenuOpen) {
           const chip = RECALL_CHIPS[n - 1]
@@ -2707,7 +2733,7 @@ export function ConfirmationQueuePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, outOfZoneCarrier, parcelBlock, parcelChecking])
+  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, outOfZoneCarrier, parcelBlock, parcelChecking, parcelModeNow])
 
   if (loading || !state) {
     if (error && !loading) {
@@ -3486,7 +3512,7 @@ export function ConfirmationQueuePage() {
               outOfZone={outOfZoneCarrier}
               onChangeCarrier={openCarrierMenu}
               address={addressNow ?? toAddressValue(order)}
-              parcelMode={(orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'}
+              parcelMode={parcelModeNow}
               parcelBlock={parcelBlock}
               parcelChecking={parcelChecking}
               parcelBlockFormats={parcel?.blocked ? parcel.formats : null}
@@ -3620,7 +3646,7 @@ export function ConfirmationQueuePage() {
                   openCarrierMenu()
                 }}
                 address={addressNow ?? toAddressValue(order)}
-                parcelMode={(orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'}
+                parcelMode={parcelModeNow}
                 parcelBlock={parcelBlock}
                 parcelChecking={parcelChecking}
                 parcelBlockFormats={parcel?.blocked ? parcel.formats : null}
