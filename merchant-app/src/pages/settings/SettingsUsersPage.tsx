@@ -1027,7 +1027,7 @@ function UserDrawer({
           setBusy(false)
           return
         }
-        if (storeOptions.length > 1 && restrictStores && allowedStoreIds.length === 0) {
+        if (storeOptions.length > 0 && newRole !== 'TENANT_ADMIN' && restrictStores && allowedStoreIds.length === 0) {
           setFormError(t('team.stores.pickOne'))
           setBusy(false)
           return
@@ -1041,10 +1041,10 @@ function UserDrawer({
           role: newRole,
           mustChangePassword: mustChange,
         })
-        if (storeOptions.length > 1 && newRole !== 'TENANT_ADMIN') {
+        if (storeOptions.length > 0 && newRole !== 'TENANT_ADMIN' && restrictStores) {
           await setMemberStores(token, created.membershipId, {
-            restrictStores,
-            boutiqueIds: restrictStores ? allowedStoreIds : [],
+            restrictStores: true,
+            boutiqueIds: allowedStoreIds,
           })
         }
         if (aiChoice !== 'inherit' && aiConfig) {
@@ -1078,7 +1078,7 @@ function UserDrawer({
             ? 'AGENT'
             : target.role
         if (role !== target.role) await updateTeamRole(token, target.id, role)
-        if (!isAdmin && storeOptions.length > 1) {
+        if (!isAdmin && storeOptions.length > 0) {
           const sameIds =
             allowedStoreIds.length === (target.storeBoutiqueIds ?? []).length &&
             allowedStoreIds.every((id) => (target.storeBoutiqueIds ?? []).includes(id))
@@ -1411,7 +1411,7 @@ function UserDrawer({
                 </div>
               ) : null}
 
-              {storeOptions.length > 1 &&
+              {storeOptions.length > 0 &&
               (member ? !isAdmin : newRole !== 'TENANT_ADMIN') ? (
                 <div>
                   <span className={sx.label}>{t('team.stores.title')}</span>
@@ -1468,13 +1468,18 @@ function UserDrawer({
                               }
                             />
                             <StoreBadge boutique={store} className="text-label" />
+                            {store.shopDomain ? (
+                              <span className="ms-auto truncate text-body-xs text-neutral-500">
+                                {store.shopDomain}
+                              </span>
+                            ) : null}
                           </label>
                         )
                       })}
                     </div>
                   ) : null}
                 </div>
-              ) : member && storeOptions.length > 1 && isAdmin ? (
+              ) : (member ? isAdmin : newRole === 'TENANT_ADMIN') ? (
                 <div>
                   <span className={sx.label}>{t('team.stores.title')}</span>
                   <p className="mt-1 text-label-sm text-neutral-500">{t('team.stores.adminNote')}</p>

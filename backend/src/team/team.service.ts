@@ -346,14 +346,20 @@ export class TeamService {
       await this.assertNotLastAdmin(tenantId, membership)
     }
 
-    await this.prisma.membership.update({
-      where: { id: membership.id },
-      data: { role },
+    await this.prisma.$transaction(async (tx) => {
+      if (staysAdmin) {
+        await tx.membershipStoreAccess.deleteMany({ where: { tenantId, membershipId: membership.id } })
+      }
+      await tx.membership.update({
+        where: { id: membership.id },
+        data: { role, ...(staysAdmin ? { restrictStores: false } : {}) },
+      })
+      await tx.user.update({
+        where: { id: membership.userId },
+        data: { tokenVersion: { increment: 1 } },
+      })
     })
-    await this.prisma.user.update({
-      where: { id: membership.userId },
-      data: { tokenVersion: { increment: 1 } },
-    })
+    this.stores.invalidate(tenantId, membership.userId)
     this.jwtAuthCache.invalidateUser(membership.userId)
     this.tenantContext.invalidateUser(membership.userId)
 
@@ -1069,6 +1075,13 @@ export class TeamService {
       if (restrict) {
         await tx.membershipStoreAccess.createMany({
           data: ids.map((boutiqueId) => ({ tenantId, membershipId: membership.id, boutiqueId })),
+        })
+        await tx.confirmationLock.deleteMany({
+          where: {
+            tenantId,
+            agentUserId: membership.userId,
+            order: { OR: [{ boutiqueId: null }, { boutiqueId: { notIn: ids } }] },
+          },
         })
       }
       const keepSelected = !restrict || (membership.selectedBoutiqueId && ids.includes(membership.selectedBoutiqueId))
