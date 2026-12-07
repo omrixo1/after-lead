@@ -6,7 +6,7 @@ import { buildStageFlow, flowStepParts, flowStepTotal } from '@/lib/order-flow-s
 import type { OrdersCountsResponse, OrderStatusApi } from '@/lib/orders-api'
 import type { WorkflowStage } from '@/lib/workflow-api'
 
-const LABELS = { inDelivery: 'In delivery', notReleased: 'Not released', releaseBlocked: 'Blocked' }
+const LABELS = { inDelivery: 'In delivery', notReleased: 'Not released', releaseBlocked: 'Blocked', scheduled: 'Scheduled' }
 
 let seq = 0
 function stage(
@@ -134,7 +134,7 @@ describe('orders tabs generated from stages', () => {
       'Retournée',
       'Annulée',
     ])
-    expect(ids(model.filters)).toEqual(['releaseBlocked'])
+    expect(ids(model.filters)).toEqual(['scheduled', 'releaseBlocked'])
   })
 
   it('PARCEL_ONLY: Awaiting parcel → To label → Ready, no shelf-only tabs', () => {
@@ -214,5 +214,29 @@ describe('In delivery tab', () => {
     const tab = build(stages, 'SHELF').strip.find((step) => step.id === 'inDelivery')!
     expect(tab.flow!.statuses).toEqual(['OUT_FOR_DELIVERY'])
     expect(flowStepTotal(counts({ SHIPPED: 3, OUT_FOR_DELIVERY: 5 }), tab)).toBe(5)
+  })
+})
+
+describe('« Programmées » (livrer plus tard)', () => {
+  const counts = (over: Partial<OrdersCountsResponse>): OrdersCountsResponse => ({
+    all: 0,
+    returns: 0,
+    byStatus: { CONFIRMED: 10 } as Record<OrderStatusApi, number>,
+    ...over,
+  })
+
+  it('held orders count under « Programmées », not under « À étiqueter » (parcel) nor « Non transmises »', () => {
+    const parcel = build(seededStages('PARCEL_ONLY'), 'PARCEL_ONLY')
+    const toLabel = parcel.strip.find((step) => step.id === 'toLabel')!
+    const scheduled = parcel.filters.find((step) => step.id === 'scheduled')!
+    const data = counts({ scheduled: 3 })
+    expect(toLabel.flow!.scheduled).toBe('0')
+    expect(flowStepTotal(data, toLabel)).toBe(7)
+    expect(flowStepTotal(data, scheduled)).toBe(3)
+    expect(scheduled.isFilter).toBe(true)
+
+    const shelf = build(seededStages('SHELF'), 'SHELF')
+    const notReleased = shelf.strip.find((step) => step.id === 'notReleased')!
+    expect(flowStepTotal(counts({ scheduled: 3, confirmedUnreleased: 2 }), notReleased)).toBe(2)
   })
 })

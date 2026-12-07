@@ -70,6 +70,16 @@ describe('getOrderActions', () => {
     expect(ids('confirmed', 'AGENT')).toEqual(['send_packing', 'mark_store_pickup', 'view', 'cancel'])
   })
 
+  it('« livrer plus tard » held order: nothing to print, ship or prepare before its release day', () => {
+    expect(ids('confirmed', 'AGENT', { scheduleHeld: true })).toEqual(['mark_store_pickup', 'view', 'cancel'])
+    expect(ids('confirmed', 'AGENT', { reservationMode: 'PARCEL_ONLY', scheduleHeld: true })).toEqual([
+      'mark_store_pickup',
+      'change_carrier',
+      'view',
+      'cancel',
+    ])
+  })
+
   it('parcel mode: stock is view-only; confirmed/packing open Expédier (never pack an order)', () => {
     expect(ids('stock', 'OWNER', { reservationMode: 'PARCEL_ONLY', source: 'manual' })).toEqual([
       'view',

@@ -56,6 +56,11 @@ export type OrderListItem = {
   isCod: boolean
   /** Tentatives d’appel sans contact (confirmation). */
   attemptCount?: number
+  /** « Livrer plus tard »: delivery day (YYYY-MM-DD), null when none. */
+  deliveryNotBefore?: string | null
+  /** Confirmed and held until its release day (the date is still editable). */
+  scheduleHeld?: boolean
+  recallBeforeShip?: boolean
   /** Même téléphone sur une autre commande des dernières 48 h. */
   probableDuplicate?: boolean
   warehouseId?: string | null
@@ -278,6 +283,8 @@ export type OrdersCountsResponse = {
   confirmedUnreleased?: number
   /** CONFIRMED with releasedToWarehouseAt. */
   confirmedReleased?: number
+  /** Confirmed « livrer plus tard » orders held until their release day (not in confirmedUnreleased). */
+  scheduled?: number
   byStatus: Record<OrderStatusApi, number>
   byStage?: Record<string, number>
   /** Terminal statuses (Livrée, Annulée, Retournée…) are counted over this many days only… */
@@ -306,6 +313,8 @@ export type OrdersQuery = {
   released?: '0' | '1'
   /** Release failures only. */
   releaseBlocked?: '1' | 'true'
+  /** 1 = held « livrer plus tard » orders only, 0 = every other order. */
+  scheduled?: '0' | '1'
   connectionId?: string
   boutiqueId?: string
   salesChannelId?: string
@@ -525,6 +534,15 @@ export function patchOrderAddress(
     method: 'PATCH',
     token,
     body: JSON.stringify(body),
+  })
+}
+
+/** « Livrer plus tard »: move the delivery day of a held order (null = deliver as soon as possible). Logged. */
+export function patchDeliveryDate(token: string, id: string, date: string | null) {
+  return apiFetch<{ deliveryNotBefore: string | null; released: boolean }>(`/shipping/orders/${id}/delivery-date`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ date }),
   })
 }
 

@@ -22,7 +22,11 @@ export type OrderFlowStep = keyof typeof ORDER_FLOW_STEPS
 
 export function flowStepCount(counts: OrdersCountsResponse | null | undefined, step: OrderFlowStep): number {
   if (!counts) return 0
-  return ORDER_FLOW_STEPS[step].reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0)
+  const statuses: readonly OrderStatusApi[] = ORDER_FLOW_STEPS[step]
+  const total = statuses.reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0)
+  // Held « livrer plus tard » orders wait for their release day, not for the warehouse.
+  const held = statuses.includes('CONFIRMED') ? (counts.scheduled ?? 0) : 0
+  return Math.max(0, total - held)
 }
 
 /** Badge text: hidden at 0, capped at « 99+ ». */

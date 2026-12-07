@@ -35,11 +35,12 @@ import {
   type OrderUiStatus,
 } from '@/pages/orders/order-actions'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
+import { ScheduledDeliveryCard } from '@/pages/orders/ScheduledDeliveryCard'
 import { buildNextStatuses } from '@/pages/orders/order-status-menu'
 import { RECONNECT_APPS_HREF, isReconnectPrepareFailure } from '@/pages/orders/prepare-dialog-logic'
 import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 import { useAuth } from '@/auth/auth-context'
-import { useInventorySettingsQuery, useWorkflowQuery } from '@/lib/config-queries'
+import { useInventorySettingsQuery, useShippingSettingsQuery, useWorkflowQuery } from '@/lib/config-queries'
 import { UI_TO_API_STATUS } from '@/lib/orders-api'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
@@ -136,6 +137,8 @@ type Props = {
   onCarrierActionDone?: () => void
   /** Saves the delivery address (changed fields only). Absent = read-only. */
   onAddressSave?: (patch: Partial<AddressValue>) => Promise<unknown>
+  /** « Livrer plus tard »: moves the delivery day (null = as soon as possible). Absent = read-only. */
+  onDeliveryDateChange?: (date: string | null) => Promise<unknown>
 }
 
 /** Local 8-digit number (« 92447177 »), whether the stored phone carries +216 or not. */
@@ -194,6 +197,7 @@ export function OrderDrawer({
   onAction,
   onCarrierActionDone,
   onAddressSave,
+  onDeliveryDateChange,
 }: Props) {
   const { t } = useI18n()
   const stageLabel = useStageLabel()
@@ -201,6 +205,7 @@ export function OrderDrawer({
   const queryScope = useQueryScope()
   const workflowQ = useWorkflowQuery(token, queryScope)
   const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
+  const shippingSettingsQ = useShippingSettingsQuery(token, queryScope)
   const packStation =
     inventorySettingsQ.data?.wmsEnabled === true || inventorySettingsQ.data?.wmsPackVerify === true
   const reservationMode =
@@ -221,6 +226,7 @@ export function OrderDrawer({
         packStation,
         reservationMode,
         openManifestId: openManifestIdOf(detail?.manifest),
+        scheduleHeld: detail?.scheduleHeld === true,
       },
       role,
     )
@@ -310,6 +316,7 @@ export function OrderDrawer({
     void navigator.clipboard?.writeText(text).then(() => toast.success(t('orders.copied')))
   }
 
+  const deliveryDay = detail?.deliveryNotBefore ?? null
   const shortages = order?.shortages ?? detail?.shortages ?? null
   const parcelWait = order?.parcelWait ?? detail?.parcelWait ?? null
 
@@ -508,6 +515,18 @@ export function OrderDrawer({
                       onSave={canEditAddress ? onAddressSave : undefined}
                       customerRaw={detail?.customerAddressRaw}
                     />
+                  ) : null}
+                  {deliveryDay ? (
+                    <Section title={t('scheduledDelivery.drawer.title')}>
+                      <ScheduledDeliveryCard
+                        key={`${order.internalId}:${deliveryDay}`}
+                        day={deliveryDay}
+                        held={detail?.scheduleHeld === true}
+                        recallBeforeShip={detail?.recallBeforeShip !== false}
+                        leadDays={shippingSettingsQ.data?.scheduledPrepLeadDays ?? 1}
+                        onChange={onDeliveryDateChange}
+                      />
+                    </Section>
                   ) : null}
 
                   {carrierName || trackingNumber || detail?.manifest ? (

@@ -1679,7 +1679,7 @@ const messages = {
     'orders.col.comment': 'Commentaire',
     'orders.col.email': 'Email',
     'orders.col.vat': 'Code TVA',
-    'orders.col.deliverAt': 'A livrer le',
+    'orders.col.deliverAt': 'À livrer le',
     'orders.col.yes': 'Oui',
     'orders.col.no': 'Non',
     'orders.col.manual': 'Manuel',

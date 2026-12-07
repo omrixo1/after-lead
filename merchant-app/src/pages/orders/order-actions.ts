@@ -117,6 +117,8 @@ export type OrderActionContext = {
   reservationMode?: 'SHELF' | 'PARCEL_ONLY'
   /** Open (not yet picked-up) manifest holding the order: next step is the pickup. */
   openManifestId?: string | null
+  /** « Livrer plus tard » order held until its release day: nothing to print or prepare yet. */
+  scheduleHeld?: boolean
 }
 
 const CONFIRMATION_PHONE_STAGES: OrderUiStatus[] = [
@@ -352,6 +354,7 @@ export function getOrderActions(
 
     case 'confirmed': {
       const parcelOnly = order.reservationMode === 'PARCEL_ONLY'
+      const held = order.scheduleHeld === true
       actions.push({
         id: 'mark_store_pickup',
         label: tr('orderActions.storePickup'),
@@ -359,24 +362,26 @@ export function getOrderActions(
         toStatus: 'STORE_PICKUP',
       })
       if (parcelOnly) {
-        actions.push({
-          id: 'open_ship',
-          label: tr('orderActions.openShip'),
-          icon: 'tag',
-          primary: true,
-        })
-        actions.push({
-          id: 'reprint',
-          label: tr('orderActions.printLabels'),
-          icon: 'printer',
-        })
+        if (!held) {
+          actions.push({
+            id: 'open_ship',
+            label: tr('orderActions.openShip'),
+            icon: 'tag',
+            primary: true,
+          })
+          actions.push({
+            id: 'reprint',
+            label: tr('orderActions.printLabels'),
+            icon: 'printer',
+          })
+        }
         actions.push({
           id: 'change_carrier',
           label: tr('orderCarrier.change'),
           icon: 'truck',
           needsDialog: 'carrier',
         })
-      } else {
+      } else if (!held) {
         actions.push({
           id: 'send_packing',
           label: tr('orderActions.sendPacking'),

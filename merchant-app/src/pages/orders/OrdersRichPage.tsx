@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { formatMoney } from '@afterlead/shared'
 import { translateDiscountLabel } from '@/lib/discount-label'
+import { shortDate } from '@/lib/tunis-day'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import type { StageNameI18n } from '@afterlead/shared'
@@ -157,6 +158,7 @@ import {
   fetchOrderDetail,
   fetchOrderIds,
   moneyLabel,
+  patchDeliveryDate,
   patchOrderAddress,
   patchOrderLabel,
   patchOrderStatus,
@@ -338,6 +340,9 @@ type Attempt = {
 type OrderRow = {
   id: string
   internalId: string
+  /** « Livrer plus tard »: delivery day (YYYY-MM-DD). */
+  deliveryNotBefore?: string | null
+  scheduleHeld?: boolean
   customer: string
   phone: string
   email: string
@@ -657,6 +662,7 @@ const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
   toPrepare: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
   notReleased: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
   releaseBlocked: ['ref', 'created', 'client', 'phone', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags'],
+  scheduled: ['ref', 'deliverAt', 'client', 'phone', 'products', 'total', 'assignedCarrier', 'flags'],
   toLabel: ['ref', 'created', 'client', 'phone', 'assignedCarrier', 'total', 'stockHold', 'flags'],
   toConfirm: [...MOCKUP_DEFAULT_COLS],
   inDelivery: ['ref', 'created', 'client', 'phone', 'gov', 'total', 'carrier', 'status', 'flags', 'age'],
@@ -914,6 +920,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     unitsCount,
     isCod: item.isCod,
     attemptCount: item.attemptCount ?? 0,
+    deliveryNotBefore: item.deliveryNotBefore ?? null,
+    scheduleHeld: Boolean(item.scheduleHeld),
     probableDuplicate: Boolean(item.probableDuplicate),
     hasNonPhysical: Boolean(item.linesSummary.hasNonPhysical),
     nonPhysicalOnly: Boolean(item.linesSummary.nonPhysicalOnly),
@@ -1015,6 +1023,7 @@ function emptyCounts(): Record<Stage, number> {
     toPrepare: 0,
     notReleased: 0,
     releaseBlocked: 0,
+    scheduled: 0,
     toPack: 0,
     toLabel: 0,
     inDelivery: 0,
@@ -1028,6 +1037,7 @@ function mapCounts(res: OrdersCountsResponse): Record<Stage, number> {
   counts.notReleased = res.confirmedUnreleased ?? 0
   counts.toPrepare = res.confirmedReleased ?? counts.toPrepare
   counts.releaseBlocked = res.releaseBlocked ?? 0
+  counts.scheduled = res.scheduled ?? 0
   for (const [api, n] of Object.entries(res.byStatus) as Array<[OrderStatusApi, number]>) {
     const ui = API_TO_UI_STATUS[api] as Status | undefined
     if (ui) counts[ui] = n
@@ -1491,6 +1501,7 @@ export function OrdersRichPage() {
               inDelivery: t('orders.flow.inDelivery'),
               notReleased: t('orders.flow.notReleased'),
               releaseBlocked: t('orders.flow.releaseBlocked'),
+              scheduled: t('orders.flow.scheduled'),
             },
           })
         : null,
@@ -1523,7 +1534,7 @@ export function OrdersRichPage() {
           flow: tab,
           group: 'other' as const,
           stageIds: [],
-          isFilter: tab.releaseBlocked === true,
+          isFilter: tab.releaseBlocked === true || tab.scheduled === '1',
         }))
     // Mockup: « Toutes » is always the first status pill.
     return [allTab, ...rest.filter((s) => s.id !== 'all')]
@@ -1578,6 +1589,7 @@ export function OrdersRichPage() {
           : undefined,
       released: activeFlowTab?.released,
       releaseBlocked: activeFlowTab?.releaseBlocked ? ('1' as const) : undefined,
+      scheduled: activeFlowTab?.scheduled,
       page: pageIndex + 1,
       pageSize,
       sort: 'createdAt' as const,
@@ -2163,6 +2175,7 @@ export function OrdersRichPage() {
       fulfillmentProvider: order.fulfillmentProvider,
       packStation,
       reservationMode,
+      scheduleHeld: order.scheduleHeld,
     }
   }
 
@@ -3962,6 +3975,7 @@ export function OrdersRichPage() {
   /** Same filters `openTab(step)` will produce, first page. */
   function listFiltersForTab(step: TabStep) {
     const ui = step.id === 'all' || step.ui === 'all' ? 'all' : parseStage(String(step.ui))
+    const tabFlow = 'flow' in step ? step.flow : null
     return {
       ...listFilters,
       status: stageToApiStatus(ui, flowDefs),
@@ -3970,6 +3984,9 @@ export function OrdersRichPage() {
         (ui === 'stock' || ui === 'awaitingStock') && stockKind !== 'all'
           ? (stockKind as 'confirmed' | 'uncalled')
           : undefined,
+      released: tabFlow?.released,
+      releaseBlocked: tabFlow?.releaseBlocked ? ('1' as const) : undefined,
+      scheduled: tabFlow?.scheduled,
       page: 1,
     }
   }
@@ -5234,7 +5251,15 @@ export function OrdersRichPage() {
                       </span>
                     ) : col.id === 'email' ? (
                       <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={order.email}>{order.email}</span>
-                    ) : col.id === 'vat' || col.id === 'deliverAt' ? (
+                    ) : col.id === 'deliverAt' ? (
+                      order.deliveryNotBefore ? (
+                        <span className={cn('text-body-md', dt.nums, order.scheduleHeld ? dt.primary : dt.secondary)}>
+                          {shortDate(order.deliveryNotBefore)}
+                        </span>
+                      ) : (
+                        <span className={cn('text-body-md', dt.tertiary)}>—</span>
+                      )
+                    ) : col.id === 'vat' ? (
                       <span className={cn('text-body-md', dt.tertiary)}>—</span>
                     ) : null}
                   </DataTableCell>
@@ -6456,6 +6481,17 @@ export function OrdersRichPage() {
         shipBusy={shipBusy}
         onAction={(a, id) => executeOrderAction(a, id, 'drawer')}
         onCarrierActionDone={() => void loadOrders({ silent: true })}
+        onDeliveryDateChange={async (date) => {
+          if (!token || !openOrder) return
+          const id = openOrder.internalId
+          const res = await patchDeliveryDate(token, id, date)
+          setDetail((cur) =>
+            cur && cur.id === id
+              ? { ...cur, deliveryNotBefore: res.deliveryNotBefore, scheduleHeld: !res.released && Boolean(res.deliveryNotBefore) }
+              : cur,
+          )
+          void loadOrders({ silent: true })
+        }}
         onAddressSave={async (patch) => {
           if (!token || !openOrder) return
           const id = openOrder.internalId

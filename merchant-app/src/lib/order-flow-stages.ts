@@ -1,7 +1,9 @@
 import { compareFlowStages, flowGroup, IN_DELIVERY_STATUSES, type FlowGroup } from '@afterlead/shared'
 
+import { flowStepCount } from '@/lib/order-flow'
 import {
   RELEASE_BLOCKED_TAB,
+  SCHEDULED_TAB,
   type OrderFlowTabDef,
   type OrderFlowTabId,
   type WarehouseReleaseModeUi,
@@ -41,7 +43,7 @@ export type FlowModel = {
   strip: FlowStep[]
   /** « More » menu: every other shown stage, in flow order. */
   more: FlowStep[]
-  /** Filters shown after the stages (Blocked). */
+  /** Filters shown after the stages (Scheduled, Blocked). */
   filters: FlowStep[]
   /** Every status-level definition addressable from the URL (strip, filters). */
   defs: OrderFlowTabDef[]
@@ -51,6 +53,7 @@ export type FlowLabels = {
   inDelivery: string
   notReleased: string
   releaseBlocked: string
+  scheduled: string
 }
 
 /** Statuses carried by the primary strip; every other shown stage lives under « More ». */
@@ -151,7 +154,13 @@ export function buildStageFlow(args: BuildArgs): FlowModel {
     if (status === 'CONFIRMED') {
       const group = flowGroup(stage)
       if (parcelOnly) {
-        const def: OrderFlowTabDef = { id: 'toLabel', label: labelOf(stage), statuses: ['CONFIRMED'], flowStep: 'toLabel' }
+        const def: OrderFlowTabDef = {
+          id: 'toLabel',
+          label: labelOf(stage),
+          statuses: ['CONFIRMED'],
+          flowStep: 'toLabel',
+          scheduled: '0',
+        }
         defs.push(def)
         strip.push({ id: 'toLabel', label: def.label!, stageId: null, ui: 'toLabel', color: '', flow: def, group, stageIds: [stage.id] })
         continue
@@ -204,8 +213,20 @@ export function buildStageFlow(args: BuildArgs): FlowModel {
     isFilter: true,
   }
   defs.push(blocked.flow!)
+  const scheduled: FlowStep = {
+    id: SCHEDULED_TAB.id,
+    label: labels.scheduled,
+    stageId: null,
+    ui: SCHEDULED_TAB.id,
+    color: '',
+    flow: { ...SCHEDULED_TAB, label: labels.scheduled },
+    group: 'preparation',
+    stageIds: [],
+    isFilter: true,
+  }
+  defs.push(scheduled.flow!)
 
-  return { strip, more, filters: [blocked], defs }
+  return { strip, more, filters: [scheduled, blocked], defs }
 }
 
 /** Count behind a step, from `/orders/counts` (or the Home attention counts, same shape). */
@@ -215,8 +236,10 @@ export function flowStepTotal(counts: OrdersCountsResponse | null | undefined, s
   const flow = step.flow
   if (!flow) return 0
   if (flow.releaseBlocked) return counts.releaseBlocked ?? 0
+  if (flow.scheduled === '1') return counts.scheduled ?? 0
   if (flow.released === '0') return counts.confirmedUnreleased ?? 0
   if (flow.released === '1') return counts.confirmedReleased ?? 0
+  if (flow.flowStep) return flowStepCount(counts, flow.flowStep)
   return flow.statuses.reduce((sum, s) => sum + (counts.byStatus[s] ?? 0), 0)
 }
 

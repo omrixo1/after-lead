@@ -11,6 +11,8 @@ import { shortDate, tunisToday } from '@/lib/tunis-day'
 const CHIP_CLASS =
   'inline-flex h-[36px] w-full min-w-0 items-center justify-between gap-2 rounded-[10px] border border-surface-border bg-card px-[10px] text-start text-body-md text-foreground transition-colors hover:bg-fill-hover disabled:cursor-not-allowed disabled:opacity-45'
 const CHIP_ON = 'border-success-strong bg-success-soft hover:bg-success-soft'
+const KEY_CHIP =
+  'inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-[6px] border border-surface-border bg-fill px-[4px] text-body-xs font-medium tabular-nums text-content-secondary'
 
 /**
  * « Confirmer · livrer plus tard » (and « Décaler la date » on the recall card): presets, a date field, then one
@@ -20,6 +22,8 @@ export function ScheduleDeliveryPanel(props: {
   mode: 'confirm' | 'reschedule'
   disabled?: boolean
   initialDay?: string | null
+  /** Keys 1–5 / Entrée on the whole window (the call screen). Off where other fields share the page (drawer). */
+  keyboard?: boolean
   onSubmit: (schedule: DeliverySchedule) => void
   onClose: () => void
 }) {
@@ -40,6 +44,7 @@ export function ScheduleDeliveryPanel(props: {
   }
 
   useEffect(() => {
+    if (props.keyboard === false) return
     function onKey(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement | null)?.tagName
       const inField = tag === 'INPUT' || tag === 'TEXTAREA'
@@ -95,9 +100,7 @@ export function ScheduleDeliveryPanel(props: {
               className={cn(CHIP_CLASS, !picking && day === p.day && CHIP_ON)}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-[6px] border border-surface-border bg-fill px-[4px] text-body-xs font-medium tabular-nums text-content-secondary">
-                  {i + 1}
-                </span>
+                {props.keyboard !== false ? <span className={KEY_CHIP}>{i + 1}</span> : null}
                 <span className="truncate font-medium">{t(`scheduledDelivery.preset.${p.id}`)}</span>
               </span>
               <span className="shrink-0 text-body-sm tabular-nums text-content-secondary">{shortDate(p.day)}</span>
@@ -113,9 +116,7 @@ export function ScheduleDeliveryPanel(props: {
           className={cn(CHIP_CLASS, picking && CHIP_ON)}
         >
           <span className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-[6px] border border-surface-border bg-fill px-[4px] text-body-xs font-medium tabular-nums text-content-secondary">
-              5
-            </span>
+            {props.keyboard !== false ? <span className={KEY_CHIP}>5</span> : null}
             <span className="truncate font-medium">{t('scheduledDelivery.pickDate')}</span>
           </span>
           <CalendarDays className="size-[16px] shrink-0 text-content-secondary" />

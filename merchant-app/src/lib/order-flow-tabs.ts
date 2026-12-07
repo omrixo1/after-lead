@@ -18,6 +18,7 @@ export type OrderFlowTabId =
   | 'ready'
   | 'inDelivery'
   | 'releaseBlocked'
+  | 'scheduled'
 
 export type OrderFlowTabDef = {
   id: OrderFlowTabId
@@ -33,6 +34,8 @@ export type OrderFlowTabDef = {
   released?: '0' | '1'
   /** Bloquées: shipmentLastError set, not released. */
   releaseBlocked?: boolean
+  /** `scheduled=1|0`: held « livrer plus tard » orders only / every other order. */
+  scheduled?: '0' | '1'
   /** Hide when warehouse release mode is AUTO_ON_CONFIRM. */
   hideWhenAutoRelease?: boolean
 }
@@ -55,6 +58,7 @@ export const PARCEL_FLOW_TABS: readonly OrderFlowTabDef[] = [
     labelKey: 'orders.flow.toLabel',
     statuses: ORDER_FLOW_STEPS.toLabel,
     flowStep: 'toLabel',
+    scheduled: '0',
   },
   {
     id: 'ready',
@@ -121,9 +125,18 @@ export const RELEASE_BLOCKED_TAB: OrderFlowTabDef = {
   releaseBlocked: true,
 }
 
+/** « Programmées »: confirmed « livrer plus tard » orders held until their release day (all modes). */
+export const SCHEDULED_TAB: OrderFlowTabDef = {
+  id: 'scheduled',
+  labelKey: 'orders.flow.scheduled',
+  statuses: ['CONFIRMED'],
+  scheduled: '1',
+}
+
 export const FLOW_TAB_IDS = new Set<string>([
   ...PARCEL_FLOW_TABS.map((t) => t.id),
   ...CLASSIC_FLOW_TABS.map((t) => t.id),
+  SCHEDULED_TAB.id,
   RELEASE_BLOCKED_TAB.id,
 ])
 
@@ -138,7 +151,7 @@ export function flowTabsForMode(
     releaseMode === 'AUTO_ON_CONFIRM'
       ? base.filter((t) => !t.hideWhenAutoRelease)
       : base
-  return [...filtered, RELEASE_BLOCKED_TAB]
+  return [...filtered, SCHEDULED_TAB, RELEASE_BLOCKED_TAB]
 }
 
 export function flowTabById(
@@ -169,6 +182,7 @@ export function flowTabCount(
 ): number {
   if (!counts) return 0
   if (tab.releaseBlocked) return counts.releaseBlocked ?? 0
+  if (tab.scheduled === '1') return counts.scheduled ?? 0
   if (tab.released === '0') return counts.confirmedUnreleased ?? 0
   if (tab.released === '1') return counts.confirmedReleased ?? 0
   if (tab.flowStep) return flowStepCount(counts, tab.flowStep)
