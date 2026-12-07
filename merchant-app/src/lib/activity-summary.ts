@@ -1,4 +1,5 @@
 import type { ActivityListItem } from '@/lib/activity-api'
+import { shortDate } from '@/lib/tunis-day'
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
 type Changes = Record<string, { before: unknown; after: unknown }>
@@ -37,11 +38,25 @@ export function activityEntityLabel(row: Pick<ActivityListItem, 'entityLabel' | 
   return row.entityLabel || row.entityRef || row.entityId || null
 }
 
+const DAY_PARAM = /^\d{4}-\d{2}-\d{2}$/
+
+/** « Livrer plus tard » lines: days read « 14 déc. », an empty target day reads « dès que possible ». */
+function scheduleParams(params: Record<string, unknown>, t: Translate): Record<string, unknown> {
+  const out = { ...params }
+  for (const key of ['day', 'from', 'to']) {
+    const value = out[key]
+    if (typeof value !== 'string') continue
+    out[key] = DAY_PARAM.test(value) ? shortDate(value) : value === '' ? t('scheduledDelivery.asapShort') : value
+  }
+  return out
+}
+
 export function summarizeActivity(row: ActivityListItem & { changes?: Changes | null }, t: Translate): string {
   if (row.action.startsWith('settings.') && row.changes && Object.keys(row.changes).length) {
     return changeSentences(row.changes, t).join(' · ')
   }
-  const params = (row.summaryParams || {}) as Record<string, unknown>
+  const raw = (row.summaryParams || {}) as Record<string, unknown>
+  const params = row.action.startsWith('order.schedule.') ? scheduleParams(raw, t) : raw
   const withRef = { ...params, ref: row.entityRef || params.ref || row.entityLabel || row.entityId || '' }
   for (const key of [row.summaryKey, `activity.action.${row.action}`]) {
     if (!key) continue

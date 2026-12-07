@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { ActivityListItem } from '@/lib/activity-api'
 import { ACTIVITY_I18N } from '@/lib/activity-messages'
 import { activityEntityLabel, summarizeActivity } from '@/lib/activity-summary'
+import { SCHEDULED_DELIVERY_I18N } from '@/lib/scheduled-delivery-messages'
 
-const fr: Record<string, string> = ACTIVITY_I18N.fr
+const fr: Record<string, string> = { ...ACTIVITY_I18N.fr, ...SCHEDULED_DELIVERY_I18N.fr }
 const t = (key: string, params?: Record<string, unknown>) =>
   (fr[key] ?? key).replace(/\{(\w+)\}/g, (_, k: string) => String(params?.[k] ?? `{${k}}`))
 
@@ -68,5 +69,22 @@ describe('activity journal sentences', () => {
     })
     expect(summarizeActivity(r, t)).toBe('est passé à l’espace de travail Vea')
     expect(activityEntityLabel(r)).toBe('Vea')
+  })
+
+  it('« livrer plus tard » date changes read as days, and a cleared date as « dès que possible »', () => {
+    const moved = row({
+      action: 'order.schedule.changed',
+      summaryKey: 'activity.action.order.schedule.changed',
+      summaryParams: { from: '2026-12-14', to: '2026-12-18' },
+      entityRef: '#1064',
+    })
+    expect(summarizeActivity(moved, t)).toMatch(/^a changé la date de livraison de #1064 : 14 .+ → 18 .+$/)
+    const cleared = row({
+      action: 'order.schedule.changed',
+      summaryKey: 'activity.action.order.schedule.changed',
+      summaryParams: { from: '2026-12-14', to: '' },
+      entityRef: '#1064',
+    })
+    expect(summarizeActivity(cleared, t)).toMatch(/→ dès que possible$/)
   })
 })
