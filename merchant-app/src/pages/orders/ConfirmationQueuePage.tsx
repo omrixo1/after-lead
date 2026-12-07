@@ -42,6 +42,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { SkeletonBar, Spinner, TweenNumber, toast, useMotionEnabled } from '@afterlead/ui'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 
+import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { claimHelpKey } from '@/lib/keyboard-shortcuts'
 import { queryKeys } from '@/lib/query-keys'
@@ -119,7 +120,6 @@ import {
   useConfirmationSse,
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
-import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
@@ -298,6 +298,14 @@ const confirmShellCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
 const callPanelCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
 const sessionStatChip =
   'inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2 text-body-sm text-muted-foreground'
+
+/** Brand name of the shop an order came from (« Shopify »), or null for a manual / POS order. */
+function channelLabel(order: Pick<ConfirmationOrderCard, 'source' | 'connection'>): string | null {
+  const provider = order.connection?.provider ?? order.source
+  if (provider === 'shopify') return 'Shopify'
+  if (provider === 'woocommerce') return 'WooCommerce'
+  return null
+}
 
 function agentInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -1236,7 +1244,7 @@ function DecisionPanel(props: {
 
 export function ConfirmationQueuePage() {
   const { token, user } = useAuth()
-  const canEditQuantity = useMyAccess(token).can('confirmation.edit_quantity')
+  const canDefinePacks = canManageApps(user)
   const { t } = useI18n()
   const queryScope = useQueryScope()
   const sessionQ = useConfirmationSessionQuery(token, queryScope)
@@ -2444,33 +2452,6 @@ export function ConfirmationQueuePage() {
     },
   })
 
-  // Product without quantity offers: the free − / + (owner / admin or « Modifier la quantité librement »), same % per unit.
-  const quantityMutation = useMutation({
-    mutationKey: LINE_MUTATION_KEY,
-    scope: { id: 'confirmation-lines' },
-    mutationFn: (v: { orderId: string; lines: ConfirmationOrderCard['lines'] }) =>
-      patchConfirmationOrder(token!, v.orderId, {
-        lines: v.lines.map((l) => ({
-          title: l.title,
-          variantTitle: l.variantTitle ?? undefined,
-          quantity: l.quantity,
-          unitPrice: l.unitPrice,
-          imageUrl: l.imageUrl ?? undefined,
-          variantId: l.variantId ?? undefined,
-          productId: l.productId ?? undefined,
-          mappingStatus: l.mappingStatus ?? undefined,
-          channelDiscountPct: typeof l.discountPct === 'number' ? l.discountPct : undefined,
-        })),
-      }),
-    onSuccess: (res, v) => {
-      if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
-    },
-    onError: (err, v) => {
-      toast.error(lineErrorText(err))
-      void healOrder(v.orderId)
-    },
-  })
-
   const addressMutation = useMutation({
     mutationKey: LINE_MUTATION_KEY,
     scope: { id: 'confirmation-lines' },
@@ -2591,18 +2572,6 @@ export function ConfirmationQueuePage() {
     }
     setLocalOrder(withDiscountTotals(cur, cur.lines.map((l, i) => (i === index ? line : l))))
     void trackLineOp(offerChangeMutation.mutateAsync({ orderId: cur.id, index, units: offer.units }))
-  }
-
-  /** − / + of a product without quantity offers: the line keeps its % per unit, price and discount follow at once. */
-  function changeLineQuantity(index: number, quantity: number) {
-    if (!token || !orderRef.current) return
-    void commitPendingDelete()
-    const cur = orderRef.current
-    const old = cur?.lines[index]
-    if (!cur || !old || quantity < 1 || quantity === old.quantity) return
-    const lines = cur.lines.map((l, i) => (i === index ? { ...l, quantity } : l))
-    setLocalOrder(withDiscountTotals(cur, lines))
-    void trackLineOp(quantityMutation.mutateAsync({ orderId: cur.id, lines: orderRef.current!.lines }))
   }
 
   /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
@@ -3315,8 +3284,8 @@ export function ConfirmationQueuePage() {
                       total: cod.total,
                     }}
                     onChangeOffer={changeLineOffer}
-                    onChangeQuantity={changeLineQuantity}
-                    canEditQuantity={canEditQuantity}
+                    importedFrom={channelLabel(order)}
+                    canDefinePacks={canDefinePacks}
                     onRemove={removeLine}
                     onAdd={addProduct}
                     onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}
@@ -3789,8 +3758,8 @@ export function ConfirmationQueuePage() {
                   }
                 })()}
                 onChangeOffer={changeLineOffer}
-                onChangeQuantity={changeLineQuantity}
-                canEditQuantity={canEditQuantity}
+                importedFrom={channelLabel(order)}
+                canDefinePacks={canDefinePacks}
                 onRemove={removeLine}
                 onAdd={addProduct}
                 onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}

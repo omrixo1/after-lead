@@ -12,9 +12,7 @@ import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { displayProductTitle, splitLineTitle } from '@/lib/variant-display'
 import { AddProductPopover, type AddProductPick, type OrderProduct } from '@/pages/orders/AddProductPopover'
-import { LineOfferChip } from '@/pages/orders/LineOfferControl'
-import { LineOfferPicker } from '@/pages/orders/LineOfferPicker'
-import { LineQuantityControl } from '@/pages/orders/LineQuantityControl'
+import { LinePackControl } from '@/pages/orders/LinePackControl'
 
 /** A cart line, optionally an optimistic one still being saved. */
 export type EditorLine = ConfirmationOrderCard['lines'][number] & { pending?: boolean }
@@ -64,8 +62,6 @@ export function OrderLinesEditor({
   lines,
   totals,
   onChangeOffer,
-  onChangeQuantity,
-  canEditQuantity = false,
   onRemove,
   onAdd,
   onFeeChange,
@@ -78,15 +74,15 @@ export function OrderLinesEditor({
   busy,
   variant = 'default',
   lineBadgeAsBadge,
+  importedFrom,
+  canDefinePacks,
 }: {
   token: string | null
   currency: string
   lines: EditorLine[]
   totals: EditorTotals
+  /** The only way a line's quantity changes: one of its product's packs. */
   onChangeOffer: (index: number, offer: ComputedOffer) => void
-  /** Confirmation: free − / + on a product without quantity offers (needs `canEditQuantity`). */
-  onChangeQuantity?: (index: number, quantity: number) => void
-  canEditQuantity?: boolean
   onRemove: (index: number) => void
   onAdd: (pick: AddProductPick) => void
   /** Absent = the fee is read-only. */
@@ -105,6 +101,10 @@ export function OrderLinesEditor({
   variant?: 'default' | 'confirmation'
   /** When true with `confirmation`, wrap `lineBadge` output in a caution/success Badge (no truncation). */
   lineBadgeAsBadge?: boolean
+  /** Channel of the order (« Shopify »): label of a line imported at a quantity / price that matches no pack. */
+  importedFrom?: string | null
+  /** Owner / admin: « Définir les packs » next to a product sold by the unit only. */
+  canDefinePacks?: boolean
 }) {
   const { t } = useI18n()
   const [ownAddOpen, setOwnAddOpen] = useState(false)
@@ -227,37 +227,21 @@ export function OrderLinesEditor({
                   </p>
                 )}
               </div>
-              {!confirmation ? (
-                line.variantId && !line.isBundle && !line.pending ? (
-                  <LineOfferPicker
-                    token={token}
-                    variantId={line.variantId}
-                    line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
-                    unitsInOrder={products.find((p) => p.variantId === line.variantId)?.unitsInOrder ?? line.quantity}
-                    currency={currency}
-                    formatMoney={money}
-                    t={t}
-                    onPick={(offer) => onChangeOffer(i, offer)}
-                  />
-                ) : (
-                  <LineOfferChip line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }} t={t} />
-                )
-              ) : (
-                <LineQuantityControl
-                  token={token}
-                  variantId={line.variantId}
-                  isBundle={line.isBundle}
-                  pending={line.pending}
-                  line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
-                  unitsInOrder={products.find((p) => p.variantId === line.variantId)?.unitsInOrder ?? line.quantity}
-                  currency={currency}
-                  formatMoney={money}
-                  t={t}
-                  onPickOffer={(offer) => onChangeOffer(i, offer)}
-                  onChangeQuantity={onChangeQuantity ? (qty) => onChangeQuantity(i, qty) : undefined}
-                  canEditQuantity={canEditQuantity}
-                />
-              )}
+              <LinePackControl
+                token={token}
+                variantId={line.variantId}
+                productId={line.productId}
+                isBundle={line.isBundle}
+                pending={line.pending}
+                line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
+                unitsInOrder={products.find((p) => p.variantId === line.variantId)?.unitsInOrder ?? line.quantity}
+                currency={currency}
+                formatMoney={money}
+                t={t}
+                onPick={(offer) => onChangeOffer(i, offer)}
+                importedFrom={importedFrom}
+                canDefinePacks={canDefinePacks}
+              />
               {!confirmation && badgeNode}
               <span className={cn(confirmation ? 'text-end' : 'w-24 shrink-0 text-right text-body-md font-semibold', dt.nums, dt.primary)}>
                 {hasDiscount ? (
