@@ -320,3 +320,15 @@ export function resolveRecallAt(
   }
   return inMinutes(60)
 }
+
+/**
+ * « Rappel avant envoi » of a scheduled delivery: that day at the call-window opening (recall morning), never before
+ * `now` (a recall due today is due right away, within call hours).
+ */
+export function recallBeforeShipAt(day: string, settings: TenantConfirmationSettingsDto, now = new Date()): Date {
+  const tz = settings.timezone || 'Africa/Tunis'
+  const [y, m, d] = day.split('-').map(Number)
+  const morning = recallMorning(settings)
+  const at = zonedDateTime(tz, y!, m!, d!, morning.h, morning.m)
+  return toCallHours(at.getTime() < now.getTime() ? now : at, settings)
+}

@@ -40,6 +40,7 @@ import { ExpeditionJobsService } from './expedition-jobs.service'
 import { LotHandoverService } from './lot-handover.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
+import { ScheduledDeliveryService } from './scheduled-delivery.service'
 import { ShipmentService } from './shipment.service'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
@@ -100,6 +101,7 @@ export class ShippingController {
     private readonly stores: StoreAccessService,
     private readonly scanDispatch: ScanDispatchService,
     private readonly orderCarriers: OrderCarrierService,
+    private readonly scheduled: ScheduledDeliveryService,
   ) {}
 
   private async storeIds(req: AuthedRequest, tenantId: string, requested?: string) {
@@ -128,6 +130,30 @@ export class ShippingController {
   async patchSettings(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.settings.patchSettings(tenantId, body as never, req.user.membershipRole!)
+  }
+
+  /** « Livrer plus tard »: change the delivery day of a held order (null = deliver as soon as possible). Logged. */
+  @RequirePermission('orders.manage', 'confirmation.act')
+  @Patch('orders/:id/delivery-date')
+  async patchDeliveryDate(
+    @Req() req: AuthedRequest,
+    @Param('id') orderId: string,
+    @Body() body: { date?: unknown; recallBeforeShip?: unknown },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrdersStore(req, tenantId, [orderId])
+    if (body.date !== null && typeof body.date !== 'string') {
+      throw new BadRequestException(apiMessage('scheduledDelivery.invalid'))
+    }
+    return this.scheduled.changeDate(
+      tenantId,
+      orderId,
+      {
+        date: body.date,
+        ...(typeof body.recallBeforeShip === 'boolean' ? { recallBeforeShip: body.recallBeforeShip } : {}),
+      },
+      { userId: req.user.sub },
+    )
   }
 
   @RequirePermission('delivery.view')

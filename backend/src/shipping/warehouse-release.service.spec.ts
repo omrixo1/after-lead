@@ -9,7 +9,13 @@ describe('WarehouseReleaseService', () => {
   function makeSvc(opts?: {
     mode?: WarehouseReleaseMode
     times?: string[]
-    orders?: Array<{ id: string; status: OrderStatus; releasedToWarehouseAt: Date | null }>
+    orders?: Array<{
+      id: string
+      status: OrderStatus
+      releasedToWarehouseAt: Date | null
+      deliveryNotBefore?: Date | null
+      scheduleReleasedAt?: Date | null
+    }>
   }) {
     const mode = opts?.mode ?? WarehouseReleaseMode.AUTO_ON_CONFIRM
     const times = opts?.times ?? ['10:00']
@@ -23,7 +29,11 @@ describe('WarehouseReleaseService', () => {
     }))
     const prisma = {
       order: {
-        findMany: jest.fn(async () => orders.map((o) => ({ id: o.id }))),
+        findMany: jest.fn(async ({ where }: { where?: { deliveryNotBefore?: unknown } } = {}) =>
+          orders
+            .filter((o) => !where?.deliveryNotBefore || (o.deliveryNotBefore != null && o.scheduleReleasedAt == null))
+            .map((o) => ({ id: o.id })),
+        ),
         findFirst: jest.fn(async ({ where }: { where: { id: string } }) =>
           orders.find((o) => o.id === where.id) ?? null,
         ),
@@ -95,6 +105,26 @@ describe('WarehouseReleaseService', () => {
         source: 'auto',
       }),
     )
+  })
+
+  it('never releases an order scheduled for a later delivery (« livrer plus tard ») before its release job', async () => {
+    const { svc, enqueue } = makeSvc({
+      mode: WarehouseReleaseMode.AUTO_ON_CONFIRM,
+      orders: [
+        {
+          id: 'o1',
+          status: OrderStatus.CONFIRMED,
+          releasedToWarehouseAt: null,
+          deliveryNotBefore: new Date('2026-12-14T00:00:00Z'),
+          scheduleReleasedAt: null,
+        },
+      ],
+    })
+    svc.enqueueAfterConfirm('t1', 'o1', 'u1')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(enqueue).not.toHaveBeenCalled()
+    await svc.releaseOrders('t1', ['o1'], { actorUserId: 'u1', source: 'manual' })
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('batch pass enqueues when Tunis HH:mm matches a slot', async () => {

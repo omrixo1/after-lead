@@ -39,6 +39,7 @@ import { ShippingSettingsService } from './shipping-settings.service'
 import { ShippingTariffService } from './shipping-tariff.service'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
 import { OrderCarrierBackfillService } from './order-carrier-backfill.service'
+import { ScheduledDeliveryService } from './scheduled-delivery.service'
 import { WarehouseReleaseService } from './warehouse-release.service'
 
 @Module({
@@ -78,6 +79,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShipmentPrepareQueueService,
     ScanDispatchService,
     WarehouseReleaseService,
+    ScheduledDeliveryService,
     OrderCarrierBackfillService,
     ManifestShippingService,
     ShipmentLotsService,
@@ -92,6 +94,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShipmentService,
     ShipmentPrepareQueueService,
     WarehouseReleaseService,
+    ScheduledDeliveryService,
     ManifestShippingService,
     ShipmentLotsService,
     LotHandoverService,

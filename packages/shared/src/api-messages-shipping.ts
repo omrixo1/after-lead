@@ -25,6 +25,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Invalid cost variance threshold',
     ar: 'عتبة فرق التكلفة غير صالحة',
   },
+  'shipping.scheduledLeadDaysRange': {
+    fr: 'Délai de préparation des commandes programmées : entre 0 et 7 jours',
+    en: 'Scheduled orders preparation lead time: between 0 and 7 days',
+    ar: 'مهلة تحضير الطلبيات المبرمجة: بين 0 و 7 أيام',
+  },
   'shipping.lotCapacityRange': {
     fr: 'Capacité manifeste invalide (1–500)',
     en: 'Invalid manifest capacity (1–500)',

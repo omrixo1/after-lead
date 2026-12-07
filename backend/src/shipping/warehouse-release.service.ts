@@ -6,6 +6,7 @@ import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
+import { NOT_SCHEDULE_HELD, isScheduleHeld } from '../orders/scheduled-delivery'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   type EnqueuePrepareResult,
@@ -63,6 +64,7 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
         status: {
           in: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK, OrderStatus.AWAITING_PARCEL],
         },
+        ...NOT_SCHEDULE_HELD,
       },
       orderBy: { confirmedAt: 'asc' },
       take: limit,
@@ -81,7 +83,16 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
       warehouseId?: string | null
     },
   ): Promise<EnqueuePrepareResult | { jobId: null; total: 0; status: 'COMPLETED' }> {
-    const ids = [...new Set(orderIds)].filter(Boolean)
+    const unique = [...new Set(orderIds)].filter(Boolean)
+    // Scheduled for a later delivery: released by the scheduled-delivery job, never before (manual / batch / auto).
+    const held = unique.length
+      ? await this.prisma.order.findMany({
+          where: { tenantId, id: { in: unique }, deliveryNotBefore: { not: null }, scheduleReleasedAt: null },
+          select: { id: true },
+        })
+      : []
+    const heldIds = new Set(held.map((r) => r.id))
+    const ids = unique.filter((id) => !heldIds.has(id))
     if (!ids.length) {
       return { jobId: null, total: 0, status: 'COMPLETED' }
     }
@@ -119,9 +130,9 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
     if (settings.warehouseReleaseMode !== WarehouseReleaseMode.AUTO_ON_CONFIRM) return
     const row = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
-      select: { id: true, status: true, releasedToWarehouseAt: true },
+      select: { id: true, status: true, releasedToWarehouseAt: true, deliveryNotBefore: true, scheduleReleasedAt: true },
     })
-    if (!row || row.releasedToWarehouseAt) return
+    if (!row || row.releasedToWarehouseAt || isScheduleHeld(row)) return
     if (
       row.status !== OrderStatus.CONFIRMED &&
       row.status !== OrderStatus.AWAITING_STOCK &&

@@ -12,6 +12,7 @@ import {
 } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
+import { SCHEDULE_LEAD_DAYS_DEFAULT, SCHEDULE_LEAD_DAYS_MAX, clampLeadDays } from '../orders/scheduled-delivery'
 import { PrismaService } from '../prisma/prisma.service'
 
 /** Réglages livraison (label options) — l’expéditeur / TVA sont dans TenantCompany. */
@@ -39,6 +40,8 @@ export type ShippingSettingsView = {
   lotsAllowManualAttachForAgents: boolean
   /** Colis prêts : vérifier chaque étiquette par scan avant « Prêt à expédier » (défaut true). */
   verifyLabelsByScan: boolean
+  /** « Livrer plus tard »: release to Préparation X day(s) before the delivery date (0–7, default 1). */
+  scheduledPrepLeadDays: number
 }
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -134,6 +137,13 @@ export class ShippingSettingsService {
       data.lotsAllowManualAttachForAgents = patch.lotsAllowManualAttachForAgents
     }
     if (patch.verifyLabelsByScan !== undefined) data.verifyLabelsByScan = patch.verifyLabelsByScan
+    if (patch.scheduledPrepLeadDays !== undefined) {
+      const n = Number(patch.scheduledPrepLeadDays)
+      if (!Number.isInteger(n) || n < 0 || n > SCHEDULE_LEAD_DAYS_MAX) {
+        throw new BadRequestException(apiMessage('shipping.scheduledLeadDaysRange'))
+      }
+      data.scheduledPrepLeadDays = n
+    }
 
     const row = await this.prisma.tenantShippingSettings.upsert({
       where: { tenantId },
@@ -156,6 +166,7 @@ export class ShippingSettingsService {
         lotsVerifyRequiredOnPickup: patch.lotsVerifyRequiredOnPickup ?? false,
         lotsAllowManualAttachForAgents: patch.lotsAllowManualAttachForAgents ?? false,
         verifyLabelsByScan: patch.verifyLabelsByScan ?? true,
+        scheduledPrepLeadDays: (data.scheduledPrepLeadDays as number | undefined) ?? SCHEDULE_LEAD_DAYS_DEFAULT,
         updatedAt: new Date(),
       },
       update: { ...data, updatedAt: new Date() },
@@ -203,6 +214,7 @@ export class ShippingSettingsService {
     lotsVerifyRequiredOnPickup?: boolean
     lotsAllowManualAttachForAgents?: boolean
     verifyLabelsByScan?: boolean
+    scheduledPrepLeadDays?: number
   }): ShippingSettingsView {
     const threshold =
       row.costDiscrepancyThresholdTnd != null
@@ -226,6 +238,7 @@ export class ShippingSettingsService {
       lotsVerifyRequiredOnPickup: row.lotsVerifyRequiredOnPickup ?? false,
       lotsAllowManualAttachForAgents: row.lotsAllowManualAttachForAgents === true,
       verifyLabelsByScan: row.verifyLabelsByScan !== false,
+      scheduledPrepLeadDays: clampLeadDays(row.scheduledPrepLeadDays ?? SCHEDULE_LEAD_DAYS_DEFAULT),
     }
   }
 }

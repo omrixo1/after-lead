@@ -1,5 +1,40 @@
 /** API messages (CONFIRMATION_API_MESSAGES): `code` -> FR/EN/AR, merged into API_MESSAGES. */
 export const CONFIRMATION_API_MESSAGES = {
+  'scheduledDelivery.invalid': {
+    fr: 'Date de livraison invalide',
+    en: 'Invalid delivery date',
+    ar: 'تاريخ تسليم غير صالح',
+  },
+  'scheduledDelivery.past': {
+    fr: 'La date de livraison doit être à partir de demain',
+    en: 'The delivery date must be tomorrow or later',
+    ar: 'يجب أن يكون تاريخ التسليم ابتداءً من الغد',
+  },
+  'scheduledDelivery.tooFar': {
+    fr: 'Date de livraison trop lointaine (30 jours maximum)',
+    en: 'Delivery date too far ahead (30 days maximum)',
+    ar: 'تاريخ التسليم بعيد جدًا (30 يومًا كحد أقصى)',
+  },
+  'scheduledDelivery.sunday': {
+    fr: 'Pas de livraison le dimanche',
+    en: 'No delivery on Sundays',
+    ar: 'لا توصيل يوم الأحد',
+  },
+  'scheduledDelivery.notScheduled': {
+    fr: 'Cette commande n’est pas programmée',
+    en: 'This order is not scheduled',
+    ar: 'هذه الطلبية غير مبرمجة',
+  },
+  'scheduledDelivery.alreadyReleased': {
+    fr: 'Commande déjà envoyée en préparation : la date ne peut plus changer',
+    en: 'Order already sent to preparation: the date can no longer change',
+    ar: 'أُرسلت الطلبية إلى التحضير: لم يعد بالإمكان تغيير التاريخ',
+  },
+  'scheduledDelivery.confirmedOnly': {
+    fr: 'Seule une commande confirmée peut être programmée',
+    en: 'Only a confirmed order can be scheduled',
+    ar: 'يمكن برمجة الطلبية المؤكدة فقط',
+  },
   'confirmation.agentNotFound': {
     fr: 'Agent introuvable ou désactivé',
     en: 'Agent not found or disabled',
