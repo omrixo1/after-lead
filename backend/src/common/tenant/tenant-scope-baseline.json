@@ -18,7 +18,7 @@
   "auth/auth.service.ts::tenantInvitation.findFirst": 1,
   "auth/auth.service.ts::user.findFirst": 2,
   "confirmation/assignment.service.ts::user.findMany": 1,
-  "confirmation/confirmation-claim.service.ts::confirmationLock.findFirst": 2,
+  "confirmation/confirmation-claim.service.ts::confirmationLock.findFirst": 1,
   "confirmation/confirmation-claim.service.ts::confirmationLock.updateMany": 1,
   "confirmation/confirmation-claim.service.ts::confirmationPhoneLock.updateMany": 1,
   "confirmation/confirmation.service.ts::confirmationLock.deleteMany": 9,

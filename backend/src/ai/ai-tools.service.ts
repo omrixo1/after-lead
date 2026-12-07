@@ -2,10 +2,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { resolveStageName, stageStatusLabel, type AppLocale } from '@afterlead/shared'
 import { MembershipRole, Prisma } from '@prisma/client'
 
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { DashboardService, resolvePeriod } from '../dashboard/dashboard.service'
 import { physicalVariantWhere } from '../inventory/gift-card'
 import { NOT_QUANTITY_OFFER } from '../inventory/quantity-offers'
@@ -49,7 +51,18 @@ export class AiToolsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly dashboard: DashboardService,
+    @Optional() private readonly stores?: StoreAccessService,
   ) {}
+
+  private async allowedBoutiqueIds(actor: AiToolActor): Promise<string[] | undefined> {
+    if (!this.stores) return undefined
+    const scope = await this.stores.scopeFor({
+      tenantId: actor.tenantId,
+      userId: actor.userId,
+      role: actor.role,
+    })
+    return this.stores.resolve(scope)
+  }
 
   toolDefinitions(actor: AiToolActor) {
     const all: Array<{
@@ -226,8 +239,10 @@ export class AiToolsService {
   ): Promise<AiToolResult> {
     if (!q.trim()) return { ok: true, data: [], missing: ['query'] }
     const take = Math.min(Math.max(limit, 1), 20)
+    const boutiqueIds = await this.allowedBoutiqueIds(actor)
     const where: Prisma.OrderWhereInput = {
       tenantId: actor.tenantId,
+      ...(boutiqueIds ? { boutiqueId: { in: boutiqueIds } } : {}),
       OR: [
         { externalNumber: { contains: q, mode: 'insensitive' } },
         { customerName: { contains: q, mode: 'insensitive' } },
@@ -279,9 +294,11 @@ export class AiToolsService {
     if (!orderId) {
       return { ok: false, error: 'orderId required', missing: ['orderId'] }
     }
+    const boutiqueIds = await this.allowedBoutiqueIds(actor)
     const where: Prisma.OrderWhereInput = {
       id: orderId,
       tenantId: actor.tenantId,
+      ...(boutiqueIds ? { boutiqueId: { in: boutiqueIds } } : {}),
     }
     if (this.ordersMineOnly(actor)) {
       where.assignedUserId = actor.userId
@@ -380,6 +397,7 @@ export class AiToolsService {
     const period = resolvePeriod(preset, null, null)
     const memberIds =
       actor.scopes.analytics === 'mine' ? [actor.userId] : []
+    const boutiqueIds = await this.allowedBoutiqueIds(actor)
     const overview = await this.dashboard.getOverview({
       tenantId: actor.tenantId,
       filters: {
@@ -390,6 +408,7 @@ export class AiToolsService {
         memberIds,
         connectionId: null,
         provider: null,
+        boutiqueIds: boutiqueIds ?? null,
       },
       actorUserId: actor.userId,
       actorRole: actor.role,
@@ -523,6 +542,7 @@ export class AiToolsService {
         ? actor.userId
         : agentUserId || actor.userId
     const period = resolvePeriod('today', null, null)
+    const boutiqueIds = await this.allowedBoutiqueIds(actor)
     const overview = await this.dashboard.getOverview({
       tenantId: actor.tenantId,
       filters: {
@@ -533,6 +553,7 @@ export class AiToolsService {
         memberIds: [targetId],
         connectionId: null,
         provider: null,
+        boutiqueIds: boutiqueIds ?? null,
       },
       actorUserId: actor.userId,
       actorRole: actor.role,
@@ -584,12 +605,20 @@ export class AiToolsService {
   }
 
   private async getFinanceSnapshot(actor: AiToolActor): Promise<AiToolResult> {
+    const boutiqueIds = await this.allowedBoutiqueIds(actor)
     const [expenses, remittances, payables] = await Promise.all([
       this.prisma.financeExpense.count({
-        where: { tenantId: actor.tenantId, deletedAt: null },
+        where: {
+          tenantId: actor.tenantId,
+          deletedAt: null,
+          ...(boutiqueIds ? { boutiqueId: { in: boutiqueIds } } : {}),
+        },
       }),
       this.prisma.financeRemittance.count({
-        where: { tenantId: actor.tenantId },
+        where: {
+          tenantId: actor.tenantId,
+          ...(boutiqueIds ? { boutiqueId: { in: boutiqueIds } } : {}),
+        },
       }),
       this.prisma.financePurchase.count({
         where: {

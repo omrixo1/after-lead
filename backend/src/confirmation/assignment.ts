@@ -53,7 +53,7 @@ export function matchRoutingTeam(
   order: { productIds: string[]; store: string | null; governorate: string | null; city: string | null },
 ): string | null {
   for (const rule of rules) {
-    const needle = rule.value.trim().toLowerCase()
+    const needle = typeof rule?.value === 'string' ? rule.value.trim().toLowerCase() : ''
     if (!needle) continue
     if (rule.kind === 'product' && order.productIds.some((id) => id.toLowerCase().includes(needle))) {
       return rule.teamId

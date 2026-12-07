@@ -335,13 +335,14 @@ export class ConfirmationClaimService {
         // The claim statement already listed them (no extra round trip); the rules path reads them separately.
         siblingOrderIds = Array.isArray(claimed.sibling_rows)
           ? claimed.sibling_rows.filter((r) => normalizeTnPhone(r.phone) === phoneNormalized).map((r) => r.id)
-          : await this.findSiblingIds(args.tenantId, claimed.id, phoneNormalized)
+          : await this.findSiblingIds(args.tenantId, claimed.id, phoneNormalized, args.prefs)
         void this.lockSiblingsInBackground({
           tenantId: args.tenantId,
           agentUserId: args.agentUserId,
           sessionId: args.session.id,
           primaryOrderId: claimed.id,
           phoneNormalized,
+          prefs: args.prefs,
         })
       } catch (err) {
         this.logger.warn(`siblings after CTE: ${err instanceof Error ? err.message : String(err)}`)
@@ -357,8 +358,40 @@ export class ConfirmationClaimService {
     }
   }
 
+  private boutiqueWhere(prefs?: ConfirmationPrefs): Prisma.OrderWhereInput {
+    if (!prefs) return {}
+    if (prefs.boutiqueIds) return { boutiqueId: { in: prefs.boutiqueIds } }
+    if (prefs.boutiqueId) return { boutiqueId: prefs.boutiqueId }
+    return {}
+  }
+
+  private boutiqueMatches(boutiqueId: string | null | undefined, prefs?: ConfirmationPrefs): boolean {
+    if (!prefs) return true
+    if (prefs.boutiqueIds) return Boolean(boutiqueId && prefs.boutiqueIds.includes(boutiqueId))
+    if (prefs.boutiqueId) return boutiqueId === prefs.boutiqueId
+    return true
+  }
+
+  private boutiqueSqlInline(alias: string, prefs?: ConfirmationPrefs): string {
+    if (!prefs) return ''
+    if (prefs.boutiqueIds) {
+      if (!prefs.boutiqueIds.length) return 'AND FALSE'
+      const list = prefs.boutiqueIds.map((id) => `'${String(id).replace(/'/g, "''")}'`).join(', ')
+      return `AND ${alias}."boutiqueId" IN (${list})`
+    }
+    if (prefs.boutiqueId) {
+      return `AND ${alias}."boutiqueId" = '${String(prefs.boutiqueId).replace(/'/g, "''")}'`
+    }
+    return ''
+  }
+
   /** Other open orders of the same customer (same normalized phone), up to 20. One read, no lock. */
-  private async findSiblingIds(tenantId: string, primaryOrderId: string, phoneNormalized: string): Promise<string[]> {
+  private async findSiblingIds(
+    tenantId: string,
+    primaryOrderId: string,
+    phoneNormalized: string,
+    prefs?: ConfirmationPrefs,
+  ): Promise<string[]> {
     const rows = await this.prisma.order.findMany({
       where: {
         tenantId,
@@ -366,6 +399,7 @@ export class ConfirmationClaimService {
         unreachableAt: null,
         needsReviewAt: null,
         id: { not: primaryOrderId },
+        ...this.boutiqueWhere(prefs),
         OR: [{ status: OrderStatus.PENDING }, { status: OrderStatus.POSTPONED, callbackAt: { lte: new Date() } }],
         customerPhone: { contains: phoneNormalized.slice(-8) },
       },
@@ -381,6 +415,7 @@ export class ConfirmationClaimService {
     sessionId: string
     primaryOrderId: string
     phoneNormalized: string
+    prefs?: ConfirmationPrefs
   }): void {
     void this.prisma
       .$transaction(
@@ -406,14 +441,17 @@ export class ConfirmationClaimService {
     const [held, current] = await Promise.all([
       this.prisma.confirmationLock.findFirst({
         where: { tenantId: args.tenantId, agentUserId: args.agentUserId, kind: ConfirmationLockKind.PREFETCH, expiresAt: { gt: new Date() } },
-        select: { orderId: true },
+        select: { orderId: true, order: { select: { boutiqueId: true } } },
       }),
       this.prisma.confirmationLock.findFirst({
         where: { tenantId: args.tenantId, agentUserId: args.agentUserId, kind: ConfirmationLockKind.CURRENT, expiresAt: { gt: new Date() } },
         select: { orderId: true, phoneNormalized: true },
       }),
     ])
-    if (held) return held.orderId
+    if (held && this.boutiqueMatches(held.order.boutiqueId, args.prefs)) return held.orderId
+    if (held) {
+      await this.prisma.confirmationLock.deleteMany({ where: { tenantId: args.tenantId, orderId: held.orderId } })
+    }
     if (!current) return null
     return this.tryPrefetch({
       ...args,
@@ -437,12 +475,16 @@ export class ConfirmationClaimService {
     // No expiry sweep here — cron owns it. Claim CTE is one txn-pooler statement.
     const pref = await this.prisma.confirmationLock.findFirst({
       where: {
+        tenantId: args.tenantId,
         agentUserId: args.agentUserId,
         kind: ConfirmationLockKind.PREFETCH,
         expiresAt: { gt: new Date() },
       },
+      include: { order: { select: { boutiqueId: true } } },
     })
-    if (pref) {
+    if (pref && !this.boutiqueMatches(pref.order.boutiqueId, args.prefs)) {
+      await this.prisma.confirmationLock.deleteMany({ where: { tenantId: args.tenantId, orderId: pref.orderId } })
+    } else if (pref) {
       const phone = pref.phoneNormalized
       const expiresAt = new Date(Date.now() + LOCK_TTL_MS)
       await this.prisma.confirmationLock.update({
@@ -904,9 +946,11 @@ export class ConfirmationClaimService {
             FROM "ConfirmationLock" cl
             JOIN "Order" o ON o.id = cl."orderId"
             CROSS JOIN _agent_lock
-            WHERE cl."agentUserId" = $3
+            WHERE cl."tenantId" = $1
+              AND cl."agentUserId" = $3
               AND cl.kind = '${args.kind}'::"ConfirmationLockKind"
               AND cl."expiresAt" > ${this.sqlNow}
+              ${this.boutiqueSqlInline('o', args.prefs)}
             LIMIT 1
           ),
           candidate AS (
@@ -1074,6 +1118,7 @@ export class ConfirmationClaimService {
                        AND s."unreachableAt" IS NULL
                        AND s."needsReviewAt" IS NULL
                        AND s.id <> p.id
+                       ${this.boutiqueSqlInline('s', args.prefs)}
                        AND (s.status = 'PENDING' OR (s.status = 'POSTPONED' AND s."callbackAt" <= ${this.sqlNow}))
                        AND s."customerPhone" LIKE '%' || right(regexp_replace(p.customer_phone, '[^0-9]', '', 'g'), 8) || '%'
                      LIMIT 20
@@ -1419,6 +1464,7 @@ export class ConfirmationClaimService {
       sessionId: string
       phoneNormalized: string
       primaryOrderId: string
+      prefs?: ConfirmationPrefs
     },
   ) {
     const expiresAt = new Date(Date.now() + LOCK_TTL_MS)
@@ -1437,6 +1483,7 @@ export class ConfirmationClaimService {
         unreachableAt: null,
         needsReviewAt: null,
         id: { not: args.primaryOrderId },
+        ...this.boutiqueWhere(args.prefs),
         OR: [
           { status: OrderStatus.PENDING },
           { status: OrderStatus.POSTPONED, callbackAt: { lte: new Date() } },

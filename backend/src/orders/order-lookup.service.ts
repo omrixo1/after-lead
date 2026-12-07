@@ -53,6 +53,7 @@ export class OrderLookupService {
     actorEmail?: string | null
     code: string
     path?: string
+    allowedBoutiqueIds?: string[]
   }): Promise<OrderLookupResult> {
     const code = args.code.trim()
     const notFound = (otherWorkspace = false): OrderLookupResult => ({
@@ -66,7 +67,7 @@ export class OrderLookupService {
       return notFound()
     }
 
-    const resolved = await this.resolveOrderId(args.tenantId, code)
+    const resolved = await this.resolveOrderId(args.tenantId, code, args.allowedBoutiqueIds)
     await this.audit(args, code, resolved.orderId)
 
     if (!resolved.orderId) return notFound(resolved.otherWorkspace)
@@ -223,6 +224,7 @@ export class OrderLookupService {
   private async resolveOrderId(
     tenantId: string,
     code: string,
+    allowedBoutiqueIds?: string[],
   ): Promise<{ orderId: string | null; revokedToken: boolean; otherWorkspace?: boolean; labelStale?: boolean }> {
     // Barcode, tracking number, QR link and #reference: the shared reader (same as every other scan screen).
     const resolved = await this.codeResolver().findOrder(
@@ -243,19 +245,25 @@ export class OrderLookupService {
     if (resolved.isLink) return { orderId: null, revokedToken: false }
 
     // Plain code with no match: a customer phone number pasted as is.
-    const byPhone = await this.findOrderByRefOrPhone(tenantId, code)
+    const byPhone = await this.findOrderByRefOrPhone(tenantId, code, allowedBoutiqueIds)
     if (byPhone) return { orderId: byPhone, revokedToken: false }
 
     return { orderId: null, revokedToken: false }
   }
 
-  private async findOrderByRefOrPhone(tenantId: string, q: string): Promise<string | null> {
+  private async findOrderByRefOrPhone(
+    tenantId: string,
+    q: string,
+    allowedBoutiqueIds?: string[],
+  ): Promise<string | null> {
     const cleaned = q.replace(/^#+/, '').trim()
     if (!cleaned) return null
+    const boutiqueFilter = allowedBoutiqueIds ? { boutiqueId: { in: allowedBoutiqueIds } } : {}
 
     const byExt = await this.prisma.order.findFirst({
       where: {
         tenantId,
+        ...boutiqueFilter,
         OR: [{ externalNumber: `#${cleaned}` }, ...labelCodeConditions(cleaned)],
       },
       select: { id: true },
@@ -279,6 +287,7 @@ export class OrderLookupService {
     const byPhone = await this.prisma.order.findFirst({
       where: {
         tenantId,
+        ...boutiqueFilter,
         OR: variants.map((p) => ({ customerPhone: { contains: p } })),
       },
       orderBy: { createdAt: 'desc' },

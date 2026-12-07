@@ -27,7 +27,7 @@ export class ConfirmationSupervisorService {
     private readonly agentScores: AgentScoreService,
   ) {}
 
-  async board(tenantId: string) {
+  async board(tenantId: string, boutiqueIds?: string[]) {
     await this.claim.releaseExpired()
     const dayStart = new Date()
     dayStart.setHours(0, 0, 0, 0)
@@ -36,6 +36,7 @@ export class ConfirmationSupervisorService {
     const now = new Date()
     const settings = await this.confirmation.getSettings(tenantId)
     const slaCut = new Date(Date.now() - slaMsFromHours(settings.slaHours))
+    const boutiqueFilter: Prisma.OrderWhereInput = boutiqueIds ? { boutiqueId: { in: boutiqueIds } } : {}
 
     const members = await this.prisma.membership.findMany({
       where: {
@@ -56,6 +57,7 @@ export class ConfirmationSupervisorService {
         tenantId,
         kind: ConfirmationLockKind.CURRENT,
         expiresAt: { gt: now },
+        ...(boutiqueIds ? { order: { boutiqueId: { in: boutiqueIds } } } : {}),
       },
       include: {
         order: {
@@ -159,11 +161,12 @@ export class ConfirmationSupervisorService {
     })
 
     const lockedIds = locks.map((l) => l.orderId)
-    const pendingWhere = {
+    const pendingWhere: Prisma.OrderWhereInput = {
       tenantId,
       isCod: true,
-      unreachableAt: null as null,
-      needsReviewAt: null as null,
+      unreachableAt: null,
+      needsReviewAt: null,
+      ...boutiqueFilter,
       OR: [
         { status: OrderStatus.PENDING },
         { status: OrderStatus.POSTPONED, callbackAt: { lte: now } },
@@ -180,6 +183,7 @@ export class ConfirmationSupervisorService {
             isCod: true,
             unreachableAt: null,
             status: OrderStatus.AWAITING_STOCK,
+            ...boutiqueFilter,
           },
         }),
         this.prisma.order.count({
@@ -190,6 +194,7 @@ export class ConfirmationSupervisorService {
             needsReviewAt: null,
             status: OrderStatus.POSTPONED,
             callbackAt: { lte: now },
+            ...boutiqueFilter,
           },
         }),
         this.prisma.order.count({
@@ -200,6 +205,7 @@ export class ConfirmationSupervisorService {
             needsReviewAt: null,
             status: OrderStatus.POSTPONED,
             callbackAt: { gt: now, lte: hourAhead },
+            ...boutiqueFilter,
           },
         }),
         this.prisma.order.count({
@@ -210,6 +216,7 @@ export class ConfirmationSupervisorService {
             needsReviewAt: null,
             status: OrderStatus.PENDING,
             createdAt: { lte: slaCut },
+            ...boutiqueFilter,
           },
         }),
         this.prisma.order.findFirst({
@@ -223,6 +230,7 @@ export class ConfirmationSupervisorService {
             isCod: true,
             needsReviewAt: { not: null },
             status: { not: OrderStatus.CANCELLED },
+            ...boutiqueFilter,
           },
         }),
       ])

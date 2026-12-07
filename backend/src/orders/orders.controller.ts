@@ -103,7 +103,21 @@ export class OrdersController {
     res.write(`event: connected\ndata: ${JSON.stringify({ tenantId, at: new Date().toISOString() })}\n\n`)
 
     const unsub = this.ordersEvents.subscribe(tenantId, (payload) => {
-      res.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`)
+      void (async () => {
+        try {
+          const scope = await this.storeScope(req, tenantId)
+          if (!scope.all) {
+            const ord = await this.prisma.order.findFirst({
+              where: { id: payload.orderId, tenantId },
+              select: { boutiqueId: true },
+            })
+            if (!ord || !this.stores.allows(scope, ord.boutiqueId)) return
+          }
+          res.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`)
+        } catch {
+          // Ignore closed socket / lookup race.
+        }
+      })()
     })
     const ping = setInterval(() => {
       res.write(`: ping ${Date.now()}\n\n`)
@@ -296,16 +310,21 @@ export class OrdersController {
     if (!code?.trim()) {
       throw new BadRequestException('code requis')
     }
-    const res = localizeApiResponse(
-      await this.lookupService.lookup({
-        tenantId,
-        actorUserId: req.user.sub,
-        actorEmail: req.user.email,
-        code,
-        path: '/orders/lookup',
-      }),
-      requestLocale(req),
-    )
+    const scope = await this.storeScope(req, tenantId)
+    const allowedBoutiqueIds = scope.all ? undefined : scope.boutiqueIds
+    const raw = await this.lookupService.lookup({
+      tenantId,
+      actorUserId: req.user.sub,
+      actorEmail: req.user.email,
+      code,
+      path: '/orders/lookup',
+      allowedBoutiqueIds,
+    })
+    if (raw.kind === 'found') {
+      const orderId = String((raw.order as { id?: string }).id ?? '')
+      if (orderId) await this.stores.assertOrder(scope, tenantId, orderId)
+    }
+    const res = localizeApiResponse(raw, requestLocale(req))
     if (res.kind === 'found') res.message = res.guidance.title
     return res
   }

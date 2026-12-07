@@ -921,10 +921,26 @@ export class FinanceService {
     const periodEnd = new Date(periodMonth)
     periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1)
 
-    const employees = await this.prisma.financeEmployee.findMany({
-      where: { tenantId, deletedAt: null, active: true },
-      include: { commissionRules: { where: { deletedAt: null, active: true } } },
-    })
+    const [employees, sharedRules, teamMembers] = await Promise.all([
+      this.prisma.financeEmployee.findMany({
+        where: { tenantId, deletedAt: null, active: true },
+        include: { commissionRules: { where: { deletedAt: null, active: true } } },
+      }),
+      this.prisma.financeCommissionRule.findMany({
+        where: { tenantId, employeeId: null, deletedAt: null, active: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.workTeamMember.findMany({
+        where: { team: { tenantId } },
+        select: { userId: true, teamId: true },
+      }),
+    ])
+    const teamsByUser = new Map<string, string[]>()
+    for (const tm of teamMembers) {
+      const arr = teamsByUser.get(tm.userId) ?? []
+      arr.push(tm.teamId)
+      teamsByUser.set(tm.userId, arr)
+    }
 
     let run = await this.prisma.financePayrollRun.findUnique({
       where: { tenantId_periodMonth: { tenantId, periodMonth } },
@@ -938,10 +954,15 @@ export class FinanceService {
     await this.prisma.financePayrollLine.deleteMany({ where: { payrollRunId: run.id } })
 
     for (const emp of employees) {
-      const rule = emp.commissionRules[0]
+      const userTeams = emp.userId ? (teamsByUser.get(emp.userId) ?? []) : []
+      const rule =
+        emp.commissionRules[0] ??
+        sharedRules.find((r) => r.workTeamId && userTeams.includes(r.workTeamId)) ??
+        sharedRules.find((r) => !r.workTeamId)
       let confirmedCount = 0
       let deliveredCount = 0
       if (emp.userId) {
+        // Commissions are company-wide across every brand (Boutique) the agent handled.
         confirmedCount = await this.prisma.orderStatusHistory.count({
           where: {
             order: { tenantId },
@@ -953,9 +974,23 @@ export class FinanceService {
         deliveredCount = await this.prisma.order.count({
           where: {
             tenantId,
-            assignedUserId: emp.userId,
             status: { in: [OrderStatus.DELIVERED, OrderStatus.PAID, OrderStatus.PARTIALLY_DELIVERED] },
             updatedAt: { gte: periodMonth, lt: periodEnd },
+            OR: [
+              { assignedUserId: emp.userId },
+              {
+                assignedUserId: null,
+                statusHistory: {
+                  some: { toStatus: OrderStatus.CONFIRMED, actorUserId: emp.userId },
+                },
+              },
+              {
+                assignedUserId: null,
+                confirmationAttempts: {
+                  some: { agentUserId: emp.userId, outcome: 'confirmed', undoneAt: null },
+                },
+              },
+            ],
           },
         })
       }
@@ -1127,16 +1162,47 @@ export class FinanceService {
 
   async reports(
     tenantId: string,
-    filters: { from: Date; to: Date },
+    filters: { from: Date; to: Date; boutiqueId?: string; boutiqueIds?: string[] },
   ) {
     const overview = await this.overview(tenantId, filters)
-    const remittances = await this.prisma.financeRemittance.findMany({
-      where: {
-        tenantId,
-        deletedAt: null,
-        date: { gte: filters.from, lte: filters.to },
-      },
-    })
+    const hasBoutiqueScope = Boolean(filters.boutiqueIds || filters.boutiqueId)
+    let cashIn = 0
+    if (hasBoutiqueScope) {
+      const orderIds = (
+        await this.prisma.order.findMany({
+          where: {
+            tenantId,
+            ...(filters.boutiqueIds
+              ? { boutiqueId: { in: filters.boutiqueIds } }
+              : { boutiqueId: filters.boutiqueId }),
+          },
+          select: { id: true },
+        })
+      ).map((o) => o.id)
+      if (orderIds.length > 0) {
+        const matched = await this.prisma.financeRemittanceMatch.aggregate({
+          where: {
+            orderId: { in: orderIds },
+            remittance: {
+              tenantId,
+              deletedAt: null,
+              date: { gte: filters.from, lte: filters.to },
+            },
+          },
+          _sum: { amountMillimes: true },
+        })
+        cashIn = matched._sum.amountMillimes ?? 0
+      }
+    } else {
+      const remittances = await this.prisma.financeRemittance.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          date: { gte: filters.from, lte: filters.to },
+        },
+      })
+      cashIn = remittances.reduce((s, r) => s + r.amountMillimes, 0)
+    }
     const expenses = await this.listExpenses(tenantId, filters)
     const supplierPayments = await this.prisma.financeSupplierPayment.findMany({
       where: {
@@ -1145,7 +1211,6 @@ export class FinanceService {
         date: { gte: filters.from, lte: filters.to },
       },
     })
-    const cashIn = remittances.reduce((s, r) => s + r.amountMillimes, 0)
     const cashOutExpenses = expenses.reduce((s, e) => s + e.amountMillimes, 0)
     const cashOutPurchases = supplierPayments.reduce((s, p) => s + p.amountMillimes, 0)
 

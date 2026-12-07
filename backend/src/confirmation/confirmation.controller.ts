@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -249,9 +250,13 @@ export class ConfirmationController {
   @RequirePermission('confirmation.view', 'supervision.view')
   @Get('scheduled-callbacks')
   @TenantRoles(...ALL)
-  async scheduledCallbacks(@Req() req: AuthedRequest) {
+  async scheduledCallbacks(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.confirmation.listScheduledCallbacks(tenantId)
+    const boutiqueIds = this.stores.resolve(
+      await this.stores.scopeForRequest(req.user, tenantId),
+      boutiqueId,
+    )
+    return this.confirmation.listScheduledCallbacks(tenantId, { boutiqueIds })
   }
 
   @RequirePermission('confirmation.act')
@@ -393,9 +398,13 @@ export class ConfirmationController {
   @RequirePermission('supervision.view')
   @Get('assignment/supervision')
   @TenantRoles(...ALL)
-  async assignmentSupervision(@Req() req: AuthedRequest) {
+  async assignmentSupervision(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.assignments.supervision(tenantId)
+    const boutiqueIds = this.stores.resolve(
+      await this.stores.scopeForRequest(req.user, tenantId),
+      boutiqueId,
+    )
+    return this.assignments.supervision(tenantId, boutiqueIds)
   }
 
   @RequirePermission('orders.assign')
@@ -407,6 +416,7 @@ export class ConfirmationController {
     @Body() body: { userId: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, id)
     return this.assignments.reassign(tenantId, id, body.userId)
   }
 
@@ -424,9 +434,13 @@ export class ConfirmationController {
   @RequirePermission('supervision.view', 'orders.assign')
   @Get('unreachable')
   @TenantRoles(...ALL)
-  async unreachable(@Req() req: AuthedRequest) {
+  async unreachable(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.confirmation.listUnreachable(tenantId)
+    const boutiqueIds = this.stores.resolve(
+      await this.stores.scopeForRequest(req.user, tenantId),
+      boutiqueId,
+    )
+    return this.confirmation.listUnreachable(tenantId, boutiqueIds)
   }
 
   @RequirePermission('confirmation.view', 'supervision.view')
@@ -511,9 +525,13 @@ export class ConfirmationController {
   @RequirePermission('supervision.view')
   @Get('supervisor/board')
   @TenantRoles(...ALL)
-  async supervisorBoard(@Req() req: AuthedRequest) {
+  async supervisorBoard(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.supervisor.board(tenantId)
+    const boutiqueIds = this.stores.resolve(
+      await this.stores.scopeForRequest(req.user, tenantId),
+      boutiqueId,
+    )
+    return this.supervisor.board(tenantId, boutiqueIds)
   }
 
   @RequirePermission('supervision.view')
@@ -521,6 +539,7 @@ export class ConfirmationController {
   @TenantRoles(...ALL)
   async supervisorRelease(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, orderId)
     return this.supervisor.releaseLock(tenantId, orderId)
   }
 

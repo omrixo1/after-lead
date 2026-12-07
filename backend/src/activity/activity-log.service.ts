@@ -72,6 +72,8 @@ export type ActivityListQuery = {
   onlyActorUserId?: string | null
   /** Masquer finance si pas d’accès. */
   hideFinance?: boolean
+  /** Boutiques autorisées (restreint les événements Order aux commandes de ces boutiques). */
+  allowedBoutiqueIds?: string[]
   revealPii?: boolean
 }
 
@@ -198,6 +200,24 @@ export class ActivityLogService {
     if (query.hideFinance) {
       and.push({ OR: [{ category: { not: 'finance' } }, { category: null }] })
     }
+    if (query.allowedBoutiqueIds) {
+      if (!query.allowedBoutiqueIds.length) {
+        and.push({ OR: [{ entityType: null }, { entityType: { not: 'Order' } }] })
+      } else {
+        const allowedOrders = await this.prisma.order.findMany({
+          where: { tenantId, boutiqueId: { in: query.allowedBoutiqueIds } },
+          select: { id: true },
+        })
+        const allowedOrderIds = allowedOrders.map((o) => o.id)
+        and.push({
+          OR: [
+            { entityType: null },
+            { entityType: { not: 'Order' } },
+            { entityType: 'Order', entityId: { in: allowedOrderIds } },
+          ],
+        })
+      }
+    }
     and.push({ NOT: { action: 'activity.retention.purged', summaryParams: { path: ['count'], equals: 0 } } })
     if (query.q?.trim()) {
       const q = query.q.trim()
@@ -281,14 +301,35 @@ export class ActivityLogService {
     return { items, nextCursor, take, total: null as number | null, page: null as number | null, pageCount: null as number | null }
   }
 
-  async get(tenantId: string, id: string, opts?: { revealPii?: boolean; hideFinance?: boolean }) {
+  async get(
+    tenantId: string,
+    id: string,
+    opts?: {
+      revealPii?: boolean
+      hideFinance?: boolean
+      onlyActorUserId?: string | null
+      allowedBoutiqueIds?: string[]
+    },
+  ) {
     const row = await this.prisma.auditLog.findFirst({
       where: { id, tenantId },
       include: { actor: { select: { fullName: true, email: true } } },
     })
     if (!row) throw new NotFoundException('Événement introuvable')
+    if (opts?.onlyActorUserId && row.actorUserId !== opts.onlyActorUserId) {
+      throw new ForbiddenException('Accès refusé')
+    }
     if (opts?.hideFinance && row.category === 'finance') {
       throw new ForbiddenException('Accès finance requis')
+    }
+    if (opts?.allowedBoutiqueIds && row.entityType === 'Order' && row.entityId) {
+      const ord = await this.prisma.order.findFirst({
+        where: { id: row.entityId, tenantId },
+        select: { boutiqueId: true },
+      })
+      if (!ord?.boutiqueId || !opts.allowedBoutiqueIds.includes(ord.boutiqueId)) {
+        throw new ForbiddenException('Accès boutique refusé')
+      }
     }
     const related = row.correlationId
       ? await this.prisma.auditLog.findMany({

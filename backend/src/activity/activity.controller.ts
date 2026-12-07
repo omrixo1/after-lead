@@ -20,6 +20,8 @@ import { RequireAudience } from '../common/decorators/require-audience.decorator
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { Optional } from '@nestjs/common'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ActivityLogService } from './activity-log.service'
@@ -40,6 +42,7 @@ export class ActivityController {
     private readonly activity: ActivityLogService,
     private readonly tenantContext: TenantContextService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly stores?: StoreAccessService,
   ) {}
 
   private async scope(req: AuthedRequest) {
@@ -51,7 +54,9 @@ export class ActivityController {
       userId: req.user.sub,
       permissions: perms,
     })
-    return { tenantId, role, scope }
+    const storeScope = this.stores ? await this.stores.scopeForRequest(req.user, tenantId) : { all: true as const }
+    const allowedBoutiqueIds = storeScope.all ? undefined : storeScope.boutiqueIds
+    return { tenantId, role, scope, allowedBoutiqueIds }
   }
 
   @TenantRoles(...MANAGERS)
@@ -135,13 +140,14 @@ export class ActivityController {
       entityId?: string
     },
   ) {
-    const { tenantId, scope } = await this.scope(req)
+    const { tenantId, scope, allowedBoutiqueIds } = await this.scope(req)
     const { csv, count } = await this.activity.exportCsv(
       tenantId,
       {
         ...body,
         onlyActorUserId: scope.onlyActorUserId,
         hideFinance: scope.hideFinance,
+        allowedBoutiqueIds,
         revealPii: false,
         take: 5000,
       },
@@ -174,7 +180,7 @@ export class ActivityController {
     @Query('correlationId') correlationId?: string,
     @Query('requestId') requestId?: string,
   ) {
-    const { tenantId, scope } = await this.scope(req)
+    const { tenantId, scope, allowedBoutiqueIds } = await this.scope(req)
     const pageNum = page ? Math.max(1, Number(page) || 1) : undefined
     return this.activity.list(tenantId, {
       // Pagination solide (page) prioritaire ; sinon cursor « charger plus ».
@@ -197,16 +203,19 @@ export class ActivityController {
       requestId,
       onlyActorUserId: scope.onlyActorUserId,
       hideFinance: scope.hideFinance,
+      allowedBoutiqueIds,
       revealPii: scope.revealPii,
     })
   }
 
   @Get(':id')
   async get(@Req() req: AuthedRequest, @Param('id') id: string) {
-    const { tenantId, scope } = await this.scope(req)
+    const { tenantId, scope, allowedBoutiqueIds } = await this.scope(req)
     return this.activity.get(tenantId, id, {
       revealPii: scope.revealPii,
       hideFinance: scope.hideFinance,
+      onlyActorUserId: scope.onlyActorUserId,
+      allowedBoutiqueIds,
     })
   }
 }

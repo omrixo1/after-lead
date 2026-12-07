@@ -7,7 +7,11 @@ import { MembershipRole, OrderStatus, PrismaClient, UserStatus } from '@prisma/c
 import * as bcrypt from 'bcrypt'
 
 import { AppModule } from '../../app.module'
+import { ActivityLogService } from '../../activity/activity-log.service'
+import { AiToolsService } from '../../ai/ai-tools.service'
 import { TurnstileService } from '../../auth/turnstile.service'
+import { AssignmentService } from '../../confirmation/assignment.service'
+import { FinanceService } from '../../finance/finance.service'
 import { CarrierAccountsService } from '../../shipping/carrier-accounts.service'
 import { ManifestShippingService } from '../../shipping/manifest-shipping.service'
 import { TenantCompanyService } from '../../tenant/tenant-company.service'
@@ -36,10 +40,12 @@ describe('Store (boutique) access inside a workspace', () => {
   let otherTenantBoutique = ''
   let storeA = ''
   let storeB = ''
+  let ownerUserId = ''
   let ownerToken = ''
   let restrictedToken = ''
   let restrictedUserId = ''
   let restrictedMembershipId = ''
+  let freeUserId = ''
   let freeToken = ''
   const orders: Record<'a' | 'b', string> = { a: '', b: '' }
 
@@ -131,11 +137,13 @@ describe('Store (boutique) access inside a workspace', () => {
     await prisma.tenantConfirmationSettings.create({
       data: { tenantId, workdayStart: '00:00', workdayEnd: '23:59' },
     })
-    await member(`ss.owner.${stamp}@example.com`, MembershipRole.OWNER, false)
+    const ownerMember = await member(`ss.owner.${stamp}@example.com`, MembershipRole.OWNER, false)
+    ownerUserId = ownerMember.userId
     const restricted = await member(`ss.restricted.${stamp}@example.com`, MembershipRole.AGENT, true)
     restrictedUserId = restricted.userId
     restrictedMembershipId = restricted.membershipId
-    await member(`ss.free.${stamp}@example.com`, MembershipRole.AGENT, true)
+    const free = await member(`ss.free.${stamp}@example.com`, MembershipRole.AGENT, true)
+    freeUserId = free.userId
 
     // Oldest first: store B would be served first if the queue were not scoped.
     orders.b = (await seedOrder(storeB, 'B', { createdAt: new Date(Date.now() - 3_600_000) })).id
@@ -166,6 +174,15 @@ describe('Store (boutique) access inside a workspace', () => {
     expect(list.status).toBe(200)
     const items = (list.body.items ?? list.body.orders ?? []) as Array<{ id: string }>
     expect(items.map((o) => o.id)).toEqual([orders.a])
+
+    const counts = await call('GET', '/orders/counts', undefined, restrictedToken)
+    expect(counts.status).toBe(200)
+    expect(counts.body.all).toBe(1)
+    expect((counts.body.byStatus as Record<string, number>).PENDING).toBe(1)
+
+    const freeCounts = await call('GET', '/orders/counts', undefined, freeToken)
+    expect(freeCounts.status).toBe(200)
+    expect(freeCounts.body.all).toBe(2)
 
     const ids = await call('GET', '/orders/ids', undefined, restrictedToken)
     expect((ids.body.ids as string[]).sort()).toEqual([orders.a])
@@ -367,5 +384,198 @@ describe('Store (boutique) access inside a workspace', () => {
     expect(other?.id === account.id).toBe(true) // only account in the workspace → fallback, not the store rule
     const none = await prisma.boutique.update({ where: { id: storeA }, data: { defaultCarrierAccountId: null } })
     expect(none.defaultCarrierAccountId).toBeNull()
+  })
+
+  it('enforces store access on lookup, scan/resolve, AI tools, journal, and PUSH confirmation dispatch', async () => {
+    // 1. Lookup & scan/resolve refuse Store B for Store-A-restricted agent.
+    expect((await call('GET', '/orders/lookup?code=%23SSB', undefined, restrictedToken)).status).toBe(403)
+    const lookupA = await call('GET', '/orders/lookup?code=%23SSA', undefined, restrictedToken)
+    expect(lookupA.status).toBe(200)
+    expect(lookupA.body.kind).toBe('found')
+
+    expect((await call('POST', '/scan/resolve', { raw: '#SSB' }, restrictedToken)).status).toBe(403)
+    const scanA = await call('POST', '/scan/resolve', { raw: '#SSA' }, restrictedToken)
+    expect(scanA.status).toBeLessThan(300)
+    expect(scanA.body.kind).toBe('order')
+
+    // 2. AI tools scope searchOrders & getOrder to allowed boutiques.
+    const aiTools = app.get(AiToolsService)
+    const actor = {
+      tenantId,
+      userId: restrictedUserId,
+      role: MembershipRole.AGENT,
+      permissions: PERMS,
+      scopes: {
+        help: true,
+        orders: 'all' as const,
+        clients: 'visible' as const,
+        productsStock: true,
+        delivery: true,
+        analytics: 'all' as const,
+        finance: true,
+        salaries: false,
+        settings: false,
+        actions: false,
+      },
+    }
+    const aiSearch = await aiTools.execute(actor, 'searchOrders', { q: 'SS', limit: 20 })
+    const foundIds = ((aiSearch.data ?? []) as Array<{ id: string }>).map((r) => r.id)
+    expect(foundIds).toContain(orders.a)
+    expect(foundIds).not.toContain(orders.b)
+
+    const aiForbiddenOrder = await aiTools.execute(actor, 'getOrder', { orderId: orders.b })
+    expect(aiForbiddenOrder.ok).toBe(false)
+
+    // 3. Activity journal hides Store B order events from a restricted viewer.
+    const activitySvc = app.get(ActivityLogService)
+    const loggedB = await activitySvc.record({
+      tenantId,
+      actorUserId: restrictedUserId,
+      action: 'order.note_added',
+      entityType: 'Order',
+      entityId: orders.b,
+      entityRef: '#SSB',
+      description: 'Store B note',
+    })
+    const loggedA = await activitySvc.record({
+      tenantId,
+      actorUserId: restrictedUserId,
+      action: 'order.note_added',
+      entityType: 'Order',
+      entityId: orders.a,
+      entityRef: '#SSA',
+      description: 'Store A note',
+    })
+    const journalList = await call('GET', '/activity', undefined, restrictedToken)
+    expect(journalList.status).toBe(200)
+    const journalIds = ((journalList.body.items ?? []) as Array<{ id: string }>).map((i) => i.id)
+    expect(journalIds).toContain(loggedA.id)
+    expect(journalIds).not.toContain(loggedB.id)
+    expect((await call('GET', `/activity/${loggedB.id}`, undefined, restrictedToken)).status).toBe(403)
+
+    // 4. PUSH confirmation dispatch never assigns Store B order to Store-A-restricted agent.
+    const stage = await prisma.orderStage.create({
+      data: {
+        tenantId,
+        name: 'À confirmer',
+        color: '#2563eb',
+        position: 1,
+        globalStatus: OrderStatus.PENDING,
+      },
+    })
+    const pushTeam = await prisma.workTeam.create({
+      data: { tenantId, name: `Dispatch ${stamp}`, permissions: PERMS },
+    })
+    await prisma.workTeamMember.createMany({
+      data: [
+        { teamId: pushTeam.id, userId: restrictedUserId },
+        { teamId: pushTeam.id, userId: freeUserId },
+      ],
+    })
+    await prisma.teamStageAccess.create({
+      data: { stageId: stage.id, teamId: pushTeam.id, canView: true },
+    })
+    await prisma.agentPresence.createMany({
+      data: [
+        { tenantId, userId: restrictedUserId, status: 'ONLINE' },
+        { tenantId, userId: freeUserId, status: 'ONLINE' },
+      ],
+      skipDuplicates: true,
+    })
+    await prisma.tenantConfirmationSettings.update({
+      where: { tenantId },
+      data: {
+        assignmentMode: 'PUSH',
+        assignmentRouting: [],
+      },
+    })
+
+    const assignments = app.get(AssignmentService)
+    const dispatchB1 = await seedOrder(storeB, 'PUSH-B1', { stageId: stage.id })
+    const dispatchB2 = await seedOrder(storeB, 'PUSH-B2', { stageId: stage.id })
+    const assigned1 = await assignments.assignOnStageEntry(tenantId, dispatchB1.id)
+    const assigned2 = await assignments.assignOnStageEntry(tenantId, dispatchB2.id)
+    expect(assigned1).toBe(freeUserId)
+    expect(assigned2).toBe(freeUserId)
+
+    await expect(assignments.reassign(tenantId, dispatchB1.id, restrictedUserId)).rejects.toMatchObject({
+      status: 403,
+    })
+
+    await prisma.tenantConfirmationSettings.update({
+      where: { tenantId },
+      data: { assignmentMode: 'SHARED_POOL', assignmentRouting: [] },
+    })
+  })
+
+  it('agent commissions count every brand handled, expenses split P&L per brand, and promoting to admin clears restrictions', async () => {
+    const finance = app.get(FinanceService)
+    const actor = { userId: ownerUserId, role: MembershipRole.OWNER }
+    const now = new Date()
+    const periodIso = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`
+    const emp = await finance.upsertEmployee(tenantId, actor, {
+      userId: freeUserId,
+      fullName: 'Free Multi-Brand Agent',
+      monthlySalaryMillimes: 800_000,
+      startDate: periodIso,
+    })
+    await finance.saveCommissionRule(tenantId, actor, {
+      employeeId: emp.id,
+      name: 'Rule all brands',
+      perConfirmedMillimes: 500,
+      perDeliveredMillimes: 1_000,
+    })
+
+    const commOrderA = await seedOrder(storeA, 'COMM-A', { status: OrderStatus.DELIVERED })
+    const commOrderB = await seedOrder(storeB, 'COMM-B', { status: OrderStatus.DELIVERED })
+    await prisma.orderStatusHistory.createMany({
+      data: [
+        { orderId: commOrderA.id, toStatus: OrderStatus.CONFIRMED, actorUserId: freeUserId },
+        { orderId: commOrderB.id, toStatus: OrderStatus.CONFIRMED, actorUserId: freeUserId },
+      ],
+    })
+
+    const run = await finance.buildPayrollRun(tenantId, actor, periodIso)
+    const payrollLine = await prisma.financePayrollLine.findFirst({
+      where: { payrollRunId: run!.id, employeeId: emp.id },
+    })
+    expect(payrollLine).toBeDefined()
+    // 2 confirmed * 500 + 2 delivered * 1000 = 3000 millimes across both Store A and Store B!
+    expect(payrollLine?.commissionsMillimes).toBe(3_000)
+
+    // Expenses keep optional boutiqueId so P&L can be split per brand.
+    const cats = await finance.listCategories(tenantId)
+    await finance.createExpense(tenantId, actor, {
+      date: now.toISOString().slice(0, 10),
+      categoryId: cats[0]!.id,
+      amountMillimes: 100_000,
+      boutiqueId: storeA,
+      note: 'Ads Store A',
+    })
+    await finance.createExpense(tenantId, actor, {
+      date: now.toISOString().slice(0, 10),
+      categoryId: cats[0]!.id,
+      amountMillimes: 250_000,
+      boutiqueId: storeB,
+      note: 'Ads Store B',
+    })
+    const from = new Date(now.getTime() - 2 * 86_400_000)
+    const to = new Date(now.getTime() + 86_400_000)
+    const plA = await finance.overview(tenantId, { from, to, boutiqueId: storeA })
+    const plB = await finance.overview(tenantId, { from, to, boutiqueId: storeB })
+    expect(plA.kpis.expenses.amountMillimes).toBe(100_000)
+    expect(plB.kpis.expenses.amountMillimes).toBe(250_000)
+
+    // Promoting a restricted employee to TENANT_ADMIN automatically clears restrictStores + MembershipStoreAccess.
+    const promote = await call(
+      'PATCH',
+      `/team/${restrictedMembershipId}/role`,
+      { role: 'TENANT_ADMIN' },
+      ownerToken,
+    )
+    expect(promote.status).toBeLessThan(300)
+    const promotedMembership = await prisma.membership.findUnique({ where: { id: restrictedMembershipId } })
+    expect(promotedMembership?.restrictStores).toBe(false)
+    expect(await prisma.membershipStoreAccess.count({ where: { membershipId: restrictedMembershipId } })).toBe(0)
   })
 })

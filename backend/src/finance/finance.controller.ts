@@ -714,9 +714,13 @@ export class FinanceController {
     @Req() req: AuthedRequest,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId } = await this.ctx(req)
-    return this.finance.reports(tenantId, this.period(from, to))
+    return this.finance.reports(tenantId, {
+      ...this.period(from, to),
+      ...(await this.storeFilter(req, tenantId, boutiqueId)),
+    })
   }
 
   // Attachments (base64 — stockage privé + URL signée)

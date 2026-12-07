@@ -29,6 +29,8 @@ import { RequireAudience } from '../common/decorators/require-audience.decorator
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { Optional } from '@nestjs/common'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { sanitizePermissionKeys } from '../team/permissions'
@@ -118,6 +120,7 @@ export class AiController {
     private readonly prisma: PrismaService,
     private readonly intents: AiIntentsService,
     private readonly aiErrors: AiErrorLogService,
+    @Optional() private readonly stores?: StoreAccessService,
   ) {}
 
   /** Statut IA public (features + accès utilisateur). */
@@ -330,8 +333,12 @@ export class AiController {
     const q = (qRaw ?? '').trim()
     if (q.length < 1) return { items: [] }
     const role = req.user.membershipRole
+    const storeIds = this.stores
+      ? this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId))
+      : undefined
     const orderWhere: Prisma.OrderWhereInput = {
       tenantId,
+      ...(storeIds ? { boutiqueId: { in: storeIds } } : {}),
       OR: [
         { externalNumber: { contains: q, mode: 'insensitive' } },
         { customerName: { contains: q, mode: 'insensitive' } },

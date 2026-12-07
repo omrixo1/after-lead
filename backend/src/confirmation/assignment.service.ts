@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { AgentPresenceStatus, OrderStatus, Prisma } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
+import { STORE_FORBIDDEN_MESSAGE, StoreAccessService } from '../common/tenant/store-access.service'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   isPriorityOrder,
@@ -41,7 +42,24 @@ export class AssignmentService {
     private readonly prisma: PrismaService,
     private readonly backups: BackupRerouteService,
     private readonly agentScores: AgentScoreService,
+    @Optional() private readonly stores?: StoreAccessService,
   ) {}
+
+  private async filterMembersByBoutique(
+    tenantId: string,
+    members: MemberStat[],
+    boutiqueId: string | null | undefined,
+  ): Promise<MemberStat[]> {
+    if (!this.stores || !members.length) return members
+    const allowed: MemberStat[] = []
+    for (const member of members) {
+      const scope = await this.stores.scopeFor({ tenantId, userId: member.userId })
+      if (this.stores.allows(scope, boutiqueId)) {
+        allowed.push(member)
+      }
+    }
+    return allowed
+  }
 
   settingsFromRow(row: {
     assignmentMode?: string | null
@@ -94,6 +112,7 @@ export class AssignmentService {
       where: { id: orderId, tenantId },
       select: {
         id: true,
+        boutiqueId: true,
         stageId: true,
         assignedUserId: true,
         customerPhone: true,
@@ -111,6 +130,8 @@ export class AssignmentService {
     const teamId = await this.teamForOrder(tenantId, { ...order, stageId: order.stageId }, settings)
     if (!teamId) return null
     let members = await this.memberStats(tenantId, order.stageId, teamId, settings)
+    members = await this.filterMembersByBoutique(tenantId, members, order.boutiqueId)
+    if (!members.length) return null
 
     // Priorisation des agents : le score calculé (source unique) alimente le
     // mode « par taux de confirmation » ; les tiers pilotent les commandes
@@ -177,7 +198,7 @@ export class AssignmentService {
     // Membre absent : ses NOUVELLES assignations partent chez ses remplaçants
     // (round-robin, journalisé). Sans remplaçant disponible, on retente la
     // règle normale sur les autres membres ; sinon la commande reste libre.
-    const resolved = await this.backups.resolveAssignee(tenantId, orderId, picked)
+    const resolved = await this.backups.resolveAssignee(tenantId, orderId, picked, order.boutiqueId)
     let finalPicked = resolved.userId
     if (!finalPicked) {
       const fallback = pickWithAgentPriority(
@@ -202,11 +223,24 @@ export class AssignmentService {
   }
 
   async reassign(tenantId: string, orderId: string, toUserId: string) {
-    const member = await this.prisma.membership.findFirst({
-      where: { tenantId, userId: toUserId, disabledAt: null },
-      select: { userId: true },
-    })
+    const [member, order] = await Promise.all([
+      this.prisma.membership.findFirst({
+        where: { tenantId, userId: toUserId, disabledAt: null },
+        select: { userId: true },
+      }),
+      this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        select: { id: true, boutiqueId: true },
+      }),
+    ])
     if (!member) throw new BadRequestException(apiMessage('confirmation.agentNotFound'))
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
+    if (this.stores) {
+      const targetScope = await this.stores.scopeFor({ tenantId, userId: toUserId })
+      if (!this.stores.allows(targetScope, order.boutiqueId)) {
+        throw new ForbiddenException(STORE_FORBIDDEN_MESSAGE)
+      }
+    }
     await this.prisma.order.updateMany({
       where: { id: orderId, tenantId },
       data: { assignedUserId: toUserId },
@@ -240,10 +274,15 @@ export class AssignmentService {
     return cleared.count
   }
 
-  async supervision(tenantId: string) {
+  async supervision(tenantId: string, boutiqueIds?: string[]) {
     const rows = await this.prisma.order.groupBy({
       by: ['assignedUserId'],
-      where: { tenantId, assignedUserId: { not: null }, status: { in: OPEN_STATUSES } },
+      where: {
+        tenantId,
+        assignedUserId: { not: null },
+        status: { in: OPEN_STATUSES },
+        ...(boutiqueIds ? { boutiqueId: { in: boutiqueIds } } : {}),
+      },
       _count: { _all: true },
     })
     const users = await this.prisma.user.findMany({

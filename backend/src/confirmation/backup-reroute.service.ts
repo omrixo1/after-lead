@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Optional } from '@nestjs/common'
 
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type RerouteResolution = {
@@ -18,7 +19,20 @@ export type RerouteResolution = {
  */
 @Injectable()
 export class BackupRerouteService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly stores?: StoreAccessService,
+  ) {}
+
+  private async allowsBoutique(
+    tenantId: string,
+    userId: string,
+    boutiqueId?: string | null,
+  ): Promise<boolean> {
+    if (!this.stores) return true
+    const scope = await this.stores.scopeFor({ tenantId, userId })
+    return this.stores.allows(scope, boutiqueId)
+  }
 
   async isAvailable(tenantId: string, userId: string): Promise<boolean> {
     const membership = await this.prisma.membership.findFirst({
@@ -28,8 +42,12 @@ export class BackupRerouteService {
     return membership?.available === true
   }
 
-  /** Remplaçants disponibles, dans l’ordre de déclaration. */
-  async availableBackups(tenantId: string, userId: string): Promise<string[]> {
+  /** Remplaçants disponibles (et autorisés sur la boutique de la commande), dans l’ordre de déclaration. */
+  async availableBackups(
+    tenantId: string,
+    userId: string,
+    boutiqueId?: string | null,
+  ): Promise<string[]> {
     const rows = await this.prisma.membershipBackup.findMany({
       where: { tenantId, userId },
       select: { backupUserId: true },
@@ -46,10 +64,18 @@ export class BackupRerouteService {
     })
     const available = new Set(memberships.map((row) => row.userId))
     // Tri stable : le round-robin (compteur du journal) reste déterministe.
-    return rows
+    const sorted = rows
       .map((row) => row.backupUserId)
       .filter((id) => available.has(id))
       .sort()
+    if (!this.stores) return sorted
+    const allowed: string[] = []
+    for (const candidateId of sorted) {
+      if (await this.allowsBoutique(tenantId, candidateId, boutiqueId)) {
+        allowed.push(candidateId)
+      }
+    }
+    return allowed
   }
 
   /**
@@ -60,15 +86,19 @@ export class BackupRerouteService {
     tenantId: string,
     orderId: string | null,
     intendedUserId: string,
+    boutiqueId?: string | null,
   ): Promise<RerouteResolution> {
     const intended = await this.prisma.membership.findFirst({
       where: { tenantId, userId: intendedUserId, disabledAt: null },
       select: { available: true, absentAuto: true },
     })
     if (!intended) return { userId: null, rerouted: false }
+    if (!(await this.allowsBoutique(tenantId, intendedUserId, boutiqueId))) {
+      return { userId: null, rerouted: false }
+    }
     if (intended.available) return { userId: intendedUserId, rerouted: false }
 
-    const backups = await this.availableBackups(tenantId, intendedUserId)
+    const backups = await this.availableBackups(tenantId, intendedUserId, boutiqueId)
     if (!backups.length) return { userId: null, rerouted: false }
 
     // Round-robin : le nombre de reroutages déjà journalisés sert de curseur.

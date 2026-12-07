@@ -20,6 +20,8 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { assertInternalDeliveryOn } from '../common/feature-flags'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { Optional } from '@nestjs/common'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { WarehouseAccessService } from '../inventory/warehouse-access.service'
 import { CourierService } from './courier.service'
@@ -45,6 +47,7 @@ export class ScanController {
     private readonly manifests: ManifestShippingService,
     private readonly tenantContext: TenantContextService,
     private readonly warehouseAccess: WarehouseAccessService,
+    @Optional() private readonly stores?: StoreAccessService,
   ) {}
 
   @Post('scan/resolve')
@@ -70,6 +73,17 @@ export class ScanController {
       context: body.context,
       manifestId: body.manifestId,
     })
+    if (
+      this.stores &&
+      hit.kind === 'order' &&
+      hit.orderId &&
+      req.user.membershipRole !== MembershipRole.COURIER
+    ) {
+      const storeScope = await this.stores.scopeForRequest(req.user, tenantId)
+      if (!storeScope.all) {
+        await this.stores.assertOrder(storeScope, tenantId, hit.orderId)
+      }
+    }
     const warehouseContext = !body.context || body.context === 'pack' || body.context === 'default'
     if (
       warehouseContext &&

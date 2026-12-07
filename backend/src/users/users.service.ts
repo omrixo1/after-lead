@@ -19,6 +19,7 @@ import { apiMessage } from '../common/api-text'
 import { publicEmail } from '../common/staff-email'
 import { normalizeTunisianPhone } from '../common/tn-phone'
 import { StoreAccessService } from '../common/tenant/store-access.service'
+import { readTenantArchiveMeta } from '../common/tenant/tenant-archive'
 import { PrismaService } from '../prisma/prisma.service'
 
 import { sanitizeAppearance } from './appearance-sanitize'
@@ -110,10 +111,12 @@ export class UsersService {
       prev && typeof prev === 'object' && !Array.isArray(prev)
         ? (prev as { workspaceLogo?: unknown }).workspaceLogo
         : null
-    const merged =
-      typeof prevLogo === 'string' && prevLogo.trim()
-        ? { ...clean, workspaceLogo: prevLogo.trim() }
-        : clean
+    const archiveMeta = readTenantArchiveMeta(prev)
+    const merged = {
+      ...clean,
+      ...(typeof prevLogo === 'string' && prevLogo.trim() ? { workspaceLogo: prevLogo.trim() } : {}),
+      ...(archiveMeta ? archiveMeta : {}),
+    }
     await this.prisma.tenant.update({
       where: { id: tenantId },
       data: { appearanceDefaults: merged as Prisma.InputJsonValue },
@@ -166,6 +169,15 @@ export class UsersService {
         where: { userId, tenantId, disabledAt: null },
         data: { selectedBoutiqueId: wanted },
       })
+      if (wanted) {
+        await this.prisma.confirmationLock.deleteMany({
+          where: {
+            tenantId,
+            agentUserId: userId,
+            order: { OR: [{ boutiqueId: null }, { boutiqueId: { not: wanted } }] },
+          },
+        })
+      }
     }
     // Appearance is a partial object: ThemeToggle may PATCH only `{ theme }`.
     // Merge with the stored JSON so other keys are not wiped.

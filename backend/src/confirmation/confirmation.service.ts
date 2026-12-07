@@ -520,6 +520,14 @@ export class ConfirmationService {
     const now = new Date()
     const hourAhead = new Date(now.getTime() + 60 * 60 * 1000)
 
+    const storeCond = p.boutiqueIds
+      ? p.boutiqueIds.length
+        ? Prisma.sql`AND o."boutiqueId" IN (${Prisma.join(p.boutiqueIds)})`
+        : Prisma.sql`AND FALSE`
+      : p.boutiqueId
+        ? Prisma.sql`AND o."boutiqueId" = ${p.boutiqueId}`
+        : Prisma.empty
+
     // waiting (locks+count) ∥ one aggregate for today/callback scalars — no N+1 / duplicate session.
     const [waiting, agg] = await Promise.all([
       this.countEligible(tenantId, agentUserId, p, {
@@ -564,6 +572,7 @@ export class ConfirmationService {
               AND o."callbackAt" IS NOT NULL
               AND o."callbackAt" > ${now}
               AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+              ${storeCond}
             ORDER BY o."callbackAt" ASC
             LIMIT 1
           ) AS "nextCallbackAt",
@@ -571,10 +580,10 @@ export class ConfirmationService {
             SELECT COUNT(*)::int FROM "Order" o
             WHERE o."tenantId" = ${tenantId}
               AND o."isCod" = true
-              AND o."unreachableAt" IS NULL
               AND o."callbackAt" IS NOT NULL
               AND o."callbackAt" <= ${now}
               AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+              ${storeCond}
           ) AS "callbacksOverdue",
           (
             SELECT COUNT(*)::int FROM "Order" o
@@ -585,6 +594,7 @@ export class ConfirmationService {
               AND o."callbackAt" > ${now}
               AND o."callbackAt" <= ${hourAhead}
               AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+              ${storeCond}
           ) AS "callbacksDueNextHour"
       `,
     ])
@@ -1945,6 +1955,13 @@ export class ConfirmationService {
     if (!lock) {
       throw new ConflictException(apiMessage('confirmation.orderLockedByOther'))
     }
+    if (this.stores) {
+      await this.stores.assertOrder(
+        await this.stores.scopeFor({ tenantId, userId: agentUserId }),
+        tenantId,
+        lock.orderId,
+      )
+    }
     await (await this.scheduledDelivery()).recallOutcome(tenantId, lock.orderId, input, { userId: agentUserId })
     return this.skip(tenantId, agentUserId)
   }
@@ -2013,6 +2030,12 @@ export class ConfirmationService {
 
     const session = await this.activeSession(tenantId, agentUserId)
     const order = await this.prisma.order.findUnique({ where: { id: attempt.orderId } })
+    if (order && this.stores) {
+      this.stores.assert(
+        await this.stores.scopeFor({ tenantId, userId: agentUserId }),
+        order.boutiqueId,
+      )
+    }
     // Report client (recall/hesitant) : remettre recallCount comme avant l’outcome.
     const recallBump =
       attempt.outcome === 'recall' || attempt.outcome === 'postpone' || attempt.outcome === 'hesitant'
@@ -2344,10 +2367,11 @@ export class ConfirmationService {
     return this.getSettings(tenantId)
   }
 
-  async listUnreachable(tenantId: string) {
+  async listUnreachable(tenantId: string, boutiqueIds?: string[]) {
     const rows = await this.prisma.order.findMany({
       where: {
         tenantId,
+        ...(boutiqueIds ? { boutiqueId: { in: boutiqueIds } } : {}),
         OR: [{ unreachableAt: { not: null } }, { status: OrderStatus.UNREACHABLE }],
       },
       orderBy: { unreachableAt: 'desc' },
@@ -3628,7 +3652,7 @@ export class ConfirmationService {
   /** Rappels programmés (à venir + en retard), optionnellement filtrés « planifiés par moi ». */
   async listScheduledCallbacks(
     tenantId: string,
-    opts?: { scheduledByUserId?: string; take?: number },
+    opts?: { scheduledByUserId?: string; take?: number; boutiqueIds?: string[]; boutiqueId?: string },
   ) {
     const now = new Date()
     const hourAhead = new Date(now.getTime() + 60 * 60 * 1000)
@@ -3641,6 +3665,11 @@ export class ConfirmationService {
         unreachableAt: null,
         callbackAt: { not: null },
         status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
+        ...(opts?.boutiqueIds
+          ? { boutiqueId: { in: opts.boutiqueIds } }
+          : opts?.boutiqueId
+            ? { boutiqueId: opts.boutiqueId }
+            : {}),
         ...(opts?.scheduledByUserId
           ? {
               confirmationAttempts: {
@@ -3722,7 +3751,11 @@ export class ConfirmationService {
   }
 
   async myCallbacks(tenantId: string, agentUserId: string) {
-    const all = await this.listScheduledCallbacks(tenantId)
+    const p = await this.getPrefs(tenantId, agentUserId)
+    const all = await this.listScheduledCallbacks(tenantId, {
+      boutiqueIds: p.boutiqueIds,
+      boutiqueId: p.boutiqueId,
+    })
     const items = all.items.filter((i) => i.scheduledByUserId === agentUserId)
     const now = Date.now()
     const hourAhead = now + 60 * 60 * 1000
