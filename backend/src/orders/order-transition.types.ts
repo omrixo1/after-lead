@@ -76,6 +76,11 @@ export type TransitionContext = {
    * COLIS-PRETS → staging via consume; status flip must stay lean.
    */
   skipStockEffects?: boolean
+  /**
+   * « Confirmer · livrer plus tard »: entering Confirmée does not reserve (stock / ready bag) now; the scheduled
+   * release reserves later ({@link OrderTransitionService.reserveDeferredConfirm}). Other effects are unchanged.
+   */
+  deferReserve?: boolean
   /** Étape personnalisée souhaitée. Ignorée si son statut global ≠ statut appliqué. */
   targetStageId?: string | null
   cancelReason?: OrderCancelReason | null

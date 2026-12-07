@@ -567,6 +567,7 @@ export class OrderTransitionService implements OnModuleInit {
           }
           switch (matched.action) {
             case 'RESERVE': {
+              if (ctx.deferReserve) break
               const reserve = await this.applyReserve({
                 tenantId: ctx.tenantId,
                 orderId,
@@ -678,6 +679,7 @@ export class OrderTransitionService implements OnModuleInit {
       }
     }
 
+    if (!ruleApplied && stockEffect === 'RESERVE' && ctx.deferReserve) stockEffect = 'NONE'
     if (!ruleApplied) {
       if (stockEffect === 'RESERVE') {
         const reserve = await this.applyReserve({
@@ -1177,6 +1179,106 @@ export class OrderTransitionService implements OnModuleInit {
       }
     }
     return { ok: true }
+  }
+
+  /**
+   * Scheduled delivery released: reserve now what entering Confirmée would have reserved (stock rules of the order's
+   * version, or the legacy preset). Short → Attente stock / colis, like a fresh confirmation.
+   */
+  async reserveDeferredConfirm(args: {
+    tenantId: string
+    orderId: string
+    actorUserId?: string | null
+  }): Promise<{ appliedStatus: OrderStatus; reserved: boolean }> {
+    const settings = await this.inventorySettings.getSettings(args.tenantId)
+    const opts = {
+      channelMode: settings.stockSourceMode === StockSourceMode.CHANNEL,
+      allowConfirmUnmapped: settings.allowConfirmUnmapped,
+      reservationMode: settings.reservationMode ?? 'SHELF',
+      allowConfirmWithoutParcel: settings.allowConfirmWithoutParcel === true,
+    } as const
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const locked = await tx.$queryRaw<
+          Array<{ status: OrderStatus; lines: unknown; stageId: string | null; stockRuleVersion: number | null }>
+        >`
+          SELECT status, lines, "stageId", "stockRuleVersion"
+          FROM "Order"
+          WHERE id = ${args.orderId} AND "tenantId" = ${args.tenantId}
+          FOR UPDATE
+        `
+        const order = locked[0]
+        if (!order) throw new NotFoundException('Commande introuvable')
+        if (order.status !== OrderStatus.CONFIRMED) {
+          return { appliedStatus: order.status, reserved: false, tr: null }
+        }
+        const inventory = await tx.tenantInventorySettings.findUnique({
+          where: { tenantId: args.tenantId },
+          select: { stockRules: true, stockRuleVersion: true, stockRuleHistory: true },
+        })
+        const currentRules = parseStockRules(inventory?.stockRules)
+        const currentVersion = inventory?.stockRuleVersion ?? 1
+        const versionedRules = await this.stockRuleService?.rulesForOrderVersion(
+          tx,
+          args.tenantId,
+          order.stockRuleVersion,
+          currentVersion,
+          inventory?.stockRuleHistory,
+        )
+        let reserves: boolean
+        if (versionedRules) {
+          reserves = resolveStockRule(versionedRules, order.stageId, OrderStatus.CONFIRMED)?.action === 'RESERVE'
+        } else {
+          const history = Array.isArray(inventory?.stockRuleHistory)
+            ? inventory.stockRuleHistory.map((row) => parseStockRules(row))
+            : []
+          const legacy = rulesForVersion(history, currentRules, currentVersion, order.stockRuleVersion)
+          reserves = resolveStockEffectForRules(OrderStatus.PENDING, OrderStatus.CONFIRMED, legacy, false) === 'RESERVE'
+        }
+        if (!reserves) return { appliedStatus: OrderStatus.CONFIRMED, reserved: false, tr: null }
+        const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+        const reserve = await this.applyReserve({
+          tenantId: args.tenantId,
+          orderId: args.orderId,
+          lines,
+          actorUserId: args.actorUserId ?? undefined,
+          tx,
+          channelMode: opts.channelMode,
+          allowConfirmUnmapped: opts.allowConfirmUnmapped,
+          reservationMode: opts.reservationMode,
+        })
+        if (reserve.ok) return { appliedStatus: OrderStatus.CONFIRMED, reserved: true, tr: null }
+        const tr = await this.runInTx(
+          tx,
+          args.orderId,
+          reserve.awaitingStatus,
+          {
+            tenantId: args.tenantId,
+            actorUserId: args.actorUserId ?? null,
+            source: 'system',
+            reason: `stock_shortage→${reserve.awaitingStatus}`,
+            skipStockEffects: true,
+          },
+          opts,
+        )
+        return { appliedStatus: tr.appliedStatus, reserved: false, tr }
+      },
+      { timeout: 30_000, maxWait: 15_000 },
+    )
+    if (result.tr && result.tr.fromStatus !== result.tr.appliedStatus) {
+      void this.outbox?.dispatchBatch(25)
+      this.changeHooks?.emit({
+        tenantId: args.tenantId,
+        orderId: args.orderId,
+        fromStatus: result.tr.fromStatus,
+        toStatus: result.tr.appliedStatus,
+        fromStageId: result.tr.fromStageId ?? null,
+        toStageId: result.tr.toStageId ?? null,
+        actorUserId: args.actorUserId ?? null,
+        source: 'system',
+      })
+    }
+    return { appliedStatus: result.appliedStatus, reserved: result.reserved }
   }
 
   /**
