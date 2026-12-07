@@ -368,32 +368,116 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
 }
 
 /** Expédition : titre, onglets, pipeline, poste de scan 340 px (sticky) et liste à droite. */
-export function ExpeditionPageSkeleton() {
+/** Page header row under the topbar (48 px, as Commandes): start bars + action pills at the end. */
+function HeaderRow({ start, actions }: { start: number[]; actions: number[] }) {
   return (
-    <Root className="mx-auto flex w-full max-w-[1600px] flex-col gap-3">
-      <SkeletonBar value width={160} className="my-2" />
-      <SkeletonTabs count={4} />
-      <Card className="grid grid-cols-5 gap-4 p-4">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="space-y-3">
-            <SkeletonBar width={skeletonBarWidth(i)} />
+    <div className="flex h-12 shrink-0 items-center gap-6 border-b border-surface-border-subtle bg-surface-1 px-5">
+      {start.map((w, i) => (
+        <SkeletonBar key={i} width={w} className={i === 0 ? 'ms-2' : undefined} />
+      ))}
+      <div className="ms-auto flex items-center gap-2">
+        {actions.map((w, i) => (
+          <div key={i} className="h-7 rounded-full border border-input" style={{ width: w }} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Shared KPI strip frame: label + value bars per cell, sparkline slot kept. */
+function KpiStripFrame({ cells }: { cells: number }) {
+  return (
+    <div className="flex items-stretch overflow-hidden rounded-xl bg-card p-2 shadow-card">
+      {Array.from({ length: cells }).map((_, i) => (
+        <div
+          key={i}
+          className={cn(
+            'flex min-w-36 flex-1 items-end justify-between gap-3 px-4 py-2',
+            i > 0 && 'border-s border-surface-border-subtle',
+          )}
+        >
+          <div className="min-w-0 flex-1 space-y-3 py-1">
+            <SkeletonBar width={skeletonBarWidth(i)} className="max-w-28" />
             <SkeletonBar value width={40} />
           </div>
-        ))}
-      </Card>
-      <div className="grid grid-cols-[340px_minmax(0,1fr)] items-start gap-4">
-        <Card className="space-y-4 p-4">
-          <SkeletonBar width={128} />
-          <Field className="h-12 w-full" />
-          <SkeletonText lines={3} />
-        </Card>
-        <Card className="overflow-hidden">
-          <div className="flex h-11 items-center gap-6 border-b border-surface-border px-4">
-            {[72, 96, 64].map((w, i) => (
+          <span className="mb-0.5 inline-block h-6 w-18 shrink-0" aria-hidden />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Expédition: header row, KPI strip (5), scan station card left, tabbed table card right. */
+export function ExpeditionPageSkeleton() {
+  return (
+    <Root className="flex w-full flex-col">
+      <HeaderRow start={[120]} actions={[160, 28, 144]} />
+      <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
+        <KpiStripFrame cells={5} />
+        <div className="grid grid-cols-[360px_minmax(0,1fr)] items-start gap-4">
+          <Card className="overflow-hidden p-0">
+            <div className="flex h-11 items-center border-b border-surface-border-subtle px-4">
+              <SkeletonBar width={96} />
+              <SkeletonBar width={72} className="ms-auto" />
+            </div>
+            <div className="space-y-3 p-4">
+              <Field className="h-12 w-full" />
+              <SkeletonBar width={200} />
+              <div className="grid grid-cols-3 gap-2">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="space-y-2 rounded-xl bg-surface-secondary px-2.5 py-2">
+                    <SkeletonBar value width={24} />
+                    <SkeletonBar width={48} />
+                  </div>
+                ))}
+              </div>
+              <SkeletonText lines={3} />
+            </div>
+          </Card>
+          <Card className="overflow-hidden p-0">
+            <div className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4">
+              {[104, 72, 72, 56].map((w, i) => (
+                <SkeletonBar key={i} width={w} />
+              ))}
+            </div>
+            <div className="flex h-[31px] items-center gap-6 bg-surface-secondary px-4">
+              {[64, 88, 40, 40, 48].map((w, i) => (
+                <SkeletonBar key={i} width={w} className={i === 2 ? 'ms-auto' : undefined} />
+              ))}
+            </div>
+            <ListRows rows={4} cols={3} />
+          </Card>
+        </div>
+      </div>
+    </Root>
+  )
+}
+
+const RETURNS_COLUMNS = ['20%', '18%', '14%', '14%', '14%', '20%']
+const RETURNS_CELLS: SkeletonCellKind[] = ['medium', 'medium', 'short', 'badge', 'money', 'short']
+
+/** Retours: header row (Scanner), KPI strip (4), table card with pill tabs + search + 8 rows. */
+export function ReturnsPageSkeleton() {
+  return (
+    <Root className="flex w-full flex-col">
+      <HeaderRow start={[]} actions={[104]} />
+      <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
+        <KpiStripFrame cells={4} />
+        <Card className="overflow-hidden p-0">
+          <div className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4">
+            {[40, 80, 72, 72, 56].map((w, i) => (
               <SkeletonBar key={i} width={w} />
             ))}
+            <div className="ms-auto h-7 w-56 rounded-lg border border-input" />
+            <div className="h-7 w-20 rounded-full border border-input" />
           </div>
-          <ListRows rows={4} />
+          <SkeletonTable
+            rows={8}
+            columnWidths={RETURNS_COLUMNS}
+            cellKinds={RETURNS_CELLS}
+            rowHeight={33}
+            className="rounded-none shadow-none"
+          />
         </Card>
       </div>
     </Root>
@@ -403,18 +487,20 @@ export function ExpeditionPageSkeleton() {
 /** Colis d’un lot : retour + recherche + filtres + tableau. */
 export function ExpeditionLotParcelsSkeleton() {
   return (
-    <Root className="mx-auto flex w-full max-w-[1400px] flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <SkeletonBar value width={224} />
-        <Field className="w-28" />
+    <Root className="flex h-full min-h-0 flex-col bg-surface-1">
+      <HeaderRow start={[96, 120, 88]} actions={[112, 128]} />
+      <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
+        <KpiStripFrame cells={4} />
+        <Card className="overflow-hidden p-0">
+          <div className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4">
+            {[40, 72, 64, 64, 72, 88].map((w, i) => (
+              <SkeletonBar key={i} width={w} />
+            ))}
+            <div className="ms-auto h-7 w-56 rounded-lg border border-input" />
+          </div>
+          <SkeletonTable rows={8} columns={8} rowHeight={48} className="rounded-none shadow-none" />
+        </Card>
       </div>
-      <Field className="w-full max-w-md" />
-      <div className="flex flex-wrap gap-4 py-1">
-        {[64, 80, 72, 88, 60].map((w, i) => (
-          <SkeletonBar key={i} width={w} />
-        ))}
-      </div>
-      <SkeletonTable rows={12} columns={6} rowHeight={44} />
     </Root>
   )
 }

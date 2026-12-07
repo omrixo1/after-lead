@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Check, FileText, Printer, Search, X } from 'lucide-react'
+import { Check, FileText, PackageSearch, Printer, Search, X } from 'lucide-react'
 
-import { Button, Checkbox, ConfirmDialog, Input, toast } from '@afterlead/ui'
+import { Button, Card, Checkbox, ConfirmDialog, StatusPill, toast } from '@afterlead/ui'
 import { formatMoney, shortLabelCode } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
+import { KpiStrip } from '@/components/charts'
+import { dt } from '@/components/data-table'
+import { CompactEmpty } from '@/components/layout/CompactEmpty'
+import { PageHeaderRow, SegmentTabs } from '@/components/layout/PageHeaderRow'
 import {
   StickyChromeFrame,
   StickyTableShell,
@@ -35,9 +39,10 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { parcelStatusChip } from '@/lib/expedition-parcel-status'
 import { bagsFormat, cleanRef } from '@/pages/orders/label-scan-view'
+import { OrderStatusIcon } from '@/pages/orders/order-status-visuals'
 import { printManifestPdf } from '@/pages/expedition/print-manifest'
 
-const FILTERS: Array<{ id: LotParcelsFilter | 'all'; key: MessageKey }> = [
+const FILTERS: Array<{ id: NonNullable<LotParcelsFilter> | 'all'; key: MessageKey }> = [
   { id: 'all', key: 'exp.parcels.filter.all' },
   { id: 'toHand', key: 'exp.parcels.filter.toHand' },
   { id: 'handed', key: 'exp.parcels.filter.handed' },
@@ -124,6 +129,7 @@ export function ExpeditionLotParcelsPage() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next,
     enabled: Boolean(token && scope && lotId && isLot),
+    placeholderData: keepPreviousData,
   })
 
   const stationQ = useInfiniteQuery({
@@ -185,6 +191,7 @@ export function ExpeditionLotParcelsPage() {
     initialPageParam: null as string | null,
     getNextPageParam: () => null,
     enabled: Boolean(token && scope && viewScope),
+    placeholderData: keepPreviousData,
   })
 
   const lotMeta: LotParcelsPage | undefined = lotQ.data?.pages[0]
@@ -382,35 +389,26 @@ export function ExpeditionLotParcelsPage() {
   const selectedCount = selectAllMatching ? total : selected.size
 
   if (loading && rows.length === 0) {
-    return (
-      <div className="p-4">
-        <ExpeditionLotParcelsSkeleton />
-      </div>
-    )
+    return <ExpeditionLotParcelsSkeleton />
   }
 
   const toolbar = (
     <div
       ref={chrome.toolbarRowRef}
-      className="flex flex-col gap-2 border-b border-neutral-200 bg-card px-3 py-2.5 dark:border-neutral-800"
+      className="flex flex-col gap-2 rounded-t-[20px] border-b border-surface-border-subtle bg-card px-2 py-2"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[12rem] flex-1">
-          <Search
-            className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-neutral-400"
-            aria-hidden
-          />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('exp.parcels.search')}
-            aria-label={t('exp.parcels.search')}
-            className="ps-8"
-          />
-        </div>
-        {isLot
-          ? FILTERS.map((f) => {
-              const active = (f.id === 'all' && !filter) || filter === f.id
+      <div className="flex min-h-7 flex-wrap items-center gap-1">
+        {isLot ? (
+          <SegmentTabs<NonNullable<LotParcelsFilter> | 'all'>
+            ariaLabel={t('exp.parcels.title')}
+            value={filter ?? 'all'}
+            onChange={(id) => {
+              const next = new URLSearchParams(params)
+              if (id === 'all') next.delete('filter')
+              else next.set('filter', String(id))
+              setParams(next, { replace: true })
+            }}
+            items={FILTERS.map((f) => {
               const counts = lotMeta?.filterCounts
               const n =
                 f.id === 'all'
@@ -426,45 +424,32 @@ export function ExpeditionLotParcelsPage() {
                           : f.id === 'carrierError'
                             ? counts?.carrierError
                             : undefined
-              return (
-                <button
-                  key={String(f.id)}
-                  type="button"
-                  className={cn(
-                    'rounded-full px-2.5 py-1 text-body-sm',
-                    active
-                      ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200',
-                  )}
-                  onClick={() => {
-                    const next = new URLSearchParams(params)
-                    if (f.id === 'all') next.delete('filter')
-                    else next.set('filter', String(f.id))
-                    setParams(next, { replace: true })
-                  }}
-                >
-                  {t(f.key)}
-                  {n != null ? ` ${n}` : ''}
-                </button>
-              )
-            })
-          : null}
+              return { id: f.id, label: t(f.key), count: n ?? null }
+            })}
+          />
+        ) : null}
+        <label className="ms-auto flex h-7 w-[16.25rem] min-w-[180px] shrink items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
+          <Search className="size-3.5 shrink-0" aria-hidden />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('exp.parcels.search')}
+            aria-label={t('exp.parcels.search')}
+            className="w-full min-w-0 bg-transparent text-body-md text-foreground outline-none placeholder:text-muted-foreground"
+          />
+        </label>
       </div>
       {selectedCount > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-900 px-3 py-2 text-body-md text-white dark:bg-neutral-100 dark:text-neutral-900">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-secondary px-3 py-1.5 text-body-md text-content">
           <span>
             {selectAllMatching
               ? t('exp.parcels.selectAllMatching', { count: total })
               : t(selectedCount === 1 ? 'exp.parcels.selected.one' : 'exp.parcels.selected', { count: selectedCount })}
           </span>
           {!selectAllMatching && total > selectedCount ? (
-            <button
-              type="button"
-              className="font-medium text-sky-300 underline-offset-2 hover:underline dark:text-sky-700"
-              onClick={() => setSelectAllMatching(true)}
-            >
+            <Button type="button" variant="link" size="sm" onClick={() => setSelectAllMatching(true)}>
               {t('exp.parcels.selectAllN', { count: total })}
-            </button>
+            </Button>
           ) : null}
           <span className="flex-1" />
           <Button type="button" size="sm" variant="secondary" loading={busy === 'reprint'} onClick={() => void onBulkReprint()}>
@@ -472,7 +457,7 @@ export function ExpeditionLotParcelsPage() {
             {t('exp.parcels.bulkReprint')}
           </Button>
           {isLot && canHandOver ? (
-            <Button type="button" size="sm" loading={busy === 'hand'} onClick={() => setAsk('hand')}>
+            <Button type="button" size="sm" variant="primary" loading={busy === 'hand'} onClick={() => setAsk('hand')}>
               <Check />
               {t('exp.parcels.bulkHandOver')}
             </Button>
@@ -480,17 +465,18 @@ export function ExpeditionLotParcelsPage() {
           <Button type="button" size="sm" variant="secondary" loading={busy === 'cancel'} onClick={() => setAsk('cancel')}>
             {t('exp.parcels.bulkCancel')}
           </Button>
-          <button
+          <Button
             type="button"
-            className="inline-flex items-center gap-1 opacity-80 hover:opacity-100"
+            variant="tertiary"
+            size="sm"
             onClick={() => {
               setSelected(new Set())
               setSelectAllMatching(false)
             }}
           >
-            <X className="size-3.5" aria-hidden />
+            <X />
             {t('common.cancel')}
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>
@@ -498,21 +484,29 @@ export function ExpeditionLotParcelsPage() {
 
   let listBody: ReactNode
   if (error) {
-    listBody = <p className="text-body-md text-red-600">{t('exp.error.load')}</p>
+    listBody = (
+      <Card className="overflow-clip p-0">
+        {toolbar}
+        <p className="px-4 py-6 text-center text-body-md text-critical-strong">{t('exp.error.load')}</p>
+      </Card>
+    )
   } else if (rows.length === 0) {
     listBody = (
-      <p className="rounded-xl border border-neutral-200 px-4 py-10 text-center text-body-md text-neutral-500 dark:border-neutral-800">
-        {t('exp.parcels.empty')}
-      </p>
+      <Card className="overflow-clip p-0">
+        {toolbar}
+        <CompactEmpty icon={PackageSearch} title={t('exp.parcels.empty')} />
+      </Card>
     )
   } else {
     listBody = (
-      <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+      <Card className="overflow-clip p-0">
         <StickyChromeFrame chrome={chrome} toolbar={toolbar}>
           <div
             data-dt-column-header
             className={cn(
-              'grid gap-2 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-body-xs uppercase tracking-wide text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900',
+              'grid h-[31px] items-center gap-2 border-b border-surface-border-subtle px-3',
+              dt.header,
+              dt.headerBg,
               COLS,
             )}
           >
@@ -537,10 +531,10 @@ export function ExpeditionLotParcelsPage() {
               <div
                 key={row.orderId}
                 className={cn(
-                  'absolute left-0 top-0 grid w-full items-center gap-2 border-b border-neutral-100 px-3 text-body-md dark:border-neutral-800',
+                  'absolute left-0 top-0 grid w-full items-center gap-2 border-b border-surface-border-subtle px-3 text-body-md',
                   COLS,
-                  selected.has(row.orderId) || selectAllMatching ? 'bg-sky-50/80 dark:bg-sky-950/30' : 'bg-white dark:bg-neutral-950',
-                  row.lastError && 'bg-red-50/60 dark:bg-red-950/20',
+                  selected.has(row.orderId) || selectAllMatching ? 'bg-[var(--dt-selected)]' : 'bg-surface-2 hover:bg-surface-hover',
+                  row.lastError && 'bg-critical-soft/40',
                 )}
                 style={{ height: v.size, transform: `translateY(${v.start}px)` }}
               >
@@ -553,26 +547,32 @@ export function ExpeditionLotParcelsPage() {
                   #{cleanRef(row.ref)}
                 </Link>
                 <span className="min-w-0 truncate font-medium">{row.customerName}</span>
-                <span className="whitespace-nowrap tabular-nums text-neutral-600 dark:text-neutral-300" dir="ltr">
+                <span className="whitespace-nowrap tabular-nums text-content-secondary" dir="ltr">
                   {row.customerPhone ?? '—'}
                 </span>
-                <span className="truncate text-neutral-500">{row.governorate ?? '—'}</span>
-                <span className="truncate text-neutral-500">{bagsFormat(t, row.bags ?? [])}</span>
-                <span className="truncate font-mono text-body-sm text-neutral-600 dark:text-neutral-300" dir="ltr">
+                <span className="truncate text-content-secondary">{row.governorate ?? '—'}</span>
+                <span className="truncate text-content-secondary">{bagsFormat(t, row.bags ?? [])}</span>
+                <span className="truncate font-mono text-body-sm text-content-secondary" dir="ltr">
                   {tracking || '—'}
                 </span>
-                <span className="truncate tabular-nums text-neutral-500">
+                <span className="truncate tabular-nums text-content-secondary">
                   {row.syncedAt ? formatAppTime(row.syncedAt) : '—'}
                 </span>
                 <span className="whitespace-nowrap text-end tabular-nums font-semibold">
                   {formatMoney(row.cod, row.currency)}
                 </span>
-                <span className={cn('truncate rounded-full px-2 py-0.5 text-body-xs', chip.className)}>{t(chip.key)}</span>
+                <span className="min-w-0">
+                  <StatusPill
+                    label={t(chip.key)}
+                    tone={chip.tone}
+                    icon={chip.key === 'exp.parcels.status.delivered' ? <OrderStatusIcon status="DELIVERED" /> : undefined}
+                  />
+                </span>
               </div>
             )
           })}
         </div>
-        <footer className="border-t border-neutral-200 bg-neutral-50 px-3 py-2 text-body-md font-semibold tabular-nums dark:border-neutral-800 dark:bg-neutral-900">
+        <footer className="border-t border-surface-border-subtle bg-surface-secondary px-3 py-2 text-body-md font-semibold tabular-nums">
           {t('exp.parcels.footerRange', {
             from: rows.length ? 1 : 0,
             to: rows.length,
@@ -580,81 +580,75 @@ export function ExpeditionLotParcelsPage() {
             amount: formatMoney(filteredCod, currency),
           })}
         </footer>
-      </div>
+      </Card>
     )
   }
+
+  const crumb = (
+    <nav className="flex min-w-0 items-center gap-1.5 text-nav text-content-secondary">
+      <Link to="/app/orders/expedition" className="font-medium hover:underline">
+        {t('exp.parcels.crumb')}
+      </Link>
+      {isLot && lotMeta?.carrier?.name ? (
+        <>
+          <span aria-hidden>/</span>
+          <LivreurLogo carrierKey={lotMeta.carrier.carrierKey ?? 'none'} size="sm" />
+          <span className="truncate font-medium text-content">{lotMeta.carrier.name}</span>
+        </>
+      ) : null}
+      <span aria-hidden>/</span>
+      <span className="font-mono font-medium text-content" dir="ltr">
+        {isLot ? (lotMeta?.lotRef ?? '…') : (stationQ.data?.pages[0]?.title ?? t('exp.parcels.title'))}
+      </span>
+      {isLot && lotMeta?.day ? (
+        <span className="ms-1 rounded-full bg-fill px-2 py-0.5 text-body-sm text-content-secondary">{shortDate(lotMeta.day)}</span>
+      ) : null}
+    </nav>
+  )
+
+  const lotActions =
+    isLot && lotMeta ? (
+      <>
+        <Button type="button" variant="secondary" loading={busy === 'manifest'} onClick={() => void onLotManifest()}>
+          <FileText />
+          {t('exp.card.manifest')}
+        </Button>
+        {!lotMeta.handed && canHandOver ? (
+          <Button type="button" variant="primary" loading={busy === 'lotHand'} onClick={() => setAsk('lotHand')}>
+            <Check />
+            {t('exp.card.handOver')}
+          </Button>
+        ) : null}
+      </>
+    ) : null
 
   return (
     <StickyTableShell
       className="h-full min-h-0"
       scrollRef={scrollRef}
-      contentClassName="mx-auto flex w-full max-w-[1600px] flex-col gap-3 p-3 sm:p-4"
+      header={<PageHeaderRow actions={lotActions}>{crumb}</PageHeaderRow>}
+      contentClassName="gap-4 px-5 pb-5 pt-4"
     >
-      <nav className="flex flex-wrap items-center gap-1.5 text-nav text-neutral-500">
-        <Link to="/app/orders/expedition" className="font-medium hover:underline">
-          {t('exp.parcels.crumb')}
-        </Link>
-        {isLot && lotMeta?.carrier?.name ? (
-          <>
-            <span aria-hidden>/</span>
-            <span className="font-medium text-neutral-700 dark:text-neutral-200">{lotMeta.carrier.name}</span>
-          </>
-        ) : null}
-        <span aria-hidden>/</span>
-        <span className="font-mono font-medium text-neutral-800 dark:text-neutral-100" dir="ltr">
-          {isLot ? (lotMeta?.lotRef ?? '…') : (stationQ.data?.pages[0]?.title ?? t('exp.parcels.title'))}
-        </span>
-      </nav>
-
       {isLot && lotMeta ? (
-        <header className="flex flex-wrap items-start gap-3 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
-          <LivreurLogo carrierKey={lotMeta.carrier?.carrierKey ?? 'none'} size="md" />
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-page-title tracking-tight">{lotMeta.carrier?.name ?? lotMeta.lotRef}</h1>
-            <p className="text-page-title text-neutral-500">
-              {lotMeta.day ? shortDate(lotMeta.day) : null}
-              {lotMeta.day ? ' · ' : null}
-              <span className="font-mono" dir="ltr">
-                {lotMeta.lotRef}
-              </span>
-            </p>
-            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div>
-                <b className="block text-heading-lg tabular-nums">{lotMeta.orderCount ?? lotMeta.total}</b>
-                <span className="text-label-sm text-neutral-500">{t('exp.livreur.colisLabel')}</span>
-              </div>
-              <div>
-                <b className="block text-heading-lg tabular-nums">{formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency)}</b>
-                <span className="text-body-sm text-neutral-500">{t('exp.parcels.col.cod')}</span>
-              </div>
-              <div>
-                <b className="block text-heading-lg tabular-nums">
-                  {lotMeta.scannedCount ?? lotMeta.orderCount ?? 0}/{lotMeta.orderCount ?? lotMeta.total}
-                </b>
-                <span className="text-body-sm text-neutral-500">{t('exp.station.sessionScanned')}</span>
-              </div>
-              <div>
-                <b className="block text-heading-lg tabular-nums">{lotMeta.remisCount ?? 0}</b>
-                <span className="text-badge text-neutral-500">{t('exp.counter.handed')}</span>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="sm" loading={busy === 'manifest'} onClick={() => void onLotManifest()}>
-              <FileText />
-              {t('exp.card.manifest')}
-            </Button>
-            {!lotMeta.handed && canHandOver ? (
-              <Button type="button" size="sm" loading={busy === 'lotHand'} onClick={() => setAsk('lotHand')}>
-                <Check />
-                {t('exp.card.handOver')}
-              </Button>
-            ) : null}
-          </div>
-        </header>
+        <KpiStrip
+          aria-label={t('exp.counters.label')}
+          items={[
+            { key: 'parcels', label: t('exp.col.parcels'), value: lotMeta.orderCount ?? lotMeta.total },
+            {
+              key: 'cod',
+              label: t('exp.parcels.col.cod'),
+              value: formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency),
+            },
+            {
+              key: 'scanned',
+              label: t('exp.kpi.scanned'),
+              value: `${lotMeta.scannedCount ?? lotMeta.orderCount ?? 0}/${lotMeta.orderCount ?? lotMeta.total}`,
+            },
+            { key: 'handed', label: t('exp.counter.handed'), value: lotMeta.remisCount ?? 0 },
+          ]}
+        />
       ) : null}
 
-      {error || rows.length === 0 ? toolbar : null}
       {listBody}
 
       <ConfirmDialog

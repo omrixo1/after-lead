@@ -3,10 +3,11 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Check, ChevronDown, ChevronRight, FileText, Search, Truck, X } from 'lucide-react'
 
-import { Button, ConfirmDialog, Input, Skeleton, Spinner, toast } from '@afterlead/ui'
+import { Button, ConfirmDialog, Input, SkeletonBar, Spinner, toast } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
+import { dt } from '@/components/data-table'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
 import {
   fetchExpeditionHistory,
@@ -22,6 +23,7 @@ import { openManifestsPdf, openPendingPdfTab } from '@/lib/shipping-api'
 import { isTunisToday, shortDate } from '@/lib/tunis-day'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
+import { CompactEmpty } from '@/components/layout/CompactEmpty'
 import { printManifestPdf } from '@/pages/expedition/print-manifest'
 
 export type TodayFilter = 'sent' | 'handed' | null
@@ -29,7 +31,9 @@ export type TodayFilter = 'sent' | 'handed' | null
 /** Parcels of a livreur being sent right now (before the server lists them in its manifest). */
 export type PendingSend = { carrierId: string; name: string; carrierKey: string; count: number }
 
-const CARD = 'rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900'
+const CARD = 'rounded-[20px] bg-surface-2 shadow-card'
+/** Livreur row grid — shared by the column header and the rows. */
+const ROW_GRID = 'grid grid-cols-[14px_minmax(140px,190px)_minmax(0,1fr)_64px_80px_minmax(140px,210px)] items-center gap-3 px-3.5'
 
 type LivreurGroup = {
   key: string
@@ -182,8 +186,8 @@ export function TodayColumn({
           {lateGroups.map((g) => {
             const open = lateOpen.has(g.key)
             return (
-              <div key={g.key} className="overflow-hidden rounded-xl border border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40">
-                <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-body-md text-red-900 dark:text-red-100">
+              <div key={g.key} className="overflow-hidden rounded-xl bg-critical-soft text-critical-strong">
+                <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-body-md">
                   <LivreurLogo carrierKey={g.carrier.carrierKey} size="sm" />
                   <p className="min-w-0 flex-1 font-semibold">
                     {t(g.orderCount === 1 ? 'exp.late.banner.one' : 'exp.late.banner', {
@@ -227,7 +231,7 @@ export function TodayColumn({
                   ) : null}
                 </div>
                 {open ? (
-                  <ul className="space-y-1 border-t border-red-200 bg-white/70 px-2 py-2 dark:border-red-900 dark:bg-neutral-950/40">
+                  <ul className="space-y-1 border-t border-current/15 bg-surface-2 px-2 py-2 text-content">
                     {g.pickups.map((card) => (
                       <li key={card.lotId}>
                         <PickupRow
@@ -264,7 +268,7 @@ export function TodayColumn({
           {filter ? (
             <button
               type="button"
-              className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-body-sm hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+              className="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-body-sm text-content hover:bg-fill-hover"
               onClick={onClearFilter}
             >
               {t('exp.today.filter', { label: t(filter === 'sent' ? 'exp.counter.sent' : 'exp.counter.handed') })}
@@ -276,17 +280,36 @@ export function TodayColumn({
       ) : null}
 
       {loading ? (
-        <div className="space-y-3" aria-busy>
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-36 w-full rounded-xl" />
+        <div className={cn(!hideTitle && CARD, 'overflow-hidden')} aria-busy>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={cn(ROW_GRID, 'h-14 border-b border-surface-border-subtle last:border-b-0')}>
+              <span />
+              <SkeletonBar width={120} />
+              <SkeletonBar width={180} />
+              <SkeletonBar width={24} className="ms-auto" />
+              <SkeletonBar width={48} className="ms-auto" />
+              <SkeletonBar width={80} className="ms-auto" />
+            </div>
           ))}
         </div>
       ) : groups.length === 0 && ghosts.length === 0 ? (
-        <p className={cn(CARD, 'px-4 py-8 text-center text-body-md text-neutral-500')}>
-          {filter ? t('exp.today.noMatch') : t('exp.today.empty')}
-        </p>
+        <div className={cn(!hideTitle && CARD)}>
+          <CompactEmpty
+            icon={Truck}
+            title={filter ? t('exp.today.noMatch') : t('exp.today.emptyTitle')}
+            line={filter ? undefined : t('exp.today.emptyLine')}
+          />
+        </div>
       ) : (
         <div className={cn(!hideTitle && CARD, 'overflow-x-auto')}>
+          <div role="row" className={cn(ROW_GRID, 'h-[31px] min-w-[640px]', dt.header, dt.headerBg)}>
+            <span />
+            <span>{t('exp.col.livreur')}</span>
+            <span>{t('exp.col.progress')}</span>
+            <span className="text-end">{t('exp.col.parcels')}</span>
+            <span className="text-end">{t('exp.parcels.col.cod')}</span>
+            <span className="text-end">{t('exp.parcels.col.status')}</span>
+          </div>
           {groups.map((g) => {
             const pendingHere = pending.find((p) => p.carrierId === g.carrier.id)
             const remisN = g.pickups.filter((p) => p.handed).reduce((s, p) => s + p.orderCount, 0)
@@ -295,10 +318,10 @@ export function TodayColumn({
             const barTotal = Math.max(1, remisN + toHandN + sendingN)
             const open = livreurOpen.has(g.key)
             return (
-              <article key={g.key} className={cn('overflow-hidden border-b border-neutral-100 last:border-b-0 dark:border-neutral-800')}>
+              <article key={g.key} className="min-w-[640px] overflow-hidden border-b border-surface-border-subtle last:border-b-0">
                 <button
                   type="button"
-                  className="grid w-full grid-cols-[14px_minmax(140px,190px)_minmax(0,1fr)_64px_80px_minmax(140px,210px)] items-center gap-3 px-3.5 py-3 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
+                  className={cn(ROW_GRID, 'w-full py-2.5 text-start hover:bg-surface-hover')}
                   aria-expanded={open}
                   onClick={() =>
                     setLivreurOpen((prev) => {
@@ -310,26 +333,26 @@ export function TodayColumn({
                   }
                 >
                   <ChevronRight
-                    className={cn('size-3.5 text-neutral-400 transition-transform', open && 'rotate-90')}
+                    className={cn('size-3.5 text-content-secondary transition-transform rtl:rotate-180', open && 'rotate-90 rtl:rotate-90')}
                     aria-hidden
                   />
                   <div className="flex min-w-0 items-center gap-2.5">
                     <LivreurLogo carrierKey={g.carrier.carrierKey} size="sm" />
                     <div className="min-w-0">
                       <div className="truncate text-body-md">{g.carrier.name}</div>
-                      <div className="text-body-sm text-neutral-500">
+                      <div className="text-body-sm text-content-secondary">
                         {t(g.pickups.length === 1 ? 'exp.livreur.pickup.one' : 'exp.livreur.pickups', { n: g.pickups.length })}
                         {g.carrier.carrierKey !== 'internal' ? ` · ${t('exp.livreur.api')}` : ''}
                       </div>
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="flex h-1.5 overflow-hidden rounded bg-neutral-200 dark:bg-neutral-700">
-                      {remisN > 0 ? <i className="block h-full bg-emerald-600" style={{ width: `${(remisN / barTotal) * 100}%` }} /> : null}
-                      {toHandN > 0 ? <i className="block h-full bg-amber-500" style={{ width: `${(toHandN / barTotal) * 100}%` }} /> : null}
-                      {sendingN > 0 ? <i className="block h-full bg-sky-600" style={{ width: `${(sendingN / barTotal) * 100}%` }} /> : null}
+                    <div className="flex h-1.5 overflow-hidden rounded bg-fill-active">
+                      {remisN > 0 ? <i className="block h-full bg-[var(--chart-status-inDelivery)]" style={{ width: `${(remisN / barTotal) * 100}%` }} /> : null}
+                      {toHandN > 0 ? <i className="block h-full bg-[var(--chart-status-pending)]" style={{ width: `${(toHandN / barTotal) * 100}%` }} /> : null}
+                      {sendingN > 0 ? <i className="block h-full bg-[var(--chart-muted)]" style={{ width: `${(sendingN / barTotal) * 100}%` }} /> : null}
                     </div>
-                    <div className="mt-1 flex flex-wrap gap-x-2.5 text-[11.5px] text-neutral-500">
+                    <div className="mt-1 flex flex-wrap gap-x-2.5 text-body-xs text-content-secondary">
                       {remisN > 0 ? <span>{t('exp.livreur.remis', { n: remisN })}</span> : null}
                       {toHandN > 0 ? <span>{t('exp.livreur.toHand', { n: toHandN })}</span> : null}
                       {sendingN > 0 ? <span>{t('exp.livreur.sending', { n: sendingN })}</span> : null}
@@ -337,19 +360,17 @@ export function TodayColumn({
                   </div>
                   <div className="text-end tabular-nums">
                     <div className="text-body-md font-semibold">{g.orderCount}</div>
-                    <div className="text-body-xs text-neutral-500">{t('exp.livreur.colisLabel')}</div>
+                    <div className="text-body-xs text-content-secondary">{t('exp.livreur.colisLabel')}</div>
                   </div>
                   <div className="text-end tabular-nums">
                     <div className="text-body-md font-semibold">{formatMoney(g.totalCod, g.currency).replace(/\s*TND$/, '')}</div>
-                    <div className="text-body-xs text-neutral-500">{t('exp.livreur.codLabel')}</div>
+                    <div className="text-body-xs text-content-secondary">{t('exp.livreur.codLabel')}</div>
                   </div>
                   <div className="flex justify-end">
                     <span
                       className={cn(
-                        'rounded-full px-2.5 py-0.5 text-[11.5px] font-medium',
-                        g.anyOpen
-                          ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200'
-                          : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200',
+                        'rounded-full px-2 py-0.5 text-badge',
+                        g.anyOpen ? 'bg-caution-soft text-caution-strong' : 'bg-info-soft text-info-strong',
                       )}
                     >
                       {g.anyOpen
@@ -363,9 +384,9 @@ export function TodayColumn({
                   </div>
                 </button>
                 {!open ? null : (
-                <div className="border-t border-neutral-100 bg-neutral-50/80 dark:border-neutral-800 dark:bg-neutral-950/40">
+                <div className="border-t border-surface-border-subtle bg-surface-secondary">
 
-                <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                <ul className="divide-y divide-surface-border-subtle">
                   {(() => {
                     // Ramassage N = creation order for this livreur today (open + remis), not only open ones.
                     const ranked = [...g.pickups].sort((a, b) => {
@@ -383,7 +404,7 @@ export function TodayColumn({
                           <li className="px-3 py-2.5">
                             <button
                               type="button"
-                              className="inline-flex w-full items-center gap-1.5 text-start text-body-md text-emerald-800 dark:text-emerald-200"
+                              className="inline-flex w-full items-center gap-1.5 text-start text-body-md text-content-secondary"
                               aria-expanded={handedExpanded}
                               onClick={() =>
                                 setHandedOpen((prev) => {
@@ -461,16 +482,16 @@ export function TodayColumn({
             )
           })}
           {ghosts.map((g) => (
-            <article key={`pending-${g.carrierId}`} className="flex items-center gap-3 border-t border-neutral-100 p-3 dark:border-neutral-800">
+            <article key={`pending-${g.carrierId}`} className="flex items-center gap-3 border-t border-surface-border-subtle p-3">
               <LivreurLogo carrierKey={g.carrierKey} size="sm" />
               <div className="min-w-0 flex-1">
                 <h3 className="truncate text-body-md tracking-tight">{g.name}</h3>
-                <p className="flex items-center gap-1 text-body-sm text-amber-700 dark:text-amber-300">
+                <p className="flex items-center gap-1 text-body-sm text-caution-strong">
                   <Spinner className="size-3" />
                   {t('exp.card.inProgress', { count: g.count })}
                 </p>
               </div>
-              <Truck className="size-5 text-neutral-400" aria-hidden />
+              <Truck className="size-5 text-content-secondary" aria-hidden />
             </article>
           ))}
         </div>
@@ -539,27 +560,27 @@ function PickupRow({
   return (
     <div
       className={cn(
-        'mt-2 border-t border-neutral-100 pt-2 first:mt-0 first:border-t-0 first:pt-0 dark:border-neutral-800',
+        'mt-2 border-t border-surface-border-subtle pt-2 first:mt-0 first:border-t-0 first:pt-0',
         highlightManifestId && card.manifestId === highlightManifestId && 'rounded-md bg-primary/5 px-2 py-1',
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-body-md text-neutral-900 dark:text-neutral-50">
+          <p className="text-body-md text-content">
             {pickupN != null ? t('exp.pickup.n', { n: pickupN }) : card.ref}
-            {meta ? <span className="ms-2 font-normal text-neutral-500">{meta}</span> : null}
+            {meta ? <span className="ms-2 font-normal text-content-secondary">{meta}</span> : null}
           </p>
-          <p className="text-body-sm text-neutral-500">
+          <p className="text-body-sm text-content-secondary">
             {t(card.orderCount === 1 ? 'exp.card.meta.one' : 'exp.card.meta', {
               count: card.orderCount,
               amount: formatMoney(card.totalCod, card.currency),
             })}
           </p>
-          <p className="text-body-sm tabular-nums text-neutral-600 dark:text-neutral-300">
+          <p className="text-body-sm tabular-nums text-content-secondary">
             {t('exp.card.progress', { scanned, total: card.orderCount, remis })}
           </p>
           {pickupN != null ? (
-            <p className="font-mono text-body-xs text-neutral-400" dir="ltr">
+            <p className="font-mono text-body-xs text-content-secondary" dir="ltr">
               {card.ref}
             </p>
           ) : null}
@@ -656,10 +677,10 @@ function HistorySection({
   }
 
   return (
-    <section className="mt-1">
+    <section className="border-t border-surface-border-subtle px-3.5 py-2.5">
       <button
         type="button"
-        className="flex w-full items-center gap-1.5 text-start text-body-md text-neutral-700 dark:text-neutral-200"
+        className="flex w-full items-center gap-1.5 text-start text-body-md text-content"
         aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
       >
@@ -669,7 +690,7 @@ function HistorySection({
       {expanded ? (
         <div className="mt-2 space-y-2">
           <div className="relative">
-            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-neutral-400" aria-hidden />
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-content-secondary" aria-hidden />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -686,7 +707,7 @@ function HistorySection({
               aria-label={t('exp.history.from')}
               className="w-auto"
             />
-            <span className="text-body-sm text-neutral-500">{t('exp.history.rangeSep')}</span>
+            <span className="text-body-sm text-content-secondary">{t('exp.history.rangeSep')}</span>
             <Input
               type="date"
               value={to}
@@ -698,21 +719,23 @@ function HistorySection({
           {q.isPending ? (
             <div className="space-y-1.5" aria-busy>
               {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-12 w-full rounded-lg" />
+                <div key={i} className="flex h-12 items-center gap-3 rounded-xl bg-surface-secondary px-3">
+                  <SkeletonBar width={140} />
+                  <SkeletonBar width={96} className="ms-auto" />
+                </div>
               ))}
             </div>
           ) : q.isError ? (
-            <p className="text-body-md text-red-600">{t('exp.history.error')}</p>
+            <p className="text-body-md text-critical-strong">{t('exp.history.error')}</p>
           ) : rows.length === 0 ? (
-            <p className="text-body-md text-neutral-500">{t('exp.history.empty')}</p>
+            <p className="text-body-md text-content-secondary">{t('exp.history.empty')}</p>
           ) : (
             <ul className="space-y-1.5">
               {rows.map((r) => (
                 <li
                   key={r.manifestId}
                   className={cn(
-                    CARD,
-                    'flex items-center gap-2.5 px-3 py-2',
+                    'flex items-center gap-2.5 rounded-xl bg-surface-secondary px-3 py-2',
                     highlightManifestId === r.manifestId && 'ring-2 ring-primary',
                   )}
                 >
@@ -720,11 +743,11 @@ function HistorySection({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2 text-body-md">
                       <span className="truncate font-medium">{r.carrier?.name ?? r.carrierLabel ?? '—'}</span>
-                      <span className="font-mono text-body-xs text-neutral-500" dir="ltr">
+                      <span className="font-mono text-body-xs text-content-secondary" dir="ltr">
                         {r.code}
                       </span>
                     </div>
-                    <div className="truncate text-body-sm tabular-nums text-neutral-500">
+                    <div className="truncate text-body-sm tabular-nums text-content-secondary">
                       {shortDate(r.day)} ·{' '}
                       {t(r.orderCount === 1 ? 'exp.card.meta.one' : 'exp.card.meta', {
                         count: r.orderCount,

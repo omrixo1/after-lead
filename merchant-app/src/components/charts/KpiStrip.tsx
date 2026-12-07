@@ -25,6 +25,8 @@ export type KpiStripItem = {
    * Invert colours: increase = red, decrease = green (Retours / Annulées).
    */
   deltaInvert?: boolean
+  /** Neutral secondary figure on the value line (e.g. the COD behind a count). */
+  meta?: string | null
   sparkline?: number[]
   compareSparkline?: number[]
   /** The last sparkline bucket is still in progress (drawn dotted). */
@@ -183,6 +185,11 @@ function KpiStripView({
                         <ValueShimmer loading={loading}>{delta.text}</ValueShimmer>
                       </span>
                     )
+                  ) : null}
+                  {item.meta ? (
+                    <span className="text-delta nums whitespace-nowrap text-content-secondary">
+                      <ValueShimmer loading={loading}>{item.meta}</ValueShimmer>
+                    </span>
                   ) : null}
                 </div>
               </div>

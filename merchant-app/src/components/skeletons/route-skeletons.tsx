@@ -15,6 +15,7 @@ import {
   ExpeditionPageSkeleton,
   HomePageSkeleton,
   PosSellSkeleton,
+  ReturnsPageSkeleton,
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
   WmsStationSkeleton,
@@ -38,14 +39,9 @@ export function RouteSkeleton({ pathname, search }: { pathname: string; search: 
 
   if (path === '/app') return <HomeRouteSkeleton />
   if (path === '/app/orders') return <OrdersRouteSkeleton />
-  if (path === '/app/orders/expedition') {
-    return (
-      <div className="w-full p-3 sm:p-4">
-        <ExpeditionPageSkeleton />
-      </div>
-    )
-  }
-  if (path.startsWith('/app/orders/expedition/')) return withPagePad(<ExpeditionLotParcelsSkeleton />)
+  if (path === '/app/orders/expedition') return <ExpeditionPageSkeleton />
+  if (path === '/app/orders/returns') return <ReturnsPageSkeleton />
+  if (path.startsWith('/app/orders/expedition/')) return <ExpeditionLotParcelsSkeleton />
   if (path === '/app/analytics') return <AnalyticsRouteSkeleton tab={tab} />
   if (path === '/app/finance') return <FinanceRouteSkeleton />
   if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)

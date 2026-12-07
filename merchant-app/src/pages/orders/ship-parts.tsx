@@ -78,8 +78,11 @@ export function ScanLineRow({
   onFix,
   onFixed,
   readOnly,
+  flat = false,
 }: {
   item: ScanItem
+  /** Table row inside a card (Expédition): neutral row, the tone stays on the icon and the reason. */
+  flat?: boolean
   recent?: boolean
   fixing?: boolean
   onRemove?: () => void
@@ -106,9 +109,13 @@ export function ScanLineRow({
   return (
     <div
       className={cn(
-        'rounded-lg border text-body-md',
-        sent ? 'border-surface-border bg-white dark:border-surface-border dark:bg-surface-2' : TONE_PANEL[tone],
-        recent && 'ring-2 ring-emerald-500',
+        flat
+          ? cn('border-b border-surface-border-subtle text-body-md last:border-b-0', recent && 'bg-[var(--dt-selected)]')
+          : cn(
+              'rounded-lg border text-body-md',
+              sent ? 'border-surface-border bg-white dark:border-surface-border dark:bg-surface-2' : TONE_PANEL[tone],
+              recent && 'ring-2 ring-emerald-500',
+            ),
       )}
     >
       <div className="flex items-center gap-3 px-3 py-2">
@@ -149,7 +156,12 @@ export function ScanLineRow({
         )}
       </div>
       {reason ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-current/15 px-3 py-2">
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-2 px-3 py-2',
+            flat ? cn('-mt-1 pt-0 ps-11', error ? 'text-critical-strong' : 'text-warning-strong') : 'border-t border-current/15',
+          )}
+        >
           <span className="min-w-0 flex-1 text-body-md">{reason}</span>
           {!readOnly && fixable && onFix ? (
             <Button type="button" size="sm" variant="secondary" onClick={onFix}>

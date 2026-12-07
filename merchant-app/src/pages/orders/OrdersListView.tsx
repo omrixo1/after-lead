@@ -1,6 +1,7 @@
 import { formatMoneyAmount } from '@afterlead/shared'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Search } from 'lucide-react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Filter, Search } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import {
@@ -10,19 +11,24 @@ import {
   DataTable,
   DataTableCell,
   DataTableRow,
-  statusTone,
+  type StatusTone,
 } from '@/components/data-table'
 import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
-import { fetchOrders, fetchOrderSources, type OrderListItem } from '@/lib/orders-api'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { fetchOrders, fetchOrderSources } from '@/lib/orders-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
-import { cn } from '@/lib/utils'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { currentAppDateLocale } from '@/lib/date-format'
-import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
-import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
+import { Card, FilterSelect, FilterSelectItem, Pagination, StatusPill } from '@afterlead/ui'
+import { OrderStatusIcon, orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 
-const STATUS_TONE: Record<string, keyof typeof statusTone> = {
+const PAGE_SIZE = 50
+
+const STATUS_TONE: Record<string, StatusTone> = {
   PENDING: 'warning',
   CONFIRMED: 'success',
   AWAITING_STOCK: 'caution',
@@ -37,6 +43,8 @@ const STATUS_TONE: Record<string, keyof typeof statusTone> = {
   CANCELLED: 'critical',
   RETURN_IN_TRANSIT: 'critical',
   RETURNED: 'critical',
+  RETURN_QC: 'critical',
+  LOST: 'neutral',
   PAID: 'success',
   UNREACHABLE: 'caution',
 }
@@ -47,22 +55,19 @@ type EmptyKey =
   | 'orders.returns.empty'
   | 'orders.manifests.empty'
 
-function returnsCountLabel(
-  count: number,
-  t: (key: 'orders.returns.count.zero' | 'orders.returns.count.one' | 'orders.returns.count.other', vars?: Record<string, number>) => string,
-) {
-  if (count === 0) return t('orders.returns.count.zero')
-  if (count === 1) return t('orders.returns.count.one')
-  return t('orders.returns.count.other', { count })
-}
-
 type Props = {
-  title: string
   emptyKey: EmptyKey
   label: string
-  /** Filtre OrderStatus Prisma ; omis = toutes. */
+  /** OrderStatus filter (comma list); omitted = every status. */
   status?: string
-  headerActions?: ReactNode
+  /** Sticky page header row (actions). */
+  header?: ReactNode
+  /** KPI strip above the table. */
+  summary?: ReactNode
+  /** Pill tabs at the start of the filter bar. */
+  tabs?: ReactNode
+  /** Compact empty state when the list has no rows; `emptyKey` is the fallback copy. */
+  empty?: ReactNode
 }
 
 function formatDate(iso: string) {
@@ -79,21 +84,23 @@ function formatDate(iso: string) {
   }
 }
 
-export function OrdersListView({ title, emptyKey, label, status, headerActions }: Props) {
+export function OrdersListView({ emptyKey, label, status, header, summary, tabs, empty }: Props) {
   const { t } = useI18n()
   const govLabel = useGovernorateLabel()
   const { token } = useAuth()
+  const scope = useQueryScope()
   const chrome = useStickyTableChrome()
-  const [items, setItems] = useState<OrderListItem[]>([])
-  const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
+  const [qDebounced, setQDebounced] = useState('')
   const [source, setSource] = useState('')
   const [sources, setSources] = useState<string[]>([])
-
-  const countSubtitle =
-    status === 'RETURNED' ? returnsCountLabel(total, t) : t('orders.shown').replace('{count}', String(total))
+  const [page, setPage] = useState(0)
+  const filterKey = `${status ?? ''}|${source}|${qDebounced}`
+  const [pageFilterKey, setPageFilterKey] = useState(filterKey)
+  if (pageFilterKey !== filterKey) {
+    setPageFilterKey(filterKey)
+    setPage(0)
+  }
 
   useEffect(() => {
     if (!token) return
@@ -111,34 +118,31 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
   }, [token])
 
   useEffect(() => {
-    if (!token) return
-    let cancelled = false
-    setLoading(true)
-    setError(null)
-    const handle = window.setTimeout(() => {
-      fetchOrders(token, {
-        status,
-        source: source || undefined,
-        q: q.trim() || undefined,
-        pageSize: 50,
-      })
-        .then((res) => {
-          if (cancelled) return
-          setItems(res.items)
-          setTotal(res.total)
-        })
-        .catch((err: Error) => {
-          if (!cancelled) setError(err.message)
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false)
-        })
-    }, 200)
-    return () => {
-      cancelled = true
-      window.clearTimeout(handle)
-    }
-  }, [token, status, source, q])
+    const handle = window.setTimeout(() => setQDebounced(q.trim()), 250)
+    return () => window.clearTimeout(handle)
+  }, [q])
+
+  const filters = {
+    status,
+    source: source || undefined,
+    q: qDebounced || undefined,
+    page: page + 1,
+    pageSize: PAGE_SIZE,
+  }
+  const listQ = useQuery({
+    queryKey: scope ? queryKeys.orders.list(scope, filters as Record<string, unknown>) : ['orders', 'list', 'idle'],
+    queryFn: () => fetchOrders(token!, filters),
+    enabled: Boolean(token && scope),
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+  })
+  const items = listQ.data?.items ?? []
+  const total = listQ.data?.total ?? 0
+  const pageCount = Math.max(1, listQ.data?.pageCount ?? Math.ceil(total / PAGE_SIZE))
+  const loading = listQ.isPending && !listQ.data
+  const error = listQ.isError ? (listQ.error as Error).message : null
+  const rangeFrom = total === 0 ? 0 : page * PAGE_SIZE + 1
+  const rangeTo = Math.min(total, (page + 1) * PAGE_SIZE)
 
   const columns = [
     { id: 'ref', header: t('orders.clientRef'), width: '20%' },
@@ -150,66 +154,78 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
   ]
 
   return (
-    <StickyTableShell contentClassName="gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
-          <div>
-            <h1 className="text-xl font-medium tracking-tight text-foreground">{title}</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">{countSubtitle}</p>
-          </div>
-          {headerActions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{headerActions}</div> : null}
-        </div>
-      </div>
+    <StickyTableShell header={header} contentClassName="gap-4 px-5 pb-5 pt-4">
+      {summary}
 
       {error ? (
-        <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error}
-        </p>
+        <p className="rounded-xl bg-critical-soft px-3 py-2 text-body-md text-critical-strong">{error}</p>
       ) : null}
 
-      <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-card shadow-card">
+      <Card className="min-w-0 overflow-visible p-0">
         <DataTable
           bare
+          density="list"
           stickyTop={chrome.stickyTop}
           stickyChromeRef={chrome.stickyChromeRef}
           stickyChromeStuck={chrome.stickyChromeStuck}
           stickyAddon={
             <div
               ref={chrome.toolbarRowRef}
-              className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle bg-card px-3 py-2.5"
+              className="flex min-h-11 items-center gap-1 rounded-t-[20px] border-b border-surface-border-subtle bg-card px-2"
             >
-              <label className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder={t('orders.searchClient')}
-                  className="h-9 w-[220px] rounded-md border border-border bg-background pl-8 pr-3 text-sm outline-none focus:ring-1 focus:ring-ring"
-                />
-              </label>
-              <FilterSelect
-                value={source}
-                onValueChange={(next) => setSource(next)}
-                className="h-9 rounded-md border border-border bg-background px-2 text-sm"
-                aria-label={t('orders.filterSource')}
-              >
-                <FilterSelectItem value="">{t('orders.filterAllSources')}</FilterSelectItem>
-                {sources.map((s) => (
-                  <FilterSelectItem key={s} value={s}>
-                    {s === 'manual' ? t('orders.source.manual') : s}
-                  </FilterSelectItem>
-                ))}
-              </FilterSelect>
+              <div className="min-w-0 flex-1">{tabs}</div>
+              <div className="ms-auto flex min-w-0 shrink items-center gap-1.5 ps-2">
+                <label className="flex h-7 w-[16.25rem] min-w-[180px] shrink items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
+                  <Search className="size-3.5 shrink-0" />
+                  <input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder={t('orders.searchClient')}
+                    aria-label={t('orders.searchClient')}
+                    className="w-full min-w-0 bg-transparent text-body-md text-foreground outline-none placeholder:text-muted-foreground"
+                  />
+                </label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="secondary" size="sm">
+                      <Filter />
+                      {t('orders.filters')}
+                      {source ? (
+                        <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-fill px-1.5 text-body-xs font-semibold tabular-nums">
+                          1
+                        </span>
+                      ) : null}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-72 gap-2 p-3">
+                    <div className="text-th uppercase tracking-wide text-content-secondary">{t('orders.filters')}</div>
+                    <FilterSelect
+                      value={source}
+                      onValueChange={(next) => setSource(next)}
+                      className="w-full text-label-sm font-medium"
+                      aria-label={t('orders.filterSource')}
+                    >
+                      <FilterSelectItem value="">{t('orders.filterAllSources')}</FilterSelectItem>
+                      {sources.map((s) => (
+                        <FilterSelectItem key={s} value={s}>
+                          {s === 'manual' ? t('orders.source.manual') : s}
+                        </FilterSelectItem>
+                      ))}
+                    </FilterSelect>
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
           }
           label={label}
           columns={columns}
           loading={loading}
+          dimmed={listQ.isPlaceholderData}
           isEmpty={!loading && items.length === 0}
-          empty={t(emptyKey)}
+          empty={empty ?? t(emptyKey)}
         >
           {items.map((row) => {
-            const tone = STATUS_TONE[row.status] ?? 'slate'
+            const tone = STATUS_TONE[row.status] ?? 'neutral'
             const location = govLabel(row.governorate) || row.city || '—'
             return (
               <DataTableRow key={row.id}>
@@ -233,14 +249,11 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
                   <span className="text-body-md">{location}</span>
                 </DataTableCell>
                 <DataTableCell>
-                  <span
-                    className={cn(
-                      'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
-                      statusTone[tone],
-                    )}
-                  >
-                    {t(orderStatusLabelKey(row.status))}
-                  </span>
+                  <StatusPill
+                    label={t(orderStatusLabelKey(row.status))}
+                    tone={tone}
+                    icon={<OrderStatusIcon status={row.status} />}
+                  />
                 </DataTableCell>
                 <DataTableCell align="end">
                   <CellAmount value={formatMoneyAmount(row.total)} currency={row.currency} />
@@ -252,7 +265,21 @@ export function OrdersListView({ title, emptyKey, label, status, headerActions }
             )
           })}
         </DataTable>
-      </div>
+        {total > PAGE_SIZE ? (
+          <Pagination
+            label={t('orders.rangeOf', { from: rangeFrom, to: rangeTo, total })}
+            prevLabel={t('common.previous')}
+            nextLabel={t('common.next')}
+            prevDisabled={page <= 0}
+            nextDisabled={page >= pageCount - 1}
+            onPrev={() => setPage((p) => Math.max(0, p - 1))}
+            onNext={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+            page={page}
+            pageCount={pageCount}
+            onPageChange={setPage}
+          />
+        ) : null}
+      </Card>
     </StickyTableShell>
   )
 }
