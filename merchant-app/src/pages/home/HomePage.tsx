@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { formatMoney } from '@afterlead/shared'
-import { Clock, Filter, ShoppingCart } from 'lucide-react'
+import { CalendarDays, Clock, Filter, ShoppingCart } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
 
 import {
@@ -171,6 +171,7 @@ export function HomePage() {
               inDelivery: t('orders.flow.inDelivery'),
               notReleased: t('orders.flow.notReleased'),
               releaseBlocked: t('home.filters.blocked'),
+              scheduled: t('orders.flow.scheduled'),
             },
           })
         : null,
@@ -258,9 +259,10 @@ export function HomePage() {
             count: flowStepTotal(attention.counts, step),
             href: stepHref(step),
           })),
-        ...(flowModel?.filters ?? []).map((step) => ({
+        // « Programmées » has its own tile (this week) above.
+        ...(flowModel?.filters ?? []).filter((step) => !step.flow?.scheduled).map((step) => ({
           key: step.id,
-          label: t('home.filters.blocked'),
+          label: step.label,
           count: flowStepTotal(attention.counts, step),
           href: stepHref(step),
         })),
@@ -490,6 +492,33 @@ export function HomePage() {
                   </Link>
                 )
               })}
+              {(() => {
+                // Only for workspaces that schedule deliveries (some held order, this week or later).
+                if (!attention.counts.scheduled) return null
+                const count = attention.counts.scheduledThisWeek ?? 0
+                return (
+                  <Link
+                    to="/app/orders?status=scheduled"
+                    data-testid="home-scheduled-week"
+                    className={cn(
+                      TILE,
+                      'block transition-opacity hover:bg-fill-hover',
+                      count === 0 && 'opacity-45',
+                    )}
+                  >
+                    <p className="flex items-center gap-1 text-body-sm text-content-secondary">
+                      <span>{t('home.attention.scheduledWeek')}</span>
+                    </p>
+                    <p className="mt-1 text-display-sm tabular-nums text-content">
+                      <RollingNumber value={numFmt.format(count)} />
+                    </p>
+                    <p className="mt-1 inline-flex items-center gap-1 text-body-xs text-content-secondary">
+                      <CalendarDays className="size-3" aria-hidden />
+                      {t('home.attention.scheduledWeekHint')}
+                    </p>
+                  </Link>
+                )
+              })()}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="flex items-center gap-1 text-body-sm text-content-secondary">

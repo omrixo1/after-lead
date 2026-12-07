@@ -34,7 +34,11 @@ export type DashboardAttention = {
   late: AttentionTile
   failedDelivery: AttentionTile
   /** Same shape as GET /orders/counts: the Home cards are generated from the stages with these numbers. */
-  counts: OrdersCountsResponse & { oldestAgeHoursByStatus: Record<string, number> }
+  counts: OrdersCountsResponse & {
+    oldestAgeHoursByStatus: Record<string, number>
+    /** Held « livrer plus tard » orders delivered within the next 7 days. */
+    scheduledThisWeek?: number
+  }
 }
 
 export type DashboardSeriesPoint = {
