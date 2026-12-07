@@ -38,6 +38,13 @@ export function saveVariantOffers(
   })
 }
 
+/** A pack the shop already sells (same variant, quantity and total on ≥ 3 Shopify orders): a suggestion only. */
+export type DetectedPack = { variantId: string; units: number; price: number; orders: number }
+
+export function fetchDetectedPacks(token: string, productId: string) {
+  return apiFetch<{ items: DetectedPack[] }>(`/offers/detected?productId=${encodeURIComponent(productId)}`, { token })
+}
+
 export function fetchOfferDefaults(token: string) {
   return apiFetch<{ items: OfferDefault[] }>('/offers/defaults', { token })
 }

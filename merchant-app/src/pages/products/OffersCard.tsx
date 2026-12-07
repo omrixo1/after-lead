@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Button, Skeleton } from '@afterlead/ui'
 import { computeOffer } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import { formatMoney } from '@/lib/money'
-import { saveVariantOffers, type VariantOfferSpec } from '@/lib/offers-api'
-import { invalidateVariantOffers, useVariantOffers } from '@/lib/use-variant-offers'
+import { CONFIG_GC_MS } from '@/lib/config-queries'
+import { fetchDetectedPacks, saveVariantOffers, type VariantOfferSpec } from '@/lib/offers-api'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
+import { invalidateVariantOffers, OFFERS_STALE_MS, useVariantOffers } from '@/lib/use-variant-offers'
 import { cn } from '@/lib/utils'
 import { unitsLabel } from '@/pages/orders/LineOfferControl'
 import { errText } from '@/pages/wms/handouts/handout-utils'
@@ -19,16 +22,20 @@ type Draft = { variantId: string; units: number; mode: 'pct' | 'price'; value: s
 const MAX_OFFER_UNITS = 50
 
 /**
- * Product › « Offres »: the quantity offers confirmation agents choose from (N units · price · −%). Adding or removing
- * an offer is all there is to do: its ready-bag format (Unité, ×2, ×3, ×4…) follows automatically. The discount
- * defaults to the workspace's (×2 −20 %, ×3 −30 %) unless this product has its own price or %.
+ * Product › « Offres »: the packs confirmation agents choose from (N units · price · −%) — the only quantities a line
+ * can take. Adding or removing a pack is all there is to do: its ready-bag format (Unité, ×2, ×3, ×4…) follows
+ * automatically. The discount defaults to the workspace's unless this product has its own total price or %.
+ * Owners / admins also see the packs the shop already sells (« Détecté : 2 unités à 89,900 TND (12 commandes) »):
+ * nothing is created until they click « Ajouter ».
  */
 export function OffersCard({
+  productId,
   variants,
   singleDefault,
   canManage,
   surfaceClassName,
 }: {
+  productId: string | null
   variants: VariantRef[]
   singleDefault: boolean
   canManage: boolean
@@ -37,8 +44,18 @@ export function OffersCard({
   const { token } = useAuth()
   const { t } = useI18n()
   const qc = useQueryClient()
+  const scope = useQueryScope()
   const ids = variants.map((v) => v.id)
   const offers = useVariantOffers(token, ids)
+  const detectedKey = scope && productId ? queryKeys.config.settings(scope, `packs-detected:${productId}`) : null
+  const detected = useQuery({
+    queryKey: detectedKey ?? ['config', 'packs-detected', 'off'],
+    queryFn: () => fetchDetectedPacks(token!, productId!),
+    enabled: Boolean(token && detectedKey && canManage),
+    staleTime: OFFERS_STALE_MS,
+    gcTime: CONFIG_GC_MS,
+    refetchOnWindowFocus: false,
+  })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,7 +67,7 @@ export function OffersCard({
     try {
       await saveVariantOffers(token, variantId, items)
       setDraft(null)
-      await invalidateVariantOffers(qc)
+      await Promise.all([invalidateVariantOffers(qc), detectedKey ? qc.invalidateQueries({ queryKey: detectedKey }) : null])
     } catch (e) {
       setError(errText(e, t('offers.card.error')))
     } finally {
@@ -224,6 +241,47 @@ export function OffersCard({
           })}
         </ul>
       )}
+      {canManage && detected.data?.items.length ? (
+        <div className="mt-4 border-t border-neutral-100 pt-3 dark:border-white/[0.06]" data-testid="detected-packs">
+          <h4 className="flex items-center gap-1.5 text-body-md font-medium">
+            <Sparkles className="size-3.5 text-neutral-500" aria-hidden />
+            {t('offers.detected.title')}
+          </h4>
+          <p className="mt-0.5 text-details text-neutral-500">{t('offers.detected.hint')}</p>
+          <ul className="mt-2 space-y-1.5">
+            {detected.data.items.map((d) => {
+              const variant = variants.find((v) => v.id === d.variantId)
+              return (
+                <li
+                  key={`${d.variantId}:${d.units}:${d.price}`}
+                  data-testid="detected-pack"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neutral-50 px-2.5 py-1.5 text-body-sm dark:bg-white/[0.04]"
+                >
+                  <span className="min-w-0 tabular-nums">
+                    {!singleDefault && variant ? <span className="me-1.5 text-neutral-500">{variant.title}</span> : null}
+                    {t('offers.detected.row', {
+                      units: unitsLabel(t, d.units),
+                      price: formatMoney(d.price, 'TND'),
+                      count: d.orders,
+                    })}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void submit([{ units: d.units, price: d.price }], d.variantId)}
+                  >
+                    <Plus className="size-3.5" />
+                    {t('offers.detected.add')}
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {canManage && detected.isError ? <p className="mt-2 text-body-sm text-neutral-500">{t('offers.detected.error')}</p> : null}
       {error ? <p className="mt-2 text-body-sm text-red-600">{error}</p> : null}
     </div>
   )

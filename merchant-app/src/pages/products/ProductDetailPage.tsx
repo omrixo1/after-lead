@@ -197,17 +197,20 @@ export function ProductDetailSheet({
   open,
   onOpenChange,
   onUpdated,
+  initialTab,
 }: {
   productId: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onUpdated?: () => void
+  /** Tab to open on (« Définir les packs » links to `offres`). */
+  initialTab?: 'stock' | 'offres' | 'commandes' | 'historique' | 'details'
 }) {
   const { token, user } = useAuth()
   const { t } = useI18n()
   const canManage = canManageApps(user)
   const id = productId
-  const [tab, setTab] = useState('stock')
+  const [tab, setTab] = useState<string>(initialTab ?? 'stock')
   const [offersOpen, setOffersOpen] = useState(false)
   // The "these are quantity offers" link only shows when the sync detected offer candidates on this product.
   const [hasOfferCandidates, setHasOfferCandidates] = useState(false)
@@ -280,6 +283,7 @@ export function ProductDetailSheet({
       }
       return
     }
+    if (initialTab) setTab(initialTab)
     setLoading(true)
     setError(null)
     void reload()
@@ -1001,6 +1005,13 @@ export function ProductDetailSheet({
                 </TabsContent>
 
                 <TabsContent value="offres" className="mt-0 space-y-4 outline-none">
+                  <OffersCard
+                    productId={id}
+                    variants={variants.filter((v) => !v.isBundle).map((v) => ({ id: v.id, title: v.title }))}
+                    singleDefault={singleDefaultVariant}
+                    canManage={canManage}
+                    surfaceClassName={cn(dt.surface, dt.headerLine)}
+                  />
                   {orphanUnits > 0 ? (
                     <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                       <p className="flex min-w-0 flex-1 items-start gap-2">
@@ -1027,6 +1038,8 @@ export function ProductDetailSheet({
                       ) : null}
                     </div>
                   ) : null}
+                  {offerVariants.length > 0 || hasOfferCandidates ? (
+                  <>
                   <div className="flex items-baseline justify-between gap-2">
                     <h3 className={cn('text-heading-md', dt.primary)}>
                       {t('qoffers.block.title', { count: offerVariants.length })}
@@ -1076,11 +1089,14 @@ export function ProductDetailSheet({
                       </tbody>
                     </table>
                   </div>
-                  ) : (
+                  ) : null}
+                  </>
+                  ) : null}
+                  {variants.every((v) => v.isBundle) ? (
                     <p className={cn('rounded-2xl border border-dashed px-4 py-6 text-center text-body-md', dt.secondary, dt.headerLine)}>
                       {t('productsUi.detail.offersEmpty')}
                     </p>
-                  )}
+                  ) : null}
                 </TabsContent>
 
                 <TabsContent value="commandes" className="mt-0 space-y-5 outline-none">
@@ -1365,13 +1381,6 @@ export function ProductDetailSheet({
                       }}
                     />
                   ) : null}
-
-                  <OffersCard
-                    variants={variants.filter((v) => !v.isBundle).map((v) => ({ id: v.id, title: v.title }))}
-                    singleDefault={singleDefaultVariant}
-                    canManage={canManage}
-                    surfaceClassName={cn(dt.surface, dt.headerLine)}
-                  />
 
                   <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)}>
                     <h3 className="text-body-md">{t('productsUi.detail.channelMappings')}</h3>

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { formatMoney } from '@afterlead/shared'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -136,6 +136,7 @@ export function ProductsPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { id: routeProductId } = useParams<{ id?: string }>()
+  const [searchParams] = useSearchParams()
   const detailId =
     routeProductId &&
     routeProductId !== 'unmapped' &&
@@ -1496,6 +1497,7 @@ export function ProductsPage() {
 
       <ProductDetailSheet
         productId={detailId}
+        initialTab={searchParams.get('tab') === 'offres' ? 'offres' : undefined}
         open={detailId != null}
         onOpenChange={(open) => {
           if (!open) closeProduct()
