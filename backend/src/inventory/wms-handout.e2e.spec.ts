@@ -226,26 +226,22 @@ describe('Dotations + colis prêts', () => {
     await prisma.$disconnect()
   })
 
-  it('creates templates with a sequential code; the same contents twice is refused', async () => {
-    const a = await owner('POST', '/inventory/wms/handouts/templates', { lines: [{ variantId: variantA, qty: 1 }] })
-    expect(a.status).toBe(201)
-    expect(a.body.code).toBe('PK-000001')
-    expect(a.body.name).toBe('1 × Crème HO — A')
-    tplA = { id: String(a.body.id), code: String(a.body.code) }
-    const ab = await owner('POST', '/inventory/wms/handouts/templates', {
-      name: 'Duo',
-      lines: [
-        { variantId: variantB, qty: 1 },
-        { variantId: variantA, qty: 1 },
-      ],
-    })
+  it('creates mixed templates with a sequential code; single-product bags follow the offers; the same contents twice is refused', async () => {
+    const single = await owner('POST', '/inventory/wms/handouts/templates', { lines: [{ variantId: variantA, qty: 2 }] })
+    expect(single.status).toBe(400)
+    expect(await prisma.wmsPackTemplate.count({ where: { tenantId } })).toBe(0)
+
+    const a = await app.get(WmsPrepackService).ensureUnitTemplate(tenantId, variantA)
+    expect(a?.code).toBe('PK-000001')
+    tplA = { id: String(a?.id), code: String(a?.code) }
+    const mixed = { name: 'Duo', lines: [{ variantId: variantB, qty: 1 }, { variantId: variantA, qty: 1 }] }
+    const ab = await owner('POST', '/inventory/wms/handouts/templates', mixed)
+    expect(ab.status).toBe(201)
     expect(ab.body.code).toBe('PK-000002')
     tplAB = { id: String(ab.body.id), code: String(ab.body.code) }
-    const dup = await owner('POST', '/inventory/wms/handouts/templates', { lines: [{ variantId: variantA, qty: 1 }] })
+    const dup = await owner('POST', '/inventory/wms/handouts/templates', mixed)
     expect(dup.status).toBe(409)
-    expect(await worker('POST', '/inventory/wms/handouts/templates', { lines: [{ variantId: variantB, qty: 2 }] })).toMatchObject({
-      status: 403,
-    })
+    expect(await worker('POST', '/inventory/wms/handouts/templates', mixed)).toMatchObject({ status: 403 })
   })
 
   it('opens a handout to « Chez Ahmed » (reserved units included) and tops it up', async () => {

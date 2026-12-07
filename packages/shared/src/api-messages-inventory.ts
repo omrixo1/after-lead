@@ -865,6 +865,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Add at least one product to the bag',
     ar: 'أضف منتجًا واحدًا على الأقل إلى الكيس',
   },
+  'prepack.templateMixedOnly': {
+    fr: 'Un colis mixte contient au moins deux produits. Les sacs d’un seul produit suivent ses offres de quantité.',
+    en: 'A mixed bag holds at least two products. Single-product bags follow the product’s quantity offers.',
+    ar: 'الطرد المختلط يحتوي على منتجين على الأقل. أكياس المنتج الواحد تتبع عروض الكمية الخاصة به.',
+  },
   'prepack.notEnoughParcels': {
     fr: 'Seulement {free} sac(s) prêt(s) libre(s) pour {name}',
     en: 'Only {free} free ready bag(s) for {name}',

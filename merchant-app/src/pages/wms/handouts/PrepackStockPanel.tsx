@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, PackageOpen } from 'lucide-react'
-import { Button, Checkbox, EmptyState, toast } from '@afterlead/ui'
+import { Badge, Button, Checkbox, EmptyState, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
@@ -104,6 +104,11 @@ export function PrepackStockPanel({
                 <tr key={row.key} className="border-t border-neutral-100 dark:border-white/[0.06]">
                   <td className="px-3 py-2 font-medium">
                     <span>{row.product}</span>
+                    {row.mixed ? (
+                      <Badge variant="neutral" className="ms-2 align-middle">
+                        {t('wmsHandout.mixed')}
+                      </Badge>
+                    ) : null}
                     {row.sku ? (
                       <span className="block text-xs font-normal text-neutral-500" dir="ltr">
                         {row.sku}
@@ -359,7 +364,7 @@ export function unpackSummary(t: Translate, bags: number, unitsPerBag: number): 
 export function groupPrepackStock(items: PrepackStockItem[], formatSizes: Array<{ variantId: string; sizes: number[] }> = []) {
   const rows = new Map<
     string,
-    { key: string; product: string; sku: string | null; warehouse: string; cells: Map<number, PrepackStockItem> }
+    { key: string; product: string; sku: string | null; mixed: boolean; warehouse: string; cells: Map<number, PrepackStockItem> }
   >()
   const sizes = new Set<number>([1])
   const offerSizes = new Map(formatSizes.map((f) => [f.variantId, f.sizes]))
@@ -371,6 +376,7 @@ export function groupPrepackStock(items: PrepackStockItem[], formatSizes: Array<
       key,
       product: single ? (line.variant?.title ?? i.template.name) : i.template.name,
       sku: single ? line.variant?.sku ?? null : null,
+      mixed: !single,
       warehouse: i.warehouse.name,
       cells: new Map<number, PrepackStockItem>(),
     }

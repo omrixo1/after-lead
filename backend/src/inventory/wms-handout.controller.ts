@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -27,6 +28,7 @@ import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { WarehouseAccessService } from './warehouse-access.service'
 import { WmsHandoutService, type FinishInput } from './wms-handout.service'
 import { WmsLabelService } from './wms-label.service'
+import { normalizePrepackLines } from './wms-prepack-match'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
@@ -163,7 +165,10 @@ export class WmsHandoutController {
     @Body() body: { name?: string | null; lines: Array<{ variantId: string; qty: number }> },
   ) {
     const { tenantId, userId } = await this.ctx(req)
-    return this.prepack.createTemplate(tenantId, userId, body)
+    // « Colis mixte » only: single-product bag formats come from the product's quantity offers (see syncFormats).
+    const lines = normalizePrepackLines(Array.isArray(body?.lines) ? body.lines : [])
+    if (lines.length === 1) throw new BadRequestException(apiMessage('prepack.templateMixedOnly'))
+    return this.prepack.createTemplate(tenantId, userId, { ...body, lines })
   }
 
   @SkipTenantCheck()

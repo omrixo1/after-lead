@@ -59,7 +59,7 @@ export function ToPackPanel({ warehouseId }: { warehouseId: string | null }) {
                 >
                   <td className="px-3 py-1.5 font-medium">{f.productName}</td>
                   <td className="px-3 py-1.5 whitespace-nowrap">
-                    {f.unitsPerBag != null ? t('wmsHandout.toPack.format.bag', { n: f.unitsPerBag }) : f.name}
+                    {f.unitsPerBag != null ? t('wmsHandout.toPack.format.bag', { n: f.unitsPerBag }) : t('wmsHandout.mixed')}
                   </td>
                   <td className="px-3 py-1.5 text-end tabular-nums">{f.bags}</td>
                   <td className="px-3 py-1.5 text-end tabular-nums">{f.orders}</td>

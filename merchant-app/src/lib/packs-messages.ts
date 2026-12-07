@@ -3,7 +3,7 @@ export const PACKS_I18N = {
   fr: {
     'nav.tab.packs': 'Packs',
     'packs.title': 'Packs',
-    'packs.subtitle': 'Kits commerciaux liés aux colis prêts (même composition).',
+    'packs.subtitle': 'Colis mixtes : kits de plusieurs produits préparés comme un seul colis prêt. Les sacs d’un seul produit suivent ses offres de quantité.',
     'packs.create': 'Créer un pack',
     'packs.formDesc': 'Nom, prix et codes du pack vendu.',
     'packs.empty': 'Aucun pack. Créez « Pack Éclat » avec ses composants.',
@@ -53,7 +53,7 @@ export const PACKS_I18N = {
   en: {
     'nav.tab.packs': 'Packs',
     'packs.title': 'Packs',
-    'packs.subtitle': 'Commercial kits linked to ready parcels (same composition).',
+    'packs.subtitle': 'Mixed bags: kits of several products packed as one ready parcel. Single-product bags follow the product’s quantity offers.',
     'packs.create': 'Create a pack',
     'packs.formDesc': 'Name, price and codes of the pack you sell.',
     'packs.empty': 'No packs yet. Create e.g. “Glow Pack” with its components.',
@@ -103,7 +103,7 @@ export const PACKS_I18N = {
   ar: {
     'nav.tab.packs': 'الباقات',
     'packs.title': 'الباقات',
-    'packs.subtitle': 'أطقم تجارية مربوطة بالطرود الجاهزة (نفس المكوّنات).',
+    'packs.subtitle': 'طرود مختلطة: أطقم من عدة منتجات تُحضَّر كطرد جاهز واحد. أكياس المنتج الواحد تتبع عروض الكمية الخاصة به.',
     'packs.create': 'إنشاء باقة',
     'packs.formDesc': 'اسم الباقة المباعة وسعرها ورموزها.',
     'packs.empty': 'لا باقات بعد. أنشئ مثلاً «Pack Éclat» بمكوّناتها.',
