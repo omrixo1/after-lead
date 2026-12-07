@@ -197,6 +197,75 @@ describe('StockPushService.pushVariantNow', () => {
   })
 })
 
+describe('StockPushService — several stores selling the same article', () => {
+  function makeTwoStores(failure: { mappingLookup?: boolean; write?: boolean }) {
+    const stores = {
+      a: makeConnection({ id: 'c-a', name: 'Store A' }),
+      b: makeConnection({ id: 'c-b', name: 'Store B' }),
+    }
+    const writes: Array<{ connectionId: string; inventoryItemId: string; quantity: number }> = []
+    const adapter = {
+      capabilities: { inventory: { read: true, webhooks: true, write: true } },
+      writeInventoryLevel: async (conn: { id: string }, args: { inventoryItemId: string; quantity: number }) => {
+        if (failure.write && conn.id === 'c-a') throw new Error('Shopify 401: token revoked')
+        writes.push({ connectionId: conn.id, inventoryItemId: args.inventoryItemId, quantity: args.quantity })
+      },
+    }
+    const prisma = {
+      tenantInventorySettings: { findUnique: async () => ({ stockSourceMode: 'AFTER_LEAD', masterConnectionId: null }) },
+      appConnection: {
+        findMany: async () => [stores.a, stores.b],
+        update: async ({ where, data }: { where: { id: string }; data: { settings: unknown } }) => {
+          const target = where.id === 'c-a' ? stores.a : stores.b
+          ;(target as { settings: unknown }).settings = data.settings
+          return target
+        },
+      },
+      bundleComponent: { findMany: async () => [] },
+      productMapping: {
+        findMany: async (args: { where: { connectionId: string; variantId: string } }) => {
+          if (failure.mappingLookup && args.where.connectionId === 'c-a') throw new Error('mapping lookup failed')
+          const item = args.where.connectionId === 'c-a' ? 'item-a' : 'item-b'
+          return [{ inventoryItemId: item, externalProductId: 'p', externalVariantId: 'v', unitsPerItem: 1 }]
+        },
+      },
+      inventoryLevel: { findMany: async () => [{ onHand: 10, reserved: 3 }] },
+    }
+    const service = new StockPushService(prisma as never, { tryGet: () => adapter } as never, {} as never)
+    return { service, stores, writes }
+  }
+
+  it('each store gets its own write, with its own connection (token)', async () => {
+    const { service, writes } = makeTwoStores({})
+    const summary = await service.pushVariantNow('t1', 'var1')
+    expect(summary).toEqual({ pushed: 2, skipped: 0, errors: 0 })
+    expect(writes).toEqual([
+      { connectionId: 'c-a', inventoryItemId: 'item-a', quantity: 7 },
+      { connectionId: 'c-b', inventoryItemId: 'item-b', quantity: 7 },
+    ])
+  })
+
+  it('a store whose write fails does not stop the others; the error stays on that store', async () => {
+    const { service, stores, writes } = makeTwoStores({ write: true })
+    const summary = await service.pushVariantNow('t1', 'var1')
+    expect(summary).toEqual({ pushed: 1, skipped: 0, errors: 1 })
+    expect(writes.map((w) => w.connectionId)).toEqual(['c-b'])
+    expect(readStockPushConfig(stores.a.settings).lastError).toContain('401')
+    expect(readStockPushConfig(stores.a.settings).variantErrors.var1?.message).toContain('401')
+    expect(readStockPushConfig(stores.b.settings).lastError).toBeNull()
+    expect(readStockPushConfig(stores.b.settings).lastPushed['item-b@loc1']?.quantity).toBe(7)
+  })
+
+  it('an unexpected failure for one store is recorded on it and the next store is still pushed', async () => {
+    const { service, stores, writes } = makeTwoStores({ mappingLookup: true })
+    const summary = await service.pushVariantNow('t1', 'var1')
+    expect(summary.errors).toBe(1)
+    expect(writes.map((w) => w.connectionId)).toEqual(['c-b'])
+    expect(readStockPushConfig(stores.a.settings).lastError).toBe('mapping lookup failed')
+    expect(readStockPushConfig(stores.b.settings).lastError).toBeNull()
+  })
+})
+
 describe('StockPushService — variante canal vendue par N unités (unitsPerItem)', () => {
   it('pousse floor(disponible / N) vers la variante « 2 pièces »', async () => {
     // 10 on hand, 3 reserved → 7 units available → 3 sellable items of 2.

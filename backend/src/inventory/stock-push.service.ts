@@ -80,18 +80,31 @@ export class StockPushService {
     // A base item's stock change also moves every quantity offer built on it (floor(base / N)).
     const offers = await loadOffersOfBases(this.prisma, [variantId])
     const variantIds = [variantId, ...offers.map((o) => o.offerVariantId)]
+    // Every store selling the variant gets its own write (its own token); one store failing never stops the
+    // others, and its error stays on that connection (Synchronisation du stock).
     for (const connection of connections) {
       const config = readStockPushConfig(connection.settings)
       if (!config.enabled) continue
       if (connection.status !== 'CONNECTED') continue
       if (this.isMaster(tenantSettings, connection.id)) continue
-      for (const id of variantIds) {
-        const counts = await this.pushForConnection(connection, config, id, opts?.force ?? false)
-        total.pushed += counts.pushed
-        total.skipped += counts.skipped
-        total.errors += counts.errors
+      try {
+        for (const id of variantIds) {
+          const counts = await this.pushForConnection(connection, config, id, opts?.force ?? false)
+          total.pushed += counts.pushed
+          total.skipped += counts.skipped
+          total.errors += counts.errors
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        config.lastError = message
+        total.errors += 1
+        this.logger.warn(`push ${connection.provider} ${connection.id} ${variantId}: ${message}`)
       }
-      await this.persistConfig(connection, config)
+      await this.persistConfig(connection, config).catch((err) => {
+        this.logger.warn(
+          `push config ${connection.id}: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      })
     }
     return total
   }
