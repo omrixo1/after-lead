@@ -18,7 +18,9 @@ describe('stage labels', () => {
   it('renders an un-renamed stage in the user language', () => {
     const tEn = (key: MessageKey) => translate('en', key)
     expect(stageLabel({ name: 'Attente stock', globalStatus: 'AWAITING_STOCK' }, 'en', tEn)).toBe('Awaiting stock')
-    expect(stageLabel({ name: 'Reportée', globalStatus: 'POSTPONED' }, 'en', tEn)).toBe('Postponed')
+    expect(stageLabel({ name: 'Reportée', globalStatus: 'POSTPONED' }, 'en', tEn)).toBe('To call back')
+    // Same wording as the « Rappeler plus tard » confirm option: the stored default name shows « À rappeler ».
+    expect(stageLabel({ name: 'Reportée', globalStatus: 'POSTPONED' }, 'fr', (key: MessageKey) => translate('fr', key))).toBe('À rappeler')
   })
 
   it('keeps custom names and applies overrides', () => {
@@ -32,7 +34,7 @@ describe('stage labels', () => {
     const tAr = (key: MessageKey) => translate('ar', key)
     const stored: Array<[string, string, string]> = [
       ['En attente', 'PENDING', 'Pending'],
-      ['Reportée', 'POSTPONED', 'Postponed'],
+      ['Reportée', 'POSTPONED', 'To call back'],
       ['Confirmée', 'CONFIRMED', 'Confirmed'],
       ['Attente stock', 'AWAITING_STOCK', 'Awaiting stock'],
       ['En préparation', 'PACKING', 'Packing'],

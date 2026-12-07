@@ -35,7 +35,7 @@ export const ORDER_STATUS_LABELS: Record<
   RETURN_PENDING: { fr: 'Retour non reçu', en: 'Return pending', ar: 'مرتجع معلّق' },
   RETURN_RECEIVED: { fr: 'Retour reçu', en: 'Return received', ar: 'مرتجع مستلم' },
   CANCELLED: { fr: 'Annulée', en: 'Cancelled', ar: 'ملغاة' },
-  POSTPONED: { fr: 'Reportée', en: 'Postponed', ar: 'مؤجلة' },
+  POSTPONED: { fr: 'À rappeler', en: 'To call back', ar: 'إعادة الاتصال' },
 }
 
 export function isOrderStatus(value: string): value is OrderStatusCode {

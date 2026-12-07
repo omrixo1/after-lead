@@ -17,7 +17,7 @@ export type StageLabelSource = {
  */
 export const STAGE_STATUS_LABELS: Record<string, StageLocaleText> = {
   PENDING: { fr: 'En attente', en: 'Pending', ar: 'قيد الانتظار' },
-  POSTPONED: { fr: 'Reportée', en: 'Postponed', ar: 'مؤجّلة' },
+  POSTPONED: { fr: 'À rappeler', en: 'To call back', ar: 'إعادة الاتصال' },
   ON_HOLD: { fr: 'En pause', en: 'On hold', ar: 'متوقفة مؤقتًا' },
   UNREACHABLE: { fr: 'Injoignable', en: 'Unreachable', ar: 'لا يمكن الوصول إليه' },
   CONFIRMED: { fr: 'Confirmée', en: 'Confirmed', ar: 'مؤكّدة' },
@@ -48,7 +48,7 @@ export const STAGE_STATUS_LABELS: Record<string, StageLocaleText> = {
  */
 export const LEGACY_DEFAULT_STAGE_NAMES: Record<string, readonly string[]> = {
   PENDING: ['En attente'],
-  POSTPONED: ['Reportée', 'Reportées'],
+  POSTPONED: ['Reportée', 'Reportées', 'À rappeler'],
   ON_HOLD: ['En pause'],
   UNREACHABLE: ['Injoignable', 'Injoignables', 'Clients injoignables'],
   CONFIRMED: ['Confirmée', 'Confirmées'],

@@ -87,8 +87,8 @@ export const LIFECYCLE_STATUSES: Record<LifecycleCode, LifecycleStatus> = {
   POSTPONED: {
     code: 'POSTPONED',
     phase: 'confirmation',
-    meaning: { fr: 'Reportée', en: 'Postponed' },
-    hint: { fr: 'Reportée par le client', en: 'Postponed by the customer' },
+    meaning: { fr: 'À rappeler', en: 'To call back' },
+    hint: { fr: 'Le client a demandé à être rappelé', en: 'The customer asked to be called back' },
     explanation: { fr: 'Le client a demandé à être rappelé plus tard, ou il hésite encore. La commande attend le prochain appel.', en: 'The customer asked to be called back later, or is still hesitating. The order waits for the next call.' },
     terminal: false,
     fulfillmentOnlyTarget: false,

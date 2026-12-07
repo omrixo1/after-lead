@@ -17,8 +17,8 @@ describe('localizeScanVerify', () => {
       },
       tEn,
     )
-    expect(res.statusLabel).toBe('Postponed')
-    expect(res.message).toBe('Status Postponed — not eligible')
+    expect(res.statusLabel).toBe('To call back')
+    expect(res.message).toBe('Status To call back — not eligible')
   })
 
   it('builds the lot line from structured fields', () => {
