@@ -7,9 +7,12 @@
  * reinstall). On --apply their webhook processing is paused, in-flight receipts drained, then resumed after
  * the move, and the webhook diagnose of each moved connection is added to the report.
  *
+ * Non-test workspaces require `--confirm=<from-slug>` together with `--apply`.
+ * Test workspaces: `vea`, `wms-demo-test` only.
+ *
  * Usage:
  *   npx ts-node scripts/merge-workspaces.ts --from=<source-slug> --into=<target-slug>
- *   npx ts-node scripts/merge-workspaces.ts --apply --from=<source-slug> --into=<target-slug>
+ *   npx ts-node scripts/merge-workspaces.ts --apply --confirm=<source-slug> --from=<source-slug> --into=<target-slug>
  */
 import 'dotenv/config'
 
@@ -20,12 +23,20 @@ import {
   mergeWorkspaces,
   type ConnectionDiagnoseResult,
 } from '../src/tenant/workspace-merge'
+import { assertApplyWorkspaceAllowed } from '../src/tenant/workspace-merge-estimate'
 
-function parseArgs(argv: string[]): { fromSlug: string; intoSlug: string; apply: boolean; json: boolean } {
+function parseArgs(argv: string[]): {
+  fromSlug: string
+  intoSlug: string
+  apply: boolean
+  json: boolean
+  confirmFromSlug: string | null
+} {
   let fromSlug = ''
   let intoSlug = ''
   let apply = false
   let json = false
+  let confirmFromSlug: string | null = null
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
@@ -33,6 +44,10 @@ function parseArgs(argv: string[]): { fromSlug: string; intoSlug: string; apply:
       apply = true
     } else if (arg === '--json') {
       json = true
+    } else if (arg.startsWith('--confirm=')) {
+      confirmFromSlug = arg.slice('--confirm='.length).trim()
+    } else if (arg === '--confirm' && argv[i + 1]) {
+      confirmFromSlug = argv[++i]!.trim()
     } else if (arg.startsWith('--from=')) {
       fromSlug = arg.slice('--from='.length).trim()
     } else if (arg === '--from' && argv[i + 1]) {
@@ -48,11 +63,11 @@ function parseArgs(argv: string[]): { fromSlug: string; intoSlug: string; apply:
 
   if (!fromSlug || !intoSlug) {
     throw new Error(
-      'Usage: npx ts-node scripts/merge-workspaces.ts [--apply] --from=<slug> --into=<slug> [--json]',
+      'Usage: npx ts-node scripts/merge-workspaces.ts [--apply --confirm=<from-slug>] --from=<slug> --into=<slug> [--json]',
     )
   }
 
-  return { fromSlug, intoSlug, apply, json }
+  return { fromSlug, intoSlug, apply, json, confirmFromSlug }
 }
 
 /**
@@ -95,6 +110,13 @@ function lazyDiagnose(): { diagnose: (connectionId: string) => Promise<Connectio
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
+  if (args.apply) {
+    assertApplyWorkspaceAllowed({
+      fromSlug: args.fromSlug,
+      intoSlug: args.intoSlug,
+      confirmFromSlug: args.confirmFromSlug,
+    })
+  }
   const prisma = new PrismaClient()
   const diag = lazyDiagnose()
   try {

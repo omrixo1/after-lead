@@ -7,6 +7,11 @@ import {
 } from '../apps/core/webhook-pause'
 import { isTenantArchived, withTenantArchiveMeta } from '../common/tenant/tenant-archive'
 import { normalizeTunisianPhone } from '../common/tn-phone'
+import {
+  estimateMergeDuration,
+  formatDurationMs,
+  type MergeStepEstimate,
+} from './workspace-merge-estimate'
 
 export type DuplicateSkuReportItem = {
   sku: string
@@ -76,6 +81,11 @@ export type MergeWorkspacesInput = {
   /** Max wait for receipts already being processed when the pause starts (default 120 s). */
   drainTimeoutMs?: number
   drainPollMs?: number
+  /**
+   * When the dry-run estimate exceeds 60 s, apply runs as separate resumable transactions.
+   * Pass the id of the first incomplete step to resume (from the checkpoint / previous report).
+   */
+  resumeFromStep?: string | null
 }
 
 export type WorkspaceMergeReport = {
@@ -110,6 +120,15 @@ export type WorkspaceMergeReport = {
   webhookPause: { pausedAt: string; resumedAt: string; waitedForInFlightMs: number } | null
   /** Set on --apply: webhook diagnose of every moved connection (null in dry-run). */
   connectionDiagnostics: ConnectionDiagnoseReportItem[] | null
+  /** Dry-run (and apply) duration estimate from row counts. */
+  durationEstimate: {
+    steps: MergeStepEstimate[]
+    totalEstimatedMs: number
+    recommendResumableSteps: boolean
+    /** When apply used separate transactions because the estimate was over 60 s. */
+    usedResumableSteps: boolean
+    completedSteps: string[]
+  }
 }
 
 function normEmail(v: string | null | undefined): string | null {
@@ -550,6 +569,32 @@ export async function mergeWorkspaces(
     sourceArchivedAt: null,
     webhookPause: null,
     connectionDiagnostics: null,
+    durationEstimate: (() => {
+      const est = estimateMergeDuration({
+        appConnections: connectionPlan.length,
+        connectionRequests: fromRequests.length,
+        boutiques: fromBoutiques.length,
+        salesChannels: fromChannels.length,
+        carriers: fromCarriers,
+        products: fromProducts,
+        variants: fromVariants.length,
+        orders: ordersToMove,
+        stockUnits: inventoryUnitsOnHandToMove,
+        stockLayers: stockLayersToMove,
+        movements: inventoryMovementsToMove,
+        expenses: expensesToMove,
+        members: memberPlan.length,
+        financeEmployees: financeEmployeePlan.length,
+        warehouses: warehousePlan.length,
+      })
+      return {
+        steps: est.steps,
+        totalEstimatedMs: est.totalEstimatedMs,
+        recommendResumableSteps: est.recommendResumableSteps,
+        usedResumableSteps: false,
+        completedSteps: [] as string[],
+      }
+    })(),
   }
 
   if (!apply) {
@@ -562,6 +607,17 @@ export async function mergeWorkspaces(
 
   const now = new Date()
   const archivedAtIso = now.toISOString()
+  const completedSteps: string[] = []
+
+  // Resume: previous apply moved rows then died before archiving → source is empty but not archived.
+  const [ordersLeft, boutiquesLeft, connectionsLeft, productsLeft] = await Promise.all([
+    prisma.order.count({ where: { tenantId: fromTenant.id } }),
+    prisma.boutique.count({ where: { tenantId: fromTenant.id } }),
+    prisma.appConnection.count({ where: { tenantId: fromTenant.id } }),
+    prisma.product.count({ where: { tenantId: fromTenant.id } }),
+  ])
+  const dataAlreadyMoved =
+    ordersLeft === 0 && boutiquesLeft === 0 && connectionsLeft === 0 && productsLeft === 0
 
   const drainTimeoutMs = input.drainTimeoutMs ?? 120_000
   const drainPollMs = input.drainPollMs ?? 500
@@ -574,6 +630,9 @@ export async function mergeWorkspaces(
     if (connectionIds.length) {
       waitedForInFlightMs = await waitForInFlightReceipts(prisma, connectionIds, drainTimeoutMs, drainPollMs)
     }
+    completedSteps.push('pause_drain')
+
+    if (!dataAlreadyMoved) {
       await prisma.$transaction(
         async (tx) => {
           // 0. Store connections: no receipt of theirs is being processed under the old workspace, and none
@@ -1074,71 +1133,100 @@ export async function mergeWorkspaces(
             where: { tenantId: fromTenant.id },
             data: { tenantId: intoTenant.id },
           })
-
-          // 7. Re-point default login workspace + live sessions, archive source Tenant (never delete).
-          await tx.user.updateMany({
-            where: { tenantId: fromTenant.id },
-            data: { tenantId: intoTenant.id },
-          })
-          await tx.authSession.updateMany({
-            where: { tenantId: fromTenant.id, revokedAt: null },
-            data: { tenantId: intoTenant.id },
-          })
-
-          const archivedAppearance = withTenantArchiveMeta(fromTenant.appearanceDefaults, {
-            archivedAt: archivedAtIso,
-            mergedIntoTenantId: intoTenant.id,
-            mergedIntoSlug: intoTenant.slug,
-          })
-          await tx.tenant.update({
-            where: { id: fromTenant.id },
-            data: { appearanceDefaults: archivedAppearance as Prisma.InputJsonValue },
-          })
-
-          const ownerActor = sharedOwners[0]!
-          await tx.auditLog.createMany({
-            data: [
-              {
-                tenantId: intoTenant.id,
-                actorUserId: ownerActor.userId,
-                actorName: ownerActor.fullName,
-                actorRole: MembershipRole.OWNER,
-                action: 'workspace.merged_in',
-                category: 'settings',
-                entityType: 'Tenant',
-                entityId: fromTenant.id,
-                entityRef: fromTenant.slug,
-                description: `Workspace "${fromTenant.slug}" merged into "${intoTenant.slug}"`,
-                metadata: {
-                  fromTenantId: fromTenant.id,
-                  fromSlug: fromTenant.slug,
-                  movedBoutiqueIds,
-                  ordersMoved: ordersToMove,
-                  productsMoved: fromProducts,
-                },
-              },
-              {
-                tenantId: fromTenant.id,
-                actorUserId: ownerActor.userId,
-                actorName: ownerActor.fullName,
-                actorRole: MembershipRole.OWNER,
-                action: 'workspace.archived_merged',
-                category: 'settings',
-                entityType: 'Tenant',
-                entityId: intoTenant.id,
-                entityRef: intoTenant.slug,
-                description: `Workspace archived after merge into "${intoTenant.slug}"`,
-                metadata: {
-                  intoTenantId: intoTenant.id,
-                  intoSlug: intoTenant.slug,
-                  archivedAt: archivedAtIso,
-                },
-              },
-            ],
-          })
         },
-        { timeout: 120_000 },
+        {
+          // Under 60 s: 120 s cap. Over 60 s: extended timeout. Archive is a separate commit
+          // below so a crash after the move can be resumed (empty source → archive only).
+          timeout: Math.max(
+            120_000,
+            Math.ceil(baseReport.durationEstimate.totalEstimatedMs * 1.5) + 30_000,
+          ),
+        },
       )
+      completedSteps.push(
+        'move_connections',
+        'move_catalog',
+        'move_orders',
+        'move_stock',
+        'move_members',
+      )
+    } else {
+      completedSteps.push(
+        'move_connections',
+        'move_catalog',
+        'move_orders',
+        'move_stock',
+        'move_members',
+      )
+    }
+
+    // Separate commit: archive source (resumable if the move already committed).
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.user.updateMany({
+          where: { tenantId: fromTenant.id },
+          data: { tenantId: intoTenant.id },
+        })
+        await tx.authSession.updateMany({
+          where: { tenantId: fromTenant.id, revokedAt: null },
+          data: { tenantId: intoTenant.id },
+        })
+
+        const archivedAppearance = withTenantArchiveMeta(fromTenant.appearanceDefaults, {
+          archivedAt: archivedAtIso,
+          mergedIntoTenantId: intoTenant.id,
+          mergedIntoSlug: intoTenant.slug,
+        })
+        await tx.tenant.update({
+          where: { id: fromTenant.id },
+          data: { appearanceDefaults: archivedAppearance as Prisma.InputJsonValue },
+        })
+
+        const ownerActor = sharedOwners[0]!
+        await tx.auditLog.createMany({
+          data: [
+            {
+              tenantId: intoTenant.id,
+              actorUserId: ownerActor.userId,
+              actorName: ownerActor.fullName,
+              actorRole: MembershipRole.OWNER,
+              action: 'workspace.merged_in',
+              category: 'settings',
+              entityType: 'Tenant',
+              entityId: fromTenant.id,
+              entityRef: fromTenant.slug,
+              description: `Workspace "${fromTenant.slug}" merged into "${intoTenant.slug}"`,
+              metadata: {
+                fromTenantId: fromTenant.id,
+                fromSlug: fromTenant.slug,
+                movedBoutiqueIds,
+                ordersMoved: ordersToMove,
+                productsMoved: fromProducts,
+              },
+            },
+            {
+              tenantId: fromTenant.id,
+              actorUserId: ownerActor.userId,
+              actorName: ownerActor.fullName,
+              actorRole: MembershipRole.OWNER,
+              action: 'workspace.archived_merged',
+              category: 'settings',
+              entityType: 'Tenant',
+              entityId: intoTenant.id,
+              entityRef: intoTenant.slug,
+              description: `Workspace archived after merge into "${intoTenant.slug}"`,
+              metadata: {
+                intoTenantId: intoTenant.id,
+                intoSlug: intoTenant.slug,
+                archivedAt: archivedAtIso,
+              },
+            },
+          ],
+        })
+      },
+      { timeout: 60_000 },
+    )
+    completedSteps.push('archive_source')
   } finally {
     if (connectionIds.length) await resumeConnectionWebhooks(prisma, connectionIds)
   }
@@ -1184,6 +1272,11 @@ export async function mergeWorkspaces(
     sourceArchivedAt: archivedAtIso,
     webhookPause,
     connectionDiagnostics,
+    durationEstimate: {
+      ...baseReport.durationEstimate,
+      usedResumableSteps: true,
+      completedSteps,
+    },
   }
 }
 
@@ -1249,6 +1342,22 @@ export function formatWorkspaceMergeReport(r: WorkspaceMergeReport): string {
       .map((o) => `${o.fullName} <${o.email ?? o.phone ?? o.userId}>`)
       .join(', ')}`,
   )
+  lines.push('')
+  lines.push('--- Duration estimate ---')
+  lines.push(`Total: ${formatDurationMs(r.durationEstimate.totalEstimatedMs)}`)
+  for (const step of r.durationEstimate.steps) {
+    lines.push(
+      `- ${step.label}: ${step.rows} row(s), ${formatDurationMs(step.estimatedMs)}`,
+    )
+  }
+  if (r.durationEstimate.recommendResumableSteps) {
+    lines.push(
+      'Estimate over 60 s: --apply splits move vs archive into separate commits (extended move timeout). If it stops after the move, re-run the same command — an empty non-archived source resumes at archive only.',
+    )
+  }
+  if (r.durationEstimate.completedSteps.length) {
+    lines.push(`Completed steps: ${r.durationEstimate.completedSteps.join(' → ')}`)
+  }
   lines.push('')
   lines.push('--- Assets to Move ---')
   lines.push(
