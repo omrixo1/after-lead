@@ -118,16 +118,19 @@ export type LotParcelsPage = {
   next: string | null
 }
 
-export function fetchExpeditionToday(token: string) {
-  return apiFetch<ExpeditionToday>(`${BASE}/today`, { token })
+export function fetchExpeditionToday(token: string, boutiqueId?: string | null) {
+  const qs = boutiqueId ? `?boutiqueId=${encodeURIComponent(boutiqueId)}` : ''
+  return apiFetch<ExpeditionToday>(`${BASE}/today${qs}`, { token })
 }
 
-export function fetchExpeditionPage(token: string) {
-  return apiFetch<ExpeditionPagePayload>(`${BASE}/page`, { token })
+export function fetchExpeditionPage(token: string, boutiqueId?: string | null) {
+  const qs = boutiqueId ? `?boutiqueId=${encodeURIComponent(boutiqueId)}` : ''
+  return apiFetch<ExpeditionPagePayload>(`${BASE}/page${qs}`, { token })
 }
 
-export function fetchExpeditionNavBadge(token: string) {
-  return apiFetch<ExpeditionNavBadge>(`${BASE}/nav-badge`, { token })
+export function fetchExpeditionNavBadge(token: string, boutiqueId?: string | null) {
+  const qs = boutiqueId ? `?boutiqueId=${encodeURIComponent(boutiqueId)}` : ''
+  return apiFetch<ExpeditionNavBadge>(`${BASE}/nav-badge${qs}`, { token })
 }
 
 export function fetchExpeditionHistory(
@@ -139,6 +142,7 @@ export function fetchExpeditionHistory(
     take?: number
     from?: string | null
     to?: string | null
+    boutiqueId?: string | null
   },
 ) {
   const qs = new URLSearchParams()
@@ -148,6 +152,7 @@ export function fetchExpeditionHistory(
   if (params.take) qs.set('take', String(params.take))
   if (params.from) qs.set('from', params.from)
   if (params.to) qs.set('to', params.to)
+  if (params.boutiqueId) qs.set('boutiqueId', params.boutiqueId)
   const s = qs.toString()
   return apiFetch<{ items: ExpeditionHistoryItem[]; next: string | null }>(`${BASE}/history${s ? `?${s}` : ''}`, { token })
 }

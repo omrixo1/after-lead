@@ -1,6 +1,15 @@
 import { toast } from '@afterlead/ui'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bug, Check, ChevronsUpDown, CirclePlus, LogOut, UserRound } from 'lucide-react'
+import {
+  Building2,
+  Bug,
+  Check,
+  ChevronsUpDown,
+  CirclePlus,
+  Layers,
+  LogOut,
+  UserRound,
+} from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -36,6 +45,7 @@ import {
   storeShortcutIndex,
   storeShortcutLabel,
 } from '@/lib/keyboard-shortcuts'
+import { useStoreScope, type StoreScopeBoutique } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 import { stableLogoGradient } from '@/lib/workspace-logo-color'
 import { isTestWorkspace, stripTestSuffix } from '@/lib/workspace-kind'
@@ -49,6 +59,7 @@ import {
 
 /** Search field only appears past this many stores. */
 const ACCOUNT_SWITCHER_SEARCH_THRESHOLD = 6
+export const CONNECT_SHOPIFY_STORE_PATH = '/app/settings/integrations/p/shopify?add=1'
 
 const ROLE_KEY: Record<MembershipRole, MessageKey> = {
   OWNER: 'workspace.role.OWNER',
@@ -74,16 +85,18 @@ const secondaryText = 'text-[#595959] dark:text-[#b3b3b3]'
 const MARK_RADIUS = { 24: 8, 28: 9, 30: 10 } as const
 const MARK_FONT = { 24: 11, 28: 12, 30: 12 } as const
 
-/** Store logo: the real (Shopify / company) logo when there is one, else the initial on a soft gradient. */
+/** Brand / workspace mark: real logo when present, else solid brand colour when set, else soft gradient. */
 function StoreMark({
   name,
   logo,
+  color,
   seed,
   sizePx,
   onDark = false,
 }: {
   name: string
   logo?: string | null
+  color?: string | null
   seed: string
   sizePx: keyof typeof MARK_RADIUS
   /** Sits on the dark sidebar (ring stays light in both themes). */
@@ -91,6 +104,7 @@ function StoreMark({
 }) {
   const radius = MARK_RADIUS[sizePx]
   const initial = name.trim().slice(0, 1).toUpperCase() || '?'
+  const trimmedColor = color?.trim() || null
   return (
     <span
       aria-hidden
@@ -100,7 +114,8 @@ function StoreMark({
         height: sizePx,
         borderRadius: radius,
         fontSize: MARK_FONT[sizePx],
-        backgroundImage: logo ? undefined : stableLogoGradient(seed),
+        backgroundColor: !logo && trimmedColor ? trimmedColor : undefined,
+        backgroundImage: !logo && !trimmedColor ? stableLogoGradient(seed) : undefined,
       }}
     >
       {logo ? (
@@ -118,7 +133,6 @@ function StoreMark({
   )
 }
 
-/** Menu row (stores, add, account): the highlight follows focus — arrows and the pointer both move it. */
 /**
  * Dimensions are px on purpose (Shopify 2026 account-menu spec, like the sidebar rows): rem utilities would
  * follow the 14 px root and shrink every row.
@@ -196,11 +210,13 @@ function Separator() {
 }
 
 /**
- * Sidebar bottom block (Shopify style): store + account in one control.
- * Opens a popover with the user's stores (existing session-pinned switch flow:
- * full-app skeleton, no hard reload) and a short account menu.
- * ⌘⇧S opens it from anywhere, ⌘1…⌘9 go straight to the n-th store; ↑/↓ move the highlight,
- * Enter activates, Esc closes (focus returns to the trigger).
+ * Sidebar bottom block:
+ * 1. « Boutiques » — accessible brands of the current workspace (« Toutes les boutiques » first,
+ *    then each brand with colour, logo, and Shopify domain). Picking one sets Membership.selectedBoutiqueId.
+ *    « Ajouter une boutique » connects another Shopify store inside this workspace (owner/admin only).
+ * 2. « Entreprises » — separate companies (workspaces), shown only when the user belongs to more than one,
+ *    with « Créer une entreprise » inside.
+ * 3. Account actions.
  */
 export function AccountSwitcher() {
   const { t } = useI18n()
@@ -218,6 +234,13 @@ export function AccountSwitcher() {
   const contentRef = useRef<HTMLDivElement | null>(null)
   const skipFocusRestore = useRef(false)
 
+  const {
+    boutiqueId,
+    boutique: activeBoutique,
+    boutiques,
+    select: selectBoutique,
+  } = useStoreScope()
+
   const listQ = useQuery({
     queryKey: ['auth', 'workspaces', user?.id, user?.tenantId],
     queryFn: () => fetchWorkspaces(token!),
@@ -226,23 +249,34 @@ export function AccountSwitcher() {
   })
 
   const workspaces = listQ.data?.workspaces ?? []
-  const active =
+  const activeWorkspace =
     workspaces.find((w) => w.active) ??
     workspaces.find((w) => w.tenantId === user?.tenantId) ??
     workspaces[0] ??
     null
+  const otherWorkspaces = useMemo(
+    () =>
+      workspaces.filter((w) =>
+        activeWorkspace ? w.tenantId !== activeWorkspace.tenantId : !w.active,
+      ),
+    [workspaces, activeWorkspace],
+  )
+  const showCompaniesSection = workspaces.length > 1
 
-  const showSearch = workspaces.length > ACCOUNT_SWITCHER_SEARCH_THRESHOLD
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return workspaces
-    return workspaces.filter(
-      (w) =>
-        w.name.toLowerCase().includes(q) ||
-        w.slug.toLowerCase().includes(q) ||
-        (w.shopDomain ?? '').toLowerCase().includes(q),
+  const showSearch = boutiques.length > ACCOUNT_SWITCHER_SEARCH_THRESHOLD
+  const trimmedQuery = query.trim().toLowerCase()
+  const showAllOption = useMemo(() => {
+    if (!trimmedQuery) return true
+    return t('acct.allStores').toLowerCase().includes(trimmedQuery)
+  }, [trimmedQuery, t])
+  const filteredBoutiques = useMemo(() => {
+    if (!trimmedQuery) return boutiques
+    return boutiques.filter(
+      (b) =>
+        b.name.toLowerCase().includes(trimmedQuery) ||
+        (b.shopDomain ?? '').toLowerCase().includes(trimmedQuery),
     )
-  }, [workspaces, query])
+  }, [boutiques, trimmedQuery])
 
   const switchMut = useMutation({
     mutationFn: (row: WorkspaceRow) => switchWorkspace(token!, row.tenantId),
@@ -253,8 +287,6 @@ export function AccountSwitcher() {
     },
   })
 
-  // The switch overlay owns the blocking UI. Do not tie this to mutation isPending:
-  // a soft remount can leave a stale pending observer and lock the rows.
   const busy = isWorkspaceSwitchInFlight()
 
   const email = user?.email || user?.phone || ''
@@ -266,17 +298,22 @@ export function AccountSwitcher() {
       ? t('role.super')
       : user?.platformRole === 'PLATFORM_ADMIN'
         ? t('role.admin')
-        : active
-          ? t(ROLE_KEY[active.role])
+        : activeWorkspace
+          ? t(ROLE_KEY[activeWorkspace.role])
           : user?.membershipRole
             ? t(ROLE_KEY[user.membershipRole])
             : ''
 
-  const storeName = active?.name ?? user?.tenantName ?? t('acct.stores')
-  const storeLogo = active?.logo ?? user?.tenantLogo
-  const storeSeed = active?.tenantId ?? user?.tenantId ?? storeName
+  const triggerName =
+    activeBoutique?.name ?? activeWorkspace?.name ?? user?.tenantName ?? t('acct.stores')
+  const triggerLogo = activeBoutique
+    ? activeBoutique.logo
+    : (activeWorkspace?.logo ?? user?.tenantLogo)
+  const triggerColor = activeBoutique?.color ?? null
+  const triggerSeed =
+    activeBoutique?.id ?? activeWorkspace?.tenantId ?? user?.tenantId ?? triggerName
   const subline = roleLabel ? t('acct.subline', { user: firstName, role: roleLabel }) : firstName
-  const tooltip = t('acct.tooltip', { store: storeName, user: firstName })
+  const tooltip = t('acct.tooltip', { store: triggerName, user: firstName })
   const canAddStore = !isPlatformUser(user) && canManageApps(user)
 
   // Open from anywhere: ⌘⇧S / Ctrl+Shift+S toggles, `requestOpenAccountSwitcher()` opens.
@@ -306,23 +343,30 @@ export function AccountSwitcher() {
   }, [])
 
   useEffect(() => {
-    // Warm Accueil JS chunk only — no tenant data.
     if (open) void import('@/pages/home/HomePage')
   }, [open])
 
-  // ⌘1…⌘9 / Ctrl+1…9: the n-th store of the account (list order, stable), from anywhere.
-  const latest = useRef({ workspaces, select: onSelectStore })
+  function onPickBoutique(id: string | null) {
+    if (busy) return
+    setOpen(false)
+    if (id === boutiqueId) return
+    selectBoutique(id)
+  }
+
+  // ⌘1…⌘9 / Ctrl+1…9: the n-th boutique of the current workspace, from anywhere.
+  const latest = useRef({ boutiques, boutiqueId, pick: onPickBoutique })
   useEffect(() => {
-    latest.current = { workspaces, select: onSelectStore }
+    latest.current = { boutiques, boutiqueId, pick: onPickBoutique }
   })
   useEffect(() => {
     function onKey(e: globalThis.KeyboardEvent) {
       const n = storeShortcutIndex(e)
       if (n === null || n > STORE_SHORTCUT_MAX) return
-      const row = latest.current.workspaces[n - 1]
-      if (!row || row.active) return
+      const row = latest.current.boutiques[n - 1]
+      if (!row) return
       e.preventDefault()
-      latest.current.select(row)
+      if (row.id === latest.current.boutiqueId) return
+      latest.current.pick(row.id)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -345,7 +389,7 @@ export function AccountSwitcher() {
     window.setTimeout(action, 0)
   }
 
-  function onSelectStore(row: WorkspaceRow) {
+  function onSelectWorkspace(row: WorkspaceRow) {
     if (row.active || busy || isWorkspaceSwitchInFlight()) return
     skipFocusRestore.current = true
     setOpen(false)
@@ -367,7 +411,6 @@ export function AccountSwitcher() {
       default:
         return
     }
-    // Home / End stay local to a text field (the stores search).
     const inField = (e.target as HTMLElement).tagName === 'INPUT'
     if (inField && /^(Home|End)$/.test(e.key)) return
     e.preventDefault()
@@ -399,14 +442,12 @@ export function AccountSwitcher() {
     setOpen(next)
   }
 
-  // Current store on top, the others below in list order (their ⌘n keeps following that order).
-  const shortcutOf = (row: WorkspaceRow) => {
-    const n = workspaces.indexOf(row) + 1
+  const shortcutOf = (row: StoreScopeBoutique) => {
+    const n = boutiques.indexOf(row) + 1
     return n >= 1 && n <= STORE_SHORTCUT_MAX ? storeShortcutLabel(n) : null
   }
-  const currentRow = filtered.find((w) => w.active) ?? null
-  const otherRows = filtered.filter((w) => !w.active)
-  const currentDomain = currentRow?.shopDomain?.trim() ?? ''
+  const allSelected = boutiqueId === null
+  const noStoreMatches = !showAllOption && filteredBoutiques.length === 0
 
   const trigger = collapsed ? (
     <button
@@ -418,7 +459,14 @@ export function AccountSwitcher() {
       data-testid="account-switcher-trigger"
       className="mx-auto flex size-10 shrink-0 items-center justify-center rounded-[10px] outline-none transition-colors hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/30 aria-expanded:bg-white/[0.06]"
     >
-      <StoreMark name={storeName} logo={storeLogo} seed={storeSeed} sizePx={28} onDark />
+      <StoreMark
+        name={triggerName}
+        logo={triggerLogo}
+        color={triggerColor}
+        seed={triggerSeed}
+        sizePx={28}
+        onDark
+      />
     </button>
   ) : (
     <button
@@ -434,9 +482,16 @@ export function AccountSwitcher() {
         'transition-colors duration-150 hover:bg-white/[0.14] focus-visible:ring-2 focus-visible:ring-white/30 aria-expanded:bg-white/[0.14] motion-reduce:transition-none',
       )}
     >
-      <StoreMark name={storeName} logo={storeLogo} seed={storeSeed} sizePx={28} onDark />
+      <StoreMark
+        name={triggerName}
+        logo={triggerLogo}
+        color={triggerColor}
+        seed={triggerSeed}
+        sizePx={28}
+        onDark
+      />
       <span className="flex min-w-0 flex-1 flex-col items-start">
-        <span dir="auto" className={cn('block max-w-full truncate text-body-md font-medium leading-[16px] text-[#fcfcfc]')}>{storeName}</span>
+        <span dir="auto" className={cn('block max-w-full truncate text-body-md font-medium leading-[16px] text-[#fcfcfc]')}>{triggerName}</span>
         <span dir="auto" className="block max-w-full truncate text-body-sm leading-[16px] text-[#a6a6a6]">{subline}</span>
       </span>
       <ChevronsUpDown className="size-[14px] shrink-0 text-[#a6a6a6]" aria-hidden />
@@ -500,58 +555,91 @@ export function AccountSwitcher() {
             aria-label={t('acct.stores')}
             className="max-h-[min(40vh,280px)] overflow-y-auto"
           >
-            {filtered.length === 0 ? (
+            {noStoreMatches ? (
               <p className={cn('px-[10px] py-[12px] text-center text-body-md', secondaryText)}>{t('acct.noMatch')}</p>
             ) : null}
-            {currentRow ? (
+            {showAllOption ? (
               <button
                 type="button"
                 role="option"
-                aria-selected
+                aria-selected={allSelected}
                 data-menu-item=""
                 disabled={busy}
-                onClick={() => onSelectStore(currentRow)}
+                onClick={() => onPickBoutique(null)}
                 onMouseEnter={focusOnHover}
                 className={cn(
                   rowClass,
-                  'h-[48px] bg-black/[0.05] dark:bg-white/[0.07] focus:bg-black/[0.08] dark:focus:bg-white/[0.11]',
+                  'h-[36px]',
+                  allSelected && 'bg-black/[0.05] dark:bg-white/[0.07] focus:bg-black/[0.08] dark:focus:bg-white/[0.11]',
                 )}
               >
-                <StoreMark name={currentRow.name} logo={currentRow.logo} seed={currentRow.tenantId} sizePx={30} />
-                <span className="flex min-w-0 flex-1 flex-col items-start">
-                  <span dir="auto" className={cn('block max-w-full truncate text-body-md font-semibold leading-[17px]')}>{currentRow.name}</span>
-                  {currentDomain ? (
-                    <span dir="auto" className={cn('block max-w-full truncate text-body-sm leading-[16px]', secondaryText)}>{currentDomain}</span>
-                  ) : null}
+                <RowIcon>
+                  <Layers aria-hidden />
+                </RowIcon>
+                <span className={cn('min-w-0 flex-1 truncate', allSelected ? 'font-semibold' : 'font-medium')}>
+                  {t('acct.allStores')}
                 </span>
-                <Check className={cn('size-[16px] shrink-0')} aria-hidden />
+                {allSelected ? <Check className="size-[16px] shrink-0" aria-hidden /> : null}
               </button>
             ) : null}
-            {otherRows.map((w) => {
-              const chip = shortcutOf(w)
+            {filteredBoutiques.map((b) => {
+              const selected = b.id === boutiqueId
+              const domain = b.shopDomain?.trim() ?? ''
+              const chip = !selected ? shortcutOf(b) : null
+              const dotColor = b.logo && b.color?.trim() ? b.color.trim() : null
               return (
                 <button
-                  key={w.tenantId}
+                  key={b.id}
                   type="button"
                   role="option"
-                  aria-selected={false}
+                  aria-selected={selected}
                   data-menu-item=""
                   disabled={busy}
-                  onClick={() => onSelectStore(w)}
+                  onClick={() => onPickBoutique(b.id)}
                   onMouseEnter={focusOnHover}
-                  className={cn(rowClass, 'h-[36px]')}
+                  className={cn(
+                    rowClass,
+                    domain ? 'h-[44px]' : 'h-[36px]',
+                    selected && 'bg-black/[0.05] dark:bg-white/[0.07] focus:bg-black/[0.08] dark:focus:bg-white/[0.11]',
+                  )}
                 >
-                  <StoreMark name={w.name} logo={w.logo} seed={w.tenantId} sizePx={24} />
-                  <span dir="auto" className={cn('min-w-0 truncate font-medium')}>
-                    {isTestWorkspace(w) ? stripTestSuffix(w.name) : w.name}
+                  <StoreMark
+                    name={b.name}
+                    logo={b.logo}
+                    color={b.color}
+                    seed={b.id}
+                    sizePx={domain ? 28 : 24}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col items-start">
+                    <span className="flex max-w-full items-center gap-[6px]">
+                      {dotColor ? (
+                        <span
+                          aria-hidden
+                          className="size-[7px] shrink-0 rounded-full"
+                          style={{ backgroundColor: dotColor }}
+                        />
+                      ) : null}
+                      <span
+                        dir="auto"
+                        className={cn(
+                          'block truncate text-body-md leading-[17px]',
+                          selected ? 'font-semibold' : 'font-medium',
+                        )}
+                      >
+                        {b.name}
+                      </span>
+                    </span>
+                    {domain ? (
+                      <span dir="auto" className={cn('block max-w-full truncate text-body-sm leading-[16px]', secondaryText)}>
+                        {domain}
+                      </span>
+                    ) : null}
                   </span>
-                  {isTestWorkspace(w) ? (
-                    <Badge variant="caution" className={cn('h-[18px] shrink-0 rounded-[6px] px-[6px]')}>
-                      {t('acct.testTag')}
-                    </Badge>
+                  {selected ? (
+                    <Check className="size-[16px] shrink-0" aria-hidden />
+                  ) : chip ? (
+                    <Chip>{chip}</Chip>
                   ) : null}
-                  <span className="min-w-0 flex-1" />
-                  {chip ? <Chip>{chip}</Chip> : null}
                 </button>
               )
             })}
@@ -560,10 +648,51 @@ export function AccountSwitcher() {
             <MenuRow
               icon={<CirclePlus aria-hidden />}
               disabled={busy}
-              onClick={() => closeThen(() => setCreateOpen(true))}
+              onClick={() => closeThen(() => navigate(CONNECT_SHOPIFY_STORE_PATH))}
             >
               {t('acct.addStore')}
             </MenuRow>
+          ) : null}
+
+          {showCompaniesSection ? (
+            <>
+              <Separator />
+              <p className={cn('px-[10px] pb-[4px] pt-[6px] text-body-xs font-medium leading-[16px]', secondaryText)}>
+                {t('acct.companies')}
+              </p>
+              <div data-testid="account-switcher-companies">
+                {otherWorkspaces.map((w) => (
+                  <button
+                    key={w.tenantId}
+                    type="button"
+                    data-menu-item=""
+                    disabled={busy}
+                    onClick={() => onSelectWorkspace(w)}
+                    onMouseEnter={focusOnHover}
+                    className={cn(rowClass, 'h-[36px]')}
+                  >
+                    <StoreMark name={w.name} logo={w.logo} seed={w.tenantId} sizePx={24} />
+                    <span dir="auto" className="min-w-0 truncate font-medium">
+                      {isTestWorkspace(w) ? stripTestSuffix(w.name) : w.name}
+                    </span>
+                    {isTestWorkspace(w) ? (
+                      <Badge variant="caution" className="h-[18px] shrink-0 rounded-[6px] px-[6px]">
+                        {t('acct.testTag')}
+                      </Badge>
+                    ) : null}
+                  </button>
+                ))}
+                {canAddStore ? (
+                  <MenuRow
+                    icon={<Building2 aria-hidden />}
+                    disabled={busy}
+                    onClick={() => closeThen(() => setCreateOpen(true))}
+                  >
+                    {t('acct.createCompany')}
+                  </MenuRow>
+                ) : null}
+              </div>
+            </>
           ) : null}
 
           <Separator />

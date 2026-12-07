@@ -12,15 +12,29 @@ import {
   ALL_MERCHANT_NAV_GROUPS,
   MERCHANT_TOP_NAV,
 } from '@/lib/merchant-nav'
+import { useMyAccess } from '@/lib/use-my-access'
+import { useStoreScope } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 
-const EXTRA_LINKS: { to: string; key: MessageKey; managersOnly?: boolean }[] = [
-  { to: '/app/orders/supervision', key: 'nav.orders.supervision', managersOnly: true },
+const EXTRA_LINKS: {
+  to: string
+  key: MessageKey
+  viewPermission?: string | readonly string[]
+  managersOnly?: boolean
+}[] = [
+  {
+    to: '/app/orders/supervision',
+    key: 'nav.orders.supervision',
+    viewPermission: 'supervision.view',
+    managersOnly: true,
+  },
 ]
 
 export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   const { t } = useI18n()
-  const { user } = useAuth()
+  const { token, user } = useAuth()
+  const { can } = useMyAccess(token)
+  const { boutiques, select: selectBoutique } = useStoreScope()
   const navigate = useNavigate()
   const inputRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -32,13 +46,23 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   const canSupervise = canManageApps(user)
 
   const links = useMemo(() => {
-    type SearchLink = { to: string; key: MessageKey; managersOnly?: boolean }
+    type SearchLink = {
+      to: string
+      key: MessageKey
+      viewPermission?: string | readonly string[]
+      managersOnly?: boolean
+    }
     const fromNav: SearchLink[] = [
-      ...MERCHANT_TOP_NAV.map((i) => ({ to: i.to, key: i.labelKey as MessageKey })),
+      ...MERCHANT_TOP_NAV.map((i) => ({
+        to: i.to,
+        key: i.labelKey as MessageKey,
+        viewPermission: i.viewPermission,
+      })),
       ...ALL_MERCHANT_NAV_GROUPS.flatMap((g) =>
         g.items.map((i) => ({
           to: i.to,
           key: i.labelKey as MessageKey,
+          viewPermission: i.viewPermission,
           managersOnly: i.managersOnly,
         })),
       ),
@@ -48,21 +72,56 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
     return fromNav
       .filter((link) => !link.managersOnly || canSupervise)
       .filter((link) => {
+        const perm = link.viewPermission
+        if (!perm) return true
+        return typeof perm === 'string' ? can(perm) : perm.some((p) => can(p))
+      })
+      .filter((link) => {
         if (seen.has(link.to)) return false
         seen.add(link.to)
         return true
       })
-  }, [canSupervise])
+  }, [canSupervise, can])
 
   const needle = query.trim().toLowerCase()
-  const hits = useMemo(
-    () =>
-      (needle ? links.filter((link) => t(link.key).toLowerCase().includes(needle)) : links).map((link) => ({
-        to: link.to,
-        key: link.key,
-      })),
-    [needle, t, links],
-  )
+  const hits = useMemo(() => {
+    type SearchHit =
+      | { kind: 'nav'; id: string; label: string; to: string }
+      | { kind: 'store'; id: string; label: string; boutiqueId: string | null }
+    const navHits: SearchHit[] = (needle
+      ? links.filter((link) => t(link.key).toLowerCase().includes(needle))
+      : links
+    ).map((link) => ({
+      kind: 'nav',
+      id: `nav:${link.to}`,
+      label: t(link.key),
+      to: link.to,
+    }))
+    if (!needle || boutiques.length < 2) return navHits
+    const storeHits: SearchHit[] = []
+    if (t('acct.allStores').toLowerCase().includes(needle)) {
+      storeHits.push({
+        kind: 'store',
+        id: 'store:all',
+        label: `${t('acct.stores')} · ${t('acct.allStores')}`,
+        boutiqueId: null,
+      })
+    }
+    for (const b of boutiques) {
+      if (
+        b.name.toLowerCase().includes(needle) ||
+        (b.shopDomain ?? '').toLowerCase().includes(needle)
+      ) {
+        storeHits.push({
+          kind: 'store',
+          id: `store:${b.id}`,
+          label: `${t('acct.stores')} · ${b.name}`,
+          boutiqueId: b.id,
+        })
+      }
+    }
+    return [...storeHits, ...navHits]
+  }, [needle, t, links, boutiques])
 
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
@@ -96,6 +155,10 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
     setQuery('')
     setOpen(false)
     inputRef.current?.blur()
+    if (hit.kind === 'store') {
+      selectBoutique(hit.boutiqueId)
+      return
+    }
     navigate(hit.to)
   }
 
@@ -153,7 +216,7 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
         ) : (
           hits.map((hit, index) => (
             <button
-              key={hit.to}
+              key={hit.id}
               type="button"
               role="option"
               aria-selected={index === active}
@@ -164,7 +227,7 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
               onMouseEnter={() => setActive(index)}
               onClick={() => go(index)}
             >
-              {t(hit.key)}
+              {hit.label}
             </button>
           ))
         )}

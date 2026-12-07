@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ExternalLink, MoreHorizontal } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { Check, CirclePlus, ExternalLink, MoreHorizontal } from 'lucide-react'
 import { RefreshIcon, WizardProgress } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
@@ -56,19 +57,33 @@ export function ShopifyMerchantFlow({
   onDisconnect: (row: MerchantConnectionCard) => void
 }) {
   const { t } = useI18n()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [shop, setShop] = useState('')
   const [busy, setBusy] = useState(false)
+  const [addingAnother, setAddingAnother] = useState(false)
+  const addFromQuery = searchParams.get('add') === '1'
+  const showAddAnotherForm = addingAnother || addFromQuery
   const active = stepIndex(view.state)
   const stepError = view.state === 'ERROR'
   const showStepper = !isConnectedLike(view.state)
   const stores = view.stores ?? []
   const showStoreList = stores.length > 1
+  const pendingRequestStatus = view.request?.status ?? null
+  const hasActiveRequest =
+    pendingRequestStatus === 'REQUESTED' ||
+    pendingRequestStatus === 'IN_PROGRESS' ||
+    pendingRequestStatus === 'READY_TO_INSTALL'
   const onChangedRef = useRef(onChanged)
-  onChangedRef.current = onChanged
+  useEffect(() => {
+    onChangedRef.current = onChanged
+  }, [onChanged])
 
   // Poll only while OAuth / connection request is in flight — stop once connected.
   const oauthInProgress =
-    view.state === 'REQUESTED' || view.state === 'IN_PROGRESS' || view.state === 'READY_TO_INSTALL'
+    hasActiveRequest ||
+    view.state === 'REQUESTED' ||
+    view.state === 'IN_PROGRESS' ||
+    view.state === 'READY_TO_INSTALL'
   useEffect(() => {
     if (!oauthInProgress) return
     const id = window.setInterval(() => onChangedRef.current(), 15_000)
@@ -79,6 +94,8 @@ export function ShopifyMerchantFlow({
     setBusy(true)
     try {
       await createConnectionRequest(token, 'shopify', { externalAccountId: shop })
+      setShop('')
+      setAddingAnother(false)
       onChanged()
     } catch (err) {
       onError(err instanceof Error ? err.message : t('common.error'))
@@ -110,7 +127,7 @@ export function ShopifyMerchantFlow({
         )
       ) : null}
 
-      {view.state === 'REQUESTED' && view.request ? (
+      {(view.state === 'REQUESTED' || pendingRequestStatus === 'REQUESTED') && view.request ? (
         <StatusBlock
           tone="amber"
           title={view.request.externalAccountId}
@@ -139,7 +156,7 @@ export function ShopifyMerchantFlow({
         />
       ) : null}
 
-      {view.state === 'IN_PROGRESS' && view.request ? (
+      {(view.state === 'IN_PROGRESS' || pendingRequestStatus === 'IN_PROGRESS') && view.request ? (
         <StatusBlock
           tone="blue"
           title={view.request.externalAccountId}
@@ -147,7 +164,7 @@ export function ShopifyMerchantFlow({
         />
       ) : null}
 
-      {view.state === 'READY_TO_INSTALL' ? (
+      {view.state === 'READY_TO_INSTALL' || pendingRequestStatus === 'READY_TO_INSTALL' ? (
         <div className="max-w-xl space-y-3">
           <StatusBlock tone="blue" title={t('apps.flow.shopify.readyTitle')} meta={t('apps.flow.shopify.readyMeta')} />
           {manageApps && view.installUrl ? (
@@ -163,6 +180,58 @@ export function ShopifyMerchantFlow({
             <Empty>{t('apps.flow.shopify.installPending')}</Empty>
           )}
         </div>
+      ) : null}
+
+      {manageApps && isConnectedLike(view.state) && !hasActiveRequest ? (
+        showAddAnotherForm ? (
+          <div className="max-w-xl space-y-3 rounded-xl border border-neutral-200 p-3.5 dark:border-white/10">
+            <Field
+              label={t('apps.flow.shopify.domain')}
+              hint={t('apps.flow.shopify.domainHint')}
+              value={shop}
+              onChange={setShop}
+              placeholder={t('apps.flow.shopify.domainPlaceholder')}
+            />
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                disabled={busy || !shop.trim()}
+                onClick={() => void submitRequest()}
+                loading={busy}
+              >
+                {t('apps.flow.continue')}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setShop('')
+                  setAddingAnother(false)
+                  if (addFromQuery) {
+                    const next = new URLSearchParams(searchParams)
+                    next.delete('add')
+                    setSearchParams(next, { replace: true })
+                  }
+                }}
+              >
+                {t('common.cancel')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAddingAnother(true)}
+            >
+              <CirclePlus className="size-4" />
+              {t('apps.flow.shopify.addAnother')}
+            </Button>
+          </div>
+        )
       ) : null}
 
       {showStoreList ? (

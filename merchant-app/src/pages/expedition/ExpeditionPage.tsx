@@ -177,8 +177,14 @@ export function ExpeditionPage() {
   const canHandOver = can('manifests.manage')
   const highlightManifestId = searchParams.get('manifest')
 
-  const printedKey = useMemo(() => (scope ? queryKeys.orders.scanPrinted(scope) : null), [scope])
-  const pageKey = useMemo(() => (scope ? queryKeys.orders.expeditionPage(scope) : null), [scope])
+  const printedKey = useMemo(
+    () => (scope ? [...queryKeys.orders.scanPrinted(scope), boutiqueId ?? 'all'] : null),
+    [scope, boutiqueId],
+  )
+  const pageKey = useMemo(
+    () => (scope ? [...queryKeys.orders.expeditionPage(scope), boutiqueId ?? 'all'] : null),
+    [scope, boutiqueId],
+  )
 
   /** Parcels added on screen whose server confirmation is still on its way (a refetch must not make them vanish). */
   const optimistic = useRef(new Map<string, ScanItem>())
@@ -193,7 +199,7 @@ export function ExpeditionPage() {
 
   const pageQ = useQuery({
     queryKey: pageKey ?? ['orders', 'expeditionPage', 'idle'],
-    queryFn: () => fetchExpeditionPage(token!),
+    queryFn: () => fetchExpeditionPage(token!, boutiqueId),
     enabled: Boolean(token && scope && inventoryQ.isSuccess),
     staleTime: 0,
     refetchOnWindowFocus: true,

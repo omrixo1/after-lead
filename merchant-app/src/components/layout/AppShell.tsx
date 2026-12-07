@@ -414,11 +414,17 @@ export function AppShell() {
     [filterMerchant, isPreparateur, access],
   )
 
-  const countsQ = useOrderCountsQuery(token, queryScope, {}, canSee('orders.view'))
+  const countsFilters = useMemo(
+    () => (storeId ? { boutiqueId: storeId } : {}),
+    [storeId],
+  )
+  const countsQ = useOrderCountsQuery(token, queryScope, countsFilters, canSee('orders.view'))
   const canExpeditionBadge = canSee('manifests.view') || canSee('delivery.manage') || canSee('orders.manage')
   const shipBadgeQ = useQuery({
-    queryKey: queryScope ? queryKeys.orders.shipBadge(queryScope) : ['orders', 'shipBadge', 'idle'],
-    queryFn: () => fetchExpeditionNavBadge(token!),
+    queryKey: queryScope
+      ? [...queryKeys.orders.shipBadge(queryScope), storeId ?? 'all']
+      : ['orders', 'shipBadge', 'idle'],
+    queryFn: () => fetchExpeditionNavBadge(token!, storeId),
     enabled: Boolean(token && queryScope && canExpeditionBadge),
     staleTime: 15_000,
     refetchOnWindowFocus: true,

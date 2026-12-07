@@ -1208,7 +1208,7 @@ export class SalesChannelsService {
 
   /** `boutiqueIds` (StoreAccessService scope) narrows stores and channels for store-restricted members. */
   async listOptions(tenantId: string, scope?: { boutiqueIds?: string[] }) {
-    const [boutiques, channels] = await Promise.all([
+    const [boutiquesRaw, channelsRaw] = await Promise.all([
       this.prisma.boutique.findMany({
         where: { tenantId, ...(scope?.boutiqueIds ? { id: { in: scope.boutiqueIds } } : {}) },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
@@ -1217,9 +1217,50 @@ export class SalesChannelsService {
       this.prisma.salesChannel.findMany({
         where: { tenantId, archivedAt: null, ...(scope?.boutiqueIds ? { boutiqueId: { in: scope.boutiqueIds } } : {}) },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-        select: { id: true, name: true, integration: true, boutiqueId: true, isDefault: true, active: true, hiddenFromFilters: true },
+        select: {
+          id: true,
+          name: true,
+          integration: true,
+          boutiqueId: true,
+          isDefault: true,
+          active: true,
+          hiddenFromFilters: true,
+          logo: true,
+          connection: {
+            select: {
+              externalAccountId: true,
+              provider: true,
+              status: true,
+            },
+          },
+        },
       }),
     ])
+    const boutiques = boutiquesRaw.map((b) => {
+      const shopifyChannel =
+        channelsRaw.find(
+          (c) =>
+            c.boutiqueId === b.id &&
+            c.integration === 'shopify' &&
+            c.connection?.status === 'CONNECTED' &&
+            Boolean(c.connection.externalAccountId),
+        ) ??
+        channelsRaw.find(
+          (c) =>
+            c.boutiqueId === b.id &&
+            c.integration === 'shopify' &&
+            Boolean(c.connection?.externalAccountId),
+        )
+      return {
+        id: b.id,
+        name: b.name,
+        isDefault: b.isDefault,
+        logo: b.logo ?? shopifyChannel?.logo ?? null,
+        color: b.color,
+        shopDomain: shopifyChannel?.connection?.externalAccountId ?? null,
+      }
+    })
+    const channels = channelsRaw.map(({ logo: _logo, connection: _connection, ...rest }) => rest)
     return { boutiques, channels, restricted: Boolean(scope?.boutiqueIds) }
   }
 }

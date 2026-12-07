@@ -79,6 +79,11 @@ export class ConnectionRequestsService {
     )
     const store = stores[0] ?? null
 
+    const activeInstallUrl =
+      request?.status === ConnectionRequestStatus.READY_TO_INSTALL
+        ? (request.installUrl ?? null)
+        : null
+
     if (connection?.status === 'CONNECTED') {
       return {
         state: 'CONNECTED' as const,
@@ -87,6 +92,7 @@ export class ConnectionRequestsService {
         stores,
         connection: null,
         connections: [],
+        installUrl: activeInstallUrl,
         stats: null,
       }
     }
@@ -98,6 +104,7 @@ export class ConnectionRequestsService {
         stores,
         connection: null,
         connections: [],
+        installUrl: activeInstallUrl,
         stats: null,
       }
     }
@@ -129,6 +136,7 @@ export class ConnectionRequestsService {
         stores: storesAdjusted,
         connection: null,
         connections: [],
+        installUrl: activeInstallUrl,
         stats: null,
       }
     }
