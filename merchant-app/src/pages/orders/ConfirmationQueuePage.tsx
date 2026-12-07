@@ -155,6 +155,10 @@ import {
   recordOutcomeAttemptError,
   retryPendingOutcome,
 } from '@/pages/orders/pending-outcomes'
+import { shouldIgnoreSchedulePopoverOutsideClick } from '@/pages/orders/confirmation-decision-schedule'
+import { describeConfirmationOrderChanges } from '@/pages/orders/confirmation-order-changes'
+import { isOrderChangedByOtherError } from '@/pages/orders/confirmation-outcome-errors'
+import { useConfirmationOrderTabLock } from '@/lib/confirmation-tab-lock'
 import { PendingSyncChip } from '@/pages/orders/PendingSyncChip'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
 import {
@@ -659,7 +663,7 @@ function perfMark(kind: 'next' | 'carrier' | 'stock' | 'upsell', phase: 'start' 
   }
 }
 
-function DecisionPanel(props: {
+export function DecisionPanel(props: {
   okFlash?: boolean
   order: ConfirmationOrderCard
   busy: boolean
@@ -691,6 +695,7 @@ function DecisionPanel(props: {
   workHours?: { start: string; end: string } | null
   statusMenuOpen: boolean
   onStatusMenuChange: (open: boolean) => void
+  onRequestSchedulePanel: () => void
   recallCustom: boolean
   onRecallCustomChange: (v: boolean) => void
   customCallback: string
@@ -918,11 +923,15 @@ function DecisionPanel(props: {
                   key={opt.id}
                   data-testid={`confirm-status-${opt.id}`}
                   className={STATUS_ROW_CLASS}
-                  onSelect={() =>
-                    opt.id === 'SCHEDULED'
-                      ? onChipPanelChange('schedule')
-                      : onOutcome('confirmed', { confirmStatus: opt.id })
-                  }
+                  onSelect={(e) => {
+                    if (opt.id === 'SCHEDULED') {
+                      e.preventDefault()
+                      props.onRequestSchedulePanel()
+                      props.onStatusMenuChange(false)
+                      return
+                    }
+                    onOutcome('confirmed', { confirmStatus: opt.id })
+                  }}
                 >
                   <MenuKeyChip>{i + 1}</MenuKeyChip>
                   <span className={cn('inline-flex size-[28px] items-center justify-center rounded-[8px]', STATUS_TONE[opt.id])}>
@@ -952,6 +961,9 @@ function DecisionPanel(props: {
           className="w-[360px] max-w-[calc(100vw-16px)] rounded-[16px] p-[6px]"
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={(e) => {
+            if (shouldIgnoreSchedulePopoverOutsideClick(e.target)) e.preventDefault()
+          }}
         >
           <ScheduleDeliveryPanel
             key={order.id}
@@ -1280,6 +1292,7 @@ export function ConfirmationQueuePage() {
     orderId: string
     message: string
     lastBody: PendingOutcomeItem['body']
+    changes?: string[]
   } | null>(null)
   /** Orders this agent must not auto-promote/prefetch until resolved (retry/skip). */
   const rejectBlockRef = useRef(new Set<string>())
@@ -1336,6 +1349,20 @@ export function ConfirmationQueuePage() {
   const okFlashTimer = useRef<number | null>(null)
   const motionEnabled = useMotionEnabled()
   const orderRef = useRef<ConfirmationOrderCard | null>(null)
+  const scheduleAfterStatusMenuRef = useRef(false)
+  const { foreign: orderTabForeign, takeOver: takeOverOrderTab } = useConfirmationOrderTabLock(
+    order?.id ?? null,
+  )
+  const requestSchedulePanel = useCallback(() => {
+    scheduleAfterStatusMenuRef.current = true
+  }, [])
+  const onStatusMenuChange = useCallback((open: boolean) => {
+    setStatusMenuOpen(open)
+    if (!open && scheduleAfterStatusMenuRef.current) {
+      scheduleAfterStatusMenuRef.current = false
+      queueMicrotask(() => setChipPanel('schedule'))
+    }
+  }, [])
   // The order's carrier (rules by gouvernorat, store, default) and whether it needs a délégation: « Confirmer » waits for it.
   const carrierPreviewQ = useQuery({
     queryKey: queryScope
@@ -1935,6 +1962,22 @@ export function ConfirmationQueuePage() {
                   t,
                   err instanceof Error ? err.message : t('confirmationQueue.saveOutcomeFailed'),
                 )
+          if (kind === 'rejected' && isOrderChangedByOtherError(err)) {
+            commitOutcomeQueue(outcomeRetryRef.current.filter((p) => p.orderId !== sent.orderId))
+            rejectBlockRef.current.add(sent.orderId)
+            const stale =
+              orderRef.current?.id === sent.orderId ? orderRef.current : null
+            const fresh = stale ? await healOrder(sent.orderId) : null
+            const changes =
+              stale && fresh ? describeConfirmationOrderChanges(stale, fresh, t) : []
+            setOutcomeReject({
+              orderId: sent.orderId,
+              message: msg,
+              lastBody: sent.body,
+              changes,
+            })
+            continue
+          }
           commitOutcomeQueue(recordOutcomeAttemptError(outcomeRetryRef.current, sent.id, kind, msg))
           if (kind === 'rejected') {
             rejectBlockRef.current.add(sent.orderId)
@@ -2193,18 +2236,25 @@ export function ConfirmationQueuePage() {
             },
           })
         } else {
-          // Validation / business rejection — never queue; block on this card.
-          commitOutcomeQueue(
-            outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
-          )
-          rejectBlockRef.current.add(current.id)
           const msg = apiMessageText(
             err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
             getAppLocale(),
             t,
             err instanceof Error ? err.message : t('confirmationQueue.saveOutcomeFailed'),
           )
-          setOutcomeReject({ orderId: current.id, message: msg, lastBody: body })
+          commitOutcomeQueue(
+            outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
+          )
+          rejectBlockRef.current.add(current.id)
+          if (isOrderChangedByOtherError(err)) {
+            const fresh = await healOrder(current.id)
+            const changes = fresh
+              ? describeConfirmationOrderChanges(current, fresh, t)
+              : []
+            setOutcomeReject({ orderId: current.id, message: msg, lastBody: body, changes })
+          } else {
+            setOutcomeReject({ orderId: current.id, message: msg, lastBody: body })
+          }
           setPrefetch((p) => (p && rejectBlockRef.current.has(p.id) ? null : p))
         }
       } finally {
@@ -2382,14 +2432,18 @@ export function ConfirmationQueuePage() {
   }
 
   /** After a failed change while others are queued: reload the card instead of guessing a rollback. */
-  async function healOrder(orderId: string) {
-    if (!token) return
+  async function healOrder(orderId: string): Promise<ConfirmationOrderCard | null> {
+    if (!token) return null
     try {
       const res = await fetchConfirmationNext(token)
-      if (!res.empty && res.order?.id === orderId) applyServerCard(res.order)
+      if (!res.empty && res.order?.id === orderId) {
+        applyServerCard(res.order)
+        return res.order
+      }
     } catch {
       /* the next change or outcome re-syncs */
     }
+    return orderRef.current?.id === orderId ? orderRef.current : null
   }
 
   function lineErrorText(err: unknown) {
@@ -2736,8 +2790,8 @@ export function ConfirmationQueuePage() {
         if (statusMenuOpen) {
           const opt = confirmStatusOptions(parcelModeNow)[n - 1]
           if (opt?.id === 'SCHEDULED') {
-            setStatusMenuOpen(false)
-            setChipPanel('schedule')
+            requestSchedulePanel()
+            onStatusMenuChange(false)
           } else if (opt) {
             void onOutcome('confirmed', { confirmStatus: opt.id })
           }
@@ -3127,10 +3181,26 @@ export function ConfirmationQueuePage() {
                 arriveFlash && 'rounded-xl ring-2 ring-emerald-400/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
               )}
             >
+            {orderTabForeign ? (
+              <div className="rounded-[20px] border-0 bg-info-soft px-3 py-2.5 text-body-md text-info-strong shadow-card">
+                <p className="font-medium">{t('confirmationQueue.tabLock.title')}</p>
+                <p className="mt-1 text-body-sm">{t('confirmationQueue.tabLock.hint')}</p>
+                <Button type="button" size="sm" className="mt-2" onClick={takeOverOrderTab}>
+                  {t('confirmationQueue.tabLock.resume')}
+                </Button>
+              </div>
+            ) : null}
             {outcomeReject && outcomeReject.orderId === order.id ? (
               <div className="rounded-[20px] border-0 bg-warning-soft px-3 py-2.5 text-body-md text-warning-strong shadow-card">
                 <p className="font-medium">{t('confirmationQueue.outcomeRejectedTitle')}</p>
                 <p className="mt-1">{outcomeReject.message}</p>
+                {outcomeReject.changes && outcomeReject.changes.length > 0 ? (
+                  <ul className="mt-2 list-disc space-y-0.5 ps-4 text-body-sm">
+                    {outcomeReject.changes.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                ) : null}
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button
                     type="button"
@@ -3144,6 +3214,7 @@ export function ConfirmationQueuePage() {
                         recallPreset: body.recallPreset,
                         callbackAt: body.callbackAt,
                         confirmStatus: body.confirmStatus,
+                        deliverySchedule: body.deliverySchedule,
                       })
                     }}
                   >
@@ -3177,7 +3248,12 @@ export function ConfirmationQueuePage() {
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-[12px]">
+            <div
+              className={cn(
+                'flex flex-col gap-[12px]',
+                orderTabForeign && 'pointer-events-none select-none opacity-80',
+              )}
+            >
               {order.boutique?.confirmationScript ? (
                 <details className={cn(confirmShellCard, 'text-body-md')}>
                   <summary className="cursor-pointer font-medium text-content-secondary">
@@ -3453,8 +3529,8 @@ export function ConfirmationQueuePage() {
             <DecisionPanel
               okFlash={okFlash}
               order={order}
-              busy={busy}
-              active={active}
+              busy={busy || orderTabForeign}
+              active={active && !orderTabForeign}
               copied={copied}
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               emptyOrder={(order.lines ?? []).length === 0}
@@ -3472,7 +3548,8 @@ export function ConfirmationQueuePage() {
               onRecallMenuChange={setRecallMenuOpen}
               workHours={recallWorkHours}
               statusMenuOpen={statusMenuOpen}
-              onStatusMenuChange={setStatusMenuOpen}
+              onStatusMenuChange={onStatusMenuChange}
+              onRequestSchedulePanel={requestSchedulePanel}
               recallCustom={recallCustom}
               onRecallCustomChange={setRecallCustom}
               customCallback={customCallback}
@@ -3604,8 +3681,8 @@ export function ConfirmationQueuePage() {
               <DecisionPanel
                 okFlash={okFlash}
                 order={order}
-                busy={busy}
-                active={active}
+                busy={busy || orderTabForeign}
+                active={active && !orderTabForeign}
                 copied={copied}
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 emptyOrder={(order.lines ?? []).length === 0}
@@ -3626,7 +3703,8 @@ export function ConfirmationQueuePage() {
                 onRecallMenuChange={setRecallMenuOpen}
                 workHours={recallWorkHours}
                 statusMenuOpen={statusMenuOpen}
-                onStatusMenuChange={setStatusMenuOpen}
+                onStatusMenuChange={onStatusMenuChange}
+                onRequestSchedulePanel={requestSchedulePanel}
                 recallCustom={recallCustom}
                 onRecallCustomChange={setRecallCustom}
                 customCallback={customCallback}
