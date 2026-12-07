@@ -14,6 +14,7 @@ import { isProviderAuthError } from './provider-auth-error'
 import { ReconcileService } from './reconcile.service'
 import { jobTenantConnectionSql, jobTenantIds, scopeJobTenants } from '../../common/jobs-scope'
 import { runScheduledJob } from '../../common/run-job'
+import { isWebhooksPaused, RECEIPT_CONNECTION_NOT_PAUSED_SQL } from './webhook-pause'
 import { markWebhookDone, markWebhookEmitted } from './webhook-timeline'
 
 export const WEBHOOK_MAX_ATTEMPTS = 5
@@ -128,6 +129,7 @@ export class WebhookWorker {
             SELECT id FROM "WebhookReceipt"
             WHERE id = ${receiptId}
               AND status = 'PENDING'::"WebhookReceiptStatus"
+              ${RECEIPT_CONNECTION_NOT_PAUSED_SQL}
             FOR UPDATE SKIP LOCKED
             LIMIT 1
           )
@@ -246,9 +248,11 @@ export class WebhookWorker {
         this.logger.debug('Reconcile skipped (RECONCILE_DISABLED)')
         return
       }
-      const allConnections = await this.prisma.appConnection.findMany({
-        where: { status: 'CONNECTED' },
-      })
+      const allConnections = (
+        await this.prisma.appConnection.findMany({
+          where: { status: 'CONNECTED' },
+        })
+      ).filter((c) => !isWebhooksPaused(c.settings))
       // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).
       const connections = await scopeJobTenants(
         this.prisma,
@@ -290,6 +294,7 @@ export class WebhookWorker {
            )
         )
         ${jobTenantConnectionSql(tenantIds)}
+        ${RECEIPT_CONNECTION_NOT_PAUSED_SQL}
         ORDER BY "createdAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT 1
@@ -313,6 +318,7 @@ export class WebhookWorker {
         SELECT id FROM "WebhookReceipt"
         WHERE id = ${receiptId}
           AND status = 'PENDING'::"WebhookReceiptStatus"
+          ${RECEIPT_CONNECTION_NOT_PAUSED_SQL}
         FOR UPDATE SKIP LOCKED
         LIMIT 1
       )

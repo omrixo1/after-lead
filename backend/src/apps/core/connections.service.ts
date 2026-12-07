@@ -8,6 +8,7 @@ import {
 import { AppConnectionStatus, Prisma, type AppConnection } from '@prisma/client'
 
 import { apiMessage } from '../../common/api-text'
+import { readTenantArchiveMeta } from '../../common/tenant/tenant-archive'
 import { PrismaService } from '../../prisma/prisma.service'
 import { serializeConnection, serializeConnections, type PublicAppConnection } from './connection-serializer'
 import { CredentialsCryptoService } from './credentials-crypto'
@@ -85,6 +86,19 @@ export class ConnectionsService {
     const row = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
     if (!row) throw new NotFoundException(apiMessage('inventory.connectionNotFound'))
     return row
+  }
+
+  /**
+   * True when `otherTenantId` is the connection's workspace, or a workspace merged into it (an install link /
+   * OAuth state signed before the merge stays valid: same connection id, same store).
+   */
+  async isSameOrMergedTenant(connectionTenantId: string, otherTenantId: string): Promise<boolean> {
+    if (connectionTenantId === otherTenantId) return true
+    const other = await this.prisma.tenant.findUnique({
+      where: { id: otherTenantId },
+      select: { appearanceDefaults: true },
+    })
+    return readTenantArchiveMeta(other?.appearanceDefaults)?.mergedIntoTenantId === connectionTenantId
   }
 
   async createPending(args: {

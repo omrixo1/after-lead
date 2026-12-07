@@ -11,9 +11,13 @@ function makeAdapter(deps: {
   getById: jest.Mock
   decryptJson: jest.Mock
   markConnected?: jest.Mock
+  /** Workspaces merged into another one: merged id → target id. */
+  mergedInto?: Record<string, string>
 }) {
   const connections = {
     getById: deps.getById,
+    isSameOrMergedTenant: async (connectionTenantId: string, otherTenantId: string) =>
+      connectionTenantId === otherTenantId || deps.mergedInto?.[otherTenantId] === connectionTenantId,
     markConnected: deps.markConnected ?? jest.fn(),
     decryptCredentials: jest.fn(),
     createPending: jest.fn(),
@@ -104,6 +108,30 @@ describe('Shopify OAuth callback', () => {
         state,
         hmac: '0000000000000000000000000000000000000000000000000000000000000000',
       }),
+    ).rejects.toThrow(/HMAC/)
+  })
+
+  it("rejects a state signed in another workspace", async () => {
+    const adapter = makeAdapter({
+      getById: jest.fn().mockResolvedValue(connection),
+      decryptJson: jest.fn().mockReturnValue(creds),
+    })
+    const state = buildOAuthState({ tenantId: 'tenant_other', connectionId: 'conn_1', nonce: 'nonce-1', secret: SECRET })
+    await expect(adapter.handleOAuthCallback({ shop, code: 'code', state, hmac: 'x' })).rejects.toThrow(
+      BadRequestException,
+    )
+    await expect(adapter.handleOAuthCallback({ shop, code: 'code', state, hmac: 'x' })).rejects.not.toThrow(/HMAC/)
+  })
+
+  it('accepts a state signed in a workspace merged into the connection workspace (goes on to the HMAC check)', async () => {
+    const adapter = makeAdapter({
+      getById: jest.fn().mockResolvedValue(connection),
+      decryptJson: jest.fn().mockReturnValue(creds),
+      mergedInto: { tenant_old: 'tenant_1' },
+    })
+    const state = buildOAuthState({ tenantId: 'tenant_old', connectionId: 'conn_1', nonce: 'nonce-1', secret: SECRET })
+    await expect(
+      adapter.handleOAuthCallback({ shop, code: 'code', state, hmac: '0'.repeat(64) }),
     ).rejects.toThrow(/HMAC/)
   })
 

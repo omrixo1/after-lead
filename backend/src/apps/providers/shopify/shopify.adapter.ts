@@ -587,7 +587,9 @@ export class ShopifyAdapter implements AppAdapter {
     }
 
     const connection = await this.connections.getById(payload.connectionId)
-    if (connection.tenantId !== payload.tenantId) throw new BadRequestException(apiMessage('apps.oauthStateInvalid'))
+    if (!(await this.connections.isSameOrMergedTenant(connection.tenantId, payload.tenantId))) {
+      throw new BadRequestException(apiMessage('apps.oauthStateInvalid'))
+    }
     if (connection.externalAccountId !== shop) throw new BadRequestException(apiMessage('apps.oauthShopMismatch'))
     if (connection.provider !== this.key) throw new BadRequestException(apiMessage('apps.oauthProviderInvalid'))
 
