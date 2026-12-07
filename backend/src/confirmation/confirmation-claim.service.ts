@@ -61,6 +61,9 @@ type ClaimRow = {
   recall_count?: number | null
   source?: string | null
   callback_at?: Date | string | null
+  delivery_not_before?: string | null
+  schedule_released_at?: Date | string | null
+  recall_before_ship?: boolean | null
   boutique_id?: string | null
   /** Other open orders of the same customer (candidates, filtered by normalized phone in JS). */
   sibling_rows?: Array<{ id: string; phone: string }> | null
@@ -81,6 +84,9 @@ export class ConfirmationClaimService {
    * soft-prefer comparisons (callback stickiness e2e).
    */
   private readonly sqlNow = `(($2)::timestamptz AT TIME ZONE 'UTC')`
+
+  /** « Rappel avant envoi »: a confirmed order scheduled for later, its recall due (the day before release). */
+  private readonly recallTaskSql = `(o.status = 'CONFIRMED' AND o."deliveryNotBefore" IS NOT NULL AND o."scheduleReleasedAt" IS NULL AND o."recallBeforeShip" AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})`
 
   constructor(
     private readonly prisma: PrismaService,
@@ -579,6 +585,7 @@ export class ConfirmationClaimService {
         AND (
           (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
           OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
+          OR ${this.recallTaskSql}
         )
         AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
         AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
@@ -723,10 +730,11 @@ export class ConfirmationClaimService {
               AND (
                 (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
                 OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
+                OR ${this.recallTaskSql}
               )
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
-              AND o."confirmedAt" IS NULL
+              AND (o."confirmedAt" IS NULL OR ${this.recallTaskSql})
               AND NOT EXISTS (
                 SELECT 1 FROM "ConfirmationLock" cl
                 WHERE cl."orderId" = o.id AND cl."expiresAt" > ${this.sqlNow}
@@ -738,7 +746,7 @@ export class ConfirmationClaimService {
                   AND pl."expiresAt" > ${this.sqlNow}
                   AND pl."agentUserId" <> $3
               )
-              AND NOT EXISTS (
+              AND (${this.recallTaskSql} OR NOT EXISTS (
                 SELECT 1 FROM "ConfirmationAttempt" ca
                 WHERE ca."orderId" = o.id
                   AND ca."undoneAt" IS NULL
@@ -747,7 +755,7 @@ export class ConfirmationClaimService {
                     'fake_number','wrong_number','duplicate','product_unavailable',
                     'out_of_zone','test_order'
                   )
-              )
+              ))
               ${stickyOn ? this.softPreferOriginalSql(args.agentUserId, args.settings.inactiveAfterMinutes) : ''}
               ${filters.sql}
               ${gate.filterSql}
@@ -889,6 +897,9 @@ export class ConfirmationClaimService {
                    o."recallCount" AS recall_count,
                    o.source AS source,
                    o."callbackAt" AS callback_at,
+                   o."deliveryNotBefore"::text AS delivery_not_before,
+                   o."scheduleReleasedAt" AS schedule_released_at,
+                   o."recallBeforeShip" AS recall_before_ship,
                    o."boutiqueId" AS boutique_id
             FROM "ConfirmationLock" cl
             JOIN "Order" o ON o.id = cl."orderId"
@@ -929,6 +940,9 @@ export class ConfirmationClaimService {
                    o."recallCount" AS recall_count,
                    o.source AS source,
                    o."callbackAt" AS callback_at,
+                   o."deliveryNotBefore"::text AS delivery_not_before,
+                   o."scheduleReleasedAt" AS schedule_released_at,
+                   o."recallBeforeShip" AS recall_before_ship,
                    o."boutiqueId" AS boutique_id
             FROM "Order" o
             LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
@@ -940,10 +954,11 @@ export class ConfirmationClaimService {
               AND (
                 (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
                 OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
+                OR ${this.recallTaskSql}
               )
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
-              AND o."confirmedAt" IS NULL
+              AND (o."confirmedAt" IS NULL OR ${this.recallTaskSql})
               AND NOT EXISTS (
                 SELECT 1 FROM "ConfirmationLock" cl
                 WHERE cl."orderId" = o.id AND cl."expiresAt" > ${this.sqlNow}
@@ -955,7 +970,7 @@ export class ConfirmationClaimService {
                   AND pl."expiresAt" > ${this.sqlNow}
                   AND pl."agentUserId" <> $3
               )
-              AND NOT EXISTS (
+              AND (${this.recallTaskSql} OR NOT EXISTS (
                 SELECT 1 FROM "ConfirmationAttempt" ca
                 WHERE ca."orderId" = o.id
                   AND ca."undoneAt" IS NULL
@@ -964,7 +979,7 @@ export class ConfirmationClaimService {
                     'fake_number','wrong_number','duplicate','product_unavailable',
                     'out_of_zone','test_order'
                   )
-              )
+              ))
               AND NOT EXISTS (SELECT 1 FROM held)
               ${stickyOn ? this.softPreferOriginalSql(args.agentUserId, args.settings.inactiveAfterMinutes) : ''}
               ${filters.sql}
@@ -980,7 +995,8 @@ export class ConfirmationClaimService {
                    shipping_address, shipping_city, shipping_notes, delivery_note,
                    shipping_locality, shipping_landmark, shipping_zip, customer_address_raw,
                    internal_note, currency, is_cod, shipping_fee, lines_json, tags,
-                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id
+                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id,
+                   delivery_not_before, schedule_released_at, recall_before_ship
             FROM held
             UNION ALL
             SELECT id, customer_phone, connection_id, shipping_gov, total_amount, claim_tier,
@@ -989,7 +1005,8 @@ export class ConfirmationClaimService {
                    shipping_address, shipping_city, shipping_notes, delivery_note,
                    shipping_locality, shipping_landmark, shipping_zip, customer_address_raw,
                    internal_note, currency, is_cod, shipping_fee, lines_json, tags,
-                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id
+                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id,
+                   delivery_not_before, schedule_released_at, recall_before_ship
             FROM candidate
             LIMIT 1
           ),
@@ -1045,6 +1062,7 @@ export class ConfirmationClaimService {
                  p.internal_note, p.currency, p.is_cod, p.shipping_fee, p.lines_json, p.tags,
                  p."createdAt" AS created_at, p."updatedAt" AS updated_at,
                  p.attempt_count, p.recall_count, p.source, p.callback_at, p.boutique_id,
+                 p.delivery_not_before, p.schedule_released_at, p.recall_before_ship,
                  (
                    SELECT COALESCE(json_agg(json_build_object('id', sb.id, 'phone', sb."customerPhone")), '[]'::json)
                    FROM (

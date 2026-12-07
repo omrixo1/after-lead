@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import {
   AgentPresenceStatus,
   ConfirmationLockKind,
@@ -48,6 +49,8 @@ import { OffersService } from '../inventory/offers.service'
 import { StockService } from '../inventory/stock.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
+import { RECALL_TASK_SELECT, dayOf, isRecallTask, isScheduleHeld } from '../orders/scheduled-delivery'
+import type { RecallOutcome, ScheduledDeliveryService, SchedulePlan } from '../shipping/scheduled-delivery.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { resolveAgentPrioritySettings } from './agent-priority'
 import { AssignmentService } from './assignment.service'
@@ -134,8 +137,17 @@ export class ConfirmationService {
     @Optional() private readonly upsellPoints?: UpsellPointsService,
     @Optional() private readonly stores?: StoreAccessService,
     @Optional() private readonly offers?: OffersService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {
     this.stock?.setQueueEvents(this.queueEvents)
+  }
+
+  /** Lazy: the shipping module depends on confirmation settings (no import cycle at boot). */
+  private async scheduledDelivery(): Promise<ScheduledDeliveryService> {
+    const { ScheduledDeliveryService: Service } = await import('../shipping/scheduled-delivery.service')
+    const svc = this.moduleRef?.get(Service, { strict: false })
+    if (!svc) throw new Error('ScheduledDeliveryService unavailable')
+    return svc
   }
 
   async getMembership(tenantId: string, userId: string) {
@@ -177,7 +189,16 @@ export class ConfirmationService {
             expiresAt: { gt: new Date() },
           },
           include: {
-            order: { select: { status: true, callbackAt: true, needsReviewAt: true } },
+            order: {
+              select: {
+                status: true,
+                callbackAt: true,
+                needsReviewAt: true,
+                deliveryNotBefore: true,
+                scheduleReleasedAt: true,
+                recallBeforeShip: true,
+              },
+            },
           },
         })
       : Promise.resolve(null)
@@ -776,6 +797,9 @@ export class ConfirmationService {
     recall_count?: number | null
     source?: string | null
     callback_at?: Date | string | null
+    delivery_not_before?: string | null
+    schedule_released_at?: Date | string | null
+    recall_before_ship?: boolean | null
   }) {
     const lines = Array.isArray(row.lines_json) ? (row.lines_json as StoredOrderLine[]) : []
     const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
@@ -818,6 +842,14 @@ export class ConfirmationService {
         callbackAt: row.callback_at
           ? new Date(row.callback_at).toISOString()
           : null,
+        deliveryNotBefore: row.delivery_not_before ?? null,
+        recallTask: isRecallTask({
+          status: row.status ?? '',
+          callbackAt: row.callback_at ? new Date(row.callback_at) : null,
+          deliveryNotBefore: row.delivery_not_before ? new Date(`${row.delivery_not_before}T00:00:00Z`) : null,
+          scheduleReleasedAt: row.schedule_released_at ? new Date(row.schedule_released_at) : null,
+          recallBeforeShip: row.recall_before_ship === true,
+        }),
         externalChangedAt: null,
         attempts: [],
         slaBreach: false,
@@ -1113,6 +1145,8 @@ export class ConfirmationService {
     recallPreset?: RecallPreset
     callbackAt?: string
     confirmStatus?: ConfirmStatusTarget
+    /** « Confirmer · livrer plus tard »: Confirmée now, released to Préparation on (date − N days). */
+    deliverySchedule?: { date: string; recallBeforeShip?: boolean; note?: string }
     /** CURRENT + optional SIBLING ids (multi-order same customer). */
     orderIds?: string[]
     /**
@@ -1231,6 +1265,17 @@ export class ConfirmationService {
     const now = new Date()
     let outcome = args.outcome
     if (outcome === 'postpone') outcome = 'recall'
+    const schedule: SchedulePlan | null =
+      args.deliverySchedule && outcome === 'confirmed' && (args.confirmStatus ?? 'CONFIRMED') === 'CONFIRMED'
+        ? await (await this.scheduledDelivery()).plan({
+            tenantId: args.tenantId,
+            day: args.deliverySchedule.date,
+            recallBeforeShip: args.deliverySchedule.recallBeforeShip !== false,
+            now,
+            settings,
+          })
+        : null
+    const scheduleNote = args.deliverySchedule?.note?.trim().slice(0, 500) || null
 
     try {
     // Smart callback spacing ±2 min vs agent's other callbacks
@@ -1322,7 +1367,16 @@ export class ConfirmationService {
         needsReviewAt: planned.needsReviewAt,
         ...(planned.confirmedAt ? { confirmedAt: planned.confirmedAt } : {}),
         ...(planned.stageId ? { stageId: planned.stageId } : {}),
+        ...(schedule && planned.nextStatus === OrderStatus.CONFIRMED
+          ? {
+              ...schedule.patch,
+              ...(scheduleNote
+                ? { internalNote: [order.internalNote?.trim(), scheduleNote].filter(Boolean).join('\n') }
+                : {}),
+            }
+          : {}),
       }
+      const scheduled = Boolean(schedule) && planned.nextStatus === OrderStatus.CONFIRMED
 
       let appliedStatus = planned.nextStatus
       const needsStockTransition =
@@ -1337,8 +1391,19 @@ export class ConfirmationService {
           source: 'queue',
           orderPatch,
           expectedUpdatedAt: args.expectedUpdatedAt,
+          deferReserve: scheduled,
         })
         appliedStatus = tr.appliedStatus
+        if (scheduled && schedule?.releaseDue && appliedStatus === OrderStatus.CONFIRMED) {
+          postCommitJobs.push(async () => {
+            const svc = await this.scheduledDelivery()
+            await svc
+              .releaseOrder(args.tenantId, order.id, { userId: args.agentUserId }, 'confirm')
+              .catch((err) =>
+                this.logger.warn(`scheduled release ${order.id}: ${err instanceof Error ? err.message : String(err)}`),
+              )
+          })
+        }
         if (appliedStatus === OrderStatus.CONFIRMED) {
           postCommitJobs.push(async () => {
             await this.upsellPoints
@@ -1864,6 +1929,25 @@ export class ConfirmationService {
   }
 
   /** Relâche le lock sans tentative — passe à la suivante (garde PREFETCH si possible). */
+  /** « Rappel avant envoi » card: OK, envoyer / Décaler la date / Annuler, then the next card. */
+  async applyRecallOutcome(
+    tenantId: string,
+    agentUserId: string,
+    input: { outcome: RecallOutcome; date?: string; reason?: string },
+  ) {
+    const session = await this.requireActiveSession(tenantId, agentUserId)
+    if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPaused'))
+    const lock = await this.prisma.confirmationLock.findFirst({
+      where: { tenantId, agentUserId, kind: ConfirmationLockKind.CURRENT, expiresAt: { gt: new Date() } },
+      select: { orderId: true },
+    })
+    if (!lock) {
+      throw new ConflictException(apiMessage('confirmation.orderLockedByOther'))
+    }
+    await (await this.scheduledDelivery()).recallOutcome(tenantId, lock.orderId, input, { userId: agentUserId })
+    return this.skip(tenantId, agentUserId)
+  }
+
   async skip(tenantId: string, agentUserId: string) {
     const session = await this.requireActiveSession(tenantId, agentUserId)
     if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPaused'))
@@ -1936,16 +2020,22 @@ export class ConfirmationService {
     const restoredRecallCount = Math.max(0, (order?.recallCount ?? 0) - recallBump)
 
     if (order && attempt.previousStatus && order.status !== attempt.previousStatus) {
+      // Undoing « livrer plus tard »: drop the schedule; while held nothing was reserved, so nothing to release.
+      const scheduleHeld = isScheduleHeld(order)
       await this.transitions.transition(order.id, attempt.previousStatus, {
         tenantId,
         actorUserId: agentUserId,
         reason: 'undo_confirmation',
         source: 'undo',
+        ...(scheduleHeld ? { skipStockEffects: true } : {}),
         orderPatch: {
           callbackAt: attempt.previousCallbackAt,
           attemptCount: attempt.previousAttemptCount,
           unreachableAt: attempt.previousUnreachableAt,
           recallCount: restoredRecallCount,
+          ...(order.deliveryNotBefore
+            ? { deliveryNotBefore: null, scheduleReleasedAt: null, recallBeforeShip: true }
+            : {}),
         },
       })
     } else if (order) {
@@ -3055,6 +3145,8 @@ export class ConfirmationService {
           maxRecalls: 5,
           needsReviewAt: order.needsReviewAt?.toISOString() ?? null,
           callbackAt: order.callbackAt?.toISOString() ?? null,
+          deliveryNotBefore: dayOf(order.deliveryNotBefore),
+          recallTask: isRecallTask(order),
           externalChangedAt: order.externalChangedAt?.toISOString() ?? null,
           attempts: [],
           slaBreach: false,
@@ -3358,6 +3450,10 @@ export class ConfirmationService {
           )?.maxAttempts ?? 5,
         needsReviewAt: order.needsReviewAt?.toISOString() ?? null,
         callbackAt: order.callbackAt?.toISOString() ?? null,
+        /** « Livrer plus tard »: delivery from this day (YYYY-MM-DD). */
+        deliveryNotBefore: dayOf(order.deliveryNotBefore),
+        /** « Rappel avant envoi » card (confirmed, scheduled): outcomes OK / Décaler / Annuler. */
+        recallTask: isRecallTask(order),
         /** Dernière modification reçue depuis la boutique connectée. */
         externalChangedAt: order.externalChangedAt?.toISOString() ?? null,
         attempts: attempts.map((a) => ({
@@ -3775,9 +3871,13 @@ export class ConfirmationService {
     status: OrderStatus
     callbackAt: Date | null
     needsReviewAt?: Date | null
+    deliveryNotBefore?: Date | null
+    scheduleReleasedAt?: Date | null
+    recallBeforeShip?: boolean
   }): boolean {
     if (order.needsReviewAt) return false
     const now = new Date()
+    if (order.status === OrderStatus.CONFIRMED) return isRecallTask(order, now)
     if (order.status === OrderStatus.PENDING) {
       return !order.callbackAt || order.callbackAt <= now
     }
@@ -3797,7 +3897,7 @@ export class ConfirmationService {
   }): Promise<boolean> {
     const order = await this.prisma.order.findFirst({
       where: { id: lock.orderId, tenantId: lock.tenantId },
-      select: { status: true, callbackAt: true, needsReviewAt: true },
+      select: { status: true, callbackAt: true, needsReviewAt: true, ...RECALL_TASK_SELECT },
     })
     if (order && this.isStillQueueEligible(order)) return false
 

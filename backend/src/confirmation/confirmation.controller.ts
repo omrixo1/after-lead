@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -264,6 +265,8 @@ export class ConfirmationController {
       recallPreset?: RecallPreset
       callbackAt?: string
       confirmStatus?: ConfirmStatusTarget
+      /** « Confirmer · livrer plus tard » (YYYY-MM-DD, recall the day before release, optional note). */
+      deliverySchedule?: { date?: unknown; recallBeforeShip?: unknown; note?: unknown }
       orderIds?: string[]
       /** Client already has N+1 prefetched — faster promote path (still returns cards). */
       skipNext?: boolean
@@ -289,10 +292,27 @@ export class ConfirmationController {
       recallPreset: body.recallPreset,
       callbackAt: body.callbackAt,
       confirmStatus,
+      deliverySchedule: parseDeliverySchedule(body.deliverySchedule),
       orderIds: body.orderIds,
       skipNext: body.skipNext === true,
       clientMutationId: body.clientMutationId,
       expectedUpdatedAt: body.expectedUpdatedAt,
+    })
+  }
+
+  @RequirePermission('confirmation.act')
+  @Post('recall-outcome')
+  async recallOutcome(
+    @Req() req: AuthedRequest,
+    @Body() body: { outcome?: unknown; date?: unknown; reason?: unknown },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const outcome = RECALL_OUTCOMES.find((o) => o === body.outcome)
+    if (!outcome) throw new BadRequestException(apiMessage('confirmation.unknownOutcome'))
+    return this.confirmation.applyRecallOutcome(tenantId, req.user.sub, {
+      outcome,
+      date: typeof body.date === 'string' ? body.date : undefined,
+      reason: typeof body.reason === 'string' ? body.reason.slice(0, 500) : undefined,
     })
   }
 
@@ -573,5 +593,19 @@ export class ConfirmationController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.supervisor.upsertTeam(tenantId, body)
+  }
+}
+
+const RECALL_OUTCOMES = ['ship_ok', 'reschedule', 'cancel'] as const
+
+function parseDeliverySchedule(
+  raw: { date?: unknown; recallBeforeShip?: unknown; note?: unknown } | undefined,
+): { date: string; recallBeforeShip: boolean; note?: string } | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  if (typeof raw.date !== 'string') throw new BadRequestException(apiMessage('scheduledDelivery.invalid'))
+  return {
+    date: raw.date,
+    recallBeforeShip: raw.recallBeforeShip !== false,
+    ...(typeof raw.note === 'string' && raw.note.trim() ? { note: raw.note.slice(0, 500) } : {}),
   }
 }
