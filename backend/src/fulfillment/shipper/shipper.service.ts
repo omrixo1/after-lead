@@ -20,6 +20,7 @@ import { StockService } from '../../inventory/stock.service'
 import { seedWarehouseLocations } from '../../inventory/wms-location.service'
 import { OrderChangeHooks, type OrderChange } from '../../orders/order-change-hooks.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
+import { dayOf, isScheduleHeld, scheduleRemark } from '../../orders/scheduled-delivery'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ShippingCostService } from '../../shipping/shipping-cost.service'
 import { ShipperClient, type ShipperFetch, type ShipperResponse } from './shipper-client'
@@ -598,10 +599,16 @@ export class ShipperService implements OnModuleInit {
     }
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
-      select: { warehouseId: true, status: true, fulfillmentExternalId: true },
+      select: {
+        warehouseId: true,
+        status: true,
+        fulfillmentExternalId: true,
+        deliveryNotBefore: true,
+        scheduleReleasedAt: true,
+      },
     })
     if (!order || order.fulfillmentExternalId || order.warehouseId !== account.warehouseId) return
-    if (order.status !== 'CONFIRMED') return
+    if (order.status !== 'CONFIRMED' || isScheduleHeld(order)) return
     await this.sendOrders({ tenantId, orderIds: [orderId] })
   }
 
@@ -971,6 +978,7 @@ export class ShipperService implements OnModuleInit {
       phone: order.customerPhone,
       phone2: order.customerPhone2,
       address1: order.shippingAddress || order.shippingCity || 'Adresse',
+      address2: scheduleRemark(dayOf(order.deliveryNotBefore)),
       division1: address.division1,
       division2: address.division2,
       items,

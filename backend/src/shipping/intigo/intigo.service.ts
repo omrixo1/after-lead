@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { OrderStatus, type CarrierAccount, type Order } from '@prisma/client'
+import { courierRemark } from '../../orders/scheduled-delivery'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { apiMessage } from '../../common/api-text'
@@ -74,6 +75,7 @@ type OrderForParcel = Pick<
   | 'shippingCity'
   | 'shippingGov'
   | 'deliveryNote'
+  | 'deliveryNotBefore'
   | 'packageOpen'
   | 'total'
   | 'shippingFee'
@@ -728,6 +730,7 @@ export class IntigoService {
     // Same COD as labels/manifests (default fee when shippingFee is 0) — never raw order.total alone.
     const cod = order.isCod ? orderCod(order).total : 0
     const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
+    const remark = courierRemark(order.deliveryNote, order.deliveryNotBefore)
     return {
       recipient_name: order.customerName,
       phone1: normalizeTnPhone8(order.customerPhone),
@@ -739,9 +742,7 @@ export class IntigoService {
       price: Math.round(cod * 1000) / 1000,
       package_size: settings.packageSize,
       description,
-      ...(order.deliveryNote?.trim()
-        ? { additional_info: order.deliveryNote.trim().slice(0, 500) }
-        : {}),
+      ...(remark ? { additional_info: remark.slice(0, 500) } : {}),
       can_open: order.packageOpen ?? true,
       is_exchange: Boolean(order.exchangeOfOrderId),
       ...(pickupIndex != null ? { pickup_index: pickupIndex } : {}),

@@ -17,6 +17,7 @@ import {
   StockSourceMode,
   WmsPrepackAllocationStatus,
 } from '@prisma/client'
+import { courierRemark } from '../orders/scheduled-delivery'
 import { createHash, randomBytes } from 'crypto'
 
 import { CARRIER_NONE } from '../common/feature-flags'
@@ -2035,7 +2036,7 @@ export class ShipmentService {
         o.packageOpen != null
           ? o.packageOpen
           : ((o.boutiqueId ? storeOpen.get(o.boutiqueId) : null) ?? settings.packageOpenDefault)
-      const remark = o.deliveryNote?.trim() || o.shippingNotes?.trim() || null
+      const remark = courierRemark(o.deliveryNote?.trim() || o.shippingNotes, o.deliveryNotBefore)
       return {
         orderId: o.id,
         ref: o.externalNumber ?? o.id.slice(-8),
