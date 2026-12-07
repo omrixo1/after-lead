@@ -1,5 +1,10 @@
 import { MembershipRole, OrderStatus, Prisma, type PrismaClient } from '@prisma/client'
 
+import {
+  countPausedConnections,
+  pauseConnectionWebhooks,
+  resumeConnectionWebhooks,
+} from '../apps/core/webhook-pause'
 import { isTenantArchived, withTenantArchiveMeta } from '../common/tenant/tenant-archive'
 import { normalizeTunisianPhone } from '../common/tn-phone'
 
@@ -35,6 +40,44 @@ export type FinanceEmployeeMergePlanItem = {
   targetFullName: string | null
 }
 
+/** One store connection moving with the workspace: same id, credentials, webhook URL and HMAC secret. */
+export type ConnectionMovePlanItem = {
+  id: string
+  provider: string
+  externalAccountId: string
+  status: string
+  /** Unchanged by the merge (the id stays): no reinstall, no new webhook subscription. */
+  webhookPath: string
+  /** Receipts follow the connection (they carry connectionId only; the tenant is read when processed). */
+  receipts: { pending: number; processing: number; done: number; failed: number; dead: number }
+  productMappings: number
+  channelProducts: number
+  connectionRequests: number
+}
+
+export type ConnectionDiagnoseResult = {
+  checks: Array<{ name: string; ok: boolean; detail: string }>
+}
+
+export type ConnectionDiagnoseReportItem = {
+  connectionId: string
+  externalAccountId: string
+  ok: boolean
+  checks: Array<{ name: string; ok: boolean; detail: string }>
+  error: string | null
+}
+
+export type MergeWorkspacesInput = {
+  fromSlug: string
+  intoSlug: string
+  apply?: boolean
+  /** Webhook diagnose of one moved connection, run after the move (CLI: WebhookDiagnoseService). */
+  diagnose?: (connectionId: string) => Promise<ConnectionDiagnoseResult>
+  /** Max wait for receipts already being processed when the pause starts (default 120 s). */
+  drainTimeoutMs?: number
+  drainPollMs?: number
+}
+
 export type WorkspaceMergeReport = {
   mode: 'DRY_RUN' | 'APPLIED'
   blockedReasons: string[]
@@ -44,7 +87,10 @@ export type WorkspaceMergeReport = {
   counts: {
     boutiquesToMove: Array<{ id: string; name: string }>
     salesChannelsToMove: Array<{ id: string; name: string; integration: string; archiveSystemChannel: boolean }>
-    appConnectionsToMove: Array<{ id: string; provider: string; externalAccountId: string; status: string }>
+    appConnectionsToMove: ConnectionMovePlanItem[]
+    connectionRequestsToMove: number
+    /** Active requests of the target for a store that arrives CONNECTED with the merge (closed as CANCELLED). */
+    targetRequestsToClose: Array<{ id: string; externalAccountId: string; status: string }>
     carrierAccountsToMove: number
     ordersToMove: number
     productsToMove: number
@@ -60,6 +106,10 @@ export type WorkspaceMergeReport = {
   members: MemberMergePlanItem[]
   financeEmployees: FinanceEmployeeMergePlanItem[]
   sourceArchivedAt: string | null
+  /** Set on --apply when store connections moved: their webhook processing was paused during the move. */
+  webhookPause: { pausedAt: string; resumedAt: string; waitedForInFlightMs: number } | null
+  /** Set on --apply: webhook diagnose of every moved connection (null in dry-run). */
+  connectionDiagnostics: ConnectionDiagnoseReportItem[] | null
 }
 
 function normEmail(v: string | null | undefined): string | null {
@@ -91,7 +141,7 @@ function dedupeCode(code: string, suffix: string, taken: Set<string>): string {
 
 export async function mergeWorkspaces(
   prisma: PrismaClient,
-  input: { fromSlug: string; intoSlug: string; apply?: boolean },
+  input: MergeWorkspacesInput,
 ): Promise<WorkspaceMergeReport> {
   const apply = input.apply === true
   const fromSlug = input.fromSlug.trim().toLowerCase()
@@ -399,6 +449,59 @@ export async function mergeWorkspaces(
     }
   })
 
+  const connectionIds = fromConnections.map((c) => c.id)
+  const [receiptGroups, mappingGroups, channelProductGroups, fromRequests, intoActiveRequests] = await Promise.all([
+    prisma.webhookReceipt.groupBy({
+      by: ['connectionId', 'status'],
+      where: { connectionId: { in: connectionIds } },
+      _count: { _all: true },
+    }),
+    prisma.productMapping.groupBy({
+      by: ['connectionId'],
+      where: { connectionId: { in: connectionIds } },
+      _count: { _all: true },
+    }),
+    prisma.channelProduct.groupBy({
+      by: ['connectionId'],
+      where: { connectionId: { in: connectionIds } },
+      _count: { _all: true },
+    }),
+    prisma.connectionRequest.findMany({
+      where: { tenantId: fromTenant.id },
+      select: { id: true, provider: true, externalAccountId: true, connectionId: true },
+    }),
+    prisma.connectionRequest.findMany({
+      where: { tenantId: intoTenant.id, status: { in: [...ACTIVE_REQUEST_STATUSES] } },
+      select: { id: true, provider: true, externalAccountId: true, status: true },
+    }),
+  ])
+  const sameStore = (a: { provider: string; externalAccountId: string }, b: { provider: string; externalAccountId: string }) =>
+    a.provider === b.provider && a.externalAccountId.trim().toLowerCase() === b.externalAccountId.trim().toLowerCase()
+  const connectionPlan: ConnectionMovePlanItem[] = fromConnections.map((c) => {
+    const receiptsOf = (status: string) =>
+      receiptGroups.find((g) => g.connectionId === c.id && g.status === status)?._count._all ?? 0
+    return {
+      id: c.id,
+      provider: c.provider,
+      externalAccountId: c.externalAccountId,
+      status: c.status,
+      webhookPath: `/webhooks/${c.provider}/${c.id}`,
+      receipts: {
+        pending: receiptsOf('PENDING'),
+        processing: receiptsOf('PROCESSING'),
+        done: receiptsOf('DONE'),
+        failed: receiptsOf('FAILED'),
+        dead: receiptsOf('DEAD'),
+      },
+      productMappings: mappingGroups.find((g) => g.connectionId === c.id)?._count._all ?? 0,
+      channelProducts: channelProductGroups.find((g) => g.connectionId === c.id)?._count._all ?? 0,
+      connectionRequests: fromRequests.filter((r) => r.connectionId === c.id || sameStore(r, c)).length,
+    }
+  })
+  const targetRequestsToClose = intoActiveRequests
+    .filter((r) => fromConnections.some((c) => c.status === 'CONNECTED' && sameStore(r, c)))
+    .map((r) => ({ id: r.id, externalAccountId: r.externalAccountId, status: r.status }))
+
   const blockedReasons: string[] = []
   if (duplicateSkus.length > 0) {
     blockedReasons.push(
@@ -427,7 +530,9 @@ export async function mergeWorkspaces(
         integration: c.integration,
         archiveSystemChannel: c.integration === 'manual' || c.integration === 'pos',
       })),
-      appConnectionsToMove: fromConnections,
+      appConnectionsToMove: connectionPlan,
+      connectionRequestsToMove: fromRequests.length,
+      targetRequestsToClose,
       carrierAccountsToMove: fromCarriers,
       ordersToMove,
       productsToMove: fromProducts,
@@ -443,6 +548,8 @@ export async function mergeWorkspaces(
     members: memberPlan,
     financeEmployees: financeEmployeePlan,
     sourceArchivedAt: null,
+    webhookPause: null,
+    connectionDiagnostics: null,
   }
 
   if (!apply) {
@@ -456,565 +563,679 @@ export async function mergeWorkspaces(
   const now = new Date()
   const archivedAtIso = now.toISOString()
 
-  await prisma.$transaction(
-    async (tx) => {
-      // 1. Carrier accounts (moved with isDefault=false so target keeps its default).
-      await tx.carrierAccount.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id, isDefault: false },
-      })
-      await tx.carrierAssignmentRule.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.shippingTariff.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
+  const drainTimeoutMs = input.drainTimeoutMs ?? 120_000
+  const drainPollMs = input.drainPollMs ?? 500
+  const pausedAt = new Date()
+  let waitedForInFlightMs = 0
+  // Stop processing the moving connections' webhooks (Shopify still gets 200s, receipts still stored),
+  // then wait for the receipts already being processed to finish. Always resumed, even if the merge fails.
+  if (connectionIds.length) await pauseConnectionWebhooks(prisma, connectionIds, pausedAt)
+  try {
+    if (connectionIds.length) {
+      waitedForInFlightMs = await waitForInFlightReceipts(prisma, connectionIds, drainTimeoutMs, drainPollMs)
+    }
+      await prisma.$transaction(
+        async (tx) => {
+          // 0. Store connections: no receipt of theirs is being processed under the old workspace, and none
+          //    can be claimed until the move commits (rows locked here, pause re-checked).
+          if (connectionIds.length) await lockConnectionReceipts(tx, connectionIds)
 
-      // 2. Boutiques, SalesChannels, AppConnections (preserving credentialsEnc & IDs for Shopify webhooks).
-      await tx.boutique.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id, isDefault: false },
-      })
-      await tx.appConnection.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.connectionRequest.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
+          // 1. Carrier accounts (moved with isDefault=false so target keeps its default).
+          await tx.carrierAccount.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id, isDefault: false },
+          })
+          await tx.carrierAssignmentRule.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.shippingTariff.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
 
-      // Map incomingStageId and Order.stageId to target's stages by globalStatus.
-      const [fromStages, intoStages] = await Promise.all([
-        tx.orderStage.findMany({
-          where: { tenantId: fromTenant.id },
-          select: { id: true, globalStatus: true },
-        }),
-        tx.orderStage.findMany({
-          where: { tenantId: intoTenant.id },
-          orderBy: [{ isDefault: 'desc' }, { position: 'asc' }],
-          select: { id: true, globalStatus: true },
-        }),
-      ])
-      const intoStageByStatus = new Map<OrderStatus, string>()
-      for (const s of intoStages) {
-        if (!intoStageByStatus.has(s.globalStatus)) {
-          intoStageByStatus.set(s.globalStatus, s.id)
-        }
-      }
-      const pendingTargetStageId = intoStageByStatus.get(OrderStatus.PENDING) ?? null
+          // 2. Boutiques, SalesChannels, AppConnections (preserving credentialsEnc & IDs for Shopify webhooks).
+          await tx.boutique.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id, isDefault: false },
+          })
+          await tx.appConnection.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.connectionRequest.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          if (targetRequestsToClose.length) {
+            await tx.connectionRequest.updateMany({
+              where: { tenantId: intoTenant.id, id: { in: targetRequestsToClose.map((r) => r.id) } },
+              data: { status: 'CANCELLED', cancelledAt: now },
+            })
+          }
 
-      for (const ch of fromChannels) {
-        const isSystem = ch.integration === 'manual' || ch.integration === 'pos'
-        await tx.salesChannel.update({
-          where: { id: ch.id },
-          data: {
-            tenantId: intoTenant.id,
-            isDefault: false,
-            incomingStageId: pendingTargetStageId,
-            ...(isSystem ? { active: false, archivedAt: ch.archivedAt ?? now } : {}),
-          },
-        })
-      }
+          // Map incomingStageId and Order.stageId to target's stages by globalStatus.
+          const [fromStages, intoStages] = await Promise.all([
+            tx.orderStage.findMany({
+              where: { tenantId: fromTenant.id },
+              select: { id: true, globalStatus: true },
+            }),
+            tx.orderStage.findMany({
+              where: { tenantId: intoTenant.id },
+              orderBy: [{ isDefault: 'desc' }, { position: 'asc' }],
+              select: { id: true, globalStatus: true },
+            }),
+          ])
+          const intoStageByStatus = new Map<OrderStatus, string>()
+          for (const s of intoStages) {
+            if (!intoStageByStatus.has(s.globalStatus)) {
+              intoStageByStatus.set(s.globalStatus, s.id)
+            }
+          }
+          const pendingTargetStageId = intoStageByStatus.get(OrderStatus.PENDING) ?? null
 
-      // 3. Warehouses, catalogue, variants, barcodes, stock layers & WMS records.
-      for (const wh of warehousePlan) {
-        await tx.warehouse.update({
-          where: { id: wh.id },
-          data: { tenantId: intoTenant.id, isDefault: false, code: wh.newCode },
-        })
-      }
-      await tx.warehouseLayout.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.warehouseZone.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.warehouseArea.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.warehouseLocation.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.warehouseLocationSlot.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.warehouseStaff.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-
-      await tx.productCategory.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.product.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.variant.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.variantBarcode.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.variantOffer.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.quantityOfferIgnore.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.brandListing.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.stockLayer.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.inventoryMovement.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.putawayTask.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-
-      // PickWaves & PackTemplates (dedupe code/signature if needed).
-      const [fromWaves, intoWaves] = await Promise.all([
-        tx.pickWave.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, code: true } }),
-        tx.pickWave.findMany({ where: { tenantId: intoTenant.id }, select: { code: true } }),
-      ])
-      const waveCodes = new Set(intoWaves.map((w) => w.code))
-      for (const w of fromWaves) {
-        await tx.pickWave.update({
-          where: { id: w.id },
-          data: { tenantId: intoTenant.id, code: dedupeCode(w.code, fromTenant.slug.toUpperCase(), waveCodes) },
-        })
-      }
-      await tx.pickTask.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.packVerification.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.wmsHandout.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-
-      const [fromTemplates, intoTemplates] = await Promise.all([
-        tx.wmsPackTemplate.findMany({
-          where: { tenantId: fromTenant.id },
-          select: { id: true, code: true, signature: true },
-        }),
-        tx.wmsPackTemplate.findMany({
-          where: { tenantId: intoTenant.id },
-          select: { code: true, signature: true },
-        }),
-      ])
-      const tplCodes = new Set(intoTemplates.map((t) => t.code))
-      const tplSigs = new Set(intoTemplates.map((t) => t.signature))
-      for (const tpl of fromTemplates) {
-        await tx.wmsPackTemplate.update({
-          where: { id: tpl.id },
-          data: {
-            tenantId: intoTenant.id,
-            code: dedupeCode(tpl.code, fromTenant.slug.toUpperCase(), tplCodes),
-            signature: dedupeCode(tpl.signature, fromTenant.slug, tplSigs),
-          },
-        })
-      }
-      await tx.wmsPrepackStock.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.wmsPrepackBatch.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.wmsPrepackAllocation.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.wmsDamageReport.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.cycleCount.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.replenishmentTask.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-
-      // 4. Orders, shipping manifests/lots/batches, confirmation history.
-      for (const fs of fromStages) {
-        const mappedStageId = intoStageByStatus.get(fs.globalStatus) ?? null
-        await tx.order.updateMany({
-          where: { tenantId: fromTenant.id, stageId: fs.id },
-          data: { stageId: mappedStageId },
-        })
-      }
-      await tx.order.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id, fulfillmentAccountId: null },
-      })
-      await tx.orderEvent.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-      await tx.orderScanToken.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
-
-      const [fromManifests, intoManifests] = await Promise.all([
-        tx.shippingManifest.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, code: true } }),
-        tx.shippingManifest.findMany({ where: { tenantId: intoTenant.id }, select: { code: true } }),
-      ])
-      const manifestCodes = new Set(intoManifests.map((m) => m.code))
-      for (const m of fromManifests) {
-        await tx.shippingManifest.update({
-          where: { id: m.id },
-          data: { tenantId: intoTenant.id, code: dedupeCode(m.code, fromTenant.slug.toUpperCase(), manifestCodes) },
-        })
-      }
-
-      const [fromLots, intoLots] = await Promise.all([
-        tx.shipmentLot.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, ref: true } }),
-        tx.shipmentLot.findMany({ where: { tenantId: intoTenant.id }, select: { ref: true } }),
-      ])
-      const lotRefs = new Set(intoLots.map((l) => l.ref))
-      for (const l of fromLots) {
-        await tx.shipmentLot.update({
-          where: { id: l.id },
-          data: { tenantId: intoTenant.id, ref: dedupeCode(l.ref, fromTenant.slug.toUpperCase(), lotRefs) },
-        })
-      }
-      await tx.shipmentLotScanToken.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.shipmentPrepareJob.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.shipmentPrepareJobItem.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.shipmentScanBatch.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-
-      const maxBatch = await tx.labelPrintBatch.aggregate({
-        where: { tenantId: intoTenant.id },
-        _max: { number: true },
-      })
-      let nextBatchNo = (maxBatch._max.number ?? 0) + 1
-      const fromBatches = await tx.labelPrintBatch.findMany({
-        where: { tenantId: fromTenant.id },
-        orderBy: { number: 'asc' },
-        select: { id: true },
-      })
-      for (const b of fromBatches) {
-        await tx.labelPrintBatch.update({
-          where: { id: b.id },
-          data: { tenantId: intoTenant.id, number: nextBatchNo++ },
-        })
-      }
-
-      await tx.confirmationPhoneLock.deleteMany({ where: { tenantId: fromTenant.id } })
-      await tx.confirmationLock.deleteMany({ where: { tenantId: fromTenant.id } })
-      await tx.confirmationSession.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.confirmationAttempt.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.confirmationCallMeta.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.courierCashEntry.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.productUpsellOffer.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.upsellOfferEvent.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.upsellPointLedger.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-
-      // POS registers (dedupe deviceKey if needed).
-      const [fromPos, intoPos] = await Promise.all([
-        tx.posRegister.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, deviceKey: true } }),
-        tx.posRegister.findMany({ where: { tenantId: intoTenant.id }, select: { deviceKey: true } }),
-      ])
-      const posKeys = new Set(intoPos.map((p) => p.deviceKey))
-      for (const p of fromPos) {
-        await tx.posRegister.update({
-          where: { id: p.id },
-          data: {
-            tenantId: intoTenant.id,
-            completionStageId: intoStageByStatus.get(OrderStatus.DELIVERED) ?? null,
-            deviceKey: dedupeCode(p.deviceKey, fromTenant.slug, posKeys),
-          },
-        })
-      }
-
-      // 5. Memberships & WorkTeams.
-      // Move WorkTeams (dedupe name, clear old source stageAccess so restrictStages=false unless reconfigured).
-      const [fromTeams, intoTeams] = await Promise.all([
-        tx.workTeam.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, name: true } }),
-        tx.workTeam.findMany({ where: { tenantId: intoTenant.id }, select: { name: true } }),
-      ])
-      const teamNames = new Set(intoTeams.map((t) => t.name))
-      for (const team of fromTeams) {
-        await tx.teamStageAccess.deleteMany({ where: { teamId: team.id } })
-        await tx.workTeam.update({
-          where: { id: team.id },
-          data: {
-            tenantId: intoTenant.id,
-            restrictStages: false,
-            name: dedupeCode(team.name, fromTenant.name, teamNames),
-          },
-        })
-      }
-
-      for (const mp of memberPlan) {
-        const existing = intoMembershipByUser.get(mp.userId)
-        if (mp.action === 'keep_target_role' && existing) {
-          if (existing.restrictStores && movedBoutiqueIds.length > 0) {
-            await tx.membershipStoreAccess.createMany({
-              data: movedBoutiqueIds.map((boutiqueId) => ({
-                membershipId: existing.id,
+          for (const ch of fromChannels) {
+            const isSystem = ch.integration === 'manual' || ch.integration === 'pos'
+            await tx.salesChannel.update({
+              where: { id: ch.id },
+              data: {
                 tenantId: intoTenant.id,
-                boutiqueId,
-              })),
-              skipDuplicates: true,
+                isDefault: false,
+                incomingStageId: pendingTargetStageId,
+                ...(isSystem ? { active: false, archivedAt: ch.archivedAt ?? now } : {}),
+              },
             })
           }
-          // Remove from moved WorkTeams if already a member in target, so target role/teams stay authoritative.
-          if (fromTeams.length > 0) {
-            await tx.workTeamMember.deleteMany({
-              where: { userId: mp.userId, teamId: { in: fromTeams.map((t) => t.id) } },
+
+          // 3. Warehouses, catalogue, variants, barcodes, stock layers & WMS records.
+          for (const wh of warehousePlan) {
+            await tx.warehouse.update({
+              where: { id: wh.id },
+              data: { tenantId: intoTenant.id, isDefault: false, code: wh.newCode },
             })
           }
-        } else {
-          const isAdmin = mp.action === 'move_admin_all_brands'
-          const restrictStores = !isAdmin
-          const targetMembership = existing
-            ? await tx.membership.update({
-                where: { id: existing.id },
-                data: {
-                  role: mp.targetRole,
-                  disabledAt: null,
-                  restrictStores,
-                },
+          await tx.warehouseLayout.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.warehouseZone.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.warehouseArea.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.warehouseLocation.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.warehouseLocationSlot.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.warehouseStaff.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+
+          await tx.productCategory.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.product.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.variant.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.variantBarcode.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.variantOffer.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.quantityOfferIgnore.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.brandListing.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.stockLayer.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.inventoryMovement.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.putawayTask.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+
+          // PickWaves & PackTemplates (dedupe code/signature if needed).
+          const [fromWaves, intoWaves] = await Promise.all([
+            tx.pickWave.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, code: true } }),
+            tx.pickWave.findMany({ where: { tenantId: intoTenant.id }, select: { code: true } }),
+          ])
+          const waveCodes = new Set(intoWaves.map((w) => w.code))
+          for (const w of fromWaves) {
+            await tx.pickWave.update({
+              where: { id: w.id },
+              data: { tenantId: intoTenant.id, code: dedupeCode(w.code, fromTenant.slug.toUpperCase(), waveCodes) },
+            })
+          }
+          await tx.pickTask.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.packVerification.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.wmsHandout.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+
+          const [fromTemplates, intoTemplates] = await Promise.all([
+            tx.wmsPackTemplate.findMany({
+              where: { tenantId: fromTenant.id },
+              select: { id: true, code: true, signature: true },
+            }),
+            tx.wmsPackTemplate.findMany({
+              where: { tenantId: intoTenant.id },
+              select: { code: true, signature: true },
+            }),
+          ])
+          const tplCodes = new Set(intoTemplates.map((t) => t.code))
+          const tplSigs = new Set(intoTemplates.map((t) => t.signature))
+          for (const tpl of fromTemplates) {
+            await tx.wmsPackTemplate.update({
+              where: { id: tpl.id },
+              data: {
+                tenantId: intoTenant.id,
+                code: dedupeCode(tpl.code, fromTenant.slug.toUpperCase(), tplCodes),
+                signature: dedupeCode(tpl.signature, fromTenant.slug, tplSigs),
+              },
+            })
+          }
+          await tx.wmsPrepackStock.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.wmsPrepackBatch.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.wmsPrepackAllocation.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.wmsDamageReport.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.cycleCount.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.replenishmentTask.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+
+          // 4. Orders, shipping manifests/lots/batches, confirmation history.
+          for (const fs of fromStages) {
+            const mappedStageId = intoStageByStatus.get(fs.globalStatus) ?? null
+            await tx.order.updateMany({
+              where: { tenantId: fromTenant.id, stageId: fs.id },
+              data: { stageId: mappedStageId },
+            })
+          }
+          await tx.order.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id, fulfillmentAccountId: null },
+          })
+          await tx.orderEvent.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+          await tx.orderScanToken.updateMany({ where: { tenantId: fromTenant.id }, data: { tenantId: intoTenant.id } })
+
+          const [fromManifests, intoManifests] = await Promise.all([
+            tx.shippingManifest.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, code: true } }),
+            tx.shippingManifest.findMany({ where: { tenantId: intoTenant.id }, select: { code: true } }),
+          ])
+          const manifestCodes = new Set(intoManifests.map((m) => m.code))
+          for (const m of fromManifests) {
+            await tx.shippingManifest.update({
+              where: { id: m.id },
+              data: { tenantId: intoTenant.id, code: dedupeCode(m.code, fromTenant.slug.toUpperCase(), manifestCodes) },
+            })
+          }
+
+          const [fromLots, intoLots] = await Promise.all([
+            tx.shipmentLot.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, ref: true } }),
+            tx.shipmentLot.findMany({ where: { tenantId: intoTenant.id }, select: { ref: true } }),
+          ])
+          const lotRefs = new Set(intoLots.map((l) => l.ref))
+          for (const l of fromLots) {
+            await tx.shipmentLot.update({
+              where: { id: l.id },
+              data: { tenantId: intoTenant.id, ref: dedupeCode(l.ref, fromTenant.slug.toUpperCase(), lotRefs) },
+            })
+          }
+          await tx.shipmentLotScanToken.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.shipmentPrepareJob.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.shipmentPrepareJobItem.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.shipmentScanBatch.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+
+          const maxBatch = await tx.labelPrintBatch.aggregate({
+            where: { tenantId: intoTenant.id },
+            _max: { number: true },
+          })
+          let nextBatchNo = (maxBatch._max.number ?? 0) + 1
+          const fromBatches = await tx.labelPrintBatch.findMany({
+            where: { tenantId: fromTenant.id },
+            orderBy: { number: 'asc' },
+            select: { id: true },
+          })
+          for (const b of fromBatches) {
+            await tx.labelPrintBatch.update({
+              where: { id: b.id },
+              data: { tenantId: intoTenant.id, number: nextBatchNo++ },
+            })
+          }
+
+          await tx.confirmationPhoneLock.deleteMany({ where: { tenantId: fromTenant.id } })
+          await tx.confirmationLock.deleteMany({ where: { tenantId: fromTenant.id } })
+          await tx.confirmationSession.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.confirmationAttempt.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.confirmationCallMeta.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.courierCashEntry.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.productUpsellOffer.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.upsellOfferEvent.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.upsellPointLedger.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+
+          // POS registers (dedupe deviceKey if needed).
+          const [fromPos, intoPos] = await Promise.all([
+            tx.posRegister.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, deviceKey: true } }),
+            tx.posRegister.findMany({ where: { tenantId: intoTenant.id }, select: { deviceKey: true } }),
+          ])
+          const posKeys = new Set(intoPos.map((p) => p.deviceKey))
+          for (const p of fromPos) {
+            await tx.posRegister.update({
+              where: { id: p.id },
+              data: {
+                tenantId: intoTenant.id,
+                completionStageId: intoStageByStatus.get(OrderStatus.DELIVERED) ?? null,
+                deviceKey: dedupeCode(p.deviceKey, fromTenant.slug, posKeys),
+              },
+            })
+          }
+
+          // 5. Memberships & WorkTeams.
+          // Move WorkTeams (dedupe name, clear old source stageAccess so restrictStages=false unless reconfigured).
+          const [fromTeams, intoTeams] = await Promise.all([
+            tx.workTeam.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, name: true } }),
+            tx.workTeam.findMany({ where: { tenantId: intoTenant.id }, select: { name: true } }),
+          ])
+          const teamNames = new Set(intoTeams.map((t) => t.name))
+          for (const team of fromTeams) {
+            await tx.teamStageAccess.deleteMany({ where: { teamId: team.id } })
+            await tx.workTeam.update({
+              where: { id: team.id },
+              data: {
+                tenantId: intoTenant.id,
+                restrictStages: false,
+                name: dedupeCode(team.name, fromTenant.name, teamNames),
+              },
+            })
+          }
+
+          for (const mp of memberPlan) {
+            const existing = intoMembershipByUser.get(mp.userId)
+            if (mp.action === 'keep_target_role' && existing) {
+              if (existing.restrictStores && movedBoutiqueIds.length > 0) {
+                await tx.membershipStoreAccess.createMany({
+                  data: movedBoutiqueIds.map((boutiqueId) => ({
+                    membershipId: existing.id,
+                    tenantId: intoTenant.id,
+                    boutiqueId,
+                  })),
+                  skipDuplicates: true,
+                })
+              }
+              // Remove from moved WorkTeams if already a member in target, so target role/teams stay authoritative.
+              if (fromTeams.length > 0) {
+                await tx.workTeamMember.deleteMany({
+                  where: { userId: mp.userId, teamId: { in: fromTeams.map((t) => t.id) } },
+                })
+              }
+            } else {
+              const isAdmin = mp.action === 'move_admin_all_brands'
+              const restrictStores = !isAdmin
+              const targetMembership = existing
+                ? await tx.membership.update({
+                    where: { id: existing.id },
+                    data: {
+                      role: mp.targetRole,
+                      disabledAt: null,
+                      restrictStores,
+                    },
+                  })
+                : await tx.membership.create({
+                    data: {
+                      userId: mp.userId,
+                      tenantId: intoTenant.id,
+                      role: mp.targetRole,
+                      restrictStores,
+                    },
+                  })
+              if (restrictStores && movedBoutiqueIds.length > 0) {
+                await tx.membershipStoreAccess.deleteMany({
+                  where: { tenantId: intoTenant.id, membershipId: targetMembership.id },
+                })
+                await tx.membershipStoreAccess.createMany({
+                  data: movedBoutiqueIds.map((boutiqueId) => ({
+                    membershipId: targetMembership.id,
+                    tenantId: intoTenant.id,
+                    boutiqueId,
+                  })),
+                  skipDuplicates: true,
+                })
+              }
+            }
+          }
+
+          // Disable all memberships on the archived source workspace.
+          await tx.membershipStoreAccess.deleteMany({ where: { tenantId: fromTenant.id } })
+          await tx.membership.updateMany({
+            where: { tenantId: fromTenant.id, disabledAt: null },
+            data: { disabledAt: now, selectedBoutiqueId: null },
+          })
+
+          // 6. Finance employees & finance records.
+          for (const fp of financeEmployeePlan) {
+            if (fp.action === 'merge_into_existing' && fp.targetEmployeeId) {
+              await tx.financeSalaryAdvance.updateMany({
+                where: { tenantId: fromTenant.id, employeeId: fp.sourceEmployeeId },
+                data: { tenantId: intoTenant.id, employeeId: fp.targetEmployeeId },
               })
-            : await tx.membership.create({
+              await tx.financeCommissionRule.updateMany({
+                where: { tenantId: fromTenant.id, employeeId: fp.sourceEmployeeId },
+                data: { tenantId: intoTenant.id, employeeId: fp.targetEmployeeId },
+              })
+              await tx.financePayrollLine.updateMany({
+                where: { employeeId: fp.sourceEmployeeId },
+                data: { employeeId: fp.targetEmployeeId },
+              })
+              await tx.financeEmployee.update({
+                where: { id: fp.sourceEmployeeId },
+                data: { deletedAt: now, active: false },
+              })
+            } else {
+              await tx.financeEmployee.update({
+                where: { id: fp.sourceEmployeeId },
+                data: { tenantId: intoTenant.id },
+              })
+              await tx.financeSalaryAdvance.updateMany({
+                where: { tenantId: fromTenant.id, employeeId: fp.sourceEmployeeId },
+                data: { tenantId: intoTenant.id },
+              })
+              await tx.financeCommissionRule.updateMany({
+                where: { tenantId: fromTenant.id, employeeId: fp.sourceEmployeeId },
+                data: { tenantId: intoTenant.id },
+              })
+            }
+          }
+          // Team/workspace-wide commission rules from source.
+          await tx.financeCommissionRule.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+
+          // Map FinanceExpense & FinanceRecurringExpense categories by key.
+          const [fromCats, intoCats] = await Promise.all([
+            tx.financeExpenseCategory.findMany({ where: { tenantId: fromTenant.id } }),
+            tx.financeExpenseCategory.findMany({ where: { tenantId: intoTenant.id } }),
+          ])
+          const intoCatByKey = new Map(intoCats.map((c) => [c.key, c.id]))
+          for (const fc of fromCats) {
+            let targetCatId = intoCatByKey.get(fc.key)
+            if (!targetCatId) {
+              const created = await tx.financeExpenseCategory.create({
                 data: {
-                  userId: mp.userId,
                   tenantId: intoTenant.id,
-                  role: mp.targetRole,
-                  restrictStores,
+                  key: fc.key,
+                  nameFr: fc.nameFr,
+                  nameEn: fc.nameEn,
+                  nameAr: fc.nameAr,
+                  sortOrder: fc.sortOrder,
+                  isSystem: fc.isSystem,
                 },
               })
-          if (restrictStores && movedBoutiqueIds.length > 0) {
-            await tx.membershipStoreAccess.deleteMany({
-              where: { tenantId: intoTenant.id, membershipId: targetMembership.id },
+              targetCatId = created.id
+              intoCatByKey.set(fc.key, targetCatId)
+            }
+            await tx.financeExpense.updateMany({
+              where: { tenantId: fromTenant.id, categoryId: fc.id },
+              data: { tenantId: intoTenant.id, categoryId: targetCatId, payrollRunId: null },
             })
-            await tx.membershipStoreAccess.createMany({
-              data: movedBoutiqueIds.map((boutiqueId) => ({
-                membershipId: targetMembership.id,
-                tenantId: intoTenant.id,
-                boutiqueId,
-              })),
-              skipDuplicates: true,
+            await tx.financeRecurringExpense.updateMany({
+              where: { tenantId: fromTenant.id, categoryId: fc.id },
+              data: { tenantId: intoTenant.id, categoryId: targetCatId },
             })
           }
-        }
-      }
 
-      // Disable all memberships on the archived source workspace.
-      await tx.membershipStoreAccess.deleteMany({ where: { tenantId: fromTenant.id } })
-      await tx.membership.updateMany({
-        where: { tenantId: fromTenant.id, disabledAt: null },
-        data: { disabledAt: now, selectedBoutiqueId: null },
-      })
-
-      // 6. Finance employees & finance records.
-      for (const fp of financeEmployeePlan) {
-        if (fp.action === 'merge_into_existing' && fp.targetEmployeeId) {
-          await tx.financeSalaryAdvance.updateMany({
-            where: { tenantId: fromTenant.id, employeeId: fp.sourceEmployeeId },
-            data: { tenantId: intoTenant.id, employeeId: fp.targetEmployeeId },
-          })
-          await tx.financeCommissionRule.updateMany({
-            where: { tenantId: fromTenant.id, employeeId: fp.sourceEmployeeId },
-            data: { tenantId: intoTenant.id, employeeId: fp.targetEmployeeId },
-          })
-          await tx.financePayrollLine.updateMany({
-            where: { employeeId: fp.sourceEmployeeId },
-            data: { employeeId: fp.targetEmployeeId },
-          })
-          await tx.financeEmployee.update({
-            where: { id: fp.sourceEmployeeId },
-            data: { deletedAt: now, active: false },
-          })
-        } else {
-          await tx.financeEmployee.update({
-            where: { id: fp.sourceEmployeeId },
+          // Suppliers, purchases, remittances, attachments.
+          const [fromSuppliers, intoSuppliers] = await Promise.all([
+            tx.financeSupplier.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, mf: true } }),
+            tx.financeSupplier.findMany({
+              where: { tenantId: intoTenant.id, deletedAt: null },
+              select: { mf: true },
+            }),
+          ])
+          const intoMfs = new Set(intoSuppliers.map((s) => s.mf).filter((v): v is string => Boolean(v)))
+          for (const s of fromSuppliers) {
+            const mfConflict = s.mf && intoMfs.has(s.mf)
+            await tx.financeSupplier.update({
+              where: { id: s.id },
+              data: {
+                tenantId: intoTenant.id,
+                ...(mfConflict ? { mf: `${s.mf}-${fromTenant.slug.toUpperCase()}` } : {}),
+              },
+            })
+            if (s.mf) intoMfs.add(s.mf)
+          }
+          await tx.financeSupplierDocument.updateMany({
+            where: { tenantId: fromTenant.id },
             data: { tenantId: intoTenant.id },
           })
-          await tx.financeSalaryAdvance.updateMany({
-            where: { tenantId: fromTenant.id, employeeId: fp.sourceEmployeeId },
+          await tx.financeSupplierVariant.updateMany({
+            where: { tenantId: fromTenant.id },
             data: { tenantId: intoTenant.id },
           })
-          await tx.financeCommissionRule.updateMany({
-            where: { tenantId: fromTenant.id, employeeId: fp.sourceEmployeeId },
+
+          const [fromPurchases, intoPurchases] = await Promise.all([
+            tx.financePurchase.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, number: true } }),
+            tx.financePurchase.findMany({ where: { tenantId: intoTenant.id }, select: { number: true } }),
+          ])
+          const purchaseNums = new Set(
+            intoPurchases.map((p) => p.number).filter((n): n is string => Boolean(n)),
+          )
+          for (const p of fromPurchases) {
+            await tx.financePurchase.update({
+              where: { id: p.id },
+              data: {
+                tenantId: intoTenant.id,
+                number: p.number
+                  ? dedupeCode(p.number, fromTenant.slug.toUpperCase(), purchaseNums)
+                  : null,
+              },
+            })
+          }
+          await tx.financePurchaseReceipt.updateMany({
+            where: { tenantId: fromTenant.id },
             data: { tenantId: intoTenant.id },
           })
-        }
-      }
-      // Team/workspace-wide commission rules from source.
-      await tx.financeCommissionRule.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-
-      // Map FinanceExpense & FinanceRecurringExpense categories by key.
-      const [fromCats, intoCats] = await Promise.all([
-        tx.financeExpenseCategory.findMany({ where: { tenantId: fromTenant.id } }),
-        tx.financeExpenseCategory.findMany({ where: { tenantId: intoTenant.id } }),
-      ])
-      const intoCatByKey = new Map(intoCats.map((c) => [c.key, c.id]))
-      for (const fc of fromCats) {
-        let targetCatId = intoCatByKey.get(fc.key)
-        if (!targetCatId) {
-          const created = await tx.financeExpenseCategory.create({
-            data: {
-              tenantId: intoTenant.id,
-              key: fc.key,
-              nameFr: fc.nameFr,
-              nameEn: fc.nameEn,
-              nameAr: fc.nameAr,
-              sortOrder: fc.sortOrder,
-              isSystem: fc.isSystem,
-            },
+          await tx.financeSupplierPayment.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
           })
-          targetCatId = created.id
-          intoCatByKey.set(fc.key, targetCatId)
-        }
-        await tx.financeExpense.updateMany({
-          where: { tenantId: fromTenant.id, categoryId: fc.id },
-          data: { tenantId: intoTenant.id, categoryId: targetCatId, payrollRunId: null },
-        })
-        await tx.financeRecurringExpense.updateMany({
-          where: { tenantId: fromTenant.id, categoryId: fc.id },
-          data: { tenantId: intoTenant.id, categoryId: targetCatId },
-        })
-      }
 
-      // Suppliers, purchases, remittances, attachments.
-      const [fromSuppliers, intoSuppliers] = await Promise.all([
-        tx.financeSupplier.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, mf: true } }),
-        tx.financeSupplier.findMany({
-          where: { tenantId: intoTenant.id, deletedAt: null },
-          select: { mf: true },
-        }),
-      ])
-      const intoMfs = new Set(intoSuppliers.map((s) => s.mf).filter((v): v is string => Boolean(v)))
-      for (const s of fromSuppliers) {
-        const mfConflict = s.mf && intoMfs.has(s.mf)
-        await tx.financeSupplier.update({
-          where: { id: s.id },
-          data: {
-            tenantId: intoTenant.id,
-            ...(mfConflict ? { mf: `${s.mf}-${fromTenant.slug.toUpperCase()}` } : {}),
-          },
-        })
-        if (s.mf) intoMfs.add(s.mf)
-      }
-      await tx.financeSupplierDocument.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.financeSupplierVariant.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
+          const [fromRemits, intoRemits] = await Promise.all([
+            tx.financeRemittance.findMany({
+              where: { tenantId: fromTenant.id },
+              select: { id: true, source: true, externalId: true },
+            }),
+            tx.financeRemittance.findMany({
+              where: { tenantId: intoTenant.id },
+              select: { source: true, externalId: true },
+            }),
+          ])
+          const remitKeys = new Set(
+            intoRemits.filter((r) => r.externalId).map((r) => `${r.source}:${r.externalId}`),
+          )
+          for (const r of fromRemits) {
+            const key = r.externalId ? `${r.source}:${r.externalId}` : null
+            const nextExt =
+              key && remitKeys.has(key) ? `${r.externalId}-${fromTenant.slug}` : r.externalId
+            if (nextExt) remitKeys.add(`${r.source}:${nextExt}`)
+            await tx.financeRemittance.update({
+              where: { id: r.id },
+              data: { tenantId: intoTenant.id, externalId: nextExt },
+            })
+          }
+          await tx.financeAttachment.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
 
-      const [fromPurchases, intoPurchases] = await Promise.all([
-        tx.financePurchase.findMany({ where: { tenantId: fromTenant.id }, select: { id: true, number: true } }),
-        tx.financePurchase.findMany({ where: { tenantId: intoTenant.id }, select: { number: true } }),
-      ])
-      const purchaseNums = new Set(
-        intoPurchases.map((p) => p.number).filter((n): n is string => Boolean(n)),
+          // 7. Re-point default login workspace + live sessions, archive source Tenant (never delete).
+          await tx.user.updateMany({
+            where: { tenantId: fromTenant.id },
+            data: { tenantId: intoTenant.id },
+          })
+          await tx.authSession.updateMany({
+            where: { tenantId: fromTenant.id, revokedAt: null },
+            data: { tenantId: intoTenant.id },
+          })
+
+          const archivedAppearance = withTenantArchiveMeta(fromTenant.appearanceDefaults, {
+            archivedAt: archivedAtIso,
+            mergedIntoTenantId: intoTenant.id,
+            mergedIntoSlug: intoTenant.slug,
+          })
+          await tx.tenant.update({
+            where: { id: fromTenant.id },
+            data: { appearanceDefaults: archivedAppearance as Prisma.InputJsonValue },
+          })
+
+          const ownerActor = sharedOwners[0]!
+          await tx.auditLog.createMany({
+            data: [
+              {
+                tenantId: intoTenant.id,
+                actorUserId: ownerActor.userId,
+                actorName: ownerActor.fullName,
+                actorRole: MembershipRole.OWNER,
+                action: 'workspace.merged_in',
+                category: 'settings',
+                entityType: 'Tenant',
+                entityId: fromTenant.id,
+                entityRef: fromTenant.slug,
+                description: `Workspace "${fromTenant.slug}" merged into "${intoTenant.slug}"`,
+                metadata: {
+                  fromTenantId: fromTenant.id,
+                  fromSlug: fromTenant.slug,
+                  movedBoutiqueIds,
+                  ordersMoved: ordersToMove,
+                  productsMoved: fromProducts,
+                },
+              },
+              {
+                tenantId: fromTenant.id,
+                actorUserId: ownerActor.userId,
+                actorName: ownerActor.fullName,
+                actorRole: MembershipRole.OWNER,
+                action: 'workspace.archived_merged',
+                category: 'settings',
+                entityType: 'Tenant',
+                entityId: intoTenant.id,
+                entityRef: intoTenant.slug,
+                description: `Workspace archived after merge into "${intoTenant.slug}"`,
+                metadata: {
+                  intoTenantId: intoTenant.id,
+                  intoSlug: intoTenant.slug,
+                  archivedAt: archivedAtIso,
+                },
+              },
+            ],
+          })
+        },
+        { timeout: 120_000 },
       )
-      for (const p of fromPurchases) {
-        await tx.financePurchase.update({
-          where: { id: p.id },
-          data: {
-            tenantId: intoTenant.id,
-            number: p.number
-              ? dedupeCode(p.number, fromTenant.slug.toUpperCase(), purchaseNums)
-              : null,
-          },
-        })
-      }
-      await tx.financePurchaseReceipt.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
-      await tx.financeSupplierPayment.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
-      })
+  } finally {
+    if (connectionIds.length) await resumeConnectionWebhooks(prisma, connectionIds)
+  }
+  const webhookPause = connectionIds.length
+    ? { pausedAt: pausedAt.toISOString(), resumedAt: new Date().toISOString(), waitedForInFlightMs }
+    : null
 
-      const [fromRemits, intoRemits] = await Promise.all([
-        tx.financeRemittance.findMany({
-          where: { tenantId: fromTenant.id },
-          select: { id: true, source: true, externalId: true },
-        }),
-        tx.financeRemittance.findMany({
-          where: { tenantId: intoTenant.id },
-          select: { source: true, externalId: true },
-        }),
-      ])
-      const remitKeys = new Set(
-        intoRemits.filter((r) => r.externalId).map((r) => `${r.source}:${r.externalId}`),
-      )
-      for (const r of fromRemits) {
-        const key = r.externalId ? `${r.source}:${r.externalId}` : null
-        const nextExt =
-          key && remitKeys.has(key) ? `${r.externalId}-${fromTenant.slug}` : r.externalId
-        if (nextExt) remitKeys.add(`${r.source}:${nextExt}`)
-        await tx.financeRemittance.update({
-          where: { id: r.id },
-          data: { tenantId: intoTenant.id, externalId: nextExt },
-        })
-      }
-      await tx.financeAttachment.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
+  const connectionDiagnostics: ConnectionDiagnoseReportItem[] = []
+  for (const c of fromConnections) {
+    if (!input.diagnose) {
+      connectionDiagnostics.push({
+        connectionId: c.id,
+        externalAccountId: c.externalAccountId,
+        ok: false,
+        checks: [],
+        error: 'Webhook diagnose not available in this context.',
       })
-
-      // 7. Re-point default login workspace + live sessions, archive source Tenant (never delete).
-      await tx.user.updateMany({
-        where: { tenantId: fromTenant.id },
-        data: { tenantId: intoTenant.id },
+      continue
+    }
+    try {
+      const result = await input.diagnose(c.id)
+      const checks = result.checks.map(({ name, ok, detail }) => ({ name, ok, detail }))
+      connectionDiagnostics.push({
+        connectionId: c.id,
+        externalAccountId: c.externalAccountId,
+        ok: checks.every((ch) => ch.ok),
+        checks,
+        error: null,
       })
-      await tx.authSession.updateMany({
-        where: { tenantId: fromTenant.id, revokedAt: null },
-        data: { tenantId: intoTenant.id },
+    } catch (err) {
+      connectionDiagnostics.push({
+        connectionId: c.id,
+        externalAccountId: c.externalAccountId,
+        ok: false,
+        checks: [],
+        error: err instanceof Error ? err.message : String(err),
       })
-
-      const archivedAppearance = withTenantArchiveMeta(fromTenant.appearanceDefaults, {
-        archivedAt: archivedAtIso,
-        mergedIntoTenantId: intoTenant.id,
-        mergedIntoSlug: intoTenant.slug,
-      })
-      await tx.tenant.update({
-        where: { id: fromTenant.id },
-        data: { appearanceDefaults: archivedAppearance as Prisma.InputJsonValue },
-      })
-
-      const ownerActor = sharedOwners[0]!
-      await tx.auditLog.createMany({
-        data: [
-          {
-            tenantId: intoTenant.id,
-            actorUserId: ownerActor.userId,
-            actorName: ownerActor.fullName,
-            actorRole: MembershipRole.OWNER,
-            action: 'workspace.merged_in',
-            category: 'settings',
-            entityType: 'Tenant',
-            entityId: fromTenant.id,
-            entityRef: fromTenant.slug,
-            description: `Workspace "${fromTenant.slug}" merged into "${intoTenant.slug}"`,
-            metadata: {
-              fromTenantId: fromTenant.id,
-              fromSlug: fromTenant.slug,
-              movedBoutiqueIds,
-              ordersMoved: ordersToMove,
-              productsMoved: fromProducts,
-            },
-          },
-          {
-            tenantId: fromTenant.id,
-            actorUserId: ownerActor.userId,
-            actorName: ownerActor.fullName,
-            actorRole: MembershipRole.OWNER,
-            action: 'workspace.archived_merged',
-            category: 'settings',
-            entityType: 'Tenant',
-            entityId: intoTenant.id,
-            entityRef: intoTenant.slug,
-            description: `Workspace archived after merge into "${intoTenant.slug}"`,
-            metadata: {
-              intoTenantId: intoTenant.id,
-              intoSlug: intoTenant.slug,
-              archivedAt: archivedAtIso,
-            },
-          },
-        ],
-      })
-    },
-    { timeout: 120_000 },
-  )
+    }
+  }
 
   return {
     ...baseReport,
     sourceArchivedAt: archivedAtIso,
+    webhookPause,
+    connectionDiagnostics,
+  }
+}
+
+/** A receipt PROCESSING for longer than this belongs to a dead worker: reclaimed (and processed) after the move. */
+const STUCK_RECEIPT_MS = 2 * 60 * 1000
+const ACTIVE_REQUEST_STATUSES = ['REQUESTED', 'IN_PROGRESS', 'READY_TO_INSTALL'] as const
+
+async function waitForInFlightReceipts(
+  prisma: PrismaClient,
+  connectionIds: string[],
+  timeoutMs: number,
+  pollMs: number,
+): Promise<number> {
+  const started = Date.now()
+  for (;;) {
+    const inFlight = await prisma.webhookReceipt.count({
+      where: {
+        connectionId: { in: connectionIds },
+        status: 'PROCESSING',
+        processingStartedAt: { gte: new Date(Date.now() - STUCK_RECEIPT_MS) },
+      },
+    })
+    if (inFlight === 0) return Date.now() - started
+    if (Date.now() - started >= timeoutMs) {
+      throw new Error(
+        `${inFlight} webhook receipt(s) still being processed after ${timeoutMs} ms: nothing was moved, webhooks resumed.`,
+      )
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs))
+  }
+}
+
+async function lockConnectionReceipts(tx: Prisma.TransactionClient, connectionIds: string[]): Promise<void> {
+  // Waits for any claim+process transaction still holding one of these receipts, then keeps them locked.
+  await tx.$queryRaw`
+    SELECT id FROM "WebhookReceipt"
+    WHERE "connectionId" IN (${Prisma.join(connectionIds)})
+      AND status IN ('PENDING'::"WebhookReceiptStatus", 'PROCESSING'::"WebhookReceiptStatus")
+    FOR UPDATE
+  `
+  if ((await countPausedConnections(tx, connectionIds)) !== connectionIds.length) {
+    throw new Error('Webhook pause was lifted during the merge: nothing was moved. Re-run the merge.')
+  }
+  const inFlight = await tx.webhookReceipt.count({
+    where: {
+      connectionId: { in: connectionIds },
+      status: 'PROCESSING',
+      processingStartedAt: { gte: new Date(Date.now() - STUCK_RECEIPT_MS) },
+    },
+  })
+  if (inFlight > 0) {
+    throw new Error(`${inFlight} webhook receipt(s) started processing during the merge: nothing was moved.`)
   }
 }
 
@@ -1045,13 +1266,23 @@ export function formatWorkspaceMergeReport(r: WorkspaceMergeReport): string {
         .join(', ') || 'none'
     }`,
   )
-  lines.push(
-    `AppConnections (${r.counts.appConnectionsToMove.length}): ${
-      r.counts.appConnectionsToMove
-        .map((c) => `${c.provider}:${c.externalAccountId} [${c.status}, id=${c.id}]`)
-        .join(', ') || 'none'
-    }`,
-  )
+  lines.push(`AppConnections (${r.counts.appConnectionsToMove.length}): ${r.counts.appConnectionsToMove.length ? '' : 'none'}`)
+  for (const c of r.counts.appConnectionsToMove) {
+    lines.push(
+      `- ${c.provider}:${c.externalAccountId} [${c.status}, id=${c.id}] tenantId only; webhook URL ${c.webhookPath} and HMAC secret unchanged (no reinstall)`,
+    )
+    lines.push(
+      `  receipts: pending=${c.receipts.pending} processing=${c.receipts.processing} done=${c.receipts.done} failed=${c.receipts.failed} dead=${c.receipts.dead}; product mappings=${c.productMappings}; channel products=${c.channelProducts}; connection requests=${c.connectionRequests}`,
+    )
+  }
+  lines.push(`ConnectionRequests: ${r.counts.connectionRequestsToMove}`)
+  if (r.counts.targetRequestsToClose.length) {
+    lines.push(
+      `Target requests closed (store arrives connected): ${r.counts.targetRequestsToClose
+        .map((t) => `${t.externalAccountId} [${t.status}, id=${t.id}]`)
+        .join(', ')}`,
+    )
+  }
   lines.push(`CarrierAccounts: ${r.counts.carrierAccountsToMove}`)
   lines.push(`Orders: ${r.counts.ordersToMove}`)
   lines.push(`Products / Variants: ${r.counts.productsToMove} products / ${r.counts.variantsToMove} variants`)
@@ -1121,6 +1352,23 @@ export function formatWorkspaceMergeReport(r: WorkspaceMergeReport): string {
   if (r.blockedReasons.length > 0) {
     lines.push('--- BLOCKERS (must be resolved before --apply) ---')
     for (const b of r.blockedReasons) lines.push(`! ${b}`)
+    lines.push('')
+  }
+  if (r.counts.appConnectionsToMove.length) {
+    lines.push('--- Store webhooks ---')
+    if (r.mode === 'DRY_RUN') {
+      lines.push(
+        'On --apply: processing paused for these connections, in-flight receipts drained, move, resume; then webhook diagnose per connection.',
+      )
+    } else if (r.webhookPause) {
+      lines.push(
+        `Paused ${r.webhookPause.pausedAt} -> resumed ${r.webhookPause.resumedAt} (waited ${r.webhookPause.waitedForInFlightMs} ms for in-flight receipts).`,
+      )
+    }
+    for (const d of r.connectionDiagnostics ?? []) {
+      lines.push(`Diagnose ${d.externalAccountId} [${d.connectionId}]: ${d.error ? `ERROR ${d.error}` : d.ok ? 'OK' : 'FAIL'}`)
+      for (const ch of d.checks) lines.push(`  ${ch.ok ? 'ok  ' : 'FAIL'} ${ch.name}: ${ch.detail}`)
+    }
     lines.push('')
   }
   if (r.mode === 'DRY_RUN') {

@@ -3,6 +3,10 @@
  *
  * DRY-RUN BY DEFAULT (zero database writes unless `--apply` is explicitly passed).
  *
+ * Store connections move by tenantId only (same id → same webhook URL, credentials and HMAC secret; no
+ * reinstall). On --apply their webhook processing is paused, in-flight receipts drained, then resumed after
+ * the move, and the webhook diagnose of each moved connection is added to the report.
+ *
  * Usage:
  *   npx ts-node scripts/merge-workspaces.ts --from=<source-slug> --into=<target-slug>
  *   npx ts-node scripts/merge-workspaces.ts --apply --from=<source-slug> --into=<target-slug>
@@ -11,7 +15,11 @@ import 'dotenv/config'
 
 import { PrismaClient } from '@prisma/client'
 
-import { formatWorkspaceMergeReport, mergeWorkspaces } from '../src/tenant/workspace-merge'
+import {
+  formatWorkspaceMergeReport,
+  mergeWorkspaces,
+  type ConnectionDiagnoseResult,
+} from '../src/tenant/workspace-merge'
 
 function parseArgs(argv: string[]): { fromSlug: string; intoSlug: string; apply: boolean; json: boolean } {
   let fromSlug = ''
@@ -47,14 +55,54 @@ function parseArgs(argv: string[]): { fromSlug: string; intoSlug: string; apply:
   return { fromSlug, intoSlug, apply, json }
 }
 
+/**
+ * Webhook diagnose of a moved connection (same checks as Réglages › Intégrations). Boots the Nest context
+ * lazily, with background jobs off in this process, only on --apply when a connection moved.
+ */
+function lazyDiagnose(): { diagnose: (connectionId: string) => Promise<ConnectionDiagnoseResult>; close: () => Promise<void> } {
+  let ctx: Promise<{
+    close: () => Promise<void>
+    run: (connectionId: string) => Promise<ConnectionDiagnoseResult>
+  }> | null = null
+  const boot = async () => {
+    process.env.DISABLE_BACKGROUND_JOBS = 'true'
+    process.env.E2E_SKIP_WEBHOOK_BOOT = '1'
+    const { NestFactory } = await import('@nestjs/core')
+    const { AppModule } = await import('../src/app.module')
+    const { WebhookDiagnoseService } = await import('../src/apps/core/webhook-diagnose.service')
+    const { PrismaService } = await import('../src/prisma/prisma.service')
+    const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] })
+    const service = app.get(WebhookDiagnoseService)
+    const db = app.get(PrismaService)
+    return {
+      close: () => app.close(),
+      run: async (connectionId: string) => {
+        const connection = await db.appConnection.findUniqueOrThrow({ where: { id: connectionId } })
+        if (connection.provider !== 'shopify') {
+          return { checks: [{ name: 'Diagnose', ok: true, detail: `no webhook diagnose for ${connection.provider}` }] }
+        }
+        return service.diagnoseShopify(connection)
+      },
+    }
+  }
+  return {
+    diagnose: async (connectionId) => (await (ctx ??= boot())).run(connectionId),
+    close: async () => {
+      if (ctx) await (await ctx).close()
+    },
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   const prisma = new PrismaClient()
+  const diag = lazyDiagnose()
   try {
     const report = await mergeWorkspaces(prisma, {
       fromSlug: args.fromSlug,
       intoSlug: args.intoSlug,
       apply: args.apply,
+      diagnose: args.apply ? diag.diagnose : undefined,
     })
     if (args.json) {
       console.log(JSON.stringify(report, null, 2))
@@ -65,6 +113,7 @@ async function main() {
       process.exitCode = 2
     }
   } finally {
+    await diag.close()
     await prisma.$disconnect()
   }
 }

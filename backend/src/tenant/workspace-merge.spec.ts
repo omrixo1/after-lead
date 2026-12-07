@@ -5,6 +5,8 @@ import {
   PrismaClient,
 } from '@prisma/client'
 
+import { isWebhooksPaused } from '../apps/core/webhook-pause'
+import { WebhookWorker } from '../apps/core/webhook-worker'
 import { isTenantArchived } from '../common/tenant/tenant-archive'
 
 import { mergeWorkspaces } from './workspace-merge'
@@ -317,5 +319,150 @@ describe('mergeWorkspaces (e2e against local test Postgres)', () => {
     expect(reloadedFrom).not.toBeNull()
     expect(isTenantArchived(reloadedFrom?.appearanceDefaults)).toBe(true)
     expect(await prisma.membership.count({ where: { tenantId: from.id, disabledAt: null } })).toBe(0)
+  })
+
+  it('moves each store connection by tenantId only, with its receipts, mappings and requests; webhooks paused then resumed; diagnose reported', async () => {
+    const stamp = `${Date.now()}-conn`
+    const owner = await seedUser(`owner-${stamp}`)
+    const into = await prisma.tenant.create({ data: { name: 'Group', slug: `grp-${stamp}` } })
+    const from = await prisma.tenant.create({ data: { name: 'Brand WS', slug: `bws-${stamp}` } })
+    createdTenantIds.push(into.id, from.id)
+    await prisma.membership.createMany({
+      data: [
+        { userId: owner.id, tenantId: into.id, role: MembershipRole.OWNER },
+        { userId: owner.id, tenantId: from.id, role: MembershipRole.OWNER },
+      ],
+    })
+
+    const store = (key: string, createdAt: Date) =>
+      prisma.appConnection.create({
+        data: {
+          tenantId: from.id,
+          name: `Store ${key}`,
+          provider: 'shopify',
+          externalAccountId: `${key}-${stamp}.myshopify.com`,
+          status: AppConnectionStatus.CONNECTED,
+          credentialsEnc: `opaque-${key}`,
+          settings: { stockPush: { enabled: true } },
+          createdAt,
+        },
+      })
+    const s1 = await store('s1', new Date(Date.now() - 60_000))
+    const s2 = await store('s2', new Date())
+    const product = await prisma.product.create({ data: { tenantId: from.id, title: 'Sérum' } })
+    const variant = await prisma.variant.create({
+      data: { tenantId: from.id, productId: product.id, sku: `SER-${stamp}`, title: '30 ml' },
+    })
+    for (const s of [s1, s2]) {
+      await prisma.channelProduct.create({ data: { connectionId: s.id, externalProductId: `p-${s.id}`, productId: product.id } })
+      await prisma.productMapping.create({
+        data: { connectionId: s.id, externalVariantId: `v-${s.id}`, variantId: variant.id, inventoryItemId: `i-${s.id}` },
+      })
+    }
+    const receipt = (connectionId: string, tag: string, status: 'PENDING' | 'PROCESSING' | 'DONE', startedAgoMs?: number) =>
+      prisma.webhookReceipt.create({
+        data: {
+          connectionId,
+          eventId: `${tag}-${stamp}`,
+          topic: 'orders/create',
+          payload: { id: tag },
+          status,
+          processingStartedAt: startedAgoMs === undefined ? null : new Date(Date.now() - startedAgoMs),
+        },
+      })
+    const pending = await receipt(s1.id, 'pending', 'PENDING')
+    await receipt(s1.id, 'done', 'DONE')
+    // A receipt stuck by a dead worker (> 2 min) does not hold the merge: reclaimed after the move.
+    await receipt(s2.id, 'stuck', 'PROCESSING', 10 * 60_000)
+    await prisma.connectionRequest.create({
+      data: {
+        tenantId: from.id,
+        provider: 'shopify',
+        externalAccountId: s1.externalAccountId,
+        status: 'COMPLETED',
+        requestedById: owner.id,
+        connectionId: s1.id,
+      },
+    })
+    // The target had asked for store 2 (refused there as « connected elsewhere »): closed by the merge, not a blocker.
+    const targetRequest = await prisma.connectionRequest.create({
+      data: { tenantId: into.id, provider: 'shopify', externalAccountId: s2.externalAccountId, status: 'REQUESTED', requestedById: owner.id },
+    })
+
+    const dry = await mergeWorkspaces(prisma, { fromSlug: from.slug, intoSlug: into.slug })
+    expect(dry.blockedReasons).toEqual([])
+    expect(dry.connectionDiagnostics).toBeNull()
+    const plan1 = dry.counts.appConnectionsToMove.find((c) => c.id === s1.id)!
+    expect(plan1).toMatchObject({
+      webhookPath: `/webhooks/shopify/${s1.id}`,
+      receipts: { pending: 1, processing: 0, done: 1, failed: 0, dead: 0 },
+      productMappings: 1,
+      channelProducts: 1,
+      connectionRequests: 1,
+    })
+    expect(dry.counts.targetRequestsToClose.map((r) => r.id)).toEqual([targetRequest.id])
+
+    // A receipt being processed right now holds the merge until it finishes; nothing moves if it never does.
+    const inFlight = await receipt(s1.id, 'inflight', 'PROCESSING', 0)
+    await expect(
+      mergeWorkspaces(prisma, { fromSlug: from.slug, intoSlug: into.slug, apply: true, drainTimeoutMs: 200, drainPollMs: 50 }),
+    ).rejects.toThrow(/still being processed/)
+    expect((await prisma.appConnection.findUniqueOrThrow({ where: { id: s1.id } })).tenantId).toBe(from.id)
+    expect(isWebhooksPaused((await prisma.appConnection.findUniqueOrThrow({ where: { id: s1.id } })).settings)).toBe(false)
+
+    let pausedWhileWaiting: boolean | null = null
+    let claimedWhilePaused: unknown = 'not-checked'
+    const worker = new WebhookWorker(prisma as never, {} as never, {} as never, {} as never, {} as never)
+    setTimeout(() => {
+      void (async () => {
+        const conn = await prisma.appConnection.findUniqueOrThrow({ where: { id: s1.id } })
+        pausedWhileWaiting = isWebhooksPaused(conn.settings)
+        claimedWhilePaused = await worker.claimOne([from.id, into.id])
+        await prisma.webhookReceipt.update({ where: { id: inFlight.id }, data: { status: 'DONE', processingStartedAt: null } })
+      })()
+    }, 150)
+
+    const diagnosed: Array<{ id: string; tenantId: string; paused: boolean }> = []
+    const applied = await mergeWorkspaces(prisma, {
+      fromSlug: from.slug,
+      intoSlug: into.slug,
+      apply: true,
+      drainPollMs: 50,
+      diagnose: async (connectionId) => {
+        const conn = await prisma.appConnection.findUniqueOrThrow({ where: { id: connectionId } })
+        diagnosed.push({ id: connectionId, tenantId: conn.tenantId, paused: isWebhooksPaused(conn.settings) })
+        if (connectionId === s2.id) throw new Error('Shopify unreachable')
+        return { checks: [{ name: 'Abonnements Shopify', ok: true, detail: `/webhooks/shopify/${connectionId}` }] }
+      },
+    })
+
+    expect(pausedWhileWaiting).toBe(true)
+    expect(claimedWhilePaused).toBeNull()
+    expect(applied.webhookPause?.waitedForInFlightMs).toBeGreaterThanOrEqual(100)
+    expect(diagnosed).toEqual([
+      { id: s1.id, tenantId: into.id, paused: false },
+      { id: s2.id, tenantId: into.id, paused: false },
+    ])
+    expect(applied.connectionDiagnostics).toEqual([
+      expect.objectContaining({ connectionId: s1.id, ok: true, error: null }),
+      expect.objectContaining({ connectionId: s2.id, ok: false, error: 'Shopify unreachable' }),
+    ])
+
+    for (const s of [s1, s2]) {
+      const moved = await prisma.appConnection.findUniqueOrThrow({ where: { id: s.id } })
+      expect(moved.tenantId).toBe(into.id)
+      expect(moved.credentialsEnc).toBe(s.credentialsEnc)
+      expect(moved.settings).toEqual({ stockPush: { enabled: true } })
+      expect(await prisma.productMapping.count({ where: { connectionId: s.id, variantId: variant.id } })).toBe(1)
+      expect(await prisma.channelProduct.count({ where: { connectionId: s.id, productId: product.id } })).toBe(1)
+    }
+    expect((await prisma.variant.findUniqueOrThrow({ where: { id: variant.id } })).tenantId).toBe(into.id)
+    expect((await prisma.connectionRequest.findFirstOrThrow({ where: { connectionId: s1.id } })).tenantId).toBe(into.id)
+    expect((await prisma.connectionRequest.findUniqueOrThrow({ where: { id: targetRequest.id } })).status).toBe('CANCELLED')
+
+    // The receipt received before the move is processed in the new workspace.
+    const claimed = await worker.claimOne([into.id])
+    expect(claimed).toMatchObject({ id: pending.id, connectionId: s1.id, tenantId: into.id })
+    expect(await worker.claimOne([from.id])).toBeNull()
   })
 })
