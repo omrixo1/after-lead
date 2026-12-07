@@ -15,6 +15,7 @@ import {
 } from './carrier-assignment.service'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { MOCK_CARRIER_KEY, isMockCarrierTenant } from './carrier-guard'
+import { parseIntigoSettings } from './intigo/intigo-settings'
 import { DEFAULT_BASE_DELIVERY_FEE } from './shipping-cost.logic'
 import { ShippingTariffService } from './shipping-tariff.service'
 
@@ -106,11 +107,21 @@ export class CarrierAccountsService {
     return visible.map((r) => this.toView(r, coverage.get(r.carrierKey) ?? null))
   }
 
-  /** Governorates each carrier delivers (Intigo: its synchronised regions); null = no list known. */
+  /**
+   * Governorates each carrier delivers (Intigo: its synchronised regions); null = no list known. A region sync that
+   * never reached its end leaves a partial catalogue (cities are written one by one): unknown, never « Hors zone ».
+   */
   async coverageByKey(carrierKeys: Iterable<string>): Promise<Map<string, string[] | null>> {
     const out = new Map<string, string[] | null>()
     for (const key of new Set(carrierKeys)) {
       if (key !== 'intigo') {
+        out.set(key, null)
+        continue
+      }
+      // tenant-scope-ignore: completion flag of the shared region catalogue (any account's full sync)
+      const accounts = await this.prisma.carrierAccount.findMany({ where: { carrierKey: key }, select: { settingsJson: true } })
+      const completed = accounts.some((a) => Boolean(parseIntigoSettings(a.settingsJson).regionsSyncedAt))
+      if (!completed) {
         out.set(key, null)
         continue
       }
