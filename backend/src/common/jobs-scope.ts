@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 
 import { getJobsScope } from './background-jobs'
+import { isTenantArchived } from './tenant/tenant-archive'
 
 import type { PrismaService } from '../prisma/prisma.service'
 
@@ -47,7 +48,7 @@ export async function jobTenantIds(prisma: TenantReader): Promise<string[] | nul
   if (cache && cache.key === key && Date.now() - cache.at < CACHE_MS) return cache.ids
   const rows = await prisma.tenant.findMany({
     where: { slug: { in: scope.slugs } },
-    select: { id: true, slug: true },
+    select: { id: true, slug: true, appearanceDefaults: true },
   })
   const found = new Set(rows.map((r) => r.slug))
   for (const slug of scope.slugs) {
@@ -56,7 +57,7 @@ export async function jobTenantIds(prisma: TenantReader): Promise<string[] | nul
       logger.warn(`JOBS_TENANT_ALLOWLIST slug "${slug}" matches no tenant — ignored`)
     }
   }
-  const ids = rows.map((r) => r.id)
+  const ids = rows.filter((r) => !isTenantArchived(r.appearanceDefaults)).map((r) => r.id)
   cache = { key, at: Date.now(), ids }
   return ids
 }

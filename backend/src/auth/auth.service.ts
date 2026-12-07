@@ -25,6 +25,7 @@ import { PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
 import { pickWorkspaceLogo, workspaceLogoFromAppearance } from '../tenant/workspace-logo'
+import { isTenantArchived } from '../common/tenant/tenant-archive'
 
 import type { CompleteGoogleSignupDto } from './dto/complete-google-signup.dto'
 import type { RegisterDto } from './dto/register.dto'
@@ -1173,7 +1174,7 @@ export class AuthService {
    * never from User.tenantId (that is only the next-login default).
    */
   async listWorkspaces(userId: string, tokenTenantId?: string | null) {
-    const rows = await this.prisma.membership.findMany({
+    const allRows = await this.prisma.membership.findMany({
       where: { userId, disabledAt: null },
       orderBy: { createdAt: 'asc' },
       select: {
@@ -1184,6 +1185,7 @@ export class AuthService {
         },
       },
     })
+    const rows = allRows.filter((r) => !isTenantArchived(r.tenant.appearanceDefaults))
     const tenantIds = rows.map((r) => r.tenant.id)
     const [companies, shops] = await Promise.all([
       tenantIds.length
@@ -1253,6 +1255,7 @@ export class AuthService {
               id: true,
               name: true,
               slug: true,
+              appearanceDefaults: true,
               requireTwoFactorForAdmins: true,
               singleSessionPerUser: true,
             },
@@ -1264,7 +1267,7 @@ export class AuthService {
         select: this.authUserSelect(),
       }),
     ])
-    if (!membership) {
+    if (!membership || isTenantArchived(membership.tenant.appearanceDefaults)) {
       throw new ForbiddenException(apiMessage('auth.noActiveOrgContactOwner'))
     }
     this.assertCanSignIn(user)
