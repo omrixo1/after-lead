@@ -67,7 +67,6 @@ import { PhysicalQty } from '@/components/stock/PhysicalQty'
 import { PrepackStockPill } from '@/pages/wms/handouts/PrepackStockPill'
 import {
   btnGhostIcon,
-  btnPrimary,
   btnSecondary,
   filterSelect,
   searchField,
@@ -541,27 +540,23 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             </label>
           )}
           {canManage && !channelLocked && mode === 'counts' ? (
-            <button
+            <Button
               type="button"
-              className={btnPrimary}
+              variant="primary"
               onClick={() => {
                 setBulkLines(undefined)
                 setStockOpen('adjust')
               }}
             >
-              <SlidersHorizontal className="size-3.5" />
+              <SlidersHorizontal />
               {t('products.inventory.countAdjust')}
-            </button>
+            </Button>
           ) : null}
           {canManage && !channelLocked && mode === 'inventory' ? (
-            <button
-              type="button"
-              className={btnPrimary}
-              onClick={() => openFreeReception()}
-            >
-              <PackagePlus className="size-3.5" />
+            <Button type="button" variant="primary" onClick={() => openFreeReception()}>
+              <PackagePlus />
               {t('productsUi.inv.receiveStock')}
-            </button>
+            </Button>
           ) : null}
           {canManage ? (
             <DropdownMenu>

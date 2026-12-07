@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, XCircle } from 'lucide-react'
-import { Spinner } from '@afterlead/ui'
+import { buttonVariants, Spinner } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { confirmEmailChange } from '@/lib/me-api'
 
 type State = 'loading' | 'success' | 'error'
@@ -58,7 +59,7 @@ export function VerifyEmailPage() {
         </div>
         <Link
           to="/login"
-          className="mt-8 inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-body-md text-primary-foreground hover:opacity-90"
+          className={cn(buttonVariants({ variant: 'primary', size: 'lg' }), 'mt-8')}
         >
           {t('settings.verify.back')}
         </Link>

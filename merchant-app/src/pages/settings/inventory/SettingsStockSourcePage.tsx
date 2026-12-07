@@ -386,7 +386,7 @@ function SourceCard({
         className={cn(
           'absolute end-3 top-3 flex size-5 items-center justify-center rounded-full border',
           selected
-            ? 'border-primary bg-primary text-white'
+            ? 'border-primary bg-primary text-primary-foreground'
             : 'border-neutral-300 bg-surface-2 dark:border-neutral-500',
         )}
       >

@@ -710,7 +710,7 @@ function WizardBody({
             {step === 'review' ? (
               <span
                 dir="ltr"
-                className="animate-pulse rounded-lg bg-primary px-2.5 py-1 font-mono text-body-md text-white"
+                className="animate-pulse rounded-lg bg-primary px-2.5 py-1 font-mono text-body-md text-primary-foreground"
               >
                 {exampleCode}
               </span>

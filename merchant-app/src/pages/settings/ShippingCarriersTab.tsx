@@ -596,7 +596,7 @@ export function ShippingCarriersTab() {
                     </span>
                   ) : null}
                   {selected ? (
-                    <span className="rounded-full bg-primary px-2 py-0.5 text-badge text-white">
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-badge text-primary-foreground">
                       {t('livreur.badge.default')}
                     </span>
                   ) : (

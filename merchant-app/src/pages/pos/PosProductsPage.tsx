@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { buttonVariants } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 
@@ -10,7 +11,7 @@ export function PosProductsPage() {
       <h1 className="text-heading-lg">{t('pos.products.title')}</h1>
       <Link
         to="/app/products"
-        className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-body-md text-primary-foreground"
+        className={buttonVariants({ variant: 'primary', size: 'lg' })}
       >
         {t('pos.products.openCatalog')}
       </Link>

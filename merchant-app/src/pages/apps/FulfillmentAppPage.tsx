@@ -477,9 +477,9 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
           ))}
 
           {canManage && accounts.length === 0 ? (
-            <button
+            <Button
               type="button"
-              className={sx.btnPrimary}
+              variant="primary"
               onClick={() => {
                 void createCarrierAccount(token!, { carrierKey: meta.key, name: meta.displayName, isDefault: false })
                   .then(() => reload())
@@ -488,7 +488,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
               }}
             >
               {t('shippingUi.app.connect')}
-            </button>
+            </Button>
           ) : null}
 
           <SettingsAdvanced>

@@ -296,7 +296,7 @@ export function AislePicker({
                   'relative aspect-square h-auto rounded-xl border-2 p-0 font-semibold tabular-nums transition-all duration-150',
                   mode === 'numbers' ? 'text-heading-lg' : 'text-heading-lg',
                   active
-                    ? 'border-primary scale-105 bg-primary text-white shadow-md hover:bg-primary hover:text-white dark:hover:bg-primary'
+                    ? 'border-primary scale-105 bg-primary text-primary-foreground shadow-md hover:bg-primary hover:text-primary-foreground'
                     : usage
                       ? 'border-neutral-200 bg-neutral-100 text-neutral-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-300'
                       : 'border-neutral-200 hover:border-primary/50 dark:border-white/10',

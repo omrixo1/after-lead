@@ -415,7 +415,7 @@ export function SettingsSalesChannelsPage() {
             {t('channelsUi.sales.oneChannel')}
           </p>
         </div>
-        <button
+        <Button
           type="button"
           onClick={() =>
             setDraft({
@@ -425,10 +425,11 @@ export function SettingsSalesChannelsPage() {
               connectionId: '',
             })
           }
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-body-md text-white hover:opacity-90"
+          variant="primary"
+          className="shrink-0"
         >
-          <Plus className="size-4" /> {t('channelsUi.sales.new')}
-        </button>
+          <Plus /> {t('channelsUi.sales.new')}
+        </Button>
       </div>
 
       <div className={cn(sx.card, 'overflow-hidden p-0')}>

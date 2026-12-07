@@ -53,11 +53,6 @@ export const sx = {
     'dark:focus:border-neutral-400 dark:focus:ring-white/20',
     'dark:disabled:bg-neutral-900 dark:disabled:text-neutral-500',
   ),
-  btnPrimary: cn(
-    'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5',
-    'bg-primary text-body-md text-primary-foreground [&_svg]:text-white [&_svg]:opacity-100',
-    'hover:opacity-90 disabled:opacity-50',
-  ),
   btnSecondary: cn(
     'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5',
     'border border-neutral-200 bg-white text-body-md text-neutral-800',
@@ -527,7 +522,7 @@ export function SettingsChoiceCard({
           selected
             ? tone === 'danger'
               ? 'border-red-600 bg-red-600 text-white'
-              : 'border-primary bg-primary text-white'
+              : 'border-primary bg-primary text-primary-foreground'
             : 'border-neutral-300 dark:border-neutral-500',
         )}
       >

@@ -187,13 +187,14 @@ export function SettingsBoutiquesPage() {
         <p className="text-body-md text-neutral-500 dark:text-neutral-400">
           {t('channelsUi.shops.intro')}
         </p>
-        <button
+        <Button
           type="button"
           onClick={() => setDraft(EMPTY)}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-body-md text-white hover:opacity-90"
+          variant="primary"
+          className="shrink-0"
         >
-          <Plus className="size-4" /> {t('channelsUi.shops.new')}
-        </button>
+          <Plus /> {t('channelsUi.shops.new')}
+        </Button>
       </div>
 
       <div className={cn(sx.card, 'overflow-hidden p-0')}>

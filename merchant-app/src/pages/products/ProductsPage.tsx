@@ -20,7 +20,7 @@ import {
   Upload,
 } from 'lucide-react'
 
-import { SkeletonTable, RefreshIcon, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { Button, SkeletonTable, RefreshIcon, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { notifyCatalogSynced } from '@/lib/catalog-events'
@@ -82,7 +82,6 @@ import { ImportProductsDialog } from '@/pages/products/ImportProductsDialog'
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
 import {
   btnGhostIcon,
-  btnPrimary,
   btnSecondary,
   filterSelect,
   searchField,
@@ -486,10 +485,10 @@ export function ProductsPage() {
                 <Download className="size-3.5" />
                 {t('products.catalog.export')}
               </button>
-              <button type="button" className={btnPrimary} onClick={() => setCreateOpen(true)}>
-                <Plus className="size-3.5" />
+              <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
+                <Plus />
                 {t('products.catalog.create')}
-              </button>
+              </Button>
             </>
           ) : null}
           <Link to="/app/products/inventory" className={btnSecondary}>
@@ -631,10 +630,10 @@ export function ProductsPage() {
             <p className="text-body-md text-neutral-800 dark:text-neutral-200">{t('products.empty')}</p>
             <p className="max-w-sm text-center text-details">{t('productsUi.emptyHint')}</p>
             {canManage && connections.length ? (
-              <button type="button" className={btnPrimary} onClick={() => openSyncDialog()}>
-                <RefreshCw className="size-3.5" />
+              <Button type="button" variant="primary" onClick={() => openSyncDialog()}>
+                <RefreshCw />
                 {t('productsUi.emptyAction')}
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : filteredEmpty ? (

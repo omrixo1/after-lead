@@ -47,10 +47,10 @@ export const topbarTabIconActiveClass =
  * (évite `text-white` qui reste blanc en sombre sur fond `primary` clair).
  */
 export const academyPrimaryToolbarButtonClass =
-  'border-[var(--brand-orange)]/20 bg-[var(--brand-orange)] text-white shadow-xs hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:!text-white [&_svg]:stroke-white dark:border-[var(--brand-orange)]/30 dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
+  'border-[var(--brand-orange)]/20 bg-[var(--brand-orange)] text-white shadow-xs hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:!text-white [&_svg]:stroke-white dark:border-[var(--brand-orange)]/30'
 
 export const academyPrimarySolidButtonClass =
-  'rounded-lg bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:!text-white [&_svg]:stroke-white dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
+  'rounded-lg bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:!text-white [&_svg]:stroke-white'
 
 /**
  * Badges / surfaces « positif » — pastels vert menthe / émeraude clair.
