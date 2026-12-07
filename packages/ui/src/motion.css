@@ -82,6 +82,18 @@
   [data-al-pop] [data-al-item]:nth-child(11) { animation-delay: 150ms; }
   [data-al-pop] [data-al-item]:nth-child(n + 12) { animation-delay: 165ms; }
 
+  /*
+   * Menu boutique / compte (data-al-account-menu, en plus de data-al-pop) : 180 ms ease-enter,
+   * opacity 0→1 + scale .97→1 + 4 px depuis l’ancre ; fermeture 120 ms. L’origine est posée par la classe
+   * (bas-début) — le fondu seul des réglages « animations réduites » reste prioritaire.
+   */
+  [data-al-account-menu]:not([data-state='closed']) {
+    animation: al-account-menu-in 180ms var(--motion-ease-enter);
+  }
+  [data-al-account-menu][data-state='closed'] {
+    animation: al-account-menu-out var(--motion-duration-micro) var(--motion-ease-exit) forwards;
+  }
+
   /* Fond des modales et panneaux. */
   [data-al-backdrop]:not([data-state='closed']) {
     animation: al-fade-in var(--motion-duration-base) var(--motion-ease-standard);
@@ -226,6 +238,18 @@
   to {
     opacity: 0;
     transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0) scale(0.98);
+  }
+}
+@keyframes al-account-menu-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0) scale(0.97);
+  }
+}
+@keyframes al-account-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
   }
 }
 @keyframes al-item-in {
