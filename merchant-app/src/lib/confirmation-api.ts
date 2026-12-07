@@ -296,6 +296,10 @@ export type ConfirmationOrderCard = {
   maxRecalls?: number
   needsReviewAt?: string | null
   callbackAt: string | null
+  /** « Confirmer · livrer plus tard »: delivery day (YYYY-MM-DD). */
+  deliveryNotBefore?: string | null
+  /** « Rappel avant envoi » card (confirmed, scheduled): outcomes OK / Décaler / Annuler. */
+  recallTask?: boolean
   /** Dernière modification reçue depuis la boutique connectée. */
   externalChangedAt?: string | null
   attempts?: ConfirmationAttemptRow[]
@@ -671,6 +675,7 @@ export function submitConfirmationOutcome(
     recallPreset?: RecallPreset
     callbackAt?: string
     confirmStatus?: ConfirmStatusTarget
+    deliverySchedule?: DeliverySchedule
     orderIds?: string[]
     /** Faster promote path — server still returns next order cards. */
     skipNext?: boolean
@@ -697,6 +702,7 @@ export type PendingOutcomeItem = {
     recallPreset?: RecallPreset
     callbackAt?: string
     confirmStatus?: ConfirmStatusTarget
+    deliverySchedule?: DeliverySchedule
     orderIds?: string[]
     skipNext: true
     clientMutationId: string
@@ -734,6 +740,19 @@ export function writePendingOutcomes(items: PendingOutcomeItem[]) {
 export function newOutcomeMutationId() {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
   return `mut_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+export type DeliverySchedule = { date: string; recallBeforeShip: boolean; note?: string }
+
+export type RecallOutcome = 'ship_ok' | 'reschedule' | 'cancel'
+
+/** « Rappel avant envoi » outcome, then the next card (same shape as skip). */
+export function submitRecallOutcome(token: string, body: { outcome: RecallOutcome; date?: string; reason?: string }) {
+  return apiFetch<ConfirmationNextResponse>('/confirmation/recall-outcome', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
 }
 
 export function skipConfirmationOrder(token: string) {

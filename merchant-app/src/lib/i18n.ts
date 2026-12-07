@@ -25,6 +25,7 @@ import { STOCK_MOVEMENT_I18N } from '@/lib/stock-movement-messages'
 import { CONFIRMATION_TEAM_I18N } from '@/lib/confirmation-team-messages'
 import { SETTINGS_INVENTORY_I18N } from '@/lib/settings-inventory-messages'
 import { CONFIRMATION_QUEUE_I18N } from '@/lib/confirmation-queue-messages'
+import { SCHEDULED_DELIVERY_I18N } from '@/lib/scheduled-delivery-messages'
 import { ORDERS_UI_I18N } from '@/lib/orders-messages'
 import { SCAN_DISPATCH_I18N } from '@/lib/scan-dispatch-messages'
 import { LIVREUR_I18N } from '@/lib/livreur-messages'
@@ -700,6 +701,7 @@ const messages = {
     ...CONFIRMATION_TEAM_I18N.fr,
     ...SETTINGS_INVENTORY_I18N.fr,
     ...CONFIRMATION_QUEUE_I18N.fr,
+    ...SCHEDULED_DELIVERY_I18N.fr,
     ...ORDERS_UI_I18N.fr,
     ...SHIPPING_UI_I18N.fr,
     ...SCAN_DISPATCH_I18N.fr,
@@ -4013,6 +4015,7 @@ const messages = {
     ...CONFIRMATION_TEAM_I18N.en,
     ...SETTINGS_INVENTORY_I18N.en,
     ...CONFIRMATION_QUEUE_I18N.en,
+    ...SCHEDULED_DELIVERY_I18N.en,
     ...ORDERS_UI_I18N.en,
     ...SHIPPING_UI_I18N.en,
     ...SCAN_DISPATCH_I18N.en,
@@ -7323,6 +7326,7 @@ const messages = {
     ...CONFIRMATION_TEAM_I18N.ar,
     ...SETTINGS_INVENTORY_I18N.ar,
     ...CONFIRMATION_QUEUE_I18N.ar,
+    ...SCHEDULED_DELIVERY_I18N.ar,
     ...ORDERS_UI_I18N.ar,
     ...SHIPPING_UI_I18N.ar,
     ...SCAN_DISPATCH_I18N.ar,
