@@ -4,6 +4,7 @@ import {
   Ban,
   BellOff,
   CalendarClock,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -97,6 +98,7 @@ import {
   readPendingOutcomes,
   resumeConfirmationSession,
   skipConfirmationOrder,
+  submitRecallOutcome,
   startConfirmationSession,
   startConfirmationTabPresence,
   submitConfirmationOutcome,
@@ -105,6 +107,8 @@ import {
   writePendingOutcomes,
   type CallOutcome,
   type ConfirmStatusTarget,
+  type DeliverySchedule,
+  type RecallOutcome,
   type ConfirmationOrderCard,
   type ConfirmationNextResponse,
   type ConfirmationSessionState,
@@ -135,7 +139,10 @@ import {
   type UpsellSummary,
 } from '@/lib/upsell-points-api'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { shortDate } from '@/lib/tunis-day'
 import { RECALL_CHIPS, recallChipView } from '@/pages/orders/recall-chips'
+import { RecallBeforeShipPanel } from '@/pages/orders/RecallBeforeShipPanel'
+import { ScheduleDeliveryPanel } from '@/pages/orders/ScheduleDeliveryPanel'
 import { CustomerAddressBlock, type AddressPatch } from '@/pages/orders/CustomerAddressBlock'
 import {
   resolveConfirmReasonSlot,
@@ -188,8 +195,11 @@ function classifyClaimLoadError(err: unknown): ClaimLoadErrorKind {
 
 
 
+/** « SCHEDULED » = « Confirmer · livrer plus tard »: opens the date panel, then confirms as CONFIRMED. */
+type ConfirmMenuId = ConfirmStatusTarget | 'SCHEDULED'
+
 const CONFIRM_STATUS_OPTIONS: Array<{
-  id: ConfirmStatusTarget
+  id: ConfirmMenuId
   label: MessageKey
   hint: MessageKey
   Icon: typeof CheckCircle2
@@ -207,6 +217,12 @@ const CONFIRM_STATUS_OPTIONS: Array<{
     Icon: Package,
   },
   {
+    id: 'SCHEDULED',
+    label: 'scheduledDelivery.option',
+    hint: 'scheduledDelivery.optionHint',
+    Icon: CalendarDays,
+  },
+  {
     id: 'POSTPONED',
     label: 'confirmationQueue.status.postponed',
     hint: 'confirmationQueue.status.postponedHint',
@@ -219,9 +235,10 @@ function confirmStatusOptions(parcelMode: boolean) {
   return CONFIRM_STATUS_OPTIONS.filter((opt) => !(parcelMode && opt.id === 'AWAITING_STOCK'))
 }
 
-const STATUS_TONE: Record<ConfirmStatusTarget, string> = {
+const STATUS_TONE: Record<ConfirmMenuId, string> = {
   CONFIRMED: 'bg-success-soft text-success-strong',
   AWAITING_STOCK: 'bg-warning-soft text-warning-strong',
+  SCHEDULED: 'bg-ai-soft text-ai-strong',
   POSTPONED: 'bg-info-soft text-info-strong',
 }
 
@@ -489,7 +506,7 @@ function orderStatusTone(status: string): string {
   return 'bg-fill text-content'
 }
 
-type ChipPanel = 'none' | 'cancel'
+type ChipPanel = 'none' | 'cancel' | 'schedule'
 
 /** Last call attempts of this order, then previous orders of the same number; fills the rest of the column. */
 export function CallHistoryCard({ order }: { order: ConfirmationOrderCard }) {
@@ -676,8 +693,10 @@ function DecisionPanel(props: {
       recallPreset?: RecallPreset
       callbackAt?: string
       confirmStatus?: ConfirmStatusTarget
+      deliverySchedule?: DeliverySchedule
     },
   ) => void
+  onRecallOutcome: (outcome: RecallOutcome, date?: string) => void
   onRecallChip: (chip: (typeof RECALL_CHIPS)[number]) => void
   onSkip: () => void
   onEdit: () => void
@@ -773,6 +792,15 @@ function DecisionPanel(props: {
 
       <section className={cn(callPanelCard, 'shrink-0')}>
         <h3 className="mb-3 shrink-0 text-call-title text-foreground">{t('confirmationQueue.callResult')}</h3>
+        {order.recallTask && order.deliveryNotBefore ? (
+          <RecallBeforeShipPanel
+            key={order.id}
+            deliveryDay={order.deliveryNotBefore}
+            disabled={disabled}
+            onOutcome={props.onRecallOutcome}
+          />
+        ) : (
+        <>
 
         <div className="flex w-full shrink-0 overflow-hidden rounded-full">
           <button
@@ -878,7 +906,11 @@ function DecisionPanel(props: {
                   key={opt.id}
                   data-testid={`confirm-status-${opt.id}`}
                   className={STATUS_ROW_CLASS}
-                  onSelect={() => onOutcome('confirmed', { confirmStatus: opt.id })}
+                  onSelect={() =>
+                    opt.id === 'SCHEDULED'
+                      ? onChipPanelChange('schedule')
+                      : onOutcome('confirmed', { confirmStatus: opt.id })
+                  }
                 >
                   <MenuKeyChip>{i + 1}</MenuKeyChip>
                   <span className={cn('inline-flex size-[28px] items-center justify-center rounded-[8px]', STATUS_TONE[opt.id])}>
@@ -967,6 +999,15 @@ function DecisionPanel(props: {
           </ul>
         ) : null}
 
+        {chipPanel === 'schedule' ? (
+          <ScheduleDeliveryPanel
+            key={order.id}
+            mode="confirm"
+            disabled={disabled}
+            onSubmit={(deliverySchedule) => onOutcome('confirmed', { confirmStatus: 'CONFIRMED', deliverySchedule })}
+            onClose={() => onChipPanelChange('none')}
+          />
+        ) : null}
         <div className="mt-3 grid grid-cols-2 gap-[10px]">
           <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
             <DropdownMenuTrigger asChild>
@@ -1146,6 +1187,9 @@ function DecisionPanel(props: {
             </div>
           </div>
         ) : null}
+
+        </>
+        )}
 
         <div className="my-3 h-px shrink-0 bg-surface-border-subtle dark:bg-white/[0.06]" />
         <div className="grid grid-cols-2 gap-[10px]">
@@ -1513,7 +1557,7 @@ export function ConfirmationQueuePage() {
           return
         }
         const st = res.order.status
-        if (st !== 'PENDING' && st !== 'POSTPONED') {
+        if (st !== 'PENDING' && st !== 'POSTPONED' && !res.order.recallTask) {
           setOrder(null)
           setPrefetch(null)
           return
@@ -1902,9 +1946,11 @@ export function ConfirmationQueuePage() {
       recallPreset?: RecallPreset
       callbackAt?: string
       confirmStatus?: ConfirmStatusTarget
+      deliverySchedule?: DeliverySchedule
     },
   ) {
     if (!token || !order) return
+    if (order.recallTask) return
     if (outcomeInflightRef.current.has(order.id)) return
     // Never confirm without gouvernorat + délégation (the address card is already open on the missing field).
     // The card as the agent sees it counts: a délégation picked but not saved yet is saved just below.
@@ -1965,6 +2011,7 @@ export function ConfirmationQueuePage() {
       recallPreset: extra?.recallPreset,
       callbackAt: extra?.callbackAt,
       confirmStatus: extra?.confirmStatus,
+      ...(extra?.deliverySchedule ? { deliverySchedule: extra.deliverySchedule } : {}),
       orderIds,
       skipNext: true as const,
       clientMutationId,
@@ -2059,7 +2106,11 @@ export function ConfirmationQueuePage() {
           const outcomeKey = confirmKey ?? OUTCOME_LABEL_KEYS[outcome]
           scheduleUndo(
             res.undo.attemptId,
-            outcomeKey ? t(outcomeKey) : outcome,
+            extra?.deliverySchedule
+              ? t('scheduledDelivery.toast.confirmed', { date: shortDate(extra.deliverySchedule.date) })
+              : outcomeKey
+                ? t(outcomeKey)
+                : outcome,
             res.undo.expiresAt,
           )
         }
@@ -2135,6 +2186,24 @@ export function ConfirmationQueuePage() {
       if (order) rejectBlockRef.current.delete(order.id)
       setOutcomeReject(null)
       const res = await skipConfirmationOrder(token!)
+      applyNextPayload(res)
+      void refreshSession()
+    })
+  }
+
+  /** « Rappel avant envoi »: OK, envoyer / Décaler la date / Annuler, then the next card. */
+  async function onRecallOutcome(outcome: RecallOutcome, date?: string) {
+    if (!token || !order) return
+    const day = date ?? order.deliveryNotBefore ?? ''
+    await run(async () => {
+      const res = await submitRecallOutcome(token, { outcome, ...(date ? { date } : {}) })
+      toast.success(
+        outcome === 'cancel'
+          ? t('scheduledDelivery.recall.done.cancelled')
+          : t(outcome === 'reschedule' ? 'scheduledDelivery.recall.done.rescheduled' : 'scheduledDelivery.recall.done.ok', {
+              date: shortDate(day),
+            }),
+      )
       applyNextPayload(res)
       void refreshSession()
     })
@@ -2649,6 +2718,20 @@ export function ConfirmationQueuePage() {
         return
       }
       if (inField || !order || state?.state !== 'ACTIVE' || busy) return
+      // « Livrer plus tard » panel: its own keys (1–5, Entrée).
+      if (chipPanel === 'schedule' && (/^[0-9]$/.test(e.key) || e.key === 'Enter')) return
+      // « Rappel avant envoi »: only its three actions (on the card), Passer and the phone copy.
+      if (order.recallTask) {
+        const key = e.key.toLowerCase()
+        if (key === 'p') {
+          e.preventDefault()
+          void onSkip()
+        } else if (e.code === 'Space') {
+          e.preventDefault()
+          copyPhone()
+        }
+        return
+      }
 
       // Menu ouvert (statut / rappel) ou motifs affichés : un chiffre choisit l’option.
       if (
@@ -2659,11 +2742,16 @@ export function ConfirmationQueuePage() {
         const n = Number(e.key)
         if (statusMenuOpen) {
           const opt = confirmStatusOptions(parcelModeNow)[n - 1]
-          if (opt) void onOutcome('confirmed', { confirmStatus: opt.id })
+          if (opt?.id === 'SCHEDULED') {
+            setStatusMenuOpen(false)
+            setChipPanel('schedule')
+          } else if (opt) {
+            void onOutcome('confirmed', { confirmStatus: opt.id })
+          }
         } else if (recallMenuOpen) {
           const chip = RECALL_CHIPS[n - 1]
           if (chip && !recallChipView(chip, recallWorkHours).hidden) void fireRecallChip(chip)
-        } else {
+        } else if (chipPanel === 'cancel') {
           const chip = CANCEL_CHIPS.find((c) => c.key === e.key)
           if (chip) void onOutcome(chip.outcome, { reason: chip.reason })
         }
@@ -3529,6 +3617,7 @@ export function ConfirmationQueuePage() {
               onCustomCallbackChange={setCustomCallback}
               onOutcome={(outcome, extra) => void onOutcome(outcome, extra)}
               onRecallChip={fireRecallChip}
+              onRecallOutcome={(outcome, date) => void onRecallOutcome(outcome, date)}
               onSkip={() => void onSkip()}
               onEdit={() => openEdit(false)}
               onCopyPhone={copyPhone}
@@ -3540,6 +3629,24 @@ export function ConfirmationQueuePage() {
 
           {/* Barre décision mobile / tablette : 4 issues + Plus */}
           <div className="fixed inset-x-0 bottom-0 z-40 border-t border-surface-border bg-white/95 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 backdrop-blur dark:border-white/10 dark:bg-[#1c1c1c]/95 lg:hidden">
+            {order.recallTask ? (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy || !active}
+                onClick={() => {
+                  setRecallMenuOpen(false)
+                  setChipPanel('none')
+                  setMobileSheet(true)
+                }}
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-info-soft px-3 text-body-md font-medium text-info-strong disabled:opacity-50"
+              >
+                <CalendarClock className="size-4 shrink-0" />
+                <span className="truncate">
+                  {t('scheduledDelivery.recall.title', { date: shortDate(order.deliveryNotBefore ?? '') })}
+                </span>
+              </Button>
+            ) : (
             <div className="grid grid-cols-[1.3fr_1.15fr_1.2fr_1.05fr_0.72fr] gap-1.5">
               <button
                 type="button"
@@ -3612,6 +3719,7 @@ export function ConfirmationQueuePage() {
                 {t('confirmationQueue.more')}
               </button>
             </div>
+            )}
           </div>
 
           {/* Feuille basse mobile : le panneau décision complet */}
@@ -3663,6 +3771,7 @@ export function ConfirmationQueuePage() {
                 onCustomCallbackChange={setCustomCallback}
                 onOutcome={(outcome, extra) => void onOutcome(outcome, extra)}
                 onRecallChip={fireRecallChip}
+                onRecallOutcome={(outcome, date) => void onRecallOutcome(outcome, date)}
                 onSkip={() => void onSkip()}
                 onEdit={() => openEdit(false)}
                 onCopyPhone={copyPhone}

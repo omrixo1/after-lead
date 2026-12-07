@@ -8,6 +8,7 @@ import { AddressCard } from '@/components/address/AddressCard'
 import { ConfirmationAddressCard } from '@/components/address/ConfirmationAddressCard'
 import { toAddressValue, type AddressValue } from '@/components/address/address-model'
 import { formatOrderRef } from '@/lib/format-order-ref'
+import { shortDate } from '@/lib/tunis-day'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -49,6 +50,7 @@ export function CustomerAddressBlock({
     phoneOrdersIn48h?: { count: number } | null
     externalChangedAt?: string | null
     relatedCount?: number
+    deliveryNotBefore?: string | null
   }
   /** The order's carrier needs a délégation (picked from the list). */
   requireDelegation: boolean
@@ -181,6 +183,7 @@ function MotionlessCustomerCard({
     phoneOrdersIn48h?: { count: number } | null
     externalChangedAt?: string | null
     relatedCount?: number
+    deliveryNotBefore?: string | null
   }
   statusLabel?: string
   statusToneClass?: string
@@ -206,6 +209,11 @@ function MotionlessCustomerCard({
               <span className={cn('inline-flex items-center rounded-lg px-1.5 py-0.5 text-badge', statusToneClass)}>
                 {statusLabel}
               </span>
+            ) : null}
+            {order.deliveryNotBefore ? (
+              <Badge variant="info" data-testid="delivery-date-badge">
+                {t('scheduledDelivery.badge', { date: shortDate(order.deliveryNotBefore) })}
+              </Badge>
             ) : null}
             {parcelBadge ? (
               <Badge variant={parcelBadge.ready ? 'success' : 'warning'} title={parcelBadge.title} data-testid="parcel-badge">
