@@ -69,7 +69,12 @@ export type VariantOffersView = {
   offers: VariantOfferSpec[]
 }
 
+/** A pack the shop already sells (« Détecté : 2 unités à 89,900 TND (12 commandes) »). */
+export type DetectedPack = { variantId: string; units: number; price: number; orders: number }
+
 const MAX_UNITS = MAX_OFFER_UNITS
+/** Same variant + quantity + total seen on at least this many Shopify orders = a pack worth suggesting. */
+export const DETECTED_MIN_ORDERS = 3
 /** Variants listed in « Tous les produits » (the active physical catalogue; the picker filters them locally). */
 export const CATALOG_MAX_ROWS = 1000
 const DEFAULT_VARIANT_TITLE = /^(default(\s*title)?|d[ée]faut)$/i
@@ -304,6 +309,70 @@ export class OffersService {
     if (!spec) throw new BadRequestException(apiMessage('offers.unknownOffer'))
     const price = unitPrice != null && Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : view.unitPrice
     return { computed: computeOffer(price, spec), spec, unitPrice: price }
+  }
+
+  /**
+   * Packs the shop already sells for a product: Shopify order lines of the same variant, quantity and total, seen on at
+   * least DETECTED_MIN_ORDERS orders (as the order arrived). Sizes the product already has at that price, and sizes with
+   * the product's own price, are left out. Read-only: nothing is created until an owner adds one.
+   */
+  async detectedFor(tenantId: string, productId: string): Promise<DetectedPack[]> {
+    const variants = await this.prisma.variant.findMany({
+      where: { tenantId, productId, isBundle: false, isQuantityOffer: false },
+      select: { id: true },
+    })
+    const ids = variants.map((v) => v.id)
+    if (!ids.length) return []
+    const rows = await this.prisma.$queryRaw<Array<{ variant_id: string; units: number; total: Prisma.Decimal; orders: number }>>`
+      WITH line AS (
+        SELECT o.id AS order_id,
+               elem,
+               jsonb_array_length(src.lines) AS line_count,
+               o."total" - o."shippingFee" AS order_net
+        FROM "Order" o
+        LEFT JOIN "AppConnection" c ON c.id = o."connectionId"
+        CROSS JOIN LATERAL (
+          SELECT CASE WHEN jsonb_typeof(o."originalLines") = 'array' THEN o."originalLines"
+                      WHEN jsonb_typeof(o."lines") = 'array' THEN o."lines"
+                      ELSE '[]'::jsonb END AS lines
+        ) src
+        CROSS JOIN LATERAL jsonb_array_elements(src.lines) AS elem
+        WHERE o."tenantId" = ${tenantId}
+          AND (o."source" = 'shopify' OR c."provider" = 'shopify')
+          AND elem->>'variantId' = ANY(${ids})
+          AND (elem->>'quantity') ~ '^[0-9]+$'
+          AND (elem->>'quantity')::int BETWEEN 2 AND ${MAX_UNITS}
+          AND (elem->>'unitPrice') ~ '^[0-9]+(\\.[0-9]+)?$'
+      )
+      SELECT elem->>'variantId' AS variant_id,
+             (elem->>'quantity')::int AS units,
+             ROUND(
+               CASE
+                 WHEN (elem->>'channelDiscountPct') ~ '^[0-9]+(\\.[0-9]+)?$'
+                   THEN (elem->>'quantity')::numeric * (elem->>'unitPrice')::numeric
+                        * (1 - (elem->>'channelDiscountPct')::numeric / 100)
+                 WHEN line_count = 1 THEN order_net
+                 ELSE (elem->>'quantity')::numeric * (elem->>'unitPrice')::numeric
+               END, 3) AS total,
+             COUNT(DISTINCT order_id)::int AS orders
+      FROM line
+      GROUP BY 1, 2, 3
+      HAVING COUNT(DISTINCT order_id) >= ${DETECTED_MIN_ORDERS}
+      ORDER BY orders DESC, units ASC
+      LIMIT 20
+    `
+    const specs = await this.specsFor(tenantId, ids)
+    const out: DetectedPack[] = []
+    for (const r of rows) {
+      const price = Number(r.total)
+      const view = specs.get(r.variant_id)
+      if (!view || !(price > 0)) continue
+      const spec = view.offers.find((o) => o.units === r.units)
+      if (spec?.source === 'override') continue
+      if (spec && Math.abs(computeOffer(view.unitPrice, spec).price - price) < 0.0015) continue
+      out.push({ variantId: r.variant_id, units: r.units, price, orders: r.orders })
+    }
+    return out
   }
 
   /** Product override of offers: `reset` returns a size to the workspace default; otherwise a fixed price or a %. */

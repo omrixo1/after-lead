@@ -210,6 +210,11 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'This line is a shop offer: it can only be removed.',
     ar: 'هذا السطر عرض من المتجر: يمكن حذفه فقط.',
   },
+  'confirmation.packOnly': {
+    fr: '« {product} » : {quantity} unité(s) à ce prix ne correspond à aucun pack. Choisissez un des packs du produit.',
+    en: '“{product}”: {quantity} unit(s) at this price matches no pack. Pick one of the product’s packs.',
+    ar: '«{product}»: {quantity} وحدة بهذا السعر لا تطابق أي حزمة. اختر إحدى حزم المنتج.',
+  },
   'confirmation.lineNotFound': {
     fr: 'Ligne introuvable.',
     en: 'Line not found.',

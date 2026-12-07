@@ -210,6 +210,16 @@ export const STORED_REASONS = {
   intigoStatus: { fr: 'Intigo {code}', en: 'Intigo {code}', ar: 'Intigo {code}' },
   intigoStatusLabel: { fr: 'Intigo {code} — {label}', en: 'Intigo {code} — {label}', ar: 'Intigo {code} — {label}' },
   callOutcome: { fr: 'Appel: {outcome}', en: 'Call: {outcome}', ar: 'مكالمة: {outcome}' },
+  packChanged: {
+    fr: 'Pack changé : {from} → {to} unités ({before} → {after} {currency}) · {product}',
+    en: 'Pack changed: {from} → {to} units ({before} → {after} {currency}) · {product}',
+    ar: 'تغيير الحزمة: {from} → {to} وحدات ({before} → {after} {currency}) · {product}',
+  },
+  packChangedOne: {
+    fr: 'Pack changé : {from} → 1 unité ({before} → {after} {currency}) · {product}',
+    en: 'Pack changed: {from} → 1 unit ({before} → {after} {currency}) · {product}',
+    ar: 'تغيير الحزمة: {from} → وحدة واحدة ({before} → {after} {currency}) · {product}',
+  },
 
   // --- order sync errors (Order.shipmentLastError) ---
   credentialsReconnect: {

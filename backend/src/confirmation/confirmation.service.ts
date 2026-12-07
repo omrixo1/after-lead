@@ -37,14 +37,11 @@ import {
   effectiveLineDiscountPcts,
   lineDiscountAmount,
   lineNetPrice,
-  matchLineOffer,
   orderDiscountLabel,
   reapplyChannelDiscount,
   totalLineDiscount,
   computeOffer,
-  EDIT_QUANTITY_PERMISSION,
 } from '@afterlead/shared'
-import { sanitizePermissionKeys } from '../team/permissions'
 import { OffersService } from '../inventory/offers.service'
 import { StockService } from '../inventory/stock.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
@@ -2612,16 +2609,6 @@ export class ConfirmationService {
     return { ok: true as const, proposedAt: updated.upsellOfferProposedAt!.toISOString() }
   }
 
-  /** Owner / admin, or a team granting « Modifier la quantité librement » (no cache: read once per lines edit). */
-  async canEditQuantity(tenantId: string, userId: string, role: string | null | undefined): Promise<boolean> {
-    if (role === 'OWNER' || role === 'TENANT_ADMIN') return true
-    const rows = await this.prisma.workTeamMember.findMany({
-      where: { userId, team: { tenantId } },
-      select: { team: { select: { permissions: true } } },
-    })
-    return rows.some((r) => sanitizePermissionKeys(r.team.permissions).includes(EDIT_QUANTITY_PERMISSION))
-  }
-
   async patchOrder(
     tenantId: string,
     agentUserId: string,
@@ -2652,8 +2639,6 @@ export class ConfirmationService {
       /** Agent: remove a line. */
       removeLine?: { lineIndex: number }
     },
-    /** « Modifier la quantité librement » (owner / admin or team permission): keeps free quantity / price edits of lines. */
-    opts: { canEditQuantity?: boolean } = {},
   ) {
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {
@@ -2763,8 +2748,7 @@ export class ConfirmationService {
         }
       }
     }
-    // Quantities are predefined offers (1 / 2 / 3 units at fixed prices): the agent switches offers, never types a
-    // quantity. Free −/+ edits of lines stay for owner / admin or the « Modifier la quantité librement » permission.
+    // Quantities are packs (1 / 2 / 3 units at their prices): nobody types a quantity or a price, whatever the role.
     let nextLines: NormalizedOrderLine[] | undefined = body.lines
     let offerPcts: number[] | undefined
     if (body.lines || body.offerChange || body.addOffer || body.replaceLine || body.removeLine) {
@@ -2784,11 +2768,13 @@ export class ConfirmationService {
         nextLines = built.lines
         offerPcts = built.pcts
         historyReasons.push(built.note)
-      } else if (body.lines && !opts.canEditQuantity) {
-        this.assertLinesUntouched(oldLines, oldPcts, body.lines)
+      } else if (body.lines) {
+        const built = await this.packOnlyLines(tenantId, oldLines, oldPcts, body.lines, currency)
+        // A full edit never loses the « Upsell » / « Cross-sell » tags of the lines it keeps.
+        nextLines = carryLineSource(oldLines, built.lines, originals)
+        offerPcts = built.pcts
+        historyReasons.push(...built.notes)
       }
-      // A full edit never loses the « Upsell » / « Cross-sell » tags of the lines it keeps.
-      if (body.lines) nextLines = carryLineSource(oldLines, body.lines, originals)
       const lines = nextLines!
       // Channel discount (EasySell…): follows the edited quantities at the same % per unit; the agent can remove it.
       const disc = offerPcts
@@ -2879,38 +2865,105 @@ export class ConfirmationService {
     return `${units} ${units > 1 ? 'unités' : 'unité'} (${moneyText(price, currency)})`
   }
 
-  /** The agent may only keep, remove or re-discount-never the lines: no new line, no quantity / price change, no discount change. */
-  private assertLinesUntouched(
+  /** « Pack changé : 1 → 2 unités (49,950 → 89,900 TND) · Produit » (coded: shown in FR / EN / AR). */
+  private packChangedNote(from: number, before: number, to: number, after: number, currency: string, product: string) {
+    return storedReason(to === 1 ? 'packChangedOne' : 'packChanged', {
+      from,
+      to,
+      before: moneyAmountText(before),
+      after: moneyAmountText(after),
+      currency,
+      product,
+    }).reason
+  }
+
+  /**
+   * Full lines edit of the confirmation flow: every line is either kept exactly as it is (an imported quantity / price
+   * stays until a pack is picked) or one of its product's packs at the line's unit price. Anything else — a free
+   * quantity, a typed price, a lowered or raised discount — is a 400. The server sets the pack's exact %.
+   */
+  private async packOnlyLines(
+    tenantId: string,
     oldLines: StoredOrderLine[],
     oldPcts: number[],
     newLines: Array<NormalizedOrderLine & { variantId?: string | null }>,
-  ) {
+    currency: string,
+  ): Promise<{ lines: NormalizedOrderLine[]; pcts: number[]; notes: string[] }> {
+    const variantIds = newLines.map((l) => l.variantId).filter((id): id is string => Boolean(id))
+    const specs: Awaited<ReturnType<OffersService['specsFor']>> =
+      this.offers && variantIds.length ? await this.offers.specsFor(tenantId, variantIds) : new Map()
     const used = new Set<number>()
+    const lines: NormalizedOrderLine[] = []
+    const pcts: number[] = []
+    const notes: string[] = []
     for (const l of newLines) {
-      let idx = l.variantId
-        ? oldLines.findIndex((o, i) => !used.has(i) && o.variantId === l.variantId)
-        : -1
-      if (idx < 0) {
-        idx = oldLines.findIndex(
-          (o, i) =>
-            !used.has(i) &&
-            !o.variantId &&
-            !l.variantId &&
-            o.title === l.title &&
-            (o.variantTitle ?? null) === (l.variantTitle ?? null),
-        )
-      }
+      const idx = this.matchOldLine(oldLines, used, l)
       const old = idx >= 0 ? oldLines[idx] : undefined
+      if (old) used.add(idx)
+      const quantity = Number(l.quantity)
+      const unitPrice = Number(l.unitPrice)
+      const sentPct = typeof l.channelDiscountPct === 'number' ? l.channelDiscountPct : undefined
+      const oldPct = old ? oldPcts[idx] ?? 0 : 0
       if (
-        !old ||
-        Number(l.quantity) !== Number(old.quantity) ||
-        Math.abs(Number(l.unitPrice) - Number(old.unitPrice)) > 0.0005 ||
-        (typeof l.channelDiscountPct === 'number' && l.channelDiscountPct < (oldPcts[idx] ?? 0) - 0.0001)
+        old &&
+        quantity === Number(old.quantity) &&
+        Math.abs(unitPrice - Number(old.unitPrice)) <= 0.0005 &&
+        (sentPct === undefined || Math.abs(sentPct - oldPct) < 0.0001)
       ) {
-        throw new ForbiddenException(apiMessage('confirmation.quantityLocked'))
+        lines.push(l)
+        pcts.push(oldPct)
+        continue
       }
-      used.add(idx)
+      const view = l.variantId ? specs.get(l.variantId) : undefined
+      const base = old ? Number(old.unitPrice) : view?.unitPrice
+      const pack =
+        view && base != null && Math.abs(unitPrice - base) <= 0.0005
+          ? view.offers.map((sp) => computeOffer(base, sp)).find((o) => o.units === quantity)
+          : undefined
+      const product = old?.catalogTitle || old?.title || l.title || ''
+      if (
+        !pack ||
+        (sentPct !== undefined && Math.abs(lineNetPrice({ quantity, unitPrice, discountPct: sentPct }) - pack.price) >= 0.0015)
+      ) {
+        throw new BadRequestException(apiMessage('confirmation.packOnly', { product, quantity }))
+      }
+      lines.push({ ...l, quantity: pack.units, unitPrice: base! } as NormalizedOrderLine)
+      pcts.push(pack.discountPct)
+      notes.push(
+        old
+          ? this.packChangedNote(
+              Number(old.quantity),
+              lineNetPrice({ quantity: old.quantity, unitPrice: old.unitPrice, discountPct: oldPct }),
+              pack.units,
+              pack.price,
+              currency,
+              product,
+            )
+          : `Produit ajouté : ${product} · ${this.offerLabel(pack.units, pack.price, currency)}`,
+      )
     }
+    oldLines.forEach((o, i) => {
+      if (!used.has(i)) notes.push(`Produit retiré : ${o.catalogTitle || o.title} (${Number(o.quantity)} unité(s))`)
+    })
+    return { lines, pcts, notes }
+  }
+
+  /** Index of the stored line a submitted line stands for (same variant, else same custom title), or -1. */
+  private matchOldLine(
+    oldLines: StoredOrderLine[],
+    used: Set<number>,
+    l: NormalizedOrderLine & { variantId?: string | null },
+  ): number {
+    const idx = l.variantId ? oldLines.findIndex((o, i) => !used.has(i) && o.variantId === l.variantId) : -1
+    if (idx >= 0) return idx
+    return oldLines.findIndex(
+      (o, i) =>
+        !used.has(i) &&
+        !o.variantId &&
+        !l.variantId &&
+        o.title === l.title &&
+        (o.variantTitle ?? null) === (l.variantTitle ?? null),
+    )
   }
 
   /** Lines the order arrived with, each product known (ingest stores the variant; the product is read when missing). */
@@ -2930,8 +2983,8 @@ export class ConfirmationService {
 
   /**
    * Offer switch / add-with-offer / replace-with-another-product. Rebuilds the stored lines: the line takes the offer's
-   * units and its exact % (so gross × % = the offer price to the millime). A line that is the shop's own offer
-   * (discount matching no offer) is locked: removable only, never recomputed.
+   * units and its exact % (so gross × % = the offer price to the millime). A line imported at a quantity / price that
+   * matches no pack can switch to a real pack, never back to a free value.
    */
   private async applyOfferOps(
     tenantId: string,
@@ -3047,11 +3100,6 @@ export class ConfirmationService {
       const view = (await this.offers.specsFor(tenantId, [old.variantId])).get(old.variantId)
       if (!view) throw new ForbiddenException(apiMessage('confirmation.quantityLocked'))
       const computed = view.offers.map((sp) => computeOffer(Number(old.unitPrice), sp))
-      const current = matchLineOffer(
-        { quantity: old.quantity, unitPrice: old.unitPrice, discountPct: oldPcts[idx] },
-        computed,
-      )
-      if (current.kind === 'SHOP') throw new ForbiddenException(apiMessage('confirmation.offerLineLocked'))
       const target = computed.find((o) => o.units === units)
       if (!target) throw new BadRequestException(apiMessage('offers.unknownOffer'))
       // More units than the order arrived with = upsell; back to the original units = no tag.
@@ -3066,7 +3114,7 @@ export class ConfirmationService {
       return {
         lines,
         pcts,
-        note: `Offre : ${this.offerLabel(Number(old.quantity), before, currency)} → ${this.offerLabel(target.units, target.price, currency)} · ${old.catalogTitle || old.title}`,
+        note: this.packChangedNote(Number(old.quantity), before, target.units, target.price, currency, old.catalogTitle || old.title),
       }
     }
 

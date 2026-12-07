@@ -491,11 +491,7 @@ export class ConfirmationController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, id)
-    // Free quantity / price edits of lines: owner / admin, or the « Modifier la quantité librement » team permission.
-    const canEditQuantity = body.lines
-      ? await this.confirmation.canEditQuantity(tenantId, req.user.sub, req.user.membershipRole)
-      : false
-    return this.confirmation.patchOrder(tenantId, req.user.sub, id, body as never, { canEditQuantity })
+    return this.confirmation.patchOrder(tenantId, req.user.sub, id, body as never)
   }
 
   @RequirePermission('confirmation.settings')

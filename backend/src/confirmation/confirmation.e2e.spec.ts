@@ -1343,8 +1343,8 @@ describe('Confirmation queue', () => {
     if (leftoverId) expect(seen.has(leftoverId)).toBe(false)
   }, 180_000)
 
-  it('agent line edit keeps the channel discount at the same % per unit, can remove it, and logs history', async () => {
-    // Free quantity edits need « Modifier la quantité librement » (owner / admin, or this team permission).
+  it('a line with no pack (custom line) keeps its quantity and its channel discount: no free quantity, no % change', async () => {
+    // Even with the former « Modifier la quantité librement » permission: quantities are packs only.
     await prisma.workTeam.updateMany({
       where: { tenantId, name: 'Confirmation test' },
       data: { permissions: ['confirmation.view', 'confirmation.act', 'orders.view', 'confirmation.edit_quantity'] },
@@ -1392,43 +1392,18 @@ describe('Confirmation queue', () => {
       ...(channelDiscountPct !== undefined ? { channelDiscountPct } : {}),
     })
     const patch = (lines: unknown[]) => call('PATCH', `/confirmation/order/${order.id}`, { lines }, agentAToken)
-    const state = async () => {
-      const o = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
-      return { total: Number(o.total), pct: (o.lines as Array<{ channelDiscountPct?: number }>)[0]!.channelDiscountPct }
+
+    for (const refused of [[line(2, 13.7931)], [line(4)], [line(3, 60)], [line(3, 0)]]) {
+      const res = await patch(refused)
+      expect(res.status).toBe(400)
+      expect(res.body).toMatchObject({ messageCode: 'confirmation.packOnly', messageParams: { product: 'Cire' } })
     }
-
-    // Quantity 3 → 2: same % per unit, 8 TND off, COD 2 × 29 − 8 + 7 = 57.
-    const down = await patch([line(2, 13.7931)])
-    expect(down.status).toBe(200)
-    const downCard = down.body.order as { total: number; lines: Array<{ discountPct: number; discountAmount: number }> }
-    expect(downCard.lines[0]).toMatchObject({ discountPct: 13.7931, discountAmount: 8 })
-    expect(downCard.total).toBe(57)
-    expect(await state()).toEqual({ total: 57, pct: 13.7931 })
-
-    // A client that does not send the % keeps it (server is authoritative); quantity 4 → 16 TND off.
-    expect((await patch([line(4)])).status).toBe(200)
-    expect(await state()).toEqual({ total: 107, pct: 13.7931 })
-
-    // The % can never be raised by the client.
-    expect((await patch([line(4, 60)])).status).toBe(200)
-    expect(await state()).toEqual({ total: 107, pct: 13.7931 })
-
-    // Removing it (0 %): the COD total goes back to the full price.
-    expect((await patch([line(4, 0)])).status).toBe(200)
-    expect(await state()).toEqual({ total: 123, pct: 0 })
-    // Once removed it stays removed on the next edit.
+    const o = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+    expect(Number(o.total)).toBe(82)
+    // The line kept as it is (with or without its %) still saves, nothing changes.
     expect((await patch([line(3)])).status).toBe(200)
-    expect(await state()).toEqual({ total: 94, pct: 0 })
-
-    const history = await prisma.orderStatusHistory.findMany({
-      where: { orderId: order.id, reason: { contains: 'Remise boutique' } },
-      orderBy: { enteredAt: 'asc' },
-    })
-    expect(history.map((h) => h.reason)).toEqual([
-      expect.stringContaining('−12,000 → −8,000'),
-      expect.stringContaining('−8,000 → −16,000'),
-      expect.stringContaining('retirée (−16,000'),
-    ])
+    expect((await patch([line(3, 13.7931)])).status).toBe(200)
+    expect(Number((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).total)).toBe(82)
     await prisma.workTeam.updateMany({
       where: { tenantId, name: 'Confirmation test' },
       data: { permissions: ['confirmation.view', 'confirmation.act', 'orders.view'] },
@@ -1720,10 +1695,15 @@ describe('Confirmation queue', () => {
       const stored = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
       expect(Number(stored.total)).toBe(52.39)
       const history = await prisma.orderStatusHistory.findMany({
-        where: { orderId: order.id, reason: { contains: 'Offre :' } },
+        where: { orderId: order.id, reason: { startsWith: 'Pack changé' } },
       })
       expect(history).toHaveLength(1)
-      expect(history[0]!.reason).toContain('2 unités (39,920 TND) → 3 unités (52,390 TND)')
+      expect(history[0]!.reason).toBe('Pack changé : 2 → 3 unités (39,920 → 52,390 TND) · Ski Wax')
+      // Coded, so the journal shows it in EN / AR too.
+      expect(history[0]!.reasonCode).toBe('packChanged')
+      expect(history[0]!.reasonParams).toMatchObject({ from: '2', to: '3', before: '39,920', after: '52,390', currency: 'TND' })
+      const { formatStoredReason } = await import('@afterlead/shared')
+      expect(formatStoredReason(history[0]!, 'en')).toBe('Pack changed: 2 → 3 units (39,920 → 52,390 TND) · Ski Wax')
 
       const one = await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })
       expect((one.body.order as { total: number }).total).toBe(24.95)
@@ -1790,17 +1770,35 @@ describe('Confirmation queue', () => {
       expect((removed.body.order as { total: number }).total).toBe(92.31)
     })
 
-    it('shop offers (a discount matching no offer) are locked: removable only, never recomputed', async () => {
-      const order = await easySellOrder([waxLine({ channelDiscountPct: 15 })], 42.41)
+    it('a Shopify line that matches no pack is kept as is; it can switch to a real pack, never back to its free value', async () => {
+      // Shopify ×2 at 42.415 (−15 %): the ×2 pack is 39.920 (−20 %).
+      const order = await easySellOrder([waxLine({ channelDiscountPct: 15 })], 42.415)
       await lockFor(agentAToken, agentAId, order.id)
-      const res = await patch(order.id, { offerChange: { lineIndex: 0, units: 3 } })
-      expect(res.status).toBe(403)
+      const kept = await patch(order.id, { lines: [waxLine({ channelDiscountPct: 15 })] })
+      expect(kept.status).toBe(200)
+      expect(kept.body.order as { total: number; lines: Array<{ quantity: number }> }).toMatchObject({
+        total: 42.415,
+        lines: [{ quantity: 2 }],
+      })
+      const res = await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })
+      expect(res.status).toBe(200)
+      expect((res.body.order as { total: number }).total).toBe(24.95)
+      const journal = await prisma.orderStatusHistory.findMany({
+        where: { orderId: order.id, reason: { startsWith: 'Pack changé' } },
+      })
+      expect(journal.map((h) => h.reason)).toEqual(['Pack changé : 2 → 1 unité (42,415 → 24,950 TND) · Ski Wax'])
+      const back = await patch(order.id, { lines: [waxLine({ channelDiscountPct: 15 })] })
+      expect(back.status).toBe(400)
+      expect(back.body).toMatchObject({ messageCode: 'confirmation.packOnly' })
+      // The ×2 pack is still there.
+      const two = await patch(order.id, { offerChange: { lineIndex: 0, units: 2 } })
+      expect((two.body.order as { total: number }).total).toBe(39.92)
       // Removing the line is still allowed.
       const removed = await patch(order.id, { lines: [] })
       expect(removed.status).toBe(200)
     })
 
-    it('an agent has no free quantity edit: line quantity / price / discount changes are refused, removal stays', async () => {
+    it('no free quantity edit: line quantity / price / discount changes are a 400 (pack only), packs and removal stay', async () => {
       const order = await easySellOrder(
         [waxLine(), { title: 'Grip', quantity: 1, unitPrice: 10, variantId: gripId, productId: gripProductId, mappingStatus: 'MAPPED' }],
         49.92,
@@ -1817,12 +1815,28 @@ describe('Confirmation queue', () => {
         ...extra,
       })
       const grip = { title: 'Grip', quantity: 1, unitPrice: 10, variantId: gripId, productId: gripProductId, mappingStatus: 'MAPPED' }
-      expect((await patch(order.id, { lines: [row({ quantity: 5 }), grip] })).status).toBe(403)
-      expect((await patch(order.id, { lines: [row({ unitPrice: 1 }), grip] })).status).toBe(403)
-      expect((await patch(order.id, { lines: [row({ channelDiscountPct: 0 }), grip] })).status).toBe(403)
-      expect((await patch(order.id, { lines: [row({}), grip, { ...grip, variantId: undefined, title: 'Autre' }] })).status).toBe(403)
+      const free = await patch(order.id, { lines: [row({ quantity: 5 }), grip] })
+      expect(free.status).toBe(400)
+      expect(free.body).toMatchObject({
+        messageCode: 'confirmation.packOnly',
+        messageParams: { product: 'Ski Wax', quantity: 5 },
+        message: '« Ski Wax » : 5 unité(s) à ce prix ne correspond à aucun pack. Choisissez un des packs du produit.',
+      })
+      expect((await patch(order.id, { lines: [row({ unitPrice: 1 }), grip] })).status).toBe(400)
+      expect((await patch(order.id, { lines: [row({ channelDiscountPct: 0 }), grip] })).status).toBe(400)
+      expect((await patch(order.id, { lines: [row({ quantity: 3, channelDiscountPct: 5 }), grip] })).status).toBe(400)
+      expect((await patch(order.id, { lines: [row({}), grip, { ...grip, variantId: undefined, title: 'Autre' }] })).status).toBe(400)
       const kept = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
       expect(Number(kept.total)).toBe(49.92)
+      // A real pack sent as lines (×3 at −30 %) is accepted: the server sets the exact %, the journal says so.
+      const pack = await patch(order.id, { lines: [row({ quantity: 3, channelDiscountPct: undefined }), grip] })
+      expect(pack.status).toBe(200)
+      expect((pack.body.order as { total: number }).total).toBe(62.39)
+      const journal = await prisma.orderStatusHistory.findMany({
+        where: { orderId: order.id, reason: { startsWith: 'Pack changé' } },
+      })
+      expect(journal.map((h) => h.reason)).toEqual(['Pack changé : 2 → 3 unités (39,920 → 52,390 TND) · Ski Wax'])
+      expect((await patch(order.id, { lines: [row({}), grip] })).status).toBe(200)
       // Removing a line (same quantities on the rest) is fine.
       const removal = await patch(order.id, { lines: [row({})] })
       expect(removal.status).toBe(200)
@@ -1861,14 +1875,13 @@ describe('Confirmation queue', () => {
       expect((pack.body.order as { total: number }).total).toBe(46)
     })
 
-    it('owner / admin (and a team with the permission) keep the free quantity edit', async () => {
+    it('owner / admin and a team with the former free-quantity permission get the same 400: packs only', async () => {
       const order = await easySellOrder([waxLine()], 39.92)
       const ownerId = (await prisma.user.findFirstOrThrow({ where: { email: ownerEmail } })).id
       await lockFor(ownerToken, ownerId, order.id)
       const free = await patch(order.id, { lines: [waxLine({ quantity: 5 })] }, ownerToken)
-      expect(free.status).toBe(200)
-      // 5 × 24.95 = 124.75, same % per unit (20 %) → 99.8.
-      expect((free.body.order as { total: number }).total).toBe(99.8)
+      expect(free.status).toBe(400)
+      expect(free.body).toMatchObject({ messageCode: 'confirmation.packOnly' })
 
       const order2 = await easySellOrder([waxLine()], 39.92)
       await prisma.workTeam.updateMany({
@@ -1876,11 +1889,115 @@ describe('Confirmation queue', () => {
         data: { permissions: ['confirmation.view', 'confirmation.act', 'orders.view', 'confirmation.edit_quantity'] },
       })
       await lockFor(agentAToken, agentAId, order2.id)
-      expect((await patch(order2.id, { lines: [waxLine({ quantity: 3 })] })).status).toBe(200)
+      expect((await patch(order2.id, { lines: [waxLine({ quantity: 4 })] })).status).toBe(400)
       await prisma.workTeam.updateMany({
         where: { tenantId, name: 'Confirmation test' },
         data: { permissions: ['confirmation.view', 'confirmation.act', 'orders.view'] },
       })
+      expect(Number((await prisma.order.findUniqueOrThrow({ where: { id: order2.id } })).total)).toBe(39.92)
+    })
+
+    it('where packs come from: the product’s own, else the workspace defaults, else ×1 at the unit price only', async () => {
+      const soloProduct = (await prisma.product.create({ data: { tenantId, title: 'Solo' } })).id
+      const solo = (
+        await prisma.variant.create({ data: { tenantId, productId: soloProduct, title: 'Default Title', price: 49.95 } })
+      ).id
+      const packsOf = async () => {
+        const res = await call('GET', `/offers/variants?variantIds=${solo}`, undefined, agentAToken)
+        expect(res.status).toBe(200)
+        const view = (res.body.items as Array<{ offers: Array<{ units: number; price: number | null; discountPct: number | null; source: string }> }>)[0]!
+        return view.offers.map((o) => [o.units, o.price ?? o.discountPct, o.source])
+      }
+      const defaults = await prisma.tenantOfferDefault.findMany({ where: { tenantId } })
+      try {
+        // b. workspace defaults (×2 −20 %, ×3 −30 %).
+        expect(await packsOf()).toEqual([
+          [1, null, 'base'],
+          [2, 20, 'default'],
+          [3, 30, 'default'],
+        ])
+        // a. the product's own pack wins for its size.
+        expect((await call('PUT', `/offers/variants/${solo}`, { offers: [{ units: 2, price: 89.9 }] }, ownerToken)).status).toBe(200)
+        expect(await packsOf()).toEqual([
+          [1, null, 'base'],
+          [2, 89.9, 'override'],
+          [3, 30, 'default'],
+        ])
+        // c. no own pack, no workspace default: ×1 at the unit price only (a read-only chip in the app).
+        await call('PUT', `/offers/variants/${solo}`, { offers: [{ units: 2, reset: true }] }, ownerToken)
+        await prisma.tenantOfferDefault.deleteMany({ where: { tenantId } })
+        expect(await packsOf()).toEqual([[1, null, 'base']])
+        // An order line of this product: ×1 is the only pack; ×2 at 99.900 imported from Shopify is kept, never re-sent.
+        const order = await easySellOrder(
+          [{ title: 'Solo', quantity: 2, unitPrice: 49.95, variantId: solo, productId: soloProduct, mappingStatus: 'MAPPED' }],
+          99.9,
+        )
+        await lockFor(agentAToken, agentAId, order.id)
+        const card = await patch(order.id, {
+          lines: [{ title: 'Solo', quantity: 2, unitPrice: 49.95, variantId: solo, productId: soloProduct, mappingStatus: 'MAPPED' }],
+        })
+        expect(card.status).toBe(200)
+        expect(card.body.order as { total: number; lines: Array<{ quantity: number; unitPrice: number }> }).toMatchObject({
+          total: 99.9,
+          lines: [{ quantity: 2, unitPrice: 49.95 }],
+        })
+        expect((await patch(order.id, { offerChange: { lineIndex: 0, units: 2 } })).status).toBe(400)
+        const one = await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })
+        expect((one.body.order as { total: number }).total).toBe(49.95)
+      } finally {
+        await prisma.variantOffer.deleteMany({ where: { variantId: solo } })
+        await prisma.tenantOfferDefault.deleteMany({ where: { tenantId } })
+        await prisma.tenantOfferDefault.createMany({
+          data: defaults.map((d) => ({ tenantId, units: d.units, discountPct: d.discountPct })),
+        })
+      }
+    })
+
+    it('packs detected in past Shopify orders (same variant, quantity and total, ≥ 3 orders): suggested, never created', async () => {
+      const product = (await prisma.product.create({ data: { tenantId, title: 'Detect' } })).id
+      const variant = (
+        await prisma.variant.create({ data: { tenantId, productId: product, title: 'Default Title', price: 49.95 } })
+      ).id
+      const line = (quantity: number) => ({ title: 'Detect', quantity, unitPrice: 49.95, variantId: variant, productId: product, mappingStatus: 'MAPPED' })
+      const shopOrder = async (quantity: number, total: number, source = 'shopify') => {
+        n += 1
+        await prisma.order.create({
+          data: {
+            tenantId,
+            source,
+            status: OrderStatus.DELIVERED,
+            currency: 'TND',
+            total,
+            shippingFee: 7,
+            isCod: true,
+            customerName: 'Detect',
+            customerPhone: `+2169${String(76000000 + n * 7).padStart(8, '0')}`,
+            shippingCity: 'La Marsa',
+            shippingAddress: '1 rue detect',
+            shippingGov: 'Tunis',
+            lines: [line(quantity)] as never,
+            originalLines: [line(quantity)] as never,
+          },
+        })
+      }
+      // ×2 at 89.900 on 3 Shopify orders (+ 7 delivery) → suggested; ×3 at 120 on 2 orders → not enough;
+      // ×2 at 89.900 on manual orders do not count; ×2 at the workspace default (−20 % = 79.920) is already a pack.
+      for (let i = 0; i < 3; i += 1) await shopOrder(2, 96.9)
+      for (let i = 0; i < 2; i += 1) await shopOrder(3, 127)
+      for (let i = 0; i < 3; i += 1) await shopOrder(2, 96.9, 'manual')
+      for (let i = 0; i < 3; i += 1) await shopOrder(2, 86.92)
+
+      const res = await call('GET', `/offers/detected?productId=${product}`, undefined, ownerToken)
+      expect(res.status).toBe(200)
+      expect(res.body.items).toEqual([{ variantId: variant, units: 2, price: 89.9, orders: 3 }])
+      expect(await prisma.variantOffer.count({ where: { variantId: variant } })).toBe(0)
+      expect((await call('GET', `/offers/detected?productId=${product}`, undefined, agentAToken)).status).toBe(403)
+
+      // « Ajouter » = the owner saves it as the product's own pack; it is no longer suggested.
+      expect((await call('PUT', `/offers/variants/${variant}`, { offers: [{ units: 2, price: 89.9 }] }, ownerToken)).status).toBe(200)
+      const after = await call('GET', `/offers/detected?productId=${product}`, undefined, ownerToken)
+      expect(after.body.items).toEqual([])
+      await prisma.variantOffer.deleteMany({ where: { variantId: variant } })
     })
 
     it('offers API: specs per variant (sizes, default %, override), workspace defaults editable, agents cannot write', async () => {

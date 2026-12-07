@@ -87,6 +87,15 @@ export class OffersController {
     return this.offers.suggestionsFor(tenantId, ids)
   }
 
+  /** Packs detected in past Shopify orders of a product (suggestions only: nothing is created). */
+  @RequirePermission(...MANAGE)
+  @Get('detected')
+  async detected(@Req() req: AuthedRequest, @Query('productId') productId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const id = (productId ?? '').trim()
+    return { items: id ? await this.offers.detectedFor(tenantId, id) : [] }
+  }
+
   @RequirePermission(...MANAGE)
   @Put('variants/:variantId')
   async setVariant(
