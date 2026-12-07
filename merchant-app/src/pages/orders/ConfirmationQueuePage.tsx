@@ -260,14 +260,6 @@ function agentInitials(name: string): string {
   return name.trim().slice(0, 2).toUpperCase() || '?'
 }
 
-function scrollToAddressDelegation() {
-  const card = document.querySelector('[data-testid="address-card"]')
-  card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  const deleg = document.querySelector<HTMLElement>('[data-testid="address-deleg"] button, [data-testid="address-deleg"] input')
-  deleg?.focus()
-  deleg?.click()
-}
-
 function money(n: number, currency = 'TND') {
   return formatMoney(n, currency)
 }
@@ -622,6 +614,10 @@ function DecisionPanel(props: {
   emptyOrder: boolean
   /** The order's carrier needs a délégation and it is empty: « Confirmer » is disabled. */
   zoneMissing: boolean
+  /** Name of the order's carrier when it does not deliver the chosen place: « Confirmer » is disabled with the reason. */
+  outOfZone: string | null
+  /** « Changer de livreur »: opens the carrier menu of the Livraison card. */
+  onChangeCarrier: () => void
   /** PARCEL_ONLY: the wait is « Attente colis » (no free bag for the quantity), never « Attente stock ». */
   parcelMode: boolean
   /** « Confirmer sans colis prêt » is OFF and no ready bag matches: the message, and « Confirmer » is disabled. */
@@ -668,6 +664,7 @@ function DecisionPanel(props: {
     willAwaitStock,
     emptyOrder,
     zoneMissing,
+    outOfZone,
     parcelMode,
     parcelBlock,
     chipPanel,
@@ -676,7 +673,7 @@ function DecisionPanel(props: {
   } = props
   const { t } = useI18n()
   const disabled = busy || !active
-  const confirmBlocked = emptyOrder || zoneMissing || Boolean(parcelBlock)
+  const confirmBlocked = emptyOrder || zoneMissing || Boolean(outOfZone) || Boolean(parcelBlock)
   const checking = Boolean(props.parcelChecking) && !confirmBlocked
   const confirmOff = confirmBlocked || checking
   const [reasonSlotState, setReasonSlotState] = useState<ConfirmReasonSlotState | null>(null)
@@ -686,6 +683,7 @@ function DecisionPanel(props: {
     address: props.address,
     parcelFormats: parcelBlock ? (props.parcelBlockFormats ?? '') : null,
     parcelChecking: Boolean(props.parcelChecking),
+    outOfZone,
   })
   if (reasonSlot.nextState !== reasonSlotState) setReasonSlotState(reasonSlot.nextState)
   const outcomeBtn =
@@ -764,6 +762,8 @@ function DecisionPanel(props: {
                 ? t('confirmationQueue.emptyOrderHint')
                 : zoneMissing
                   ? t('confirmationQueue.zoneRequired')
+                  : outOfZone
+                    ? t('confirmationQueue.block.outOfZone', { carrier: outOfZone })
                   : parcelBlock
                     ? parcelBlock
                   : willAwaitStock
@@ -799,7 +799,7 @@ function DecisionPanel(props: {
           <DropdownMenu
             open={props.statusMenuOpen}
             onOpenChange={(open) => {
-              if (open && (zoneMissing || parcelBlock || checking)) return
+              if (open && (zoneMissing || outOfZone || parcelBlock || checking)) return
               props.onStatusMenuChange(open)
             }}
           >
@@ -904,6 +904,16 @@ function DecisionPanel(props: {
                     >
                       {t('confirmationQueue.confirm.completeAddress')}
                     </button>
+                  ) : r.fix === 'carrier' ? (
+                    <Button
+                      type="button"
+                      variant="link"
+                      data-testid="confirm-change-carrier"
+                      className="-my-[15px] ms-auto h-auto shrink-0 p-0 py-[15px] text-call-meta font-medium text-foreground underline underline-offset-2"
+                      onClick={props.onChangeCarrier}
+                    >
+                      {t('orderCarrier.change')}
+                    </Button>
                   ) : r.fix === 'preparation' ? (
                     <Link
                       to="/app/wms/preparation"
@@ -1263,6 +1273,23 @@ export function ConfirmationQueuePage() {
     currentAddress: draftAddressOf,
     flushAddressDraft: flushDraftOf,
   } = useConfirmationAddress(order)
+  /** Bumped by D / « Compléter l'adresse »: the address card opens on its place search. */
+  const [addressSearchRequest, setAddressSearchRequest] = useState(0)
+  const focusAddressSearch = () => setAddressSearchRequest((n) => n + 1)
+  /** « Changer de livreur » under « Confirmer » opens the carrier menu of the Livraison card. */
+  const [carrierMenuOpen, setCarrierMenuOpen] = useState(false)
+  const openCarrierMenu = () => {
+    document.querySelector('[data-testid="confirmation-carrier"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    setCarrierMenuOpen(true)
+  }
+  const carrierPreview = carrierPreviewQ.data
+  /** The order's carrier when it does not deliver the gouvernorat on the card (unsaved edit included). */
+  const outOfZoneCarrierFor = (address: AddressValue | null) =>
+    address && !zoneBlocks(address) && carrierPreview?.carrierId &&
+    livreurUncoveredFor(livreursQ.data?.items, carrierPreview.carrierId, address.shippingGov)
+      ? livreurName({ carrierKey: carrierPreview.carrierKey, name: carrierPreview.carrierName }, t)
+      : null
+  const outOfZoneCarrier = outOfZoneCarrierFor(addressNow)
   const stateRef = useRef<ConfirmationSessionState | null>(null)
   const baseTitleRef = useRef(typeof document !== 'undefined' ? document.title : 'After Lead')
   const [editForm, setEditForm] = useState({
@@ -1861,6 +1888,13 @@ export function ConfirmationQueuePage() {
     }
     if (outcome === 'confirmed' && zipInvalid(currentAddress(order).shippingZip)) {
       toast.error(t('confirmationQueue.address.zipInvalid'))
+      return
+    }
+    // The carrier does not deliver there: change the carrier (or the place) first, never confirm silently.
+    const uncoveredBy = outcome === 'confirmed' ? outOfZoneCarrierFor(currentAddress(order)) : null
+    if (uncoveredBy) {
+      toast.error(t('confirmationQueue.block.outOfZone', { carrier: uncoveredBy }))
+      openCarrierMenu()
       return
     }
     // No ready parcel and « Confirmer sans colis prêt » is OFF: blocked (the server rejects it too). The other call
@@ -2615,7 +2649,7 @@ export function ConfirmationQueuePage() {
       if (e.key === 'Enter') {
         if (statusMenuOpen) return
         e.preventDefault()
-        if (zoneMissing || parcelBlock || parcelChecking) return
+        if (zoneMissing || outOfZoneCarrier || parcelBlock || parcelChecking) return
         setStatusMenuOpen(true)
         setRecallMenuOpen(false)
         setChipPanel('none')
@@ -2627,10 +2661,18 @@ export function ConfirmationQueuePage() {
         e.preventDefault()
         // No gouvernorat / délégation yet: « Confirmer » is disabled, so the shortcut does nothing.
         if (zoneMissing || parcelBlock || parcelChecking) return
+        // Out of the carrier's zone: say why (the reason under « Confirmer ») and open the carrier menu.
+        if (outOfZoneCarrier) {
+          openCarrierMenu()
+          return
+        }
         setStatusMenuOpen((v) => !v)
         setRecallMenuOpen(false)
         setChipPanel('none')
         setRecallCustom(false)
+      } else if (k === 'd') {
+        e.preventDefault()
+        focusAddressSearch()
       } else if (k === 'r') {
         e.preventDefault()
         setRecallMenuOpen((v) => !v)
@@ -2665,7 +2707,7 @@ export function ConfirmationQueuePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, parcelBlock, parcelChecking])
+  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, outOfZoneCarrier, parcelBlock, parcelChecking])
 
   if (loading || !state) {
     if (error && !loading) {
@@ -3046,6 +3088,8 @@ export function ConfirmationQueuePage() {
                 requireDelegation
                 onSave={saveAddress}
                 onDraftChange={onAddressDraftChange}
+                carrierAccountId={carrierPreview?.carrierId ?? null}
+                focusAddressSearch={addressSearchRequest}
                 statusLabel={orderStatusLabel(order.status)}
                 statusToneClass={orderStatusTone(order.status)}
                 createdAgo={timeAgo(order.createdAt)}
@@ -3204,9 +3248,11 @@ export function ConfirmationQueuePage() {
               <div className={cn(confirmShellCard, 'space-y-3')}>
                 <div className="flex items-center gap-2">
                   <span className="text-call-title text-foreground">{t('confirmationQueue.totals.delivery')}</span>
-                  <div className="ms-auto">
+                  <div className="ms-auto" data-testid="confirmation-carrier">
                     {carrierPreviewQ.data?.carrierId && carrierPreviewQ.data.carrierKey ? (
                       <LivreurPopover
+                        open={carrierMenuOpen}
+                        onOpenChange={setCarrierMenuOpen}
                         token={token ?? ''}
                         orderIds={[order.id]}
                         currentId={carrierPreviewQ.data.carrierId}
@@ -3437,6 +3483,8 @@ export function ConfirmationQueuePage() {
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               emptyOrder={(order.lines ?? []).length === 0}
               zoneMissing={zoneMissing}
+              outOfZone={outOfZoneCarrier}
+              onChangeCarrier={openCarrierMenu}
               address={addressNow ?? toAddressValue(order)}
               parcelMode={(orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'}
               parcelBlock={parcelBlock}
@@ -3460,7 +3508,7 @@ export function ConfirmationQueuePage() {
               onCopyPhone={copyPhone}
               attemptCount={order.attemptCount}
               maxAttempts={order.maxAttempts ?? 5}
-              onCompleteAddress={scrollToAddressDelegation}
+              onCompleteAddress={focusAddressSearch}
             />
           </aside>
 
@@ -3470,7 +3518,7 @@ export function ConfirmationQueuePage() {
               <button
                 type="button"
                 disabled={
-                  busy || !active || (order.lines ?? []).length === 0 || zoneMissing || Boolean(parcelBlock) || parcelChecking
+                  busy || !active || (order.lines ?? []).length === 0 || zoneMissing || Boolean(outOfZoneCarrier) || Boolean(parcelBlock) || parcelChecking
                 }
                 aria-busy={parcelChecking || undefined}
                 title={parcelBlock ?? undefined}
@@ -3478,7 +3526,7 @@ export function ConfirmationQueuePage() {
                 className={cn(
                   'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-body-md disabled:opacity-50',
                   parcelChecking && 'skeleton-pulse',
-                  (order.lines ?? []).length === 0 || zoneMissing || parcelBlock || parcelChecking
+                  (order.lines ?? []).length === 0 || zoneMissing || outOfZoneCarrier || parcelBlock || parcelChecking
                     ? 'bg-fill text-content-secondary'
                     : orderStockPreview?.willAwaitStock
                       ? 'bg-warning-strong text-on-inverse'
@@ -3565,7 +3613,12 @@ export function ConfirmationQueuePage() {
                 copied={copied}
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 emptyOrder={(order.lines ?? []).length === 0}
-              zoneMissing={zoneMissing}
+                zoneMissing={zoneMissing}
+                outOfZone={outOfZoneCarrier}
+                onChangeCarrier={() => {
+                  setMobileSheet(false)
+                  openCarrierMenu()
+                }}
                 address={addressNow ?? toAddressValue(order)}
                 parcelMode={(orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'}
                 parcelBlock={parcelBlock}
@@ -3589,7 +3642,7 @@ export function ConfirmationQueuePage() {
                 onCopyPhone={copyPhone}
                 attemptCount={order.attemptCount}
                 maxAttempts={order.maxAttempts ?? 5}
-                onCompleteAddress={scrollToAddressDelegation}
+                onCompleteAddress={focusAddressSearch}
               />
             </SheetContent>
           </Sheet>
@@ -3608,6 +3661,10 @@ export function ConfirmationQueuePage() {
               <li>
                 <kbd className="font-mono">C</kbd> {t('confirmationQueue.help.or')}{' '}
                 <kbd className="font-mono">{t('confirmationQueue.help.enterKey')}</kbd> — {t('confirmationQueue.help.confirm')}
+              </li>
+              <li><kbd className="font-mono">D</kbd> — {t('confirmationQueue.help.addressSearch')}</li>
+              <li>
+                <kbd className="font-mono">{t('confirmationQueue.help.tabKey')}</kbd> — {t('confirmationQueue.help.addressStreet')}
               </li>
               <li><kbd className="font-mono">R</kbd> — {t('confirmationQueue.help.recall')}</li>
               <li><kbd className="font-mono">H</kbd> — {t('confirmationQueue.outcome.hesitant')}</li>

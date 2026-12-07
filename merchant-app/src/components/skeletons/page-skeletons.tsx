@@ -292,14 +292,18 @@ export function ConfirmationQueueSkeleton() {
             <SkeletonBar value width={160} />
             <SkeletonBar width={240} />
           </Card>
-          <Card className="space-y-4 p-4">
-            <SkeletonBar width={144} />
-            <div className="grid grid-cols-2 gap-4">
-              <Field />
-              <Field />
-              <Field />
-              <Field />
+          {/* Address: « Le client a écrit », the 44px place search, « Rue / bâtiment » (40px). */}
+          <Card className="space-y-2.5 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <SkeletonBar width={144} />
+              <SkeletonBar width={96} />
             </div>
+            <div className="rounded-xl bg-surface-2 px-3 py-2.5">
+              <SkeletonBar width={260} className="max-w-full" />
+            </div>
+            <Field className="h-11 rounded-xl" />
+            <SkeletonBar width={88} />
+            <Field className="h-10" />
           </Card>
           <Card className="space-y-4 p-4">
             <SkeletonBar width={96} />

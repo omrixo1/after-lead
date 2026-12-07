@@ -26,6 +26,9 @@ type Props = {
   children: ReactNode
   triggerClassName?: string
   stopPropagation?: boolean
+  /** Controlled open state (e.g. opened from « Changer de livreur » elsewhere on the page). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /** Click a livreur chip → pick another one for this order (or the whole selection). */
@@ -40,9 +43,16 @@ export function LivreurPopover({
   children,
   triggerClassName,
   stopPropagation = true,
+  open: openProp,
+  onOpenChange,
 }: Props) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
+  const setOpen = (next: boolean) => {
+    if (openProp === undefined) setOpenState(next)
+    onOpenChange?.(next)
+  }
   const [selectedId, setSelectedId] = useState<string | null>(currentId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

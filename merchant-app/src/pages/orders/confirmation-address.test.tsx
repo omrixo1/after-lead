@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -11,6 +12,27 @@ vi.mock('@/lib/i18n', () => ({
     t: (key: string, v?: Record<string, string | number>) =>
       v ? `${key}|${Object.entries(v).map(([k, x]) => `${k}=${x}`).join(',')}` : key,
   }),
+}))
+vi.mock('@/auth/auth-context', () => ({ useAuth: () => ({ token: 'tok' }) }))
+vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => ({ tenantId: 't1', userId: 'u1' }) }))
+vi.mock('@/lib/geo-api', () => ({
+  searchGeo: vi.fn(async () => ({
+    items: [
+      {
+        kind: 'delegation',
+        locality: null,
+        localityAr: null,
+        delegation: 'La Marsa',
+        delegationAr: null,
+        governorate: 'Tunis',
+        governorateAr: null,
+        zip: '2070',
+        coverage: null,
+      },
+    ],
+    carrier: null,
+  })),
+  fetchGeoPlaceCoverage: vi.fn(async () => ({ items: [], carrier: null })),
 }))
 
 import type { AddressValue } from '@/components/address/address-model'
@@ -62,51 +84,64 @@ function Card(props: {
 }
 
 const $ = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
-const combo = () => $('address-deleg')!.querySelector<HTMLInputElement>('[role="combobox"]')!
-function pickDelegation(text: string) {
-  const input = combo()
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+/** Search « mars » in the place search and pick the first result with Enter. */
+async function pickPlace(text: string) {
+  const input = $('address-search') as HTMLInputElement
   act(() => input.focus())
   act(() => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  for (const k of ['ArrowDown', 'Enter']) {
-    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
-  }
+  await wait(150)
+  await wait(10)
+  await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
 }
 function mount(save: (patch: Partial<AddressValue>) => Promise<unknown>) {
   const submit = vi.fn()
   const host = document.createElement('div')
   document.body.appendChild(host)
-  act(() => createRoot(host).render(<Card save={save} submit={submit} />))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  act(() =>
+    createRoot(host).render(
+      <QueryClientProvider client={client}>
+        <Card save={save} submit={submit} />
+      </QueryClientProvider>,
+    ),
+  )
   return { submit, confirm: () => $('confirm-outcome') as HTMLButtonElement }
 }
 
 describe('confirmation address: the card as the agent sees it decides Confirmer', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
-  it('pick a délégation → Confirmer enabled at once, without saving first', () => {
+  it('pick a place → Confirmer enabled at once, without saving first; the header badge says « Complète »', async () => {
     const save = vi.fn(async () => undefined)
     const { confirm } = mount(save)
     expect(confirm().disabled).toBe(true)
-    pickDelegation('mars')
+    expect($('address-status')!.dataset.status).toBe('delegation')
+    await pickPlace('mars')
     expect(confirm().disabled).toBe(false)
-    expect($('address-delegation-banner')).toBeNull()
+    expect($('address-status')!.dataset.status).toBe('complete')
     expect(save).not.toHaveBeenCalled()
   })
 
-  it('Confirmer with an unsaved délégation saves the address first, then sends the outcome', async () => {
+  it('Confirmer with an unsaved place saves the address first, then sends the outcome', async () => {
     const calls: string[] = []
     const save = vi.fn(async (patch: Partial<AddressValue>) => {
       calls.push(`save:${JSON.stringify(patch)}`)
     })
     const { confirm, submit } = mount(save)
     submit.mockImplementation(() => calls.push('outcome'))
-    pickDelegation('mars')
+    await pickPlace('mars')
     await act(async () => confirm().click())
-    expect(calls).toEqual(['save:{"shippingCity":"La Marsa"}', 'outcome'])
+    expect(calls).toEqual(['save:{"shippingCity":"La Marsa","shippingZip":"2070"}', 'outcome'])
   })
 
   it('a failed address save sends no outcome (the edit stays on the card)', async () => {
@@ -114,10 +149,10 @@ describe('confirmation address: the card as the agent sees it decides Confirmer'
       throw new Error('400')
     })
     const { confirm, submit } = mount(save)
-    pickDelegation('mars')
+    await pickPlace('mars')
     await act(async () => confirm().click())
     expect(save).toHaveBeenCalledTimes(1)
     expect(submit).not.toHaveBeenCalled()
-    expect(combo().value).toBe('La Marsa')
+    expect($('address-status')!.dataset.status).toBe('complete')
   })
 })

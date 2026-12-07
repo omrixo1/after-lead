@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/auth/auth-context', () => ({ useAuth: () => ({ token: null }) }))
+vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => null }))
 
 import { CustomerAddressBlock } from './CustomerAddressBlock'
 
@@ -23,14 +27,16 @@ function render(parcelBadge: { ready: boolean; label: string; title?: string } |
   document.body.appendChild(host)
   act(() => {
     createRoot(host).render(
-      <CustomerAddressBlock
-        layout="confirmation"
-        order={order}
-        requireDelegation
-        onSave={() => undefined}
-        statusLabel="À confirmer"
-        parcelBadge={parcelBadge}
-      />,
+      <QueryClientProvider client={new QueryClient()}>
+        <CustomerAddressBlock
+          layout="confirmation"
+          order={order}
+          requireDelegation
+          onSave={() => undefined}
+          statusLabel="À confirmer"
+          parcelBadge={parcelBadge}
+        />
+      </QueryClientProvider>,
     )
   })
   return host.querySelector('[data-testid="parcel-badge"]')

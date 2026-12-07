@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -14,7 +14,7 @@ vi.mock('@/lib/i18n', () => ({
 }))
 
 import { CustomerAddressBlock } from '@/pages/orders/CustomerAddressBlock'
-import { ADDRESS_AUTOSAVE_MS, AddressCard } from './AddressCard'
+import { AddressCard, customerRawText } from './AddressCard'
 import {
   addressIssues,
   addressPatch,
@@ -117,6 +117,13 @@ describe('address model', () => {
     expect(zoneEditInvalid(complete, { ...complete, shippingCity: 'Cité inventée' })).toBe(true)
     expect(zoneEditInvalid(complete, { ...complete, shippingCity: 'Le Bardo' })).toBe(false)
     expect(zoneEditInvalid(complete, { ...complete, shippingGov: 'Sfax', shippingCity: '' })).toBe(false)
+  })
+
+  it('customer text: empty parts dropped, never cut', () => {
+    const long = 'Tunis, menzah 6 près de la pharmacie, 2ème étage, sonner deux fois chez Mme Ben Salah'
+    expect(customerRawText(long)).toBe(long)
+    expect(customerRawText(' Tunis , - , menzah 6 ; ')).toBe('Tunis, menzah 6')
+    expect(customerRawText('  -  ')).toBeUndefined()
   })
 
   it('patch keeps only the changed, trimmed fields', () => {
@@ -290,88 +297,6 @@ describe('savableAddressPatch', () => {
       patch: { shippingGov: 'Ariana', shippingCity: 'Ariana Ville' },
       held: false,
     })
-  })
-})
-
-describe('AddressCard · confirmation (auto-save)', () => {
-  beforeEach(() => {
-    document.body.innerHTML = ''
-    vi.useFakeTimers()
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  function mountConfirmation(value: AddressValue, save?: (patch: Partial<AddressValue>) => Promise<unknown>) {
-    const onSave = vi.fn(save ?? (async () => undefined))
-    const onDraftChange = vi.fn<(draft: AddressValue) => void>()
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    act(() => {
-      createRoot(host).render(
-        <AddressCard value={value} onSave={onSave} onDraftChange={onDraftChange} requireDelegation layout="confirmation" />,
-      )
-    })
-    return { onSave, onDraftChange }
-  }
-  const pickDelegation = (text: string) => {
-    act(() => combo().focus())
-    type(combo(), text)
-    key(combo(), 'ArrowDown')
-    key(combo(), 'Enter')
-  }
-  const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
-
-  it('picking a délégation clears « Délégation manquante » at once and reports the draft, before any save', () => {
-    const { onSave, onDraftChange } = mountConfirmation({ ...complete, shippingCity: '' })
-    expect($('address-delegation-banner')).not.toBeNull()
-    pickDelegation('mars')
-    expect($('address-delegation-banner')).toBeNull()
-    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingCity: 'La Marsa' }))
-    expect(onSave).not.toHaveBeenCalled()
-  })
-
-  it(`saves itself ${ADDRESS_AUTOSAVE_MS} ms after the last change, then shows « Enregistré ✓ »; no Enregistrer button`, async () => {
-    const { onSave } = mountConfirmation({ ...complete, shippingCity: '' })
-    pickDelegation('mars')
-    expect(buttonByText('address.save')).toBeUndefined()
-    await wait(ADDRESS_AUTOSAVE_MS - 1)
-    expect(onSave).not.toHaveBeenCalled()
-    await wait(1)
-    expect(onSave).toHaveBeenCalledTimes(1)
-    expect(onSave).toHaveBeenCalledWith({ shippingCity: 'La Marsa' })
-    expect($('address-save-hint')!.textContent).toBe('address.saved')
-  })
-
-  it('Ctrl/Cmd+S saves at once', async () => {
-    const { onSave } = mountConfirmation(complete)
-    type($('address-street') as HTMLInputElement, '5 avenue Habib Bourguiba')
-    await act(async () => {
-      $('address-street')!.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true }))
-    })
-    expect(onSave).toHaveBeenCalledWith({ shippingAddress: '5 avenue Habib Bourguiba' })
-  })
-
-  it('changes typed in a row are saved once, together; a new gouvernorat shows « Délégation manquante » again', async () => {
-    const { onSave } = mountConfirmation(complete)
-    pickGov('Sfax')
-    type($('address-street') as HTMLInputElement, '5 rue')
-    await wait(ADDRESS_AUTOSAVE_MS)
-    expect(onSave).toHaveBeenCalledTimes(1)
-    expect(onSave).toHaveBeenCalledWith({ shippingGov: 'Sfax', shippingCity: '', shippingAddress: '5 rue' })
-    expect($('address-delegation-banner')).not.toBeNull()
-  })
-
-  it('a failed save keeps the draft as typed (no hint)', async () => {
-    const { onSave, onDraftChange } = mountConfirmation({ ...complete, shippingCity: '' }, async () => {
-      throw new Error('500')
-    })
-    pickDelegation('mars')
-    await wait(ADDRESS_AUTOSAVE_MS)
-    expect(onSave).toHaveBeenCalledTimes(1)
-    expect(combo().value).toBe('La Marsa')
-    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingCity: 'La Marsa' }))
-    expect($('address-save-hint')!.textContent).toBe('')
   })
 })
 

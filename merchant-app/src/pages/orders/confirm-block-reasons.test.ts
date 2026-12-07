@@ -30,6 +30,19 @@ describe('confirmBlockReasons (every reason under « Confirmer »)', () => {
     })
     expect(reasons.map((r) => r.id)).toEqual(['emptyOrder', 'governorate'])
   })
+
+  it('a place outside the carrier zone: « Hors zone Intigo » with « Changer de livreur », never confirmed silently', () => {
+    const reasons = confirmBlockReasons({ emptyOrder: false, address: address(), parcelFormats: null, outOfZone: 'Intigo' })
+    expect(reasons.map((r) => [r.id, r.key, r.params, r.fix])).toEqual([
+      ['outOfZone', 'confirmationQueue.block.outOfZone', { carrier: 'Intigo' }, 'carrier'],
+    ])
+    // The zone itself is missing: complete it first (coverage of an unknown place means nothing).
+    expect(
+      confirmBlockReasons({ emptyOrder: false, address: address({ shippingCity: '' }), parcelFormats: null, outOfZone: 'Intigo' }).map(
+        (r) => r.id,
+      ),
+    ).toEqual(['delegation'])
+  })
 })
 
 describe('resolveConfirmReasonSlot (outcome grid never moves after first paint)', () => {

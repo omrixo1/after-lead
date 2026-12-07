@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { statusTone } from '@/components/data-table'
 import { AddressCard } from '@/components/address/AddressCard'
+import { ConfirmationAddressCard } from '@/components/address/ConfirmationAddressCard'
 import { toAddressValue, type AddressValue } from '@/components/address/address-model'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
@@ -28,6 +29,8 @@ export function CustomerAddressBlock({
   attemptLine,
   onHistoryClick,
   parcelBadge,
+  carrierAccountId,
+  focusAddressSearch,
 }: {
   order: {
     customerName: string
@@ -60,6 +63,10 @@ export function CustomerAddressBlock({
   onHistoryClick?: () => void
   /** Parcel mode: is a ready bag available for this order (green) or not (orange)? Shown next to the status. */
   parcelBadge?: { ready: boolean; label: string; title?: string } | null
+  /** Confirmation layout: the order's carrier (coverage + fee of each place in the address search). */
+  carrierAccountId?: string | null
+  /** Confirmation layout: bump to open the address card on its search (shortcut D). */
+  focusAddressSearch?: number
 }) {
   const { t } = useI18n()
   const history = order.history
@@ -85,13 +92,13 @@ export function CustomerAddressBlock({
           onHistoryClick={onHistoryClick}
           parcelBadge={parcelBadge}
         />
-        <AddressCard
+        <ConfirmationAddressCard
           value={toAddressValue(order)}
-          requireDelegation={requireDelegation}
           onSave={onSave}
           onDraftChange={onDraftChange ? (draft) => onDraftChange(order.id, draft) : undefined}
           customerRaw={order.customerAddressRaw}
-          layout="confirmation"
+          carrierAccountId={carrierAccountId}
+          focusSearchRequest={focusAddressSearch}
         />
       </div>
     )

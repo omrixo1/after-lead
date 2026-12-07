@@ -121,6 +121,9 @@ export const queryKeys = {
     /** Cross-sell products of « + Ajouter » for the products of an order. Not persisted. */
     offerSuggestions: (scope: QueryScope, productIds: string) =>
       ['confirmation', ...scopePrefix(scope), 'offerSuggestions', productIds] as const,
+    /** Address search results (places + the carrier's coverage and fee). Not persisted. */
+    geoSearch: (scope: QueryScope, params: Record<string, string>) =>
+      ['confirmation', ...scopePrefix(scope), 'geoSearch', params] as const,
   },
   dashboard: {
     overview: (scope: QueryScope, filters: Record<string, unknown>) =>
