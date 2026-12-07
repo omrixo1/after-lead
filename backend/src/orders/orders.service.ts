@@ -45,6 +45,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { SalesChannelsService } from '../sales-channels/sales-channels.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
 import { firstEnabledStageId } from './order-stages'
+import { dayOf, NOT_SCHEDULE_HELD } from './scheduled-delivery'
 import { OrderTransitionService } from './order-transition.service'
 import type { ReturnLineDecision, TransitionSource } from './order-transition.types'
 import { TN_GOVERNORATES } from './tn-governorates'
@@ -186,6 +187,9 @@ const LIST_SELECT = {
   lotId: true,
   lot: { select: { id: true, ref: true, status: true, carrierAccountId: true, manifestId: true, createdAt: true } },
   parcelWaitJson: true,
+  deliveryNotBefore: true,
+  scheduleReleasedAt: true,
+  recallBeforeShip: true,
 } satisfies Prisma.OrderSelect
 
 import { buildShipmentTimeline, type ShipmentTimelineEvent } from './shipment-timeline'
@@ -207,6 +211,8 @@ export type OrdersListQuery = {
   released?: '0' | '1'
   /** Release failures: shipmentLastError set and not yet released. */
   releaseBlocked?: boolean
+  /** « Livrer plus tard »: `1` = confirmed orders held until their release day, `0` = every other order. */
+  scheduled?: '0' | '1'
   connectionId?: string
   boutiqueId?: string
   /** Store scope resolved by StoreAccessService (undefined = every store). Takes precedence over boutiqueId. */
@@ -487,6 +493,7 @@ export class OrdersService {
           releaseBlocked: 0,
           confirmedUnreleased: 0,
           confirmedReleased: 0,
+          scheduled: 0,
           byStatus,
           byStage: {},
           terminalWindowDays: COUNTS_TERMINAL_WINDOW_DAYS,
@@ -513,16 +520,17 @@ export class OrdersService {
           release_blocked: number
           confirmed_unreleased: number
           confirmed_released: number
+          scheduled: number
           by_status: Record<string, number> | null
           by_stage: Record<string, number> | null
         }>
       >`
         WITH filtered AS (
-          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError"
+          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError", o."deliveryNotBefore", o."scheduleReleasedAt"
           FROM "Order" o
           WHERE ${whereSql} AND o.status IN (${statusLiterals(active)})
           UNION ALL
-          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError"
+          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError", o."deliveryNotBefore", o."scheduleReleasedAt"
           FROM "Order" o
           WHERE ${whereSql} AND o.status IN (${statusLiterals(COUNTS_TERMINAL_STATUSES)}) AND o."createdAt" >= ${cutoff}
         )
@@ -536,7 +544,11 @@ export class OrdersService {
           ) AS "release_blocked",
           (SELECT COUNT(*)::int FROM filtered
              WHERE status = 'CONFIRMED' AND "releasedToWarehouseAt" IS NULL
+               AND ("deliveryNotBefore" IS NULL OR "scheduleReleasedAt" IS NOT NULL)
           ) AS "confirmed_unreleased",
+          (SELECT COUNT(*)::int FROM filtered
+             WHERE status = 'CONFIRMED' AND "deliveryNotBefore" IS NOT NULL AND "scheduleReleasedAt" IS NULL
+          ) AS "scheduled",
           (SELECT COUNT(*)::int FROM filtered
              WHERE status = 'CONFIRMED' AND "releasedToWarehouseAt" IS NOT NULL
           ) AS "confirmed_released",
@@ -585,6 +597,8 @@ export class OrdersService {
       releaseBlocked: Number(agg?.release_blocked ?? 0),
       confirmedUnreleased: Number(agg?.confirmed_unreleased ?? 0),
       confirmedReleased: Number(agg?.confirmed_released ?? 0),
+      /** Confirmed « livrer plus tard » orders not released yet (out of `confirmedUnreleased`). */
+      scheduled: Number(agg?.scheduled ?? 0),
       byStatus,
       byStage,
       /** Terminal statuses are counted over this many days, except those in `exactStatuses` (whole history). */
@@ -1225,7 +1239,8 @@ export class OrdersService {
     }
 
     if (args.released === '0') {
-      and.push({ releasedToWarehouseAt: null })
+      // Held « livrer plus tard » orders are listed under « Programmées », not « Non transmises ».
+      and.push({ releasedToWarehouseAt: null }, NOT_SCHEDULE_HELD)
     } else if (args.released === '1') {
       and.push({ releasedToWarehouseAt: { not: null } })
     }
@@ -1237,6 +1252,11 @@ export class OrdersService {
           in: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK, OrderStatus.AWAITING_PARCEL],
         },
       })
+    }
+    if (args.scheduled === '1') {
+      and.push({ status: OrderStatus.CONFIRMED, deliveryNotBefore: { not: null }, scheduleReleasedAt: null })
+    } else if (args.scheduled === '0') {
+      and.push(NOT_SCHEDULE_HELD)
     }
 
     if (args.connectionId) and.push({ connectionId: args.connectionId })
@@ -1402,6 +1422,11 @@ export class OrdersService {
       discountLabel: orderDiscountLabel(lines),
       isCod: row.isCod,
       attemptCount: typeof row.attemptCount === 'number' ? row.attemptCount : 0,
+      deliveryNotBefore: dayOf(row.deliveryNotBefore as Date | null | undefined),
+      /** Confirmed « livrer plus tard » order not handed to preparation yet (date still editable). */
+      scheduleHeld:
+        row.status === OrderStatus.CONFIRMED && row.deliveryNotBefore != null && row.scheduleReleasedAt == null,
+      recallBeforeShip: row.recallBeforeShip !== false,
       warehouseId: row.warehouseId ?? row.warehouse?.id ?? null,
       warehouse: row.warehouse
         ? { id: row.warehouse.id, name: row.warehouse.name, code: row.warehouse.code }

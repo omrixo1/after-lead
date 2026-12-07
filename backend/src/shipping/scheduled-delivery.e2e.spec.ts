@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt'
 
 import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
+import { DashboardService } from '../dashboard/dashboard.service'
 import { addDays, dayOf, scheduleToday, validateScheduleDay } from '../orders/scheduled-delivery'
 import { ScheduledDeliveryService } from './scheduled-delivery.service'
 import { WarehouseReleaseService } from './warehouse-release.service'
@@ -290,6 +291,33 @@ describe('Scheduled delivery (« Confirmer · livrer plus tard »)', () => {
     expect(cancel.status).toBeLessThan(300)
     const afterCancel = await prisma.order.findUniqueOrThrow({ where: { id: cancelled.id } })
     expect(afterCancel.status).toBe(OrderStatus.CANCELLED)
+  })
+
+  it('held orders are listed under « Programmées » with their date, out of « Non transmises », and counted on Home', async () => {
+    const soon = await seedOrder()
+    const soonDay = deliveryDay(4)
+    await confirmScheduled(soon.id, soonDay)
+    const far = await seedOrder()
+    await confirmScheduled(far.id, deliveryDay(10))
+
+    const scheduledList = await call('GET', '/orders?status=CONFIRMED&scheduled=1', undefined, ownerToken)
+    const rows = scheduledList.body.items as Array<{ id: string; deliveryNotBefore: string | null; scheduleHeld: boolean }>
+    expect(rows.map((r) => r.id).sort()).toEqual([soon.id, far.id].sort())
+    expect(rows.find((r) => r.id === soon.id)).toMatchObject({ deliveryNotBefore: soonDay, scheduleHeld: true })
+
+    const notReleased = await call('GET', '/orders?status=CONFIRMED&released=0', undefined, ownerToken)
+    expect((notReleased.body.items as Array<{ id: string }>).map((r) => r.id)).not.toContain(soon.id)
+
+    const counts = await call('GET', '/orders/counts', undefined, ownerToken)
+    expect(counts.body).toMatchObject({ scheduled: 2, confirmedUnreleased: 0 })
+
+    const home = await app.get(DashboardService).getAttention({
+      tenantId,
+      filters: { preset: '7d', from: new Date(), to: new Date(), dateBase: 'created', memberIds: [], connectionId: null, provider: null },
+      actorUserId: 'u',
+      actorRole: 'OWNER',
+    })
+    expect(home.attention.counts).toMatchObject({ scheduled: 2, scheduledThisWeek: 1, confirmedUnreleased: 0 })
   })
 
   it('changing the date is logged in the journal; past or Sunday dates are refused', async () => {

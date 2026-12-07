@@ -3,6 +3,7 @@ import { OrderStatus, Prisma } from '@prisma/client'
 
 import { zonedDateTime, zonedParts } from '../confirmation/confirmation-schedule'
 import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-sla'
+import { addDays, scheduleToday } from '../orders/scheduled-delivery'
 import { PrismaService } from '../prisma/prisma.service'
 import { orderToCollectMillimes, TO_COLLECT_STATUSES } from '../finance/finance-math'
 
@@ -15,6 +16,10 @@ export type AttentionCounts = {
   releaseBlocked: number
   confirmedUnreleased: number
   confirmedReleased: number
+  /** Confirmed « livrer plus tard » orders not released yet (out of `confirmedUnreleased`). */
+  scheduled: number
+  /** Of those, the ones delivered within the next 7 days (Home « Programmées cette semaine »). */
+  scheduledThisWeek: number
   /** Oldest open order per status (hours) — the age shown on the Home cards. */
   oldestAgeHoursByStatus: Record<string, number>
 }
@@ -850,6 +855,7 @@ export class DashboardService {
     const now = new Date()
     const endOfToday = new Date(now)
     endOfToday.setHours(23, 59, 59, 999)
+    const scheduledWeekEnd = addDays(scheduleToday(now), 6)
     const ageHours = (oldest: Date | null | undefined) =>
       oldest ? Math.max(0, Math.round((now.getTime() - oldest.getTime()) / 3_600_000)) : null
 
@@ -867,6 +873,8 @@ export class DashboardService {
             releaseBlocked: number
             confirmedUnreleased: number
             confirmedReleased: number
+            scheduled: number
+            scheduledThisWeek: number
             byStatus: Record<string, number> | null
             byStage: Record<string, number> | null
             oldestByStatus: Record<string, string> | null
@@ -877,7 +885,8 @@ export class DashboardService {
       }>
     >(Prisma.sql`
       WITH filtered AS (
-        SELECT o."status", o."stageId", o."createdAt", o."releasedToWarehouseAt", o."shipmentLastError"
+        SELECT o."status", o."stageId", o."createdAt", o."releasedToWarehouseAt", o."shipmentLastError",
+          o."deliveryNotBefore", o."scheduleReleasedAt"
         FROM "Order" o
         WHERE o."tenantId" = ${tenantId}
           ${this.filterSql(f)}
@@ -891,7 +900,17 @@ export class DashboardService {
             WHERE "releasedToWarehouseAt" IS NULL AND "shipmentLastError" IS NOT NULL
               AND "status" IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL')
           )::int,
-          'confirmedUnreleased', COUNT(*) FILTER (WHERE "status" = 'CONFIRMED' AND "releasedToWarehouseAt" IS NULL)::int,
+          'confirmedUnreleased', COUNT(*) FILTER (
+            WHERE "status" = 'CONFIRMED' AND "releasedToWarehouseAt" IS NULL
+              AND ("deliveryNotBefore" IS NULL OR "scheduleReleasedAt" IS NOT NULL)
+          )::int,
+          'scheduled', COUNT(*) FILTER (
+            WHERE "status" = 'CONFIRMED' AND "deliveryNotBefore" IS NOT NULL AND "scheduleReleasedAt" IS NULL
+          )::int,
+          'scheduledThisWeek', COUNT(*) FILTER (
+            WHERE "status" = 'CONFIRMED' AND "deliveryNotBefore" IS NOT NULL AND "scheduleReleasedAt" IS NULL
+              AND "deliveryNotBefore" <= ${scheduledWeekEnd}::date
+          )::int,
           'confirmedReleased', COUNT(*) FILTER (WHERE "status" = 'CONFIRMED' AND "releasedToWarehouseAt" IS NOT NULL)::int,
           'byStatus', (SELECT COALESCE(json_object_agg(x."status", x."c"), '{}'::json)
             FROM (SELECT "status"::text AS "status", COUNT(*)::int AS "c" FROM filtered GROUP BY "status") x),
@@ -956,6 +975,8 @@ export class DashboardService {
       releaseBlocked: Number(rawCounts?.releaseBlocked ?? 0),
       confirmedUnreleased: Number(rawCounts?.confirmedUnreleased ?? 0),
       confirmedReleased: Number(rawCounts?.confirmedReleased ?? 0),
+      scheduled: Number(rawCounts?.scheduled ?? 0),
+      scheduledThisWeek: Number(rawCounts?.scheduledThisWeek ?? 0),
       oldestAgeHoursByStatus,
     }
     const queue = (key: keyof QueueRow) => {
