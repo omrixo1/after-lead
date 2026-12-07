@@ -70,7 +70,7 @@ describe('useBugReport without provider', () => {
     expect(host.textContent ?? '').not.toMatch(/useBugReport outside provider/)
   })
 
-  it.each([false, true])('is a 28px icon button that opens the bug dialog (collapsed=%s)', (collapsed) => {
+  it.each([false, true])('is a 32px icon button that opens the bug dialog (collapsed=%s)', (collapsed) => {
     const seen: unknown[] = []
     const onOpen = (e: Event) => seen.push((e as CustomEvent).detail)
     window.addEventListener(BUG_EVENT, onOpen)
@@ -84,7 +84,7 @@ describe('useBugReport without provider', () => {
       )
     })
     const btn = host.querySelector<HTMLButtonElement>('[data-testid="bug-report-nav-button"]')!
-    expect(btn.className).toContain('size-7')
+    expect(btn.className).toContain('size-[32px]')
     expect(btn.className).toContain('text-[#a6a6a6]')
     expect(btn.className).toContain('hover:bg-white/[0.06]')
     act(() => btn.click())

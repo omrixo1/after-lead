@@ -41,12 +41,12 @@ function ws(i: number, over: Partial<WorkspaceRow> = {}): WorkspaceRow {
 let host: HTMLDivElement
 let root: Root
 
-function mount(opts: { count?: number; role?: MembershipRole; collapsed?: boolean } = {}) {
+function mount(opts: { count?: number; role?: MembershipRole; collapsed?: boolean; rows?: WorkspaceRow[] } = {}) {
   const { count = 2, role = 'OWNER', collapsed = false } = opts
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   qc.setQueryData(['auth', 'workspaces', 'u1', 't1'], {
     activeTenantId: 't1',
-    workspaces: Array.from({ length: count }, (_, i) => ws(i + 1, { role })),
+    workspaces: opts.rows ?? Array.from({ length: count }, (_, i) => ws(i + 1, { role })),
   })
   const auth: AuthContextValue = {
     token: 'tok',
@@ -123,10 +123,12 @@ afterEach(() => {
 })
 
 describe('AccountSwitcher', () => {
-  it('shows the store and « user · role » in the 48px block', () => {
+  it('shows the store and « user · role » in the 44px block', () => {
     mount()
     const t = trigger()
-    expect(t.className).toContain('h-12')
+    expect(t.className).toContain('h-[44px]')
+    expect(t.className).toContain('rounded-[13px]')
+    expect(t.className).toContain('bg-white/[0.11]')
     expect(t.textContent).toContain('Vea')
     expect(t.textContent).toContain('Dali · Propriétaire')
   })
@@ -137,12 +139,13 @@ describe('AccountSwitcher', () => {
     expect(trigger().getAttribute('aria-label')).toBe('Vea · Dali')
   })
 
-  it('opens upward at 280px with the stores and the account rows', async () => {
+  it('opens upward at 288px with the stores and the account rows', async () => {
     mount()
     await openMenu()
     const pop = popover()!
     expect(pop.getAttribute('data-side')).toBe('top')
-    expect(pop.className).toContain('w-[280px]')
+    expect(pop.className).toContain('w-[288px]')
+    expect(pop.hasAttribute('data-al-account-menu')).toBe(true)
     expect(options().map((o) => o.textContent)).toEqual([
       expect.stringContaining('Vea'),
       expect.stringContaining('Boutique 2'),
@@ -229,5 +232,90 @@ describe('AccountSwitcher', () => {
       options()[0]!.click()
     })
     expect(switchWorkspaceMock).not.toHaveBeenCalled()
+  })
+
+  it('current store first (48px, domain, ✓), others 36px with their ⌘n chip and a « test » tag on test workspaces', async () => {
+    mount({ count: 3 })
+    await openMenu()
+    const [current, second, third] = options()
+    expect(current!.className).toContain('h-[48px]')
+    expect(current!.textContent).toContain('vea.myshopify.com')
+    expect(current!.querySelector('svg')).not.toBeNull()
+    expect(current!.querySelector('kbd')).toBeNull()
+    expect(second!.className).toContain('h-[36px]')
+    expect(second!.querySelector('kbd')!.textContent).toMatch(/^(⌘|Ctrl\+)2$/)
+    expect(third!.querySelector('kbd')!.textContent).toMatch(/^(⌘|Ctrl\+)3$/)
+    expect(second!.textContent).not.toContain('test')
+  })
+
+  it('tags test workspaces', async () => {
+    mount({
+      rows: [
+        ws(1),
+        ws(2, { name: 'WMS Demo', slug: 'wms-demo-test' }),
+        ws(3, { name: 'Brand Aura', slug: 'brand-aura' }),
+      ],
+    })
+    await openMenu()
+    const [, demo, aura] = options()
+    expect(demo!.textContent).toContain('test')
+    expect(aura!.textContent).not.toContain('test')
+  })
+
+  it('⌘2 goes to the second store from anywhere (no menu open), ⌘1 on the current one does nothing', async () => {
+    mount({ count: 3 })
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', key: '1', metaKey: true }))
+    })
+    expect(switchWorkspaceMock).not.toHaveBeenCalled()
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit3', key: '3', ctrlKey: true, cancelable: true }))
+    })
+    expect(readWorkspaceSwitching()).toMatchObject({ tenantId: 't3' })
+    expect(switchWorkspaceMock).toHaveBeenCalledWith('tok', 't3')
+  })
+
+  it('⌘9 with fewer stores is left to the browser', async () => {
+    mount({ count: 2 })
+    const ev = new KeyboardEvent('keydown', { code: 'Digit9', key: '9', metaKey: true, cancelable: true })
+    await act(async () => {
+      window.dispatchEvent(ev)
+    })
+    expect(ev.defaultPrevented).toBe(false)
+    expect(switchWorkspaceMock).not.toHaveBeenCalled()
+  })
+
+  it('the highlight follows the pointer and the arrows over every row, Home/End jump to the ends', async () => {
+    mount()
+    await openMenu()
+    const items = Array.from(popover()!.querySelectorAll<HTMLElement>('[data-menu-item]'))
+    expect(items.map((i) => i.textContent?.replace(/\s+/g, ' ').trim().slice(0, 10))).toHaveLength(6)
+    await act(async () => {
+      items[3]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      items[3]!.dispatchEvent(new MouseEvent('mouseenter'))
+    })
+    expect(document.activeElement).toBe(items[3])
+    await act(async () => {
+      items[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(items[5])
+    await act(async () => {
+      items[5]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(items[0])
+  })
+
+  it('Esc closes and gives the focus back to the trigger', async () => {
+    mount()
+    trigger().focus()
+    await openMenu()
+    await act(async () => {
+      popover()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(popover()).toBeNull()
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(document.activeElement).toBe(trigger())
   })
 })

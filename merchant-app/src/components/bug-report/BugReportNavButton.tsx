@@ -9,7 +9,7 @@ import { SHORTCUT_BUG } from '@/lib/keyboard-shortcuts'
 import { cn } from '@/lib/utils'
 
 /**
- * Sidebar bug icon: 28px tertiary button next to the account block (stacked under the
+ * Sidebar bug icon: 32px tertiary button next to the account block (stacked under the
  * store logo when the sidebar is collapsed). Separate from the account menu trigger.
  * Opens the same bug dialog (screenshot + context) as the menu row and ⌘⇧B.
  */
@@ -25,8 +25,8 @@ export function BugReportNavButton() {
       aria-label={t('bugReport.tooltip')}
       data-testid="bug-report-nav-button"
       className={cn(
-        'inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-[#a6a6a6] outline-none transition-colors',
-        'hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/30 [&_svg]:size-4 [&_svg]:shrink-0',
+        'inline-flex size-[32px] shrink-0 items-center justify-center rounded-[10px] text-[#a6a6a6] outline-none transition-colors',
+        'hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/30 [&_svg]:size-[16px] [&_svg]:shrink-0',
         collapsed && 'mx-auto',
       )}
     >
