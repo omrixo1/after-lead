@@ -1,0 +1,229 @@
+import { TN_DELEGATIONS, governorateLabel } from '@afterlead/shared'
+
+import { applyGeoAliases } from './geo-aliases'
+import { GEO_STOPWORDS, geoSkeleton, geoTokens, nameTokenVariants, withoutFusedArticle } from './geo-normalize'
+import { TN_LOCALITIES } from './tn-localities-data'
+
+export type GeoPlaceKind = 'locality' | 'delegation' | 'governorate'
+
+/** One place of the search: what the address card fills in when the agent picks it. */
+export type GeoPlace = {
+  kind: GeoPlaceKind
+  /** Localité (null for a délégation / gouvernorat). */
+  locality: string | null
+  localityAr: string | null
+  /** Délégation of the reference list (null for a gouvernorat). */
+  delegation: string | null
+  delegationAr: string | null
+  governorate: string
+  governorateAr: string | null
+  /** Code postal (4 digits) when La Poste lists one for this place. */
+  zip: string | null
+}
+
+type Tok = { t: string; alt: string | null; sk: string; skAlt: string | null }
+
+type Entry = {
+  place: GeoPlace
+  /** Spellings of the name (French joined / split, Arabic), each a token list. */
+  names: Tok[][]
+  /** Tokens of the délégation / gouvernorat it belongs to. */
+  ctx: Tok[]
+  /** Folded name, for ties. */
+  len: number
+  /** Only generic words (« Médina », « Cité 2 »): never a guess on its own. */
+  generic: boolean
+}
+
+const GENERIC = new Set(['medina', 'mdina', 'cite', 'hay', 'nord', 'sud', 'est', 'ouest', 'centre', 'residence', 'nouvelle', 'jadida', 'مدينه', 'حي'])
+
+function tok(t: string): Tok {
+  const alt = withoutFusedArticle(t)
+  return { t, alt, sk: geoSkeleton(t), skAlt: alt ? geoSkeleton(alt) : null }
+}
+
+const meaningful = (t: string) => !GEO_STOPWORDS.has(t) && (t.length > 1 || /\d/.test(t))
+
+function nameToks(name: string | null | undefined): Tok[][] {
+  if (!name) return []
+  return nameTokenVariants(name)
+    .map((v) => v.filter(meaningful).map(tok))
+    .filter((v) => v.length > 0)
+}
+
+function queryToks(q: string): Tok[] {
+  return geoTokens(applyGeoAliases(geoTokens(q).join(' ')))
+    .filter(meaningful)
+    .map(tok)
+}
+
+let index: Entry[] | null = null
+
+/** Every gouvernorat, délégation and localité of the reference data (built once, kept in memory). */
+export function geoIndex(): Entry[] {
+  if (index) return index
+  const out: Entry[] = []
+  const add = (place: GeoPlace, name: string, ar: string | null, ctxNames: Array<string | null>) => {
+    const names = [...nameToks(name), ...nameToks(ar)]
+    if (!names.length) return
+    const ctx = ctxNames.flatMap((n) => nameToks(n).flat())
+    const generic = names.every((v) => v.every((x) => GENERIC.has(x.t) || /^\d+$/.test(x.t)))
+    out.push({ place, names, ctx, len: name.length, generic })
+  }
+  for (const gov of Object.keys(TN_DELEGATIONS)) {
+    const govAr = governorateLabel(gov, 'ar')
+    const governorateAr = govAr && govAr !== gov ? govAr : null
+    add(
+      { kind: 'governorate', locality: null, localityAr: null, delegation: null, delegationAr: null, governorate: gov, governorateAr, zip: null },
+      gov,
+      governorateAr,
+      [],
+    )
+    for (const [del, delAr] of TN_DELEGATIONS[gov]) {
+      const locs = TN_LOCALITIES[`${gov}|${del}`] ?? []
+      const delKey = geoTokens(del).join(' ')
+      // The délégation's own post office (locality of the same name), else its only code postal.
+      const zips = [...new Set(locs.map((l) => l[1]).filter((z): z is string => Boolean(z)))]
+      const own = locs.find((l) => l[1] && geoTokens(l[0]).join(' ') === delKey)?.[1] ?? null
+      add(
+        { kind: 'delegation', locality: null, localityAr: null, delegation: del, delegationAr: delAr, governorate: gov, governorateAr, zip: own ?? (zips.length === 1 ? zips[0] : null) },
+        del,
+        delAr,
+        [gov, governorateAr],
+      )
+      for (const [name, zip, ar] of locs) {
+        add(
+          { kind: 'locality', locality: name, localityAr: ar ?? null, delegation: del, delegationAr: delAr, governorate: gov, governorateAr, zip },
+          name,
+          ar ?? null,
+          [del, delAr, gov, governorateAr],
+        )
+      }
+    }
+  }
+  index = out
+  return out
+}
+
+/** How well a query word matches a place word: 3 exact, 2 same skeleton, prefixes while typing. */
+function wordScore(q: Tok, e: Tok, typing: boolean): number {
+  if (q.t === e.t || q.t === e.alt || (q.alt != null && q.alt === e.t)) return 3
+  if (/^\d+$/.test(q.t) || /^\d+$/.test(e.t)) return 0
+  if (q.sk.length >= 2 && (q.sk === e.sk || q.sk === e.skAlt || (q.skAlt != null && q.skAlt === e.sk))) return 2
+  if (!typing) return 0
+  if (q.t.length >= 2 && (e.t.startsWith(q.t) || (e.alt?.startsWith(q.t) ?? false))) return 1.6
+  if (q.t.length >= 3 && q.sk.length >= 2 && e.sk.startsWith(q.sk)) return 1
+  return 0
+}
+
+function bestIn(q: Tok, toks: Tok[], typing: boolean): { score: number; at: number } {
+  let score = 0
+  let at = -1
+  toks.forEach((e, i) => {
+    const s = wordScore(q, e, typing)
+    if (s > score) {
+      score = s
+      at = i
+    }
+  })
+  return { score, at }
+}
+
+const KIND_RANK: Record<GeoPlaceKind, number> = { governorate: 0.6, delegation: 0.4, locality: 0 }
+
+/** Places matching what the agent types: every word must match the name, its délégation / gouvernorat or the code postal. */
+function typedScore(e: Entry, qs: Tok[]): number {
+  let best = 0
+  for (const name of e.names) {
+    const used = new Map<number, number>()
+    let score = 0
+    let onName = 0
+    let onZip = 0
+    let ok = true
+    for (const q of qs) {
+      const n = bestIn(q, name, true)
+      if (n.score > 0) {
+        score += n.score
+        used.set(n.at, Math.max(used.get(n.at) ?? 0, n.score))
+        onName += 1
+        continue
+      }
+      const c = bestIn(q, e.ctx, true)
+      if (c.score > 0) {
+        score += c.score * 0.55
+        continue
+      }
+      if (/^\d{2,4}$/.test(q.t) && e.place.zip?.startsWith(q.t)) {
+        score += 2
+        onZip += 1
+        continue
+      }
+      ok = false
+      break
+    }
+    // A code postal alone lists its localités; otherwise at least one word must be the place's own name.
+    if (!ok || (onName === 0 && onZip < qs.length)) continue
+    // Name covered, weighted by how exactly each of its words matched (an exact « Marsa » beats a look-alike).
+    const coverage = [...used.values()].reduce((a, b) => a + b, 0) / (3 * name.length)
+    const full = used.size === name.length
+    const total = score + coverage * 2 + (full ? KIND_RANK[e.place.kind] : 0) + (e.place.zip ? 0.2 : 0)
+    if (total > best) best = total
+  }
+  return best
+}
+
+/** Places named in a free text (the address as the customer typed it): every word of the name must appear. */
+function guessScore(e: Entry, qs: Tok[], zips: Set<string>): number {
+  let best = 0
+  for (const name of e.names) {
+    let score = 0
+    let ok = true
+    const taken = new Set<number>()
+    for (const w of name) {
+      const hit = bestIn(w, qs, false)
+      if (hit.score === 0) {
+        ok = false
+        break
+      }
+      score += hit.score
+      taken.add(hit.at)
+    }
+    if (!ok) continue
+    // Words of the text not used by the name that confirm its délégation / gouvernorat (each word counted once).
+    const ctxHits = qs.filter((q, i) => !taken.has(i) && bestIn(q, e.ctx, false).score > 0).length
+    if (e.generic && ctxHits === 0) continue
+    const total = score + ctxHits * 1.5 + (e.place.zip && zips.has(e.place.zip) ? 4 : 0) + (e.place.zip ? 0.1 : 0)
+    if (total > best) best = total
+  }
+  return best
+}
+
+const placeKey = (p: GeoPlace) => `${p.kind}|${p.governorate}|${p.delegation ?? ''}|${(p.locality ?? '').toLowerCase()}|${p.zip ?? ''}`
+
+/**
+ * Search the Tunisian places. `typed`: what the agent types in the address search (prefixes, every word must match).
+ * `guess`: the customer's raw address, best (most specific) place first.
+ */
+export function searchGeo(q: string, opts: { limit?: number; mode?: 'typed' | 'guess' } = {}): GeoPlace[] {
+  const limit = Math.min(Math.max(opts.limit ?? 8, 1), 20)
+  const qs = queryToks(q)
+  if (!qs.length) return []
+  const mode = opts.mode ?? 'typed'
+  const zips = new Set(geoTokens(q).filter((t) => /^\d{4}$/.test(t)))
+  const scored: Array<{ e: Entry; s: number }> = []
+  for (const e of geoIndex()) {
+    const s = mode === 'guess' ? guessScore(e, qs, zips) : typedScore(e, qs)
+    if (s > 0) scored.push({ e, s })
+  }
+  scored.sort((a, b) => b.s - a.s || a.e.len - b.e.len)
+  const seen = new Set<string>()
+  const out: GeoPlace[] = []
+  for (const { e } of scored) {
+    const k = placeKey(e.place)
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(e.place)
+    if (out.length >= limit) break
+  }
+  return out
+}
