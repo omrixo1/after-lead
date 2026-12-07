@@ -69,6 +69,12 @@ export type ChannelOptions = {
     color?: string | null
     shopDomain?: string | null
   }>
+  /** Shopify stores requested in this workspace whose custom app is not connected yet. */
+  pendingStores?: Array<{
+    requestId: string
+    shopDomain: string
+    status: 'REQUESTED' | 'IN_PROGRESS' | 'READY_TO_INSTALL'
+  }>
   /** true = the member only sees their allowed stores. */
   restricted?: boolean
   channels: Array<{

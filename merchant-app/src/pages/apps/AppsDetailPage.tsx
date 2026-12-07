@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, Store } from 'lucide-react'
@@ -22,6 +23,8 @@ import {
 } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { useI18n } from '@/lib/i18n'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
 import { FulfillmentAppPage } from './FulfillmentAppPage'
@@ -47,6 +50,8 @@ export function AppsDetailPage() {
   const { provider = '' } = useParams()
   const { t } = useI18n()
   const { token, user } = useAuth()
+  const qc = useQueryClient()
+  const scope = useQueryScope()
   const manageApps = canManageApps(user)
   const [meta, setMeta] = useState<AppCatalogItem | null>(
     () => peekAppsCatalog()?.find((item) => item.key === provider) ?? null,
@@ -72,6 +77,8 @@ export function AppsDetailPage() {
 
   function reload(opts?: { soft?: boolean }) {
     if (!token || !provider) return
+    // Pending / newly connected stores show in the account menu.
+    if (isShopify && scope) void qc.invalidateQueries({ queryKey: queryKeys.config.channels(scope) })
     if (!opts?.soft) setError(null)
     if (!opts?.soft) {
       setLoadingView(isGuided)

@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthContext, type AuthContextValue } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
-import { AccountSwitcher, CONNECT_SHOPIFY_STORE_PATH } from '@/components/layout/account-switcher'
+import {
+  AccountSwitcher,
+  CONNECT_SHOPIFY_STORE_PATH,
+  SHOPIFY_INTEGRATION_PATH,
+} from '@/components/layout/account-switcher'
 import { SidebarStateProvider } from '@/components/layout/shell-frame'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { requestOpenAccountSwitcher } from '@/lib/account-switcher-events'
@@ -107,6 +111,7 @@ function mount(
   opts: {
     storeCount?: number
     boutiques?: ChannelOptions['boutiques']
+    pendingStores?: ChannelOptions['pendingStores']
     selectedBoutiqueId?: string | null
     restricted?: boolean
     workspaceCount?: number
@@ -128,6 +133,7 @@ function mount(
   const channelOptions: ChannelOptions = {
     boutiques: opts.boutiques ?? Array.from({ length: storeCount }, (_, i) => boutique(i + 1)),
     channels: [],
+    pendingStores: opts.pendingStores ?? [],
     restricted,
   }
   fetchChannelOptionsMock.mockResolvedValue(channelOptions)
@@ -280,6 +286,35 @@ describe('AccountSwitcher', () => {
     })
     expect(currentLocation).toBe(CONNECT_SHOPIFY_STORE_PATH)
     expect(document.body.textContent ?? '').not.toContain('Nouvel espace')
+  })
+
+  it('shows a requested Shopify store as « En attente de connexion » (not selectable) and opens its connection flow', async () => {
+    mount({
+      boutiques: [boutique(1, { shopDomain: 'vea.myshopify.com' })],
+      pendingStores: [{ requestId: 'r1', shopDomain: 'aura-tn.myshopify.com', status: 'IN_PROGRESS' }],
+    })
+    await openMenu()
+    expect(options()).toHaveLength(2)
+    const pending = popover()!.querySelector<HTMLElement>('[data-testid="account-switcher-pending"]')!
+    expect(pending.textContent).toContain('aura-tn.myshopify.com')
+    expect(pending.textContent).toContain('En attente de connexion')
+    expect(pending.querySelector('[role="option"]')).toBeNull()
+    await act(async () => {
+      pending.querySelector('button')!.click()
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(currentLocation).toBe(SHOPIFY_INTEGRATION_PATH)
+    expect(patchPreferencesMock).not.toHaveBeenCalled()
+  })
+
+  it('pending stores are read-only for members who cannot manage apps', async () => {
+    mount({
+      role: 'AGENT',
+      pendingStores: [{ requestId: 'r1', shopDomain: 'aura-tn.myshopify.com', status: 'REQUESTED' }],
+    })
+    await openMenu()
+    const btn = popover()!.querySelector<HTMLButtonElement>('[data-testid="account-switcher-pending"] button')!
+    expect(btn.disabled).toBe(true)
   })
 
   it('hides « Ajouter une boutique » for non-admin roles (AGENT)', async () => {

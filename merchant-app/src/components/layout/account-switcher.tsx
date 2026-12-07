@@ -6,6 +6,7 @@ import {
   Check,
   ChevronsUpDown,
   CirclePlus,
+  Clock,
   Layers,
   LogOut,
   UserRound,
@@ -59,7 +60,8 @@ import {
 
 /** Search field only appears past this many stores. */
 const ACCOUNT_SWITCHER_SEARCH_THRESHOLD = 6
-export const CONNECT_SHOPIFY_STORE_PATH = '/app/settings/integrations/p/shopify?add=1'
+export const SHOPIFY_INTEGRATION_PATH = '/app/settings/integrations/p/shopify'
+export const CONNECT_SHOPIFY_STORE_PATH = `${SHOPIFY_INTEGRATION_PATH}?add=1`
 
 const ROLE_KEY: Record<MembershipRole, MessageKey> = {
   OWNER: 'workspace.role.OWNER',
@@ -176,14 +178,20 @@ function Chip({ children }: { children: ReactNode }) {
 
 function MenuRow({
   icon,
+  leading,
   children,
+  description,
   hint,
   tone,
   disabled,
   onClick,
 }: {
-  icon: ReactNode
+  icon?: ReactNode
+  /** Replaces the 24px icon box (e.g. a store mark). */
+  leading?: ReactNode
   children: ReactNode
+  /** Second line (44px row). */
+  description?: ReactNode
   hint?: string
   tone?: 'critical'
   disabled?: boolean
@@ -196,10 +204,25 @@ function MenuRow({
       disabled={disabled}
       onClick={onClick}
       onMouseEnter={focusOnHover}
-      className={cn(rowClass, 'h-[36px]', tone === 'critical' && 'text-[#c70a24] dark:text-[#ff8a80]')}
+      className={cn(
+        rowClass,
+        description ? 'h-[44px]' : 'h-[36px]',
+        tone === 'critical' && 'text-[#c70a24] dark:text-[#ff8a80]',
+      )}
     >
-      <RowIcon tone={tone}>{icon}</RowIcon>
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {leading ?? <RowIcon tone={tone}>{icon}</RowIcon>}
+      {description ? (
+        <span className="flex min-w-0 flex-1 flex-col items-start">
+          <span dir="auto" className="block max-w-full truncate font-medium leading-[17px]">
+            {children}
+          </span>
+          <span className={cn('flex max-w-full items-center gap-[4px] text-body-sm leading-[16px]', secondaryText)}>
+            {description}
+          </span>
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">{children}</span>
+      )}
       {hint ? <Chip>{hint}</Chip> : null}
     </button>
   )
@@ -238,6 +261,7 @@ export function AccountSwitcher() {
     boutiqueId,
     boutique: activeBoutique,
     boutiques,
+    pendingStores,
     select: selectBoutique,
   } = useStoreScope()
 
@@ -277,6 +301,10 @@ export function AccountSwitcher() {
         (b.shopDomain ?? '').toLowerCase().includes(trimmedQuery),
     )
   }, [boutiques, trimmedQuery])
+  const filteredPending = useMemo(() => {
+    if (!trimmedQuery) return pendingStores
+    return pendingStores.filter((p) => p.shopDomain.toLowerCase().includes(trimmedQuery))
+  }, [pendingStores, trimmedQuery])
 
   const switchMut = useMutation({
     mutationFn: (row: WorkspaceRow) => switchWorkspace(token!, row.tenantId),
@@ -447,7 +475,8 @@ export function AccountSwitcher() {
     return n >= 1 && n <= STORE_SHORTCUT_MAX ? storeShortcutLabel(n) : null
   }
   const allSelected = boutiqueId === null
-  const noStoreMatches = !showAllOption && filteredBoutiques.length === 0
+  const noStoreMatches =
+    !showAllOption && filteredBoutiques.length === 0 && filteredPending.length === 0
 
   const trigger = collapsed ? (
     <button
@@ -644,6 +673,26 @@ export function AccountSwitcher() {
               )
             })}
           </div>
+          {filteredPending.length > 0 ? (
+            <div data-testid="account-switcher-pending">
+              {filteredPending.map((p) => (
+                <MenuRow
+                  key={p.requestId}
+                  leading={<StoreMark name={p.shopDomain} seed={p.requestId} sizePx={28} />}
+                  description={
+                    <>
+                      <Clock className="size-3 shrink-0" aria-hidden />
+                      <span className="truncate">{t('acct.pendingStore')}</span>
+                    </>
+                  }
+                  disabled={busy || !canAddStore}
+                  onClick={() => closeThen(() => navigate(SHOPIFY_INTEGRATION_PATH))}
+                >
+                  {p.shopDomain}
+                </MenuRow>
+              ))}
+            </div>
+          ) : null}
           {canAddStore ? (
             <MenuRow
               icon={<CirclePlus aria-hidden />}

@@ -6,12 +6,16 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  Inject,
+  Logger,
+  Optional,
   Param,
   Post,
   Query,
   Req,
   Res,
   UseGuards,
+  forwardRef,
 } from '@nestjs/common'
 import { MembershipRole } from '@prisma/client'
 import type { Request, Response } from 'express'
@@ -26,6 +30,7 @@ import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { PrismaService } from '../prisma/prisma.service'
+import { SalesChannelsService } from '../sales-channels/sales-channels.service'
 import { AppRegistry } from './core/app-registry'
 import { ConnectionRequestsService } from './core/connection-requests.service'
 import { ConnectionsService } from './core/connections.service'
@@ -43,6 +48,8 @@ const MANAGE_APPS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
 @SkipTenantCheck()
 @RequireAudience(TOKEN_AUDIENCE_APP)
 export class AppsController {
+  private readonly logger = new Logger(AppsController.name)
+
   constructor(
     private readonly registry: AppRegistry,
     private readonly connections: ConnectionsService,
@@ -52,6 +59,9 @@ export class AppsController {
     private readonly reconcileService: ReconcileService,
     private readonly publicApi: PublicApiUrlService,
     private readonly integrations: IntegrationsService,
+    @Optional()
+    @Inject(forwardRef(() => SalesChannelsService))
+    private readonly salesChannels?: SalesChannelsService,
   ) {}
 
   @Get('catalog')
@@ -372,6 +382,15 @@ export class AppsController {
     }
     const result = await adapter.handleOAuthCallback(query)
     await this.connectionRequests.completeForConnection(result.connection.id)
+    // The new store's Boutique + SalesChannel exist as soon as it connects (not only at its first order),
+    // so the store menu swaps « En attente de connexion » for the brand right away.
+    await this.salesChannels
+      ?.resolveForConnection(this.prisma, result.connection.tenantId, result.connection.id)
+      .catch((err) => {
+        this.logger.warn(
+          `boutique for connection ${result.connection.id}: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      })
     const settings = (result.connection.settings as Record<string, unknown> | null) ?? {}
     const path =
       typeof settings.frontendPath === 'string' && settings.frontendPath.startsWith('/')

@@ -54,6 +54,10 @@ export type StoreScopeBoutique = {
  * (for restricted members, backend `StoreAccessService` narrows `null` to their allowed stores).
  */
 const EMPTY_BOUTIQUES: StoreScopeBoutique[] = []
+const EMPTY_PENDING: StoreScopePendingStore[] = []
+
+/** Shopify store requested in this workspace whose custom app is not connected yet. */
+export type StoreScopePendingStore = { requestId: string; shopDomain: string }
 
 export function useStoreScope() {
   const { token } = useAuth()
@@ -70,6 +74,7 @@ export function useStoreScope() {
   })
 
   const boutiques: StoreScopeBoutique[] = optionsQ.data?.boutiques ?? EMPTY_BOUTIQUES
+  const pendingStores: StoreScopePendingStore[] = optionsQ.data?.pendingStores ?? EMPTY_PENDING
   const restricted = optionsQ.data?.restricted === true
   const locked = restricted && boutiques.length === 1
   const valid = (id: string | null | undefined) =>
@@ -139,6 +144,7 @@ export function useStoreScope() {
     boutiqueId,
     boutique,
     boutiques,
+    pendingStores,
     restricted,
     locked,
     loading: optionsQ.isLoading || prefsQ.isLoading,

@@ -1261,6 +1261,46 @@ export class SalesChannelsService {
       }
     })
     const channels = channelsRaw.map(({ logo: _logo, connection: _connection, ...rest }) => rest)
-    return { boutiques, channels, restricted: Boolean(scope?.boutiqueIds) }
+    const pendingStores = scope?.boutiqueIds ? [] : await this.listPendingStores(tenantId, channelsRaw)
+    return { boutiques, channels, pendingStores, restricted: Boolean(scope?.boutiqueIds) }
+  }
+
+  /**
+   * Shopify stores requested in this workspace but not connected yet (each store = its own custom app,
+   * credentials registered by our team). Shown in the store menu as « En attente de connexion ».
+   */
+  private async listPendingStores(
+    tenantId: string,
+    channels: Array<{ integration: string; connection: { externalAccountId: string; status: string } | null }>,
+  ): Promise<Array<{ requestId: string; shopDomain: string; status: ConnectionRequestStatus }>> {
+    const requests = await this.prisma.connectionRequest.findMany({
+      where: {
+        tenantId,
+        provider: 'shopify',
+        status: {
+          in: [
+            ConnectionRequestStatus.REQUESTED,
+            ConnectionRequestStatus.IN_PROGRESS,
+            ConnectionRequestStatus.READY_TO_INSTALL,
+          ],
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, externalAccountId: true, status: true },
+    })
+    const connected = new Set(
+      channels
+        .filter((c) => c.integration === 'shopify' && c.connection?.status === 'CONNECTED')
+        .map((c) => c.connection!.externalAccountId.toLowerCase()),
+    )
+    const seen = new Set<string>()
+    return requests
+      .filter((r) => {
+        const shop = r.externalAccountId.toLowerCase()
+        if (connected.has(shop) || seen.has(shop)) return false
+        seen.add(shop)
+        return true
+      })
+      .map((r) => ({ requestId: r.id, shopDomain: r.externalAccountId, status: r.status }))
   }
 }
