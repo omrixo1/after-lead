@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { formatMoney } from '@afterlead/shared'
 import { CalendarDays, Clock, Filter, ShoppingCart } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
@@ -57,7 +57,7 @@ import {
 import { buildStageFlow, flowStepTotal, type FlowStep } from '@/lib/order-flow-stages'
 import { useStageLabel } from '@/lib/stage-label'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { formatRelativeAgo } from '@/lib/relative-ago'
+import { RelativeTime } from '@/components/shared/relative-time'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
@@ -191,16 +191,24 @@ export function HomePage() {
 
   const numFmt = useMemo(() => new Intl.NumberFormat(locale), [locale])
 
-  const [nowMs, setNowMs] = useState(() => Date.now())
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000)
-    return () => window.clearInterval(id)
-  }, [])
   const stamp = attentionQ.data?.generatedAt ?? data?.generatedAt
-  const updatedLabel = stamp ? formatRelativeAgo(new Date(stamp).getTime(), locale, nowMs) : ''
 
-  const series = data?.series ?? []
+  const seriesData = data?.series
+  const series = useMemo(() => seriesData ?? [], [seriesData])
   const chartRangeDays = rangeDaysOf(series)
+  const ordersFlat = useMemo(
+    () =>
+      series.map((d) => ({
+        day: d.day,
+        orders: d.confirmed + d.pending + d.cancelled + d.delivered,
+      })),
+    [series],
+  )
+  const ordersFlatSeries: ChartSeriesDef[] = useMemo(
+    () => [{ key: 'orders', label: t('home.chart.ordersTitle'), color: 'var(--chart-blue)' }],
+    [t],
+  )
+  const seriesRows = series as unknown as Array<Record<string, unknown>>
   const orderSeriesDefs: ChartSeriesDef[] = useMemo(
     () =>
       (['confirmed', 'delivered', 'pending', 'cancelled'] as const).map((key) => ({
@@ -436,7 +444,9 @@ export function HomePage() {
 
           {stamp && !cardsLoading ? (
             <p className="ms-auto shrink-0 text-body-sm tabular-nums text-content-secondary">
-              {t('home.updatedAgo', { ago: updatedLabel })}
+              <RelativeTime since={new Date(stamp).getTime()}>
+                {(ago) => t('home.updatedAgo', { ago })}
+              </RelativeTime>
             </p>
           ) : (
             <span className="ms-auto" />
@@ -561,17 +571,6 @@ export function HomePage() {
       ) : (
         <ChartGrid>
           {(() => {
-            const ordersFlat = series.map((d) => ({
-              day: d.day,
-              orders: d.confirmed + d.pending + d.cancelled + d.delivered,
-            }))
-            const ordersFlatSeries: ChartSeriesDef[] = [
-              {
-                key: 'orders',
-                label: t('home.chart.ordersTitle'),
-                color: 'var(--chart-blue)',
-              },
-            ]
             const ordersByStatus = ordersGroupBy === 'status'
             return (
               <ChartCard
@@ -583,11 +582,7 @@ export function HomePage() {
                 }
                 delta={data?.kpis.orders.delta ?? null}
                 series={ordersByStatus ? orderSeriesDefs : ordersFlatSeries}
-                data={
-                  (ordersByStatus ? series : ordersFlat) as unknown as Array<
-                    Record<string, unknown>
-                  >
-                }
+                data={ordersByStatus ? seriesRows : ordersFlat}
                 loading={chartLoading}
                 error={dashQ.isError && !data ? t('home.error') : null}
                 onRetry={() => void dashQ.refetch()}
@@ -599,7 +594,7 @@ export function HomePage() {
                 {({ hiddenKeys }) =>
                   ordersByStatus ? (
                     <ChartStackedBar
-                      data={series as unknown as Array<Record<string, unknown>>}
+                      data={seriesRows}
                       series={orderSeriesDefs}
                       locale={locale}
                       rangeDays={chartRangeDays}
@@ -629,7 +624,7 @@ export function HomePage() {
             }
             delta={data?.kpis.revenue.delta ?? null}
             series={revenueSeriesDefs}
-            data={series as unknown as Array<Record<string, unknown>>}
+            data={seriesRows}
             money
             loading={chartLoading}
             error={dashQ.isError && !data ? t('home.error') : null}
@@ -639,7 +634,7 @@ export function HomePage() {
           >
             {({ hiddenKeys }) => (
               <ChartLine
-                data={series as unknown as Array<Record<string, unknown>>}
+                data={seriesRows}
                 series={revenueSeriesDefs}
                 money
                 locale={locale}
@@ -658,7 +653,7 @@ export function HomePage() {
             }
             delta={data?.kpis.toCollect.delta ?? null}
             series={codSeriesDefs}
-            data={series as unknown as Array<Record<string, unknown>>}
+            data={seriesRows}
             money
             loading={chartLoading}
             error={dashQ.isError && !data ? t('home.error') : null}
@@ -668,7 +663,7 @@ export function HomePage() {
           >
             {({ hiddenKeys }) => (
               <ChartLine
-                data={series as unknown as Array<Record<string, unknown>>}
+                data={seriesRows}
                 series={codSeriesDefs}
                 money
                 locale={locale}

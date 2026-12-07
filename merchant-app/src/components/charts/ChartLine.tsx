@@ -8,7 +8,7 @@ import {
   YAxis,
 } from 'recharts'
 
-import { useId, useMemo, type CSSProperties } from 'react'
+import { memo, useId, useMemo, type CSSProperties } from 'react'
 import type { ChartSeriesDef } from '@/components/charts/chart-export'
 import {
   formatChartCompact,
@@ -21,7 +21,7 @@ import { foldOpenPayload, splitUnfinishedPeriod, OPEN_SUFFIX } from '@/component
 import { ChartRevealClip } from '@/components/charts/ChartRevealClip'
 import { chartDatasetKey, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 
-export function ChartLine({
+function ChartLineView({
   data,
   xKey = 'day',
   series,
@@ -148,3 +148,6 @@ export function ChartLine({
     </div>
   )
 }
+
+/** Memoised: a parent re-render with the same data does not re-render Recharts. */
+export const ChartLine = memo(ChartLineView)

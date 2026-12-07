@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react'
+import { memo, useId, type CSSProperties } from 'react'
 import { CHART_COMPARE, CHART_THEME } from '@/components/charts/chart-tokens'
 import { svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 
@@ -7,7 +7,7 @@ import { svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
  * `openEnd`: the last bucket is still in progress, so its segment is drawn dotted.
  * Load reveal: left → right wipe (500 ms) when a new series arrives.
  */
-export function Sparkline({
+function SparklineView({
   values,
   compare,
   color = 'var(--chart-blue)',
@@ -115,3 +115,6 @@ function toPoints(values: number[], width: number, height: number): Array<[numbe
 function toPath(points: Array<[number, number]>): string {
   return points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ')
 }
+
+/** Memoised: a parent re-render with the same data does not re-render Recharts. */
+export const Sparkline = memo(SparklineView)

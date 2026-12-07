@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { RollingNumber } from '@afterlead/ui'
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 
@@ -16,7 +17,7 @@ export type DonutSlice = {
 /**
  * Donut §8: 14px thickness, center total 20px/650 + optional delta. Load reveal: clockwise sweep.
  */
-export function ChartDonut({
+function ChartDonutView({
   slices,
   totalLabel,
   delta,
@@ -80,3 +81,6 @@ export function ChartDonut({
     </div>
   )
 }
+
+/** Memoised: a parent re-render with the same data does not re-render Recharts. */
+export const ChartDonut = memo(ChartDonutView)

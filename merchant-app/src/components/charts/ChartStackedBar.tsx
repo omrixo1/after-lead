@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { memo, type CSSProperties } from 'react'
 import {
   Bar,
   BarChart,
@@ -53,7 +53,7 @@ function RevealBar({ revealing, run, ...props }: BarShapeProps & { revealing: bo
   )
 }
 
-export function ChartStackedBar({
+function ChartStackedBarView({
   data,
   xKey = 'day',
   series,
@@ -151,3 +151,6 @@ export function ChartStackedBar({
     </div>
   )
 }
+
+/** Memoised: a parent re-render with the same data does not re-render Recharts. */
+export const ChartStackedBar = memo(ChartStackedBarView)
