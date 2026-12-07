@@ -26,6 +26,7 @@ export function ScheduleDeliveryPanel(props: {
   keyboard?: boolean
   onSubmit: (schedule: DeliverySchedule) => void
   onClose: () => void
+  className?: string
 }) {
   const { t } = useI18n()
   const today = tunisToday()
@@ -71,7 +72,7 @@ export function ScheduleDeliveryPanel(props: {
   })
 
   return (
-    <div className="mt-3 rounded-[12px] bg-success-soft/50 p-[10px]" data-testid="schedule-delivery-panel">
+    <div className={cn('mt-3 rounded-[12px] bg-success-soft/50 p-[10px]', props.className)} data-testid="schedule-delivery-panel">
       <div className="mb-2 flex items-center gap-2">
         <p className="text-body-sm font-medium text-content-secondary">{t('scheduledDelivery.panelTitle')}</p>
         <IconButton

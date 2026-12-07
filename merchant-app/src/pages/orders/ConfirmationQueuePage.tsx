@@ -14,14 +14,12 @@ import {
   EyeOff,
   FlaskConical,
   HelpCircle,
-  History,
   ListOrdered,
   MapPinOff,
   Package,
   PackageX,
   Pause,
   Phone,
-  PhoneCall,
   PhoneForwarded,
   PhoneMissed,
   PhoneOff,
@@ -29,7 +27,6 @@ import {
   Plus,
   Printer,
   RefreshCw,
-  ShoppingBag,
   Pencil,
   UserRound,
   SkipForward,
@@ -43,17 +40,18 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
 import { SkeletonBar, Spinner, TweenNumber, toast, useMotionEnabled } from '@afterlead/ui'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 
 import { useAuth } from '@/auth/auth-context'
 import { claimHelpKey } from '@/lib/keyboard-shortcuts'
 import { queryKeys } from '@/lib/query-keys'
 import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
+import { fetchGeoPlaceCoverage } from '@/lib/geo-api'
 import { LivreurPopover } from '@/components/livreur/LivreurPopover'
 import { livreurName, livreurUncoveredFor, useLivreursQuery } from '@/lib/livreur'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import {
   Modal,
   ModalBody,
@@ -307,10 +305,6 @@ function agentInitials(name: string): string {
   return name.trim().slice(0, 2).toUpperCase() || '?'
 }
 
-function money(n: number, currency = 'TND') {
-  return formatMoney(n, currency)
-}
-
 type SessionEndSummary = {
   agentName: string
   processed: number
@@ -520,6 +514,13 @@ export function CallHistoryCard({ order }: { order: ConfirmationOrderCard }) {
       <div className="mb-2 flex shrink-0 items-center gap-2">
         <h3 className="text-call-title text-foreground">{t('confirmationQueue.history.toggle')}</h3>
         <span className="ms-auto text-body-sm text-muted-foreground">{t('confirmationQueue.history.samePhone')}</span>
+        {order.history.count > 0 ? (
+          <span
+            className={cn('shrink-0 rounded px-1.5 py-0.5 text-body-xs', order.history.highRisk ? statusTone.red : dt.count)}
+          >
+            {t('confirmationQueue.history.returnRate', { rate: order.history.returnRate })}
+          </span>
+        ) : null}
       </div>
       {attempts.length === 0 && previous.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1 p-[16px] text-center">
@@ -802,6 +803,9 @@ function DecisionPanel(props: {
         ) : (
         <>
 
+        {/* « Livrer plus tard » opens over the panel, anchored to Confirmer: the outcome grid below never moves. */}
+        <Popover open={chipPanel === 'schedule'} onOpenChange={(open) => !open && onChipPanelChange('none')}>
+        <PopoverAnchor asChild>
         <div className="flex w-full shrink-0 overflow-hidden rounded-full">
           <button
             type="button"
@@ -933,6 +937,24 @@ function DecisionPanel(props: {
           </DropdownMenuContent>
         </DropdownMenu>
         </div>
+        </PopoverAnchor>
+        <PopoverContent
+          align="end"
+          sideOffset={6}
+          className="w-[360px] max-w-[calc(100vw-16px)] rounded-[16px] p-[6px]"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
+          <ScheduleDeliveryPanel
+            key={order.id}
+            mode="confirm"
+            disabled={disabled}
+            className="mt-0"
+            onSubmit={(deliverySchedule) => onOutcome('confirmed', { confirmStatus: 'CONFIRMED', deliverySchedule })}
+            onClose={() => onChipPanelChange('none')}
+          />
+        </PopoverContent>
+        </Popover>
         {reasonSlot.reservedRows > 0 ? (
           <ul
             className="mt-2 flex shrink-0 flex-col gap-1"
@@ -999,15 +1021,6 @@ function DecisionPanel(props: {
           </ul>
         ) : null}
 
-        {chipPanel === 'schedule' ? (
-          <ScheduleDeliveryPanel
-            key={order.id}
-            mode="confirm"
-            disabled={disabled}
-            onSubmit={(deliverySchedule) => onOutcome('confirmed', { confirmStatus: 'CONFIRMED', deliverySchedule })}
-            onClose={() => onChipPanelChange('none')}
-          />
-        ) : null}
         <div className="mt-3 grid grid-cols-2 gap-[10px]">
           <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
             <DropdownMenuTrigger asChild>
@@ -1285,8 +1298,6 @@ export function ConfirmationQueuePage() {
   useEffect(() => claimHelpKey(), [])
   /** Panneau décision en feuille basse (mobile / tablette). */
   const [mobileSheet, setMobileSheet] = useState(false)
-  /** Historique (appels + commandes passées) visible d’emblée. */
-  const [historyOpen, setHistoryOpen] = useState(true)
   const [internalNoteOpen, setInternalNoteOpen] = useState(false)
   const [deliveryNoteFocus, setDeliveryNoteFocus] = useState(false)
   /** « + Ajouter » popover. Lifted here only to pause background refreshes while it is open. */
@@ -1352,6 +1363,19 @@ export function ConfirmationQueuePage() {
     setCarrierMenuOpen(true)
   }
   const carrierPreview = carrierPreviewQ.data
+  // Same query as the address card's coverage badge (shared cache): the carrier tariff shown under « Livraison client ».
+  const feeGov = addressNow?.shippingGov ?? order?.shippingGov ?? ''
+  const feeDelegation = addressNow?.shippingCity ?? order?.shippingCity ?? ''
+  const carrierFeeQ = useQuery({
+    queryKey: queryScope
+      ? queryKeys.confirmation.geoSearch(queryScope, { gov: feeGov, delegation: feeDelegation, carrier: carrierPreview?.carrierId ?? '' })
+      : ['confirmation', 'geoSearch', 'place', 'off'],
+    queryFn: ({ signal }) =>
+      fetchGeoPlaceCoverage(token!, { gov: feeGov, delegation: feeDelegation, carrierAccountId: carrierPreview!.carrierId! }, signal),
+    enabled: Boolean(token && queryScope && carrierPreview?.carrierId && feeGov && feeDelegation),
+    staleTime: 60_000,
+  })
+  const carrierFee = carrierFeeQ.data?.items[0]?.coverage?.fee ?? null
   /** The order's carrier when it does not deliver the gouvernorat on the card (unsaved edit included). */
   const outOfZoneCarrierFor = (address: AddressValue | null) =>
     address && !zoneBlocks(address) && carrierPreview?.carrierId &&
@@ -3210,10 +3234,8 @@ export function ConfirmationQueuePage() {
                 attemptLine={`${order.attemptCount}/${order.maxAttempts ?? 5} ${t('confirmationQueue.meta.noAnswer')}`}
                 parcelBadge={parcelBadge}
                 onHistoryClick={() => {
-                  setHistoryOpen(true)
-                  window.setTimeout(() => {
-                    document.querySelector('[data-testid="confirmation-history"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-                  }, 0)
+                  const cards = [...document.querySelectorAll<HTMLElement>('[data-testid="call-history"]')]
+                  cards.find((el) => el.offsetParent !== null)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
                 }}
               />
 
@@ -3298,6 +3320,7 @@ export function ConfirmationQueuePage() {
                     onRemove={removeLine}
                     onAdd={addProduct}
                     onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}
+                    carrierFee={carrierFee}
                     addOpen={addOpen}
                     onAddOpenChange={setAddOpen}
                     busy={busy}
@@ -3447,139 +3470,9 @@ export function ConfirmationQueuePage() {
                 )}
               </div>
 
-              <div className={confirmShellCard} data-testid="confirmation-history">
-                <button
-                  type="button"
-                  onClick={() => setHistoryOpen((v) => !v)}
-                  aria-expanded={historyOpen}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left"
-                >
-                  <ChevronDown
-                    className={cn('size-4 shrink-0 text-content-secondary transition-transform', !historyOpen && '-rotate-90')}
-                  />
-                  <History className="size-4 shrink-0 text-content-secondary" />
-                  <span className={cn('text-button', dt.primary)}>{t('orderDrawer.tab.history')}</span>
-                  <span className={cn('text-button', dt.secondary, dt.nums)}>
-                    {t('confirmationQueue.history.summary', {
-                      calls: order.attempts?.length ?? 0,
-                      orders: order.history.count,
-                    })}
-                  </span>
-                  {order.history.count > 0 ? (
-                    <span
-                      className={cn(
-                        'ms-auto rounded px-1.5 py-0.5 text-body-xs',
-                        order.history.highRisk ? statusTone.red : dt.count,
-                      )}
-                    >
-                      {t('confirmationQueue.history.returnRate', { rate: order.history.returnRate })}
-                    </span>
-                  ) : null}
-                </button>
-                <Collapsible open={historyOpen}>
-                  <CollapsibleContent>
-                    <div className="grid gap-4 border-t border-surface-border-subtle px-3 py-3 sm:grid-cols-2 dark:border-white/[0.06]">
-                      <div>
-                        <h4 className={cn('mb-2 flex items-center gap-1.5 text-body-sm', dt.primary)}>
-                          <PhoneCall className="size-3.5 text-content-secondary" />
-                          {t('confirmationQueue.history.calls')}
-                          <span className={cn('rounded-full px-1.5 py-0.5 text-body-xs font-semibold tabular-nums', dt.count)}>
-                            {order.attempts?.length ?? 0}
-                          </span>
-                        </h4>
-                        {(order.attempts?.length ?? 0) === 0 ? (
-                          <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-surface-border px-3 py-4 text-center dark:border-white/10">
-                            <PhoneCall className="size-5 text-content-secondary" />
-                            <p className={cn('text-body-md', dt.primary)}>{t('confirmationQueue.history.noCalls')}</p>
-                            <p className={cn('text-body-sm', dt.secondary)}>
-                              {t('confirmationQueue.history.noCallsDesc')}
-                            </p>
-                          </div>
-                        ) : (
-                          <ul className="max-h-44 space-y-1 overflow-auto pe-1">
-                            {order.attempts!.map((a) => {
-                              const tone = callOutcomeTone(a.outcome)
-                              return (
-                                <li key={a.id} className="flex items-start gap-2.5 py-1">
-                                  <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', tone)} />
-                                  <span className="min-w-0 flex-1">
-                                    <span
-                                      className={cn(
-                                        'inline-flex items-center rounded px-1.5 py-0.5 text-body-xs',
-                                        tone,
-                                      )}
-                                    >
-                                      {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
-                                    </span>
-                                    <span className={cn('mt-0.5 block truncate text-body-sm tabular-nums', dt.secondary)}>
-                                      {formatHistoryWhen(a.createdAt)}
-                                      {a.agentName ? ` · ${a.agentName}` : ''}
-                                      {a.callbackAt ? t('confirmationQueue.meta.callback', { date: formatHistoryWhen(a.callbackAt) }) : ''}
-                                    </span>
-                                  </span>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                        )}
-                      </div>
-                      <div>
-                        <h4 className={cn('mb-2 flex items-center gap-1.5 text-body-sm', dt.primary)}>
-                          <ShoppingBag className="size-3.5 text-content-secondary" />
-                          {t('confirmationQueue.history.previous')}
-                          <span className={cn('rounded-full px-1.5 py-0.5 text-body-xs font-semibold tabular-nums', dt.count)}>
-                            {order.history.count}
-                          </span>
-                        </h4>
-                        {(order.history.items ?? []).length === 0 ? (
-                          <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-surface-border px-3 py-4 text-center dark:border-white/10">
-                            <ShoppingBag className="size-5 text-content-secondary" />
-                            <p className={cn('text-body-md', dt.primary)}>{t('confirmationQueue.history.noPrevious')}</p>
-                            <p className={cn('text-body-sm', dt.secondary)}>
-                              {t('confirmationQueue.history.firstOrder')}
-                            </p>
-                          </div>
-                        ) : (
-                          <ul className="max-h-44 space-y-1 overflow-auto pe-1">
-                            {(order.history.items ?? []).map((h) => {
-                              const bad = h.status === 'RETURNED' || h.status === 'CANCELLED'
-                              return (
-                                <li
-                                  key={h.id}
-                                  className={cn(
-                                    'rounded-md px-2 py-1.5',
-                                    bad && 'bg-critical-soft/60',
-                                  )}
-                                >
-                                  <span className="flex items-center gap-2">
-                                    <span className={cn('shrink-0 font-mono text-body-sm font-semibold', dt.nums, dt.primary)}>
-                                      {formatOrderRef(h.externalNumber, h.id)}
-                                    </span>
-                                    <span
-                                      className={cn(
-                                        'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-body-xs',
-                                        orderStatusTone(h.status),
-                                      )}
-                                    >
-                                      {orderStatusLabel(h.status)}
-                                    </span>
-                                    <span className={cn('ms-auto shrink-0 text-body-sm font-semibold tabular-nums', dt.primary, dt.nums)}>
-                                      {money(h.total, h.currency)}
-                                    </span>
-                                  </span>
-                                  <span className={cn('mt-0.5 block text-body-sm tabular-nums', dt.secondary)}>
-                                    {formatHistoryWhen(h.createdAt)}
-                                    {h.actorName ? ` · ${h.actorName}` : ''}
-                                  </span>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                        )}
-                      </div>
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
+              {/* Below lg the decision rail is hidden: the same history card closes the column there. */}
+              <div className="lg:hidden">
+                <CallHistoryCard order={order} />
               </div>
             </div>
             </motion.div>

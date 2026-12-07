@@ -74,6 +74,7 @@ export function OrderLinesEditor({
   lineBadge,
   feeBadge,
   totalAside,
+  carrierFee,
   busy,
   variant = 'default',
   lineBadgeAsBadge,
@@ -98,6 +99,8 @@ export function OrderLinesEditor({
   feeBadge?: ReactNode
   /** Next to the total (points…). */
   totalAside?: ReactNode
+  /** Carrier tariff for the address (information only, never added to what the customer pays). */
+  carrierFee?: number | null
   busy?: boolean
   variant?: 'default' | 'confirmation'
   /** When true with `confirmation`, wrap `lineBadge` output in a caution/success Badge (no truncation). */
@@ -337,7 +340,9 @@ export function OrderLinesEditor({
           </div>
         ) : null}
         <div className="flex items-center justify-between">
-          <span className={dt.secondary}>{t('confirmationQueue.totals.delivery')}</span>
+          <span className={dt.secondary}>
+            {confirmation ? t('confirmationQueue.totals.customerDelivery') : t('confirmationQueue.totals.delivery')}
+          </span>
           <span className="flex items-center gap-1.5">
             {feeEdit !== null ? (
               <>
@@ -424,6 +429,16 @@ export function OrderLinesEditor({
             )}
           </span>
         </div>
+        {carrierFee != null ? (
+          <div
+            className="flex items-center justify-between text-body-sm text-muted-foreground"
+            data-testid="carrier-fee"
+            title={t('confirmationQueue.totals.carrierFeeHint')}
+          >
+            <span>{t('confirmationQueue.totals.carrierFee')}</span>
+            <span className={cn('tabular-nums', dt.nums)}>{money(carrierFee, currency)}</span>
+          </div>
+        ) : null}
         <div
           className={cn(
             'flex items-center justify-between gap-2 border-t border-surface-border-subtle pt-2 dark:border-white/[0.06]',
