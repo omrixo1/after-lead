@@ -1,5 +1,10 @@
 /** API messages (CONFIRMATION_API_MESSAGES): `code` -> FR/EN/AR, merged into API_MESSAGES. */
 export const CONFIRMATION_API_MESSAGES = {
+  'scheduledDelivery.useRecallOutcome': {
+    fr: 'Commande déjà confirmée : choisissez « OK, envoyer », « Décaler la date » ou « Annuler ».',
+    en: 'Order already confirmed: choose « OK, ship it », « Change the date » or « Cancel ».',
+    ar: 'الطلبية مؤكدة مسبقًا: اختر « حسنًا، أرسل » أو « تغيير التاريخ » أو « إلغاء ».',
+  },
   'scheduledDelivery.invalid': {
     fr: 'Date de livraison invalide',
     en: 'Invalid delivery date',

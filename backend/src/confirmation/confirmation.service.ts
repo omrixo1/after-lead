@@ -1260,6 +1260,10 @@ export class ConfirmationService {
       }
     }
 
+    if (lock.order && lock.order.status === OrderStatus.CONFIRMED && isScheduleHeld(lock.order)) {
+      throw new BadRequestException(apiMessage('scheduledDelivery.useRecallOutcome'))
+    }
+
     const handleTimeMs = Math.max(0, Date.now() - lock.createdAt.getTime())
     const settings = await this.getSettingsCached(args.tenantId)
     const now = new Date()

@@ -245,6 +245,15 @@ describe('Scheduled delivery (« Confirmer · livrer plus tard »)', () => {
     expect(card?.recallTask).toBe(true)
     expect(card?.deliveryNotBefore).toBe(day)
 
+    // Ordinary call outcomes do not apply to a recall card.
+    const plain = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'no_answer', clientMutationId: `sd-plain-${order.id}`, skipNext: true },
+      agentToken,
+    )
+    expect(plain.status).toBe(400)
+
     const ok = await call('POST', '/confirmation/recall-outcome', { outcome: 'ship_ok' }, agentToken)
     expect(ok.status).toBeLessThan(300)
     const after = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
