@@ -4284,6 +4284,7 @@ export function OrdersRichPage() {
     return false
   }
   const activeTabId = orderedTabs.find((step) => isTabActive(step))?.id ?? null
+  const scheduledCount = countsQ.data?.scheduled ?? 0
 
   const measureStripFit = useCallback(() => {
     const strip = tabScroll.current
@@ -4295,13 +4296,15 @@ export function OrdersRichPage() {
     const ids = nodes.map((n) => n.dataset.measureTab ?? '')
     const widths = nodes.map((n) => n.getBoundingClientRect().width)
     const gap = 4
-    /** Priority when space is short: active → Toutes → En attente → En livraison → Prêt → rest. */
+    /** Priority when space is short: active → Toutes → En attente → Programmées (non-empty) → En livraison → Prêt → rest. */
     const stripRank = (id: string, index: number) => {
       if (id && id === activeTabId) return 0
       if (id === 'all') return 1
       const step = orderedTabs[index]
       const ui = String(step?.ui ?? id)
       if (ui === 'pending' || id === 'pending' || id === 'toConfirm' || ui === 'toConfirm') return 2
+      // « Programmées » stays on the strip (shown just before Plus) while it holds orders; empty, it is under Plus.
+      if (step?.flow?.scheduled === '1') return scheduledCount > 0 ? 2.5 : Number.POSITIVE_INFINITY
       if (
         id === 'inDelivery' ||
         ui === 'inDelivery' ||
@@ -4323,6 +4326,7 @@ export function OrdersRichPage() {
     let used = 0
     const fit = new Set<number>()
     for (const item of ranked) {
+      if (!Number.isFinite(item.rank)) continue
       const w = widths[item.i] ?? 0
       const need = w + (fit.size ? gap : 0)
       if (used + need > avail + 0.5) continue
@@ -4334,7 +4338,7 @@ export function OrdersRichPage() {
     setStripTabIds((prev) =>
       prev && prev.length === nextIds.length && prev.every((id, i) => id === nextIds[i]) ? prev : nextIds,
     )
-  }, [activeTabId, orderedTabs])
+  }, [activeTabId, orderedTabs, scheduledCount])
 
   useLayoutEffect(() => {
     measureStripFit()
