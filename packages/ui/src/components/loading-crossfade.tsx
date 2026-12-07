@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { cn } from '../cn'
 import { isColdBoot } from '../motion/cold-boot'
 import { useMotionEnabled } from '../motion/motion-env'
+import { useBatchedReveal } from './reveal-batch'
 import { RevealOnMountProvider, useRevealOnMount } from './reveal-on-mount'
 
 const CROSSFADE_MS = 150
@@ -67,16 +68,21 @@ export function useSkeletonExit(skeletonShown: boolean): boolean {
  * cached ones show their final state.
  */
 export function LoadingCrossfade({
-  loading,
+  loading: loadingProp,
   skeleton,
   children,
   className,
+  batch = true,
 }: {
   loading: boolean
   skeleton: ReactNode
   children: ReactNode
   className?: string
+  /** Join the reveal batch (see `useBatchedReveal`). Off when the caller already passes a batched flag. */
+  batch?: boolean
 }) {
+  const batchedLoading = useBatchedReveal(batch && loadingProp)
+  const loading = batch ? batchedLoading : loadingProp
   const motion = useMotionEnabled()
   const noHold = useSkeletonNoHold()
   const [prevLoading, setPrevLoading] = useState(loading)

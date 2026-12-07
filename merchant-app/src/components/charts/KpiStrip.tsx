@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { RevealOnMountProvider, RollingNumber, useMotionEnabled } from '@afterlead/ui'
+import { memo, useEffect, useState, type ReactNode } from 'react'
+import { RevealOnMountProvider, RollingNumber, useBatchedReveal, useMotionEnabled } from '@afterlead/ui'
 
 import { Sparkline } from '@/components/charts/Sparkline'
 import { CHART_CSS_VARS } from '@/components/charts/chart-tokens'
@@ -82,10 +82,10 @@ function ValueShimmer({ loading, children }: { loading?: boolean; children: Reac
  * List-page KPI strip (orders Polaris mockup):
  * period cell + KPI cells; label (dashed) / value+delta one line / sparkline 72×24 right.
  */
-export function KpiStrip({
+function KpiStripView({
   items,
   leading,
-  loading,
+  loading: loadingProp,
   className,
   'aria-label': ariaLabel,
 }: {
@@ -95,6 +95,7 @@ export function KpiStrip({
   className?: string
   'aria-label'?: string
 }) {
+  const loading = useBatchedReveal(Boolean(loadingProp))
   // Each finished load is a new dataset for the sparklines (they replay their reveal); cached
   // strips that never load show their final state.
   const [prevLoading, setPrevLoading] = useState(Boolean(loading))
@@ -207,3 +208,6 @@ export function KpiStrip({
     </RevealOnMountProvider>
   )
 }
+
+/** Memoised: a parent re-render with the same data does not re-render Recharts. */
+export const KpiStrip = memo(KpiStripView)

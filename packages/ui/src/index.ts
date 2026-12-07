@@ -97,6 +97,7 @@ export {
   ASYNC_TIMEOUT_MS,
 } from './components/async-boundary'
 export { LoadingCrossfade, useSkeletonExit } from './components/loading-crossfade'
+export { REVEAL_BATCH_WINDOW_MS, useBatchedReveal } from './components/reveal-batch'
 export { RollingNumber } from './components/rolling-number'
 export { RevealOnMountProvider, useRevealOnMount } from './components/reveal-on-mount'
 export { Input } from './components/input'

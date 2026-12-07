@@ -16,6 +16,7 @@ import {
   SkeletonBar,
   SkeletonChartPlot,
   surface,
+  useBatchedReveal,
 } from '@afterlead/ui'
 
 import {
@@ -82,7 +83,7 @@ export function ChartCard({
   xKey = 'day',
   money = false,
   children,
-  loading,
+  loading: loadingProp,
   error,
   onRetry,
   empty,
@@ -95,6 +96,7 @@ export function ChartCard({
   height = 240,
   legendBelow = true,
 }: ChartCardProps) {
+  const loading = useBatchedReveal(Boolean(loadingProp))
   const { t, locale } = useI18n()
   const cardRef = useRef<HTMLDivElement>(null)
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
@@ -157,7 +159,8 @@ export function ChartCard({
             <p className="text-body-sm mt-0.5 text-content-secondary">{subtitle}</p>
           ) : null}
           <LoadingCrossfade
-            loading={Boolean(loading) && headline == null}
+            batch={false}
+            loading={loading && headline == null}
             skeleton={<SkeletonBar value width={96} className="mt-3" />}
           >
             {headline != null || (delta != null && Number.isFinite(delta)) ? (
@@ -284,7 +287,7 @@ export function ChartCard({
 
       <div className="mt-3 min-h-0 flex-1">
         {loading || showsChart ? (
-          <LoadingCrossfade loading={Boolean(loading)} skeleton={<ChartSkeleton height={height} />}>
+          <LoadingCrossfade batch={false} loading={loading} skeleton={<ChartSkeleton height={height} />}>
             <RevealOnMountProvider value={sawNoChart}>{children({ hiddenKeys: hidden })}</RevealOnMountProvider>
           </LoadingCrossfade>
         ) : error ? (

@@ -17,6 +17,7 @@ import { AnimatePresence, usePresence } from 'motion/react'
 
 import { cn } from '../cn'
 import { IconButton } from '../components/button'
+import { useBatchedReveal } from '../components/reveal-batch'
 import { SkeletonBar, skeletonBarWidth } from '../components/skeleton'
 import {
   DropdownMenu,
@@ -133,7 +134,7 @@ function useRowMotion(children: ReactNode | null, enabled: boolean): RowMotion {
 
 export function DataTable({
   columns,
-  loading = false,
+  loading: loadingProp = false,
   skeletonRows = 8,
   isEmpty = false,
   empty,
@@ -190,6 +191,7 @@ export function DataTable({
   /** Stuck visual (divider / shadow) for the unified chrome. */
   stickyChromeStuck?: boolean
 }) {
+  const loading = useBatchedReveal(loadingProp)
   const sizes = dtDensity[density]
   const strings = useUiStrings()
   const motionEnabled = useMotionEnabled()

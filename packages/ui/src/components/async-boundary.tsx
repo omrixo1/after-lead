@@ -10,6 +10,7 @@ import { cn } from '../cn'
 import { isColdBoot } from '../motion/cold-boot'
 import { useMotionEnabled } from '../motion/motion-env'
 import { Button } from './button'
+import { useBatchedReveal } from './reveal-batch'
 import { RevealOnMountProvider, useRevealOnMount } from './reveal-on-mount'
 
 export const ASYNC_DELAY_MS = 250
@@ -35,7 +36,7 @@ type Phase = 'blank' | 'skeleton' | 'content' | 'error'
  *   par-dessus, s’efface en 120 ms (`.skeleton-crossfade-out`).
  */
 export function AsyncBoundary({
-  loading,
+  loading: loadingProp,
   error,
   onRetry,
   skeleton,
@@ -61,6 +62,7 @@ export function AsyncBoundary({
   retryLabel?: string
   className?: string
 }) {
+  const loading = useBatchedReveal(loadingProp)
   const afterParentSkeleton = useRevealOnMount()
   // Cold boot / right after a parent skeleton: no delay, the skeleton is there from the first frame.
   const [mountedAt] = useState(() =>
