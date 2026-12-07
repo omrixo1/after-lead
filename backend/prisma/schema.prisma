@@ -944,6 +944,12 @@ model Order {
   exchanges         Order[]        @relation("OrderExchange")
   /// Report de livraison, sans changer le statut.
   deliveryRescheduleAt DateTime?
+  /// « Confirmer · livrer plus tard » : livrer à partir de ce jour (Africa/Tunis). Null = pas programmée.
+  deliveryNotBefore DateTime?      @db.Date
+  /// Programmée : rappeler le client la veille de la libération (tâche dans Appels à confirmer via callbackAt).
+  recallBeforeShip  Boolean        @default(true)
+  /// Programmée et libérée (stock réservé, flux normal Préparation / Expédition). Null + deliveryNotBefore = en attente.
+  scheduleReleasedAt DateTime?
   /// Dossier transporteur ouvert (perte).
   carrierClaim      Boolean        @default(false)
   /// Montant encaissé lors d’une livraison partielle.
@@ -1157,6 +1163,7 @@ model Order {
   /// Late orphans / sent-before-today aggregates.
   @@index([tenantId, status, shipmentSyncedAt])
   @@index([tenantId, releasedToWarehouseAt])
+  @@index([tenantId, deliveryNotBefore])
   @@index([carrierAccountId])
   @@index([fulfillmentAccountId])
   @@index([fulfillmentExternalId])
@@ -3164,6 +3171,8 @@ model TenantShippingSettings {
   lotsAllowManualAttachForAgents Boolean @default(false)
   /// Vérifier par scan (étiquette) avant « Prêt à expédier ». Faux : l'impression passe directement la commande à Prêt à expédier.
   verifyLabelsByScan       Boolean      @default(true)
+  /// Commandes programmées (« livrer plus tard ») : libérées vers Préparation X jour(s) avant la date de livraison.
+  scheduledPrepLeadDays    Int          @default(1)
   updatedAt                DateTime     @updatedAt
 }
 
