@@ -5,8 +5,10 @@ import * as bcrypt from 'bcrypt'
 
 import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
+import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { DashboardService } from '../dashboard/dashboard.service'
 import { addDays, dayOf, scheduleToday, validateScheduleDay } from '../orders/scheduled-delivery'
+import { ScanDispatchService } from './scan-dispatch.service'
 import { ScheduledDeliveryService } from './scheduled-delivery.service'
 import { WarehouseReleaseService } from './warehouse-release.service'
 
@@ -318,6 +320,23 @@ describe('Scheduled delivery (« Confirmer · livrer plus tard »)', () => {
       actorRole: 'OWNER',
     })
     expect(home.attention.counts).toMatchObject({ scheduled: 2, scheduledThisWeek: 1, confirmedUnreleased: 0 })
+
+    // Parcel-only « Expédier »: no label printed for a held order before its release day.
+    await prisma.tenantInventorySettings.upsert({
+      where: { tenantId },
+      create: { tenantId, reservationMode: 'PARCEL_ONLY' },
+      update: { reservationMode: 'PARCEL_ONLY' },
+    })
+    const metaCache = app.get(TenantMetaCacheService)
+    metaCache.invalidatePrefix(TenantMetaCacheService.settingsKey(tenantId))
+    try {
+      const toPrint = await app.get(ScanDispatchService).toPrint(tenantId)
+      expect(toPrint.orderIds).not.toContain(soon.id)
+      expect(toPrint.orderIds).not.toContain(far.id)
+    } finally {
+      await prisma.tenantInventorySettings.deleteMany({ where: { tenantId } })
+      metaCache.invalidatePrefix(TenantMetaCacheService.settingsKey(tenantId))
+    }
   })
 
   it('changing the date is logged in the journal; past or Sunday dates are refused', async () => {

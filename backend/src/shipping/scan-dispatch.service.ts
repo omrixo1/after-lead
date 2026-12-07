@@ -23,6 +23,7 @@ import { apiMessage } from '../common/api-text'
 import { allLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { runScheduledJob } from '../common/run-job'
 import { assertDelegationInGovernorate } from '../orders/delegation-guard'
+import { NOT_SCHEDULE_HELD } from '../orders/scheduled-delivery'
 import { CARRIER_NONE } from '../common/feature-flags'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { normalizeTnPhone } from '../apps/core/normalized-order'
@@ -720,7 +721,8 @@ export class ScanDispatchService implements OnModuleInit {
   async toPrint(tenantId: string, storeIds?: string[]) {
     await this.assertParcelOnly(tenantId)
     const rows = await this.prisma.order.findMany({
-      where: { tenantId, status: OrderStatus.CONFIRMED, cancelled: false, ...this.storeFilter(storeIds) },
+      // « Livrer plus tard » orders stay out until their release day (no bag reserved yet).
+      where: { tenantId, status: OrderStatus.CONFIRMED, cancelled: false, ...NOT_SCHEDULE_HELD, ...this.storeFilter(storeIds) },
       orderBy: { createdAt: 'asc' },
       take: TO_PRINT_LIMIT,
       select: {
@@ -1088,6 +1090,7 @@ export class ScanDispatchService implements OnModuleInit {
             WHERE o."tenantId" = ${tenantId}
               AND o.status = 'CONFIRMED'::"OrderStatus"
               AND o.cancelled = false
+              AND (o."deliveryNotBefore" IS NULL OR o."scheduleReleasedAt" IS NOT NULL)
               AND (
                 o."labelPrintedAt" IS NULL
                 OR COALESCE(o."labelPrintedVersion", 1) IS DISTINCT FROM o."labelVersion"
