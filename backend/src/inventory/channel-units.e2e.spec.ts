@@ -175,6 +175,8 @@ describe('Channel units per item (ProductMapping.unitsPerItem)', () => {
     await prisma.productMapping.deleteMany({ where: { connection: { tenantId } } })
     await prisma.brandListing?.deleteMany({ where: { tenantId } }).catch(() => undefined)
     await prisma.channelProduct.deleteMany({ where: { connection: { tenantId } } })
+    await prisma.variant.updateMany({ where: { tenantId }, data: { packTemplateId: null } })
+    await prisma.wmsPackTemplate.deleteMany({ where: { tenantId } })
     await prisma.variant.deleteMany({ where: { tenantId } })
     await prisma.product.deleteMany({ where: { tenantId } })
     await prisma.stockRule.deleteMany({ where: { tenantId } })
@@ -251,6 +253,13 @@ describe('Channel units per item (ProductMapping.unitsPerItem)', () => {
     expect(out.failed).toEqual([])
     expect(out.converted).toEqual([{ mappingId: item2.mappingId, n: 2, ordersRewritten: 1 }])
     expect((await mappingOf('2')).unitsPerItem).toBe(2)
+    // A confirmed multiplier is an offer size: the product gets its « Unité » and ×2 bag formats.
+    const variantId = (await mappingOf('2')).variantId!
+    const formats = await prisma.wmsPackTemplate.findMany({
+      where: { tenantId, active: true, lines: { every: { variantId } } },
+      select: { lines: { select: { qty: true } } },
+    })
+    expect(formats.map((f) => f.lines[0]!.qty).sort()).toEqual([1, 2])
 
     const [line] = await linesOf(pendingOrderId)
     expect(line).toMatchObject({ quantity: 2, unitPrice: 27.5, unitsPerItem: 2, channelQuantity: 1 })

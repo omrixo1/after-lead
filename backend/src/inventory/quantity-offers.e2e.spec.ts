@@ -568,10 +568,10 @@ describe('Quantity offers', () => {
       expect(hit?.available).toBeNull()
     })
 
-    it('creates the "Pack ×N" bag models automatically, with no stock', async () => {
+    it('creates the "Unité" + "Pack ×N" bag models automatically, with no stock', async () => {
       const templates = await as(c, 'GET', '/inventory/wms/handouts/templates')
       const rows = templates.body as unknown as Array<{ id: string; code: string; packQty: number | null; stock: { parcels: number } }>
-      expect(rows.map((r) => r.packQty).sort()).toEqual([2, 3])
+      expect(rows.map((r) => r.packQty).sort()).toEqual([1, 2, 3])
       const pack3 = await prisma.wmsPackTemplate.findFirstOrThrow({ where: { tenantId: c.tenantId, signature: `${c.baseId}:3` } })
       pack3TplId = pack3.id
       pack3Code = pack3.code

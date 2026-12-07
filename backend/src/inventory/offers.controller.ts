@@ -46,7 +46,10 @@ export class OffersController {
     @Body() body: { items?: Array<{ units: number; discountPct: number }> },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return { items: await this.offers.setDefaults(tenantId, Array.isArray(body?.items) ? body.items : []) }
+    const items = await this.offers.setDefaults(tenantId, Array.isArray(body?.items) ? body.items : [])
+    // Every product carries the workspace default offers: their bag formats follow (added, or archived when removed).
+    this.prepack.syncAllFormatsInBackground(tenantId, req.user.sub)
+    return { items }
   }
 
   /** Offer specs of variants (price / % per size, source). Prices are computed client-side on the line's unit price. */
@@ -95,7 +98,7 @@ export class OffersController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const view = await this.offers.setVariantOffers(tenantId, variantId, Array.isArray(body?.offers) ? body.offers : [])
     // The bag formats follow the offers: add / change / remove an offer → formats synced (removed = archived).
-    await this.prepack.syncFormats(tenantId, [variantId], req.user.sub)
+    await this.prepack.syncFormats(tenantId, [variantId], req.user.sub, { replan: true })
     return view
   }
 }

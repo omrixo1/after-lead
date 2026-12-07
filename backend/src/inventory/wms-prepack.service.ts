@@ -27,7 +27,7 @@ import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { planBags, planWaitingBags } from './pack-allocation'
-import { offerSizesOf } from './offer-sizes'
+import { lineUnitDemands, packFormatSizesOf } from './pack-format-sizes'
 import { loadOfferInfo } from './quantity-offers'
 import { StockEventsService } from './stock-events.service'
 import { StockLayerService } from './stock-layer.service'
@@ -43,6 +43,14 @@ import {
 } from './wms-prepack-match'
 
 type Tx = Prisma.TransactionClient
+
+type FormatChange = { variantId: string; size: number; templateId: string; code: string; name: string }
+export type FormatSyncPlan = {
+  create: Array<{ variantId: string; size: number; name: string }>
+  reactivate: FormatChange[]
+  deactivate: FormatChange[]
+}
+export type FormatSyncResult = { created: number; reactivated: number; deactivated: number }
 
 export const PREPACK_LOCATION_CODE = 'COLIS-PRETS'
 export const STAGING_LOCATION_CODE = 'STAGING-OUT'
@@ -682,7 +690,7 @@ export class WmsPrepackService implements OnModuleInit {
     // Columns of the « Colis prêts » table: each listed product's own offer sizes (Unité, ×2, …), nothing to configure.
     const productIds = [...new Set(rows.flatMap((r) => r.template.lines.map((l) => l.variantId)))]
     await this.syncFormats(tenantId, productIds)
-    const sizesOf = await offerSizesOf(this.prisma, tenantId, productIds)
+    const sizesOf = await packFormatSizesOf(this.prisma, tenantId, productIds)
     return {
       formatSizes: [...sizesOf].map(([variantId, sizes]) => ({ variantId, sizes })),
       items: rows.map((r) => ({
@@ -1643,15 +1651,15 @@ export class WmsPrepackService implements OnModuleInit {
   }
 
   /**
-   * Pack formats follow the offers, with nothing to configure: every plain physical variant has « Unité » (×1) plus one
-   * bag format per offer size (workspace default offers + the product's own, see `offerSizesOf`).
-   * Idempotent and cheap when nothing changed. A format that is no longer an offer is archived (active = false), never
-   * deleted: bags already made stay in stock and are used up (see `usableFormats`). A format that comes back (offer
-   * re-added) is reactivated with the same internal id and code. Bundles and legacy « 2 pièces » variants have none.
+   * What `syncFormats` would change, without writing: every plain physical variant has « Unité » (×1) plus one bag
+   * format per confirmed offer size (`packFormatSizesOf`). A missing format is created, an archived one that is wanted
+   * again is reactivated (same id and code), a format that is no longer an offer is archived. Mixed bags and bags of a
+   * commercial pack (bundle) are never touched.
    */
-  async syncFormats(tenantId: string, variantIds: string[], actorUserId?: string | null) {
+  async planFormatSync(tenantId: string, variantIds: string[]): Promise<FormatSyncPlan> {
+    const plan: FormatSyncPlan = { create: [], reactivate: [], deactivate: [] }
     const ids = [...new Set(variantIds.filter(Boolean))]
-    if (!ids.length) return
+    if (!ids.length) return plan
     const variants = await this.prisma.variant.findMany({
       where: {
         tenantId,
@@ -1664,50 +1672,159 @@ export class WmsPrepackService implements OnModuleInit {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true, title: true, product: { select: { title: true } } },
     })
-    if (!variants.length) return
+    if (!variants.length) return plan
     const plainIds = variants.map((v) => v.id)
-    const [sizesOf, have, legacy] = await Promise.all([
-      offerSizesOf(this.prisma, tenantId, plainIds),
+    const [sizesOf, have, bundleLinked] = await Promise.all([
+      packFormatSizesOf(this.prisma, tenantId, plainIds),
       this.packFormatsOf(tenantId, plainIds),
-      // Legacy « 2 pièces » variants still need their base's ×N bag.
-      this.prisma.bundleComponent.findMany({
-        where: { componentVariantId: { in: plainIds }, bundleVariant: { tenantId, isQuantityOffer: true } },
-        select: { componentVariantId: true, qty: true },
+      this.prisma.wmsPackTemplate.findMany({
+        where: { tenantId, lines: { some: { variantId: { in: plainIds } } }, linkedBundleVariants: { some: {} } },
+        select: { id: true },
       }),
     ])
-    const legacySizes = new Map<string, Set<number>>()
-    for (const c of legacy) {
-      const set = legacySizes.get(c.componentVariantId) ?? new Set<number>()
-      set.add(c.qty)
-      legacySizes.set(c.componentVariantId, set)
-    }
+    const keep = new Set(bundleLinked.map((t) => t.id))
     for (const v of variants) {
-      const wanted = new Set<number>([1, ...(sizesOf.get(v.id) ?? []), ...(legacySizes.get(v.id) ?? [])])
+      const name = displayProductTitle(v.product.title, v.title)
+      const wanted = new Set<number>(sizesOf.get(v.id) ?? [1])
       const current = new Map((have.get(v.id) ?? []).map((f) => [f.size, f]))
       for (const size of [...wanted].sort((a, b) => a - b)) {
         const existing = current.get(size)
         if (existing?.active) continue
-        try {
-          if (existing) {
-            await this.prisma.wmsPackTemplate.update({ where: { id: existing.templateId }, data: { active: true } })
-          } else if (size === 1) {
-            await this.ensureUnitTemplate(tenantId, v.id, actorUserId)
-          } else {
-            await this.createTemplate(tenantId, actorUserId ?? null, {
-              name: `${displayProductTitle(v.product.title, v.title)} × ${size}`.slice(0, 120),
-              lines: [{ variantId: v.id, qty: size }],
-            })
-          }
-        } catch (err) {
-          // A concurrent sync created it first: fine.
-          if (!(err instanceof ConflictException)) throw err
+        if (existing) {
+          plan.reactivate.push({ variantId: v.id, size, templateId: existing.templateId, code: existing.code, name: existing.name })
+        } else {
+          plan.create.push({ variantId: v.id, size, name: size === 1 ? name : `${name} × ${size}`.slice(0, 120) })
         }
       }
       for (const [size, f] of current) {
-        if (!f.active || wanted.has(size)) continue
-        await this.prisma.wmsPackTemplate.update({ where: { id: f.templateId }, data: { active: false } })
+        if (!f.active || wanted.has(size) || keep.has(f.templateId)) continue
+        plan.deactivate.push({ variantId: v.id, size, templateId: f.templateId, code: f.code, name: f.name })
       }
     }
+    return plan
+  }
+
+  /**
+   * Pack formats follow the offers, with nothing to configure (see `planFormatSync`). Idempotent and cheap when nothing
+   * changed. Archived, never deleted: bags already made stay in stock and are used up (see `usableFormats`).
+   * `replan`: waiting orders (« Colis à préparer ») are re-planned on the new formats — explicit triggers only (offer
+   * confirmed / edited / removed, backfill); the lazy syncs of reads and reservations never re-plan.
+   */
+  async syncFormats(
+    tenantId: string,
+    variantIds: string[],
+    actorUserId?: string | null,
+    opts?: { replan?: boolean },
+  ): Promise<FormatSyncResult> {
+    const plan = await this.planFormatSync(tenantId, variantIds)
+    const result = await this.applyFormatSync(tenantId, plan, actorUserId)
+    if (opts?.replan && result.created + result.reactivated + result.deactivated > 0) {
+      void this.promoteWhenParcelMode(tenantId)
+    }
+    return result
+  }
+
+  /** Whole workspace (workspace default offers changed, backfill), in chunks — see `plainVariantChunks`. */
+  async syncAllFormats(
+    tenantId: string,
+    actorUserId?: string | null,
+    opts?: { replan?: boolean },
+  ): Promise<FormatSyncResult> {
+    const total: FormatSyncResult = { created: 0, reactivated: 0, deactivated: 0 }
+    for await (const ids of this.plainVariantChunks(tenantId)) {
+      const r = await this.syncFormats(tenantId, ids, actorUserId)
+      total.created += r.created
+      total.reactivated += r.reactivated
+      total.deactivated += r.deactivated
+    }
+    if (opts?.replan && total.created + total.reactivated + total.deactivated > 0) {
+      void this.promoteWhenParcelMode(tenantId)
+    }
+    return total
+  }
+
+  /** Workspace default offers changed: every variant's formats follow, without holding the request. */
+  syncAllFormatsInBackground(tenantId: string, actorUserId?: string | null): void {
+    void this.syncAllFormats(tenantId, actorUserId, { replan: true }).catch((err) =>
+      this.logger.warn(`sync formats ${tenantId}: ${err instanceof Error ? err.message : String(err)}`),
+    )
+  }
+
+  /** Dry run of `syncAllFormats` (backfill report). */
+  async planAllFormats(tenantId: string): Promise<FormatSyncPlan> {
+    const plan: FormatSyncPlan = { create: [], reactivate: [], deactivate: [] }
+    for await (const ids of this.plainVariantChunks(tenantId)) {
+      const p = await this.planFormatSync(tenantId, ids)
+      plan.create.push(...p.create)
+      plan.reactivate.push(...p.reactivate)
+      plan.deactivate.push(...p.deactivate)
+    }
+    return plan
+  }
+
+  /**
+   * Plain variants a workspace sweep must look at: those that already have a bag format or carry an offer size of
+   * their own. The others get their formats lazily the first time they are ordered, handed out or shown (`syncFormats`
+   * from the reads), so a sweep never floods the bag lists with every archived / never-sold variant.
+   */
+  private async *plainVariantChunks(tenantId: string, size = 500): AsyncGenerator<string[]> {
+    let cursor: string | undefined
+    for (;;) {
+      const rows = await this.prisma.variant.findMany({
+        where: {
+          tenantId,
+          isBundle: false,
+          isQuantityOffer: false,
+          bundleComponents: { none: {} },
+          OR: [
+            { packTemplateLines: { some: { template: { tenantId } } } },
+            { offers: { some: {} } },
+            { usedInBundles: { some: { bundleVariant: { isQuantityOffer: true } } } },
+            { mappings: { some: { active: true, unitsPerItem: { gt: 1 } } } },
+          ],
+        },
+        orderBy: { id: 'asc' },
+        take: size,
+        ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+        select: { id: true },
+      })
+      if (!rows.length) return
+      yield rows.map((r) => r.id)
+      if (rows.length < size) return
+      cursor = rows[rows.length - 1]!.id
+    }
+  }
+
+  private async applyFormatSync(
+    tenantId: string,
+    plan: FormatSyncPlan,
+    actorUserId?: string | null,
+  ): Promise<FormatSyncResult> {
+    const result: FormatSyncResult = { created: 0, reactivated: 0, deactivated: 0 }
+    for (const r of plan.reactivate) {
+      await this.prisma.wmsPackTemplate.update({ where: { id: r.templateId }, data: { active: true } })
+      result.reactivated += 1
+    }
+    for (const c of plan.create) {
+      try {
+        if (c.size === 1) await this.ensureUnitTemplate(tenantId, c.variantId, actorUserId)
+        else {
+          await this.createTemplate(tenantId, actorUserId ?? null, {
+            name: c.name,
+            lines: [{ variantId: c.variantId, qty: c.size }],
+          })
+        }
+        result.created += 1
+      } catch (err) {
+        // A concurrent sync created it first: fine.
+        if (!(err instanceof ConflictException)) throw err
+      }
+    }
+    for (const d of plan.deactivate) {
+      await this.prisma.wmsPackTemplate.update({ where: { id: d.templateId }, data: { active: false } })
+      result.deactivated += 1
+    }
+    return result
   }
 
   /** Active formats + ready-parcel stock of each variant (product page + dotation). */
@@ -1857,6 +1974,8 @@ export class WmsPrepackService implements OnModuleInit {
       })
     }
 
+    // A line of N units asks for the ×N bag when that format exists, else N × Unité (see MERGE_SAME_VARIANT_LINES).
+    const unitLines: Array<{ variantId: string; units: number }> = []
     for (const line of lines) {
       if (!line.variantId || line.requiresShipping === false || line.lineType === 'CUSTOM') continue
       const qty = Math.trunc(Number(line.quantity) || 0)
@@ -1866,14 +1985,12 @@ export class WmsPrepackService implements OnModuleInit {
 
       const offer = offers.get(line.variantId)
       if (offer) {
-        const base = byId.get(offer.baseVariantId)
-        if (!base) continue
-        await addUnitDemand(base, qty * offer.qty)
+        if (byId.has(offer.baseVariantId)) unitLines.push({ variantId: offer.baseVariantId, units: qty * offer.qty })
         continue
       }
 
       if (isPlain(v)) {
-        await addUnitDemand(v, qty)
+        unitLines.push({ variantId: v.id, units: qty })
         continue
       }
 
@@ -1890,6 +2007,7 @@ export class WmsPrepackService implements OnModuleInit {
       }
       addNeed({ templateId: template.id, name: template.name, code: template.code, qty })
     }
+    for (const d of lineUnitDemands(unitLines)) await addUnitDemand(byId.get(d.variantId)!, d.units)
     return { needs: [...needsMap.values()], unitDemands, missingTemplates }
   }
 

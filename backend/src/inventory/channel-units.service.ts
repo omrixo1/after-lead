@@ -15,6 +15,7 @@ import { MAX_OFFER_QUANTITY } from './quantity-offer-parse'
 import { OFFER_BLOCKING_STATUSES } from './quantity-offers.service'
 import { normalizeShopifyGidOrId } from './shopify-id'
 import { StockPushService } from './stock-push.service'
+import { WmsPrepackService } from './wms-prepack.service'
 
 /** Orders that still carry no stock: their lines are rewritten in physical units when a multiplier is confirmed. */
 const REWRITE_STATUSES: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.POSTPONED, OrderStatus.UNREACHABLE]
@@ -79,6 +80,7 @@ export class ChannelUnitsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly stockPush?: StockPushService,
+    @Optional() private readonly prepack?: WmsPrepackService,
   ) {}
 
   private num(value: { toString(): string } | null | undefined): number | null {
@@ -308,6 +310,8 @@ export class ChannelUnitsService {
     }
     // Shop stock for the converted variants is now floor(available / N).
     for (const id of pushVariants) this.stockPush?.scheduleVariantPush(tenantId, id)
+    // A confirmed multiplier is an offer size: the ×N bag format exists from now on.
+    if (pushVariants.size) await this.prepack?.syncFormats(tenantId, [...pushVariants], null, { replan: true })
     return result
   }
 

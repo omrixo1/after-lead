@@ -343,6 +343,8 @@ export class QuantityOffersService {
 
     // "Pack ×N" bag models are matched by signature at reservation time; created automatically, no setup.
     for (const o of offers) await this.ensureDedicatedTemplate(tenantId, actorUserId, o.variantId)
+    // The base's bag formats follow its offers (a changed N archives the old ×N format).
+    await this.prepack.syncFormats(tenantId, offers.map((o) => o.baseVariantId), actorUserId, { replan: true })
     if (merged.length) await this.stock.promoteAwaitingStockFifo(tenantId).catch(() => undefined)
     this.refreshChannelStock(tenantId, offers.map((o) => o.baseVariantId))
 
@@ -368,10 +370,10 @@ export class QuantityOffersService {
         data: { isBundle: false, isQuantityOffer: false },
       }),
     ])
-    this.refreshChannelStock(
-      tenantId,
-      v.bundleComponents.map((c) => c.componentVariantId),
-    )
+    const baseIds = v.bundleComponents.map((c) => c.componentVariantId)
+    // The ×N format of the removed offer is archived (bags already made stay usable).
+    await this.prepack.syncFormats(tenantId, baseIds, null, { replan: true })
+    this.refreshChannelStock(tenantId, baseIds)
     return { ok: true as const }
   }
 
