@@ -1,4 +1,6 @@
 import {
+  memo,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -29,6 +31,8 @@ import {
   toast,
 } from '@afterlead/ui'
 import { KpiStrip, PeriodSelect, useKpiPeriod } from '@/components/charts'
+import { UpdatedAgo } from '@/components/shared/relative-time'
+import { VIRTUAL_ROWS_MIN, VirtualTableRows } from '@/components/data-table/virtual-rows'
 import { useStickyGapDevCheck, useStickyStack } from '@/hooks/use-sticky-stack'
 import { useDashboardOverviewQuery } from '@/lib/dashboard-queries'
 import {
@@ -1092,6 +1096,413 @@ function StaleLabelBadge({ label }: { label: string }) {
   )
 }
 
+/** Estimated height of an order row before it is measured (density « list »). */
+const ORDER_ROW_ESTIMATE_PX = 33
+
+/** Row handlers: stable identities (they read the page's latest closures through a ref). */
+type OrderRowApi = {
+  armHoverPreview: (order: OrderRow, event: React.MouseEvent<HTMLTableRowElement>) => void
+  clearHoverPreview: () => void
+  openOrderDrawer: (internalId: string) => void
+  toggleOne: (id: string, shiftKey: boolean) => void
+  reload: () => void
+  selectNextStatus: (order: OrderRow, entry: NextStatusEntry) => void
+  executeOrderAction: (action: OrderAction, orderId: string) => void
+  removeParcelFromLot: (order: OrderRow) => void
+}
+
+/** Display values the page derives per order; cached per order object until settings/locale change. */
+type OrderRowDerived = {
+  actions: OrderAction[]
+  quickActions: OrderAction[]
+  nextStatuses: NextStatusEntry[]
+  flags: OrderFlag[]
+  age: { label: string; tone: OrderAgeTone; title: string }
+  dateLabel: string
+}
+
+/** Table-wide values shared by every row (memoised by the page). */
+type OrderRowEnv = {
+  activeCols: ReadonlyArray<(typeof TOGGLE_COLS)[number]>
+  showRef: boolean
+  rowsStale: boolean
+  motionEnabled: boolean
+  parcelOnly: boolean
+  token: string | null
+  selectColWidthPx: number
+  t: ReturnType<typeof useI18n>['t']
+  stageLabel: ReturnType<typeof useStageLabel>
+  govLabel: ReturnType<typeof useGovernorateLabel>
+}
+
+const OrderListRow = memo(function OrderListRow({
+  order,
+  derived,
+  selected,
+  highlighted,
+  fresh,
+  leaving,
+  exiting,
+  groupKey,
+  rowIndex,
+  prepack,
+  livreurTargets,
+  env,
+  api,
+}: {
+  order: OrderRow
+  derived: OrderRowDerived
+  selected: boolean
+  highlighted: boolean
+  fresh: boolean
+  leaving: boolean
+  exiting: boolean
+  groupKey: string | null
+  rowIndex: number
+  prepack: Parameters<typeof buildColisChip>[0]['prepack']
+  /** Multi-selection the livreur popover edits when this row is part of it (null otherwise). */
+  livreurTargets: { ids: string[]; orders: OrderRow[] } | null
+  env: OrderRowEnv
+  api: OrderRowApi
+}) {
+  const { t, stageLabel, govLabel, motionEnabled } = env
+  const money = splitMoney(order.total)
+  const productItems = order.products
+    .filter((p) => p.name !== '…')
+    .map((p) => ({
+      name: p.name,
+      qty: p.qty,
+      imageUrl: p.imageUrl,
+      variant: p.variant,
+      unitPrice: p.price || undefined,
+      nonPhysical: p.nonPhysical,
+    }))
+  const articlesMixed = Boolean(order.hasNonPhysical && !order.nonPhysicalOnly)
+  const rowExiting = exiting || leaving
+  return (
+    <DataTableRow
+      selected={selected}
+      onMouseEnter={(event) => api.armHoverPreview(order, event)}
+      onMouseLeave={api.clearHoverPreview}
+      onMouseOver={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('button,a,input,[role=img],[data-slot=hover-card-content]')
+        ) {
+          api.clearHoverPreview()
+        }
+      }}
+      onOpen={() => {
+        api.clearHoverPreview()
+        api.openOrderDrawer(order.internalId)
+      }}
+      className={cn(
+        highlighted && 'bg-warning-soft',
+        fresh && ['motion-row-enter', 'motion-row-highlight'],
+        groupKey && !rowExiting && motionEnabled && 'lot-row-enter',
+        rowExiting && motionEnabled && 'lot-row-exit',
+        leaving && !motionEnabled && 'pointer-events-none opacity-40',
+        'data-[state=selected]:bg-[var(--dt-selected)] data-[state=selected]:[&>td]:!bg-[var(--dt-selected)]',
+      )}
+      style={
+        groupKey && !rowExiting && motionEnabled
+          ? { animationDelay: `${Math.min(rowIndex, 10) * 18}ms` }
+          : undefined
+      }
+    >
+      <DataTableCell sticky stickyLeft={0}>
+        <div className={cn('flex items-center', groupKey ? 'justify-start ps-3' : 'justify-center')}>
+          <input
+            type="checkbox"
+            checked={selected}
+            disabled={env.rowsStale}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) =>
+              api.toggleOne(order.internalId, e.nativeEvent instanceof MouseEvent ? e.nativeEvent.shiftKey : false)
+            }
+            aria-label={order.id}
+            data-order-status={order.status}
+            className="size-3.5 shrink-0 accent-inverse disabled:opacity-40 dark:accent-neutral-100"
+          />
+        </div>
+      </DataTableCell>
+      {env.activeCols.map((col) => (
+        <DataTableCell
+          key={col.id}
+          align={col.align}
+          sticky={col.sticky}
+          stickyLeft={col.sticky ? env.selectColWidthPx : undefined}
+        >
+          {col.id === 'client' ? (
+            <OrderClientCell
+              name={order.customer}
+              orderNumber={env.showRef ? undefined : order.id}
+              channel={env.showRef ? undefined : <ChannelMark kind={order.channelKind} />}
+              className={cn(groupKey && 'ps-6')}
+              onOpen={() => api.openOrderDrawer(order.internalId)}
+            />
+          ) : col.id === 'ref' ? (
+            <OrderRefCell
+              id={order.id}
+              channel={<ChannelMark kind={order.channelKind} />}
+              onOpen={() => api.openOrderDrawer(order.internalId)}
+            />
+          ) : col.id === 'phone' ? (
+            <OrderPhoneCell phone={order.phone} />
+          ) : col.id === 'flags' ? (
+            <OrderFlagsCell flags={derived.flags} />
+          ) : col.id === 'stockHold' ? (
+            <div className="flex flex-col items-start gap-1">
+              <OrderColisStockChip
+                chip={buildColisChip({
+                  parcelOnly: env.parcelOnly,
+                  status: order.status,
+                  parcelWait: order.parcelWait,
+                  shortages: order.shortages,
+                  stockHoldReason: order.stockHoldReason,
+                  prepack,
+                  t,
+                })}
+              />
+              {order.scanLock ? (
+                <span
+                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-warning-soft px-1.5 text-body-xs text-warning-strong"
+                  title={scanLockText(t, order.scanLock)}
+                >
+                  <Lock className="size-3" aria-hidden />
+                  {scanLockText(t, order.scanLock)}
+                </span>
+              ) : null}
+              {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
+            </div>
+          ) : col.id === 'label' ? (
+            <span
+              className={cn(
+                'inline-flex h-5 items-center rounded-full px-2 text-body-xs',
+                order.labelStale
+                  ? 'bg-warning-soft text-warning-strong'
+                  : order.labelPrintedAt
+                    ? 'bg-success-soft text-success-strong'
+                    : 'bg-fill text-content',
+              )}
+            >
+              {order.labelStale
+                ? t('ship.col.label.reprint')
+                : order.labelPrintedAt
+                  ? t('ship.col.label.printed')
+                  : t('ship.col.label.todo')}
+            </span>
+          ) : col.id === 'assignedCarrier' ? (
+            (() => {
+              const sentLocked = livreurSentLocked(order)
+              const editable = LIVREUR_EDITABLE_STATUSES.has(order.status) && !sentLocked
+              if (!order.assignedCarrier) {
+                return (
+                  <span className={cn('text-heading-md', dt.secondary)} title={t('livreur.col.pending')}>
+                    —
+                  </span>
+                )
+              }
+              const targets = livreurTargets ? livreurTargets.orders : [order]
+              return (
+                <div className="flex min-w-0 flex-col items-start gap-1">
+                  {editable && env.token ? (
+                    <LivreurPopover
+                      token={env.token}
+                      orderIds={livreurTargets ? livreurTargets.ids : [order.internalId]}
+                      currentId={order.assignedCarrier.id}
+                      governorates={targets.map((o) => o.governorate)}
+                      labelPrinted={Boolean(order.labelPrintedAt)}
+                      ariaLabel={t('orderCarrier.edit.aria', { ref: order.id })}
+                      onChanged={api.reload}
+                      triggerClassName="max-w-full rounded-full"
+                    >
+                      <LivreurChip carrier={order.assignedCarrier} editable />
+                    </LivreurPopover>
+                  ) : sentLocked ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex max-w-full cursor-default">
+                          <LivreurChip carrier={order.assignedCarrier} />
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {t('lot.sentLocked', { carrier: order.assignedCarrier.name })}
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <LivreurChip carrier={order.assignedCarrier} />
+                  )}
+                  {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
+                </div>
+              )
+            })()
+          ) : col.id === 'gov' ? (
+            <span
+              className={cn('block max-w-full truncate text-label', dt.primary)}
+              title={[govLabel(order.governorate), order.city !== '—' ? order.city : null].filter(Boolean).join(' · ')}
+            >
+              {govLabel(order.governorate) || order.city}
+            </span>
+          ) : col.id === 'total' ? (
+            <OrderTotalCell
+              amount={money.amount}
+              currency={money.currency}
+              zero={money.zero}
+              cod={order.isCod !== false}
+            />
+          ) : col.id === 'products' ? (
+            articlesMixed ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex min-w-0">
+                    <OrderArticlesCell
+                      items={productItems}
+                      count={order.unitsCount}
+                      lineCount={order.products.length}
+                    />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{t('ordersUi.list.mixedPhysical')}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <OrderArticlesCell
+                items={productItems}
+                count={order.unitsCount}
+                lineCount={order.products.length}
+              />
+            )
+          ) : col.id === 'productNames' ? (
+            <span className={cn('text-heading-md', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
+              {order.products.length ? order.products.filter((p) => p.name !== '…').map((p) => p.name).join(', ') : '—'}
+            </span>
+          ) : col.id === 'status' ? (
+            <div className="flex flex-wrap items-center gap-1">
+              <OrderStatusPill
+                label={
+                  order.stageName
+                    ? stageLabel({ name: order.stageName, globalStatus: order.stageStatus, nameI18n: order.stageNameI18n })
+                    : t(STATUS_KEY[order.status])
+                }
+                title={t(STATUS_KEY[order.status])}
+                tone={orderRowStatusTone(order)}
+                status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
+                next={derived.nextStatuses}
+                onSelect={(entry) => api.selectNextStatus(order, entry)}
+              />
+            </div>
+          ) : col.id === 'carrier' ? (
+            order.status === 'fulfillment' ? (
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="w-fit rounded bg-info-soft px-1.5 py-0.5 text-body-xs text-info-strong">
+                  Shipper
+                </span>
+                <span className={cn('truncate text-body-sm', dt.secondary)}>
+                  {order.fulfillmentExternalId ? `#${order.fulfillmentExternalId}` : '—'}
+                  {order.fulfillmentStatusRaw ? ` · ${order.fulfillmentStatusRaw}` : ''}
+                </span>
+              </span>
+            ) : (
+              <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={carrierDisplay(order.carrier, t('lots.noCarrier'))}>{carrierDisplay(order.carrier, t('lots.noCarrier'))}</span>
+            )
+          ) : col.id === 'lot' ? (
+            order.lotRef ? (
+              <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.lotRef}</span>
+            ) : (
+              <span className={cn('text-body-md', dt.secondary)}>—</span>
+            )
+          ) : col.id === 'brand' ? (
+            <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={order.brand}>{order.brand}</span>
+          ) : col.id === 'created' || col.id === 'updatedAt' ? (
+            <CellDate
+              label={col.id === 'created' ? derived.dateLabel : order.date}
+              title={col.id === 'created' ? formatAppDateTime(order.createdAt) : order.date}
+            />
+          ) : col.id === 'source' ? (
+            <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.source}</span>
+          ) : col.id === 'createdBy' ? (
+            <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.createdBy}</span>
+          ) : col.id === 'confirmedBy' ? (
+            <span className={cn('text-body-md', dt.tertiary)}>—</span>
+          ) : col.id === 'country' ? (
+            <span className={cn('text-body-md', dt.secondary)}>{t('orders.col.tunisia')}</span>
+          ) : col.id === 'paid' ? (
+            <span className={cn('text-body-md', dt.secondary)}>
+              {order.status === 'paid' ? t('orders.col.yes') : t('orders.col.no')}
+            </span>
+          ) : col.id === 'paidAt' ? (
+            <span className={cn('text-body-md', dt.tertiary)}>{order.status === 'paid' ? order.date : '—'}</span>
+          ) : col.id === 'discount' ? (
+            <span className={cn('text-body-md', order.discountAmount > 0 ? dt.secondary : dt.tertiary, dt.nums)}>{order.discountText}</span>
+          ) : col.id === 'transportCode' ? (
+            <span className={cn('font-mono text-body-sm', dt.tertiary)}>—</span>
+          ) : col.id === 'tracking' ? (
+            <OrderTrackingCell value={order.trackingNumber} />
+          ) : col.id === 'age' ? (
+            <OrderAgeCell {...derived.age} />
+          ) : col.id === 'comment' ? (
+            <span className={cn('text-heading-md', dt.truncate, order.notes ? dt.secondary : dt.tertiary)} title={order.notes || undefined}>
+              {order.notes || '—'}
+            </span>
+          ) : col.id === 'email' ? (
+            <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={order.email}>{order.email}</span>
+          ) : col.id === 'deliverAt' ? (
+            order.deliveryNotBefore ? (
+              <span className={cn('text-body-md', dt.nums, order.scheduleHeld ? dt.primary : dt.secondary)}>
+                {shortDate(order.deliveryNotBefore)}
+              </span>
+            ) : (
+              <span className={cn('text-body-md', dt.tertiary)}>—</span>
+            )
+          ) : col.id === 'vat' ? (
+            <span className={cn('text-body-md', dt.tertiary)}>—</span>
+          ) : null}
+        </DataTableCell>
+      ))}
+      <DataTableCell
+        stickyEnd
+        className="z-[4] w-9 min-w-9 max-w-9 overflow-visible px-0 text-end align-middle"
+      >
+        <div className="relative inline-flex w-full justify-center">
+          <RowQuickActions
+            actions={derived.quickActions}
+            onRun={(a) => api.executeOrderAction(a, order.internalId)}
+          />
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={t('orders.actions')}
+              className="inline-flex size-8 items-center justify-center rounded-lg text-content-secondary hover:bg-fill-hover hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 data-[state=open]:bg-fill"
+            >
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[200px]">
+              {derived.actions.map((a) => {
+                const Icon = ORDER_ACTION_ICON[a.icon]
+                return (
+                  <DropdownMenuItem
+                    key={a.id}
+                    variant={a.destructive ? 'destructive' : undefined}
+                    onSelect={() => api.executeOrderAction(a, order.internalId)}
+                  >
+                    <Icon aria-hidden />
+                    {a.label}
+                  </DropdownMenuItem>
+                )
+              })}
+              {order.lotId && order.status === 'ready' ? (
+                <DropdownMenuItem onSelect={() => api.removeParcelFromLot(order)} title={t('lot.removeFromLotHint')}>
+                  <Undo2 aria-hidden />
+                  {t('lot.removeFromLot')}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </DataTableCell>
+    </DataTableRow>
+  )
+})
+
 export function OrdersRichPage() {
   const { t, locale } = useI18n()
   const govLabel = useGovernorateLabel()
@@ -1198,7 +1609,7 @@ export function OrdersRichPage() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [reloading, setReloading] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null)
-  const [updatedAgo, setUpdatedAgo] = useState(0)
+  const [updatedAtMs, setUpdatedAtMs] = useState(() => Date.now())
   const [autoAdvance] = useState(true)
   const [drawerNotes, setDrawerNotes] = useState('')
   const [drawerInternalNote, setDrawerInternalNote] = useState('')
@@ -1467,13 +1878,6 @@ export function OrdersRichPage() {
     localStorage.setItem(LS_PAGE, JSON.stringify(pageSize))
   }, [pageSize])
 
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setUpdatedAgo(Math.max(0, Math.floor((Date.now() - updatedAt.current) / 1000)))
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [])
 
   const STEPS = useMemo(() => {
     const steps = [...STEPS_BASE]
@@ -1748,13 +2152,17 @@ export function OrdersRichPage() {
       }
     }
     knownIds.current = nextIds
-    setOrders(mapped)
-    setOrdersScope(rowScope)
-    setTotal(listRes.total)
-    setPageCount(listRes.pageCount)
-    setPurchaseNeeds(stage === 'stock' ? listRes.purchaseNeeds ?? [] : [])
     updatedAt.current = Date.now()
-    setUpdatedAgo(0)
+    const listUpdatedAt = updatedAt.current
+    // Rendering a fresh page of rows is the heavy part: keep it interruptible by input.
+    startTransition(() => {
+      setOrders(mapped)
+      setOrdersScope(rowScope)
+      setTotal(listRes.total)
+      setPageCount(listRes.pageCount)
+      setPurchaseNeeds(stage === 'stock' ? listRes.purchaseNeeds ?? [] : [])
+      setUpdatedAtMs(listUpdatedAt)
+    })
     if (listRes.pageCount > 0 && pageIndex >= listRes.pageCount) {
       patchParams({ page: String(listRes.pageCount) })
     }
@@ -1780,7 +2188,7 @@ export function OrdersRichPage() {
     // « Mis à jour il y a … » also counts a fresh recount, not only fresh rows.
     if (countsQ.dataUpdatedAt > updatedAt.current) {
       updatedAt.current = countsQ.dataUpdatedAt
-      setUpdatedAgo(Math.max(0, Math.floor((Date.now() - updatedAt.current) / 1000)))
+      setUpdatedAtMs(updatedAt.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [countsQ.data, exactQ.data, exactStatuses, countsScope])
@@ -4021,11 +4429,6 @@ export function OrdersRichPage() {
   }
   /** Actions rapides au survol : confirmer, appeler, imprimer (selon le statut et le rôle). */
   const QUICK_ACTION_IDS = ['reprint', 'view'] as const
-  function quickActions(order: OrderRow) {
-    const acts = getOrderActions(toActionContext(order), membershipRole)
-    return QUICK_ACTION_IDS.flatMap((id) => acts.filter((a) => a.id === id))
-  }
-
   function navigateOrder(delta: number) {
     if (!openId) return
     const index = pageRows.findIndex((o) => o.internalId === openId)
@@ -4259,10 +4662,96 @@ export function OrdersRichPage() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const updatedAgoText =
-    updatedAgo < 60
-      ? t('orders.updatedAgo', { count: updatedAgo })
-      : t('orders.updatedAgoMin', { count: Math.floor(updatedAgo / 60) })
+  const rowApiImpl: OrderRowApi = {
+    armHoverPreview,
+    clearHoverPreview,
+    openOrderDrawer,
+    toggleOne,
+    reload: () => void loadOrders({ silent: true }),
+    selectNextStatus,
+    executeOrderAction,
+    removeParcelFromLot: (order) => void removeParcelFromLot(order),
+  }
+  const rowApiRef = useRef(rowApiImpl)
+  useLayoutEffect(() => {
+    rowApiRef.current = rowApiImpl
+  })
+  const rowApi = useMemo<OrderRowApi>(
+    () => ({
+      armHoverPreview: (order, event) => rowApiRef.current.armHoverPreview(order, event),
+      clearHoverPreview: () => rowApiRef.current.clearHoverPreview(),
+      openOrderDrawer: (id) => rowApiRef.current.openOrderDrawer(id),
+      toggleOne: (id, shiftKey) => rowApiRef.current.toggleOne(id, shiftKey),
+      reload: () => rowApiRef.current.reload(),
+      selectNextStatus: (order, entry) => rowApiRef.current.selectNextStatus(order, entry),
+      executeOrderAction: (action, orderId) => rowApiRef.current.executeOrderAction(action, orderId),
+      removeParcelFromLot: (order) => rowApiRef.current.removeParcelFromLot(order),
+    }),
+    [],
+  )
+  const activeColsKey = activeCols.map((c) => c.id).join(',')
+  const showRefCol = visibleCols.has('ref')
+  const rowEnv = useMemo<OrderRowEnv>(
+    () => ({
+      activeCols,
+      showRef: showRefCol,
+      rowsStale,
+      motionEnabled,
+      parcelOnly,
+      token: token ?? null,
+      selectColWidthPx,
+      t,
+      stageLabel,
+      govLabel,
+    }),
+    // activeCols is rebuilt every render; its ids are the identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeColsKey, showRefCol, rowsStale, motionEnabled, parcelOnly, token, selectColWidthPx, t, stageLabel, govLabel],
+  )
+  const slaHours = listQ.data?.statusSlaHours
+  const workflowStagesData = workflowQ.data?.stages
+  // Per-order display values: rebuilt when the rows or what the helpers read change, not on hover/selection.
+  const rowDerivedMap = useMemo(
+    () => {
+      const map = new Map<OrderRow, OrderRowDerived>()
+      const rowOrders = readyLotGroups ? readyLotGroups.flatMap((g) => g.orders) : renderedRows
+      for (const order of rowOrders) {
+        const actions = getOrderActions(toActionContext(order), membershipRole)
+        map.set(order, {
+          actions,
+          quickActions: QUICK_ACTION_IDS.flatMap((id) => actions.filter((a) => a.id === id)),
+          nextStatuses: nextStatuses(order),
+          flags: orderFlags(order),
+          age: ageCell(order),
+          dateLabel: dateLabel(order),
+        })
+      }
+      return map
+    },
+    // The helpers are re-declared every render; these are the values they read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [readyLotGroups, renderedRows, t, locale, stageLabel, membershipRole, packStation, reservationMode, workflowStagesData, slaHours],
+  )
+  const livreurSelection = useMemo(
+    () => ({ ids: [...selected], orders: selectedOrders }),
+    [selected, selectedOrders],
+  )
+  const getOrdersScrollElement = useCallback(
+    () => scrollRootRef.current ?? document.querySelector<HTMLElement>('[data-orders-scroll]'),
+    [],
+  )
+  function tableRows(rows: ReactElement[]): ReactNode {
+    if (readyLotGroups || rows.length <= VIRTUAL_ROWS_MIN) return rows
+    return (
+      <VirtualTableRows
+        rows={rows}
+        colSpan={columns.length}
+        getScrollElement={getOrdersScrollElement}
+        estimateSize={ORDER_ROW_ESTIMATE_PX}
+      />
+    )
+  }
+
   const arrivals = usePendingArrivals(rowScope)
   /** « Afficher »: the orders that entered this tab join the rows, from the top. */
   function showArrivals() {
@@ -4368,12 +4857,16 @@ export function OrdersRichPage() {
       },
     ]
   }, [countsQ.data, kpiDashQ.data, kpiPeriod, t])
+  const kpiLeading = useMemo(
+    () => <PeriodSelect value={kpiPeriod} onChange={setKpiPeriod} />,
+    [kpiPeriod, setKpiPeriod],
+  )
 
   return (
     <PageShell className={cn(dt.primary, 'h-auto min-h-0 gap-4 overflow-visible p-0')} style={dtFont}>
       <KpiStrip
         items={orderKpiItems}
-        leading={<PeriodSelect value={kpiPeriod} onChange={setKpiPeriod} />}
+        leading={kpiLeading}
         loading={kpiLoading}
         aria-label={t('orders.kpi.strip')}
       />
@@ -4391,7 +4884,9 @@ export function OrdersRichPage() {
                 onClick={reload}
               />
             </TooltipTrigger>
-            <TooltipContent>{updatedAgoText}</TooltipContent>
+            <TooltipContent>
+              <UpdatedAgo since={updatedAtMs} />
+            </TooltipContent>
           </Tooltip>
           <Button type="button" variant="secondary" onClick={() => undefined}>
             {t('orders.export')}
@@ -4895,7 +5390,7 @@ export function OrdersRichPage() {
             )
           }
         >
-          {(readyLotGroups
+          {tableRows((readyLotGroups
             ? readyLotGroups.flatMap((g) => {
                 const items: Array<
                   | { kind: 'lot'; group: (typeof readyLotGroups)[number] }
@@ -4961,352 +5456,26 @@ export function OrdersRichPage() {
               )
             }
             const order = item.order
-            const money = splitMoney(order.total)
-            const productItems = order.products
-              .filter((p) => p.name !== '…')
-              .map((p) => ({
-                name: p.name,
-                qty: p.qty,
-                imageUrl: p.imageUrl,
-                variant: p.variant,
-                unitPrice: p.price || undefined,
-                nonPhysical: p.nonPhysical,
-              }))
-            const articlesMixed = Boolean(order.hasNonPhysical && !order.nonPhysicalOnly)
-            const highlighted = highlightedIds.has(order.internalId)
-            const fresh = freshRowIds.has(order.internalId)
-            const groupKey = item.groupKey
-            const rowIndex = item.index
-            const rowLeaving = leavingIds.has(order.internalId)
-            const rowExiting = item.exiting || rowLeaving
+            const isSelected = selected.has(order.internalId)
             return (
-              <DataTableRow
+              <OrderListRow
                 key={order.internalId}
-                selected={selected.has(order.internalId)}
-                onMouseEnter={(event) => armHoverPreview(order, event)}
-                onMouseLeave={clearHoverPreview}
-                onMouseOver={(event) => {
-                  if (
-                    event.target instanceof Element &&
-                    event.target.closest('button,a,input,[role=img],[data-slot=hover-card-content]')
-                  ) {
-                    clearHoverPreview()
-                  }
-                }}
-                onOpen={() => {
-                  clearHoverPreview()
-                  openOrderDrawer(order.internalId)
-                }}
-                className={cn(
-                  highlighted && 'bg-warning-soft',
-                  fresh && ['motion-row-enter', 'motion-row-highlight'],
-                  groupKey && !rowExiting && motionEnabled && 'lot-row-enter',
-                  rowExiting && motionEnabled && 'lot-row-exit',
-                  rowLeaving && !motionEnabled && 'pointer-events-none opacity-40',
-                  'data-[state=selected]:bg-[var(--dt-selected)] data-[state=selected]:[&>td]:!bg-[var(--dt-selected)]',
-                )}
-                style={
-                  groupKey && !rowExiting && motionEnabled
-                    ? { animationDelay: `${Math.min(rowIndex, 10) * 18}ms` }
-                    : undefined
-                }
-              >
-                <DataTableCell sticky stickyLeft={0}>
-                  <div
-                    className={cn(
-                      'flex items-center',
-                      groupKey ? 'justify-start ps-3' : 'justify-center',
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected.has(order.internalId)}
-                      disabled={rowsStale}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => toggleOne(order.internalId, e.nativeEvent instanceof MouseEvent ? e.nativeEvent.shiftKey : false)}
-                      aria-label={order.id}
-                      data-order-status={order.status}
-                      className="size-3.5 shrink-0 accent-inverse disabled:opacity-40 dark:accent-neutral-100"
-                    />
-                  </div>
-                </DataTableCell>
-                {activeCols.map((col) => (
-                  <DataTableCell
-                    key={col.id}
-                    align={col.align}
-                    sticky={col.sticky}
-                    stickyLeft={col.sticky ? selectColWidthPx : undefined}
-                  >
-                    {col.id === 'client' ? (
-                      <OrderClientCell
-                        name={order.customer}
-                        orderNumber={visibleCols.has('ref') ? undefined : order.id}
-                        channel={visibleCols.has('ref') ? undefined : <ChannelMark kind={order.channelKind} />}
-                        className={cn(groupKey && 'ps-6')}
-                        onOpen={() => openOrderDrawer(order.internalId)}
-                      />
-                    ) : col.id === 'ref' ? (
-                      <OrderRefCell
-                        id={order.id}
-                        channel={<ChannelMark kind={order.channelKind} />}
-                        onOpen={() => openOrderDrawer(order.internalId)}
-                      />
-                    ) : col.id === 'phone' ? (
-                      <OrderPhoneCell phone={order.phone} />
-                    ) : col.id === 'flags' ? (
-                      <OrderFlagsCell flags={orderFlags(order)} />
-                    ) : col.id === 'stockHold' ? (
-                      <div className="flex flex-col items-start gap-1">
-                        <OrderColisStockChip
-                          chip={buildColisChip({
-                            parcelOnly,
-                            status: order.status,
-                            parcelWait: order.parcelWait,
-                            shortages: order.shortages,
-                            stockHoldReason: order.stockHoldReason,
-                            prepack: prepackByOrderId[order.internalId] ?? null,
-                            t,
-                          })}
-                        />
-                        {order.scanLock ? (
-                          <span
-                            className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-warning-soft px-1.5 text-body-xs text-warning-strong"
-                            title={scanLockText(t, order.scanLock)}
-                          >
-                            <Lock className="size-3" aria-hidden />
-                            {scanLockText(t, order.scanLock)}
-                          </span>
-                        ) : null}
-                        {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
-                      </div>
-                    ) : col.id === 'label' ? (
-                      <span
-                        className={cn(
-                          'inline-flex h-5 items-center rounded-full px-2 text-body-xs',
-                          order.labelStale
-                            ? 'bg-warning-soft text-warning-strong'
-                            : order.labelPrintedAt
-                              ? 'bg-success-soft text-success-strong'
-                              : 'bg-fill text-content',
-                        )}
-                      >
-                        {order.labelStale
-                          ? t('ship.col.label.reprint')
-                          : order.labelPrintedAt
-                            ? t('ship.col.label.printed')
-                            : t('ship.col.label.todo')}
-                      </span>
-                    ) : col.id === 'assignedCarrier' ? (
-                      (() => {
-                        const sentLocked = livreurSentLocked(order)
-                        const editable = LIVREUR_EDITABLE_STATUSES.has(order.status) && !sentLocked
-                        if (!order.assignedCarrier) {
-                          return (
-                            <span className={cn('text-heading-md', dt.secondary)} title={t('livreur.col.pending')}>
-                              —
-                            </span>
-                          )
-                        }
-                        const inSelection = selected.size > 1 && selected.has(order.internalId)
-                        const targets = inSelection ? selectedOrders : [order]
-                        return (
-                          <div className="flex min-w-0 flex-col items-start gap-1">
-                            {editable && token ? (
-                              <LivreurPopover
-                                token={token}
-                                orderIds={inSelection ? [...selected] : [order.internalId]}
-                                currentId={order.assignedCarrier.id}
-                                governorates={targets.map((o) => o.governorate)}
-                                labelPrinted={Boolean(order.labelPrintedAt)}
-                                ariaLabel={t('orderCarrier.edit.aria', { ref: order.id })}
-                                onChanged={() => void loadOrders({ silent: true })}
-                                triggerClassName="max-w-full rounded-full"
-                              >
-                                <LivreurChip carrier={order.assignedCarrier} editable />
-                              </LivreurPopover>
-                            ) : sentLocked ? (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span className="inline-flex max-w-full cursor-default">
-                                    <LivreurChip carrier={order.assignedCarrier} />
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  {t('lot.sentLocked', { carrier: order.assignedCarrier.name })}
-                                </TooltipContent>
-                              </Tooltip>
-                            ) : (
-                              <LivreurChip carrier={order.assignedCarrier} />
-                            )}
-                            {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
-                          </div>
-                        )
-                      })()
-                    ) : col.id === 'gov' ? (
-                      <span
-                        className={cn('block max-w-full truncate text-label', dt.primary)}
-                        title={[govLabel(order.governorate), order.city !== '—' ? order.city : null].filter(Boolean).join(' · ')}
-                      >
-                        {govLabel(order.governorate) || order.city}
-                      </span>
-                    ) : col.id === 'total' ? (
-                      <OrderTotalCell
-                        amount={money.amount}
-                        currency={money.currency}
-                        zero={money.zero}
-                        cod={order.isCod !== false}
-                      />
-                    ) : col.id === 'products' ? (
-                      articlesMixed ? (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="inline-flex min-w-0">
-                              <OrderArticlesCell
-                                items={productItems}
-                                count={order.unitsCount}
-                                lineCount={order.products.length}
-                              />
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>{t('ordersUi.list.mixedPhysical')}</TooltipContent>
-                        </Tooltip>
-                      ) : (
-                        <OrderArticlesCell
-                          items={productItems}
-                          count={order.unitsCount}
-                          lineCount={order.products.length}
-                        />
-                      )
-                    ) : col.id === 'productNames' ? (
-                      <span className={cn('text-heading-md', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
-                        {order.products.length ? order.products.filter((p) => p.name !== '…').map((p) => p.name).join(', ') : '—'}
-                      </span>
-                    ) : col.id === 'status' ? (
-                      <div className="flex flex-wrap items-center gap-1">
-                        <OrderStatusPill
-                          label={
-                            order.stageName
-                              ? stageLabel({ name: order.stageName, globalStatus: order.stageStatus, nameI18n: order.stageNameI18n })
-                              : t(STATUS_KEY[order.status])
-                          }
-                          title={t(STATUS_KEY[order.status])}
-                          tone={orderRowStatusTone(order)}
-                          status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
-                          next={nextStatuses(order)}
-                          onSelect={(entry) => selectNextStatus(order, entry)}
-                        />
-                      </div>
-                    ) : col.id === 'carrier' ? (
-                      order.status === 'fulfillment' ? (
-                        <span className="flex min-w-0 flex-col gap-0.5">
-                          <span className="w-fit rounded bg-info-soft px-1.5 py-0.5 text-body-xs text-info-strong">
-                            Shipper
-                          </span>
-                          <span className={cn('truncate text-body-sm', dt.secondary)}>
-                            {order.fulfillmentExternalId ? `#${order.fulfillmentExternalId}` : '—'}
-                            {order.fulfillmentStatusRaw ? ` · ${order.fulfillmentStatusRaw}` : ''}
-                          </span>
-                        </span>
-                      ) : (
-                        <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={carrierDisplay(order.carrier, t('lots.noCarrier'))}>{carrierDisplay(order.carrier, t('lots.noCarrier'))}</span>
-                      )
-                    ) : col.id === 'lot' ? (
-                      order.lotRef ? (
-                        <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.lotRef}</span>
-                      ) : (
-                        <span className={cn('text-body-md', dt.secondary)}>—</span>
-                      )
-                    ) : col.id === 'brand' ? (
-                      <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={order.brand}>{order.brand}</span>
-                    ) : col.id === 'created' || col.id === 'updatedAt' ? (
-                      <CellDate
-                        label={col.id === 'created' ? dateLabel(order) : order.date}
-                        title={col.id === 'created' ? formatAppDateTime(order.createdAt) : order.date}
-                      />
-                    ) : col.id === 'source' ? (
-                      <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.source}</span>
-                    ) : col.id === 'createdBy' ? (
-                      <span className={cn('text-body-md', dt.truncate, dt.secondary)}>{order.createdBy}</span>
-                    ) : col.id === 'confirmedBy' ? (
-                      <span className={cn('text-body-md', dt.tertiary)}>—</span>
-                    ) : col.id === 'country' ? (
-                      <span className={cn('text-body-md', dt.secondary)}>{t('orders.col.tunisia')}</span>
-                    ) : col.id === 'paid' ? (
-                      <span className={cn('text-body-md', dt.secondary)}>
-                        {order.status === 'paid' ? t('orders.col.yes') : t('orders.col.no')}
-                      </span>
-                    ) : col.id === 'paidAt' ? (
-                      <span className={cn('text-body-md', dt.tertiary)}>{order.status === 'paid' ? order.date : '—'}</span>
-                    ) : col.id === 'discount' ? (
-                      <span className={cn('text-body-md', order.discountAmount > 0 ? dt.secondary : dt.tertiary, dt.nums)}>{order.discountText}</span>
-                    ) : col.id === 'transportCode' ? (
-                      <span className={cn('font-mono text-body-sm', dt.tertiary)}>—</span>
-                    ) : col.id === 'tracking' ? (
-                      <OrderTrackingCell value={order.trackingNumber} />
-                    ) : col.id === 'age' ? (
-                      <OrderAgeCell {...ageCell(order)} />
-                    ) : col.id === 'comment' ? (
-                      <span className={cn('text-heading-md', dt.truncate, order.notes ? dt.secondary : dt.tertiary)} title={order.notes || undefined}>
-                        {order.notes || '—'}
-                      </span>
-                    ) : col.id === 'email' ? (
-                      <span className={cn('text-heading-md', dt.truncate, dt.secondary)} title={order.email}>{order.email}</span>
-                    ) : col.id === 'deliverAt' ? (
-                      order.deliveryNotBefore ? (
-                        <span className={cn('text-body-md', dt.nums, order.scheduleHeld ? dt.primary : dt.secondary)}>
-                          {shortDate(order.deliveryNotBefore)}
-                        </span>
-                      ) : (
-                        <span className={cn('text-body-md', dt.tertiary)}>—</span>
-                      )
-                    ) : col.id === 'vat' ? (
-                      <span className={cn('text-body-md', dt.tertiary)}>—</span>
-                    ) : null}
-                  </DataTableCell>
-                ))}
-                <DataTableCell
-                  stickyEnd
-                  className="z-[4] w-9 min-w-9 max-w-9 overflow-visible px-0 text-end align-middle"
-                >
-                  <div className="relative inline-flex w-full justify-center">
-                    <RowQuickActions
-                      actions={quickActions(order)}
-                      onRun={(a) => executeOrderAction(a, order.internalId)}
-                    />
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        aria-label={t('orders.actions')}
-                        className="inline-flex size-8 items-center justify-center rounded-lg text-content-secondary hover:bg-fill-hover hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 data-[state=open]:bg-fill"
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="min-w-[200px]">
-                        {getOrderActions(toActionContext(order), membershipRole).map((a) => {
-                          const Icon = ORDER_ACTION_ICON[a.icon]
-                          return (
-                            <DropdownMenuItem
-                              key={a.id}
-                              variant={a.destructive ? 'destructive' : undefined}
-                              onSelect={() => executeOrderAction(a, order.internalId)}
-                            >
-                              <Icon aria-hidden />
-                              {a.label}
-                            </DropdownMenuItem>
-                          )
-                        })}
-                        {order.lotId && order.status === 'ready' ? (
-                          <DropdownMenuItem onSelect={() => void removeParcelFromLot(order)} title={t('lot.removeFromLotHint')}>
-                            <Undo2 aria-hidden />
-                            {t('lot.removeFromLot')}
-                          </DropdownMenuItem>
-                        ) : null}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </DataTableCell>
-              </DataTableRow>
+                order={order}
+                derived={rowDerivedMap.get(order)!}
+                selected={isSelected}
+                highlighted={highlightedIds.has(order.internalId)}
+                fresh={freshRowIds.has(order.internalId)}
+                leaving={leavingIds.has(order.internalId)}
+                exiting={item.exiting}
+                groupKey={item.groupKey}
+                rowIndex={item.index}
+                prepack={prepackByOrderId[order.internalId] ?? null}
+                livreurTargets={isSelected && selected.size > 1 ? livreurSelection : null}
+                env={rowEnv}
+                api={rowApi}
+              />
             )
-          })}
+          }))}
         </DataTable>
       </div>
 
