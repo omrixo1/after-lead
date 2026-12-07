@@ -24,6 +24,28 @@ export const SHORTCUT_SCANNER = IS_MAC ? '⌘B' : 'Ctrl+B'
 export const SHORTCUT_BUG = IS_MAC ? '⌘⇧B' : 'Ctrl+Shift+B'
 export const SHORTCUT_HELP = '?'
 
+/** Store shortcuts: ⌘1…⌘9 / Ctrl+1…9 go to the n-th store of the account menu. */
+export const STORE_SHORTCUT_MAX = 9
+export const STORE_SHORTCUT_RANGE = IS_MAC ? '⌘1–9' : 'Ctrl+1–9'
+
+export function storeShortcutLabel(n: number): string {
+  return IS_MAC ? `⌘${n}` : `Ctrl+${n}`
+}
+
+/** 1…9 when the keystroke is ⌘/Ctrl + a digit (nothing else held), else null. */
+export function storeShortcutIndex(e: {
+  code: string
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+  repeat?: boolean
+}): number | null {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.repeat) return null
+  const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
+  return m ? Number(m[1]) : null
+}
+
 let helpKeyClaims = 0
 
 /**

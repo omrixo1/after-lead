@@ -12,6 +12,7 @@ import {
   SHORTCUT_SCANNER,
   SHORTCUT_SEARCH,
   SIDEBAR_TOGGLE_SHORTCUT,
+  STORE_SHORTCUT_RANGE,
 } from '@/lib/keyboard-shortcuts'
 
 const SHORTCUT_ROWS: ReadonlyArray<{ label: MessageKey; keys: string }> = [
@@ -19,6 +20,7 @@ const SHORTCUT_ROWS: ReadonlyArray<{ label: MessageKey; keys: string }> = [
   { label: 'shortcuts.askAi', keys: SHORTCUT_ASK_AI },
   { label: 'shortcuts.sidebar', keys: SIDEBAR_TOGGLE_SHORTCUT },
   { label: 'shortcuts.stores', keys: ACCOUNT_SWITCHER_SHORTCUT },
+  { label: 'shortcuts.storeN', keys: STORE_SHORTCUT_RANGE },
   { label: 'shortcuts.scanner', keys: SHORTCUT_SCANNER },
   { label: 'shortcuts.bug', keys: SHORTCUT_BUG },
   { label: 'shortcuts.help', keys: SHORTCUT_HELP },
