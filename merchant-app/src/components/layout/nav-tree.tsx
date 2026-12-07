@@ -190,6 +190,16 @@ export function NavTreeGroup({
     })
   }, [])
 
+  const location = useLocation()
+  useEffect(() => {
+    setActiveId((current) => {
+      if (!current) return current
+      const el = itemsRef.current.get(current)
+      if (!el || el.getAttribute('aria-current') !== 'page') return null
+      return current
+    })
+  }, [location.pathname])
+
   const measure = useCallback(() => {
     if (!open) {
       publishGeometry(null)
@@ -698,6 +708,7 @@ export function NavTreeLink({
 
   useEffect(() => {
     ctx?.reportActive(to, isActive)
+    return () => ctx?.reportActive(to, false)
   }, [ctx, to, isActive])
 
   return (

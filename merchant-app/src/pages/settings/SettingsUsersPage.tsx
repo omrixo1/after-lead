@@ -81,8 +81,14 @@ type Row =
   | { kind: 'member'; member: SettingsUserRow }
   | { kind: 'invite'; invitation: SettingsInvitationRow }
 
-function memberLabel(member: SettingsUserRow): string {
-  return member.user.fullName || member.user.phone || member.user.email || ''
+function memberLabel(
+  member: SettingsUserRow,
+  t: (key: MessageKey, values?: Record<string, string | number>) => string,
+): string {
+  const direct = member.user.fullName || member.user.phone || member.user.email
+  if (direct) return direct
+  if (!member.user.hasAppAccess) return t('settings.employee.noAppAccess')
+  return '—'
 }
 
 function initials(name: string): string {
@@ -385,11 +391,11 @@ export function SettingsUsersPage() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full text-body-md">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+        <table className="w-full table-fixed text-body-md">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
+              <th className="min-w-0 px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.email')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
@@ -458,15 +464,15 @@ export function SettingsUsersPage() {
                 </tr>
               ) : (
                 <tr key={row.member.id} className={cn('border-b border-neutral-100 last:border-b-0 dark:border-neutral-800', row.member.disabledAt && 'opacity-50')}>
-                  <td className="px-3 py-2.5">
-                    <span className="flex items-center gap-2.5">
+                  <td className="min-w-0 px-3 py-2.5">
+                    <span className="flex min-w-0 items-center gap-2.5">
                       <Avatar
-                        name={row.member.user.fullName ?? row.member.user.phone ?? ''}
+                        name={memberLabel(row.member, t)}
                         email={row.member.user.email ?? undefined}
                         isAdmin={row.member.role === 'OWNER' || row.member.role === 'TENANT_ADMIN'}
                         presence={row.member.presence}
                       />
-                      <span className="truncate font-medium">{memberLabel(row.member)}</span>
+                      <span className="min-w-0 truncate font-medium">{memberLabel(row.member, t)}</span>
                       {row.member.disabledAt ? (
                         <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                           {t('settings.employee.deactivatedBadge')}
@@ -546,7 +552,7 @@ export function SettingsUsersPage() {
                         await setMemberAvailability(token, row.member.id, available)
                         await reload()
                       }}
-                      aria-label={t('settings.users.presenceOf', { name: memberLabel(row.member) })}
+                      aria-label={t('settings.users.presenceOf', { name: memberLabel(row.member, t) })}
                     />
                   </td>
                   <td className="px-3 py-2.5">
@@ -556,7 +562,7 @@ export function SettingsUsersPage() {
                           const backup = members.find((m) => m.user.id === backupId)
                           if (!backup) return null
                           return (
-                            <Avatar key={backupId} size="sm" name={memberLabel(backup)} />
+                            <Avatar key={backupId} size="sm" name={memberLabel(backup, t)} />
                           )
                         })}
                       </span>
@@ -594,7 +600,7 @@ export function SettingsUsersPage() {
                     <td className="px-3 py-2.5">
                       {aiConfig && row.member.user.hasAppAccess ? (
                         <select
-                          className={cn(sx.control, 'min-w-[11rem] text-body-sm')}
+                          className={cn(sx.control, 'min-w-0 max-w-full text-body-sm')}
                           disabled={aiBusyId === row.member.user.id || Boolean(row.member.disabledAt)}
                           value={userAccessChoice(aiConfig, row.member.user.id)}
                           aria-label={t('settings.users.col.aiAccess')}
@@ -778,7 +784,7 @@ export function SettingsUsersPage() {
         title={t('settings.employee.deactivateTitle')}
         description={
           confirmDeactivateShown
-            ? t('settings.employee.deactivateBody', { name: memberLabel(confirmDeactivateShown) })
+            ? t('settings.employee.deactivateBody', { name: memberLabel(confirmDeactivateShown, t) })
             : undefined
         }
         confirmLabel={t('settings.employee.deactivate')}
@@ -862,7 +868,7 @@ function BackupsPopover({
   return (
     <span className="block">
         <span className="block px-1 pb-1 text-body-sm text-neutral-500">
-          {t('settings.users.backupsOf', { name: memberLabel(member) })}
+          {t('settings.users.backupsOf', { name: memberLabel(member, t) })}
         </span>
         <span className="block max-h-48 overflow-y-auto">
           {candidates.map((candidate) => {
@@ -881,8 +887,8 @@ function BackupsPopover({
                     )
                   }
                 />
-                <Avatar size="sm" name={memberLabel(candidate)} />
-                <span className="min-w-0 flex-1 truncate text-label">{memberLabel(candidate)}</span>
+                <Avatar size="sm" name={memberLabel(candidate, t)} />
+                <span className="min-w-0 flex-1 truncate text-label">{memberLabel(candidate, t)}</span>
               </label>
             )
           })}
@@ -1128,12 +1134,12 @@ function UserDrawer({
               {member ? (
                 <div className="flex items-center gap-3 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
                   <Avatar
-                    name={memberLabel(member)}
+                    name={memberLabel(member, t)}
                     isAdmin={member.role === 'OWNER' || member.role === 'TENANT_ADMIN'}
                     presence={member.presence}
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-body-md">{memberLabel(member)}</span>
+                    <span className="block truncate text-body-md">{memberLabel(member, t)}</span>
                     <span className="block truncate text-label-sm text-neutral-500">
                       {member.user.hasAppAccess
                         ? [member.user.phone, member.user.email].filter(Boolean).join(' · ') || '—'
