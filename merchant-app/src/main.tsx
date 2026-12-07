@@ -25,6 +25,9 @@ clearChunkReloadFlag()
 installColdBootEnd()
 // Reload / deep link: fetch the page's chunk alongside the app boot (its skeleton is already painted).
 prefetchRoute(window.location.pathname, null)
+if (import.meta.env.DEV) {
+  void import('@/lib/dev-longtask-guard').then((m) => m.installLongTaskGuard())
+}
 
 const persister = createAppQueryPersister()
 
