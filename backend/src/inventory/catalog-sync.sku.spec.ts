@@ -1,92 +1,117 @@
 import { CatalogSyncService } from './catalog-sync.service'
 
-describe('CatalogSyncService SKU matching', () => {
-  it('ne fusionne jamais deux variantes canal par SKU : chacune garde son propre Variant (mapping par variant id)', async () => {
-    const variant = {
-      id: 'v1',
-      productId: 'p1',
-      tenantId: 't1',
-      sku: 'SKU-1',
-      title: '150 ml',
-    }
-    const channelProduct = {
-      findUnique: jest.fn().mockResolvedValue({ productId: 'p1' }),
-      create: jest.fn(),
-    }
-    const productMapping = {
-      findUnique: jest.fn().mockResolvedValue(null),
+function setup(candidates: Array<{ id: string; productId: string; sku: string | null }>) {
+  const existing = { id: 'v1', productId: 'p1', tenantId: 't1', sku: 'SKU-1', title: '150 ml' }
+  const channelProduct = {
+    findUnique: jest.fn().mockResolvedValue(null),
+    create: jest.fn().mockResolvedValue({}),
+    upsert: jest.fn().mockResolvedValue({}),
+  }
+  const productMapping = {
+    findUnique: jest.fn().mockResolvedValue(null),
+    upsert: jest.fn().mockImplementation(async (a: { create: { variantId: string | null } }) => ({
+      id: 'm-new',
+      variantId: a.create.variantId,
+    })),
+  }
+  const db = {
+    variant: {
+      findMany: jest.fn().mockResolvedValue(candidates),
       findFirst: jest.fn().mockResolvedValue(null),
-      upsert: jest.fn().mockResolvedValue({ id: 'm1', variantId: 'v1' }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue(existing),
+      create: jest.fn().mockResolvedValue({ ...existing, id: 'v-new', productId: 'p-new' }),
       update: jest.fn(),
-      count: jest.fn(),
-      create: jest.fn(),
-      findMany: jest.fn(),
-      updateMany: jest.fn(),
-    }
-    const db = {
-      variant: {
-        findFirst: jest.fn().mockResolvedValue(variant),
-        create: jest
-          .fn()
-          .mockResolvedValueOnce({ ...variant, id: 'v1' })
-          .mockResolvedValueOnce({ ...variant, id: 'v2', productId: 'p2' }),
-        update: jest.fn().mockResolvedValue(variant),
-      },
-      product: {
-        create: jest.fn(),
-        update: jest.fn(),
-        updateMany: jest.fn(),
-      },
-      channelProduct,
-      productMapping,
-      inventoryLevel: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
-      inventoryMovement: { create: jest.fn() },
-      warehouse: { findFirst: jest.fn(), create: jest.fn() },
-      salesChannel: { findFirst: jest.fn().mockResolvedValue({ boutiqueId: 'b1' }) },
-      brandListing: { upsert: jest.fn().mockResolvedValue({}) },
-    }
-    const warehouses = {
-      ensureDefaultWarehouse: jest.fn().mockResolvedValue({ id: 'wh1' }),
-    }
-    const svc = new CatalogSyncService(db as never, {} as never, warehouses as never, {
-      applyChannelOnHandTarget: jest.fn(),
-    } as never)
-
-    const a = await svc.upsertCatalogVariant({
+    },
+    product: { create: jest.fn().mockResolvedValue({ id: 'p-new' }), update: jest.fn() },
+    channelProduct,
+    productMapping,
+    salesChannel: { findFirst: jest.fn().mockResolvedValue({ boutiqueId: 'b-store-b' }) },
+    brandListing: { upsert: jest.fn().mockResolvedValue({}) },
+  }
+  const stock = { applyChannelOnHandTarget: jest.fn() }
+  const svc = new CatalogSyncService(db as never, {} as never, {} as never, stock as never)
+  const sync = (sku: string | null, barcode: string | null = null) =>
+    svc.upsertCatalogVariant({
       tenantId: 't1',
-      connectionId: 'c-shopify',
-      input: {
-        externalProductId: '1',
-        externalVariantId: '11',
-        productTitle: 'Huile',
-        variantTitle: '150 ml',
-        sku: 'SKU-1',
-        price: 10,
-      },
-      db: db as never,
-    })
-    // second channel → different ChannelProduct product, same SKU variant
-    channelProduct.findUnique.mockResolvedValue({ productId: 'p2' })
-    const b = await svc.upsertCatalogVariant({
-      tenantId: 't1',
-      connectionId: 'c-woo',
+      connectionId: 'c-store-b',
       input: {
         externalProductId: '2',
         externalVariantId: '22',
-        productTitle: 'Huile',
+        productTitle: 'Huile (B)',
         variantTitle: '150 ml',
-        sku: 'SKU-1',
-        price: 10,
+        sku,
+        barcode,
+        price: 12,
+        channelOnHand: 99,
       },
+      importChannelStock: true,
       db: db as never,
     })
+  return { db, stock, sync }
+}
 
-    expect(a.variant.id).toBe('v1')
-    expect(b.variant.id).toBe('v2')
-    // The SKU is only a hint: no lookup of an existing variant by SKU, no re-parenting of an existing variant.
-    expect(db.variant.findFirst).not.toHaveBeenCalled()
+describe('CatalogSyncService shared catalogue across stores', () => {
+  it('looks only at workspace articles this store does not already sell (same-store duplicates stay separate)', async () => {
+    const { db, stock, sync } = setup([])
+    await sync('SKU-1', '6191234567890')
+    const where = db.variant.findMany.mock.calls[0]![0].where
+    expect(where).toMatchObject({
+      tenantId: 't1',
+      isQuantityOffer: false,
+      mappings: { none: { connectionId: 'c-store-b', active: true } },
+    })
+    expect(where.OR).toEqual([
+      { sku: { equals: 'SKU-1', mode: 'insensitive' } },
+      { barcode: '6191234567890' },
+      { barcodes: { some: { tenantId: 't1', value: '6191234567890' } } },
+    ])
+    // No match → the store's own article and its stock import, as before.
+    expect(db.variant.create).toHaveBeenCalledTimes(1)
+    expect(stock.applyChannelOnHandTarget).toHaveBeenCalledTimes(1)
+  })
+
+  it('a unique SKU match links store B to the existing article: no duplicate, shared fields and stock untouched', async () => {
+    const { db, stock, sync } = setup([{ id: 'v1', productId: 'p1', sku: 'sku-1' }])
+    const res = await sync('SKU-1')
+    expect(res.variant?.id).toBe('v1')
+    expect(res.linkedBy).toBe('sku')
+    expect(res.needsLink).toBe(false)
+    expect(res.stockImported).toBe(false)
+    expect(db.variant.create).not.toHaveBeenCalled()
     expect(db.variant.update).not.toHaveBeenCalled()
     expect(db.product.create).not.toHaveBeenCalled()
-    expect(productMapping.upsert).toHaveBeenCalledTimes(2)
+    expect(db.product.update).not.toHaveBeenCalled()
+    expect(stock.applyChannelOnHandTarget).not.toHaveBeenCalled()
+    expect(db.channelProduct.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ create: { connectionId: 'c-store-b', externalProductId: '2', productId: 'p1' } }),
+    )
+    expect(db.productMapping.upsert.mock.calls[0]![0].create).toMatchObject({ variantId: 'v1', externalSku: 'SKU-1' })
+    expect(db.brandListing.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ boutiqueId: 'b-store-b', variantId: 'v1', title: 'Huile (B) — 150 ml' }),
+      }),
+    )
+  })
+
+  it('a barcode-only match links too', async () => {
+    const { sync } = setup([{ id: 'v1', productId: 'p1', sku: 'OTHER' }])
+    const res = await sync(null, '6191234567890')
+    expect(res.variant?.id).toBe('v1')
+    expect(res.linkedBy).toBe('barcode')
+  })
+
+  it('several matching articles → « À lier »: unlinked mapping, nothing created', async () => {
+    const { db, sync } = setup([
+      { id: 'v1', productId: 'p1', sku: 'SKU-1' },
+      { id: 'v9', productId: 'p9', sku: 'SKU-1' },
+    ])
+    const res = await sync('SKU-1')
+    expect(res.variant).toBeNull()
+    expect(res.needsLink).toBe(true)
+    expect(db.productMapping.upsert.mock.calls[0]![0].create).toMatchObject({ variantId: null, active: true })
+    expect(db.variant.create).not.toHaveBeenCalled()
+    expect(db.product.create).not.toHaveBeenCalled()
+    expect(db.channelProduct.upsert).not.toHaveBeenCalled()
+    expect(db.brandListing.upsert).not.toHaveBeenCalled()
   })
 })

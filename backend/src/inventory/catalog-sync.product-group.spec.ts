@@ -92,8 +92,33 @@ describe('CatalogSyncService product grouping', () => {
             return row
           },
         ),
+        findFirst: jest.fn(
+          async ({ where }: { where: { variantId: string; connectionId: { not: string } } }) =>
+            mappings.find(
+              (m) => m.variantId === where.variantId && m.connectionId !== where.connectionId.not,
+            ) ?? null,
+        ),
       },
       variant: {
+        findMany: jest.fn(
+          async ({
+            where,
+          }: {
+            where: {
+              tenantId: string
+              mappings: { none: { connectionId: string } }
+              OR: Array<{ sku?: { equals: string } }>
+            }
+          }) => {
+            const skus = where.OR.map((c) => c.sku?.equals.toLowerCase()).filter(Boolean)
+            return variants.filter(
+              (v) =>
+                v.tenantId === where.tenantId &&
+                skus.includes(v.sku?.toLowerCase()) &&
+                !mappings.some((m) => m.variantId === v.id && m.connectionId === where.mappings.none.connectionId),
+            )
+          },
+        ),
         findFirst: jest.fn(
           async ({ where }: { where: { tenantId: string; sku: string } }) => {
             if (!where.sku) return null

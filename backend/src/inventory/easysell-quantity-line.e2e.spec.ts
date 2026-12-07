@@ -121,7 +121,7 @@ describe('EasySell quantity line (variant × N + line discount)', () => {
         channelOnHand: null,
       },
     })
-    variantId = synced.variant.id
+    variantId = synced.variant!.id
 
     const zone = await prisma.warehouseZone.upsert({
       where: { warehouseId_type: { warehouseId, type: 'STORAGE' } },

@@ -65,12 +65,12 @@ describe('Channel units per item (ProductMapping.unitsPerItem)', () => {
     if (!owner) return syncRaw(v)
     const res = await syncRaw({ ...v, sku: `${v.sku}~tmp${v.variantId}` })
     await prisma.productMapping.updateMany({
-      where: { connectionId, variantId: res.variant.id },
+      where: { connectionId, variantId: res.variant!.id },
       data: { variantId: owner.id, externalSku: v.sku, sku: v.sku },
     })
-    await prisma.inventoryLevel.deleteMany({ where: { variantId: res.variant.id } })
-    await prisma.brandListing?.deleteMany({ where: { variantId: res.variant.id } }).catch(() => undefined)
-    await prisma.variant.delete({ where: { id: res.variant.id } })
+    await prisma.inventoryLevel.deleteMany({ where: { variantId: res.variant!.id } })
+    await prisma.brandListing?.deleteMany({ where: { variantId: res.variant!.id } }).catch(() => undefined)
+    await prisma.variant.delete({ where: { id: res.variant!.id } })
     return { ...res, variant: owner }
   }
 

@@ -3,6 +3,8 @@ import {
   Prisma,
   ProductStatus,
   type AppConnection,
+  type ProductMapping,
+  type Variant,
 } from '@prisma/client'
 
 import { ConnectionsService } from '../apps/core/connections.service'
@@ -16,6 +18,21 @@ import { WarehouseService } from './warehouse.service'
 import { brandListingTitle } from './brand-listing.util'
 
 type Db = Prisma.TransactionClient | PrismaService
+
+type WorkspaceMatch =
+  | { kind: 'none' }
+  | { kind: 'unique'; variantId: string; productId: string; by: 'sku' | 'barcode' | null }
+  | { kind: 'ambiguous'; candidateIds: string[] }
+
+export type CatalogUpsertResult = {
+  /** null = several workspace articles match: the mapping waits in « À lier ». */
+  variant: Variant | null
+  mapping: ProductMapping
+  stockImported: boolean
+  /** Set when the channel variant just joined an existing workspace article (another store, manual, POS). */
+  linkedBy: 'sku' | 'barcode' | null
+  needsLink: boolean
+}
 
 @Injectable()
 export class CatalogSyncService {
@@ -40,7 +57,7 @@ export class CatalogSyncService {
     input: CatalogVariantInput
     importChannelStock?: boolean
     db?: Prisma.TransactionClient
-  }) {
+  }): Promise<CatalogUpsertResult> {
     const db = args.db ?? this.prisma
     const { tenantId, connectionId, input } = args
     const sku = input.sku?.trim() || null
@@ -48,6 +65,58 @@ export class CatalogSyncService {
     const externalProductId = normalizeShopifyGidOrId(input.externalProductId)
     if (!externalVariantId) {
       throw new Error('externalVariantId requis')
+    }
+
+    const existingMap = await db.productMapping.findUnique({
+      where: {
+        connectionId_externalVariantId: { connectionId, externalVariantId },
+      },
+      include: { variant: true },
+    })
+
+    // A channel variant is first attached by its id (mapping above). A NEW one (or one still « À lier ») from
+    // another store of the workspace joins the existing article with the same SKU / barcode: one physical
+    // article, one stock, sold by several stores. Several candidates → « À lier », never a guess. Inside one
+    // store a shared SKU stays a hint only (« Conflits SKU » / « Offres de quantité »).
+    if (!existingMap?.variant) {
+      const match = await this.findWorkspaceMatch(db, tenantId, connectionId, sku, input.barcode ?? null)
+      if (match.kind !== 'none') {
+        return this.attachToWorkspaceArticle({
+          db,
+          tenantId,
+          connectionId,
+          externalVariantId,
+          externalProductId,
+          input,
+          sku,
+          match,
+        })
+      }
+    } else {
+      // Article sold by another store too: it is the workspace's, no store overwrites its title, price, SKU
+      // or stock on re-sync; this store only refreshes its mapping and its listing.
+      const sharedWith = await db.productMapping.findFirst({
+        where: { variantId: existingMap.variant.id, active: true, connectionId: { not: connectionId } },
+        select: { id: true },
+      })
+      if (sharedWith) {
+        return this.attachToWorkspaceArticle({
+          db,
+          tenantId,
+          connectionId,
+          externalVariantId,
+          externalProductId,
+          input,
+          sku,
+          match: {
+            kind: 'unique',
+            variantId: existingMap.variant.id,
+            productId: existingMap.variant.productId,
+            by: null,
+          },
+          skipListing: (existingMap.unitsPerItem ?? 1) > 1,
+        })
+      }
     }
 
     const productId = externalProductId
@@ -60,19 +129,9 @@ export class CatalogSyncService {
         })
       : await this.createStandaloneProduct(db, tenantId, input)
 
-    const existingMap = await db.productMapping.findUnique({
-      where: {
-        connectionId_externalVariantId: { connectionId, externalVariantId },
-      },
-      include: { variant: true },
-    })
-
     let variant = existingMap?.variant ?? null
     // « 2 pièces » confirmé : cette variante canal ne décrit pas l’article ERP (titre, prix, stock du canal ≠ 1 unité).
     const multiplied = Boolean(existingMap?.variant && (existingMap.unitsPerItem ?? 1) > 1)
-
-    // Chaque variante canal se rattache par son identifiant (mapping ci-dessus), jamais par SKU : un SKU
-    // partagé n'est qu'un indice (« Conflits SKU » / « Offres de quantité »), jamais une fusion automatique.
 
     const tracked = input.inventoryTracked !== false
     // Une carte cadeau reste non physique même si le canal la déclare expédiable.
@@ -182,7 +241,7 @@ export class CatalogSyncService {
 
     // Commercial presentation for the connection's marque (shared physical stock).
     const channel = await db.salesChannel.findFirst({
-      where: { connectionId },
+      where: { connectionId, tenantId },
       select: { boutiqueId: true },
     })
     if (channel?.boutiqueId && !multiplied) {
@@ -208,7 +267,130 @@ export class CatalogSyncService {
       })
     }
 
-    return { variant, mapping, stockImported }
+    return { variant, mapping, stockImported, linkedBy: null, needsLink: false }
+  }
+
+  /**
+   * Workspace articles (any store, manual or POS) with this SKU (case-insensitive) or barcode, excluding
+   * quantity offers, archived products and articles this connection already sells through an active mapping.
+   */
+  private async findWorkspaceMatch(
+    db: Db,
+    tenantId: string,
+    connectionId: string,
+    sku: string | null,
+    rawBarcode: string | null,
+  ): Promise<WorkspaceMatch> {
+    const barcode = rawBarcode?.trim() || null
+    const or: Prisma.VariantWhereInput[] = []
+    if (sku) or.push({ sku: { equals: sku, mode: 'insensitive' } })
+    if (barcode) or.push({ barcode }, { barcodes: { some: { tenantId, value: barcode } } })
+    if (!or.length) return { kind: 'none' }
+    const candidates = await db.variant.findMany({
+      where: {
+        tenantId,
+        isQuantityOffer: false,
+        product: { status: { not: ProductStatus.ARCHIVED } },
+        mappings: { none: { connectionId, active: true } },
+        OR: or,
+      },
+      select: { id: true, productId: true, sku: true },
+      take: 3,
+    })
+    if (candidates.length === 0) return { kind: 'none' }
+    if (candidates.length > 1) return { kind: 'ambiguous', candidateIds: candidates.map((c) => c.id) }
+    const only = candidates[0]!
+    const bySku = Boolean(sku && only.sku && only.sku.trim().toLowerCase() === sku.toLowerCase())
+    return { kind: 'unique', variantId: only.id, productId: only.productId, by: bySku ? 'sku' : 'barcode' }
+  }
+
+  /**
+   * Links the channel variant to the existing article (unique match) or leaves it « À lier » (ambiguous).
+   * The shared article keeps its own title, price, SKU and stock: the store only adds its listing.
+   */
+  private async attachToWorkspaceArticle(args: {
+    db: Db
+    tenantId: string
+    connectionId: string
+    externalVariantId: string
+    externalProductId: string | null
+    input: CatalogVariantInput
+    sku: string | null
+    match: Exclude<WorkspaceMatch, { kind: 'none' }>
+    /** « 2 pièces » channel variant: its title / price never describe the base article. */
+    skipListing?: boolean
+  }): Promise<CatalogUpsertResult> {
+    const { db, tenantId, connectionId, externalVariantId, externalProductId, input, sku, match } = args
+    const linked = match.kind === 'unique' ? match : null
+
+    if (linked && externalProductId) {
+      await db.channelProduct.upsert({
+        where: { connectionId_externalProductId: { connectionId, externalProductId } },
+        create: { connectionId, externalProductId, productId: linked.productId },
+        update: {},
+      })
+    }
+
+    const channelTitle = input.variantTitle?.trim() || null
+    const channelPrice =
+      input.price != null && Number.isFinite(Number(input.price)) ? Number(input.price) : null
+    const inventoryItemId = input.inventoryItemId ? normalizeShopifyGidOrId(input.inventoryItemId) : null
+    const fields = {
+      externalProductId: externalProductId || null,
+      externalSku: sku,
+      sku,
+      inventoryItemId,
+      variantId: linked?.variantId ?? null,
+      active: true,
+      externalVariantTitle: channelTitle,
+      externalPrice: channelPrice,
+    }
+    const mapping = await db.productMapping.upsert({
+      where: { connectionId_externalVariantId: { connectionId, externalVariantId } },
+      create: { connectionId, externalVariantId, ...fields },
+      update: fields,
+    })
+
+    let variant: Variant | null = null
+    if (linked) {
+      variant = await db.variant.findUniqueOrThrow({ where: { id: linked.variantId } })
+      const channel = await db.salesChannel.findFirst({
+        where: { connectionId, tenantId },
+        select: { boutiqueId: true },
+      })
+      if (channel?.boutiqueId && !args.skipListing) {
+        const listingTitle = brandListingTitle(input.productTitle, input.variantTitle)
+        const listingImage = input.imageUrl ?? input.productImageUrl ?? null
+        await db.brandListing.upsert({
+          where: { boutiqueId_variantId: { boutiqueId: channel.boutiqueId, variantId: linked.variantId } },
+          create: {
+            tenantId,
+            boutiqueId: channel.boutiqueId,
+            variantId: linked.variantId,
+            title: listingTitle,
+            price: input.price,
+            imageUrl: listingImage,
+          },
+          update: {
+            title: listingTitle,
+            price: input.price,
+            ...(listingImage ? { imageUrl: listingImage } : {}),
+          },
+        })
+      }
+    } else if (match.kind === 'ambiguous') {
+      this.logger.log(
+        `catalog: ${externalVariantId} on connection ${connectionId} matches ${match.candidateIds.length}+ articles → À lier`,
+      )
+    }
+
+    return {
+      variant,
+      mapping,
+      stockImported: false,
+      linkedBy: linked?.by ?? null,
+      needsLink: !linked,
+    }
   }
 
   /** ADJUST vers la qty Shopify — délègue à StockService (seul writer onHand). */
