@@ -42,6 +42,8 @@ import {
 
 const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 
+const SCHEDULE_LEAD_DAYS_MAX = 7
+
 const LABEL_FORMATS: Array<{ value: LabelFormat; label: MessageKey }> = [
   { value: 'A6_THERMAL', label: 'shippingUi.settings.format.a6' },
   { value: 'A4_1', label: 'shippingUi.settings.format.a4one' },
@@ -61,6 +63,9 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
         ? s.costDiscrepancyThresholdTnd
         : 1,
     verifyLabelsByScan: s.verifyLabelsByScan !== false,
+    scheduledPrepLeadDays: Number.isInteger(s.scheduledPrepLeadDays)
+      ? Math.min(SCHEDULE_LEAD_DAYS_MAX, Math.max(0, s.scheduledPrepLeadDays!))
+      : 1,
   }
 }
 
@@ -223,6 +228,30 @@ export function SettingsShippingPage() {
                 setSettings((s) => (s ? { ...s, dailyCutoffTime: v } : s))
               }
             />
+          </SettingsField>
+          <SettingsField
+            label={t('scheduledDelivery.settings.leadDays')}
+            tip={t('scheduledDelivery.settings.leadDaysHelp')}
+          >
+            <select
+              className={sx.control}
+              disabled={!canManage}
+              value={settings.scheduledPrepLeadDays ?? 1}
+              data-testid="scheduled-lead-days"
+              onChange={(e) =>
+                setSettings((s) => (s ? { ...s, scheduledPrepLeadDays: Number(e.target.value) } : s))
+              }
+            >
+              {Array.from({ length: SCHEDULE_LEAD_DAYS_MAX + 1 }, (_, n) => (
+                <option key={n} value={n}>
+                  {n === 0
+                    ? t('scheduledDelivery.settings.leadDaysSame')
+                    : n === 1
+                      ? t('scheduledDelivery.settings.leadDaysOne')
+                      : t('scheduledDelivery.settings.leadDaysMany', { n })}
+                </option>
+              ))}
+            </select>
           </SettingsField>
           <SettingsField
             label={t('shippingUi.settings.labelFormat')}

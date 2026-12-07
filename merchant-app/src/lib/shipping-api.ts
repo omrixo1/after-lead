@@ -59,6 +59,8 @@ export type ShippingSettings = {
   lotsAllowManualAttachForAgents?: boolean
   /** « Colis prêts » : « Scan obligatoire avant envoi » depuis « À étiqueter » (défaut true). */
   verifyLabelsByScan?: boolean
+  /** « Livrer plus tard »: held orders go to preparation this many days before the delivery day (0–7, default 1). */
+  scheduledPrepLeadDays?: number
 }
 
 export type CarrierCapabilities = {
