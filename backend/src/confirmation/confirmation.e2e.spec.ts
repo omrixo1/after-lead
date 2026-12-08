@@ -1710,7 +1710,9 @@ describe('Confirmation queue', () => {
       const { formatStoredReason } = await import('@afterlead/shared')
       expect(formatStoredReason(history[0]!, 'en')).toBe('Pack changed: 2 → 3 units (39,920 → 52,390 TND) · Ski Wax')
 
-      const one = await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })
+      const one = await patch(order.id, {
+        offerChange: { lineIndex: 0, units: 1, reason: 'Client une unité' },
+      })
       expect((one.body.order as { total: number }).total).toBe(24.95)
       const two = await patch(order.id, { offerChange: { lineIndex: 0, units: 2 } })
       expect((two.body.order as { total: number }).total).toBe(39.92)
@@ -1785,13 +1787,22 @@ describe('Confirmation queue', () => {
         total: 42.415,
         lines: [{ quantity: 2 }],
       })
-      const res = await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })
+      expect((await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })).status).toBe(400)
+      expect((await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })).body).toMatchObject({
+        messageCode: 'confirmation.shopifyPackLowerReasonRequired',
+      })
+      const res = await patch(order.id, {
+        offerChange: { lineIndex: 0, units: 1, reason: 'Client veut une seule unité' },
+      })
       expect(res.status).toBe(200)
       expect((res.body.order as { total: number }).total).toBe(24.95)
       const journal = await prisma.orderStatusHistory.findMany({
-        where: { orderId: order.id, reason: { startsWith: 'Pack changé' } },
+        where: { orderId: order.id, reason: { contains: 'Pack Shopify réduit' } },
       })
-      expect(journal.map((h) => h.reason)).toEqual(['Pack changé : 2 → 1 unité (42,415 → 24,950 TND) · Ski Wax'])
+      expect(journal.map((h) => h.reason)).toEqual([
+        'Pack Shopify réduit : 2 → 1 unité (42,415 → 24,950 TND) · Ski Wax — Client veut une seule unité',
+      ])
+      expect(journal[0]?.reasonCode).toBe('packLoweredShopifyOne')
       const back = await patch(order.id, { lines: [waxLine({ channelDiscountPct: 15 })] })
       expect(back.status).toBe(400)
       expect(back.body).toMatchObject({ messageCode: 'confirmation.packOnly' })
@@ -1947,7 +1958,10 @@ describe('Confirmation queue', () => {
           lines: [{ quantity: 2, unitPrice: 49.95 }],
         })
         expect((await patch(order.id, { offerChange: { lineIndex: 0, units: 2 } })).status).toBe(400)
-        const one = await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })
+        expect((await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })).status).toBe(400)
+        const one = await patch(order.id, {
+          offerChange: { lineIndex: 0, units: 1, reason: 'Pas de pack ×2' },
+        })
         expect((one.body.order as { total: number }).total).toBe(49.95)
       } finally {
         await prisma.variantOffer.deleteMany({ where: { variantId: solo } })

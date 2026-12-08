@@ -128,9 +128,11 @@ describe('LinePackControl (a line quantity is a pack, never a free value)', () =
     const { host, onPick } = render({ quantity: 2, unitPrice: 49.95 }, { importedFrom: 'Shopify', canDefinePacks: true })
     expectNoFreeQuantity(host)
     const chip = host.querySelector<HTMLButtonElement>('button[data-testid="offer-imported"]')!
-    expect(chip.textContent).toBe('offers.imported:units=offers.units:count=2,channel=Shopify')
+    expect(chip.textContent).toBe('offers.imported:units=offers.units:count=2,channel=Shopify,total=99.900')
     expect(chip.className).toContain('text-content-secondary')
     expect(chip.title).toBe('offers.importedHint')
+    // Opening Confirmation / mounting the chip must never call onPick (no silent ×1 snap).
+    expect(onPick).not.toHaveBeenCalled()
     // Only real packs are offered, none checked: the imported value can never be picked back.
     const options = await openMenu(host, 'offer-imported')
     expect(options).toHaveLength(1)
@@ -149,7 +151,7 @@ describe('LinePackControl (a line quantity is a pack, never a free value)', () =
     }
     const { host } = render({ quantity: 2, unitPrice: 49.95 }, { importedFrom: null })
     expect(host.querySelector('button[data-testid="offer-imported"]')?.textContent).toBe(
-      'offers.imported:units=offers.units:count=2,channel=offers.importedOff',
+      'offers.imported:units=offers.units:count=2,channel=offers.importedOff,total=99.900',
     )
     const options = await openMenu(host, 'offer-imported')
     expect(options.map((o) => o.getAttribute('aria-checked'))).toEqual(['false', 'false'])

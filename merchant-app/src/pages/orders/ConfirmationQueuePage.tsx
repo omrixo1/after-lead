@@ -1353,6 +1353,25 @@ export function ConfirmationQueuePage() {
   const { foreign: orderTabForeign, takeOver: takeOverOrderTab } = useConfirmationOrderTabLock(
     order?.id ?? null,
   )
+  /** True only after a real click/key — blocks mount-time / effect-driven line PATCHes. */
+  const agentGestureRef = useRef(false)
+  const [packLowerPrompt, setPackLowerPrompt] = useState<{
+    index: number
+    offer: ComputedOffer
+    from: number
+  } | null>(null)
+  const [packLowerReason, setPackLowerReason] = useState('')
+  useEffect(() => {
+    const mark = () => {
+      agentGestureRef.current = true
+    }
+    window.addEventListener('pointerdown', mark, true)
+    window.addEventListener('keydown', mark, true)
+    return () => {
+      window.removeEventListener('pointerdown', mark, true)
+      window.removeEventListener('keydown', mark, true)
+    }
+  }, [])
   const requestSchedulePanel = useCallback(() => {
     scheduleAfterStatusMenuRef.current = true
   }, [])
@@ -2024,7 +2043,7 @@ export function ConfirmationQueuePage() {
       deliverySchedule?: DeliverySchedule
     },
   ) {
-    if (!token || !order) return
+    if (!token || !order || orderTabForeign || !agentGestureRef.current) return
     if (order.recallTask) return
     if (outcomeInflightRef.current.has(order.id)) return
     // Never confirm without gouvernorat + délégation (the address card is already open on the missing field).
@@ -2381,7 +2400,7 @@ export function ConfirmationQueuePage() {
   /** PATCH partiel de la commande en cours (édition inline de la colonne
    * commande) ; la carte renvoyée par le serveur fait foi pour les totaux. */
   async function patchCurrent(patch: Record<string, unknown>) {
-    if (!token || !order) return
+    if (!token || !order || orderTabForeign || !agentGestureRef.current) return
     await run(async () => {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
@@ -2494,14 +2513,28 @@ export function ConfirmationQueuePage() {
   const offerChangeMutation = useMutation({
     mutationKey: LINE_MUTATION_KEY,
     scope: { id: 'confirmation-lines' },
-    mutationFn: (v: { orderId: string; index: number; units: number }) =>
-      patchConfirmationOrder(token!, v.orderId, { offerChange: { lineIndex: v.index, units: v.units } }),
+    mutationFn: (v: {
+      orderId: string
+      index: number
+      units: number
+      reason?: string
+      prev: ConfirmationOrderCard
+    }) =>
+      patchConfirmationOrder(token!, v.orderId, {
+        offerChange: {
+          lineIndex: v.index,
+          units: v.units,
+          ...(v.reason ? { reason: v.reason } : {}),
+        },
+      }),
     onSuccess: (res, v) => {
       if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
     },
     onError: (err, v) => {
       toast.error(lineErrorText(err))
-      // The server kept the old offer: reload the card rather than guess.
+      // Roll back the optimistic pack; never call /next on a 409 lock miss (that would reclaim and enable a rewrite).
+      if (orderRef.current?.id === v.orderId) setLocalOrder(v.prev)
+      if (err instanceof ApiError && err.status === 409) return
       void healOrder(v.orderId)
     },
   })
@@ -2565,7 +2598,7 @@ export function ConfirmationQueuePage() {
   /** Delete: the line disappears at once; « Annuler » (5 s) restores it, otherwise the server removal is sent. */
   function removeLine(index: number) {
     const cur = orderRef.current
-    if (!token || !cur) return
+    if (!token || !cur || orderTabForeign || !agentGestureRef.current) return
     const line = cur.lines[index]
     if (!line) return
     void commitPendingDelete() // one undo window at a time
@@ -2607,13 +2640,30 @@ export function ConfirmationQueuePage() {
     })
   }
 
-  /** Offer chip of a line: the line takes another of its product's offers at once (optimistic), the server confirms. */
+  /** Offer chip of a line: only after a click/key (never on mount). Shopify unit lowers ask for a reason first. */
   function changeLineOffer(index: number, offer: ComputedOffer) {
-    if (!token || !orderRef.current) return
+    if (!token || !orderRef.current || orderTabForeign || !agentGestureRef.current) return
     void commitPendingDelete() // a removal inside its undo window is sent first: indexes stay valid
     const cur = orderRef.current
     const old = cur?.lines[index]
     if (!cur || !old) return
+    if (offer.units === old.quantity) return
+    const shopifyLower =
+      String(cur.source ?? '').toLowerCase() === 'shopify' && offer.units < old.quantity
+    if (shopifyLower) {
+      setPackLowerPrompt({ index, offer, from: old.quantity })
+      setPackLowerReason('')
+      return
+    }
+    applyLineOffer(index, offer)
+  }
+
+  function applyLineOffer(index: number, offer: ComputedOffer, reason?: string) {
+    if (!token || !orderRef.current || orderTabForeign) return
+    const cur = orderRef.current
+    const old = cur?.lines[index]
+    if (!cur || !old) return
+    const prev = cur
     const others = cur.lines.filter((_, i) => i !== index)
     const tag = lineSourceTag(old.productId, offer.units, others, cur.originalUnits)
     const { source: _previousTag, ...rest } = old as CartLineView
@@ -2625,12 +2675,20 @@ export function ConfirmationQueuePage() {
       pending: true,
     }
     setLocalOrder(withDiscountTotals(cur, cur.lines.map((l, i) => (i === index ? line : l))))
-    void trackLineOp(offerChangeMutation.mutateAsync({ orderId: cur.id, index, units: offer.units }))
+    void trackLineOp(
+      offerChangeMutation.mutateAsync({
+        orderId: cur.id,
+        index,
+        units: offer.units,
+        ...(reason ? { reason } : {}),
+        prev,
+      }),
+    )
   }
 
   /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
   function addProduct(pick: AddProductPick) {
-    if (!token || !orderRef.current) return
+    if (!token || !orderRef.current || orderTabForeign || !agentGestureRef.current) return
     // A removal still inside its undo window is sent first (one ordered queue): adding the product back = the original.
     void commitPendingDelete()
     const cur = orderRef.current
@@ -3723,6 +3781,66 @@ export function ConfirmationQueuePage() {
           </Sheet>
         </div>
       )}
+
+      <Modal
+        open={packLowerPrompt != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPackLowerPrompt(null)
+            setPackLowerReason('')
+          }
+        }}
+      >
+        <ModalContent size="sm">
+          <ModalHeader
+            title={t('offers.lowerReasonTitle')}
+            description={
+              packLowerPrompt
+                ? t('offers.lowerReasonHint', { from: packLowerPrompt.from, to: packLowerPrompt.offer.units })
+                : undefined
+            }
+            onClose={() => {
+              setPackLowerPrompt(null)
+              setPackLowerReason('')
+            }}
+          />
+          <ModalBody>
+            <Input
+              value={packLowerReason}
+              onChange={(e) => setPackLowerReason(e.target.value)}
+              placeholder={t('offers.lowerReasonPlaceholder')}
+              aria-label={t('offers.lowerReasonPlaceholder')}
+              autoFocus
+            />
+          </ModalBody>
+          <ModalFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setPackLowerPrompt(null)
+                setPackLowerReason('')
+              }}
+            >
+              {t('offers.lowerReasonCancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={!packLowerReason.trim() || !packLowerPrompt}
+              onClick={() => {
+                if (!packLowerPrompt || !packLowerReason.trim()) return
+                const { index, offer } = packLowerPrompt
+                setPackLowerPrompt(null)
+                const reason = packLowerReason.trim()
+                setPackLowerReason('')
+                applyLineOffer(index, offer, reason)
+              }}
+            >
+              {t('offers.lowerReasonConfirm')}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
 
       <Modal open={helpOpen} onOpenChange={setHelpOpen}>
         <ModalContent size="md">

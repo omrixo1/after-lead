@@ -85,8 +85,9 @@ function memberLabel(
   member: SettingsUserRow,
   t: (key: MessageKey, values?: Record<string, string | number>) => string,
 ): string {
-  const direct = member.user.fullName || member.user.phone || member.user.email
+  const direct = (member.user.fullName || '').trim() || member.user.phone || member.user.email
   if (direct) return direct
+  // Keep a readable placeholder; the « Sans accès app » badge is separate — never hide a name behind it.
   if (!member.user.hasAppAccess) return t('settings.employee.noAppAccess')
   return '—'
 }
@@ -395,30 +396,29 @@ export function SettingsUsersPage() {
         <table className="w-full table-fixed text-body-md">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-              <th className="min-w-0 px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.email')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('team.stores.col')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.backups')}</th>
+              <th className="w-[28%] min-w-[12rem] px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
+              <th className="w-[10%] px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
+              <th className="w-[8%] px-3 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
+              <th className="w-[14%] px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
+              <th className="w-[12%] px-3 py-2.5 font-medium">{t('team.stores.col')}</th>
+              <th className="w-[7%] px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
+              <th className="w-[9%] px-3 py-2.5 font-medium">{t('settings.users.col.backups')}</th>
               {isOwner ? (
-                <th className="px-3 py-2.5 font-medium">{t('settings.users.col.aiAccess')}</th>
+                <th className="w-[10%] min-w-[7.5rem] px-3 py-2.5 font-medium">{t('settings.users.col.aiAccess')}</th>
               ) : null}
-              <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">{t('settings.users.col.actions')}</th>
+              <th className="w-14 px-2 py-2.5 text-right align-middle font-medium">{t('settings.users.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {pageRows.map((row) =>
               row.kind === 'invite' ? (
                 <tr key={`inv-${row.invitation.id}`} className="border-b border-neutral-100 last:border-b-0 dark:border-neutral-800">
-                  <td className="px-3 py-2.5">
-                    <span className="flex items-center gap-2.5">
+                  <td className="min-w-0 px-3 py-2.5">
+                    <span className="flex min-w-0 items-start gap-2.5">
                       <Avatar name={row.invitation.email} />
                       <span className="min-w-0">
-                        <span className="flex items-center gap-2">
-                          <span className="truncate font-medium">{row.invitation.email}</span>
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="break-words font-medium">{row.invitation.email}</span>
                           <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
                             {t('settings.users.pending')}
                           </span>
@@ -426,16 +426,13 @@ export function SettingsUsersPage() {
                       </span>
                     </span>
                   </td>
-                  <td className="max-w-48 truncate px-3 py-2.5 text-neutral-500" title={row.invitation.email}>
-                    {row.invitation.email}
-                  </td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5">
                     <span className="flex max-w-[220px] flex-wrap gap-1">
                       {row.invitation.teams.length ? (
                         row.invitation.teams.map((team) => (
-                          <span key={team.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
+                          <span key={team.id} className="max-w-full whitespace-normal break-words rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
                             {team.name}
                           </span>
                         ))
@@ -465,28 +462,32 @@ export function SettingsUsersPage() {
               ) : (
                 <tr key={row.member.id} className={cn('border-b border-neutral-100 last:border-b-0 dark:border-neutral-800', row.member.disabledAt && 'opacity-50')}>
                   <td className="min-w-0 px-3 py-2.5">
-                    <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex min-w-0 items-start gap-2.5">
                       <Avatar
                         name={memberLabel(row.member, t)}
                         email={row.member.user.email ?? undefined}
                         isAdmin={row.member.role === 'OWNER' || row.member.role === 'TENANT_ADMIN'}
                         presence={row.member.presence}
                       />
-                      <span className="min-w-0 truncate font-medium">{memberLabel(row.member, t)}</span>
-                      {row.member.disabledAt ? (
-                        <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                          {t('settings.employee.deactivatedBadge')}
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="break-words font-medium">{memberLabel(row.member, t)}</span>
+                          {row.member.disabledAt ? (
+                            <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                              {t('settings.employee.deactivatedBadge')}
+                            </span>
+                          ) : null}
+                          {!row.member.user.hasAppAccess ? (
+                            <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                              {t('settings.employee.noAppAccess')}
+                            </span>
+                          ) : null}
                         </span>
-                      ) : null}
-                      {!row.member.user.hasAppAccess ? (
-                        <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                          {t('settings.employee.noAppAccess')}
-                        </span>
-                      ) : null}
+                        {row.member.user.email ? (
+                          <span className="mt-0.5 block break-all text-body-sm text-neutral-500">{row.member.user.email}</span>
+                        ) : null}
+                      </span>
                     </span>
-                  </td>
-                  <td className="max-w-48 truncate px-3 py-2.5 text-neutral-500" title={row.member.user.email || undefined}>
-                    {row.member.user.email || '—'}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-neutral-500">{row.member.user.phone || '—'}</td>
                   <td className="px-3 py-2.5">
@@ -600,7 +601,7 @@ export function SettingsUsersPage() {
                     <td className="px-3 py-2.5">
                       {aiConfig && row.member.user.hasAppAccess ? (
                         <select
-                          className={cn(sx.control, 'min-w-0 max-w-full text-body-sm')}
+                          className={cn(sx.control, 'min-w-[7rem] max-w-full text-body-sm')}
                           disabled={aiBusyId === row.member.user.id || Boolean(row.member.disabledAt)}
                           value={userAccessChoice(aiConfig, row.member.user.id)}
                           aria-label={t('settings.users.col.aiAccess')}
@@ -641,7 +642,7 @@ export function SettingsUsersPage() {
                       ) : null}
                     </td>
                   ) : null}
-                  <td className="w-12 px-2 py-2.5 text-right align-middle">
+                  <td className="w-14 px-2 py-2.5 text-right align-middle">
                     <RowMenu
                       open={menuFor === row.member.id}
                       onToggle={() => setMenuFor(menuFor === row.member.id ? null : row.member.id)}

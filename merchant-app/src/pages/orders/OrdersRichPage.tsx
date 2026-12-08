@@ -4325,10 +4325,9 @@ export function OrdersRichPage() {
       if (!Number.isFinite(item.rank)) continue
       const w = widths[item.i] ?? 0
       const need = w + (fit.size ? gap : 0)
-      // Tabs that hold orders (or are still loading counts) must stay on the strip.
-      const mustKeep = item.rank < Number.POSITIVE_INFINITY
-      if (!mustKeep && used + need > avail + 0.5) continue
-      if (mustKeep || used + need <= avail + 0.5) {
+      // Only force Active + Toutes onto the strip; other tabs go to Plus when they would clip under it.
+      const force = item.rank <= 1
+      if (force || used + need <= avail + 0.5) {
         fit.add(item.i)
         used += need
       }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { Skeleton } from '@afterlead/ui'
-import { matchLineOffer, type ComputedOffer } from '@afterlead/shared'
+import { lineNetPrice, matchLineOffer, type ComputedOffer } from '@afterlead/shared'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { MessageKey } from '@/lib/i18n'
@@ -72,6 +72,7 @@ export function LineOfferPicker({
             t('offers.imported', {
               units: unitsLabel(t, line.quantity),
               channel: importedFrom ?? t('offers.importedOff'),
+              total: formatMoney(lineNetPrice(line), currency),
             })
           ) : (
             <OfferChipLabel line={line} t={t} />

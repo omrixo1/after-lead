@@ -1175,11 +1175,12 @@ export class ConfirmationService {
     // Idempotency is enforced by unique(clientMutationId); skip a pre-read RTT on the hot path.
     // P2002 / 23505 below replays the durable attempt.
 
-    // Any CURRENT for this agent (shared across tabs) — adopt session.
+    // CURRENT lock for this agent + session only (never adopt another session's lock on outcome).
     // Include Order in the same round-trip so outcome stays ≤3 queries (session+lock/order+CTE).
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {
         agentUserId: args.agentUserId,
+        sessionId: session.id,
         kind: ConfirmationLockKind.CURRENT,
         expiresAt: { gt: new Date() },
       },
@@ -1222,6 +1223,19 @@ export class ConfirmationService {
           })
         }
       }
+      const otherSessionLock = await this.prisma.confirmationLock.findFirst({
+        where: {
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          kind: ConfirmationLockKind.CURRENT,
+          expiresAt: { gt: new Date() },
+          NOT: { sessionId: session.id },
+        },
+        select: { orderId: true },
+      })
+      if (otherSessionLock) {
+        throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
+      }
       const stolen = await this.prisma.confirmationLock.findFirst({
         where: { orderId: args.orderIds?.[0] ?? undefined, expiresAt: { gt: new Date() } },
         select: { agentUserId: true },
@@ -1237,21 +1251,10 @@ export class ConfirmationService {
       throw new ConflictException(apiMessage('confirmation.orderTakenBy', { name }))
     }
 
-    if (lock.sessionId !== session.id) {
-      await this.prisma.confirmationLock.updateMany({
-        where: { agentUserId: args.agentUserId, expiresAt: { gt: new Date() } },
-        data: { sessionId: session.id },
-      })
-      await this.prisma.confirmationPhoneLock.updateMany({
-        where: { agentUserId: args.agentUserId, expiresAt: { gt: new Date() } },
-        data: { sessionId: session.id },
-      })
-    }
-
     const targetIds = [...new Set(args.orderIds?.length ? args.orderIds : [lock.orderId])]
     if (!targetIds.includes(lock.orderId)) targetIds.unshift(lock.orderId)
 
-    // All targets must be CURRENT or SIBLING owned by this agent (any session → adopted).
+    // All targets must be CURRENT or SIBLING owned by this agent on this session.
     if (targetIds.length === 1 && targetIds[0] === lock.orderId) {
       // Primary CURRENT already verified — skip extra lock round-trip.
     } else {
@@ -1259,12 +1262,13 @@ export class ConfirmationService {
         where: {
           orderId: { in: targetIds },
           agentUserId: args.agentUserId,
+          sessionId: session.id,
           kind: { in: [ConfirmationLockKind.CURRENT, ConfirmationLockKind.SIBLING] },
           expiresAt: { gt: new Date() },
         },
       })
       if (owned.length !== targetIds.length) {
-        throw new ConflictException(apiMessage('confirmation.orderLockedByOther'))
+        throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
       }
     }
 
@@ -2629,7 +2633,7 @@ export class ConfirmationService {
         expiresAt: { gt: new Date() },
       },
     })
-    if (!lock) throw new BadRequestException(apiMessage('confirmation.notLockedByYou'))
+    if (!lock) throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: { id: true, upsellOfferProposedAt: true },
@@ -2668,7 +2672,7 @@ export class ConfirmationService {
       internalNote?: string | null
       packageOpen?: boolean | null
       /** Agent: switch a line to another offer of its product (quantity is never typed). */
-      offerChange?: { lineIndex: number; units: number }
+      offerChange?: { lineIndex: number; units: number; reason?: string }
       /** Agent: add a product with one of its offers. */
       addOffer?: { variantId: string; units: number }
       /** Agent: swap a line for another product (upsell). */
@@ -2677,20 +2681,24 @@ export class ConfirmationService {
       removeLine?: { lineIndex: number }
     },
   ) {
+    const session = await this.requireActiveSession(tenantId, agentUserId)
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {
         orderId,
         agentUserId,
         tenantId,
+        sessionId: session.id,
         expiresAt: { gt: new Date() },
       },
     })
-    if (!lock) throw new BadRequestException(apiMessage('confirmation.notLockedByYou'))
+    // 409: the client must not queue/retry a lock miss (heal via /next would reclaim and allow a silent rewrite).
+    if (!lock) throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
 
     const existing = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: {
         status: true,
+        source: true,
         shippingGov: true,
         shippingCity: true,
         deliveryNote: true,
@@ -2801,7 +2809,15 @@ export class ConfirmationService {
       const oldPcts = effectiveLineDiscountPcts(oldLines, { total: oldTotal, shippingFee: oldFee })
       const originals = await this.originalsFor(tenantId, current?.originalLines, oldLines)
       if (body.offerChange || body.addOffer || body.replaceLine || body.removeLine) {
-        const built = await this.applyOfferOps(tenantId, body, oldLines, oldPcts, currency, originals)
+        const built = await this.applyOfferOps(
+          tenantId,
+          body,
+          oldLines,
+          oldPcts,
+          currency,
+          originals,
+          existing.source,
+        )
         nextLines = built.lines
         offerPcts = built.pcts
         historyReasons.push(built.note)
@@ -2903,7 +2919,27 @@ export class ConfirmationService {
   }
 
   /** « Pack changé : 1 → 2 unités (49,950 → 89,900 TND) · Produit » (coded: shown in FR / EN / AR). */
-  private packChangedNote(from: number, before: number, to: number, after: number, currency: string, product: string) {
+  private packChangedNote(
+    from: number,
+    before: number,
+    to: number,
+    after: number,
+    currency: string,
+    product: string,
+    opts?: { shopifyLowerReason?: string },
+  ) {
+    const note = opts?.shopifyLowerReason?.trim()
+    if (note) {
+      return storedReason(to === 1 ? 'packLoweredShopifyOne' : 'packLoweredShopify', {
+        from,
+        to,
+        before: moneyAmountText(before),
+        after: moneyAmountText(after),
+        currency,
+        product,
+        note,
+      }).reason
+    }
     return storedReason(to === 1 ? 'packChangedOne' : 'packChanged', {
       from,
       to,
@@ -3026,7 +3062,7 @@ export class ConfirmationService {
   private async applyOfferOps(
     tenantId: string,
     body: {
-      offerChange?: { lineIndex: number; units: number }
+      offerChange?: { lineIndex: number; units: number; reason?: string }
       addOffer?: { variantId: string; units: number }
       replaceLine?: { lineIndex: number; variantId: string }
       removeLine?: { lineIndex: number }
@@ -3035,6 +3071,7 @@ export class ConfirmationService {
     oldPcts: number[],
     currency: string,
     originals: StoredOrderLine[],
+    orderSource?: string | null,
   ): Promise<{ lines: NormalizedOrderLine[]; pcts: number[]; note: string }> {
     if (!this.offers) throw new BadRequestException(apiMessage('offers.notAvailable'))
     const lines = oldLines.map((l) => ({ ...l })) as unknown as NormalizedOrderLine[]
@@ -3139,6 +3176,13 @@ export class ConfirmationService {
       const computed = view.offers.map((sp) => computeOffer(Number(old.unitPrice), sp))
       const target = computed.find((o) => o.units === units)
       if (!target) throw new BadRequestException(apiMessage('offers.unknownOffer'))
+      const fromUnits = Number(old.quantity)
+      const shopifyLower =
+        String(orderSource ?? '').toLowerCase() === 'shopify' && target.units < fromUnits
+      const lowerReason = String(body.offerChange?.reason ?? '').trim()
+      if (shopifyLower && !lowerReason) {
+        throw new BadRequestException(apiMessage('confirmation.shopifyPackLowerReasonRequired'))
+      }
       // More units than the order arrived with = upsell; back to the original units = no tag.
       const { source: _oldSource, ...rest } = lines[idx]! as unknown as StoredOrderLine
       const source = lineSourceFor(old.productId, originals, {
@@ -3151,7 +3195,15 @@ export class ConfirmationService {
       return {
         lines,
         pcts,
-        note: this.packChangedNote(Number(old.quantity), before, target.units, target.price, currency, old.catalogTitle || old.title),
+        note: this.packChangedNote(
+          fromUnits,
+          before,
+          target.units,
+          target.price,
+          currency,
+          old.catalogTitle || old.title,
+          shopifyLower ? { shopifyLowerReason: lowerReason } : undefined,
+        ),
       }
     }
 

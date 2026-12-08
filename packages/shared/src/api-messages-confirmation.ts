@@ -120,6 +120,11 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Order not locked by you',
     ar: 'الطلب غير مقفل من قبلك',
   },
+  'confirmation.shopifyPackLowerReasonRequired': {
+    fr: 'Indiquez la raison pour réduire les unités d’une ligne Shopify',
+    en: 'Give a reason to lower units on a Shopify line',
+    ar: 'اذكر سبب تخفيض وحدات سطر Shopify',
+  },
   'confirmation.memberNotFound': {
     fr: 'Membre introuvable',
     en: 'Member not found',

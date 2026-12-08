@@ -220,6 +220,17 @@ export const STORED_REASONS = {
     en: 'Pack changed: {from} → 1 unit ({before} → {after} {currency}) · {product}',
     ar: 'تغيير الحزمة: {from} → وحدة واحدة ({before} → {after} {currency}) · {product}',
   },
+  /** Shopify / channel import: agent lowered units and typed why (journal stores the note). */
+  packLoweredShopify: {
+    fr: 'Pack Shopify réduit : {from} → {to} unités ({before} → {after} {currency}) · {product} — {note}',
+    en: 'Shopify pack lowered: {from} → {to} units ({before} → {after} {currency}) · {product} — {note}',
+    ar: 'تخفيض حزمة Shopify: {from} → {to} وحدات ({before} → {after} {currency}) · {product} — {note}',
+  },
+  packLoweredShopifyOne: {
+    fr: 'Pack Shopify réduit : {from} → 1 unité ({before} → {after} {currency}) · {product} — {note}',
+    en: 'Shopify pack lowered: {from} → 1 unit ({before} → {after} {currency}) · {product} — {note}',
+    ar: 'تخفيض حزمة Shopify: {from} → وحدة واحدة ({before} → {after} {currency}) · {product} — {note}',
+  },
 
   // --- order sync errors (Order.shipmentLastError) ---
   credentialsReconnect: {

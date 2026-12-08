@@ -497,7 +497,7 @@ export class ConfirmationController {
         mappingStatus?: string
         channelDiscountPct?: number
       }>
-      offerChange?: { lineIndex: number; units: number }
+      offerChange?: { lineIndex: number; units: number; reason?: string }
       addOffer?: { variantId: string; units: number }
       replaceLine?: { lineIndex: number; variantId: string }
       removeLine?: { lineIndex: number }
