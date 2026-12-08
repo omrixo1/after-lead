@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest'
 
 import type { HandoutDetail, PackTemplate } from '@/lib/wms-handout-api'
 
-import { declareRows, declaredDiffersFromPlan, declaredText, looseUnits, planText, plannedUnits, toPlan } from './handout-plan'
+import {
+  bagCount,
+  declareRows,
+  declaredDiffersFromPlan,
+  declaredText,
+  hasPackFormats,
+  looseUnits,
+  planText,
+  plannedUnits,
+  toPlan,
+} from './handout-plan'
 import { handoutSlipHtml } from './handout-print'
 
 const t = (key: string, vars?: Record<string, string | number>) => {
@@ -27,6 +37,12 @@ describe('split by format', () => {
       { size: 3, bags: 2 },
     ])
     expect(toPlan({})).toEqual([])
+  })
+
+  it('counts bags and detects pack formats', () => {
+    expect(bagCount({ 1: 10, 2: 5, 3: 0 })).toBe(15)
+    expect(hasPackFormats([1])).toBe(false)
+    expect(hasPackFormats([1, 2, 3])).toBe(true)
   })
 
   it('writes the packer instruction with the loose remainder', () => {

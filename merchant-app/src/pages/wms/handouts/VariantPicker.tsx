@@ -24,12 +24,17 @@ export function VariantPicker({
   inlineResults,
   /** Handouts: products with no shelf stock are greyed and cannot be picked. */
   blockOutOfStock,
+  /** Overrides the default « Chercher un produit » label. */
+  label,
+  searchLabel,
 }: {
   warehouseId?: string | null
   onPick: (hit: VariantSearchHit) => void
   autoFocus?: boolean
   inlineResults?: boolean
   blockOutOfStock?: boolean
+  label?: string
+  searchLabel?: string
 }) {
   const { token } = useAuth()
   const { t } = useI18n()
@@ -74,9 +79,12 @@ export function VariantPicker({
     ? 'relative z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
     : 'absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
 
+  const fieldLabel = label ?? searchLabel ?? t('wmsHandout.open.search')
+  const inputPlaceholder = searchLabel ?? label ?? t('wmsHandout.open.search')
+
   return (
     <div>
-      <ModalFieldLabel htmlFor="handout-variant-search">{t('wmsHandout.open.search')}</ModalFieldLabel>
+      <ModalFieldLabel htmlFor="handout-variant-search">{fieldLabel}</ModalFieldLabel>
       <div className="relative">
         <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -85,8 +93,8 @@ export function VariantPicker({
           className="ps-9"
           value={q}
           autoFocus={autoFocus}
-          placeholder={t('wmsHandout.open.search')}
-          aria-label={t('wmsHandout.open.search')}
+          placeholder={inputPlaceholder}
+          aria-label={inputPlaceholder}
           onChange={(e) => {
             setQ(e.target.value)
             setOpen(true)

@@ -52,14 +52,15 @@ describe('Button universel', () => {
     expect(btn.dataset.loading).toBe('true')
   })
 
-  it('loading sans icône : spinner centré, libellé masqué mais conservé (largeur stable)', () => {
-    const host = render(<Button loading>Envoyer</Button>)
+  it('loading sans icône : spinner inline + libellé visible (« Ouverture… »)', () => {
+    const host = render(<Button loading>Ouverture…</Button>)
     const btn = host.querySelector('button')!
     const indicator = btn.querySelector('[data-al-indicator]')!
-    expect(indicator.className).toContain('inset-0')
+    expect(indicator.className).toContain('inline-flex')
+    expect(indicator.className).not.toContain('inset-0')
     expect(indicator.querySelector('.animate-spin')).not.toBeNull()
-    const label = Array.from(btn.querySelectorAll('span')).find((s) => s.textContent === 'Envoyer')!
-    expect(label.className).toContain('opacity-0')
+    expect(btn.textContent).toContain('Ouverture…')
+    expect(btn.querySelector('.opacity-0')).toBeNull()
   })
 
   it('loading avec icône : le spinner prend la place de l’icône de tête', () => {

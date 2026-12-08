@@ -15,6 +15,16 @@ export function looseUnits(qty: number, counts: Record<number, number>): number 
   return qty - plannedUnits(counts)
 }
 
+/** Total bag count across all formats (including loose ×1 rows). */
+export function bagCount(counts: Record<number, number>): number {
+  return Object.values(counts).reduce((s, bags) => s + (bags || 0), 0)
+}
+
+/** True when the product has at least one pack format larger than a single unit. */
+export function hasPackFormats(formats: number[]): boolean {
+  return formats.some((size) => size > 1)
+}
+
 /** Non-empty entries of a split, sorted by size, ready for the API. */
 export function toPlan(counts: Record<number, number>): Array<{ size: number; bags: number }> {
   return Object.entries(counts)

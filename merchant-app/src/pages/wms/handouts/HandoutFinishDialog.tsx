@@ -271,40 +271,52 @@ function FinishBody({
                 </div>
                 <Recon gap={rec.gap} />
               </div>
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+              <div className="grid gap-3">
                 <div>
-                  <ModalFieldLabel>{t('wmsHandout.finish.bags')}</ModalFieldLabel>
-                  <div className="flex flex-wrap gap-3">
-                    {sizes.map((size) => (
-                      <div key={size}>
-                        <ModalFieldLabel>{bagKindLabel(t, size)}</ModalFieldLabel>
-                        <QtyInput
-                          label={`${l.variant?.title ?? ''} · ${bagKindLabel(t, size) ?? ''}`}
-                          value={r.bags[size] ?? 0}
-                          invalid={rec.extra > 0}
-                          onChange={(n) => setBag(l.variantId, size, n)}
-                        />
-                      </div>
-                    ))}
+                  <span className="text-label">{t('wmsHandout.finish.bags')}</span>
+                  <div className="mt-1.5 flex flex-wrap gap-4">
+                    {sizes.map((size) => {
+                      const planned = l.plan?.find((p) => p.size === size)?.bags ?? 0
+                      const made = r.bags[size] ?? 0
+                      const kind = bagKindLabel(t, size) ?? ''
+                      return (
+                        <div key={size} className="grid gap-1">
+                          <ModalFieldLabel>{kind}</ModalFieldLabel>
+                          <QtyInput
+                            label={`${l.variant?.title ?? ''} · ${kind}`}
+                            value={made}
+                            invalid={rec.extra > 0}
+                            onChange={(n) => setBag(l.variantId, size, n)}
+                          />
+                          {planned > 0 ? (
+                            <p className="text-body-sm tabular-nums text-neutral-500">
+                              {t('wmsHandout.finish.planSummary', { planned, made })}
+                            </p>
+                          ) : null}
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
-                <div>
-                  <ModalFieldLabel>{t('wmsHandout.finish.loose')}</ModalFieldLabel>
-                  <QtyInput
-                    label={t('wmsHandout.finish.loose')}
-                    value={r.good}
-                    invalid={rec.extra > 0}
-                    onChange={(n) => patch(l.variantId, { good: n, goodTouched: true })}
-                  />
-                </div>
-                <div>
-                  <ModalFieldLabel>{t('wmsHandout.finish.damaged')}</ModalFieldLabel>
-                  <QtyInput
-                    label={t('wmsHandout.finish.damaged')}
-                    value={r.damaged}
-                    invalid={rec.extra > 0}
-                    onChange={(n) => patch(l.variantId, { damaged: n })}
-                  />
+                <div className="flex flex-wrap items-end gap-4">
+                  <div>
+                    <ModalFieldLabel>{t('wmsHandout.finish.loose')}</ModalFieldLabel>
+                    <QtyInput
+                      label={t('wmsHandout.finish.loose')}
+                      value={r.good}
+                      invalid={rec.extra > 0}
+                      onChange={(n) => patch(l.variantId, { good: n, goodTouched: true })}
+                    />
+                  </div>
+                  <div>
+                    <ModalFieldLabel>{t('wmsHandout.finish.damaged')}</ModalFieldLabel>
+                    <QtyInput
+                      label={t('wmsHandout.finish.damaged')}
+                      value={r.damaged}
+                      invalid={rec.extra > 0}
+                      onChange={(n) => patch(l.variantId, { damaged: n })}
+                    />
+                  </div>
                 </div>
               </div>
               {r.damaged > 0 ? (

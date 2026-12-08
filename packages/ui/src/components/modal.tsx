@@ -208,6 +208,7 @@ function ModalFooter({
   onConfirm,
   confirmDisabled,
   confirmLoading,
+  confirmDisabledReason,
   confirmTone = "default",
   confirmType = "button",
   children,
@@ -220,6 +221,8 @@ function ModalFooter({
   onConfirm?: () => void
   confirmDisabled?: boolean
   confirmLoading?: boolean
+  /** Tooltip when the confirm button is disabled (incomplete form, over stock…). */
+  confirmDisabledReason?: string
   confirmTone?: "default" | "danger"
   confirmType?: "button" | "submit"
 }) {
@@ -262,6 +265,7 @@ function ModalFooter({
               size="md"
               disabled={confirmDisabled}
               loading={confirmLoading}
+              disabledReason={confirmDisabled ? confirmDisabledReason : undefined}
               onClick={onConfirm}
             >
               {confirmLabel}

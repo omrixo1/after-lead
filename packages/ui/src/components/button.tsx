@@ -168,26 +168,28 @@ function Button({
       style={sharedStyle}
       {...props}
     >
-      {indicator ? (
+      {leadingIcon && indicator ? (
         <span
           key={loading ? "loading" : "success"}
           aria-hidden
           data-al-indicator=""
           className={cn(
             "al-icon-swap absolute inline-flex",
-            leadingIcon && resolvedSize && resolvedSize in INDICATOR_START
+            resolvedSize && resolvedSize in INDICATOR_START
               ? INDICATOR_START[resolvedSize as keyof typeof INDICATOR_START]
-              : "inset-0 items-center justify-center",
+              : "start-2.5",
           )}
         >
           {indicator}
         </span>
       ) : null}
-      {indicator && !leadingIcon ? (
-        <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
-      ) : (
-        children
-      )}
+      {/* No leading icon: spinner sits inline so the label stays readable (« Ouverture… » + spin). */}
+      {!leadingIcon && indicator ? (
+        <span aria-hidden data-al-indicator="" className="inline-flex shrink-0">
+          {indicator}
+        </span>
+      ) : null}
+      {children}
     </Comp>
   )
 
