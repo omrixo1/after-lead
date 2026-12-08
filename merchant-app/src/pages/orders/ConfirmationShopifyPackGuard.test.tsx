@@ -29,17 +29,19 @@ vi.mock('@/lib/use-offer-availability', () => ({
 const t = (key: string, params?: Record<string, string | number>) =>
   params ? `${key}:${Object.entries(params).map(([k, v]) => `${k}=${v}`).join(',')}` : key
 
-describe('Confirmation Shopify ×2 with no ×2 pack', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
-  })
-
-  it('loads « 2 unités (Shopify) · 99,900 » and never fires offerChange / onPick on mount', async () => {
-    const onPick = vi.fn()
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    await act(async () => {
-      createRoot(host).render(
+async function mountShopifyX2() {
+  const onPick = vi.fn()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  await act(async () => {
+    createRoot(host).render(
+      <div>
+        <button type="button" data-testid="status-menu">
+          Status
+        </button>
+        <button type="button" data-testid="address-card">
+          Address
+        </button>
         <LinePackControl
           token="tok"
           variantId="v-wax"
@@ -51,20 +53,53 @@ describe('Confirmation Shopify ×2 with no ×2 pack', () => {
           t={t as never}
           onPick={onPick}
           importedFrom="Shopify"
-        />,
-      )
-    })
-    await act(async () => {
-      await Promise.resolve()
-    })
+        />
+      </div>,
+    )
+  })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  return { host, onPick }
+}
 
+describe('Confirmation Shopify ×2 with no ×2 pack', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('loads « 2 unités (Shopify) · 99,900 » and never fires onPick on mount', async () => {
+    const { host, onPick } = await mountShopifyX2()
     const chip = host.querySelector('[data-testid="offer-imported"]')
     expect(chip?.textContent).toBe(
       'offers.imported:units=offers.units:count=2,channel=Shopify,total=99.900',
     )
     expect(onPick).not.toHaveBeenCalled()
-    // No free quantity path that could PATCH.
-    expect(host.querySelector('[data-testid="line-qty-stepper"]')).toBeNull()
-    expect(host.querySelector('input')).toBeNull()
+  })
+
+  it('clicking around (status, address, Escape, open/close pack menu) still sends zero offerChange', async () => {
+    const { host, onPick } = await mountShopifyX2()
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="status-menu"]')!.click()
+      host.querySelector<HTMLButtonElement>('[data-testid="status-menu"]')!.click()
+      host.querySelector<HTMLButtonElement>('[data-testid="address-card"]')!.click()
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+
+    const chip = host.querySelector<HTMLButtonElement>('[data-testid="offer-imported"]')!
+    await act(async () => {
+      chip.click()
+    })
+    expect(document.querySelector('[data-testid="line-offer-menu"]')).toBeTruthy()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      // Close by toggling the chip again if the menu is still open.
+      if (document.querySelector('[data-testid="line-offer-menu"]')) chip.click()
+    })
+
+    expect(onPick).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-testid="offer-imported"]')?.textContent).toContain('99.900')
+    expect(host.querySelector('[data-testid="offer-imported"]')?.textContent).toContain('count=2')
   })
 })

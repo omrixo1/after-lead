@@ -599,17 +599,8 @@ function OutcomeHint({
 type CartLine = ConfirmationOrderCard['lines'][number]
 /** A cart line, optionally an optimistic one still being saved. */
 type CartLineView = CartLine & { pending?: boolean }
-/** A deletion waiting inside its undo window (the server removal is sent when it ends). */
-type PendingDelete = {
-  orderId: string
-  /** Index of the line on the server (adds only append, so it stays valid). */
-  index: number
-  line: CartLine
-  toastId: string | null
-  prevPreview: StockPreviewResult | null
-}
 const LINE_MUTATION_KEY = ['confirmation', 'order-lines'] as const
-/** Undo window after removing a product: the toast stays 6 s (paused while hovered), then the removal is sent. */
+/** Toast duration after removing a product (undo is a click that re-adds; the PATCH already left on remove). */
 const LINE_UNDO_MS = 6000
 
 /**
@@ -1353,25 +1344,12 @@ export function ConfirmationQueuePage() {
   const { foreign: orderTabForeign, takeOver: takeOverOrderTab } = useConfirmationOrderTabLock(
     order?.id ?? null,
   )
-  /** True only after a real click/key — blocks mount-time / effect-driven line PATCHes. */
-  const agentGestureRef = useRef(false)
   const [packLowerPrompt, setPackLowerPrompt] = useState<{
     index: number
     offer: ComputedOffer
     from: number
   } | null>(null)
   const [packLowerReason, setPackLowerReason] = useState('')
-  useEffect(() => {
-    const mark = () => {
-      agentGestureRef.current = true
-    }
-    window.addEventListener('pointerdown', mark, true)
-    window.addEventListener('keydown', mark, true)
-    return () => {
-      window.removeEventListener('pointerdown', mark, true)
-      window.removeEventListener('keydown', mark, true)
-    }
-  }, [])
   const requestSchedulePanel = useCallback(() => {
     scheduleAfterStatusMenuRef.current = true
   }, [])
@@ -1484,7 +1462,6 @@ export function ConfirmationQueuePage() {
           : (parcelBlock ?? t('confirmationQueue.parcel.toPrepare', { formats: parcel.formats })),
       }
     : null
-  const currentOrderId = order?.id
   const [includeRelated, setIncludeRelated] = useState(false)
   const [deliveryNote, setDeliveryNote] = useState('')
   const [internalNote, setInternalNote] = useState('')
@@ -2043,7 +2020,7 @@ export function ConfirmationQueuePage() {
       deliverySchedule?: DeliverySchedule
     },
   ) {
-    if (!token || !order || orderTabForeign || !agentGestureRef.current) return
+    if (!token || !order || orderTabForeign) return
     if (order.recallTask) return
     if (outcomeInflightRef.current.has(order.id)) return
     // Never confirm without gouvernorat + délégation (the address card is already open on the missing field).
@@ -2082,7 +2059,7 @@ export function ConfirmationQueuePage() {
       return
     }
     // Pending line changes first: the card (and its updatedAt) must be current for the outcome.
-    if (lineOpsRef.current.size > 0 || pendingDeleteRef.current) {
+    if (lineOpsRef.current.size > 0) {
       await flushLineOps()
       if (outcome === 'confirmed' && (orderRef.current?.lines.length ?? 0) === 0) {
         outcomeInflightRef.current.delete(order.id)
@@ -2400,7 +2377,7 @@ export function ConfirmationQueuePage() {
   /** PATCH partiel de la commande en cours (édition inline de la colonne
    * commande) ; la carte renvoyée par le serveur fait foi pour les totaux. */
   async function patchCurrent(patch: Record<string, unknown>) {
-    if (!token || !order || orderTabForeign || !agentGestureRef.current) return
+    if (!token || !order || orderTabForeign) return
     await run(async () => {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
@@ -2430,7 +2407,6 @@ export function ConfirmationQueuePage() {
   // A line change updates the card (lines + totals) at once; the server card replaces it only when no other line
   // change is waiting, so a fast « +2 unités, +3 unités » never flickers. Only the affected line shows a spinner.
   const queryClient = useQueryClient()
-  const pendingDeleteRef = useRef<PendingDelete | null>(null)
   const lineOpsRef = useRef(new Set<Promise<unknown>>())
   const upsellProposedFor = useRef<string | null>(null)
 
@@ -2441,13 +2417,12 @@ export function ConfirmationQueuePage() {
     setOrder(next)
   }
 
-  /** The server card wins — except a line whose deletion is still inside its 5 s undo window. */
+  /** The server card wins when no other line change is still in flight. */
   function applyServerCard(card: ConfirmationOrderCard) {
     if (orderRef.current?.id !== card.id) return
-    const pd = pendingDeleteRef.current
     // The store label never disappears when a card without it (fast path) replaces one that had it.
     const next = card.boutique ? card : { ...card, boutique: orderRef.current.boutique ?? card.boutique }
-    setLocalOrder(pd && pd.orderId === card.id ? withDiscountTotals(next, next.lines.filter((_, i) => i !== pd.index)) : next)
+    setLocalOrder(next)
   }
 
   /** After a failed change while others are queued: reload the card instead of guessing a rollback. */
@@ -2572,37 +2547,22 @@ export function ConfirmationQueuePage() {
     return q
   }
 
-  /** Sends the deletion now (end of the undo window, or anything that needs the server card to be current). */
-  function commitPendingDelete() {
-    const pd = pendingDeleteRef.current
-    if (!pd) return Promise.resolve()
-    pendingDeleteRef.current = null // first: dismissing the toast closes it, which must not commit twice
-    if (pd.toastId) toast.dismiss(pd.toastId)
-    return trackLineOp(removeLineMutation.mutateAsync({ orderId: pd.orderId, index: pd.index, line: pd.line }))
-  }
-
   /** Waits for every pending line change (before an outcome / any save that reads the card). */
   async function flushLineOps() {
-    await commitPendingDelete()
     while (lineOpsRef.current.size) await Promise.all([...lineOpsRef.current])
   }
 
-  useEffect(() => {
-    // Another order (or leaving the page): the deletion must not stay pending.
-    return () => {
-      void commitPendingDelete()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentOrderId])
-
-  /** Delete: the line disappears at once; « Annuler » (5 s) restores it, otherwise the server removal is sent. */
+  /**
+   * Delete: PATCH leave on the click (never from a toast timer / effect). « Annuler » is another click that
+   * re-adds the line when it has a variantId.
+   */
   function removeLine(index: number) {
     const cur = orderRef.current
-    if (!token || !cur || orderTabForeign || !agentGestureRef.current) return
+    if (!token || !cur || orderTabForeign) return
     const line = cur.lines[index]
     if (!line) return
-    void commitPendingDelete() // one undo window at a time
     const prevPreview = stockPreview
+    const orderId = cur.id
     setLocalOrder(withDiscountTotals(cur, cur.lines.filter((_, i) => i !== index)))
     setStockPreview((sp) =>
       sp
@@ -2614,27 +2574,28 @@ export function ConfirmationQueuePage() {
           }
         : sp,
     )
-    const pending: PendingDelete = { orderId: cur.id, index, line, toastId: null, prevPreview }
-    pendingDeleteRef.current = pending
-    pending.toastId = toast.success(t('confirmationQueue.line.removed'), {
+    void trackLineOp(removeLineMutation.mutateAsync({ orderId, index, line }))
+    toast.success(t('confirmationQueue.line.removed'), {
       durationMs: LINE_UNDO_MS,
-      // The toast owns the clock (it pauses while hovered): when it goes away, the removal is sent.
-      onClose: () => {
-        if (pendingDeleteRef.current === pending) void commitPendingDelete()
-      },
       action: {
         label: t('confirmationQueue.undo'),
         onClick: () => {
-          const pd = pendingDeleteRef.current
-          if (!pd) return
-          pendingDeleteRef.current = null
           const now = orderRef.current
-          if (now && now.id === pd.orderId) {
-            const lines = [...now.lines]
-            lines.splice(Math.min(pd.index, lines.length), 0, pd.line)
-            setLocalOrder(withDiscountTotals(now, lines))
-            setStockPreview(pd.prevPreview)
+          if (!now || now.id !== orderId) return
+          if (!line.variantId) {
+            setStockPreview(prevPreview)
+            void healOrder(orderId)
+            return
           }
+          const restore: CartLineView = { ...line, pending: true }
+          void trackLineOp(
+            addLineMutation.mutateAsync({
+              orderId,
+              variantId: line.variantId,
+              units: line.quantity,
+              line: restore,
+            }),
+          )
         },
       },
     })
@@ -2642,8 +2603,7 @@ export function ConfirmationQueuePage() {
 
   /** Offer chip of a line: only after a click/key (never on mount). Shopify unit lowers ask for a reason first. */
   function changeLineOffer(index: number, offer: ComputedOffer) {
-    if (!token || !orderRef.current || orderTabForeign || !agentGestureRef.current) return
-    void commitPendingDelete() // a removal inside its undo window is sent first: indexes stay valid
+    if (!token || !orderRef.current || orderTabForeign) return
     const cur = orderRef.current
     const old = cur?.lines[index]
     if (!cur || !old) return
@@ -2688,9 +2648,7 @@ export function ConfirmationQueuePage() {
 
   /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
   function addProduct(pick: AddProductPick) {
-    if (!token || !orderRef.current || orderTabForeign || !agentGestureRef.current) return
-    // A removal still inside its undo window is sent first (one ordered queue): adding the product back = the original.
-    void commitPendingDelete()
+    if (!token || !orderRef.current || orderTabForeign) return
     const cur = orderRef.current
     if (!cur) return
     const line: CartLineView = {

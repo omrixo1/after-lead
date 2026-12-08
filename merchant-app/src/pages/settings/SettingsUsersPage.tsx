@@ -13,7 +13,6 @@ import {
   type AiTeamUsage,
 } from '@/lib/ask-ai-api'
 import {
-  resolveEffectiveAccess,
   resolveRoleTeamAccess,
   setUserAccessChoice,
   userAccessChoice,
@@ -22,8 +21,7 @@ import {
 } from '@/lib/ai-access-resolve'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   createWorkTeamQuick,
@@ -182,6 +180,7 @@ export function SettingsUsersPage() {
   const [invitationsEnabled, setInvitationsEnabled] = useState(false)
   const [teamsDetailed, setTeamsDetailed] = useState<WorkTeamDetailed[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadTimings, setLoadTimings] = useState<Array<{ key: 'settings.users.load.members' | 'settings.users.load.teams' | 'settings.users.load.scores' | 'settings.users.load.ai'; ms: number }> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
@@ -197,7 +196,6 @@ export function SettingsUsersPage() {
   const confirmDeactivateShown = useRetainedValue(confirmDeactivate)
   const [teamAiUsage, setTeamAiUsage] = useState<AiTeamUsage | null>(null)
   const [aiConfig, setAiConfig] = useState<AiAccessConfig | null>(null)
-  const [aiBusyId, setAiBusyId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const isOwner =
     user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
@@ -205,17 +203,34 @@ export function SettingsUsersPage() {
 
   async function reload() {
     if (!token) return
-    const [usersRes, teamsRes, scoresRes] = await Promise.all([
-      fetchSettingsUsers(token),
-      fetchWorkTeamsDetailed(token).catch(() => ({ teams: [] as WorkTeamDetailed[] })),
-      fetchAgentScores(token).catch(() => null),
+    const usersP = (() => {
+      const t0 = performance.now()
+      return fetchSettingsUsers(token).then((value) => ({ ms: Math.round(performance.now() - t0), value }))
+    })()
+    const teamsP = (() => {
+      const t0 = performance.now()
+      return fetchWorkTeamsDetailed(token)
+        .catch(() => ({ teams: [] as WorkTeamDetailed[] }))
+        .then((value) => ({ ms: Math.round(performance.now() - t0), value }))
+    })()
+    const scoresP = (() => {
+      const t0 = performance.now()
+      return fetchAgentScores(token)
+        .catch(() => null)
+        .then((value) => ({ ms: Math.round(performance.now() - t0), value }))
+    })()
+    const [usersTimed, teamsTimed, scoresTimed] = await Promise.all([usersP, teamsP, scoresP])
+    setLoadTimings([
+      { key: 'settings.users.load.members', ms: usersTimed.ms },
+      { key: 'settings.users.load.teams', ms: teamsTimed.ms },
+      { key: 'settings.users.load.scores', ms: scoresTimed.ms },
     ])
-    setMembers(usersRes.members)
-    setInvitations(usersRes.invitations ?? [])
-    setInvitationsEnabled(usersRes.invitationsEnabled === true)
-    setTeamsDetailed(teamsRes.teams)
-    if (scoresRes) {
-      setScores(new Map(scoresRes.scores.map((row) => [row.userId, row])))
+    setMembers(usersTimed.value.members)
+    setInvitations(usersTimed.value.invitations ?? [])
+    setInvitationsEnabled(usersTimed.value.invitationsEnabled === true)
+    setTeamsDetailed(teamsTimed.value.teams)
+    if (scoresTimed.value) {
+      setScores(new Map(scoresTimed.value.scores.map((row) => [row.userId, row])))
     }
   }
 
@@ -236,28 +251,21 @@ export function SettingsUsersPage() {
 
   useEffect(() => {
     if (!token || !isOwner) return
-    getAiTeamUsage(token)
-      .then(setTeamAiUsage)
-      .catch(() => setTeamAiUsage(null))
-    getAiAccessConfig(token)
-      .then((res) => setAiConfig(res.config))
-      .catch(() => setAiConfig(null))
+    const t0 = performance.now()
+    void Promise.all([
+      getAiTeamUsage(token)
+        .then(setTeamAiUsage)
+        .catch(() => setTeamAiUsage(null)),
+      getAiAccessConfig(token)
+        .then((res) => setAiConfig(res.config))
+        .catch(() => setAiConfig(null)),
+    ]).then(() => {
+      setLoadTimings((prev) => [
+        ...(prev ?? []),
+        { key: 'settings.users.load.ai', ms: Math.round(performance.now() - t0) },
+      ])
+    })
   }, [token, isOwner])
-
-  async function saveMemberAiAccess(member: SettingsUserRow, choice: AiAccessChoice) {
-    if (!token || !aiConfig) return
-    setAiBusyId(member.user.id)
-    try {
-      const next = setUserAccessChoice(aiConfig, member.user.id, choice)
-      const res = await updateAiAccessConfig(token, next)
-      setAiConfig(res.config)
-      if (scope) await invalidateConfig(scope)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.error'))
-    } finally {
-      setAiBusyId(null)
-    }
-  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -392,21 +400,34 @@ export function SettingsUsersPage() {
         </div>
       </div>
 
+      {loadTimings && loadTimings.length > 0 ? (
+        <p className="mb-2 text-body-sm text-neutral-500" data-testid="equipe-load-timings">
+          {t('settings.users.loadTiming', {
+            details: loadTimings.map((row) => `${t(row.key)} ${row.ms}`).join(' · '),
+            max: Math.max(...loadTimings.map((row) => row.ms)),
+          })}
+        </p>
+      ) : null}
       <div className="min-w-0 overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <table className="w-full table-fixed text-body-md">
+          <colgroup>
+            <col style={{ width: 320 }} />
+            <col style={{ width: 140 }} />
+            <col style={{ width: 110 }} />
+            <col style={{ width: 200 }} />
+            <col style={{ width: 180 }} />
+            <col style={{ width: 88 }} />
+            <col style={{ width: 56 }} />
+          </colgroup>
           <thead>
             <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-              <th className="w-[28%] min-w-[12rem] px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
-              <th className="w-[10%] px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
-              <th className="w-[8%] px-3 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
-              <th className="w-[14%] px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
-              <th className="w-[12%] px-3 py-2.5 font-medium">{t('team.stores.col')}</th>
-              <th className="w-[7%] px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
-              <th className="w-[9%] px-3 py-2.5 font-medium">{t('settings.users.col.backups')}</th>
-              {isOwner ? (
-                <th className="w-[10%] min-w-[7.5rem] px-3 py-2.5 font-medium">{t('settings.users.col.aiAccess')}</th>
-              ) : null}
-              <th className="w-14 px-2 py-2.5 text-right align-middle font-medium">{t('settings.users.col.actions')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('team.stores.col')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
+              <th className="px-2 py-2.5 text-right align-middle font-medium">{t('settings.users.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -443,9 +464,7 @@ export function SettingsUsersPage() {
                   </td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
-                  <td className="px-3 py-2.5 text-neutral-400">—</td>
-                  {isOwner ? <td className="px-3 py-2.5 text-neutral-400">—</td> : null}
-                  <td className="w-12 px-2 py-2.5 text-right align-middle">
+                  <td className="w-14 px-2 py-2.5 text-right align-middle">
                     <RowMenu
                       open={menuFor === `inv-${row.invitation.id}`}
                       onToggle={() => setMenuFor(menuFor === `inv-${row.invitation.id}` ? null : `inv-${row.invitation.id}`)}
@@ -556,97 +575,23 @@ export function SettingsUsersPage() {
                       aria-label={t('settings.users.presenceOf', { name: memberLabel(row.member, t) })}
                     />
                   </td>
-                  <td className="px-3 py-2.5">
-                    <span className="relative flex items-center">
-                      <span className="flex -space-x-1.5">
-                        {row.member.backupUserIds.slice(0, 4).map((backupId) => {
-                          const backup = members.find((m) => m.user.id === backupId)
-                          if (!backup) return null
-                          return (
-                            <Avatar key={backupId} size="sm" name={memberLabel(backup, t)} />
-                          )
-                        })}
-                      </span>
-                      <Popover
-                        open={backupsFor === row.member.id}
-                        onOpenChange={(next) => setBackupsFor(next ? row.member.id : null)}
-                      >
-                        <PopoverTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="ms-1.5 size-6 rounded-full border border-dashed border-neutral-300 text-neutral-500 hover:bg-neutral-50 dark:border-neutral-600 dark:hover:bg-neutral-800"
-                            aria-label={t('settings.users.chooseBackups')}
-                          >
-                            <Plus className="size-3.5" />
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent align="end" className="w-64 p-2">
-                          <BackupsPopover
-                            member={row.member}
-                            candidates={members.filter((m) => m.id !== row.member.id && !m.disabledAt)}
-                            onClose={() => setBackupsFor(null)}
-                            onSave={async (ids) => {
-                              if (!token) return
-                              await setMemberBackups(token, row.member.id, ids)
-                              setBackupsFor(null)
-                              await reload()
-                            }}
-                          />
-                        </PopoverContent>
-                      </Popover>
-                    </span>
-                  </td>
-                  {isOwner ? (
-                    <td className="px-3 py-2.5">
-                      {aiConfig && row.member.user.hasAppAccess ? (
-                        <select
-                          className={cn(sx.control, 'min-w-[7rem] max-w-full text-body-sm')}
-                          disabled={aiBusyId === row.member.user.id || Boolean(row.member.disabledAt)}
-                          value={userAccessChoice(aiConfig, row.member.user.id)}
-                          aria-label={t('settings.users.col.aiAccess')}
-                          onChange={(e) =>
-                            void saveMemberAiAccess(row.member, e.target.value as AiAccessChoice)
-                          }
-                        >
-                          <option value="inherit">
-                            {t('assistant.access.inheritTo', {
-                              result: aiFlagLabel(
-                                t,
-                                resolveRoleTeamAccess(
-                                  aiConfig,
-                                  row.member.role,
-                                  row.member.teams.map((x) => x.id),
-                                ),
-                              ),
-                            })}
-                          </option>
-                          <option value="allowed">{t('assistant.access.enabled')}</option>
-                          <option value="denied">{t('assistant.access.hidden')}</option>
-                        </select>
-                      ) : (
-                        <span className="text-neutral-400">—</span>
-                      )}
-                      {aiConfig && row.member.user.hasAppAccess ? (
-                        <span className="mt-1 block text-body-xs text-neutral-500">
-                          {aiFlagLabel(
-                            t,
-                            resolveEffectiveAccess(
-                              aiConfig,
-                              row.member.role,
-                              row.member.teams.map((x) => x.id),
-                              row.member.user.id,
-                            ),
-                          )}
-                        </span>
-                      ) : null}
-                    </td>
-                  ) : null}
                   <td className="w-14 px-2 py-2.5 text-right align-middle">
                     <RowMenu
                       open={menuFor === row.member.id}
                       onToggle={() => setMenuFor(menuFor === row.member.id ? null : row.member.id)}
                       items={[
+                        {
+                          label: t('settings.users.col.backups'),
+                          onClick: () => setBackupsFor(row.member.id),
+                        },
+                        ...(isOwner && aiConfig && row.member.user.hasAppAccess
+                          ? [
+                              {
+                                label: t('settings.users.col.aiAccess'),
+                                onClick: () => setDrawer({ mode: 'edit', member: row.member }),
+                              },
+                            ]
+                          : []),
                         {
                           label: t('settings.users.editRoles'),
                           onClick: () => setDrawer({ mode: 'edit', member: row.member }),
@@ -706,7 +651,7 @@ export function SettingsUsersPage() {
             )}
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={isOwner ? 10 : 9} className="px-3 py-8 text-center text-neutral-500">
+                <td colSpan={7} className="px-3 py-8 text-center text-neutral-500">
                   {t('settings.users.empty')}
                 </td>
               </tr>
@@ -714,6 +659,28 @@ export function SettingsUsersPage() {
           </tbody>
         </table>
       </div>
+
+      <Dialog open={Boolean(backupsFor)} onOpenChange={(open) => !open && setBackupsFor(null)}>
+        <ModalContent size="sm">
+          {(() => {
+            const member = members.find((m) => m.id === backupsFor)
+            if (!member) return null
+            return (
+              <BackupsPopover
+                member={member}
+                candidates={members.filter((m) => m.id !== member.id && !m.disabledAt)}
+                onClose={() => setBackupsFor(null)}
+                onSave={async (ids) => {
+                  if (!token) return
+                  await setMemberBackups(token, member.id, ids)
+                  setBackupsFor(null)
+                  await reload()
+                }}
+              />
+            )
+          })()}
+        </ModalContent>
+      </Dialog>
 
       <div className="mt-3 flex items-center justify-between text-body-md text-neutral-500">
         <span>{t('settings.users.count', { count: rows.length, page, pageCount })}</span>
@@ -867,45 +834,49 @@ function BackupsPopover({
   const { t } = useI18n()
   const [selected, setSelected] = useState<string[]>(member.backupUserIds)
   return (
-    <span className="block">
-        <span className="block px-1 pb-1 text-body-sm text-neutral-500">
-          {t('settings.users.backupsOf', { name: memberLabel(member, t) })}
-        </span>
-        <span className="block max-h-48 overflow-y-auto">
-          {candidates.map((candidate) => {
-            const checked = selected.includes(candidate.user.id)
-            return (
-              <label key={candidate.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-800">
-                <input
-                  type="checkbox"
-                  className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                  checked={checked}
-                  onChange={(event) =>
-                    setSelected(
-                      event.target.checked
-                        ? [...selected, candidate.user.id]
-                        : selected.filter((id) => id !== candidate.user.id),
-                    )
-                  }
-                />
-                <Avatar size="sm" name={memberLabel(candidate, t)} />
-                <span className="min-w-0 flex-1 truncate text-label">{memberLabel(candidate, t)}</span>
-              </label>
-            )
-          })}
-          {candidates.length === 0 ? (
-            <span className="block px-1.5 py-2 text-body-sm text-neutral-400">{t('settings.users.noOtherUser')}</span>
-          ) : null}
-        </span>
-        <span className="mt-1 flex justify-end gap-2 border-t border-neutral-100 pt-2 dark:border-neutral-800">
-          <Button variant="secondary" type="button" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button variant="primary" type="button" onClick={() => void onSave(selected)}>
-            {t('common.save')}
-          </Button>
-        </span>
-    </span>
+    <>
+      <ModalHeader
+        title={t('settings.users.backupsOf', { name: memberLabel(member, t) })}
+        onClose={onClose}
+      />
+      <ModalBody className="max-h-64 space-y-1 overflow-y-auto">
+        {candidates.map((candidate) => {
+          const checked = selected.includes(candidate.user.id)
+          return (
+            <label
+              key={candidate.id}
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+            >
+              <input
+                type="checkbox"
+                className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                checked={checked}
+                onChange={(event) =>
+                  setSelected(
+                    event.target.checked
+                      ? [...selected, candidate.user.id]
+                      : selected.filter((id) => id !== candidate.user.id),
+                  )
+                }
+              />
+              <Avatar size="sm" name={memberLabel(candidate, t)} />
+              <span className="min-w-0 flex-1 truncate text-label">{memberLabel(candidate, t)}</span>
+            </label>
+          )
+        })}
+        {candidates.length === 0 ? (
+          <span className="block px-1.5 py-2 text-body-sm text-neutral-400">{t('settings.users.noOtherUser')}</span>
+        ) : null}
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="secondary" type="button" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button variant="primary" type="button" onClick={() => void onSave(selected)}>
+          {t('common.save')}
+        </Button>
+      </ModalFooter>
+    </>
   )
 }
 
