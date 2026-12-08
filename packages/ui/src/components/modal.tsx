@@ -30,6 +30,8 @@ function ModalContent({
   className,
   overlayClassName,
   size = "md",
+  /** `center` (default) or `top` — top stays pinned so growing content scrolls inside instead of recentering. */
+  anchor = "center",
   animated = true,
   children,
   onKeyDown,
@@ -37,6 +39,7 @@ function ModalContent({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   size?: ModalSize
+  anchor?: "center" | "top"
   overlayClassName?: string
   animated?: boolean
 }) {
@@ -47,11 +50,15 @@ function ModalContent({
         data-slot="dialog-content"
         data-al-dialog={animated ? "" : undefined}
         data-modal-size={size}
+        data-modal-anchor={anchor}
         className={cn(
           // Mobile: bottom sheet full-bleed
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(96dvh,100%)] w-full flex-col overflow-hidden rounded-t-2xl border-0 bg-card shadow-[var(--shadow-modal)] outline-none",
           // Desktop: centered card — radius 16, shadow-modal (§5)
-          "sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[min(90vh,calc(100dvh-2rem))] sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl",
+          "sm:inset-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:rounded-2xl",
+          anchor === "top"
+            ? "sm:top-[8vh] sm:max-h-[min(84vh,calc(100dvh-4rem))] sm:translate-y-0"
+            : "sm:top-1/2 sm:max-h-[min(90vh,calc(100dvh-2rem))] sm:-translate-y-1/2",
           SIZE_MAX[size],
           className,
         )}

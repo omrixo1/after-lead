@@ -400,7 +400,7 @@ export function SettingsUsersPage() {
         </div>
       </div>
 
-      {loadTimings && loadTimings.length > 0 ? (
+      {import.meta.env.DEV && loadTimings && loadTimings.length > 0 ? (
         <p className="mb-2 text-body-sm text-neutral-500" data-testid="equipe-load-timings">
           {t('settings.users.loadTiming', {
             details: loadTimings.map((row) => `${t(row.key)} ${row.ms}`).join(' · '),
@@ -408,22 +408,22 @@ export function SettingsUsersPage() {
           })}
         </p>
       ) : null}
-      <div className="min-w-0 overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+      <div className="min-w-0 rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <table className="w-full table-fixed text-body-md">
           <colgroup>
-            <col style={{ width: 320 }} />
-            <col style={{ width: 140 }} />
-            <col style={{ width: 110 }} />
-            <col style={{ width: 200 }} />
-            <col style={{ width: 180 }} />
-            <col style={{ width: 88 }} />
-            <col style={{ width: 56 }} />
+            <col style={{ width: '28%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '7%' }} />
+            <col style={{ width: '20%' }} />
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '6%' }} />
           </colgroup>
           <thead>
             <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
+              <th className="px-2 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
               <th className="px-3 py-2.5 font-medium">{t('team.stores.col')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
@@ -448,9 +448,9 @@ export function SettingsUsersPage() {
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
-                  <td className="px-3 py-2.5 text-neutral-400">—</td>
+                  <td className="px-2 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5">
-                    <span className="flex max-w-[220px] flex-wrap gap-1">
+                    <span className="flex max-w-full flex-wrap gap-1">
                       {row.invitation.teams.length ? (
                         row.invitation.teams.map((team) => (
                           <span key={team.id} className="max-w-full whitespace-normal break-words rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
@@ -508,8 +508,8 @@ export function SettingsUsersPage() {
                       </span>
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-neutral-500">{row.member.user.phone || '—'}</td>
-                  <td className="px-3 py-2.5">
+                  <td className="truncate px-2 py-2.5 text-body-sm text-neutral-500">{row.member.user.phone || '—'}</td>
+                  <td className="px-2 py-2.5">
                     {(() => {
                       const score = scores.get(row.member.user.id)
                       if (!score) return <span className="text-neutral-400">—</span>
@@ -526,11 +526,11 @@ export function SettingsUsersPage() {
                       )
                     })()}
                   </td>
-                  <td className="px-3 py-2.5">
-                    <span className="flex max-w-[220px] flex-wrap gap-1">
+                  <td className="px-2 py-2.5">
+                    <span className="flex max-w-full flex-wrap gap-1">
                       {row.member.teams.length ? (
                         row.member.teams.map((team) => (
-                          <span key={team.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
+                          <span key={team.id} className="max-w-full truncate rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
                             {team.name}
                           </span>
                         ))
@@ -539,16 +539,16 @@ export function SettingsUsersPage() {
                       )}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td className="px-2 py-2.5">
                     {row.member.role === 'OWNER' || row.member.role === 'TENANT_ADMIN' || !row.member.restrictStores ? (
                       <span className="text-neutral-600 dark:text-neutral-300">{t('team.stores.all')}</span>
                     ) : (
-                      <span className="flex max-w-[220px] flex-wrap gap-1">
+                      <span className="flex max-w-full flex-wrap gap-1">
                         {row.member.storeBoutiqueIds.length ? (
                           row.member.storeBoutiqueIds.map((id) => {
                             const store = storeOptions.find((b) => b.id === id)
                             return store ? (
-                              <StoreBadge key={id} boutique={store} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800" />
+                              <StoreBadge key={id} boutique={store} className="max-w-full truncate rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800" />
                             ) : (
                               <span key={id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
                                 {id.slice(0, 6)}
@@ -561,7 +561,7 @@ export function SettingsUsersPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td className="px-2 py-2.5">
                     <Switch
                       size="sm"
                       checked={row.member.available}

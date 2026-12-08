@@ -237,4 +237,20 @@ describe('HandoutOpenDialog', () => {
     const link = document.body.querySelector('a[href*="p3"]')
     expect(link).not.toBeNull()
   })
+
+  it('shows Remplir selon les commandes for every product line', async () => {
+    mount()
+    await pickWorker()
+    await act(async () => {
+      document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v1"]')!.click()
+    })
+    expect(document.body.textContent).toContain('wmsHandout.open.fillFromOrders')
+    await act(async () => {
+      document.body.querySelector<HTMLButtonElement>('[data-testid="pick-nopack"]')!.click()
+    })
+    const fills = [...document.body.querySelectorAll('button')].filter((b) =>
+      (b.textContent ?? '').includes('wmsHandout.open.fillFromOrders'),
+    )
+    expect(fills.length).toBeGreaterThanOrEqual(2)
+  })
 })

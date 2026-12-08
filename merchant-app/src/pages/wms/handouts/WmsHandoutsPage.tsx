@@ -9,7 +9,10 @@ import {
   FilterSelect,
   FilterSelectItem,
   PageHeader,
+  SkeletonBar,
+  SkeletonTable,
   StatusBadge,
+  skeletonRootClass,
 } from '@afterlead/ui'
 
 import { DatePicker } from '@/components/ui/date-picker'
@@ -107,11 +110,14 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
     })
   }
 
-  if (whLoading || (!listQ.data && listQ.isLoading)) {
+  // Cold warehouse list: paint the frame once, then section skeletons (never block the whole page on list alone).
+  if (whLoading && warehouses.length === 0) {
     return <WmsHandoutsSkeleton embedded={embedded} />
   }
   const items = listQ.data?.items ?? []
   const packers = statsQ.data?.items ?? []
+  const listPending = Boolean(!listQ.data && listQ.isPending)
+  const statsPending = Boolean(embedded && !statsQ.data && statsQ.isPending)
 
   return (
     <section
@@ -145,7 +151,23 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
 
       {embedded ? <ToPackPanel warehouseId={warehouseId} /> : null}
 
-      {embedded && packers.length > 0 ? (
+      {embedded && statsPending ? (
+        <div
+          className={cn(skeletonRootClass, 'overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card')}
+          aria-busy="true"
+        >
+          <p className="border-b border-surface-border px-3 py-2 text-xs font-medium uppercase tracking-[0.04em] text-neutral-500">
+            {t('wmsHandout.packerStats.title')}
+          </p>
+          <div className="space-y-2 px-3 py-3">
+            <SkeletonBar width="100%" />
+            <SkeletonBar width="94%" />
+            <SkeletonBar width="88%" />
+          </div>
+        </div>
+      ) : null}
+
+      {embedded && !statsPending && packers.length > 0 ? (
         <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
           <p className="border-b border-surface-border px-3 py-2 text-xs font-medium uppercase tracking-[0.04em] text-neutral-500">
             {t('wmsHandout.packerStats.title')}
@@ -199,7 +221,14 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         />
       </div>
 
-      {listQ.isError && !listQ.data ? (
+      {listPending ? (
+        <div className={cn(skeletonRootClass, 'rounded-xl border border-surface-border bg-surface-2 p-1 shadow-card')} aria-busy="true">
+          <SkeletonTable
+            columnWidths={['1.6fr', '96px', '1fr', '88px', '72px']}
+            cellKinds={['medium', 'short', 'short', 'short', 'short']}
+          />
+        </div>
+      ) : listQ.isError && !listQ.data ? (
         <div
           role="alert"
           className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200"

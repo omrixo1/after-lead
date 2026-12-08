@@ -20,12 +20,39 @@ import {
 import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { NOT_QUANTITY_OFFER, loadOfferInfo, loadOffersOfBases } from './quantity-offers'
 import { withUniqueSkus } from './sku-uniqueness'
-import { LEVEL_LOCATION_SELECT, loadBagEngaged, positionOf, type BagEngaged, type PositionOpts } from './stock-position'
+import {
+  BagEngaged,
+  LEVEL_LOCATION_SELECT,
+  loadBagEngaged,
+  positionOf,
+  type PositionOpts,
+} from './stock-position'
 import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
 import { OffersService } from './offers.service'
 
 const STATS_CACHE_MS = 60_000
+const SEARCH_SETTINGS_TTL_MS = 30_000
+
+type SearchInvSettings = { stockSourceMode: StockSourceMode; reservationMode: string }
+const searchInvSettingsCache = new Map<string, { at: number; value: SearchInvSettings | null }>()
+
+async function loadSearchInvSettings(
+  prisma: PrismaService,
+  tenantId: string,
+): Promise<SearchInvSettings | null> {
+  const hit = searchInvSettingsCache.get(tenantId)
+  if (hit && Date.now() - hit.at < SEARCH_SETTINGS_TTL_MS) return hit.value
+  const row = await prisma.tenantInventorySettings.findUnique({
+    where: { tenantId },
+    select: { stockSourceMode: true, reservationMode: true },
+  })
+  const value = row
+    ? { stockSourceMode: row.stockSourceMode, reservationMode: String(row.reservationMode) }
+    : null
+  searchInvSettingsCache.set(tenantId, { at: Date.now(), value })
+  return value
+}
 
 export type ProductStats = {
   activeProducts: number
@@ -1786,93 +1813,109 @@ export class ProductsService {
     /** stockable: stock screens (receiving, handouts, counts) never list quantity offers. */
     opts?: { warehouseId?: string; includeNonPhysical?: boolean; stockable?: boolean },
   ) {
-        const invSettings = await this.prisma.tenantInventorySettings.findUnique({
-      where: { tenantId },
-    })
-    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
     const needle = q.trim()
+    // Handout / stockable searches scoped to one warehouse: only load that warehouse's levels
+    // (cuts a large include and removes the follow-up shelf query).
     const levelInclude = {
-      where: { warehouse: { archivedAt: null } },
+      where: {
+        warehouse: { archivedAt: null },
+        ...(opts?.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+      },
       include: { warehouse: { select: { id: true, name: true } }, ...LEVEL_LOCATION_SELECT },
     } as const
-    const bag = await loadBagEngaged(this.prisma, tenantId)
-    const exact = await this.prisma.variant.findMany({
-      where: {
-        tenantId,
-        ...(opts?.stockable ? NOT_QUANTITY_OFFER : {}),
-        requiresShipping: opts?.includeNonPhysical ? undefined : true,
-        OR: [
-          { sku: { equals: needle, mode: 'insensitive' } },
-          { barcode: { equals: needle, mode: 'insensitive' } },
-        ],
-      },
-      take: 5,
-      include: {
-        product: { select: { id: true, title: true, imageUrl: true } },
-        levels: levelInclude,
-      },
-    })
-    const fuzzy =
-      exact.length > 0 && needle.length >= 3
-        ? []
-        : await this.prisma.variant.findMany({
-            where: {
-              tenantId,
-              ...(opts?.stockable ? NOT_QUANTITY_OFFER : {}),
-              requiresShipping: opts?.includeNonPhysical ? undefined : true,
-              ...(exact.length
-                ? { id: { notIn: exact.map((v) => v.id) } }
-                : {}),
-              OR: [
-                { sku: { contains: needle, mode: 'insensitive' } },
-                { barcode: { contains: needle, mode: 'insensitive' } },
-                { title: { contains: needle, mode: 'insensitive' } },
-                { product: { title: { contains: needle, mode: 'insensitive' } } },
-              ],
-            },
-            take: 30,
-            include: {
-              product: { select: { id: true, title: true, imageUrl: true } },
-              levels: levelInclude,
-            },
-          })
-    const rows = [...exact, ...fuzzy].slice(0, 30)
-    const exactIds = new Set(exact.map((v) => v.id))
+    const variantInclude = {
+      product: { select: { id: true, title: true, imageUrl: true } },
+      levels: levelInclude,
+    } as const
+    const baseWhere = {
+      tenantId,
+      ...(opts?.stockable ? NOT_QUANTITY_OFFER : {}),
+      requiresShipping: opts?.includeNonPhysical ? undefined : true,
+    }
 
-    // Offers (order cart search) have no stock: only a pointer to their base product.
-    const offerInfo = await loadOfferInfo(this.prisma, rows.filter((r) => r.isQuantityOffer).map((r) => r.id))
-    const baseTitles = await this.externalBaseTitles([...offerInfo.values()].map((o) => o.baseVariantId))
-    // « Pack ×N » bag formats a base item can be packed in (from its offers) — handout instruction.
-    const offersOfBases = await loadOffersOfBases(
-      this.prisma,
-      rows.filter((r) => !r.isQuantityOffer).map((r) => r.id),
-    )
-    // Stock screens (handouts): shelf stock a worker can really be handed (same definition as the handout sources)
-    // and the pack formats of each product (×1 / ×2 / ×3 by default).
-    const plainIds = rows.filter((r) => !r.isQuantityOffer && !r.isBundle).map((r) => r.id)
-    const formatsOf = opts?.stockable && this.offers ? await this.offers.formatSizesOf(tenantId, plainIds) : null
-    const shelfOf = new Map<string, number>()
-    if (opts?.stockable && opts.warehouseId && plainIds.length) {
-      const shelf = await this.prisma.inventoryLevel.findMany({
+    // Settings (short TTL cache) + one variant search. Stockable handouts use shelfStock from
+    // levels — skip bag-engaged (another RT) on that path.
+    const invSettings = await loadSearchInvSettings(this.prisma, tenantId)
+    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
+    const [bag, found] = await Promise.all([
+      opts?.stockable
+        ? Promise.resolve(BagEngaged.empty())
+        : loadBagEngaged(this.prisma, tenantId, invSettings?.reservationMode ?? null),
+      this.prisma.variant.findMany({
         where: {
-          warehouseId: opts.warehouseId,
-          variantId: { in: plainIds },
-          onHand: { gt: 0 },
-          location: {
-            tenantId,
-            active: true,
-            heldByUserId: null,
-            code: { notIn: [PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE] },
-          },
+          ...baseWhere,
+          OR: [
+            { sku: { equals: needle, mode: 'insensitive' } },
+            { barcode: { equals: needle, mode: 'insensitive' } },
+            { sku: { contains: needle, mode: 'insensitive' } },
+            { barcode: { contains: needle, mode: 'insensitive' } },
+            { title: { contains: needle, mode: 'insensitive' } },
+            { product: { title: { contains: needle, mode: 'insensitive' } } },
+          ],
         },
-        select: { variantId: true, onHand: true, damaged: true, qualityControl: true },
-      })
-      for (const l of shelf) {
-        shelfOf.set(l.variantId, (shelfOf.get(l.variantId) ?? 0) + Math.max(0, l.onHand - l.damaged - l.qualityControl))
+        take: 40,
+        include: variantInclude,
+      }),
+    ])
+    const exactIds = new Set(
+      found
+        .filter(
+          (v) =>
+            v.sku?.toLowerCase() === needle.toLowerCase() ||
+            v.barcode?.toLowerCase() === needle.toLowerCase(),
+        )
+        .map((v) => v.id),
+    )
+    const rows = [
+      ...found.filter((v) => exactIds.has(v.id)),
+      ...found.filter((v) => !exactIds.has(v.id)),
+    ].slice(0, 30)
+
+    const offerVariantIds = opts?.stockable ? [] : rows.filter((r) => r.isQuantityOffer).map((r) => r.id)
+    const plainIds = rows.filter((r) => !r.isQuantityOffer && !r.isBundle).map((r) => r.id)
+    const baseIds = rows.filter((r) => !r.isQuantityOffer).map((r) => r.id)
+
+    // Stockable (handouts): formats from offerSizesOf only — skip legacy quantity-offer join.
+    // Cart search: offerInfo + pack options from quantity-offer variants in parallel.
+    const [offerInfo, offersOfBases, formatsOf] = await Promise.all([
+      offerVariantIds.length ? loadOfferInfo(this.prisma, offerVariantIds) : Promise.resolve(new Map()),
+      opts?.stockable
+        ? Promise.resolve([] as Array<{ offerVariantId: string; baseVariantId: string; qty: number }>)
+        : loadOffersOfBases(this.prisma, baseIds),
+      opts?.stockable && this.offers && plainIds.length
+        ? this.offers.formatSizesOf(tenantId, plainIds)
+        : Promise.resolve(null),
+    ])
+    const baseTitles =
+      offerInfo.size > 0
+        ? await this.externalBaseTitles([...offerInfo.values()].map((o) => o.baseVariantId))
+        : new Map<string, { productId: string; productTitle: string }>()
+
+    // Shelf stock for handouts: derive from levels already loaded (no second inventoryLevel query).
+    const shelfOf = new Map<string, number>()
+    if (opts?.stockable && opts.warehouseId) {
+      for (const v of rows) {
+        if (v.isQuantityOffer || v.isBundle) continue
+        let shelf = 0
+        for (const l of v.levels) {
+          if (l.warehouse.id !== opts.warehouseId) continue
+          if (l.location?.heldByUserId) continue
+          const code = l.location?.code
+          if (code === PREPACK_LOCATION_CODE || code === STAGING_LOCATION_CODE) continue
+          if (l.onHand <= 0) continue
+          shelf += Math.max(0, l.onHand - (l.damaged ?? 0) - (l.qualityControl ?? 0))
+        }
+        shelfOf.set(v.id, shelf)
       }
     }
-    const packOptionsOf = (variantId: string) =>
-      [...new Set(offersOfBases.filter((o) => o.baseVariantId === variantId && o.qty > 1).map((o) => o.qty))].sort((a, b) => a - b)
+    const packOptionsOf = (variantId: string) => {
+      if (formatsOf) {
+        return (formatsOf.get(variantId) ?? []).filter((n) => n > 1)
+      }
+      return [...new Set(offersOfBases.filter((o) => o.baseVariantId === variantId && o.qty > 1).map((o) => o.qty))].sort(
+        (a, b) => a - b,
+      )
+    }
     return rows.map((v) => {
       const offer = offerInfo.get(v.id)
       const summed = offer ? null : this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))

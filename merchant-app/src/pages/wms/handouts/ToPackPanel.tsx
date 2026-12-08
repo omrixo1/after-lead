@@ -1,10 +1,11 @@
-import { Badge } from '@afterlead/ui'
+import { Badge, SkeletonBar, skeletonRootClass } from '@afterlead/ui'
 import { PackagePlus } from 'lucide-react'
 
 import { formatAppDateTime } from '@/lib/date-format'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import type { PrepackWaiting } from '@/lib/wms-handout-api'
+import { cn } from '@/lib/utils'
 
 import { usePrepackWaiting } from './handout-queries'
 
@@ -20,6 +21,27 @@ export function ToPackPanel({ warehouseId }: { warehouseId: string | null }) {
   const q = usePrepackWaiting(warehouseId)
   const orders = q.data?.orders ?? []
   const formats = q.data?.formats ?? []
+  if (q.isPending && !q.data) {
+    return (
+      <section
+        className={cn(skeletonRootClass, 'shrink-0 rounded-xl border border-surface-border bg-surface-2 shadow-card')}
+        data-testid="to-pack-panel-skeleton"
+        aria-busy="true"
+        aria-label={t('wmsHandout.toPack.title')}
+      >
+        <header className="flex flex-wrap items-center gap-2 border-b border-surface-border px-3 py-2">
+          <PackagePlus className="size-4 text-warning-strong" aria-hidden />
+          <h3 className="text-body-md font-medium text-foreground">{t('wmsHandout.toPack.title')}</h3>
+          <SkeletonBar width={48} />
+        </header>
+        <div className="space-y-2 px-3 py-3">
+          <SkeletonBar width="100%" />
+          <SkeletonBar width="92%" />
+          <SkeletonBar width="88%" />
+        </div>
+      </section>
+    )
+  }
   if (!orders.length) return null
   const shown = orders.slice(0, MAX_ORDERS)
 

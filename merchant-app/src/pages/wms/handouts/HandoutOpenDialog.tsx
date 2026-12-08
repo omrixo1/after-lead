@@ -85,7 +85,7 @@ export function HandoutOpenDialog(props: Props) {
   }
   return (
     <Modal open={props.open} onOpenChange={(v) => !v && close()}>
-      <ModalContent size="lg">
+      <ModalContent size="lg" anchor="top">
         <ModalHeader
           icon={<PackagePlus className="size-4" strokeWidth={2} />}
           title={props.topUp ? t('wmsHandout.open.topUpTitle', { name: props.topUp.worker.name }) : t('wmsHandout.open.title')}
@@ -472,15 +472,14 @@ function OpenBody({
                         </>
                       ) : null}
                     </p>
-                  ) : (
-                    <button
-                      type="button"
-                      className="w-fit text-button text-sky-700 hover:underline dark:text-sky-300"
-                      onClick={() => void fillFromOrders(l.variantId)}
-                    >
-                      {t('wmsHandout.open.fillFromOrders')}
-                    </button>
-                  )}
+                  ) : null}
+                  <button
+                    type="button"
+                    className="w-fit text-button text-sky-700 hover:underline dark:text-sky-300"
+                    onClick={() => void fillFromOrders(l.variantId)}
+                  >
+                    {t('wmsHandout.open.fillFromOrders')}
+                  </button>
                   <div className="flex flex-wrap items-end gap-3" role="group" aria-label={t('wmsHandout.plan.title')}>
                     {l.formats.map((size) => {
                       const formatLabel =

@@ -186,13 +186,22 @@ export const STAGED_BAG_SQL = Prisma.sql`(
  * « Colis prêts uniquement » only: there an order reserves bags and never loose units. In the other modes a bag attached
  * to an order mirrors the loose reservation already counted in `InventoryLevel.reserved` (no double count).
  */
-export async function loadBagEngaged(db: Db, tenantId: string): Promise<BagEngaged> {
+export async function loadBagEngaged(
+  db: Db,
+  tenantId: string,
+  /** Pass reservationMode when the caller already loaded TenantInventorySettings (avoids a duplicate round-trip). */
+  knownReservationMode?: string | null,
+): Promise<BagEngaged> {
   // Other modes: nothing to add, skip the join (a plain indexed read instead of the aggregate).
-  const mode = await (db as PrismaService).tenantInventorySettings.findUnique({
-    where: { tenantId },
-    select: { reservationMode: true },
-  })
-  if (mode?.reservationMode !== 'PARCEL_ONLY') return BagEngaged.empty()
+  let mode = knownReservationMode
+  if (mode === undefined) {
+    const row = await (db as PrismaService).tenantInventorySettings.findUnique({
+      where: { tenantId },
+      select: { reservationMode: true },
+    })
+    mode = row?.reservationMode ?? null
+  }
+  if (mode !== 'PARCEL_ONLY') return BagEngaged.empty()
   const rows = await (db as PrismaService).$queryRaw<
     Array<{ warehouseId: string; variantId: string; units: number; staged: number }>
   >(
