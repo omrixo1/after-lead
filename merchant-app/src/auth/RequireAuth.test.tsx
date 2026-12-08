@@ -59,6 +59,13 @@ describe('RequireAuth', () => {
     expect(host.querySelector('[data-testid="page"]')).toBeNull()
   })
 
+  it('keeps the cold-boot shell while status is loading (cookie refresh in flight)', () => {
+    auth.value = { status: 'loading', bootstrapping: true, user: null }
+    renderAt('/app/orders')
+    expect(host.querySelector('[data-testid="boot"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="login"]')).toBeNull()
+  })
+
   it('sends signed-out visitors to the login page', () => {
     auth.value = { status: 'unauthenticated', bootstrapping: false, user: null }
     renderAt('/app/orders')

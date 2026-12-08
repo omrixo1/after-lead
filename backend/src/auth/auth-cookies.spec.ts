@@ -2,10 +2,12 @@ import type { Request, Response } from 'express'
 
 import {
   AUTH_CSRF_COOKIE,
+  AUTH_PERSIST_COOKIE,
   AUTH_REFRESH_COOKIE,
   assertRefreshCsrf,
   clearAuthCookies,
   readRefreshTokenFromRequest,
+  reissueReadableAuthCookies,
   setAuthCookies,
   stripRefreshForWebClient,
   useWebAuthCookies,
@@ -13,13 +15,13 @@ import {
 
 function mockRes() {
   const cookies: Array<{ name: string; value: string; opts: Record<string, unknown> }> = []
-  const cleared: string[] = []
+  const cleared: Array<{ name: string; opts: Record<string, unknown> }> = []
   const res = {
     cookie(name: string, value: string, opts: Record<string, unknown>) {
       cookies.push({ name, value, opts })
     },
-    clearCookie(name: string) {
-      cleared.push(name)
+    clearCookie(name: string, opts: Record<string, unknown> = {}) {
+      cleared.push({ name, opts })
     },
   } as unknown as Response
   return { res, cookies, cleared }
@@ -31,16 +33,29 @@ describe('auth-cookies', () => {
     expect(useWebAuthCookies({ headers: { 'x-device-id': 'phone-1' } })).toBe(false)
   })
 
-  it('setAuthCookies sets erp_rt httpOnly and erp_csrf readable', () => {
-    const { res, cookies } = mockRes()
+  it('setAuthCookies: erp_rt Path=/api httpOnly; erp_csrf Path=/ readable', () => {
+    const { res, cookies, cleared } = mockRes()
     setAuthCookies(res, 'refresh-secret-token-xyz')
-    expect(cookies).toHaveLength(2)
     const rt = cookies.find((c) => c.name === AUTH_REFRESH_COOKIE)
     const csrf = cookies.find((c) => c.name === AUTH_CSRF_COOKIE)
+    const persist = cookies.find((c) => c.name === AUTH_PERSIST_COOKIE)
     expect(rt?.opts.httpOnly).toBe(true)
-    expect(csrf?.opts.httpOnly).toBe(false)
     expect(rt?.opts.path).toBe('/api')
+    expect(csrf?.opts.httpOnly).toBe(false)
+    expect(csrf?.opts.path).toBe('/')
     expect(csrf?.opts.sameSite).toBe('strict')
+    expect(persist?.value).toBe('1')
+    expect(persist?.opts.path).toBe('/')
+    expect(cleared.some((c) => c.name === AUTH_CSRF_COOKIE && c.opts.path === '/api')).toBe(true)
+  })
+
+  it('setAuthCookies rememberMe=false omits maxAge (session cookies)', () => {
+    const { res, cookies } = mockRes()
+    setAuthCookies(res, 'refresh-secret-token-xyz', { rememberMe: false })
+    for (const c of cookies) {
+      expect(c.opts.maxAge).toBeUndefined()
+    }
+    expect(cookies.find((c) => c.name === AUTH_PERSIST_COOKIE)?.value).toBe('0')
   })
 
   it('stripRefreshForWebClient omits refresh_token and sets cookies', () => {
@@ -70,7 +85,15 @@ describe('auth-cookies', () => {
     expect(readRefreshTokenFromRequest(req, 'body-token-abcdefghijkl')?.fromCookie).toBe(false)
   })
 
-  it('assertRefreshCsrf rejects mismatch', () => {
+  it('assertRefreshCsrf accepts cookie-only (legacy Path=/api migration)', () => {
+    const req = {
+      cookies: { [AUTH_CSRF_COOKIE]: 'csrf-only' },
+      headers: {},
+    } as unknown as Request
+    expect(() => assertRefreshCsrf(req)).not.toThrow()
+  })
+
+  it('assertRefreshCsrf rejects mismatch when header present', () => {
     const req = {
       cookies: { [AUTH_CSRF_COOKIE]: 'a' },
       headers: { 'x-csrf-token': 'b' },
@@ -78,10 +101,21 @@ describe('auth-cookies', () => {
     expect(() => assertRefreshCsrf(req)).toThrow()
   })
 
-  it('clearAuthCookies clears both names', () => {
+  it('clearAuthCookies clears refresh on /api and csrf on both paths', () => {
     const { res, cleared } = mockRes()
     clearAuthCookies(res)
-    expect(cleared).toContain(AUTH_REFRESH_COOKIE)
-    expect(cleared).toContain(AUTH_CSRF_COOKIE)
+    expect(cleared.some((c) => c.name === AUTH_REFRESH_COOKIE && c.opts.path === '/api')).toBe(true)
+    expect(cleared.some((c) => c.name === AUTH_CSRF_COOKIE && c.opts.path === '/')).toBe(true)
+    expect(cleared.some((c) => c.name === AUTH_CSRF_COOKIE && c.opts.path === '/api')).toBe(true)
+    expect(cleared.some((c) => c.name === AUTH_PERSIST_COOKIE)).toBe(true)
+  })
+
+  it('reissueReadableAuthCookies respects erp_persist=0', () => {
+    const { res, cookies } = mockRes()
+    reissueReadableAuthCookies(res, 'refresh-secret-token-xyz', {
+      cookies: { [AUTH_PERSIST_COOKIE]: '0' },
+    })
+    expect(cookies.find((c) => c.name === AUTH_PERSIST_COOKIE)?.value).toBe('0')
+    expect(cookies.find((c) => c.name === AUTH_REFRESH_COOKIE)?.opts.maxAge).toBeUndefined()
   })
 })

@@ -55,17 +55,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const initialUser = authUserFromCache(getStoredAuthUser())
   const legacyWebRefresh =
     !initialToken && !hasWebRefreshCookies() && hasLegacyWebRefreshInStorage()
-  const cookieResume =
-    !initialToken && (hasWebRefreshCookies() || initialUser != null || legacyWebRefresh)
+  /** Access is memory-only: every cold load without a token must try cookie refresh once. */
+  const needsColdRefresh = !initialToken
   const [token, setToken] = useState<string | null>(initialToken)
   const [user, setUser] = useState<AuthUser | null>(initialUser)
-  const [status, setStatus] = useState<AuthStatus>(
-    initialToken || cookieResume ? 'authenticated' : 'unauthenticated',
-  )
+  const [coldRefreshDone, setColdRefreshDone] = useState(!needsColdRefresh)
+  const [status, setStatus] = useState<AuthStatus>(() => {
+    if (initialToken) return 'authenticated'
+    // Never flash /login before the cookie refresh returns 401.
+    return 'loading'
+  })
 
   // Cold load: access token is memory-only; revive session from httpOnly refresh cookie.
   useEffect(() => {
-    if (token || !cookieResume) return
+    if (!needsColdRefresh) return
     let cancelled = false
     void (async () => {
       if (legacyWebRefresh) {
@@ -75,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (migrated && migrated !== REFRESH_UNAVAILABLE) {
             setToken(migrated)
             setStatus('authenticated')
+            setColdRefreshDone(true)
             return
           }
           if (migrated === null) {
@@ -82,25 +86,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             clearStoredAuthUser()
             setUser(null)
             setStatus('unauthenticated')
+            setColdRefreshDone(true)
             return
           }
-          if (migrated === REFRESH_UNAVAILABLE) return
+          // REFRESH_UNAVAILABLE: fall through to cookie refresh / keep loading
         }
       }
-      if (!hasWebRefreshCookies()) return
       const next = await refreshAccessToken()
       if (cancelled) return
       if (next && next !== REFRESH_UNAVAILABLE) {
         setToken(next)
         setStatus('authenticated')
-        return
-      }
-      if (next === null) {
+      } else if (next === null) {
         clearStoredToken()
         clearStoredAuthUser()
         setUser(null)
         setStatus('unauthenticated')
+      } else {
+        // Server unreachable: keep boot shell, do not send to /login.
+        setStatus('loading')
       }
+      setColdRefreshDone(true)
     })()
     return () => {
       cancelled = true
@@ -110,8 +116,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const meQ = useAuthMeQuery(token)
   const bootstrapping =
-    Boolean(cookieResume && !token) ||
-    Boolean(legacyWebRefresh && !token) ||
+    Boolean(needsColdRefresh && !coldRefreshDone) ||
+    Boolean(needsColdRefresh && !token && status === 'loading') ||
     Boolean(token && (meQ.isPending || meQ.isFetching) && !meQ.data)
 
   // The shell renders from the cached session before /auth/me answers: scope the cache now
@@ -187,8 +193,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!token) {
+      // Cold refresh still in flight — do not flip to unauthenticated (would flash /login).
+      if (!coldRefreshDone) return
       setUser(null)
-      setStatus('unauthenticated')
+      setStatus((cur) => (cur === 'loading' ? cur : 'unauthenticated'))
       return
     }
     setStatus('authenticated')
@@ -206,7 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         redirectToNoWorkspace()
       }
     }
-  }, [token, meQ.data, queryClient])
+  }, [token, meQ.data, queryClient, coldRefreshDone])
 
   useEffect(() => {
     if (!meQ.error) return
@@ -226,7 +234,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         '/auth/login',
         {
           method: 'POST',
-          body: JSON.stringify({ email, password, cfTurnstileToken }),
+          body: JSON.stringify({ email, password, cfTurnstileToken, rememberMe }),
         },
       )
       if ('requiresTotp' in res && res.requiresTotp) {
@@ -242,7 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (challengeToken: string, code: string, rememberMe = true) => {
       const res = await apiFetch<LoginResponse>('/auth/login/totp', {
         method: 'POST',
-        body: JSON.stringify({ challengeToken, code }),
+        body: JSON.stringify({ challengeToken, code, rememberMe }),
       })
       applySession(res, rememberMe)
       return res.user
@@ -252,11 +260,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(
     async (input: RegisterInput, cfTurnstileToken: string, rememberMe = true) => {
-      const body: Record<string, string | undefined> = {
+      const body: Record<string, string | boolean | undefined> = {
         email: input.email.trim().toLowerCase(),
         password: input.password,
         tenantName: input.tenantName.trim(),
         cfTurnstileToken,
+        rememberMe,
       }
       const slug = input.tenantSlug?.trim()
       if (slug && slug.length >= 2) body.tenantSlug = slug

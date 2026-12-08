@@ -36,6 +36,7 @@ import {
   assertRefreshCsrf,
   clearAuthCookies,
   readRefreshTokenFromRequest,
+  reissueReadableAuthCookies,
   setAuthCookies,
   stripRefreshForWebClient,
 } from './auth-cookies'
@@ -91,7 +92,9 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ip,
     })
-    return stripRefreshForWebClient(req, res, result)
+    return stripRefreshForWebClient(req, res, result, undefined, {
+      rememberMe: dto.rememberMe !== false,
+    })
   }
 
   @Public()
@@ -107,7 +110,9 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ip,
     })
-    return stripRefreshForWebClient(req, res, result)
+    return stripRefreshForWebClient(req, res, result, undefined, {
+      rememberMe: dto.rememberMe !== false,
+    })
   }
 
   /** Seconde étape du login marchand quand la 2FA est activée. */
@@ -115,7 +120,7 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('login/totp')
   async loginTotp(
-    @Body() dto: { challengeToken: string; code: string },
+    @Body() dto: { challengeToken: string; code: string; rememberMe?: boolean },
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
@@ -124,7 +129,9 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ip,
     })
-    return stripRefreshForWebClient(req, res, result)
+    return stripRefreshForWebClient(req, res, result, undefined, {
+      rememberMe: dto.rememberMe !== false,
+    })
   }
 
   /** Login console plateforme — audience JWT `admin` uniquement. */
@@ -170,6 +177,8 @@ export class AuthController {
         refresh_token: parsed.refreshToken,
       })
     }
+    // Cookie path: re-issue CSRF on Path=/ (migrates legacy Path=/api) without rotating refresh.
+    reissueReadableAuthCookies(res, parsed.refreshToken, req)
     return result
   }
 

@@ -8,7 +8,7 @@ export function RequireAuth() {
   const { status, bootstrapping, user } = useAuth()
   const location = useLocation()
 
-  // With a cached session the real shell renders at once; /auth/me only refreshes it.
+  // Cold refresh (status=loading) or authenticated without a user yet: boot skeleton, never /login.
   if (
     status === 'loading' ||
     (status === 'authenticated' && bootstrapping && !user && !isWorkspaceSwitchInFlight())

@@ -337,7 +337,8 @@ export function LoginPage() {
   const [fullName, setFullName] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const e2eAuth = import.meta.env.VITE_E2E_AUTH === '1'
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(e2eAuth ? 'e2e-turnstile' : null)
   const [turnstileError, setTurnstileError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [legalDoc, setLegalDoc] = useState<LoginLegalDoc | null>(null)
@@ -481,7 +482,8 @@ export function LoginPage() {
     }
   }
 
-  const canSubmit = Boolean(turnstileToken && TURNSTILE_SITE_KEY) && !submitting
+  const canSubmit =
+    Boolean(turnstileToken && (TURNSTILE_SITE_KEY || e2eAuth)) && !submitting
   const isLogin = screen === 'login'
 
   const switchLinkClass = cn(

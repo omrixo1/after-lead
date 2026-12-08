@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator'
+import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
 
 /** Connexion marchand : `email` accepte un e-mail OU un téléphone tunisien (+216 normalisé côté serveur). */
 export class LoginDto {
@@ -14,6 +14,11 @@ export class LoginDto {
   @IsString()
   @IsNotEmpty()
   cfTurnstileToken!: string
+
+  /** When false, auth cookies are session-only (no Max-Age). Default true. */
+  @IsOptional()
+  @IsBoolean()
+  rememberMe?: boolean
 }
 
 /** Console plateforme : e-mail uniquement. */
