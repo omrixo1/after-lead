@@ -676,7 +676,7 @@ export function AppShell() {
                   <RailLink to="/app/pos" icon={<Store />} label={t('nav.pos')} />
                 ) : null}
                 <RailLink to="/app/settings" icon={<Settings />} label={t('nav.settings')} />
-                <div className="flex flex-col items-center gap-1">
+                <div className="flex flex-col items-center gap-[4px]">
                   <AccountSwitcher />
                   <BugReportNavButton />
                 </div>
@@ -693,7 +693,7 @@ export function AppShell() {
                   <Settings />
                   <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
                 </NavLink>
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-[4px]">
                   <div className="min-w-0 flex-1">
                     <AccountSwitcher />
                   </div>

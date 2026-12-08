@@ -84,8 +84,13 @@ const USER_AVATAR_TO = '#1d4ed8'
 const USER_AVATAR_GRADIENT = `linear-gradient(140deg, ${USER_AVATAR_FROM}, ${USER_AVATAR_TO})`
 const secondaryText = 'text-[#595959] dark:text-[#b3b3b3]'
 
-const MARK_RADIUS = { 24: 8, 28: 9, 30: 10 } as const
-const MARK_FONT = { 24: 11, 28: 12, 30: 12 } as const
+const MARK_RADIUS = { 22: 6, 24: 8, 28: 9, 30: 10 } as const
+const MARK_FONT = { 22: 10, 24: 11, 28: 12, 30: 12 } as const
+
+/** Shared chrome for the sidebar account trigger + bug button (dark rail #0a0a0a). */
+export const SIDEBAR_ACCOUNT_CHROME =
+  'bg-white/[0.11] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.04),inset_0_1px_1px_rgba(255,255,255,0.06),inset_0_0_12px_1px_rgba(255,255,255,0.06)] ' +
+  'transition-colors duration-150 hover:bg-white/[0.14] focus-visible:ring-2 focus-visible:ring-white/30 motion-reduce:transition-none'
 
 /** Brand / workspace mark: real logo when present, else solid brand colour when set, else soft gradient. */
 function StoreMark({
@@ -496,14 +501,18 @@ export function AccountSwitcher() {
       aria-expanded={open}
       aria-keyshortcuts={ACCOUNT_SWITCHER_ARIA}
       data-testid="account-switcher-trigger"
-      className="mx-auto flex size-10 shrink-0 items-center justify-center rounded-[10px] outline-none transition-colors hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/30 aria-expanded:bg-white/[0.06]"
+      className={cn(
+        'mx-auto flex size-[36px] shrink-0 items-center justify-center rounded-[12px] outline-none',
+        SIDEBAR_ACCOUNT_CHROME,
+        'aria-expanded:bg-white/[0.14]',
+      )}
     >
       <StoreMark
         name={triggerName}
         logo={triggerLogo}
         color={triggerColor}
         seed={triggerSeed}
-        sizePx={28}
+        sizePx={22}
         onDark
       />
     </button>
@@ -516,9 +525,9 @@ export function AccountSwitcher() {
       aria-keyshortcuts={ACCOUNT_SWITCHER_ARIA}
       data-testid="account-switcher-trigger"
       className={cn(
-        'group flex h-[44px] w-full items-center gap-[8px] rounded-[13px] bg-white/[0.11] ps-[8px] pe-[6px] text-start outline-none',
-        'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.04),inset_0_1px_1px_rgba(255,255,255,0.06),inset_0_0_12px_1px_rgba(255,255,255,0.06)]',
-        'transition-colors duration-150 hover:bg-white/[0.14] focus-visible:ring-2 focus-visible:ring-white/30 aria-expanded:bg-white/[0.14] motion-reduce:transition-none',
+        'group flex h-[36px] w-full items-center gap-[8px] rounded-[12px] ps-[6px] pe-[8px] text-start outline-none',
+        SIDEBAR_ACCOUNT_CHROME,
+        'aria-expanded:bg-white/[0.14]',
       )}
     >
       <StoreMark
@@ -526,12 +535,19 @@ export function AccountSwitcher() {
         logo={triggerLogo}
         color={triggerColor}
         seed={triggerSeed}
-        sizePx={28}
+        sizePx={22}
         onDark
       />
-      <span className="flex min-w-0 flex-1 flex-col items-start">
-        <span dir="auto" className={cn('block max-w-full truncate text-body-md font-medium leading-[16px] text-[#fcfcfc]')}>{triggerName}</span>
-        <span dir="auto" className="block max-w-full truncate text-body-sm leading-[16px] text-[#a6a6a6]">{subline}</span>
+      <span className="flex min-w-0 flex-1 flex-col items-start justify-center">
+        <span
+          dir="auto"
+          className="block max-w-full truncate text-[12px] font-medium leading-[14px] text-[#fcfcfc]"
+        >
+          {triggerName}
+        </span>
+        <span dir="auto" className="block max-w-full truncate text-[11px] leading-[13px] text-[#a6a6a6]">
+          {subline}
+        </span>
       </span>
       <ChevronsUpDown className="size-[14px] shrink-0 text-[#a6a6a6]" aria-hidden />
     </button>

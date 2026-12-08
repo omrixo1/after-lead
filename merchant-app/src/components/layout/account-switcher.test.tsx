@@ -231,8 +231,8 @@ describe('AccountSwitcher', () => {
   it('shows workspace name by default and switches trigger to selected brand when picked', () => {
     mount()
     const t = trigger()
-    expect(t.className).toContain('h-[44px]')
-    expect(t.className).toContain('rounded-[13px]')
+    expect(t.className).toContain('h-[36px]')
+    expect(t.className).toContain('rounded-[12px]')
     expect(t.textContent).toContain('Vea Group')
     expect(t.textContent).toContain('Dali · Propriétaire')
   })

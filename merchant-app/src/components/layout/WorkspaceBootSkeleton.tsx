@@ -96,16 +96,22 @@ export function WorkspaceBootSkeleton({
               )}
             </div>
             <div
-              className={cn(row, 'mt-auto flex h-[44px] items-center gap-2.5 rounded-[13px]', collapsed ? 'justify-center' : 'px-2')}
+              className={cn(
+                row,
+                'mt-auto flex h-[36px] items-center gap-[8px] rounded-[12px]',
+                collapsed ? 'mx-auto size-[36px] justify-center' : 'ps-[6px] pe-[8px]',
+              )}
               style={rowStyle(NAV_ROW_WIDTHS.length + 1)}
             >
               {target ? (
                 <TargetMark name={name || '?'} logo={logo} seed={seed} />
               ) : (
-                <span className="skeleton-bar block size-[28px] shrink-0 rounded-[9px]" />
+                <span className="skeleton-bar block size-[22px] shrink-0 rounded-[6px]" />
               )}
               {collapsed ? null : name ? (
-                <p className="min-w-0 flex-1 truncate text-body-md font-medium text-sidebar-foreground">{name}</p>
+                <p className="min-w-0 flex-1 truncate text-[12px] font-medium leading-[14px] text-sidebar-foreground">
+                  {name}
+                </p>
               ) : (
                 <span className="skeleton-bar block h-2 w-24 rounded-full" />
               )}
@@ -142,7 +148,7 @@ function TargetMark({ name, logo, seed }: { name: string; logo: string | null; s
         alt=""
         width={28}
         height={28}
-        className="size-[28px] shrink-0 rounded-[9px] object-cover"
+        className="size-[22px] shrink-0 rounded-[6px] object-cover"
       />
     )
   }
@@ -150,7 +156,7 @@ function TargetMark({ name, logo, seed }: { name: string; logo: string | null; s
   return (
     <span
       aria-hidden
-      className="inline-flex size-[28px] shrink-0 items-center justify-center rounded-[9px] text-body-sm text-white"
+      className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-[6px] text-[10px] text-white"
       style={{ backgroundColor: stableLogoColor(seed, 32) }}
     >
       {initial}
