@@ -1,7 +1,4 @@
-import { toast } from '@afterlead/ui'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Building2,
   Bug,
   Check,
   ChevronsUpDown,
@@ -28,11 +25,9 @@ import { canManageApps, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
 import { useBugReport } from '@/components/bug-report/bug-report-context'
-import { CreateWorkspaceDialog } from '@/components/layout/create-workspace-dialog'
 import { useSidebarCollapsed } from '@/components/layout/shell-frame'
 import { useRailSide, RailTooltip } from '@/components/layout/sidebar-rail'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { OPEN_ACCOUNT_SWITCHER_EVENT } from '@/lib/account-switcher-events'
@@ -49,14 +44,7 @@ import {
 import { useStoreScope, type StoreScopeBoutique } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 import { stableLogoGradient } from '@/lib/workspace-logo-color'
-import { isTestWorkspace, stripTestSuffix } from '@/lib/workspace-kind'
-import { fetchWorkspaces, switchWorkspace, type WorkspaceRow } from '@/lib/workspace-api'
-import { applyWorkspaceSwitch } from '@/lib/workspace-switch'
-import {
-  abortWorkspaceSwitchOverlay,
-  beginWorkspaceSwitchOverlay,
-  isWorkspaceSwitchInFlight,
-} from '@/lib/workspace-switch-state'
+import { isWorkspaceSwitchInFlight } from '@/lib/workspace-switch-state'
 
 /** Search field only appears past this many stores. */
 const ACCOUNT_SWITCHER_SEARCH_THRESHOLD = 6
@@ -242,22 +230,18 @@ function Separator() {
  * 1. « Boutiques » — accessible brands of the current workspace (« Toutes les boutiques » first,
  *    then each brand with colour, logo, and Shopify domain). Picking one sets Membership.selectedBoutiqueId.
  *    « Ajouter une boutique » connects another Shopify store inside this workspace (owner/admin only).
- * 2. « Entreprises » — separate companies (workspaces), shown only when the user belongs to more than one,
- *    with « Créer une entreprise » inside.
- * 3. Account actions.
+ * 2. Account actions. (One company per account — no Entreprises / workspace switcher for normal users.)
  */
 export function AccountSwitcher() {
   const { t } = useI18n()
-  const { token, user, logout, applySession } = useAuth()
+  const { user, logout } = useAuth()
   const { collapsed } = useSidebarCollapsed()
   const railSide = useRailSide()
   const { openBugReport } = useBugReport()
   const navigate = useNavigate()
-  const qc = useQueryClient()
   const listId = useId()
 
   const [open, setOpen] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
   const [query, setQuery] = useState('')
   const contentRef = useRef<HTMLDivElement | null>(null)
   const skipFocusRestore = useRef(false)
@@ -270,28 +254,7 @@ export function AccountSwitcher() {
     select: selectBoutique,
   } = useStoreScope()
 
-  const listQ = useQuery({
-    queryKey: ['auth', 'workspaces', user?.id, user?.tenantId],
-    queryFn: () => fetchWorkspaces(token!),
-    enabled: Boolean(token && user?.id),
-    staleTime: 60_000,
-  })
-
-  const workspaces = listQ.data?.workspaces ?? []
-  const activeWorkspace =
-    workspaces.find((w) => w.active) ??
-    workspaces.find((w) => w.tenantId === user?.tenantId) ??
-    workspaces[0] ??
-    null
-  const otherWorkspaces = useMemo(
-    () =>
-      workspaces.filter((w) =>
-        activeWorkspace ? w.tenantId !== activeWorkspace.tenantId : !w.active,
-      ),
-    [workspaces, activeWorkspace],
-  )
-  const showCompaniesSection = workspaces.length > 1
-
+  // One company per account: Boutiques only — no Entreprises / Créer une entreprise.
   const showSearch = boutiques.length > ACCOUNT_SWITCHER_SEARCH_THRESHOLD
   const trimmedQuery = query.trim().toLowerCase()
   const showAllOption = useMemo(() => {
@@ -311,15 +274,6 @@ export function AccountSwitcher() {
     return pendingStores.filter((p) => p.shopDomain.toLowerCase().includes(trimmedQuery))
   }, [pendingStores, trimmedQuery])
 
-  const switchMut = useMutation({
-    mutationFn: (row: WorkspaceRow) => switchWorkspace(token!, row.tenantId),
-    onSuccess: (res) => applyWorkspaceSwitch(qc, res, applySession),
-    onError: (_err, row) => {
-      abortWorkspaceSwitchOverlay()
-      toast.error(t('workspace.switchError', { name: row.name }))
-    },
-  })
-
   const busy = isWorkspaceSwitchInFlight()
 
   const email = user?.email || user?.phone || ''
@@ -331,20 +285,14 @@ export function AccountSwitcher() {
       ? t('role.super')
       : user?.platformRole === 'PLATFORM_ADMIN'
         ? t('role.admin')
-        : activeWorkspace
-          ? t(ROLE_KEY[activeWorkspace.role])
-          : user?.membershipRole
-            ? t(ROLE_KEY[user.membershipRole])
-            : ''
+        : user?.membershipRole
+          ? t(ROLE_KEY[user.membershipRole])
+          : ''
 
-  const triggerName =
-    activeBoutique?.name ?? activeWorkspace?.name ?? user?.tenantName ?? t('acct.stores')
-  const triggerLogo = activeBoutique
-    ? activeBoutique.logo
-    : (activeWorkspace?.logo ?? user?.tenantLogo)
+  const triggerName = activeBoutique?.name ?? user?.tenantName ?? t('acct.stores')
+  const triggerLogo = activeBoutique ? activeBoutique.logo : (user?.tenantLogo ?? null)
   const triggerColor = activeBoutique?.color ?? null
-  const triggerSeed =
-    activeBoutique?.id ?? activeWorkspace?.tenantId ?? user?.tenantId ?? triggerName
+  const triggerSeed = activeBoutique?.id ?? user?.tenantId ?? triggerName
   const subline = roleLabel ? t('acct.subline', { user: firstName, role: roleLabel }) : firstName
   const tooltip = t('acct.tooltip', { store: triggerName, user: firstName })
   const canAddStore = !isPlatformUser(user) && canManageApps(user)
@@ -420,28 +368,6 @@ export function AccountSwitcher() {
     skipFocusRestore.current = true
     setOpen(false)
     window.setTimeout(action, 0)
-  }
-
-  function onSelectWorkspace(row: WorkspaceRow) {
-    if (row.active || busy || isWorkspaceSwitchInFlight()) return
-    skipFocusRestore.current = true
-    setOpen(false)
-    void (async () => {
-      const { promptOfflineDrainIfNeeded, applyOfflineDrainChoice } = await import('@/lib/offline-drain')
-      const { getOfflineQueueScope } = await import('@/lib/offline-queues')
-      const scope = getOfflineQueueScope()
-      const choice = await promptOfflineDrainIfNeeded(scope)
-      if (choice === 'cancel') return
-      if (choice === 'sync' || choice === 'abandon') {
-        await applyOfflineDrainChoice(choice, token, scope)
-      }
-      beginWorkspaceSwitchOverlay({
-        tenantId: row.tenantId,
-        name: row.name,
-        logo: row.logo,
-      })
-      switchMut.mutate(row)
-    })()
   }
 
   function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -729,47 +655,6 @@ export function AccountSwitcher() {
             </MenuRow>
           ) : null}
 
-          {showCompaniesSection ? (
-            <>
-              <Separator />
-              <p className={cn('px-[10px] pb-[4px] pt-[6px] text-body-xs font-medium leading-[16px]', secondaryText)}>
-                {t('acct.companies')}
-              </p>
-              <div data-testid="account-switcher-companies">
-                {otherWorkspaces.map((w) => (
-                  <button
-                    key={w.tenantId}
-                    type="button"
-                    data-menu-item=""
-                    disabled={busy}
-                    onClick={() => onSelectWorkspace(w)}
-                    onMouseEnter={focusOnHover}
-                    className={cn(rowClass, 'h-[36px]')}
-                  >
-                    <StoreMark name={w.name} logo={w.logo} seed={w.tenantId} sizePx={24} />
-                    <span dir="auto" className="min-w-0 truncate font-medium">
-                      {isTestWorkspace(w) ? stripTestSuffix(w.name) : w.name}
-                    </span>
-                    {isTestWorkspace(w) ? (
-                      <Badge variant="caution" className="h-[18px] shrink-0 rounded-[6px] px-[6px]">
-                        {t('acct.testTag')}
-                      </Badge>
-                    ) : null}
-                  </button>
-                ))}
-                {canAddStore ? (
-                  <MenuRow
-                    icon={<Building2 aria-hidden />}
-                    disabled={busy}
-                    onClick={() => closeThen(() => setCreateOpen(true))}
-                  >
-                    {t('acct.createCompany')}
-                  </MenuRow>
-                ) : null}
-              </div>
-            </>
-          ) : null}
-
           <Separator />
 
           <div className={cn('flex items-center gap-[10px] px-[10px] py-[8px]')}>
@@ -807,7 +692,6 @@ export function AccountSwitcher() {
         </PopoverContent>
       </Popover>
 
-      <CreateWorkspaceDialog open={createOpen} onOpenChange={setCreateOpen} />
     </>
   )
 }

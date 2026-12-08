@@ -85,6 +85,11 @@ export const AUTH_API_MESSAGES = {
     en: 'Account has no platform role.',
     ar: 'الحساب بلا دور على المنصة.',
   },
+  'auth.oneCompanyOnly': {
+    fr: 'Un compte n’appartient qu’à une seule entreprise. Créez un autre compte pour une nouvelle entreprise.',
+    en: 'One account belongs to only one company. Create another account for a new company.',
+    ar: 'الحساب ينتمي إلى شركة واحدة فقط. أنشئ حسابًا آخر لشركة جديدة.',
+  },
   'auth.useAdminHost': {
     fr: 'Compte After Lead : utilisez admin.afterlead.io',
     en: 'After Lead account: use admin.afterlead.io',

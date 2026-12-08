@@ -129,6 +129,17 @@ export class TeamService {
       throw new ConflictException(apiMessage('team.alreadyMember'))
     }
 
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true, platformRole: true },
+    })
+    if (existingUser?.platformRole) {
+      throw new BadRequestException(apiMessage('team.platformCannotJoinMerchant'))
+    }
+    if (existingUser) {
+      await this.assertNotMemberOfOtherCompany(existingUser.id, tenantId)
+    }
+
     const pending = await this.prisma.tenantInvitation.findFirst({
       where: {
         tenantId,
@@ -249,6 +260,8 @@ export class TeamService {
           isSuperAdmin: false,
         },
       })
+    } else {
+      await this.assertNotMemberOfOtherCompany(user.id, invitation.tenantId)
     }
 
     const existing = await this.prisma.membership.findUnique({
@@ -649,14 +662,49 @@ export class TeamService {
     MembershipRole.TENANT_ADMIN,
   ]
 
-  /** Phone and e-mail are global login identifiers (unique across all workspaces). */
-  private async assertPhoneAndEmailFree(phone: string | null, email: string | null, exceptUserId?: string) {
+  /**
+   * One company per account: refuse when this user already has an active membership
+   * in another tenant (invites, accept, Google linking).
+   */
+  async assertNotMemberOfOtherCompany(userId: string, exceptTenantId: string): Promise<void> {
+    // tenant-scope-ignore: cross-tenant existence check (one company per account)
+    const elsewhere = await this.prisma.membership.findFirst({
+      where: { userId, tenantId: { not: exceptTenantId }, disabledAt: null },
+      select: { id: true },
+    })
+    if (elsewhere) {
+      throw new ConflictException(apiMessage('team.belongsToOtherCompany'))
+    }
+  }
+
+  /** Phone and e-mail are global login identifiers (unique across all companies). */
+  private async assertPhoneAndEmailFree(
+    phone: string | null,
+    email: string | null,
+    tenantId: string,
+    exceptUserId?: string,
+  ) {
     const [byPhone, byEmail] = await Promise.all([
       phone ? this.prisma.user.findUnique({ where: { phone }, select: { id: true } }) : Promise.resolve(null),
       email ? this.prisma.user.findUnique({ where: { email }, select: { id: true } }) : Promise.resolve(null),
     ])
-    if (byPhone && byPhone.id !== exceptUserId) throw new ConflictException(apiMessage('team.phoneTaken'))
-    if (byEmail && byEmail.id !== exceptUserId) throw new ConflictException(apiMessage('team.emailTaken'))
+    for (const hit of [byPhone, byEmail]) {
+      if (!hit || hit.id === exceptUserId) continue
+      // tenant-scope-ignore: cross-tenant existence check (one company per account)
+      const membership = await this.prisma.membership.findFirst({
+        where: { userId: hit.id, disabledAt: null },
+        select: { tenantId: true },
+      })
+      if (membership && membership.tenantId !== tenantId) {
+        throw new ConflictException(apiMessage('team.belongsToOtherCompany'))
+      }
+      if (membership && membership.tenantId === tenantId) {
+        throw new ConflictException(apiMessage('team.alreadyMember'))
+      }
+      throw new ConflictException(
+        apiMessage(hit === byPhone ? 'team.phoneTaken' : 'team.emailTaken'),
+      )
+    }
   }
 
   private cleanOptionalEmail(raw: string | undefined): string | null {
@@ -722,7 +770,7 @@ export class TeamService {
       const found = await this.prisma.workTeam.count({ where: { tenantId, id: { in: teamIds } } })
       if (found !== teamIds.length) throw new BadRequestException(apiMessage('team.unknownTeam'))
     }
-    await this.assertPhoneAndEmailFree(phone, email)
+    await this.assertPhoneAndEmailFree(phone, email, tenantId)
 
     // No password → nobody can log in: random hash, status DISABLED (until « Donner un accès »).
     const passwordHash = await bcrypt.hash(hasLogin ? input.password! : randomBytes(32).toString('hex'), hasLogin ? 12 : 4)
@@ -837,6 +885,7 @@ export class TeamService {
     await this.assertPhoneAndEmailFree(
       changed.includes('phone') ? nextPhone : null,
       changed.includes('email') ? nextEmail : null,
+      tenantId,
       user.id,
     )
 
@@ -909,7 +958,7 @@ export class TeamService {
     const phone = normalizeTunisianPhone(input.phone ?? '')
     const email = this.cleanOptionalEmail(input.email)
     if ((input.password ?? '').length < 8) throw new BadRequestException(apiMessage('team.passwordTooShort'))
-    await this.assertPhoneAndEmailFree(phone, email, membership.userId)
+    await this.assertPhoneAndEmailFree(phone, email, tenantId, membership.userId)
     const passwordHash = await bcrypt.hash(input.password, 12)
     const mustChange = input.mustChangePassword !== false
     try {

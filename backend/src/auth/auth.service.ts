@@ -897,6 +897,16 @@ export class AuthService {
       })
     }
 
+    // One company per account — refuse linking into a second merchant workspace.
+    // tenant-scope-ignore: cross-tenant existence check (no same-tenant filter by design)
+    const otherCompany = await this.prisma.membership.findFirst({
+      where: { userId: userId!, tenantId: { not: invitation.tenantId }, disabledAt: null },
+      select: { id: true },
+    })
+    if (otherCompany) {
+      throw new ConflictException(apiMessage('team.belongsToOtherCompany'))
+    }
+
     const existingMembership = await this.prisma.membership.findUnique({
       where: { userId_tenantId: { userId, tenantId: invitation.tenantId } },
     })
@@ -1397,6 +1407,16 @@ export class AuthService {
     this.assertCanSignIn(user)
     if (user.platformRole || user.isSuperAdmin) {
       throw new ForbiddenException(apiMessage('auth.useAdminHost'))
+    }
+
+    // One company per account: company creation is signup-only for normal users.
+    // tenant-scope-ignore: cross-tenant existence check (no tenantId filter by design)
+    const existingMembership = await this.prisma.membership.findFirst({
+      where: { userId, disabledAt: null },
+      select: { id: true },
+    })
+    if (existingMembership) {
+      throw new ForbiddenException(apiMessage('auth.oneCompanyOnly'))
     }
 
     const tenant = await this.prisma.$transaction(async (tx) => {

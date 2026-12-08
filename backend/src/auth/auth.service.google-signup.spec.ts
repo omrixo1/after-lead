@@ -172,10 +172,13 @@ describe('AuthService Google signup/login intents', () => {
       passwordHash: '',
       tenantId: 't-invite',
     })
-    prisma.membership.findFirst.mockResolvedValue({
-      tenantId: 't-invite',
-      role: MembershipRole.AGENT,
-    })
+    // First findFirst = other-company guard (must be empty); later calls = post-accept membership.
+    prisma.membership.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({
+        tenantId: 't-invite',
+        role: MembershipRole.AGENT,
+      })
 
     const result = await service.loginWithGoogle(profile(), 'signup')
     expect(result.kind).toBe('session')

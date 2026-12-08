@@ -19,7 +19,7 @@ import { userPreferencesQueryKey, type UserPreferences } from '@/lib/me-api'
 import { queryKeys } from '@/lib/query-keys'
 import type { ChannelOptions } from '@/lib/sales-channels-api'
 import type { WorkspaceRow } from '@/lib/workspace-api'
-import { clearWorkspaceSwitching, readWorkspaceSwitching } from '@/lib/workspace-switch-state'
+import { clearWorkspaceSwitching } from '@/lib/workspace-switch-state'
 
 const {
   switchWorkspaceMock,
@@ -329,15 +329,7 @@ describe('AccountSwitcher', () => {
     expect(popover()!.textContent).not.toContain('Ajouter une boutique')
   })
 
-  it('hides « Entreprises » when user belongs to a single workspace, and shows it with « Créer une entreprise » when >1', async () => {
-    mount({ workspaceCount: 1 })
-    await openMenu()
-    expect(popover()!.querySelector('[data-testid="account-switcher-companies"]')).toBeNull()
-    expect(popover()!.textContent).not.toContain('Entreprises')
-    expect(popover()!.textContent).not.toContain('Créer une entreprise')
-  })
-
-  it('switches to another workspace from the « Entreprises » section and tags test workspaces', async () => {
+  it('never shows « Entreprises » / « Créer une entreprise » (one company per account)', async () => {
     mount({
       workspaces: [
         ws(1),
@@ -345,23 +337,10 @@ describe('AccountSwitcher', () => {
       ],
     })
     await openMenu()
-    const section = popover()!.querySelector('[data-testid="account-switcher-companies"]')!
-    expect(section).not.toBeNull()
-    expect(popover()!.textContent).toContain('Entreprises')
-    expect(section.textContent).toContain('Créer une entreprise')
-    expect(section.textContent).toContain('test')
-    const companyBtn = section.querySelector('button')!
-    await act(async () => {
-      companyBtn.click()
-    })
-    // Offline-drain gate is async before the switch mutation.
-    await act(async () => {
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(readWorkspaceSwitching()).toMatchObject({ tenantId: 't2' })
-    expect(switchWorkspaceMock).toHaveBeenCalledWith('tok', 't2')
-    expect(applyWorkspaceSwitchMock).toHaveBeenCalledTimes(1)
+    expect(popover()!.querySelector('[data-testid="account-switcher-companies"]')).toBeNull()
+    expect(popover()!.textContent).not.toContain('Entreprises')
+    expect(popover()!.textContent).not.toContain('Créer une entreprise')
+    expect(switchWorkspaceMock).not.toHaveBeenCalled()
   })
 
   it('shows the search field only past 6 boutiques', async () => {

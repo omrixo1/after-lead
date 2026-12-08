@@ -75,6 +75,11 @@ export const USERS_TEAM_API_MESSAGES = {
     en: 'This user is already a member of the workspace.',
     ar: 'هذا المستخدم عضو بالفعل في مساحة العمل.',
   },
+  'team.belongsToOtherCompany': {
+    fr: 'Ce compte appartient déjà à une autre entreprise. Utilisez un autre numéro ou e-mail.',
+    en: 'This account already belongs to another company. Use a different phone number or email.',
+    ar: 'هذا الحساب ينتمي بالفعل إلى شركة أخرى. استخدم رقمًا أو بريدًا آخر.',
+  },
   'team.invitePending': {
     fr: 'Une invitation est déjà en attente pour cet email.',
     en: 'An invitation is already pending for this email.',
