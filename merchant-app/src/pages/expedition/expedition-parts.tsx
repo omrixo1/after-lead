@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Printer, ScanLine } from 'lucide-react'
 
-import { Button, Checkbox, Skeleton } from '@afterlead/ui'
+import { Button, Checkbox, RollingNumber, Skeleton, useMotionEnabled } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
-import { KpiStrip } from '@/components/charts'
 import { CompactEmpty } from '@/components/layout/CompactEmpty'
 import { DataTable, DataTableCell, DataTableRow } from '@/components/data-table'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
 import type { ScanMissingItem, ScanToPrint } from '@/lib/scan-dispatch-api'
 import { cn } from '@/lib/utils'
@@ -25,6 +25,9 @@ const COUNTER_LABEL = {
   sent: 'exp.counter.sent',
   handed: 'exp.counter.handed',
 } as const
+
+/** Pipeline order for « next action » accent (first non-zero before Remis). */
+export const PIPELINE_ACTION_ORDER: CounterKey[] = ['toPrint', 'toScan', 'ready', 'sent']
 
 export type LateStripRow = {
   key: string
@@ -90,44 +93,106 @@ export function LateStrip({
 }
 
 /**
- * Today's pipeline as the shared KPI strip: count (rolling) + COD; a click focuses the matching tab.
- * The stage actions (Imprimer, Envoyer) live in the page header.
+ * Today's pipeline KPIs — Shopify 2026: 12/500 secondary label, 20/500 count,
+ * amount only when > 0, muted zeros, accent ring on the next actionable stage.
  */
 export function ExpeditionPipeline({
   values,
-  cods,
+  amounts,
   active,
   onPick,
   reprintNote,
 }: {
   values: Record<CounterKey, number | null>
-  cods: Record<CounterKey, string | null>
+  amounts: Record<CounterKey, number | null>
   active: CounterKey | TodayFilterKey | null
   onPick: (key: CounterKey) => void
-  /** Definition of « À imprimer » when labels must be redone (e.g. « 1 à refaire (livreur changé) »). */
   reprintNote?: string | null
 }) {
   const { t } = useI18n()
+  const motion = useMotionEnabled()
   const order: CounterKey[] = ['toPrint', 'toScan', 'ready', 'sent', 'handed']
+  const loading = order.every((key) => values[key] == null)
+  const nextAction =
+    PIPELINE_ACTION_ORDER.find((key) => (values[key] ?? 0) > 0) ?? null
   const definitions: Partial<Record<CounterKey, string>> = {
     toScan: t('exp.pipe.toScanHint'),
     sent: t('exp.pipe.sentHint'),
     ...(reprintNote ? { toPrint: reprintNote } : {}),
   }
+
   return (
-    <KpiStrip
+    <div
+      role="group"
       aria-label={t('exp.counters.label')}
-      loading={order.every((key) => values[key] == null)}
-      items={order.map((key) => ({
-        key,
-        label: t(COUNTER_LABEL[key]),
-        value: values[key] ?? 0,
-        meta: cods[key],
-        definition: definitions[key],
-        onClick: () => onPick(key),
-        active: active === key,
-      }))}
-    />
+      className="flex items-stretch overflow-x-auto rounded-xl bg-card p-1.5 shadow-card"
+    >
+      {order.map((key, i) => {
+        const count = values[key]
+        const amount = amounts[key] ?? 0
+        const zero = (count ?? 0) === 0
+        const isNext = key === nextAction
+        const definition = definitions[key]
+        const label = t(COUNTER_LABEL[key])
+        const labelEl = (
+          <span
+            className={cn(
+              // typography-ignore: Shopify 2026 KPI label 12/500
+              'text-[12px] font-medium leading-4',
+              zero ? 'text-muted-foreground/60' : 'text-content-secondary',
+              definition && 'cursor-help',
+            )}
+          >
+            {label}
+          </span>
+        )
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onPick(key)}
+            aria-pressed={active === key || isNext}
+            className={cn(
+              'flex min-w-[7.5rem] flex-1 flex-col items-start gap-0.5 rounded-[10px] px-3.5 py-2.5 text-start transition-[background-color,box-shadow]',
+              motion && 'duration-[200ms] ease-[cubic-bezier(.2,.8,0,1)]',
+              i > 0 && 'border-s border-surface-border-subtle',
+              'hover:bg-surface-hover',
+              (active === key || isNext) && 'bg-surface-hover',
+              isNext && 'ring-1 ring-inset ring-primary/35',
+            )}
+          >
+            {definition ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex">{labelEl}</span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-64">
+                  {definition}
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              labelEl
+            )}
+            <span
+              className={cn(
+                // typography-ignore: Shopify 2026 KPI value 20/500
+                'text-[20px] font-medium leading-6 tracking-tight tabular-nums',
+                zero ? 'text-muted-foreground/55' : 'text-foreground',
+              )}
+            >
+              {loading || count == null ? (
+                <span className="skeleton-bar inline-block h-5 w-8" aria-hidden />
+              ) : (
+                <RollingNumber value={count} />
+              )}
+            </span>
+            {!zero && amount > 0 ? (
+              <span className="nums text-body-xs text-content-secondary">{formatMoney(amount)}</span>
+            ) : null}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

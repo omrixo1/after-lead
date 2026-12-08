@@ -9,6 +9,12 @@ export type SegmentTabItem<T extends string = string> = {
   id: T
   label: string
   count?: number | null
+  /** Mute the count (e.g. 0). */
+  countMuted?: boolean
+  /** Emphasize the count in critical colour (e.g. errors > 0). */
+  countCritical?: boolean
+  /** One-shot pulse class on the count (scan error feedback). */
+  countPulse?: boolean
 }
 
 /** Commandes segmented pills: the `--segment-active` pill slides between tabs, never an underline. */
@@ -87,7 +93,15 @@ export function SegmentTabs<T extends string>({
             {tab.count != null ? (
               <RollingNumber
                 value={tab.count}
-                className="relative text-erp-xs font-medium tabular-nums text-muted-foreground"
+                className={cn(
+                  'relative text-erp-xs font-medium tabular-nums',
+                  tab.countCritical
+                    ? 'text-critical-strong'
+                    : tab.countMuted
+                      ? 'text-muted-foreground/50'
+                      : 'text-muted-foreground',
+                  tab.countPulse && 'animate-[exp-count-pulse_400ms_ease-out]',
+                )}
               />
             ) : null}
           </Button>

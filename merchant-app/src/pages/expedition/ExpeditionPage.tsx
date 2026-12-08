@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Camera, ExternalLink, MoreHorizontal, Printer, ScanLine, Send, WifiOff } from 'lucide-react'
 
-import { Button, buttonVariants, Card, ConfirmDialog, HelpTooltip, Input, Skeleton, Spinner, toast, useSkeletonExit } from '@afterlead/ui'
+import {
+  Button,
+  buttonVariants,
+  Card,
+  ConfirmDialog,
+  HelpTooltip,
+  Input,
+  RollingNumber,
+  Skeleton,
+  Spinner,
+  toast,
+  useMotionEnabled,
+  useSkeletonExit,
+} from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
@@ -69,7 +83,6 @@ import {
   cleanRef,
   groupByCarrier,
   isActivatable,
-  issueText,
   removeScanItem,
   replaceScanItem,
   ScannerGuard,
@@ -79,22 +92,26 @@ import {
   type ScanBanner,
   type ScanTone,
 } from '@/pages/orders/label-scan-view'
-const TONE_FLASH: Record<ScanTone, string> = {
-  ok: 'bg-success-soft',
-  warn: 'bg-warning-soft',
-  err: 'bg-critical-soft',
-}
 
 /** Scans are ignored when the camera reads the same code twice in a row within this window. */
 const CAMERA_REPEAT_MS = 2500
-const FLASH_MS = 550
+const FLASH_MS = 150
+const SHAKE_MS = 220
+const DUP_TINT_MS = 2000
 const SETTLE_MAX_MS = 15_000
 /** Cap « À envoyer » / « À scanner » preview rows before « Voir tout ». */
 const STATION_PREVIEW = 10
-/** Scan feedback ring: keep last N lines on screen (full batch still in state). */
-const SCAN_RING = 20
+/** Compact « Derniers scans » list. */
+const SCAN_RING = 6
+const EXP_EASE = [0.2, 0.8, 0, 1] as const
 
-type RecentScanEntry = { tone: ScanTone; label: string; at: number }
+type RecentScanEntry = {
+  tone: ScanTone
+  ref: string
+  carrier: string
+  at: number
+  id: string
+}
 type SessionPersist = { scanned: number; dup: number; err: number; recent: RecentScanEntry[] }
 
 /** Local calendar day (YYYY-MM-DD) so counters + Derniers scans reset at midnight. */
@@ -114,11 +131,25 @@ function readExpeditionSession(scope: QueryScope | null, day = localDayKey()): S
       suffix: day,
     })
     if (!p) return empty
+    const recent = Array.isArray(p.recent)
+      ? p.recent
+          .map((r, i) => {
+            const raw = r as RecentScanEntry & { label?: string }
+            return {
+              tone: (raw.tone === 'ok' || raw.tone === 'warn' || raw.tone === 'err' ? raw.tone : 'ok') as ScanTone,
+              ref: String(raw.ref ?? raw.label ?? '').slice(0, 48),
+              carrier: String(raw.carrier ?? ''),
+              at: Number(raw.at) || Date.now() - i,
+              id: String(raw.id ?? `${raw.at ?? i}-${i}`),
+            }
+          })
+          .slice(0, SCAN_RING)
+      : []
     return {
       scanned: Math.max(0, Number(p.scanned) || 0),
       dup: Math.max(0, Number(p.dup) || 0),
       err: Math.max(0, Number(p.err) || 0),
-      recent: Array.isArray(p.recent) ? p.recent.slice(0, SCAN_RING) : [],
+      recent,
     }
   } catch {
     return empty
@@ -204,10 +235,12 @@ export function ExpeditionPage() {
   const pageQ = useQuery({
     queryKey: pageKey ?? ['orders', 'expeditionPage', 'idle'],
     queryFn: () => fetchExpeditionPage(token!, boutiqueId),
-    enabled: Boolean(token && scope && inventoryQ.isSuccess),
-    staleTime: 0,
+    // Parallel with inventory — do not wait for settings before painting the frame.
+    enabled: Boolean(token && scope),
+    staleTime: 15_000,
+    placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
-    refetchInterval: () => (waitingTodayRef.current || localState?.sending ? 700 : false),
+    refetchInterval: false,
   })
   const parcelOnly = pageQ.data?.parcelOnly ?? inventoryQ.data?.reservationMode === 'PARCEL_ONLY'
   const stationOn = Boolean(parcelOnly && canStation)
@@ -267,12 +300,17 @@ export function ExpeditionPage() {
   // Live: one soft key — the page payload (not index/to-print/missing storms).
   useOrdersSse(token, scope, { softKeys: ['expeditionPage'] })
 
+  const motionOn = useMotionEnabled()
   const [code, setCode] = useState('')
   const [cameraOn, setCameraOn] = useState(false)
-  const [flash, setFlash] = useState<{ tone: ScanTone; n: number; fading: boolean } | null>(null)
+  const [scanFocused, setScanFocused] = useState(true)
+  const [inputFlash, setInputFlash] = useState<ScanTone | null>(null)
+  const [inputShake, setInputShake] = useState(0)
   const [banner, setBanner] = useState<ScanBanner | null>(null)
   const [addedCarrier, setAddedCarrier] = useState<string | null>(null)
   const [recentId, setRecentId] = useState<string | null>(null)
+  const [tintDupId, setTintDupId] = useState<string | null>(null)
+  const [errorsPulse, setErrorsPulse] = useState(false)
   const [fixingId, setFixingId] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy | null>(null)
   const [assignOpen, setAssignOpen] = useState(false)
@@ -353,12 +391,13 @@ export function ExpeditionPage() {
   const toScanRef = useRef<HTMLDivElement>(null)
   const todayRef = useRef<HTMLDivElement>(null)
   const chain = useRef<Promise<void>>(Promise.resolve())
-  const seq = useRef(0)
   const recentTimer = useRef<number | null>(null)
   const flashTimers = useRef<number[]>([])
   const lastCamera = useRef<{ code: string; at: number }>({ code: '', at: 0 })
   const confirming = useRef(false)
   const guard = useRef(new ScannerGuard())
+  /** Snapshot before optimistic apply — restore on network failure. */
+  const stateBeforeScan = useRef<ScanState | null>(null)
 
   const items = state?.items ?? []
   const carriers = state?.carriers ?? []
@@ -396,14 +435,10 @@ export function ExpeditionPage() {
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }, [])
 
-  // Keep the scan field focused even while a background send runs.
+  // Initial focus once the station mounts — pause when the user leaves the field.
   useEffect(() => {
     if (state) focusScan()
   }, [Boolean(state), focusScan]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    window.addEventListener('focus', focusScan)
-    return () => window.removeEventListener('focus', focusScan)
-  }, [focusScan])
 
   // A batch found on arrival (refresh, other tab): taken over, said once, in one small line.
   const resumedChecked = useRef(false)
@@ -489,12 +524,15 @@ export function ExpeditionPage() {
 
   const fire = useCallback((tone: ScanTone) => {
     for (const id of flashTimers.current) window.clearTimeout(id)
-    seq.current += 1
-    const n = seq.current
-    setFlash({ tone, n, fading: false })
+    setInputFlash(tone)
+    if (tone === 'warn' || tone === 'err') setInputShake((n) => n + 1)
+    if (tone === 'err') {
+      setErrorsPulse(true)
+      setRightTab('errors')
+    }
     flashTimers.current = [
-      window.setTimeout(() => setFlash((f) => (f && f.n === n ? { ...f, fading: true } : f)), 40),
-      window.setTimeout(() => setFlash((f) => (f && f.n === n ? null : f)), FLASH_MS),
+      window.setTimeout(() => setInputFlash(null), FLASH_MS),
+      window.setTimeout(() => setErrorsPulse(false), 420),
     ]
   }, [])
 
@@ -504,37 +542,52 @@ export function ExpeditionPage() {
     recentTimer.current = window.setTimeout(() => setRecentId(null), BIG_FORMAT_MS)
   }, [])
 
-  /** Sound + flash + banner + line highlight for one scan outcome. */
+  /** Sound + flash + banner + line highlight for one scan outcome (no full-page refetch). */
   const present = useCallback(
     (res: ScanResult) => {
       const fb = scanFeedback(t, res)
       scanBeep(fb.tone === 'ok' ? 'ok' : fb.tone === 'warn' ? 'double' : 'err')
       fire(fb.tone)
       setBanner(fb.banner)
-      const recentLabel = [fb.banner.title, fb.banner.detail].filter(Boolean).join(' · ').slice(0, 120)
       const prev = sessionRef.current
-      const recent = [{ tone: fb.tone, label: recentLabel, at: Date.now() }, ...prev.recent].slice(0, SCAN_RING)
+      const entry: RecentScanEntry = {
+        tone: fb.tone,
+        ref:
+          res.result === 'ok'
+            ? `#${cleanRef(res.item.ref)}`
+            : res.result === 'duplicate' || res.result === 'rejected'
+              ? `#${cleanRef(res.ref)}`
+              : String(res.result === 'unknown' ? res.barcode : fb.banner.title).slice(0, 32),
+        carrier:
+          res.result === 'ok'
+            ? (res.item.carrier?.name ?? '')
+            : res.result === 'duplicate'
+              ? t('exp.station.sessionDup')
+              : '',
+        at: Date.now(),
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      }
+      const recent = [entry, ...prev.recent].slice(0, SCAN_RING)
       if (res.result === 'ok') {
         markRecent(res.item.orderId)
         persistSession({ scanned: prev.scanned + 1, dup: prev.dup, err: prev.err, recent })
         setAddedCarrier(res.item.issue?.severity === 'error' ? null : (res.item.carrier?.name ?? ''))
-        // Intigo auto-finalizes on scan (SENT → today's lot): skip « À envoyer », show Livreurs.
-        if (res.item.status === 'SENT') {
-          setRightTab('livreurs')
-          void refreshAll()
-        } else {
-          setRightTab((tab) => (tab === 'toScan' ? 'toSend' : tab))
-        }
+        if (res.item.status === 'SENT') setRightTab('livreurs')
+        else setRightTab((tab) => (tab === 'toScan' ? 'toSend' : tab))
       } else if (res.result === 'duplicate') {
         persistSession({ scanned: prev.scanned, dup: prev.dup + 1, err: prev.err, recent })
+        setTintDupId(entry.id)
+        window.setTimeout(() => setTintDupId((cur) => (cur === entry.id ? null : cur)), DUP_TINT_MS)
       } else {
         persistSession({ scanned: prev.scanned, dup: prev.dup, err: prev.err + 1, recent })
         setAddedCarrier(null)
-        // Stale sticker is forced back into « À imprimer » on the server — refresh the tile.
-        if (res.result === 'rejected' && res.reason === 'label_stale') void refreshAll()
+        if (res.result === 'rejected' && res.reason === 'label_stale' && pageKey) {
+          seededPage.current = null
+          void qc.invalidateQueries({ queryKey: pageKey })
+        }
       }
     },
-    [t, fire, markRecent, refreshAll, persistSession],
+    [t, fire, markRecent, persistSession, pageKey, qc],
   )
 
   const submitScan = useCallback(
@@ -542,23 +595,31 @@ export function ExpeditionPage() {
       const barcode = raw.trim()
       if (!token || !barcode) return
       // One scan at a time: a USB scanner can fire several in a row, the order must be kept.
-      // Scan stays available during background send (server rejects only if that barcode is mid-send).
       chain.current = chain.current.then(async () => {
+        stateBeforeScan.current = localState
         try {
           const res = await postScan(token, { barcode, boutiqueId })
-          present(res)
+          // Confirm/roll local list from the response only — never refetch the whole page per scan.
           if (res.result === 'ok') {
             optimistic.current.set(res.item.orderId, res.item)
             dropMissingOrder(res.item.orderId)
           }
           setState((prev) => applyScanResult(prev, res))
+          present(res)
         } catch {
+          if (stateBeforeScan.current) setLocalState(stateBeforeScan.current)
           scanBeep('err')
           fire('err')
           const title = t('scanDispatch.error')
           setBanner({ tone: 'err', title, detail: '' })
           const prev = sessionRef.current
-          const entry: RecentScanEntry = { tone: 'err', label: title, at: Date.now() }
+          const entry: RecentScanEntry = {
+            tone: 'err',
+            ref: title.slice(0, 32),
+            carrier: '',
+            at: Date.now(),
+            id: `${Date.now()}-err`,
+          }
           persistSession({
             scanned: prev.scanned,
             dup: prev.dup,
@@ -568,7 +629,7 @@ export function ExpeditionPage() {
         }
       })
     },
-    [token, boutiqueId, t, setState, fire, present, dropMissingOrder, persistSession],
+    [token, boutiqueId, t, setState, fire, present, dropMissingOrder, persistSession, localState],
   )
 
   function onSubmitScan(e: React.FormEvent) {
@@ -851,24 +912,17 @@ export function ExpeditionPage() {
   }
 
   const readyTotal = readyGroups.reduce((n, g) => n + g.summary.ready, 0)
-  const pipelineCods: Record<CounterKey, string | null> = {
-    toPrint: toPrint?.items ? formatMoney(toPrint.items.reduce((s, i) => s + i.cod, 0)) : null,
-    toScan: missing ? formatMoney(missing.items.reduce((s, i) => s + i.cod, 0)) : null,
-    ready: formatMoney(summary.readyCod),
-    sent: today ? formatMoney(today.cards.filter((c) => !c.handed).reduce((s, c) => s + c.totalCod, 0)) : null,
-    handed: today ? formatMoney(today.cards.filter((c) => c.handed).reduce((s, c) => s + c.totalCod, 0)) : null,
+  const pipelineAmounts: Record<CounterKey, number | null> = {
+    toPrint: toPrint?.items ? toPrint.items.reduce((s, i) => s + i.cod, 0) : null,
+    toScan: missing ? missing.items.reduce((s, i) => s + i.cod, 0) : null,
+    ready: state ? summary.readyCod : null,
+    sent: today ? today.cards.filter((c) => !c.handed).reduce((s, c) => s + c.totalCod, 0) : null,
+    handed: today ? today.cards.filter((c) => c.handed).reduce((s, c) => s + c.totalCod, 0) : null,
   }
   const errorItems = useMemo(
     () => leftItems.filter((i) => i.status === 'FAILED' || i.issue?.severity === 'error'),
     [leftItems],
   )
-  const ringItems = useMemo(() => {
-    const sorted = [...items]
-      .filter((i) => i.status !== 'SENT' && i.status !== 'SENDING')
-      .slice()
-      .reverse()
-    return sorted.slice(0, SCAN_RING)
-  }, [items])
 
   const pageNetworkDown =
     (pageQ.error instanceof ApiError && pageQ.error.status === NETWORK_ERROR_STATUS) ||
@@ -878,8 +932,10 @@ export function ExpeditionPage() {
   const pageRequestRef = formatRequestRef(pageFacing?.requestId)
   const hasPageShell = Boolean(pageQ.data || localState || localToday || localToPrint)
 
-  const skeletonShown = !inventoryQ.isSuccess || !accessLoaded || (pageQ.isPending && !hasPageShell)
+  // Frame + skeletons as soon as access is known — inventory runs in parallel with the page payload.
+  const skeletonShown = !accessLoaded || (pageQ.isPending && !hasPageShell)
   const skeletonExit = useSkeletonExit(skeletonShown)
+  const sessionStarted = sessionStats.scanned + sessionStats.dup + sessionStats.err > 0
 
   // Keep the station usable after a failed refetch if we already have a shell; first-load failure → error panel (not « Connexion perdue »).
   if (skeletonShown) {
@@ -921,10 +977,6 @@ export function ExpeditionPage() {
   }
   const lateCount = today ? today.counters.late : null
   const cards = today?.cards ?? []
-  /** Station chrome: never collapse the 2-column layout when idle. */
-  const stationIdle = leftItems.length === 0 && !sending && toPrintCount === 0
-  const allClear = stationIdle && (toScanCount ?? 0) === 0
-
   const todayColumn = (
     <TodayColumn
       cards={cards}
@@ -942,11 +994,30 @@ export function ExpeditionPage() {
     />
   )
 
-  const rightTabs: Array<{ id: RightTab; label: MessageKey; count: number }> = [
-    { id: 'livreurs', label: 'exp.tab.livreurs', count: livreurCount },
-    { id: 'toScan', label: 'exp.tab.toScan', count: toScanCount ?? 0 },
-    { id: 'toSend', label: 'exp.tab.toSend', count: leftItems.length },
-    { id: 'errors', label: 'exp.tab.errors', count: errorItems.length },
+  const rightTabs: Array<{
+    id: RightTab
+    label: MessageKey
+    count: number
+    countMuted?: boolean
+    countCritical?: boolean
+    countPulse?: boolean
+  }> = [
+    { id: 'livreurs', label: 'exp.tab.livreurs', count: livreurCount, countMuted: livreurCount === 0 },
+    {
+      id: 'toScan',
+      label: 'exp.tab.toScan',
+      count: toScanCount ?? 0,
+      countMuted: (toScanCount ?? 0) === 0,
+    },
+    { id: 'toSend', label: 'exp.tab.toSend', count: leftItems.length, countMuted: leftItems.length === 0 },
+    {
+      id: 'errors',
+      label: 'exp.tab.errors',
+      count: errorItems.length,
+      countMuted: errorItems.length === 0,
+      countCritical: errorItems.length > 0,
+      countPulse: errorsPulse,
+    },
   ]
 
   const recentLine = (item: ScanItem) => (
@@ -978,16 +1049,23 @@ export function ExpeditionPage() {
   )
 
   const rightPanel = (
-    <Card ref={todayRef} className="min-w-0 overflow-hidden p-0">
+    <Card ref={todayRef} className="min-w-0 self-start overflow-hidden p-0">
       <div className="flex min-h-11 items-center border-b border-surface-border-subtle px-2">
         <SegmentTabs
           ariaLabel={t('exp.tab.livreurs')}
-          items={rightTabs.map((tab) => ({ id: tab.id, label: t(tab.label), count: tab.count }))}
+          items={rightTabs.map((tab) => ({
+            id: tab.id,
+            label: t(tab.label),
+            count: tab.count,
+            countMuted: tab.countMuted,
+            countCritical: tab.countCritical,
+            countPulse: tab.countPulse,
+          }))}
           value={rightTab}
           onChange={setRightTab}
         />
       </div>
-      <div className="min-h-[12rem]">
+      <div>
         {rightTab === 'livreurs' ? todayColumn : null}
         {rightTab === 'toScan' ? (
           <div ref={toScanRef}>
@@ -1121,18 +1199,6 @@ export function ExpeditionPage() {
           <ExpeditionPageSkeleton />
         </div>
       ) : null}
-      {flash ? (
-        <div
-          key={flash.n}
-          aria-hidden
-          className={cn(
-            'pointer-events-none absolute inset-0 z-40 transition-opacity duration-500',
-            TONE_FLASH[flash.tone],
-            flash.fading ? 'opacity-0' : 'opacity-60',
-          )}
-        />
-      ) : null}
-
       <StickyTableShell
         header={
           <PageHeaderRow actions={headerActions}>
@@ -1232,7 +1298,7 @@ export function ExpeditionPage() {
       {stationOn ? (
         <ExpeditionPipeline
           values={counterValues}
-          cods={pipelineCods}
+          amounts={pipelineAmounts}
           active={counterFocus ?? todayFilter}
           onPick={onPickCounter}
           reprintNote={
@@ -1250,15 +1316,40 @@ export function ExpeditionPage() {
         )}
       >
         {stationOn ? (
-          <Card className="sticky top-[calc(var(--sticky-header-h,0px)+1rem)] flex min-w-0 flex-col overflow-hidden p-0">
+          <Card className="sticky top-[calc(var(--sticky-header-h,0px)+1rem)] min-w-0 self-start overflow-hidden p-0">
             <header className="flex h-11 items-center gap-2 border-b border-surface-border-subtle px-4">
               <h3 className="text-heading-md">{t('exp.station.title')}</h3>
-              <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-badge text-success-strong">
-                ● {t('exp.station.ready')}
+              <HelpTooltip text={t('exp.station.help')} side="bottom" />
+              <span
+                className={cn(
+                  'ms-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-badge',
+                  scanFocused
+                    ? 'bg-success-soft text-success-strong'
+                    : 'bg-fill text-muted-foreground',
+                )}
+              >
+                <span
+                  className={cn(
+                    'size-1.5 rounded-full',
+                    scanFocused ? 'bg-success-strong' : 'bg-muted-foreground/50',
+                    scanFocused && motionOn && 'animate-[exp-breathe_2s_ease-in-out_infinite]',
+                  )}
+                  aria-hidden
+                />
+                {scanFocused ? t('exp.station.ready') : t('exp.station.paused')}
               </span>
             </header>
-            <div className="space-y-3 p-4">
-              <form onSubmit={onSubmitScan} className="flex items-center gap-2">
+            <div className="space-y-2.5 p-4">
+              <motion.form
+                onSubmit={onSubmitScan}
+                className="flex items-center gap-2"
+                animate={
+                  motionOn && inputShake
+                    ? { x: [0, 3, -3, 3, -3, 0] }
+                    : { x: 0 }
+                }
+                transition={{ duration: SHAKE_MS / 1000, ease: EXP_EASE }}
+              >
                 <Input
                   ref={inputRef}
                   value={code}
@@ -1268,13 +1359,14 @@ export function ExpeditionPage() {
                   autoComplete="off"
                   autoCapitalize="off"
                   spellCheck={false}
-                  className="h-12 flex-1 font-mono text-base"
-                  onBlur={() => {
-                    window.setTimeout(() => {
-                      const a = document.activeElement
-                      if (!a || a === document.body) inputRef.current?.focus()
-                    }, 0)
-                  }}
+                  onFocus={() => setScanFocused(true)}
+                  onBlur={() => setScanFocused(false)}
+                  className={cn(
+                    'h-12 flex-1 font-mono text-base transition-[box-shadow,border-color] duration-150 ease-[cubic-bezier(.2,.8,0,1)]',
+                    inputFlash === 'ok' && 'border-success-strong ring-2 ring-success-strong/35',
+                    inputFlash === 'warn' && 'border-warning-strong ring-2 ring-warning-strong/35',
+                    inputFlash === 'err' && 'border-critical-strong ring-2 ring-critical-strong/35',
+                  )}
                 />
                 <Button
                   type="button"
@@ -1290,8 +1382,7 @@ export function ExpeditionPage() {
                   <Camera />
                   {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
                 </Button>
-              </form>
-              <p className="text-body-sm text-content-secondary">{t('exp.station.hint')}</p>
+              </motion.form>
               {cameraOn ? (
                 <QrCameraPane
                   active={cameraOn}
@@ -1304,65 +1395,67 @@ export function ExpeditionPage() {
                 <div
                   role="status"
                   className={cn(
-                    'rounded-[10px] border px-4 py-3.5 text-center animate-in fade-in zoom-in-95',
+                    'rounded-[10px] border px-3 py-2.5 text-center',
                     TONE_PANEL[banner.tone],
                   )}
                 >
-                  <div className={cn('font-medium leading-tight tracking-tight', banner.tone === 'ok' ? 'text-display-lg' : 'text-2xl')}>
-                    {banner.title}
-                  </div>
-                  {banner.detail ? <div className="mt-1 text-body-md opacity-80">{banner.detail}</div> : null}
+                  <div className="text-heading-lg font-medium leading-tight tracking-tight">{banner.title}</div>
+                  {banner.detail ? <div className="mt-0.5 text-body-sm opacity-80">{banner.detail}</div> : null}
                   {banner.tone === 'ok' && addedCarrier ? (
-                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-body-sm text-content">
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-body-sm text-content">
                       {addedCarrier} · {t('exp.scan.added')}
                     </div>
                   ) : null}
                   {banner.link ? (
-                    <Link to={banner.link.to} className="mt-2 inline-block text-body-md underline underline-offset-2">
+                    <Link to={banner.link.to} className="mt-1.5 inline-block text-body-sm underline underline-offset-2">
                       {banner.link.label}
                     </Link>
                   ) : null}
                 </div>
-              ) : allClear ? (
-                <p className="text-body-md text-success-strong">{t('exp.toSend.allSent')}</p>
               ) : null}
-              <div className="grid grid-cols-3 gap-2">
-                <Card variant="subtle" className="px-2.5 py-2">
-                  <b className="block text-heading-lg tabular-nums">{sessionStats.scanned}</b>
-                  <span className="text-body-xs text-content-secondary">{t('exp.station.sessionScanned')}</span>
-                </Card>
-                <Card variant="subtle" className="px-2.5 py-2">
-                  <b className="block text-heading-lg tabular-nums">{sessionStats.dup}</b>
-                  <span className="text-body-xs text-content-secondary">{t('exp.station.sessionDup')}</span>
-                </Card>
-                <Card variant="subtle" className="px-2.5 py-2">
-                  <b className={cn('block text-heading-lg tabular-nums', sessionStats.err > 0 && 'text-critical-strong')}>{sessionStats.err}</b>
-                  <span className="text-body-xs text-content-secondary">{t('exp.station.sessionErr')}</span>
-                </Card>
-              </div>
-              <div aria-label={t('exp.station.recentScans')}>
-                <p className="text-body-xs uppercase tracking-wide text-content-secondary">
-                  {t('exp.station.recentScans')}
+              {sessionStarted ? (
+                <p className="nums text-body-sm text-content-secondary" aria-live="polite">
+                  <RollingNumber value={sessionStats.scanned} />{' '}
+                  {t(sessionStats.scanned === 1 ? 'exp.station.sessionScanned.one' : 'exp.station.sessionScanned')}
+                  {' · '}
+                  <RollingNumber value={sessionStats.dup} />{' '}
+                  {t(sessionStats.dup === 1 ? 'exp.station.sessionDup.one' : 'exp.station.sessionDup')}
+                  {' · '}
+                  <span className={cn(sessionStats.err > 0 && 'text-critical-strong')}>
+                    <RollingNumber value={sessionStats.err} />{' '}
+                    {t(sessionStats.err === 1 ? 'exp.station.sessionErr.one' : 'exp.station.sessionErr')}
+                  </span>
                 </p>
-                <ul className="mt-1 h-[7.5rem] space-y-0.5 overflow-y-auto">
-                  {recentScans.map((entry, i) => (
-                    <li key={`${entry.at}-${i}`} className="flex min-w-0 items-center gap-2 text-body-sm">
-                      <span
-                        className={cn(
-                          'w-4 shrink-0 text-center text-body-md',
-                          entry.tone === 'ok' && 'text-success-strong',
-                          entry.tone === 'warn' && 'text-warning-strong',
-                          entry.tone === 'err' && 'text-critical-strong',
-                        )}
-                        aria-hidden
-                      >
-                        {entry.tone === 'ok' ? '✓' : entry.tone === 'warn' ? '!' : '✕'}
-                      </span>
-                      <span className="min-w-0 truncate text-content">{entry.label}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              ) : null}
+              {recentScans.length > 0 ? (
+                <div aria-label={t('exp.station.recentScans')}>
+                  <p className="text-body-xs text-content-secondary">{t('exp.station.recentScans')}</p>
+                  <ul className="mt-1 space-y-0.5">
+                    <AnimatePresence initial={false}>
+                      {recentScans.map((entry) => (
+                        <motion.li
+                          key={entry.id}
+                          layout
+                          initial={motionOn ? { y: -6, opacity: 0 } : false}
+                          animate={{ y: 0, opacity: 1 }}
+                          exit={motionOn ? { opacity: 0 } : undefined}
+                          transition={{ duration: motionOn ? 0.15 : 0, ease: EXP_EASE }}
+                          className={cn(
+                            'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md px-1.5 py-1 text-body-sm',
+                            entry.tone === 'warn' && tintDupId === entry.id && 'bg-warning-soft',
+                            entry.tone === 'err' && 'bg-critical-soft/40',
+                            recentId && entry.ref.includes(recentId) && 'bg-[var(--dt-selected)]',
+                          )}
+                        >
+                          <span className="min-w-0 truncate font-mono font-medium">{entry.ref}</span>
+                          <span className="max-w-[7rem] truncate text-content-secondary">{entry.carrier || '—'}</span>
+                          <span className="tabular-nums text-content-secondary">{formatAppTime(new Date(entry.at).toISOString())}</span>
+                        </motion.li>
+                      ))}
+                    </AnimatePresence>
+                  </ul>
+                </div>
+              ) : null}
               {resumedCount > 0 ? (
                 <div className="flex flex-wrap items-center gap-2 text-body-sm text-content-secondary">
                   {t(resumedCount === 1 ? 'exp.resume.one' : 'exp.resume', { count: resumedCount })}
@@ -1379,113 +1472,73 @@ export function ExpeditionPage() {
                 </div>
               ) : null}
             </div>
-            {ringItems.length > 0 ? (
-              <div className="border-t border-surface-border-subtle">
-                {ringItems.map((i) => {
-                  const tone =
-                    i.status === 'FAILED' || i.issue?.severity === 'error'
-                      ? 'err'
-                      : i.issue?.severity === 'warn'
-                        ? 'warn'
-                        : 'ok'
-                  return (
-                    <div
-                      key={i.orderId}
-                      className={cn(
-                        'grid grid-cols-[18px_64px_minmax(0,1fr)_auto] items-center gap-2 border-b border-surface-border-subtle px-4 py-1.5 text-body-sm last:border-b-0',
-                        tone === 'err' && 'bg-critical-soft/40',
-                        recentId === i.orderId && 'bg-[var(--dt-selected)]',
-                      )}
+            {readyGroups.length > 0 || sending || sendSummary ? (
+              <div className="space-y-1.5 border-t border-surface-border-subtle bg-surface-secondary px-4 py-3">
+                {readyGroups.map((g) => (
+                  <div key={g.key} className="flex items-center gap-2 py-1">
+                    <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" />
+                    <b className="min-w-0 truncate text-body-md">{g.name}</b>
+                    <span className="shrink-0 text-body-sm text-content-secondary tabular-nums">
+                      {t('scanDispatch.group.meta', { count: g.summary.ready, amount: formatMoney(g.cod) })}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="ms-auto"
+                      disabled={g.summary.ready === 0 || sending || busy === 'send'}
+                      onClick={() => startSend(g)}
                     >
-                      <span
-                        className={cn(
-                          // typography-ignore: icon/badge glyph size
-                          'grid size-4 place-items-center rounded-full text-[10px] font-medium',
-                          tone === 'ok' && 'bg-success-soft text-success-strong',
-                          tone === 'warn' && 'bg-warning-soft text-warning-strong',
-                          tone === 'err' && 'bg-critical-soft text-critical-strong',
-                        )}
-                        aria-hidden
-                      >
-                        {tone === 'ok' ? '✓' : tone === 'warn' ? '!' : '✕'}
-                      </span>
-                      <span className="font-mono font-medium">#{cleanRef(i.ref)}</span>
-                      <span className="min-w-0 truncate text-content-secondary">
-                        {i.issue
-                          ? issueText(t, i.issue, i.carrier?.name ?? '')
-                          : i.lastError
-                            ? `${i.customerName} · ${i.lastError}`
-                            : i.customerName}
-                      </span>
-                      <span className="text-content-secondary tabular-nums">
-                        {i.scannedAt ? formatAppTime(i.scannedAt) : ''}
+                      {t('exp.group.send', { count: g.summary.ready })}
+                    </Button>
+                  </div>
+                ))}
+                {sending ? (
+                  <div className="rounded-lg bg-info-soft px-2.5 py-2 text-info-strong" role="status">
+                    <div className="flex items-center gap-2 text-body-md">
+                      <Spinner className="size-3.5" />
+                      {progress
+                        ? t('exp.group.sending', { done: progress.done, total: progress.total })
+                        : t('ship.send.sending')}
+                      <span className="ms-auto text-body-sm font-normal">
+                        {progress && progress.total ? `${progress.done} / ${progress.total}` : ''}
                       </span>
                     </div>
-                  )
-                })}
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-current/15">
+                      <div
+                        className="h-full rounded-full bg-current transition-[width] duration-300 ease-[cubic-bezier(.2,.8,0,1)]"
+                        style={{
+                          width: `${progress && progress.total ? (progress.done / progress.total) * 100 : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+                {sendSummary && !sending ? (
+                  <div className="space-y-1.5 rounded-lg bg-surface-2 px-2.5 py-2">
+                    <p className="text-body-sm">
+                      {sendSummary.errors.length
+                        ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })
+                        : t('exp.group.sendSummary.ok', { sent: sendSummary.sent })}
+                    </p>
+                    {sendSummary.errors.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        loading={busy === 'retry'}
+                        disabled={busy !== null}
+                        onClick={() => void onRetryErrors()}
+                      >
+                        {t('exp.group.retryErrors')}
+                      </Button>
+                    ) : (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setSendSummary(null)}>
+                        {t('common.cancel')}
+                      </Button>
+                    )}
+                  </div>
+                ) : null}
               </div>
             ) : null}
-            <div className="mt-auto space-y-1.5 border-t border-surface-border-subtle bg-surface-secondary px-4 py-3">
-              <p className="text-body-sm text-content-secondary">{t('exp.station.readyToSend')}</p>
-              {readyGroups.length === 0 && !sending ? (
-                <p className="text-details text-content-secondary">{stationIdle ? t('exp.scan.hint') : t('exp.toSend.empty')}</p>
-              ) : null}
-              {readyGroups.map((g) => (
-                <div key={g.key} className="flex items-center gap-2 py-1">
-                  <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" />
-                  <b className="min-w-0 truncate text-body-md">{g.name}</b>
-                  <span className="shrink-0 text-body-sm text-content-secondary tabular-nums">
-                    {t('scanDispatch.group.meta', { count: g.summary.ready, amount: formatMoney(g.cod) })}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="ms-auto"
-                    disabled={g.summary.ready === 0 || sending || busy === 'send'}
-                    onClick={() => startSend(g)}
-                  >
-                    {t('exp.group.send', { count: g.summary.ready })}
-                  </Button>
-                </div>
-              ))}
-              {sending ? (
-                <div className="rounded-lg bg-info-soft px-2.5 py-2 text-info-strong" role="status">
-                  <div className="flex items-center gap-2 text-body-md">
-                    <Spinner className="size-3.5" />
-                    {progress
-                      ? t('exp.group.sending', { done: progress.done, total: progress.total })
-                      : t('ship.send.sending')}
-                    <span className="ms-auto text-body-sm font-normal">
-                      {progress && progress.total ? `${progress.done} / ${progress.total}` : ''}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-current/15">
-                    <div
-                      className="h-full rounded-full bg-current transition-[width]"
-                      style={{ width: `${progress && progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
-                    />
-                  </div>
-                </div>
-              ) : null}
-              {sendSummary && !sending ? (
-                <div className="space-y-1.5 rounded-lg bg-surface-2 px-2.5 py-2">
-                  <p className="text-body-sm">
-                    {sendSummary.errors.length
-                      ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })
-                      : t('exp.group.sendSummary.ok', { sent: sendSummary.sent })}
-                  </p>
-                  {sendSummary.errors.length > 0 ? (
-                    <Button type="button" size="sm" loading={busy === 'retry'} disabled={busy !== null} onClick={() => void onRetryErrors()}>
-                      {t('exp.group.retryErrors')}
-                    </Button>
-                  ) : (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setSendSummary(null)}>
-                      {t('common.cancel')}
-                    </Button>
-                  )}
-                </div>
-              ) : null}
-            </div>
           </Card>
         ) : null}
 
