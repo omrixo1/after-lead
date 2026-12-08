@@ -320,12 +320,12 @@ describe('AddProductPopover', () => {
       expect(document.body.textContent).not.toContain('confirmationQueue.add.thisProduct')
     })
 
-    it('no match → « Aucun produit trouvé »', () => {
+    it('no match → « Aucun produit pour « … » » after the search settles', () => {
       catalogItems = [board('b-s', 'Small')]
       setup()
       typeInto('zzzz')
       expect(rowTexts()).toHaveLength(0)
-      expect(document.body.textContent).toContain('confirmationQueue.add.none')
+      expect(document.body.textContent).toMatch(/Aucun produit pour|searchResults\.empty/)
     })
 
     it('what « Ce produit » / « Suggestions » already list is not repeated in the catalogue', () => {

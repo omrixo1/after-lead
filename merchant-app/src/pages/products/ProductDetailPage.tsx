@@ -4,6 +4,8 @@ import { AlertTriangle, ExternalLink, Package } from 'lucide-react'
 import { Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
+import { SearchResults } from '@/components/ui/search-results'
+import { useVariantSearch } from '@/lib/use-variant-search'
 import { OffersCard } from '@/pages/products/OffersCard'
 import { QuantityOfferMergeDialog, type OrphanOffer } from '@/pages/products/QuantityOfferMergeDialog'
 import { QuantityOffersDialog } from '@/pages/products/QuantityOffersDialog'
@@ -46,7 +48,6 @@ import {
   fetchWmsVariantBarcodes,
   patchProduct,
   patchVariant,
-  searchVariants,
   setBundleComponents,
   setReorderPoint,
   upsertWmsBarcode,
@@ -220,10 +221,6 @@ export function ProductDetailSheet({
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
   const [movements, setMovements] = useState<InventoryMovementRow[]>([])
   const [moveFilter, setMoveFilter] = useState('')
-  const [bundleSearch, setBundleSearch] = useState('')
-  const [bundleHits, setBundleHits] = useState<
-    Array<{ id: string; sku: string | null; title: string; product: { title: string } }>
-  >([])
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
   const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
@@ -1358,17 +1355,7 @@ export function ProductDetailSheet({
                       variant={
                         variants.find((v) => v.id === selectedVariantId) ?? variants[0]
                       }
-                      bundleSearch={bundleSearch}
-                      bundleHits={bundleHits}
                       busy={busy}
-                      onSearch={(q) => {
-                        setBundleSearch(q)
-                        if (!token || q.trim().length < 2) {
-                          setBundleHits([])
-                          return
-                        }
-                        void searchVariants(token, q.trim(), undefined, { stockable: true }).then(setBundleHits)
-                      }}
                       onSave={async (variantId, components) => {
                         if (!token) return
                         setBusy(true)
@@ -1538,24 +1525,29 @@ function InlineNumber({
 function BundleEditor({
   canManage,
   variant,
-  bundleSearch,
-  bundleHits,
   busy,
-  onSearch,
   onSave,
 }: {
   canManage: boolean
   variant: VariantRow
-  bundleSearch: string
-  bundleHits: Array<{ id: string; sku: string | null; title: string; product: { title: string } }>
   busy: boolean
-  onSearch: (q: string) => void
   onSave: (
     variantId: string,
     components: Array<{ componentVariantId: string; qty: number }>,
   ) => Promise<void>
 }) {
+  const { token } = useAuth()
   const { t } = useI18n()
+  const [bundleSearch, setBundleSearch] = useState('')
+  const search = useVariantSearch({
+    token,
+    query: bundleSearch,
+    stockable: true,
+    minLength: 2,
+    enabled: bundleSearch.trim().length >= 2,
+  })
+  const bundleHits = search.items
+  const searchOpen = bundleSearch.trim().length >= 2
   const isBundle = Boolean(variant.isBundle || (variant.bundleComponents?.length ?? 0) > 0)
   const [packOn, setPackOn] = useState(isBundle)
   useEffect(() => setPackOn(isBundle), [isBundle, variant.id])
@@ -1617,34 +1609,47 @@ function BundleEditor({
                 className="h-9 w-full rounded-lg border border-neutral-200 px-2.5 text-body-sm dark:border-white/10 dark:bg-white/[0.04]"
                 placeholder={t('productsUi.detail.bundle.addPh')}
                 value={bundleSearch}
-                onChange={(e) => onSearch(e.target.value)}
+                onChange={(e) => setBundleSearch(e.target.value)}
               />
-              {bundleHits.length ? (
-                <ul className="max-h-28 overflow-auto rounded-lg border border-neutral-200 text-body-sm dark:border-white/10">
-                  {bundleHits
-                    .filter((h) => h.id !== variant.id)
-                    .map((h) => (
-                      <li key={h.id}>
-                        <button
-                          type="button"
-                          className="flex w-full px-2 py-1.5 text-left hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
-                          onClick={() => {
-                            const next = [
-                              ...(variant.bundleComponents ?? []).map((x) => ({
-                                componentVariantId: x.componentVariantId,
-                                qty: x.qty,
-                              })),
-                              { componentVariantId: h.id, qty: 1 },
-                            ]
-                            void onSave(variant.id, next)
-                          }}
-                        >
-                          {h.product.title} — {h.title}
-                          {h.sku ? ` · ${h.sku}` : ''}
-                        </button>
-                      </li>
-                    ))}
-                </ul>
+              {searchOpen ? (
+                <div className="overflow-hidden rounded-lg border border-neutral-200 text-body-sm dark:border-white/10">
+                  <SearchResults
+                    query={bundleSearch}
+                    isPending={search.isPending}
+                    isFetching={search.isFetching}
+                    isFetched={search.isFetched}
+                    itemCount={bundleHits.filter((h) => h.id !== variant.id).length}
+                    isError={search.isError}
+                    onRetry={() => void search.refetch()}
+                    rowKind="product"
+                    listProps={{ className: 'max-h-28 overflow-auto' }}
+                  >
+                    {bundleHits
+                      .filter((h) => h.id !== variant.id)
+                      .map((h) => (
+                        <li key={h.id}>
+                          <button
+                            type="button"
+                            className="flex w-full px-2 py-1.5 text-left hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
+                            onClick={() => {
+                              const next = [
+                                ...(variant.bundleComponents ?? []).map((x) => ({
+                                  componentVariantId: x.componentVariantId,
+                                  qty: x.qty,
+                                })),
+                                { componentVariantId: h.id, qty: 1 },
+                              ]
+                              void onSave(variant.id, next)
+                              setBundleSearch('')
+                            }}
+                          >
+                            {h.product.title} — {h.title}
+                            {h.sku ? ` · ${h.sku}` : ''}
+                          </button>
+                        </li>
+                      ))}
+                  </SearchResults>
+                </div>
               ) : null}
             </div>
           ) : null}

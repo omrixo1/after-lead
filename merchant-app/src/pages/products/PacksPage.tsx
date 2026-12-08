@@ -1,5 +1,5 @@
 import { formatMoney } from '@afterlead/shared'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Package, Plus } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -21,7 +21,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
-import { searchVariants } from '@/lib/inventory-api'
+import { SearchResults } from '@/components/ui/search-results'
+import { useVariantSearch } from '@/lib/use-variant-search'
 import {
   createPack,
   fetchPacks,
@@ -57,9 +58,22 @@ export function PacksPage() {
   const [active, setActive] = useState(true)
   const [components, setComponents] = useState<DraftComponent[]>([])
   const [search, setSearch] = useState('')
-  const [hits, setHits] = useState<
-    Array<{ id: string; sku: string | null; title: string; product: { title: string } }>
-  >([])
+
+  const packSearch = useVariantSearch({
+    token,
+    query: search,
+    stockable: true,
+    minLength: 2,
+    enabled: open && search.trim().length >= 2,
+  })
+  const hits = useMemo(
+    () =>
+      packSearch.items
+        .filter((h) => !components.some((c) => c.componentVariantId === h.id))
+        .slice(0, 8),
+    [packSearch.items, components],
+  )
+  const searchPanelOpen = search.trim().length >= 2
 
   const reload = useCallback(async () => {
     if (!token) return
@@ -94,7 +108,6 @@ export function PacksPage() {
     setActive(true)
     setComponents([])
     setSearch('')
-    setHits([])
     setOpen(true)
   }
 
@@ -114,18 +127,7 @@ export function PacksPage() {
       })),
     )
     setSearch('')
-    setHits([])
     setOpen(true)
-  }
-
-  async function onSearch(q: string) {
-    setSearch(q)
-    if (!token || q.trim().length < 2) {
-      setHits([])
-      return
-    }
-    const res = await searchVariants(token, q.trim(), undefined, { stockable: true })
-    setHits(res.filter((h) => !components.some((c) => c.componentVariantId === h.id)).slice(0, 8))
   }
 
   async function onSave() {
@@ -371,36 +373,47 @@ export function PacksPage() {
                   placeholder={t('packs.searchProduct')}
                   aria-label={t('packs.searchProduct')}
                   value={search}
-                  onChange={(e) => void onSearch(e.target.value)}
+                  onChange={(e) => setSearch(e.target.value)}
                 />
-                {hits.length ? (
-                  <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-neutral-200 bg-white shadow-md dark:border-neutral-700 dark:bg-neutral-900">
-                    {hits.map((h) => (
-                      <li key={h.id}>
-                        <button
-                          type="button"
-                          className="flex w-full px-3 py-2 text-left text-button hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
-                          onClick={() => {
-                            setComponents((prev) => [
-                              ...prev,
-                              {
-                                componentVariantId: h.id,
-                                variantId: h.id,
-                                qty: 1,
-                                title: h.product.title + (h.title ? ` — ${h.title}` : ''),
-                                sku: h.sku,
-                              },
-                            ])
-                            setHits([])
-                            setSearch('')
-                          }}
-                        >
-                          {h.product.title}
-                          {h.title ? ` — ${h.title}` : ''}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                {searchPanelOpen ? (
+                  <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-md dark:border-neutral-700 dark:bg-neutral-900">
+                    <SearchResults
+                      query={search}
+                      isPending={packSearch.isPending}
+                      isFetching={packSearch.isFetching}
+                      isFetched={packSearch.isFetched}
+                      itemCount={hits.length}
+                      isError={packSearch.isError}
+                      onRetry={() => void packSearch.refetch()}
+                      rowKind="product"
+                      listProps={{ className: 'max-h-48 overflow-auto' }}
+                    >
+                      {hits.map((h) => (
+                        <li key={h.id}>
+                          <button
+                            type="button"
+                            className="flex w-full px-3 py-2 text-left text-button hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
+                            onClick={() => {
+                              setComponents((prev) => [
+                                ...prev,
+                                {
+                                  componentVariantId: h.id,
+                                  variantId: h.id,
+                                  qty: 1,
+                                  title: h.product.title + (h.title ? ` — ${h.title}` : ''),
+                                  sku: h.sku,
+                                },
+                              ])
+                              setSearch('')
+                            }}
+                          >
+                            {h.product.title}
+                            {h.title ? ` — ${h.title}` : ''}
+                          </button>
+                        </li>
+                      ))}
+                    </SearchResults>
+                  </div>
                 ) : null}
               </div>
             </div>

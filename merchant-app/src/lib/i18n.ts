@@ -40,6 +40,7 @@ import { SCAN_UI_I18N } from '@/lib/scan-messages'
 import { API_MESSAGES_I18N, STORED_REASONS_I18N } from '@/lib/api-message-dict'
 import { registerUiText } from '@/lib/ui-text-bridge'
 import { UI_CHROME_I18N } from '@/lib/ui-chrome-messages'
+import { SEARCH_RESULTS_I18N } from '@/lib/search-results-messages'
 import { CHANNELS_UI_I18N } from '@/lib/channels-messages'
 import { PRODUCTS_UI_I18N } from '@/lib/products-messages'
 import { FINANCE_UI_I18N } from '@/lib/finance-messages'
@@ -716,6 +717,7 @@ const messages = {
     ...API_MESSAGES_I18N.fr,
     ...STORED_REASONS_I18N.fr,
     ...UI_CHROME_I18N.fr,
+    ...SEARCH_RESULTS_I18N.fr,
     ...CHANNELS_UI_I18N.fr,
     ...PRODUCTS_UI_I18N.fr,
     ...FINANCE_UI_I18N.fr,
@@ -4030,6 +4032,7 @@ const messages = {
     ...API_MESSAGES_I18N.en,
     ...STORED_REASONS_I18N.en,
     ...UI_CHROME_I18N.en,
+    ...SEARCH_RESULTS_I18N.en,
     ...CHANNELS_UI_I18N.en,
     ...PRODUCTS_UI_I18N.en,
     ...FINANCE_UI_I18N.en,
@@ -7341,6 +7344,7 @@ const messages = {
     ...API_MESSAGES_I18N.ar,
     ...STORED_REASONS_I18N.ar,
     ...UI_CHROME_I18N.ar,
+    ...SEARCH_RESULTS_I18N.ar,
     ...CHANNELS_UI_I18N.ar,
     ...PRODUCTS_UI_I18N.ar,
     ...FINANCE_UI_I18N.ar,

@@ -50,6 +50,7 @@ type AskAiSessionValue = {
   setError: (v: AskAiErrorState | null) => void
   retryLast: () => Promise<void>
   mentions: AiMentionItem[]
+  mentionsLoading: boolean
   firstName: string
   quota: AiQuota | null
   reloadQuota: () => Promise<void>
@@ -78,6 +79,7 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<AskAiErrorState | null>(null)
   const [mentions, setMentions] = useState<AiMentionItem[]>([])
+  const [mentionsLoading, setMentionsLoading] = useState(false)
   const [draft, setDraft] = useState('')
   const [quota, setQuota] = useState<AiQuota | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -159,13 +161,17 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
     async (q: string) => {
       if (!token || !q.trim()) {
         setMentions([])
+        setMentionsLoading(false)
         return
       }
+      setMentionsLoading(true)
       try {
         const res = await searchAiMentions(token, q)
         setMentions(res.items)
       } catch {
         setMentions([])
+      } finally {
+        setMentionsLoading(false)
       }
     },
     [token],
@@ -315,6 +321,7 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
       setError,
       retryLast,
       mentions,
+      mentionsLoading,
       firstName,
       quota,
       reloadQuota,
@@ -339,6 +346,7 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
       error,
       retryLast,
       mentions,
+      mentionsLoading,
       firstName,
       quota,
       reloadQuota,

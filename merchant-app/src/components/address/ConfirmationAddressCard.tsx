@@ -6,6 +6,7 @@ import { canonicalGovernorate, delegationLabel, governorateLabel } from '@afterl
 import { useAuth } from '@/auth/auth-context'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SearchResults } from '@/components/ui/search-results'
 import { Input } from '@/components/ui/input'
 import { fetchGeoPlaceCoverage, searchGeo, type GeoCoverage, type GeoSearchItem } from '@/lib/geo-api'
 import { useI18n } from '@/lib/i18n'
@@ -20,7 +21,7 @@ import { customerRawText } from './AddressCard'
 import { addressIssues, blankAddressPart, type AddressValue } from './address-model'
 import { useAddressAutoSave } from './use-address-autosave'
 
-const SEARCH_DEBOUNCE_MS = 120
+const SEARCH_DEBOUNCE_MS = 150
 const SEARCH_LIMIT = 8
 
 type Carrier = { name: string; carrierKey: string } | null
@@ -132,8 +133,13 @@ export function ConfirmationAddressCard({
     query !== null && q.length >= 2
       ? (searchQ.data?.items ?? []).filter((p) => !(p.kind === 'governorate' && canonicalGovernorate(p.governorate) === chosenGov))
       : []
+  const waitingDebounce =
+    query !== null && q.length >= 2 && !guess && debounced !== query
+  const geoPending = searchQ.isPending || waitingDebounce
+  const geoFetching = searchQ.isFetching || waitingDebounce
+  const geoFetched = searchQ.isFetched && !waitingDebounce
   const current = Math.min(active, Math.max(0, items.length - 1))
-  const listOpen = open && query !== null && q.length >= 2 && (items.length > 0 || searchQ.isFetched)
+  const listOpen = open && query !== null && q.length >= 2
 
   const placeGov = issues.governorate ? '' : draft.shippingGov
   const placeDel = issues.delegation ? '' : draft.shippingCity
@@ -381,45 +387,54 @@ export function ConfirmationAddressCard({
             {listOpen ? (
               <div
                 id={listId}
-                role="listbox"
-                aria-label={t('address.search.label')}
-                className="absolute inset-x-0 top-full z-50 mt-1.5 rounded-xl border border-surface-border bg-card p-1 shadow-lg"
+                className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-surface-border bg-card p-1 shadow-lg"
               >
-                {items.length === 0 ? (
-                  <p className="px-2.5 py-2 text-body-md text-content-secondary">{t('address.search.none')}</p>
-                ) : (
-                  items.map((p, i) => {
+                <SearchResults
+                  query={q}
+                  isPending={geoPending}
+                  isFetching={geoFetching}
+                  isFetched={geoFetched}
+                  itemCount={items.length}
+                  isError={searchQ.isError}
+                  onRetry={() => void searchQ.refetch()}
+                  emptyLabel={t('address.search.none')}
+                  emptyGeneric
+                  rowKind="text"
+                  listProps={{ role: 'listbox', 'aria-label': t('address.search.label') }}
+                >
+                  {items.map((p, i) => {
                     const { name, where } = placeParts(p, locale)
                     return (
-                      <Button
-                        key={`${p.kind}:${p.governorate}:${p.delegation ?? ''}:${p.locality ?? ''}:${p.zip ?? ''}`}
-                        id={`${listId}-${i}`}
-                        type="button"
-                        variant="ghost"
-                        role="option"
-                        tabIndex={-1}
-                        aria-selected={i === current}
-                        data-testid="address-search-option"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setActive(i)}
-                        onClick={() => pick(p)}
-                        className={cn(
-                          'grid h-10 w-full grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_auto] items-center justify-start gap-2.5 rounded-[10px] px-2.5 text-start text-body-md font-normal text-foreground hover:bg-fill-hover active:bg-fill-active',
-                          i === current && 'bg-fill-hover',
-                        )}
-                      >
-                        <span className="truncate font-semibold" dir="auto">
-                          {name}
-                        </span>
-                        <span className="truncate text-content-secondary" dir="auto">
-                          {where}
-                        </span>
-                        <span className="text-body-sm text-content-secondary tabular-nums">{p.zip ?? ''}</span>
-                        <CoverageBadge coverage={p.coverage} carrier={searchQ.data?.carrier ?? null} />
-                      </Button>
+                      <li key={`${p.kind}:${p.governorate}:${p.delegation ?? ''}:${p.locality ?? ''}:${p.zip ?? ''}`}>
+                        <Button
+                          id={`${listId}-${i}`}
+                          type="button"
+                          variant="ghost"
+                          role="option"
+                          tabIndex={-1}
+                          aria-selected={i === current}
+                          data-testid="address-search-option"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onMouseEnter={() => setActive(i)}
+                          onClick={() => pick(p)}
+                          className={cn(
+                            'grid h-10 w-full grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_auto] items-center justify-start gap-2.5 rounded-[10px] px-2.5 text-start text-body-md font-normal text-foreground hover:bg-fill-hover active:bg-fill-active',
+                            i === current && 'bg-fill-hover',
+                          )}
+                        >
+                          <span className="truncate font-semibold" dir="auto">
+                            {name}
+                          </span>
+                          <span className="truncate text-content-secondary" dir="auto">
+                            {where}
+                          </span>
+                          <span className="text-body-sm text-content-secondary tabular-nums">{p.zip ?? ''}</span>
+                          <CoverageBadge coverage={p.coverage} carrier={searchQ.data?.carrier ?? null} />
+                        </Button>
+                      </li>
                     )
-                  })
-                )}
+                  })}
+                </SearchResults>
               </div>
             ) : null}
           </div>

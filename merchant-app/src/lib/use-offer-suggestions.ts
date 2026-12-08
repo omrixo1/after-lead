@@ -20,5 +20,5 @@ export function useOfferSuggestions(token: string | null, productIds: string[], 
     refetchOnWindowFocus: false,
     retry: 1,
   })
-  return { items: q.data?.items ?? [], isLoading: q.isLoading }
+  return { items: q.data?.items ?? [], isLoading: q.isLoading, isFetching: q.isFetching }
 }

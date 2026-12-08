@@ -378,6 +378,7 @@ export function AskAiPanel() {
             generating={session.generating}
             disabled={Boolean(session.quota?.exceeded)}
             mentions={session.mentions}
+            mentionsLoading={session.mentionsLoading}
             onSearchMentions={session.onSearchMentions}
             onSend={(text, ents) => {
               stickBottom.current = true

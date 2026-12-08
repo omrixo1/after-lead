@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Package, X } from 'lucide-react'
 
-import { patchProduct, searchVariants } from '@/lib/inventory-api'
+import { patchProduct } from '@/lib/inventory-api'
 import type { MessageKey } from '@/lib/i18n'
+import { SearchResults } from '@/components/ui/search-results'
+import { useVariantSearch } from '@/lib/use-variant-search'
 import { cn } from '@/lib/utils'
 
 export type SuggestedProduct = { id: string; title: string; imageUrl: string | null }
@@ -32,44 +34,35 @@ export function SuggestedProductsField({
 }) {
   const [items, setItems] = useState<SuggestedProduct[]>(initial)
   const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<SuggestedProduct[]>([])
-  const [searched, setSearched] = useState('')
-  const seq = useRef(0)
   const q = query.trim()
   const full = items.length >= MAX_SUGGESTED
+
+  const search = useVariantSearch({
+    token,
+    query,
+    minLength: 2,
+    enabled: Boolean(token && q.length >= 2 && !full),
+  })
+
+  const hits = useMemo(() => {
+    const taken = new Set([productId, ...items.map((i) => i.id)])
+    const byProduct = new Map<string, SuggestedProduct>()
+    for (const hit of search.items) {
+      if (taken.has(hit.product.id) || byProduct.has(hit.product.id)) continue
+      byProduct.set(hit.product.id, {
+        id: hit.product.id,
+        title: hit.product.title,
+        imageUrl: hit.product.imageUrl ?? hit.imageUrl ?? null,
+      })
+    }
+    return [...byProduct.values()].slice(0, 6)
+  }, [search.items, productId, items])
+
+  const panelOpen = canManage && !full && q.length >= 2
 
   // The product card reloads (another product opened): follow the server's list.
   const initialKey = initial.map((i) => i.id).join(',')
   useEffect(() => setItems(initial), [productId, initialKey]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!token || q.length < 2 || full) {
-      setHits([])
-      setSearched('')
-      return
-    }
-    const run = ++seq.current
-    const id = window.setTimeout(() => {
-      void searchVariants(token, q)
-        .then((res) => {
-          if (run !== seq.current) return
-          const taken = new Set([productId, ...items.map((i) => i.id)])
-          const byProduct = new Map<string, SuggestedProduct>()
-          for (const hit of res) {
-            if (taken.has(hit.product.id) || byProduct.has(hit.product.id)) continue
-            byProduct.set(hit.product.id, {
-              id: hit.product.id,
-              title: hit.product.title,
-              imageUrl: hit.product.imageUrl ?? hit.imageUrl ?? null,
-            })
-          }
-          setHits([...byProduct.values()].slice(0, 6))
-        })
-        .catch(() => run === seq.current && setHits([]))
-        .finally(() => run === seq.current && setSearched(q))
-    }, 250)
-    return () => window.clearTimeout(id)
-  }, [token, q, full, productId, items])
 
   function save(next: SuggestedProduct[]) {
     if (!token) return
@@ -125,10 +118,20 @@ export function SuggestedProductsField({
               full && 'cursor-not-allowed bg-neutral-50 text-neutral-400',
             )}
           />
-          {hits.length || (searched === q && q.length >= 2 && !full) ? (
-            <ul className="mt-1 rounded-lg border border-neutral-200 bg-white p-1 shadow-sm dark:border-white/10 dark:bg-neutral-900" role="listbox">
-              {hits.length ? (
-                hits.map((h) => (
+          {panelOpen ? (
+            <div className="mt-1 overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-sm dark:border-white/10 dark:bg-neutral-900">
+              <SearchResults
+                query={query}
+                isPending={search.isPending}
+                isFetching={search.isFetching}
+                isFetched={search.isFetched}
+                itemCount={hits.length}
+                isError={search.isError}
+                onRetry={() => void search.refetch()}
+                emptyLabel={t('confirmationQueue.suggest.none')}
+                rowKind="product"
+              >
+                {hits.map((h) => (
                   <li key={h.id}>
                     <button
                       type="button"
@@ -145,11 +148,9 @@ export function SuggestedProductsField({
                       </span>
                     </button>
                   </li>
-                ))
-              ) : (
-                <li className="px-2 py-2 text-body-md text-neutral-500">{t('confirmationQueue.suggest.none')}</li>
-              )}
-            </ul>
+                ))}
+              </SearchResults>
+            </div>
           ) : null}
         </div>
       ) : null}

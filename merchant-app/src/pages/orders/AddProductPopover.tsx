@@ -4,6 +4,7 @@ import { Skeleton } from '@afterlead/ui'
 import type { ComputedOffer } from '@afterlead/shared'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { SearchResults } from '@/components/ui/search-results'
 import type { CatalogRow, CrossSellProduct, VariantAvailability, VariantOffers } from '@/lib/offers-api'
 import { displayProductTitle } from '@/lib/variant-display'
 import type { MessageKey } from '@/lib/i18n'
@@ -287,7 +288,9 @@ export function AddProductPopover({
   }
 
   const catalogLoading = catalog.isLoading
+  const catalogFetching = catalog.isFetching
   const suggestionsLoading = suggestions.isLoading
+  const suggestionsFetching = suggestions.isFetching
   const heading = (label: MessageKey) => (
     <li
       role="presentation"
@@ -313,7 +316,11 @@ export function AddProductPopover({
       </li>
     </>
   )
-  const noRows = rows.length === 0 && !suggestionsLoading && !catalogLoading
+  const noRowsIdle = rows.length === 0 && !searching && !suggestionsLoading && !catalogLoading
+  const searchStateBusy =
+    searching && rows.length === 0 && (suggestionsFetching || suggestionsLoading || catalogFetching || catalogLoading)
+  const searchStateSettled =
+    searching && rows.length === 0 && !suggestionsFetching && !suggestionsLoading && !catalogFetching && !catalogLoading
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -331,7 +338,16 @@ export function AddProductPopover({
           className="h-10 w-full rounded-lg border border-surface-border px-3 text-body-md outline-none focus:border-surface-border-strong dark:border-white/10 dark:bg-white/[0.04]"
         />
         <div className="mt-1.5 max-h-[min(55vh,380px)] min-h-[3rem] overflow-y-auto">
-          {noRows ? (
+          {searchStateBusy || searchStateSettled ? (
+            <SearchResults
+              query={query}
+              isPending={searchStateBusy}
+              isFetching={searchStateBusy}
+              isFetched={searchStateSettled}
+              itemCount={0}
+              rowKind="product"
+            />
+          ) : noRowsIdle ? (
             <p className="px-1.5 py-3 text-body-md text-content-secondary">{t('confirmationQueue.add.none')}</p>
           ) : (
             <ul id="add-product-list" ref={listRef} role="listbox">
@@ -430,7 +446,7 @@ export function AddProductPopover({
                 )
               })}
               {suggestionsLoading && !searching ? sectionSkeleton('confirmationQueue.add.suggestions', 'suggestions-skeleton') : null}
-              {catalogLoading ? sectionSkeleton('confirmationQueue.add.allProducts', 'catalog-skeleton') : null}
+              {catalogLoading && !searching ? sectionSkeleton('confirmationQueue.add.allProducts', 'catalog-skeleton') : null}
             </ul>
           )}
         </div>

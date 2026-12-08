@@ -418,6 +418,7 @@ export function AiFullscreenPage() {
                       : null
                   }
                   mentions={session.mentions}
+                  mentionsLoading={session.mentionsLoading}
                   onSearchMentions={session.onSearchMentions}
                   onSend={(text, ents) => void onSend(text, ents)}
                   onStop={session.stop}
@@ -456,6 +457,7 @@ export function AiFullscreenPage() {
                   disabled={Boolean(session.quota?.exceeded)}
                   usagePercent={session.quota?.dailyPercent}
                   mentions={session.mentions}
+                  mentionsLoading={session.mentionsLoading}
                   onSearchMentions={session.onSearchMentions}
                   onSend={(text, ents) => void onSend(text, ents)}
                   onStop={session.stop}
@@ -481,6 +483,7 @@ function WelcomeBlock({
   quotaPercent,
   quotaBlockMessage,
   mentions,
+  mentionsLoading,
   onSearchMentions,
   onSend,
   onStop,
@@ -499,6 +502,7 @@ function WelcomeBlock({
   quotaPercent: number
   quotaBlockMessage: string | null
   mentions: AiMentionItem[]
+  mentionsLoading: boolean
   onSearchMentions: (q: string) => void
   onSend: (text: string, ents: AiEntity[]) => void
   onStop: () => void
@@ -536,6 +540,7 @@ function WelcomeBlock({
           disabled={quotaExceeded}
           usagePercent={quotaPercent}
           mentions={mentions}
+          mentionsLoading={mentionsLoading}
           onSearchMentions={onSearchMentions}
           onSend={onSend}
           onStop={onStop}

@@ -32,7 +32,9 @@ import {
   SUPPLIER_PAYMENT_TERM_CUSTOM,
 } from '@/lib/supplier-constants'
 import { stableLogoColor } from '@/lib/workspace-logo-color'
-import { fetchWarehouses, searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
+import { fetchWarehouses, type VariantSearchHit } from '@/lib/inventory-api'
+import { SearchResults } from '@/components/ui/search-results'
+import { useVariantSearch } from '@/lib/use-variant-search'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -96,22 +98,19 @@ function VariantCombobox({
 }) {
   const { t } = useI18n()
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<VariantSearchHit[]>([])
   const [open, setOpen] = useState(false)
 
-  useEffect(() => {
-    if (!q.trim()) {
-      setHits([])
-      return
-    }
-    const id = window.setTimeout(() => {
-      void searchVariants(token, q.trim(), undefined, { stockable: true }).then(setHits)
-    }, 200)
-    return () => window.clearTimeout(id)
-  }, [q, token])
+  const search = useVariantSearch({
+    token,
+    query: q,
+    stockable: true,
+    enabled: open || q.trim().length > 0,
+  })
+  const hits = search.items
+  const panelOpen = open && q.trim().length > 0
 
   return (
-    <Popover open={open && hits.length > 0} onOpenChange={setOpen}>
+    <Popover open={panelOpen} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
         <input
           className={financeInputClass}
@@ -132,7 +131,17 @@ function VariantCombobox({
           if ((event.target as HTMLElement | null)?.closest('[data-slot="popover-anchor"]')) event.preventDefault()
         }}
       >
-        <ul className="max-h-56 overflow-auto">
+        <SearchResults
+          query={q}
+          isPending={search.isPending}
+          isFetching={search.isFetching}
+          isFetched={search.isFetched}
+          itemCount={hits.length}
+          isError={search.isError}
+          onRetry={() => void search.refetch()}
+          rowKind="product"
+          listProps={{ className: 'max-h-56 overflow-auto' }}
+        >
           {hits.map((h) => (
             <li key={h.id}>
               <button
@@ -141,7 +150,6 @@ function VariantCombobox({
                 onClick={() => {
                   onPick(h)
                   setQ('')
-                  setHits([])
                   setOpen(false)
                 }}
               >
@@ -152,7 +160,7 @@ function VariantCombobox({
               </button>
             </li>
           ))}
-        </ul>
+        </SearchResults>
       </PopoverContent>
     </Popover>
   )

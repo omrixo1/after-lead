@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/lib/i18n'
+import { SearchResults } from '@/components/ui/search-results'
 import { cn } from '@/lib/utils'
 
 export type SupplierComboboxOption = { id: string; name: string }
@@ -35,11 +36,12 @@ export function SupplierCombobox({
   const [q, setQ] = useState('')
 
   const selected = options.find((o) => o.id === value)
+  const needle = q.trim()
   const filtered = useMemo(() => {
-    const key = q.trim().toLowerCase()
+    const key = needle.toLowerCase()
     if (!key) return options
     return options.filter((o) => o.name.toLowerCase().includes(key))
-  }, [options, q])
+  }, [options, needle])
 
   return (
     <Popover
@@ -72,45 +74,78 @@ export function SupplierCombobox({
             autoFocus
           />
         </div>
-        <ul className="max-h-56 overflow-auto p-1">
-          <li>
-            <button
-              type="button"
-              className={cn(
-                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-neutral-800',
-                !value && 'bg-neutral-50 dark:bg-white/[0.06]',
-              )}
-              onClick={() => {
-                onChange('')
-                setOpen(false)
-              }}
-            >
-              <Check className={cn('size-3.5 shrink-0', value && 'invisible')} />
-              <span className="text-neutral-500">{noneLabel}</span>
-            </button>
-          </li>
-          {filtered.map((o) => (
-            <li key={o.id}>
+        <div className="max-h-56 overflow-auto p-1">
+          <ul>
+            <li>
               <button
                 type="button"
                 className={cn(
                   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-neutral-800',
-                  value === o.id && 'bg-neutral-50 dark:bg-white/[0.06]',
+                  !value && 'bg-neutral-50 dark:bg-white/[0.06]',
                 )}
                 onClick={() => {
-                  onChange(o.id)
+                  onChange('')
                   setOpen(false)
                 }}
               >
-                <Check className={cn('size-3.5 shrink-0', value !== o.id && 'invisible')} />
-                <span className="truncate font-medium">{o.name}</span>
+                <Check className={cn('size-3.5 shrink-0', value && 'invisible')} />
+                <span className="text-neutral-500">{noneLabel}</span>
               </button>
             </li>
-          ))}
-          {filtered.length === 0 ? (
-            <li className="px-2 py-2 text-body-sm text-neutral-500">{t('supplier.empty.list')}</li>
-          ) : null}
-        </ul>
+          </ul>
+          {needle ? (
+            <SearchResults
+              query={needle}
+              isPending={false}
+              isFetching={false}
+              isFetched
+              itemCount={filtered.length}
+              emptyGeneric
+              rowKind="text"
+              listProps={{ className: 'p-0' }}
+            >
+              {filtered.map((o) => (
+                <li key={o.id}>
+                  <button
+                    type="button"
+                    className={cn(
+                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-neutral-800',
+                      value === o.id && 'bg-neutral-50 dark:bg-white/[0.06]',
+                    )}
+                    onClick={() => {
+                      onChange(o.id)
+                      setOpen(false)
+                    }}
+                  >
+                    <Check className={cn('size-3.5 shrink-0', value !== o.id && 'invisible')} />
+                    <span className="truncate font-medium">{o.name}</span>
+                  </button>
+                </li>
+              ))}
+            </SearchResults>
+          ) : (
+            <ul>
+              {filtered.map((o) => (
+                <li key={o.id}>
+                  <button
+                    type="button"
+                    className={cn(
+                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-neutral-800',
+                      value === o.id && 'bg-neutral-50 dark:bg-white/[0.06]',
+                    )}
+                    onClick={() => {
+                      onChange(o.id)
+                      setOpen(false)
+                    }}
+                  >
+                    <Check className={cn('size-3.5 shrink-0', value !== o.id && 'invisible')} />
+                    <span className="truncate font-medium">{o.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div className="border-t border-neutral-100 p-1 dark:border-neutral-800">
           <Button type="button" variant="ghost" size="sm" className="h-8 w-full justify-start" asChild>
             <Link to={createHref} onClick={() => setOpen(false)}>

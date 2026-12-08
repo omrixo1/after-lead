@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 
+import { SearchResults } from '@/components/ui/search-results'
 import type { AiEntity, AiMentionItem } from '@/lib/ask-ai-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -23,6 +24,7 @@ export function AskAiComposer({
   disabled,
   generating,
   mentions,
+  mentionsLoading = false,
   onSearchMentions,
   onSend,
   onStop,
@@ -34,6 +36,7 @@ export function AskAiComposer({
   disabled?: boolean
   generating?: boolean
   mentions: AiMentionItem[]
+  mentionsLoading?: boolean
   onSearchMentions: (q: string) => void
   onSend: (text: string, mentions: AiEntity[]) => void
   onStop: () => void
@@ -107,7 +110,7 @@ export function AskAiComposer({
   return (
     <div className={cn('relative', className)}>
       <AnimatePresence>
-        {picker === '@' && mentions.length > 0 ? (
+        {picker === '@' && mentionQ.trim() ? (
           <motion.div
             key="mentions"
             initial={motionEnabled ? { opacity: 0, scale: 0.96, y: 6 } : false}
@@ -123,35 +126,47 @@ export function AskAiComposer({
                 : { duration: 0 }
             }
             style={{ transformOrigin: 'bottom left' }}
-            className="absolute bottom-full z-10 mb-2 max-h-48 w-full overflow-auto rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] p-1 shadow-lg"
+            className="absolute bottom-full z-10 mb-2 w-full overflow-hidden rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] shadow-lg"
           >
-            {mentions.map((m) => (
-              <button
-                key={`${m.type}-${m.id}`}
-                type="button"
-                className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-start hover:bg-[var(--ask-ai-card-hover)]"
-                onClick={() => {
-                  setPicked((prev) => [
-                    ...prev,
-                    { type: m.type, id: m.id, label: m.label },
-                  ])
-                  setValue((v) => {
-                    const idx = v.lastIndexOf('@')
-                    return idx >= 0
-                      ? `${v.slice(0, idx)}@${m.label} `
-                      : `${v}@${m.label} `
-                  })
-                  setPicker(null)
-                  taRef.current?.focus()
-                }}
-              >
-                <span className="text-label">{m.label}</span>
-                <span className="text-body-xs text-[var(--ask-ai-muted)]">
-                  {m.type}
-                  {m.subtitle ? ` · ${m.subtitle}` : ''}
-                </span>
-              </button>
-            ))}
+            <SearchResults
+              query={mentionQ}
+              isPending={mentionsLoading}
+              isFetching={mentionsLoading}
+              isFetched={!mentionsLoading}
+              itemCount={mentions.length}
+              emptyGeneric
+              rowKind="text"
+              listProps={{ className: 'max-h-48 overflow-auto p-1' }}
+            >
+              {mentions.map((m) => (
+                <li key={`${m.type}-${m.id}`}>
+                  <button
+                    type="button"
+                    className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-start hover:bg-[var(--ask-ai-card-hover)]"
+                    onClick={() => {
+                      setPicked((prev) => [
+                        ...prev,
+                        { type: m.type, id: m.id, label: m.label },
+                      ])
+                      setValue((v) => {
+                        const idx = v.lastIndexOf('@')
+                        return idx >= 0
+                          ? `${v.slice(0, idx)}@${m.label} `
+                          : `${v}@${m.label} `
+                      })
+                      setPicker(null)
+                      taRef.current?.focus()
+                    }}
+                  >
+                    <span className="text-label">{m.label}</span>
+                    <span className="text-body-xs text-[var(--ask-ai-muted)]">
+                      {m.type}
+                      {m.subtitle ? ` · ${m.subtitle}` : ''}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </SearchResults>
           </motion.div>
         ) : null}
       </AnimatePresence>

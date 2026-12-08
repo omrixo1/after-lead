@@ -1120,12 +1120,15 @@ export function searchVariants(
   token: string,
   q: string,
   warehouseId?: string,
-  opts?: { stockable?: boolean },
+  opts?: { stockable?: boolean; signal?: AbortSignal },
 ) {
   const params = new URLSearchParams({ q })
   if (warehouseId) params.set('warehouseId', warehouseId)
   if (opts?.stockable) params.set('stockable', '1')
-  return apiFetch<VariantSearchHit[]>(`/inventory/variants/search?${params}`, { token })
+  return apiFetch<VariantSearchHit[]>(`/inventory/variants/search?${params}`, {
+    token,
+    signal: opts?.signal,
+  })
 }
 
 export function linkMapping(token: string, mappingId: string, variantId: string) {

@@ -35,6 +35,8 @@ import {
 } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { SearchResults } from '@/components/ui/search-results'
+import { useVariantSearch } from '@/lib/use-variant-search'
 import { variantSubtitle } from '@/lib/variant-display'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { ADJUST_REASON_IDS } from '@/pages/products/stock-adjust-reasons'
@@ -113,8 +115,6 @@ export function StockActionsDialogs({
   const { t } = useI18n()
   const [lines, setLines] = useState<LineDraft[]>([])
   const [search, setSearch] = useState('')
-  const [hits, setHits] = useState<VariantSearchHit[]>([])
-  const [searchOpen, setSearchOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
   const [adjustReason, setAdjustReason] = useState<string>(ADJUST_REASON_IDS.inventory)
@@ -125,13 +125,22 @@ export function StockActionsDialogs({
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
-  const searchTimer = useRef<number | null>(null)
 
   const mode = useRetainedValue(open)
   const isDrawer = open === 'receive' || open === 'adjust' || open === 'transfer'
   const multiWh = warehouses.length > 1
   const showWhSelect = open === 'receive' || open === 'adjust' ? multiWh : false
   const sourceWhId = open === 'transfer' ? fromId : fromId
+
+  const variantSearch = useVariantSearch({
+    token,
+    query: search,
+    warehouseId: sourceWhId || undefined,
+    stockable: true,
+    enabled: search.trim().length > 0,
+  })
+  const hits = variantSearch.items
+  const searchPanelOpen = search.trim().length > 0
 
   useEffect(() => {
     if (!open) return
@@ -151,7 +160,6 @@ export function StockActionsDialogs({
       .catch(() => setWarehouses([]))
 
     setSearch('')
-    setHits([])
     setReason('')
     setNoteOpen(false)
     setAdjustReason(ADJUST_REASON_IDS.inventory)
@@ -285,30 +293,7 @@ export function StockActionsDialogs({
       ]
     })
     setSearch('')
-    setHits([])
-    setSearchOpen(false)
     searchRef.current?.focus()
-  }
-
-  function runSearch(q: string) {
-    setSearch(q)
-    if (searchTimer.current) window.clearTimeout(searchTimer.current)
-    if (q.trim().length < 1) {
-      setHits([])
-      setSearchOpen(false)
-      return
-    }
-    searchTimer.current = window.setTimeout(() => {
-      void searchVariants(token, q.trim(), sourceWhId || undefined, { stockable: true })
-        .then((rows) => {
-          setHits(rows)
-          setSearchOpen(true)
-        })
-        .catch(() => {
-          setHits([])
-          setSearchOpen(false)
-        })
-    }, 120)
   }
 
   async function onSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -326,14 +311,8 @@ export function StockActionsDialogs({
             r.barcode?.toLowerCase() === q.toLowerCase(),
         )
       const candidate = exact || rows[0]
-      if (!candidate) {
-        setHits(rows)
-        setSearchOpen(true)
-        return
-      }
+      if (!candidate) return
       if (open === 'transfer' && availIn(candidate.byWarehouse, sourceWhId, candidate.available ?? undefined) <= 0) {
-        setHits(rows)
-        setSearchOpen(true)
         return
       }
       addHit(candidate)
@@ -615,23 +594,15 @@ export function StockActionsDialogs({
             </div>
           ) : null}
 
-          <Popover
-            open={searchOpen && hits.length > 0}
-            onOpenChange={(next) => {
-              if (!next) setSearchOpen(false)
-            }}
-          >
+          <Popover open={searchPanelOpen}>
             <PopoverAnchor asChild>
               <input
                 ref={searchRef}
                 className={cn(sx.control, 'h-11 rounded-xl px-3.5')}
                 placeholder={t('productsUi.stock.addProductPh')}
                 value={search}
-                onChange={(e) => runSearch(e.target.value)}
+                onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => void onSearchKeyDown(e)}
-                onFocus={() => {
-                  if (hits.length) setSearchOpen(true)
-                }}
                 disabled={Boolean(lockedReason)}
               />
             </PopoverAnchor>
@@ -643,7 +614,17 @@ export function StockActionsDialogs({
                 if (event.target === searchRef.current) event.preventDefault()
               }}
             >
-              <ul className="max-h-64 overflow-auto py-1">
+              <SearchResults
+                query={search}
+                isPending={variantSearch.isPending}
+                isFetching={variantSearch.isFetching}
+                isFetched={variantSearch.isFetched}
+                itemCount={hits.length}
+                isError={variantSearch.isError}
+                onRetry={() => void variantSearch.refetch()}
+                rowKind="product"
+                listProps={{ className: 'max-h-64 overflow-auto' }}
+              >
                 {hits.map((h) => {
                   const sub = variantSubtitle(h.title)
                   const srcAvail = availIn(h.byWarehouse, sourceWhId, h.available ?? undefined)
@@ -681,7 +662,7 @@ export function StockActionsDialogs({
                     </li>
                   )
                 })}
-              </ul>
+              </SearchResults>
             </PopoverContent>
           </Popover>
 

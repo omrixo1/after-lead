@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ScanBarcode } from 'lucide-react'
 import { Button, ImageThumb, Input } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { SearchResults } from '@/components/ui/search-results'
 import { ModalFieldLabel } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
+import { useVariantSearch } from '@/lib/use-variant-search'
+import { cn } from '@/lib/utils'
 
 import { hitTitle } from './handout-utils'
 
@@ -32,42 +34,27 @@ export function VariantPicker({
   const { token } = useAuth()
   const { t } = useI18n()
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<VariantSearchHit[]>([])
   const [open, setOpen] = useState(false)
-  const timer = useRef<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => () => {
-    if (timer.current) window.clearTimeout(timer.current)
-  }, [])
+  const search = useVariantSearch({
+    token,
+    query: q,
+    warehouseId,
+    stockable: true,
+    enabled: open || q.trim().length > 0,
+  })
 
   const isOut = (h: VariantSearchHit) => Boolean(blockOutOfStock) && h.shelfStock != null && h.shelfStock <= 0
+  const hits = search.items
+  const showPanel = open && q.trim().length > 0
 
   function pick(h: VariantSearchHit) {
     if (isOut(h)) return
     onPick(h)
     setQ('')
-    setHits([])
     setOpen(false)
     inputRef.current?.focus()
-  }
-
-  function onChange(v: string) {
-    setQ(v)
-    if (timer.current) window.clearTimeout(timer.current)
-    if (!token || !v.trim()) {
-      setHits([])
-      setOpen(false)
-      return
-    }
-    timer.current = window.setTimeout(() => {
-      void searchVariants(token, v.trim(), warehouseId || undefined, { stockable: true })
-        .then((rows) => {
-          setHits(rows)
-          setOpen(true)
-        })
-        .catch(() => setHits([]))
-    }, 150)
   }
 
   async function onEnter() {
@@ -80,86 +67,94 @@ export function VariantPicker({
       rows.find((r) => r.sku?.toLowerCase() === lower || r.barcode?.toLowerCase() === lower)
     const target = exact ?? (rows.length === 1 ? rows[0] : undefined)
     if (target && !isOut(target)) pick(target)
-    else {
-      setHits(rows)
-      setOpen(true)
-    }
+    else setOpen(true)
   }
+
+  const panelClass = inlineResults
+    ? 'relative z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
+    : 'absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
 
   return (
     <div>
       <ModalFieldLabel htmlFor="handout-variant-search">{t('wmsHandout.open.search')}</ModalFieldLabel>
       <div className="relative">
-      <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input
-        id="handout-variant-search"
-        ref={inputRef}
-        className="ps-9"
-        value={q}
-        autoFocus={autoFocus}
-        placeholder={t('wmsHandout.open.search')}
-        aria-label={t('wmsHandout.open.search')}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-        onFocus={() => hits.length && setOpen(true)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            void onEnter()
-          }
-          if (e.key === 'Escape') setOpen(false)
-        }}
-      />
-      {open ? (
-        <ul
-          className={
-            inlineResults
-              ? 'relative z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
-              : 'absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
-          }
-        >
-          {hits.length === 0 ? (
-            <li className="px-2 py-1.5 text-sm text-muted-foreground">{t('wmsHandout.open.noHit')}</li>
-          ) : (
-            hits.map((h) => {
-              const out = isOut(h)
-              const formats = (h.formats ?? []).map((n) => t('wmsHandout.plan.size', { n })).join(' · ')
-              return (
-                <li key={h.id}>
-                  <Button
-                    variant="ghost"
-                    className={cn('h-auto w-full justify-start gap-2 px-2 py-1.5 text-start', out && 'opacity-50')}
-                    disabled={out}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => pick(h)}
-                  >
-                    <ImageThumb src={h.imageUrl ?? h.product.imageUrl ?? undefined} name={hitTitle(h)} size={28} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{hitTitle(h)}</span>
-                      {h.sku ? <span className="block truncate text-xs text-muted-foreground">{h.sku}</span> : null}
-                      {formats ? (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {t('wmsHandout.search.formats', { list: formats })}
+        <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="handout-variant-search"
+          ref={inputRef}
+          className="ps-9"
+          value={q}
+          autoFocus={autoFocus}
+          placeholder={t('wmsHandout.open.search')}
+          aria-label={t('wmsHandout.open.search')}
+          onChange={(e) => {
+            setQ(e.target.value)
+            setOpen(true)
+          }}
+          onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+          onFocus={() => q.trim() && setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void onEnter()
+            }
+            if (e.key === 'Escape') setOpen(false)
+          }}
+        />
+        {showPanel ? (
+          <div className={panelClass}>
+            <SearchResults
+              query={q}
+              isPending={search.isPending}
+              isFetching={search.isFetching}
+              isFetched={search.isFetched}
+              itemCount={hits.length}
+              isError={search.isError}
+              onRetry={() => void search.refetch()}
+              emptyLabel={t('wmsHandout.open.noHit')}
+              rowKind="product"
+            >
+              {hits.map((h) => {
+                const out = isOut(h)
+                const formats = (h.formats ?? []).map((n) => t('wmsHandout.plan.size', { n })).join(' · ')
+                return (
+                  <li key={h.id}>
+                    <Button
+                      variant="ghost"
+                      className={cn('h-auto w-full justify-start gap-2 px-2 py-1.5 text-start', out && 'opacity-50')}
+                      disabled={out}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => pick(h)}
+                    >
+                      <ImageThumb src={h.imageUrl ?? h.product.imageUrl ?? undefined} name={hitTitle(h)} size={28} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{hitTitle(h)}</span>
+                        {h.sku ? <span className="block truncate text-xs text-muted-foreground">{h.sku}</span> : null}
+                        {formats ? (
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {t('wmsHandout.search.formats', { list: formats })}
+                          </span>
+                        ) : null}
+                      </span>
+                      {h.shelfStock != null ? (
+                        <span
+                          className={cn(
+                            'shrink-0 text-xs font-medium tabular-nums',
+                            h.shelfStock > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-400',
+                          )}
+                        >
+                          {h.shelfStock > 0
+                            ? t('wmsHandout.search.stock', { n: h.shelfStock })
+                            : t('wmsHandout.search.out')}
                         </span>
                       ) : null}
-                    </span>
-                    {h.shelfStock != null ? (
-                      <span
-                        className={cn(
-                          'shrink-0 text-xs font-medium tabular-nums',
-                          h.shelfStock > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-400',
-                        )}
-                      >
-                        {h.shelfStock > 0 ? t('wmsHandout.search.stock', { n: h.shelfStock }) : t('wmsHandout.search.out')}
-                      </span>
-                    ) : null}
-                  </Button>
-                </li>
-              )
-            })
-          )}
-        </ul>
-      ) : null}
+                    </Button>
+                  </li>
+                )
+              })}
+            </SearchResults>
+          </div>
+        ) : null}
       </div>
     </div>
   )

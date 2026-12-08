@@ -13,6 +13,7 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { SearchResults } from '@/components/ui/search-results'
 import { Dialog, ModalContent, ModalHeader } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/lib/i18n'
@@ -114,6 +115,7 @@ export function PosSellPage() {
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [favorites, setFavorites] = useState<string[]>(() => loadPosFavorites())
   const [q, setQ] = useState('')
+  const [catalogFetching, setCatalogFetching] = useState(false)
   const [loading, setLoading] = useState(true)
   const [pulseId, setPulseId] = useState<string | null>(null)
   const [variantPicker, setVariantPicker] = useState<string | null>(null)
@@ -130,6 +132,8 @@ export function PosSellPage() {
   )
   const [discountValue, setDiscountValue] = useState<number | null>(saved?.discountValue ?? null)
   const [customerHits, setCustomerHits] = useState<Array<{ name: string; phone: string }>>([])
+  const [customerSearchBusy, setCustomerSearchBusy] = useState(false)
+  const [customerSearchFetched, setCustomerSearchFetched] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
   const [customName, setCustomName] = useState('')
   const [customPrice, setCustomPrice] = useState('')
@@ -168,13 +172,18 @@ export function PosSellPage() {
 
   const refreshCatalog = useCallback(async () => {
     if (!token) return
-    const res = await getPosCatalog(token, {
-      deviceKey,
-      q: q.trim() || undefined,
-      categoryId: categoryId || undefined,
-      limit: 80,
-    })
-    setItems(res.items)
+    setCatalogFetching(true)
+    try {
+      const res = await getPosCatalog(token, {
+        deviceKey,
+        q: q.trim() || undefined,
+        categoryId: categoryId || undefined,
+        limit: 80,
+      })
+      setItems(res.items)
+    } finally {
+      setCatalogFetching(false)
+    }
   }, [token, deviceKey, q, categoryId])
 
   useEffect(() => {
@@ -248,16 +257,29 @@ export function PosSellPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, lines, navigate, q, token, deviceKey])
 
+  const customerNeedle = customerPhone.trim()
+  const customerSearchReady = customerNeedle.replace(/\D/g, '').length >= 4
+
   useEffect(() => {
-    if (!token || customerPhone.replace(/\D/g, '').length < 4) {
+    if (!token || !customerSearchReady) {
       setCustomerHits([])
+      setCustomerSearchBusy(false)
+      setCustomerSearchFetched(false)
       return
     }
+    setCustomerSearchBusy(true)
+    setCustomerSearchFetched(false)
     const handle = window.setTimeout(() => {
-      void searchPosCustomers(token, customerPhone).then((res) => setCustomerHits(res.items))
+      void searchPosCustomers(token, customerPhone)
+        .then((res) => setCustomerHits(res.items))
+        .catch(() => setCustomerHits([]))
+        .finally(() => {
+          setCustomerSearchBusy(false)
+          setCustomerSearchFetched(true)
+        })
     }, 250)
     return () => window.clearTimeout(handle)
-  }, [token, customerPhone])
+  }, [token, customerPhone, customerSearchReady])
 
   function addItem(item: PosCatalogItem) {
     const allowOos = register?.allowSellWithoutStock || item.sellWithoutStock
@@ -461,6 +483,17 @@ export function PosSellPage() {
             'grid-cols-3 min-[1280px]:grid-cols-4 min-[1440px]:grid-cols-5 min-[1600px]:grid-cols-6',
           )}
         >
+          {q.trim() && groups.length === 0 ? (
+            <SearchResults
+              query={q}
+              isPending={catalogFetching}
+              isFetching={catalogFetching}
+              isFetched={!catalogFetching}
+              itemCount={0}
+              rowKind="product"
+              className="col-span-full rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950"
+            />
+          ) : null}
           {groups.map((group) => {
             const allowOos = register?.allowSellWithoutStock || group.sellWithoutStock
             const blocked = group.stockBadge === 'out' && !allowOos
@@ -890,26 +923,38 @@ export function PosSellPage() {
           value={customerName === walkIn ? '' : customerName}
           onChange={(e) => setCustomerName(e.target.value)}
         />
-        {customerHits.length > 0 ? (
-          <ul className="mb-3 max-h-40 overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
-            {customerHits.map((c) => (
-              <li key={c.phone}>
-                <button
-                  type="button"
-                  className="flex min-h-11 w-full items-center justify-between px-3 py-2 text-start text-body-md hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                  onClick={() => {
-                    setCustomerName(c.name)
-                    setCustomerPhone(c.phone)
-                    setCustomerHits([])
-                    setCustomerOpen(false)
-                  }}
-                >
-                  <span className="font-medium">{c.name}</span>
-                  <span className="text-neutral-500">{c.phone}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+        {customerSearchReady ? (
+          <div className="mb-3 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
+            <SearchResults
+              query={customerNeedle}
+              isPending={customerSearchBusy}
+              isFetching={customerSearchBusy}
+              isFetched={customerSearchFetched}
+              itemCount={customerHits.length}
+              emptyGeneric
+              rowKind="text"
+              listProps={{ className: 'max-h-40 overflow-y-auto' }}
+            >
+              {customerHits.map((c) => (
+                <li key={c.phone}>
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full items-center justify-between px-3 py-2 text-start text-body-md hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                    onClick={() => {
+                      setCustomerName(c.name)
+                      setCustomerPhone(c.phone)
+                      setCustomerHits([])
+                      setCustomerSearchFetched(false)
+                      setCustomerOpen(false)
+                    }}
+                  >
+                    <span className="font-medium">{c.name}</span>
+                    <span className="text-neutral-500">{c.phone}</span>
+                  </button>
+                </li>
+              ))}
+            </SearchResults>
+          </div>
         ) : null}
         <div className="flex gap-2">
           <Button

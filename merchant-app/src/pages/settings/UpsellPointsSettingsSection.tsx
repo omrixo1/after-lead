@@ -17,7 +17,9 @@ import {
 } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
-import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
+import { type VariantSearchHit } from '@/lib/inventory-api'
+import { SearchResults } from '@/components/ui/search-results'
+import { useVariantSearch } from '@/lib/use-variant-search'
 import { fetchOfferDefaults } from '@/lib/offers-api'
 import {
   fetchUpsellRules,
@@ -204,20 +206,15 @@ function ProductSearchPicker({
 }) {
   const { t } = useI18n()
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<VariantSearchHit[]>([])
 
-  useEffect(() => {
-    if (!token || q.trim().length < 2 || picked) {
-      setHits([])
-      return
-    }
-    const id = window.setTimeout(() => {
-      void searchVariants(token, q.trim())
-        .then((res) => setHits(res.slice(0, 8)))
-        .catch(() => setHits([]))
-    }, 220)
-    return () => window.clearTimeout(id)
-  }, [token, q, picked])
+  const search = useVariantSearch({
+    token,
+    query: q,
+    minLength: 2,
+    enabled: Boolean(!picked && q.trim().length >= 2),
+  })
+  const hits = search.items.slice(0, 8)
+  const panelOpen = q.trim().length >= 2
 
   if (picked) {
     return (
@@ -247,30 +244,41 @@ function ProductSearchPicker({
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
-      {hits.length ? (
-        <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-neutral-200 bg-surface-2 shadow-lg dark:border-neutral-700">
-          {hits.map((h) => {
-            const title =
-              h.product.title +
-              (!isDefaultVariantTitle(h.title) ? ` — ${h.title}` : '')
-            return (
-              <li key={h.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-2.5 py-2 text-start hover:bg-neutral-50 dark:hover:bg-white/5"
-                  onClick={() => {
-                    onPick(h)
-                    setQ('')
-                    setHits([])
-                  }}
-                >
-                  <ProductThumb imageUrl={h.imageUrl ?? h.product.imageUrl} />
-                  <span className="min-w-0 flex-1 truncate text-button">{title}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+      {panelOpen ? (
+        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-neutral-200 bg-surface-2 shadow-lg dark:border-neutral-700">
+          <SearchResults
+            query={q}
+            isPending={search.isPending}
+            isFetching={search.isFetching}
+            isFetched={search.isFetched}
+            itemCount={hits.length}
+            isError={search.isError}
+            onRetry={() => void search.refetch()}
+            rowKind="product"
+            listProps={{ className: 'max-h-48 overflow-auto' }}
+          >
+            {hits.map((h) => {
+              const title =
+                h.product.title +
+                (!isDefaultVariantTitle(h.title) ? ` — ${h.title}` : '')
+              return (
+                <li key={h.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 px-2.5 py-2 text-start hover:bg-neutral-50 dark:hover:bg-white/5"
+                    onClick={() => {
+                      onPick(h)
+                      setQ('')
+                    }}
+                  >
+                    <ProductThumb imageUrl={h.imageUrl ?? h.product.imageUrl} />
+                    <span className="min-w-0 flex-1 truncate text-button">{title}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </SearchResults>
+        </div>
       ) : null}
     </div>
   )

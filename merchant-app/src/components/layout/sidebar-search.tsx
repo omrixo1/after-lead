@@ -6,6 +6,7 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { RAIL_FLYOUT_OFFSET, RailTooltip, railItemClass, useRailSide } from '@/components/layout/sidebar-rail'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { SearchResults } from '@/components/ui/search-results'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { SEARCH_ARIA } from '@/lib/keyboard-shortcuts'
 import {
@@ -211,8 +212,36 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
             />
           </div>
         ) : null}
-        {hits.length === 0 ? (
-          <p className="px-2 py-2 text-body-sm text-neutral-500">{t('nav.searchEmpty')}</p>
+        {needle ? (
+          <SearchResults
+            query={needle}
+            isPending={false}
+            isFetching={false}
+            isFetched
+            itemCount={hits.length}
+            emptyGeneric
+            rowKind="text"
+            className="text-neutral-200"
+            listProps={{ className: 'p-0' }}
+          >
+            {hits.map((hit, index) => (
+              <li key={hit.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={index === active}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md text-neutral-200',
+                    index === active ? 'bg-white/10' : 'hover:bg-white/5',
+                  )}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => go(index)}
+                >
+                  {hit.label}
+                </button>
+              </li>
+            ))}
+          </SearchResults>
         ) : (
           hits.map((hit, index) => (
             <button

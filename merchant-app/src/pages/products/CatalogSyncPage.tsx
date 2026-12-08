@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
+import { SearchResults } from '@/components/ui/search-results'
+import { useVariantSearch } from '@/lib/use-variant-search'
 import { Link2, Plus, RefreshCw } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
@@ -15,7 +17,6 @@ import {
   syncCatalog,
   type CatalogSyncOverview,
   type CatalogSyncRow,
-  type VariantSearchHit,
 } from '@/lib/inventory-api'
 import { fetchOrderSources } from '@/lib/orders-api'
 import { fetchShipperUnmapped, linkShipperProduct } from '@/lib/shipper-api'
@@ -57,12 +58,25 @@ export function CatalogSyncPage() {
   const [busy, setBusy] = useState(false)
   const [pickerFor, setPickerFor] = useState<string | null>(null)
   const [pickerQ, setPickerQ] = useState('')
-  const [picks, setPicks] = useState<VariantSearchHit[]>([])
   const [createFor, setCreateFor] = useState<CatalogSyncRow | null>(null)
   const [connections, setConnections] = useState<Array<{ id: string; name: string; provider: string }>>([])
   const [shipper, setShipper] = useState<ShipperItem[]>([])
   const [shipperQ, setShipperQ] = useState<Record<string, string>>({})
-  const [shipperPicks, setShipperPicks] = useState<Record<string, VariantSearchHit[]>>({})
+  const [shipperSearchId, setShipperSearchId] = useState<string | null>(null)
+
+  const catalogLinkSearch = useVariantSearch({
+    token,
+    query: pickerFor ? pickerQ : '',
+    minLength: 1,
+    enabled: Boolean(pickerFor && pickerQ.trim()),
+  })
+  const shipperActiveQ = shipperSearchId ? (shipperQ[shipperSearchId] ?? '') : ''
+  const shipperLinkSearch = useVariantSearch({
+    token,
+    query: shipperActiveQ,
+    minLength: 1,
+    enabled: Boolean(shipperSearchId && shipperActiveQ.trim()),
+  })
 
   const load = async (opts?: { silent?: boolean }) => {
     if (!token) return
@@ -133,17 +147,6 @@ export function CatalogSyncPage() {
     }
   }, [token])
 
-  async function searchPicks(rowKey: string, query: string) {
-    if (!token || !query.trim()) return
-    try {
-      const list = await searchVariants(token, query.trim())
-      if (rowKey === 'catalog') setPicks(list)
-      else setShipperPicks((prev) => ({ ...prev, [rowKey]: list }))
-    } catch (e) {
-      showError(e instanceof Error ? e.message : t('common.error'))
-    }
-  }
-
   async function linkRow(row: CatalogSyncRow, variantId: string) {
     if (!token) return
     try {
@@ -160,7 +163,7 @@ export function CatalogSyncPage() {
       }
       showSuccess(t('products.catalogSync.linkDone'))
       setPickerFor(null)
-      setPicks([])
+      setPickerQ('')
       await load({ silent: true })
     } catch (e) {
       showError(e instanceof Error ? e.message : t('common.error'))
@@ -368,7 +371,6 @@ export function CatalogSyncPage() {
                                 onClick={() => {
                                   setPickerFor(pickerFor === row.key ? null : row.key)
                                   setPickerQ(row.sku ?? '')
-                                  setPicks([])
                                 }}
                               >
                                 <Link2 className="size-3.5" />
@@ -411,21 +413,43 @@ export function CatalogSyncPage() {
                             value={pickerQ}
                             onChange={(e) => setPickerQ(e.target.value)}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter') void searchPicks('catalog', pickerQ)
+                              if (e.key === 'Enter') void catalogLinkSearch.refetch()
                             }}
                             placeholder={t('products.catalogSync.linkSearch')}
                             className={cn(px.input, 'max-w-xs')}
                             aria-label={t('products.catalogSync.linkSearch')}
                           />
-                          <Button type="button" variant="secondary" size="sm" onClick={() => void searchPicks('catalog', pickerQ)}>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void catalogLinkSearch.refetch()}
+                          >
                             {t('products.catalogSync.searchAction')}
                           </Button>
-                          {picks.slice(0, 5).map((hit) => (
-                            <Button key={hit.id} type="button" size="sm" onClick={() => void linkRow(row, hit.id)}>
-                              {hit.sku || hit.product.title}
-                              {hit.isBundle ? ` · ${t('unmapped.packBadge')}` : ''}
-                            </Button>
-                          ))}
+                          {pickerQ.trim() ? (
+                            <div className="min-w-[min(100%,280px)] flex-1 basis-full">
+                              <SearchResults
+                                query={pickerQ}
+                                isPending={catalogLinkSearch.isPending}
+                                isFetching={catalogLinkSearch.isFetching}
+                                isFetched={catalogLinkSearch.isFetched}
+                                itemCount={catalogLinkSearch.items.length}
+                                isError={catalogLinkSearch.isError}
+                                onRetry={() => void catalogLinkSearch.refetch()}
+                                rowKind="product"
+                              >
+                                {catalogLinkSearch.items.slice(0, 5).map((hit) => (
+                                  <li key={hit.id}>
+                                    <Button type="button" size="sm" onClick={() => void linkRow(row, hit.id)}>
+                                      {hit.sku || hit.product.title}
+                                      {hit.isBundle ? ` · ${t('unmapped.packBadge')}` : ''}
+                                    </Button>
+                                  </li>
+                                ))}
+                              </SearchResults>
+                            </div>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -452,9 +476,13 @@ export function CatalogSyncPage() {
                   <>
                     <input
                       value={shipperQ[item.id] ?? ''}
-                      onChange={(e) => setShipperQ((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                      onFocus={() => setShipperSearchId(item.id)}
+                      onChange={(e) => {
+                        setShipperSearchId(item.id)
+                        setShipperQ((prev) => ({ ...prev, [item.id]: e.target.value }))
+                      }}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') void searchPicks(item.id, shipperQ[item.id] ?? '')
+                        if (e.key === 'Enter') void shipperLinkSearch.refetch()
                       }}
                       placeholder={t('products.catalogSync.searchVariant')}
                       className={cn(px.input, 'max-w-52')}
@@ -464,28 +492,44 @@ export function CatalogSyncPage() {
                       type="button"
                       variant="secondary"
                       size="sm"
-                      onClick={() => void searchPicks(item.id, shipperQ[item.id] ?? '')}
+                      onClick={() => void shipperLinkSearch.refetch()}
                     >
                       {t('products.catalogSync.searchAction')}
                     </Button>
-                    {(shipperPicks[item.id] ?? []).slice(0, 3).map((hit) => (
-                      <Button
-                        key={hit.id}
-                        type="button"
-                        size="sm"
-                        onClick={() => {
-                          if (!token) return
-                          void linkShipperProduct(token, item.id, hit.id)
-                            .then(() => {
-                              setShipper((prev) => prev.filter((s) => s.id !== item.id))
-                              showSuccess(t('products.catalogSync.linkDone'))
-                            })
-                            .catch((e: Error) => showError(e.message))
-                        }}
-                      >
-                        {hit.sku || hit.product.title}
-                      </Button>
-                    ))}
+                    {shipperSearchId === item.id && (shipperQ[item.id] ?? '').trim() ? (
+                      <div className="min-w-[min(100%,240px)] flex-1 basis-full">
+                        <SearchResults
+                          query={shipperQ[item.id] ?? ''}
+                          isPending={shipperLinkSearch.isPending}
+                          isFetching={shipperLinkSearch.isFetching}
+                          isFetched={shipperLinkSearch.isFetched}
+                          itemCount={shipperLinkSearch.items.length}
+                          isError={shipperLinkSearch.isError}
+                          onRetry={() => void shipperLinkSearch.refetch()}
+                          rowKind="product"
+                        >
+                          {shipperLinkSearch.items.slice(0, 3).map((hit) => (
+                            <li key={hit.id}>
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => {
+                                  if (!token) return
+                                  void linkShipperProduct(token, item.id, hit.id)
+                                    .then(() => {
+                                      setShipper((prev) => prev.filter((s) => s.id !== item.id))
+                                      showSuccess(t('products.catalogSync.linkDone'))
+                                    })
+                                    .catch((e: Error) => showError(e.message))
+                                }}
+                              >
+                                {hit.sku || hit.product.title}
+                              </Button>
+                            </li>
+                          ))}
+                        </SearchResults>
+                      </div>
+                    ) : null}
                   </>
                 ) : null}
               </li>
