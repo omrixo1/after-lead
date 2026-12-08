@@ -50,6 +50,11 @@ export type CatalogVariantInput = {
   productTitle: string
   variantTitle: string
   description?: string | null
+  /**
+   * Channel product status (Shopify: ACTIVE | DRAFT | ARCHIVED).
+   * Mapped onto Product.status on sync (DRAFT needs ProductStatus.DRAFT — additive migration).
+   */
+  productStatus?: 'ACTIVE' | 'DRAFT' | 'ARCHIVED' | null
   sku?: string | null
   barcode?: string | null
   price: number
@@ -65,6 +70,16 @@ export type CatalogVariantInput = {
   requiresShipping?: boolean
   /** Qty available Shopify (somme locations) — import seulement si demandé. */
   channelOnHand?: number | null
+}
+
+/** Map a channel product status onto After Lead ProductStatus (ACTIVE | ARCHIVED today). */
+export function mapChannelProductStatus(
+  status: CatalogVariantInput['productStatus'],
+): 'ACTIVE' | 'ARCHIVED' {
+  const s = String(status ?? 'ACTIVE').toUpperCase()
+  if (s === 'ARCHIVED') return 'ARCHIVED'
+  // DRAFT stays ACTIVE until ProductStatus.DRAFT exists in the DB (additive migration).
+  return 'ACTIVE'
 }
 
 /**

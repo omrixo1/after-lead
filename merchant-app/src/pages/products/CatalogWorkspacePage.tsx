@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { PackageCheck, TriangleAlert } from 'lucide-react'
 import { toast } from '@afterlead/ui'
@@ -12,6 +12,10 @@ import { CATALOG_SYNCED_EVENT } from '@/lib/catalog-events'
 import { fetchOfferCandidateCount, fetchSkuConflictCount } from '@/lib/inventory-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import {
+  CatalogHeaderActionsSlot,
+  CatalogHeaderCountSlot,
+} from '@/pages/products/products-ui'
 import { CatalogSyncPage } from '@/pages/products/CatalogSyncPage'
 import { CategoriesPage } from '@/pages/products/CategoriesPage'
 import { PacksPage } from '@/pages/products/PacksPage'
@@ -31,6 +35,8 @@ export function CatalogWorkspacePage() {
   // Offers tab: candidates, ignored candidates (to reset them) or already-converted offer variants.
   const [offersTabVisible, setOffersTabVisible] = useState(false)
   const [skuConflicts, setSkuConflicts] = useState(0)
+  const [headerCountSlot, setHeaderCountSlot] = useState<HTMLElement | null>(null)
+  const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLElement | null>(null)
   const tRef = useRef(t)
   tRef.current = t
 
@@ -141,35 +147,46 @@ export function CatalogWorkspacePage() {
     </>
   )
 
+  const panel = (tab: string): ReactNode => {
+    if (tab === 'packs') return <PacksPage />
+    if (tab === 'categories') return <CategoriesPage />
+    if (tab === 'a-lier')
+      return (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {banner}
+          <CatalogSyncPage />
+        </div>
+      )
+    if (tab === 'offres' && token) {
+      return <QuantityOffersReviewPage token={token} canManage={canManage} onChanged={() => void refreshAll()} />
+    }
+    if (tab === 'conflits' && token) {
+      return <SkuConflictsPage token={token} canManage={canManage} onChanged={() => void refreshAll()} />
+    }
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {banner}
+        <ProductsPage />
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1 px-3 pt-3 sm:px-4 sm:pt-4">
-      <UrlTabs tabs={tabs} className="min-h-0 flex-1 gap-3">
-        {(tab) => {
-          if (tab === 'packs') return <PacksPage />
-          if (tab === 'categories') return <CategoriesPage />
-          if (tab === 'a-lier')
-            return (
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                {banner}
-                <CatalogSyncPage />
-              </div>
-            )
-          if (tab === 'offres' && token) {
-            return (
-              <QuantityOffersReviewPage token={token} canManage={canManage} onChanged={() => void refreshAll()} />
-            )
-          }
-          if (tab === 'conflits' && token) {
-            return <SkuConflictsPage token={token} canManage={canManage} onChanged={() => void refreshAll()} />
-          }
-          return (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {banner}
-              <ProductsPage />
-            </div>
-          )
-        }}
-      </UrlTabs>
+      <div className="mb-3 flex h-9 shrink-0 items-center justify-between gap-3">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h1 className={cn('shrink-0 text-page-title', dt.primary)}>{t('productsUi.title')}</h1>
+          <div ref={setHeaderCountSlot} className={cn('text-body-sm', dt.secondary, dt.nums, 'empty:hidden')} />
+        </div>
+        <div ref={setHeaderActionsSlot} className="flex shrink-0 items-center gap-1.5 empty:hidden" />
+      </div>
+      <CatalogHeaderCountSlot.Provider value={headerCountSlot}>
+        <CatalogHeaderActionsSlot.Provider value={headerActionsSlot}>
+          <UrlTabs tabs={tabs} className="min-h-0 flex-1 gap-3" ariaLabel={t('productsUi.title')}>
+            {(tab) => panel(tab)}
+          </UrlTabs>
+        </CatalogHeaderActionsSlot.Provider>
+      </CatalogHeaderCountSlot.Provider>
     </div>
   )
 }

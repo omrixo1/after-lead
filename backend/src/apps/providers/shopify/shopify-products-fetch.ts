@@ -186,6 +186,11 @@ export function mapGraphqlProductsPage(
     const productId = normalizeShopifyGidOrId(p.legacyResourceId as string)
     const productTitle = String(p.title ?? 'Produit')
     const description = p.description != null ? String(p.description) : null
+    const rawStatus = String(p.status ?? 'ACTIVE').toUpperCase()
+    const productStatus =
+      rawStatus === 'ARCHIVED' || rawStatus === 'DRAFT' || rawStatus === 'ACTIVE'
+        ? (rawStatus as 'ACTIVE' | 'DRAFT' | 'ARCHIVED')
+        : 'ACTIVE'
     const isGiftCard = Boolean(p.isGiftCard) || isGiftCardProduct('', productTitle)
     const productImageUrl =
       (p.featuredImage as { url?: string } | undefined)?.url != null
@@ -228,6 +233,7 @@ export function mapGraphqlProductsPage(
         externalProductId: productId,
         externalVariantId: variantId,
         productTitle,
+        productStatus,
         variantTitle: String(v.title ?? 'Default'),
         description,
         sku: v.sku != null && String(v.sku).trim() ? String(v.sku).trim() : null,
@@ -271,6 +277,11 @@ export function mapShopifyProductWebhook(payload: unknown): CatalogVariantInput[
   const variants = Array.isArray(product.variants) ? product.variants : []
   const productType = String(product.product_type ?? '').toLowerCase()
   const isGiftCard = isGiftCardProduct(productType, productTitle)
+  const rawStatus = String(product.status ?? 'ACTIVE').toUpperCase()
+  const productStatus =
+    rawStatus === 'ARCHIVED' || rawStatus === 'DRAFT' || rawStatus === 'ACTIVE'
+      ? (rawStatus as 'ACTIVE' | 'DRAFT' | 'ARCHIVED')
+      : 'ACTIVE'
   return variants
     .map((raw) => {
       const v = raw as Record<string, unknown>
@@ -282,6 +293,7 @@ export function mapShopifyProductWebhook(payload: unknown): CatalogVariantInput[
         externalProductId: productId,
         externalVariantId: normalizeShopifyGidOrId(v.id as string | number),
         productTitle,
+        productStatus,
         variantTitle: String(v.title ?? 'Default'),
         description,
         sku: v.sku != null && String(v.sku).trim() ? String(v.sku).trim() : null,

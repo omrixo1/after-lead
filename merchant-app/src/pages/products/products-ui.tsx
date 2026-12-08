@@ -1,3 +1,28 @@
+import { createContext, useContext, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+
+/** Portal targets for the catalogue workspace title row (CatalogWorkspacePage). */
+export const CatalogHeaderCountSlot = createContext<HTMLElement | null>(null)
+export const CatalogHeaderActionsSlot = createContext<HTMLElement | null>(null)
+
+export function CatalogHeaderCount({ children }: { children: ReactNode }) {
+  const slot = useContext(CatalogHeaderCountSlot)
+  if (slot) return createPortal(children, slot)
+  return <>{children}</>
+}
+
+export function CatalogHeaderActions({
+  children,
+  fallbackClassName,
+}: {
+  children: ReactNode
+  fallbackClassName?: string
+}) {
+  const slot = useContext(CatalogHeaderActionsSlot)
+  if (slot) return createPortal(children, slot)
+  return <div className={fallbackClassName}>{children}</div>
+}
+
 /** Boutons alignés sur OrdersRichPage — même hauteur, radius, typo. */
 export const btnSecondary =
   'inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-body-md text-neutral-700 hover:bg-neutral-50 disabled:pointer-events-none disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200 dark:hover:bg-white/[0.08]'

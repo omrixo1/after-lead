@@ -541,7 +541,7 @@ export function fetchProducts(
     unmapped?: boolean
     connectionId?: string
     boutiqueId?: string
-    status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'
+    status?: 'ACTIVE' | 'ARCHIVED' | 'ALL' | 'DRAFT'
     categoryId?: string
     page?: number
     pageSize?: number

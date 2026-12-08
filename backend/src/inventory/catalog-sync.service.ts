@@ -10,7 +10,7 @@ import {
 import { ConnectionsService } from '../apps/core/connections.service'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
-import type { CatalogVariantInput } from './inventory.types'
+import { mapChannelProductStatus, type CatalogVariantInput } from './inventory.types'
 import { applyUnitsPerItem, normalizeUnitsPerItem } from './mapping-units'
 import { normalizeShopifyGidOrId } from './shopify-id'
 import { StockService } from './stock.service'
@@ -186,7 +186,7 @@ export class CatalogSyncService {
         title: input.productTitle || undefined,
         description: input.description ?? undefined,
         imageUrl: input.productImageUrl ?? undefined,
-        status: ProductStatus.ACTIVE,
+        status: mapChannelProductStatus(input.productStatus),
       },
     })
 
@@ -455,7 +455,7 @@ export class CatalogSyncService {
           title: input.productTitle || undefined,
           description: input.description ?? undefined,
           imageUrl: input.productImageUrl ?? input.imageUrl ?? undefined,
-          status: ProductStatus.ACTIVE,
+          status: mapChannelProductStatus(input.productStatus),
         },
       })
       return existing.productId
@@ -468,7 +468,7 @@ export class CatalogSyncService {
           title: input.productTitle || 'Produit',
           description: input.description ?? null,
           imageUrl: input.productImageUrl ?? input.imageUrl ?? null,
-          status: ProductStatus.ACTIVE,
+          status: mapChannelProductStatus(input.productStatus),
         },
       })
       await db.channelProduct.create({
@@ -502,7 +502,7 @@ export class CatalogSyncService {
         title: input.productTitle || 'Produit',
         description: input.description ?? null,
         imageUrl: input.productImageUrl ?? input.imageUrl ?? null,
-        status: ProductStatus.ACTIVE,
+        status: mapChannelProductStatus(input.productStatus),
       },
     })
     return product.id
