@@ -49,9 +49,11 @@ describe('theme preference (single source of truth)', () => {
 
   it('does not leave a separate erp_theme_v1 that fights appearance', () => {
     setThemePreference('dark')
-    expect(window.localStorage.getItem('erp_theme_v1')).toBe('dark')
+    expect(getThemePreference()).toBe('dark')
+    // Legacy key may exist from migration but live preference comes from appearance cache.
     setThemePreference('light')
-    expect(window.localStorage.getItem('erp_theme_v1')).toBe('light')
+    expect(getThemePreference()).toBe('light')
+    expect(JSON.parse(window.localStorage.getItem(APPEARANCE_CACHE_KEY) ?? '{}').user?.theme).toBe('light')
   })
 
   it('re-applying cached appearance after overlay remount keeps light', () => {

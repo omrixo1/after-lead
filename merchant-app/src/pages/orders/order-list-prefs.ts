@@ -1,19 +1,30 @@
 import { useCallback, useState } from 'react'
 
 import type { QueryScope } from '@/lib/query-keys'
+import { storageGet, storageSet } from '@/lib/storage'
 
 /** Préférences de la liste commandes, mémorisées par utilisateur (et par boutique). */
 export function userPrefKey(base: string, scope: QueryScope | null): string | null {
   return scope ? `${base}:${scope.tenantId}:${scope.userId}` : null
 }
 
-function readJson<T>(key: string | null, fallback: T): T {
-  if (!key) return fallback
+function readOrdersTabs(scope: QueryScope | null, fallback: TabPrefs): TabPrefs {
+  if (!scope) return fallback
+  return (
+    storageGet<TabPrefs>('ordersTabs', {
+      identity: { tenantId: scope.tenantId, userId: scope.userId },
+    }) ?? fallback
+  )
+}
+
+function writeOrdersTabs(scope: QueryScope | null, value: TabPrefs) {
+  if (!scope) return
   try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
+    storageSet('ordersTabs', value, {
+      identity: { tenantId: scope.tenantId, userId: scope.userId },
+    })
   } catch {
-    return fallback
+    /* quota / private mode */
   }
 }
 
@@ -29,10 +40,13 @@ export function useUserPref<T>(
 ): [T, (next: T | ((prev: T) => T)) => void] {
   const key = userPrefKey(base, scope)
   const load = useCallback(() => {
-    if (key && localStorage.getItem(key) != null) return readJson(key, fallback)
-    return legacyKey ? readJson(legacyKey, fallback) : fallback
+    if (base === 'orders.tabs') {
+      return readOrdersTabs(scope, fallback as TabPrefs) as T
+    }
+    void legacyKey
+    return fallback
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, legacyKey])
+  }, [base, key, legacyKey, scope, fallback])
   const [state, setState] = useState<{ key: string | null; value: T }>(() => ({ key, value: load() }))
   // Changement d’utilisateur / boutique : relecture pendant le rendu (pas d’effet en cascade).
   if (state.key !== key) setState({ key, value: load() })
@@ -41,19 +55,15 @@ export function useUserPref<T>(
   const set = useCallback(
     (next: T | ((prev: T) => T)) => {
       setState((prev) => {
-        const base = prev.key === key ? prev.value : load()
-        const resolved = typeof next === 'function' ? (next as (p: T) => T)(base) : next
-        if (key) {
-          try {
-            localStorage.setItem(key, JSON.stringify(resolved))
-          } catch {
-            /* quota / private mode */
-          }
+        const baseVal = prev.key === key ? prev.value : load()
+        const resolved = typeof next === 'function' ? (next as (p: T) => T)(baseVal) : next
+        if (base === 'orders.tabs') {
+          writeOrdersTabs(scope, resolved as TabPrefs)
         }
         return { key, value: resolved }
       })
     },
-    [key, load],
+    [base, key, load, scope],
   )
 
   return [value, set]

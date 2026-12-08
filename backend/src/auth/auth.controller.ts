@@ -32,6 +32,13 @@ import {
 } from './google-oauth-errors'
 import { TOKEN_AUDIENCE_ADMIN, TOKEN_AUDIENCE_APP } from './token-audience'
 
+import {
+  assertRefreshCsrf,
+  clearAuthCookies,
+  readRefreshTokenFromRequest,
+  setAuthCookies,
+  stripRefreshForWebClient,
+} from './auth-cookies'
 import { AuthService } from './auth.service'
 import { CompleteGoogleSignupDto } from './dto/complete-google-signup.dto'
 import { LoginDto, PlatformLoginDto } from './dto/login.dto'
@@ -73,24 +80,34 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  async register(@Body() dto: RegisterDto, @Req() req: Request) {
+  async register(
+    @Body() dto: RegisterDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     await this.assertTurnstileToken(dto.cfTurnstileToken, req)
     const ip = getClientIp(req)
-    return this.auth.register(dto, {
+    const result = await this.auth.register(dto, {
       userAgent: req.headers['user-agent'],
       ip,
     })
+    return stripRefreshForWebClient(req, res, result)
   }
 
   @Public()
   @Post('login')
-  async login(@Body() dto: LoginDto, @Req() req: Request) {
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     await this.assertTurnstileToken(dto.cfTurnstileToken, req)
     const ip = getClientIp(req)
-    return this.auth.login(dto.email, dto.password, {
+    const result = await this.auth.login(dto.email, dto.password, {
       userAgent: req.headers['user-agent'],
       ip,
     })
+    return stripRefreshForWebClient(req, res, result)
   }
 
   /** Seconde étape du login marchand quand la 2FA est activée. */
@@ -100,12 +117,14 @@ export class AuthController {
   async loginTotp(
     @Body() dto: { challengeToken: string; code: string },
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
     const ip = getClientIp(req)
-    return this.auth.verifyTotpLogin(dto.challengeToken, dto.code, {
+    const result = await this.auth.verifyTotpLogin(dto.challengeToken, dto.code, {
       userAgent: req.headers['user-agent'],
       ip,
     })
+    return stripRefreshForWebClient(req, res, result)
   }
 
   /** Login console plateforme — audience JWT `admin` uniquement. */
@@ -131,8 +150,13 @@ export class AuthController {
 
   @Public()
   @Post('refresh')
-  refresh(@Body() dto: RefreshTokenDto) {
-    return this.auth.refreshAccessToken(dto.refreshToken, dto.accessToken)
+  refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
+    const parsed = readRefreshTokenFromRequest(req, dto.refreshToken ?? null)
+    if (!parsed) {
+      throw new UnauthorizedException(apiMessage('auth.refreshInvalidOrExpired'))
+    }
+    if (parsed.fromCookie) assertRefreshCsrf(req)
+    return this.auth.refreshAccessToken(parsed.refreshToken, dto.accessToken)
   }
 
   /** Démarre OAuth Google. Query `intent=login|signup` stockée dans le state signé. */
@@ -265,18 +289,22 @@ export class AuthController {
                   )
                   return
                 }
-                const params = new URLSearchParams({
-                  at: result.access_token,
-                  rt: result.refresh_token,
-                  ei: String(result.expiresIn),
-                })
+                setAuthCookies(res, result.refresh_token)
+                const query = new URLSearchParams()
                 if (result.alreadyHadAccount) {
-                  params.set('notice', 'already_account')
+                  query.set('notice', 'already_account')
                 }
                 if (result.joinedViaInvite) {
-                  params.set('notice', 'invite_joined')
+                  query.set('notice', 'invite_joined')
                 }
-                redirectOnce(`${frontendUrl}/auth/google/callback?${params}`)
+                const hash = new URLSearchParams({
+                  at: result.access_token,
+                  ei: String(result.expiresIn),
+                })
+                const q = query.toString()
+                redirectOnce(
+                  `${frontendUrl}/auth/google/callback${q ? `?${q}` : ''}#${hash.toString()}`,
+                )
               } catch (loginErr) {
                 const mapped = mapLoginWithGoogleError(loginErr)
                 this.logger.warn(
@@ -319,20 +347,26 @@ export class AuthController {
   async completeGoogleSignup(
     @Body() dto: CompleteGoogleSignupDto,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
     await this.assertTurnstileToken(dto.cfTurnstileToken, req)
-    return this.auth.completeGoogleSignup(dto, {
+    const result = await this.auth.completeGoogleSignup(dto, {
       userAgent: req.headers['user-agent'],
       ip: getClientIp(req),
     })
+    return stripRefreshForWebClient(req, res, result)
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('logout')
-  async logout(@Req() req: { user: JwtPayloadUser }) {
+  async logout(
+    @Req() req: { user: JwtPayloadUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     if (req.user.sid) {
       await this.auth.revokeSession(req.user.sid, req.user.sub)
     }
+    clearAuthCookies(res)
     return { ok: true }
   }
 
@@ -355,17 +389,23 @@ export class AuthController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('switch-workspace')
-  switchWorkspace(@Body() dto: SwitchWorkspaceDto, @Req() req: Request & { user: JwtPayloadUser }) {
-    return this.auth.switchWorkspace(
-      req.user.sub,
-      dto.tenantId,
-      req.user.sid,
-      {
-        userAgent: req.headers['user-agent'],
-        ip: getClientIp(req),
-      },
-      req.user.tenantId,
-    )
+  switchWorkspace(
+    @Body() dto: SwitchWorkspaceDto,
+    @Req() req: Request & { user: JwtPayloadUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth
+      .switchWorkspace(
+        req.user.sub,
+        dto.tenantId,
+        req.user.sid,
+        {
+          userAgent: req.headers['user-agent'],
+          ip: getClientIp(req),
+        },
+        req.user.tenantId,
+      )
+      .then((result) => stripRefreshForWebClient(req, res, result))
   }
 
   /** Create a workspace (+ Owner membership + defaults) and switch into it. */
@@ -373,17 +413,23 @@ export class AuthController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('workspaces')
-  createWorkspace(@Body() dto: CreateWorkspaceDto, @Req() req: Request & { user: JwtPayloadUser }) {
-    return this.auth.createWorkspace(
-      req.user.sub,
-      { name: dto.name, logo: dto.logo },
-      req.user.sid,
-      {
-        userAgent: req.headers['user-agent'],
-        ip: getClientIp(req),
-      },
-      req.user.tenantId,
-    )
+  createWorkspace(
+    @Body() dto: CreateWorkspaceDto,
+    @Req() req: Request & { user: JwtPayloadUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth
+      .createWorkspace(
+        req.user.sub,
+        { name: dto.name, logo: dto.logo },
+        req.user.sid,
+        {
+          userAgent: req.headers['user-agent'],
+          ip: getClientIp(req),
+        },
+        req.user.tenantId,
+      )
+      .then((result) => stripRefreshForWebClient(req, res, result))
   }
 
   /** Statut TOTP (préparé — pas encore obligatoire au login). */

@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { APPEARANCE_CACHE_KEY, persistAppearanceCache } from './appearance'
+import { persistAppearanceCache } from './appearance'
 import { PREFS_CACHE_KEY, PREFS_CACHE_NS, readCachedLocale } from './locale-preferences'
 import { sessionCacheSet } from './session-data-cache'
+import { __storageTestReset, storageRemove } from './storage'
 
 describe('readCachedLocale', () => {
   beforeEach(() => {
-    window.localStorage.removeItem(APPEARANCE_CACHE_KEY)
+    __storageTestReset()
+    storageRemove('appearance')
   })
 
   it('falls back to the persisted locale after a reload (no session prefs yet)', () => {

@@ -39,6 +39,7 @@ import { SHIPPING_UI_I18N } from '@/lib/shipping-messages'
 import { SCAN_UI_I18N } from '@/lib/scan-messages'
 import { API_MESSAGES_I18N, STORED_REASONS_I18N } from '@/lib/api-message-dict'
 import { registerUiText } from '@/lib/ui-text-bridge'
+import { OFFLINE_I18N } from '@/lib/offline-messages'
 import { UI_CHROME_I18N } from '@/lib/ui-chrome-messages'
 import { SEARCH_RESULTS_I18N } from '@/lib/search-results-messages'
 import { CHANNELS_UI_I18N } from '@/lib/channels-messages'
@@ -716,6 +717,7 @@ const messages = {
     ...SCAN_UI_I18N.fr,
     ...API_MESSAGES_I18N.fr,
     ...STORED_REASONS_I18N.fr,
+    ...OFFLINE_I18N.fr,
     ...UI_CHROME_I18N.fr,
     ...SEARCH_RESULTS_I18N.fr,
     ...CHANNELS_UI_I18N.fr,
@@ -4031,6 +4033,7 @@ const messages = {
     ...SCAN_UI_I18N.en,
     ...API_MESSAGES_I18N.en,
     ...STORED_REASONS_I18N.en,
+    ...OFFLINE_I18N.en,
     ...UI_CHROME_I18N.en,
     ...SEARCH_RESULTS_I18N.en,
     ...CHANNELS_UI_I18N.en,
@@ -7343,6 +7346,7 @@ const messages = {
     ...SCAN_UI_I18N.ar,
     ...API_MESSAGES_I18N.ar,
     ...STORED_REASONS_I18N.ar,
+    ...OFFLINE_I18N.ar,
     ...UI_CHROME_I18N.ar,
     ...SEARCH_RESULTS_I18N.ar,
     ...CHANNELS_UI_I18N.ar,

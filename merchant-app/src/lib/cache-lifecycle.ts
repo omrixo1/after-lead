@@ -2,34 +2,65 @@ import type { QueryClient } from '@tanstack/react-query'
 
 import { resetAppearanceSync } from '@/lib/appearance-sync'
 import { getAppVersion } from '@/lib/app-version'
-import { clearAllPosCarts, clearLegacyPosCart } from '@/lib/pos-cart-storage'
+import { clearAllOfflineQueues, clearOfflineQueueScope, setOfflineQueueScope } from '@/lib/offline-queues'
+import { clearAllPosCarts, clearLegacyPosCart, clearPosCartMemory } from '@/lib/pos-cart-storage'
 import { clearPersistedQueryClient, setPersistScope } from '@/lib/query-persist'
 import { sessionCacheClearAll } from '@/lib/session-data-cache'
+import {
+  storageClearScope,
+  storageGet,
+  storagePlainGetEither,
+  storagePlainRemoveEither,
+  storagePlainWrite,
+  storageRemove,
+  storageSet,
+  type StorageIdentity,
+} from '@/lib/storage'
 
-const VERSION_KEY = 'erp_cache_app_version'
-const SCOPE_KEY = 'erp_cache_active_scope'
+const SCOPE_LEGACY = 'erp_cache_active_scope'
 
 export type CacheScope = { userId: string; tenantId: string }
 
-/** Clear TanStack + session memory + POS carts (all scopes). */
-export function wipeClientCaches(queryClient: QueryClient) {
+function readScopeMarker(): string | null {
+  return storageGet<string>('cacheActiveScope') ?? storagePlainGetEither(SCOPE_LEGACY)
+}
+
+function writeScopeMarker(next: string) {
+  storageSet('cacheActiveScope', next)
+  storagePlainWrite('session', SCOPE_LEGACY, next)
+}
+
+function clearScopeMarker() {
+  storageRemove('cacheActiveScope')
+  storagePlainRemoveEither(SCOPE_LEGACY)
+}
+
+export type WipeClientCachesOptions = {
+  /** Keep IndexedDB offline queues + POS carts (other scopes stay on device). */
+  retainOfflineDisk?: boolean
+}
+
+/** Clear TanStack + session memory; optionally all on-disk offline queues. */
+export function wipeClientCaches(queryClient: QueryClient, opts?: WipeClientCachesOptions) {
   queryClient.clear()
   clearPersistedQueryClient()
   sessionCacheClearAll()
-  clearAllPosCarts()
-  clearLegacyPosCart()
-  resetAppearanceSync()
-  try {
-    sessionStorage.removeItem(SCOPE_KEY)
-    localStorage.removeItem(SCOPE_KEY)
-  } catch {
-    /* ignore */
+  if (opts?.retainOfflineDisk) {
+    clearPosCartMemory()
+  } else {
+    clearAllPosCarts()
+    clearLegacyPosCart()
+    void clearAllOfflineQueues().catch(() => undefined)
   }
+  setOfflineQueueScope(null)
+  resetAppearanceSync()
+  clearScopeMarker()
 }
 
 /** Call on logout — full wipe. */
-export function onLogoutWipe(queryClient: QueryClient) {
+export function onLogoutWipe(queryClient: QueryClient, identity?: StorageIdentity) {
   wipeClientCaches(queryClient)
+  storageClearScope('all', identity)
 }
 
 /**
@@ -40,46 +71,29 @@ export function onLogoutWipe(queryClient: QueryClient) {
  */
 export function ensureCacheScope(queryClient: QueryClient, scope: CacheScope): boolean {
   const next = `${scope.tenantId}:${scope.userId}`
-  let prev: string | null = null
-  try {
-    prev = localStorage.getItem(SCOPE_KEY) ?? sessionStorage.getItem(SCOPE_KEY)
-  } catch {
-    prev = null
-  }
+  const prev = readScopeMarker()
   const wiped = Boolean(prev && prev !== next)
-  if (wiped) wipeClientCaches(queryClient)
-  try {
-    localStorage.setItem(SCOPE_KEY, next)
-    sessionStorage.setItem(SCOPE_KEY, next)
-  } catch {
-    /* ignore */
-  }
+  if (wiped) wipeClientCaches(queryClient, { retainOfflineDisk: true })
+  writeScopeMarker(next)
   setPersistScope({ tenantId: scope.tenantId, userId: scope.userId })
+  setOfflineQueueScope({ tenantId: scope.tenantId, userId: scope.userId })
   return wiped
+}
+
+/** Drop offline queues for one workspace user (logout of that scope only). */
+export function wipeOfflineQueuesForScope(scope: CacheScope) {
+  void clearOfflineQueueScope(scope).catch(() => undefined)
 }
 
 /** Wipe persisted/config caches when the app version changes (deploy). */
 export function ensureCacheAppVersion(queryClient: QueryClient): boolean {
   const version = getAppVersion()
-  let prev: string | null = null
-  try {
-    prev = localStorage.getItem(VERSION_KEY)
-  } catch {
-    prev = null
-  }
+  const prev = storageGet<string>('cacheAppVersion')
   if (prev && prev !== version) {
     wipeClientCaches(queryClient)
-    try {
-      localStorage.setItem(VERSION_KEY, version)
-    } catch {
-      /* ignore */
-    }
+    storageSet('cacheAppVersion', version)
     return true
   }
-  try {
-    localStorage.setItem(VERSION_KEY, version)
-  } catch {
-    /* ignore */
-  }
+  storageSet('cacheAppVersion', version)
   return false
 }

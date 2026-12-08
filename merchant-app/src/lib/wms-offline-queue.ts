@@ -1,4 +1,14 @@
-/** File d’attente scan WMS tolérante hors ligne (localStorage). */
+/** WMS scan queue (IndexedDB via offline-queues). */
+
+import {
+  clearWmsOfflineScansForScope,
+  enqueueWmsOfflineScan as enqueueScoped,
+  flushWmsOfflineQueueScoped,
+  getOfflineQueueScope,
+  listWmsOfflineScans,
+  type OfflineQueueScope,
+  type WmsOfflineScanItem,
+} from '@/lib/offline-queues'
 
 export type WmsOfflineScan = {
   id: string
@@ -7,56 +17,34 @@ export type WmsOfflineScan = {
   createdAt: number
 }
 
-const KEY = 'erp.wms.offlineScanQueue'
-
-export function loadWmsOfflineQueue(): WmsOfflineScan[] {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as WmsOfflineScan[]
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
+function toLegacy(item: WmsOfflineScanItem): WmsOfflineScan {
+  return { id: item.id, path: item.path, body: item.body, createdAt: item.savedAt }
 }
 
-function save(queue: WmsOfflineScan[]) {
-  localStorage.setItem(KEY, JSON.stringify(queue.slice(-200)))
+function scopeOrThrow(scope?: OfflineQueueScope | null): OfflineQueueScope {
+  const s = scope ?? getOfflineQueueScope()
+  if (!s) throw new Error('offline queue scope required')
+  return s
 }
 
-export function enqueueWmsOfflineScan(path: string, body: unknown) {
-  const queue = loadWmsOfflineQueue()
-  queue.push({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    path,
-    body,
-    createdAt: Date.now(),
-  })
-  save(queue)
-  return queue.length
+export async function loadWmsOfflineQueue(scope?: OfflineQueueScope | null): Promise<WmsOfflineScan[]> {
+  const items = await listWmsOfflineScans(scopeOrThrow(scope))
+  return items.map(toLegacy)
 }
 
-export function clearWmsOfflineQueue() {
-  save([])
+export function enqueueWmsOfflineScan(path: string, body: unknown, scope?: OfflineQueueScope | null): Promise<number> {
+  return enqueueScoped(scopeOrThrow(scope), path, body)
+}
+
+export function clearWmsOfflineQueue(scope?: OfflineQueueScope | null): Promise<void> {
+  return clearWmsOfflineScansForScope(scopeOrThrow(scope))
 }
 
 export async function flushWmsOfflineQueue(
-  token: string,
+  _token: string,
   post: (path: string, body: unknown) => Promise<unknown>,
+  scope?: OfflineQueueScope | null,
 ) {
-  const queue = loadWmsOfflineQueue()
-  if (!queue.length) return { flushed: 0, remaining: 0 }
-  const remaining: WmsOfflineScan[] = []
-  let flushed = 0
-  for (const item of queue) {
-    try {
-      await post(item.path, item.body)
-      flushed++
-    } catch {
-      remaining.push(item)
-    }
-  }
-  save(remaining)
-  void token
-  return { flushed, remaining: remaining.length }
+  const s = scopeOrThrow(scope)
+  return flushWmsOfflineQueueScoped(s, (item) => post(item.path, item.body))
 }

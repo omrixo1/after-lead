@@ -155,11 +155,21 @@
           try {
             switching = JSON.parse(sessionStorage.getItem('erp_workspace_switching_v1') || 'null')
           } catch (e) {}
-          var signedIn = !!(localStorage.getItem('erp_access_token') || sessionStorage.getItem('erp_access_token'))
+          var signedIn = !!(
+            localStorage.getItem('erp.authUser.v1') ||
+            localStorage.getItem('erp_auth_user') ||
+            sessionStorage.getItem('erp_auth_user')
+          )
           if (!switching && !(signedIn && location.pathname.indexOf('/app') === 0)) return
           var user = null
           try {
-            user = JSON.parse(localStorage.getItem('erp_auth_user') || sessionStorage.getItem('erp_auth_user') || 'null')
+            var authRaw =
+              localStorage.getItem('erp.authUser.v1') ||
+              localStorage.getItem('erp_auth_user') ||
+              sessionStorage.getItem('erp_auth_user') ||
+              'null'
+            var authParsed = JSON.parse(authRaw)
+            user = authParsed && authParsed.data != null ? authParsed.data : authParsed
           } catch (e) {}
           var name = (switching && switching.name) || (user && user.tenantName) || ''
           var logo = (switching && switching.logo) || (user && user.tenantLogo) || ''

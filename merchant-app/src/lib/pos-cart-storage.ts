@@ -1,4 +1,12 @@
 import type { PosCartLine } from '@/lib/pos-api'
+import {
+  clearAllPosCartsIdb,
+  clearPosCartIdb,
+  loadPosCartFromIdb,
+  savePosCartToIdb,
+  type OfflineQueueScope,
+} from '@/lib/offline-queues'
+import { storagePlainRemoveEither } from '@/lib/storage'
 
 /** Legacy unscoped key — cleared on wipe / migration. */
 export const POS_CART_LEGACY_KEY = 'erp_pos_cart_v1'
@@ -18,36 +26,49 @@ export type PosCartScope = {
 
 /** In-memory mirror for instant reads within the tab. */
 const memory = new Map<string, PosCartState>()
+const idbHydrated = new Set<string>()
 
-function storageKey(scope: PosCartScope): string {
-  return `erp_pos_cart_v2:${scope.tenantId}:${scope.userId}`
+function memoryKey(scope: PosCartScope): string {
+  return `${scope.tenantId}:${scope.userId}`
+}
+
+function scopeKey(scope: PosCartScope): OfflineQueueScope {
+  return { tenantId: scope.tenantId, userId: scope.userId }
 }
 
 export function loadPosCart(scope: PosCartScope | null | undefined): PosCartState | null {
   if (!scope?.tenantId || !scope?.userId) return null
-  const key = storageKey(scope)
+  const key = memoryKey(scope)
   const mem = memory.get(key)
   if (mem) return mem
-  try {
-    const raw = sessionStorage.getItem(key)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as PosCartState
-    memory.set(key, parsed)
-    return parsed
-  } catch {
-    return null
+  if (!idbHydrated.has(key)) {
+    idbHydrated.add(key)
+    void loadPosCartFromIdb(scopeKey(scope))
+      .then((cart) => {
+        if (cart) memory.set(key, cart)
+      })
+      .catch(() => undefined)
   }
+  return null
+}
+
+export async function hydratePosCart(scope: PosCartScope | null | undefined): Promise<PosCartState | null> {
+  if (!scope?.tenantId || !scope?.userId) return null
+  const key = memoryKey(scope)
+  const mem = memory.get(key)
+  if (mem) return mem
+  const cart = await loadPosCartFromIdb(scopeKey(scope))
+  idbHydrated.add(key)
+  if (cart) memory.set(key, cart)
+  return cart
 }
 
 export function savePosCart(scope: PosCartScope | null | undefined, cart: PosCartState): void {
   if (!scope?.tenantId || !scope?.userId) return
-  const key = storageKey(scope)
+  const key = memoryKey(scope)
   memory.set(key, cart)
-  try {
-    sessionStorage.setItem(key, JSON.stringify(cart))
-  } catch {
-    /* quota / private mode */
-  }
+  idbHydrated.add(key)
+  void savePosCartToIdb(scopeKey(scope), cart).catch(() => undefined)
 }
 
 export function clearPosCart(scope: PosCartScope | null | undefined): void {
@@ -55,36 +76,29 @@ export function clearPosCart(scope: PosCartScope | null | undefined): void {
     clearLegacyPosCart()
     return
   }
-  const key = storageKey(scope)
+  const key = memoryKey(scope)
   memory.delete(key)
-  try {
-    sessionStorage.removeItem(key)
-  } catch {
-    /* ignore */
-  }
+  idbHydrated.delete(key)
+  void clearPosCartIdb(scopeKey(scope)).catch(() => undefined)
   clearLegacyPosCart()
+}
+
+/** Drop in-tab mirrors only (workspace switch — IDB carts kept per scope). */
+export function clearPosCartMemory(): void {
+  memory.clear()
+  idbHydrated.clear()
 }
 
 /** Remove every scoped cart (logout / version wipe). */
 export function clearAllPosCarts(): void {
-  memory.clear()
-  try {
-    const dead: string[] = []
-    for (let i = 0; i < sessionStorage.length; i++) {
-      const k = sessionStorage.key(i)
-      if (k?.startsWith('erp_pos_cart_v2:')) dead.push(k)
-    }
-    for (const k of dead) sessionStorage.removeItem(k)
-  } catch {
-    /* ignore */
-  }
+  clearPosCartMemory()
+  void clearAllPosCartsIdb().catch(() => undefined)
   clearLegacyPosCart()
 }
 
 export function clearLegacyPosCart(): void {
   try {
-    localStorage.removeItem(POS_CART_LEGACY_KEY)
-    sessionStorage.removeItem(POS_CART_LEGACY_KEY)
+    storagePlainRemoveEither(POS_CART_LEGACY_KEY)
   } catch {
     /* ignore */
   }

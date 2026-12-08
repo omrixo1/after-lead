@@ -6,6 +6,7 @@
 
 import { matchStoredReason } from '@afterlead/shared'
 
+import { storageGet, storageSet } from '@/lib/storage'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 
 /** Choix explicite « Sans transporteur (étiquette After Lead) ». */
@@ -238,12 +239,20 @@ function printPrefsKey(userId: string | null | undefined) {
 /** Last « imprimer étiquettes / bon de préparation » choice of this user (both on by default). */
 export function readPreparePrintPrefs(
   userId: string | null | undefined,
-  storage: PrefsStorage | null = typeof localStorage === 'undefined' ? null : localStorage,
+  storage?: PrefsStorage | null,
 ): PreparePrintPrefs {
   try {
-    const raw = storage?.getItem(printPrefsKey(userId))
-    if (!raw) return DEFAULT_PRINT_PREFS
-    const v = JSON.parse(raw) as Partial<PreparePrintPrefs>
+    let v: Partial<PreparePrintPrefs> | null = null
+    if (storage) {
+      const raw = storage.getItem(printPrefsKey(userId))
+      v = raw ? (JSON.parse(raw) as Partial<PreparePrintPrefs>) : null
+    } else {
+      v =
+        storageGet<PreparePrintPrefs>('preparePrint', {
+          identity: { userId: userId ?? 'anon' },
+        }) ?? null
+    }
+    if (!v) return DEFAULT_PRINT_PREFS
     return {
       printLabels: typeof v.printLabels === 'boolean' ? v.printLabels : DEFAULT_PRINT_PREFS.printLabels,
       printPicking: typeof v.printPicking === 'boolean' ? v.printPicking : DEFAULT_PRINT_PREFS.printPicking,
@@ -256,10 +265,14 @@ export function readPreparePrintPrefs(
 export function writePreparePrintPrefs(
   userId: string | null | undefined,
   prefs: PreparePrintPrefs,
-  storage: PrefsStorage | null = typeof localStorage === 'undefined' ? null : localStorage,
+  storage?: PrefsStorage | null,
 ) {
   try {
-    storage?.setItem(printPrefsKey(userId), JSON.stringify(prefs))
+    if (storage) {
+      storage.setItem(printPrefsKey(userId), JSON.stringify(prefs))
+      return
+    }
+    storageSet('preparePrint', prefs, { identity: { userId: userId ?? 'anon' } })
   } catch {
     /* quota / private mode */
   }

@@ -1,13 +1,15 @@
 /** Persist the last selected WMS warehouse per user (same browser can host several users). */
 
-const STORAGE_KEY = 'erp_wms_last_warehouse_id'
-export const WMS_WAREHOUSE_EVENT = 'erp:wms-warehouse'
+import { storageGet, storageSet } from '@/lib/storage'
 
-const keyFor = (userId?: string | null) => (userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY)
+export const WMS_WAREHOUSE_EVENT = 'erp:wms-warehouse'
 
 export function readLastWarehouseId(userId?: string | null): string | null {
   try {
-    const v = localStorage.getItem(keyFor(userId)) ?? (userId ? localStorage.getItem(STORAGE_KEY) : null)
+    const id = userId ? { userId } : undefined
+    const v =
+      storageGet<string>('wmsLastWarehouse', id ? { identity: id } : undefined) ??
+      (userId ? storageGet<string>('wmsLastWarehouse') : null)
     return v?.trim() || null
   } catch {
     return null
@@ -16,7 +18,7 @@ export function readLastWarehouseId(userId?: string | null): string | null {
 
 export function writeLastWarehouseId(id: string, userId?: string | null) {
   try {
-    localStorage.setItem(keyFor(userId), id)
+    storageSet('wmsLastWarehouse', id, userId ? { identity: { userId } } : undefined)
   } catch {
     /* ignore quota / private mode */
   }

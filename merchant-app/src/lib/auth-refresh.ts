@@ -1,13 +1,13 @@
 import { ApiError, apiFetch } from '@/lib/api'
 import { notifyAccessTokenChange } from '@/auth/token-events'
 import {
-  getStoredRefreshToken,
   getStoredToken,
   isRememberedSession,
   setStoredAuthUser,
   setStoredToken,
 } from '@/auth/token-storage'
 import type { AuthUser } from '@/auth/types'
+import { CSRF_HEADER_NAME, hasWebRefreshCookies, readCsrfCookie } from '@/lib/csrf-cookie'
 
 type RefreshResponse = {
   access_token: string
@@ -23,28 +23,31 @@ export type RefreshResult = string | null | typeof REFRESH_UNAVAILABLE
 let refreshInFlight: Promise<RefreshResult> | null = null
 
 export async function refreshAccessToken(): Promise<RefreshResult> {
-  const refreshToken = getStoredRefreshToken()
-  if (!refreshToken) return null
+  const cookieRefresh = hasWebRefreshCookies()
+  if (!cookieRefresh) return null
 
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
-        // Send current access JWT (may be expired) so the API can backfill
-        // AuthSession.tenantId from the token — never from User.tenantId.
         const accessToken = getStoredToken() ?? undefined
+        const csrf = readCsrfCookie()
+        const headers = new Headers()
+        if (csrf) headers.set(CSRF_HEADER_NAME, csrf)
         const res = await apiFetch<RefreshResponse>('/auth/refresh', {
           method: 'POST',
-          body: JSON.stringify({ refreshToken, ...(accessToken ? { accessToken } : {}) }),
+          headers,
+          body: JSON.stringify({ ...(accessToken ? { accessToken } : {}) }),
+          credentials: 'include',
         })
         const remember = isRememberedSession()
         setStoredToken(res.access_token, remember)
         setStoredAuthUser(res.user, remember)
-        // Push into AuthProvider + SSE so query closures and streams stop using the stale JWT.
         notifyAccessTokenChange(res.access_token)
         return res.access_token
       } catch (e) {
-        // Only the server saying « this refresh token is no good » ends the session.
-        if (e instanceof ApiError && (e.status === 400 || e.status === 401 || e.status === 403)) return null
+        if (e instanceof ApiError && (e.status === 400 || e.status === 401 || e.status === 403)) {
+          return null
+        }
         return REFRESH_UNAVAILABLE
       } finally {
         refreshInFlight = null

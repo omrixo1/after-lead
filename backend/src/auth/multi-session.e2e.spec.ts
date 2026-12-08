@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser'
 import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
@@ -33,13 +34,20 @@ describe('Multiple sessions per user (one per device/browser)', () => {
   async function call(
     method: string,
     path: string,
-    opts: { body?: unknown; token?: string; userAgent?: string } = {},
+    opts: {
+      body?: unknown
+      token?: string
+      userAgent?: string
+      /** Merchant web (cookie auth) — omit X-Device-Id. */
+      webAuth?: boolean
+    } = {},
   ): Promise<{ status: number; body: Record<string, unknown> }> {
     const response = await fetch(`${base}${path}`, {
       method,
       headers: {
         'content-type': 'application/json',
         'user-agent': opts.userAgent ?? CHROME_MAC,
+        ...(opts.webAuth ? {} : { 'x-device-id': 'jest-e2e-device' }),
         ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
       },
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
@@ -83,6 +91,7 @@ describe('Multiple sessions per user (one per device/browser)', () => {
       .useValue({ verifyTurnstileToken: async () => true })
       .compile()
     app = moduleRef.createNestApplication()
+    app.use(cookieParser())
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
     )
@@ -213,6 +222,16 @@ describe('Multiple sessions per user (one per device/browser)', () => {
     const c = await login(ownerEmail)
     expect(await meStatus(b.accessToken)).toBe(200)
     expect(await meStatus(c.accessToken)).toBe(200)
+  })
+
+  it('merchant web login omits refresh_token from JSON (cookie auth)', async () => {
+    const res = await call('POST', '/auth/login', {
+      body: { email: ownerEmail, password, cfTurnstileToken: 'test' },
+      webAuth: true,
+    })
+    expect(res.status).toBeLessThan(400)
+    expect(res.body.refresh_token).toBeUndefined()
+    expect(String(res.body.access_token)).toBeTruthy()
   })
 
   it('an admin disabling a member ends all of their sessions', async () => {

@@ -6,6 +6,15 @@ export const USER_PREFERENCES_STALE_MS = 10 * 60 * 1000
 
 export const userPreferencesQueryKey = ['users', 'me', 'preferences'] as const
 
+export type ClientPrefs = {
+  orderColumns?: Record<string, string[]>
+  kpiPeriod?: 'today' | '7d' | '30d' | 'month'
+  sidebarCollapsed?: boolean
+  savedViews?: Array<{ id: string; name: string; filters: Record<string, unknown> }>
+  activityViews?: Array<{ id: string; name: string; filters: Record<string, unknown> }>
+  orderTabs?: { pinned: string[]; order: string[] }
+}
+
 export type UserPreferences = {
   weeklyDigest: boolean
   securityAlerts: boolean
@@ -19,6 +28,8 @@ export type UserPreferences = {
   appearance: Record<string, unknown>
   /** Groupes de navigation ouverts/repliés (id → booléen, absent = ouvert). */
   navState: Record<string, boolean>
+  /** Colonnes commandes, KPI, sidebar, vues enregistrées, onglets (profil utilisateur). */
+  clientPrefs: ClientPrefs
   /** Filtre marque global (null = toutes les marques). */
   selectedBoutiqueId: string | null
 }

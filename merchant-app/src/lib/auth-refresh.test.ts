@@ -8,26 +8,34 @@ vi.mock('@/lib/bug-report/rings', () => ({ recordBugApiCall: () => undefined }))
 
 import { ApiError, apiFetch } from '@/lib/api'
 import { isApiDown, markApiReachable } from '@/lib/api-reachability'
+import { CSRF_COOKIE_NAME } from '@/lib/csrf-cookie'
 
 function json(status: number, body: unknown) {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
-/** Expired access token + refresh that cannot reach the server: keep the session, never log out. */
+function setCsrfCookie(value: string) {
+  document.cookie = `${CSRF_COOKIE_NAME}=${encodeURIComponent(value)}; path=/`
+}
+
+/** Expired access token + refresh cookie: keep session via POST /auth/refresh. */
 describe('apiFetch → 401 → refresh', () => {
   beforeEach(() => {
-    localStorage.setItem('erp_refresh_token', 'r1')
+    setCsrfCookie('csrf-test')
     logout.mockReset()
     markApiReachable()
   })
   afterEach(() => {
     vi.unstubAllGlobals()
-    localStorage.clear()
+    document.cookie = `${CSRF_COOKIE_NAME}=; Max-Age=0; path=/`
     markApiReachable()
   })
 
   function stubFetch(refresh: () => Response | Promise<Response>) {
-    const fetchMock = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
       if (String(url).includes('/auth/refresh')) return refresh()
       if (String(url).includes('/health')) return json(503, {})
       return json(401, { code: 'UNAUTHORIZED', message: 'expired' })
@@ -37,7 +45,9 @@ describe('apiFetch → 401 → refresh', () => {
   }
 
   it('refresh answers 503 (database down) → 503 error, banner on, NO logout', async () => {
-    stubFetch(() => json(503, { code: 'SERVICE_UNAVAILABLE', message: 'Serveur momentanément indisponible' }))
+    stubFetch(() =>
+      json(503, { code: 'SERVICE_UNAVAILABLE', message: 'Serveur momentanément indisponible' }),
+    )
     const err = await apiFetch('/orders', { token: 'old' }).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(503)
@@ -59,10 +69,12 @@ describe('apiFetch → 401 → refresh', () => {
     expect(logout).toHaveBeenCalledWith('session_expired')
   })
 
-  it('successful refresh stores the new access token and retries with it', async () => {
+  it('successful refresh stores the new access token in memory and retries with it', async () => {
     let calls = 0
-    const fetchMock = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).includes('/auth/refresh')) {
+        const hdrs = new Headers(init?.headers)
+        expect(hdrs.get('X-CSRF-Token')).toBe('csrf-test')
         return json(200, {
           access_token: 'fresh',
           expiresIn: 3600,
@@ -71,14 +83,14 @@ describe('apiFetch → 401 → refresh', () => {
       }
       calls += 1
       if (calls === 1) return json(401, { code: 'UNAUTHORIZED', message: 'expired' })
+      const hdrs = new Headers(init?.headers)
+      expect(hdrs.get('Authorization')).toBe('Bearer fresh')
       return json(200, { ok: true })
     })
     vi.stubGlobal('fetch', fetchMock)
-    localStorage.setItem('erp_refresh_token', 'r1')
+    const { getStoredToken } = await import('@/auth/token-storage')
     const res = await apiFetch<{ ok: boolean }>('/orders', { token: 'old' })
     expect(res).toEqual({ ok: true })
-    expect(localStorage.getItem('erp_access_token') ?? sessionStorage.getItem('erp_access_token')).toBe(
-      'fresh',
-    )
+    expect(getStoredToken()).toBe('fresh')
   })
 })

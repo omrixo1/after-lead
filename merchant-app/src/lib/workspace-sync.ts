@@ -7,6 +7,15 @@
  * share one AuthSession until the switch, so sessionId cannot tell switcher from peers.
  */
 
+import {
+  storageGet,
+  storagePlainGetEither,
+  storagePlainRemove,
+  storagePlainWrite,
+  storageRemove,
+  storageSet,
+} from '@/lib/storage'
+
 export const WORKSPACE_SWITCH_STORAGE_KEY = 'erp_workspace_switch'
 export const WORKSPACE_SWITCH_TOAST_KEY = 'erp_workspace_switch_toast'
 /** Per-tab flag: this tab initiated the switch and must not re-apply its own broadcast. */
@@ -37,7 +46,10 @@ function parseBroadcast(raw: unknown): WorkspaceSwitchBroadcast | null {
 
 function isSelfSwitchingTab(): boolean {
   try {
-    return sessionStorage.getItem(WORKSPACE_SWITCH_SELF_KEY) === '1'
+    return (
+      storageGet('workspaceSwitchSelf') === '1' ||
+      storagePlainGetEither(WORKSPACE_SWITCH_SELF_KEY) === '1'
+    )
   } catch {
     return false
   }
@@ -45,7 +57,8 @@ function isSelfSwitchingTab(): boolean {
 
 export function clearWorkspaceSwitchSelf(): void {
   try {
-    sessionStorage.removeItem(WORKSPACE_SWITCH_SELF_KEY)
+    storageRemove('workspaceSwitchSelf')
+    storagePlainRemove('session', WORKSPACE_SWITCH_SELF_KEY)
   } catch {
     /* ignore */
   }
@@ -58,7 +71,8 @@ export function broadcastWorkspaceSwitch(input: {
   sessionId?: string
 }) {
   try {
-    sessionStorage.setItem(WORKSPACE_SWITCH_SELF_KEY, '1')
+    storageSet('workspaceSwitchSelf', '1')
+    storagePlainWrite('session', WORKSPACE_SWITCH_SELF_KEY, '1')
   } catch {
     /* ignore */
   }
@@ -70,7 +84,8 @@ export function broadcastWorkspaceSwitch(input: {
     at: Date.now(),
   }
   try {
-    localStorage.setItem(WORKSPACE_SWITCH_STORAGE_KEY, JSON.stringify(payload))
+    storageSet('workspaceSwitch', payload)
+    storagePlainWrite('local', WORKSPACE_SWITCH_STORAGE_KEY, JSON.stringify(payload))
   } catch {
     /* ignore */
   }
@@ -105,16 +120,13 @@ export function installWorkspaceSwitchListener(opts: {
     }
     // Last-resort fallback if no soft handler was registered.
     try {
-      sessionStorage.setItem(WORKSPACE_SWITCH_TOAST_KEY, msg.name)
-      sessionStorage.setItem(
-        'erp_workspace_switching_v1',
-        JSON.stringify({
-          tenantId: msg.tenantId || 'peer',
-          name: msg.name,
-          logo: null,
-          startedAt: Date.now(),
-        }),
-      )
+      storageSet('workspaceSwitchToast', msg.name)
+      storageSet('workspaceSwitching', {
+        tenantId: msg.tenantId || 'peer',
+        name: msg.name,
+        logo: null,
+        startedAt: Date.now(),
+      })
     } catch {
       /* ignore */
     }
@@ -133,7 +145,8 @@ export function installWorkspaceSwitchListener(opts: {
   }
 
   const onStorage = (ev: StorageEvent) => {
-    if (ev.key !== WORKSPACE_SWITCH_STORAGE_KEY || !ev.newValue) return
+    if (ev.key !== WORKSPACE_SWITCH_STORAGE_KEY && !ev.key?.startsWith('erp.workspaceSwitch.')) return
+    if (!ev.newValue) return
     try {
       const msg = parseBroadcast(JSON.parse(ev.newValue) as unknown)
       if (msg) handle(msg)
@@ -156,9 +169,10 @@ export function installWorkspaceSwitchListener(opts: {
 /** After peer soft remount / legacy reload, show “Vous êtes dans X” once. */
 export function consumeWorkspaceSwitchToast(): string | null {
   try {
-    const name = sessionStorage.getItem(WORKSPACE_SWITCH_TOAST_KEY)
+    const name = storageGet<string>('workspaceSwitchToast') ?? storagePlainGetEither(WORKSPACE_SWITCH_TOAST_KEY)
     if (!name) return null
-    sessionStorage.removeItem(WORKSPACE_SWITCH_TOAST_KEY)
+    storageRemove('workspaceSwitchToast')
+    storagePlainRemove('session', WORKSPACE_SWITCH_TOAST_KEY)
     return name
   } catch {
     return null
@@ -167,7 +181,8 @@ export function consumeWorkspaceSwitchToast(): string | null {
 
 export function stashWorkspaceSwitchToast(name: string): void {
   try {
-    sessionStorage.setItem(WORKSPACE_SWITCH_TOAST_KEY, name)
+    storageSet('workspaceSwitchToast', name)
+    storagePlainWrite('session', WORKSPACE_SWITCH_TOAST_KEY, name)
   } catch {
     /* ignore */
   }

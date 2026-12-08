@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { OUTCOME_LABEL_KEYS, type PendingOutcomeItem } from '@/lib/confirmation-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { isFailedOutcome } from '@/pages/orders/pending-outcomes'
+import { isExpiredOutcome, isFailedOutcome } from '@/pages/orders/pending-outcomes'
 
 /**
  * « En attente de synchronisation (n) » in the session bar: the call results not on the server yet. Click → each one
@@ -26,7 +26,8 @@ export function PendingSyncChip({
   const { t } = useI18n()
   if (!items.length) return null
   const failed = items.filter(isFailedOutcome).length
-  const pending = items.length - failed
+  const expired = items.filter(isExpiredOutcome).length
+  const pending = items.length - failed - expired
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -56,12 +57,13 @@ export function PendingSyncChip({
         <ul className="flex flex-col gap-1">
           {items.map((item) => {
             const isFailed = isFailedOutcome(item)
+            const isExpired = isExpiredOutcome(item)
             const outcomeKey = OUTCOME_LABEL_KEYS[item.body.outcome]
             return (
               <li
                 key={item.id}
                 data-testid="pending-sync-item"
-                data-status={isFailed ? 'failed' : 'pending'}
+                data-status={isFailed ? 'failed' : isExpired ? 'expired' : 'pending'}
                 className="rounded-lg px-2 py-2 hover:bg-surface-hover"
               >
                 <div className="flex items-center gap-2">
@@ -77,7 +79,11 @@ export function PendingSyncChip({
                       isFailed ? 'text-critical-strong' : 'text-muted-foreground',
                     )}
                   >
-                    {isFailed ? t('confirmationQueue.sync.failed') : t('confirmationQueue.sync.pending')}
+                    {isFailed
+                      ? t('confirmationQueue.sync.failed')
+                      : isExpired
+                        ? t('offline.expired')
+                        : t('confirmationQueue.sync.pending')}
                   </span>
                 </div>
                 {item.lastError ? (

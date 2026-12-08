@@ -8,35 +8,41 @@ import { useI18n } from '@/lib/i18n'
 
 /** Bannière « Hors ligne » + flush de la file scan à la reconnexion. */
 export function WmsOfflineBanner() {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { t } = useI18n()
   const [online, setOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   )
   const [pending, setPending] = useState(0)
 
+  const scope =
+    user?.tenantId && user?.id ? { tenantId: user.tenantId, userId: user.id } : null
+
   useEffect(() => {
     const sync = () => {
       setOnline(navigator.onLine)
-      setPending(loadWmsOfflineQueue().length)
+      if (!scope) {
+        setPending(0)
+        return
+      }
+      void loadWmsOfflineQueue(scope).then((q) => setPending(q.length))
     }
     sync()
     window.addEventListener('online', sync)
     window.addEventListener('offline', sync)
-    window.addEventListener('storage', sync)
     return () => {
       window.removeEventListener('online', sync)
       window.removeEventListener('offline', sync)
-      window.removeEventListener('storage', sync)
     }
-  }, [])
+  }, [scope?.tenantId, scope?.userId])
 
   useEffect(() => {
-    if (!online || !token || pending === 0) return
+    if (!online || !token || !scope || pending === 0) return
     void flushWmsOfflineQueue(token, (path, body) =>
       apiFetch(path, { method: 'POST', token, body: JSON.stringify(body) }),
+      scope,
     ).then((r) => setPending(r.remaining))
-  }, [online, token, pending])
+  }, [online, token, scope, pending])
 
   if (online && pending === 0) return null
 

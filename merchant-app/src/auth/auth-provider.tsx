@@ -15,18 +15,26 @@ import {
   useAuthMeQuery,
 } from '@/lib/auth-queries'
 import {
+  authUserFromCache,
   clearStoredAuthUser,
   clearStoredToken,
   getStoredAuthUser,
   getStoredToken,
   setStoredAuthUser,
   setStoredAuthUserForCurrentSession,
-  setStoredRefreshToken,
   setStoredToken,
 } from '@/auth/token-storage'
 import { apiFetch } from '@/lib/api'
+import { REFRESH_UNAVAILABLE, refreshAccessToken } from '@/lib/auth-refresh'
+import { hasWebRefreshCookies } from '@/lib/csrf-cookie'
 import { appNavigate } from '@/lib/app-navigate'
 import { ensureCacheScope, onLogoutWipe, wipeClientCaches } from '@/lib/cache-lifecycle'
+import {
+  applyOfflineDrainChoice,
+  promptOfflineDrainIfNeeded,
+} from '@/lib/offline-drain'
+import { getOfflineQueueScope } from '@/lib/offline-queues'
+import { setStorageIdentity } from '@/lib/storage'
 import { useI18n } from '@/lib/i18n'
 import {
   consumeWorkspaceSwitchToast,
@@ -42,21 +50,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const { t } = useI18n()
   const initialToken = getStoredToken()
-  const initialUser = initialToken ? getStoredAuthUser() : null
+  const initialUser = authUserFromCache(getStoredAuthUser())
+  const cookieResume = !initialToken && (hasWebRefreshCookies() || initialUser != null)
   const [token, setToken] = useState<string | null>(initialToken)
   const [user, setUser] = useState<AuthUser | null>(initialUser)
   const [status, setStatus] = useState<AuthStatus>(
-    initialToken ? 'authenticated' : 'unauthenticated',
+    initialToken || cookieResume ? 'authenticated' : 'unauthenticated',
   )
 
+  // Cold load: access token is memory-only; revive session from httpOnly refresh cookie.
+  useEffect(() => {
+    if (token || !cookieResume) return
+    let cancelled = false
+    void refreshAccessToken().then((next) => {
+      if (cancelled) return
+      if (next && next !== REFRESH_UNAVAILABLE) {
+        setToken(next)
+        setStatus('authenticated')
+        return
+      }
+      if (next === null) {
+        clearStoredToken()
+        clearStoredAuthUser()
+        setUser(null)
+        setStatus('unauthenticated')
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const meQ = useAuthMeQuery(token)
-  const bootstrapping = Boolean(token && (meQ.isPending || meQ.isFetching) && !meQ.data)
+  const bootstrapping =
+    Boolean(cookieResume && !token) ||
+    Boolean(token && (meQ.isPending || meQ.isFetching) && !meQ.data)
 
   // The shell renders from the cached session before /auth/me answers: scope the cache now
   // so restored and fresh queries persist for this workspace from the first frame.
   useLayoutEffect(() => {
     if (initialUser?.id && initialUser.tenantId) {
+      setStorageIdentity({ userId: initialUser.id, tenantId: initialUser.tenantId })
       ensureCacheScope(queryClient, { userId: initialUser.id, tenantId: initialUser.tenantId })
+    } else if (initialUser?.id) {
+      setStorageIdentity({ userId: initialUser.id, tenantId: initialUser.tenantId ?? null })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -64,11 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const applySession = useCallback(
     (res: LoginResponse, rememberMe = true) => {
       setStoredToken(res.access_token, rememberMe)
-      if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
       setStoredAuthUser(res.user, rememberMe)
       queryClient.setQueryData(authMeQueryKey(res.access_token), res.user)
       setToken(res.access_token)
       setUser(res.user)
+      setStorageIdentity({ userId: res.user.id, tenantId: res.user.tenantId ?? null })
       setStatus('authenticated')
     },
     [queryClient],
@@ -87,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         stashWorkspaceSwitchToast(msg.name)
         wipeClientCaches(queryClient)
         const nextToken = getStoredToken()
-        const nextUser = getStoredAuthUser()
+        const nextUser = authUserFromCache(getStoredAuthUser())
         if (!nextToken || !nextUser?.tenantId) {
           window.location.reload()
           return
@@ -130,6 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (meQ.data) {
       setUser(meQ.data)
       setStoredAuthUserForCurrentSession(meQ.data)
+      setStorageIdentity({ userId: meQ.data.id, tenantId: meQ.data.tenantId ?? null })
       if (meQ.data.id && meQ.data.tenantId) {
         ensureCacheScope(queryClient, {
           userId: meQ.data.id,
@@ -207,18 +246,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   )
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    const scope = getOfflineQueueScope()
+    const choice = await promptOfflineDrainIfNeeded(scope)
+    if (choice === 'cancel') return
+    if (choice === 'sync' || choice === 'abandon') {
+      await applyOfflineDrainChoice(choice, token ?? getStoredToken(), scope)
+    }
     const tkn = token ?? getStoredToken()
     if (tkn) {
       void apiFetch('/auth/logout', { method: 'POST', token: tkn }).catch(() => undefined)
     }
-    onLogoutWipe(queryClient)
+    onLogoutWipe(queryClient, user ? { userId: user.id, tenantId: user.tenantId ?? null } : undefined)
+    setStorageIdentity({ userId: null, tenantId: null })
     clearStoredToken()
     clearStoredAuthUser()
     setToken(null)
     setUser(null)
     setStatus('unauthenticated')
-  }, [token, queryClient])
+  }, [token, queryClient, user])
 
   const refreshUser = useCallback(async () => {
     const tkn = token ?? getStoredToken()

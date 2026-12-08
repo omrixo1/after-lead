@@ -1,4 +1,5 @@
 import { getSidebarModules, type SidebarModules } from '@/lib/me-api'
+import { storageGet, storageSet } from '@/lib/storage'
 
 export type { SidebarModules }
 
@@ -24,8 +25,6 @@ export const DEFAULT_SIDEBAR_MODULES: SidebarModules = {
 
 export const SIDEBAR_MODULES_CHANGED = 'erp-sidebar-modules-changed'
 
-const CACHE_KEY = 'erp_sidebar_modules_v1'
-
 export function sanitizeSidebarModules(input: unknown): SidebarModules {
   const out: SidebarModules = { ...DEFAULT_SIDEBAR_MODULES }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return out
@@ -39,9 +38,9 @@ export function sanitizeSidebarModules(input: unknown): SidebarModules {
 export function readCachedSidebarModules(): SidebarModules {
   if (typeof window === 'undefined') return { ...DEFAULT_SIDEBAR_MODULES }
   try {
-    const raw = window.localStorage.getItem(CACHE_KEY)
-    if (!raw) return { ...DEFAULT_SIDEBAR_MODULES }
-    return sanitizeSidebarModules(JSON.parse(raw) as unknown)
+    const parsed = storageGet<unknown>('sidebarModules')
+    if (!parsed) return { ...DEFAULT_SIDEBAR_MODULES }
+    return sanitizeSidebarModules(parsed)
   } catch {
     return { ...DEFAULT_SIDEBAR_MODULES }
   }
@@ -50,7 +49,7 @@ export function readCachedSidebarModules(): SidebarModules {
 export function persistSidebarModulesCache(modules: SidebarModules) {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(CACHE_KEY, JSON.stringify(sanitizeSidebarModules(modules)))
+    storageSet('sidebarModules', sanitizeSidebarModules(modules))
   } catch {
     /* ignore quota */
   }

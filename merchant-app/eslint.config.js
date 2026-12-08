@@ -16,6 +16,9 @@ const ERP_I18N_GUARD_MSG =
 const ERP_PX_GUARD_MSG =
   'Hardcoded px value in a component: read design tokens instead (spacing/radius/font vars, data-ui-density). See Réglages → Apparence token layer.'
 
+const ERP_STORAGE_GUARD_MSG =
+  'Use @/lib/storage (storageGet/storageSet/storageRemove) instead of touching localStorage/sessionStorage directly.'
+
 const RAW_PRIMITIVES_GUARD = [
   'error',
   {
@@ -244,6 +247,22 @@ export default defineConfig([
     files: ['src/components/ui/**/*.{ts,tsx}'],
     rules: {
       'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/storage.ts', 'src/lib/storage-registry.ts', '**/*.test.ts', '**/*.test.tsx'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'localStorage', message: ERP_STORAGE_GUARD_MSG },
+        { name: 'sessionStorage', message: ERP_STORAGE_GUARD_MSG },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'localStorage', message: ERP_STORAGE_GUARD_MSG },
+        { object: 'window', property: 'sessionStorage', message: ERP_STORAGE_GUARD_MSG },
+      ],
     },
   },
 ])

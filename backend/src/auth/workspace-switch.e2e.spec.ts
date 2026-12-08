@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser'
 import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { MembershipRole, PrismaClient, UserStatus } from '@prisma/client'
@@ -36,6 +37,7 @@ describe('workspace switch isolation', () => {
       method,
       headers: {
         'content-type': 'application/json',
+        'x-device-id': 'jest-e2e-device',
         ...(opts?.token ? { authorization: `Bearer ${opts.token}` } : {}),
       },
       body: opts?.body === undefined ? undefined : JSON.stringify(opts.body),
@@ -50,6 +52,7 @@ describe('workspace switch isolation', () => {
       .useValue({ verifyTurnstileToken: async () => true })
       .compile()
     app = moduleRef.createNestApplication()
+    app.use(cookieParser())
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
     )

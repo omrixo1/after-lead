@@ -3,11 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { homePathForUser } from '@/auth/access'
 import type { AuthUser } from '@/auth/types'
-import {
-  setStoredAuthUser,
-  setStoredRefreshToken,
-  setStoredToken,
-} from '@/auth/token-storage'
+import { setStoredAuthUser, setStoredToken } from '@/auth/token-storage'
 import {
   AuthTurnstileField,
   type AuthTurnstileFieldHandle,
@@ -79,7 +75,6 @@ export default function SignupCompletePage() {
         }),
       })
       setStoredToken(result.access_token, true)
-      setStoredRefreshToken(result.refresh_token, true)
       setStoredAuthUser(result.user, true)
       window.location.replace(homePathForUser(result.user))
     } catch (err) {

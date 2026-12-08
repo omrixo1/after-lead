@@ -1,11 +1,14 @@
 import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client'
 
 import { getAppVersion } from '@/lib/app-version'
+import { ERP_CACHE_STORE, erpCacheDel, erpCacheGet, erpCachePut, openErpCacheDb } from '@/lib/erp-cache-db'
 import { isPersistableQueryKey, isQueryKeyInScope, type QueryScope } from '@/lib/query-keys'
+import { storagePlainRemove } from '@/lib/storage'
 
-const DB_NAME = 'erp-query-cache'
-const STORE = 'client'
+const STORE = ERP_CACHE_STORE.client
 const RECORD_KEY = 'rq'
+
+export { openErpCacheDb } from '@/lib/erp-cache-db'
 /** Pre-IndexedDB blob (config only). Removed on first start. */
 const LEGACY_LOCALSTORAGE_KEY = 'erp_rq_persist_v1'
 
@@ -79,32 +82,15 @@ export function capPersistedClient(client: PersistedClient, maxBytes: number): P
 
 function idbStore(): PersistStore | null {
   if (typeof indexedDB === 'undefined') return null
-  const open = () =>
-    new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1)
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE)
-      req.onsuccess = () => resolve(req.result)
-      req.onerror = () => reject(req.error)
-    })
-  const run = async <T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>) => {
-    const db = await open()
-    try {
-      return await new Promise<T>((resolve, reject) => {
-        const req = fn(db.transaction(STORE, mode).objectStore(STORE))
-        req.onsuccess = () => resolve(req.result)
-        req.onerror = () => reject(req.error)
-      })
-    } finally {
-      db.close()
-    }
-  }
   return {
-    get: () => run<unknown>('readonly', (s) => s.get(RECORD_KEY)).then((v) => (typeof v === 'string' ? v : undefined)),
+    get: () =>
+      erpCacheGet(STORE, RECORD_KEY).then((v) => (typeof v === 'string' ? v : undefined)),
     set: async (value) => {
-      await run('readwrite', (s) => s.put(value, RECORD_KEY))
+      await openErpCacheDb()
+      await erpCachePut(STORE, value, RECORD_KEY)
     },
     del: async () => {
-      await run('readwrite', (s) => s.delete(RECORD_KEY))
+      await erpCacheDel(STORE, RECORD_KEY)
     },
   }
 }
@@ -122,11 +108,7 @@ function cancelPendingWrite() {
  * tenant:user it belongs to; a different user/tenant never reads it (see `ensureCacheScope`).
  */
 export function createAppQueryPersister(store: PersistStore | null = idbStore()): Persister | null {
-  try {
-    localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY)
-  } catch {
-    /* ignore */
-  }
+  storagePlainRemove('local', LEGACY_LOCALSTORAGE_KEY)
   if (!store) return null
   currentStore = store
   return {
@@ -173,11 +155,7 @@ export function clearPersistedQueryClient() {
   cancelPendingWrite()
   setPersistScope(null)
   void currentStore?.del().catch(() => undefined)
-  try {
-    localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY)
-  } catch {
-    /* ignore */
-  }
+  storagePlainRemove('local', LEGACY_LOCALSTORAGE_KEY)
 }
 
 export type { PersistedClient }

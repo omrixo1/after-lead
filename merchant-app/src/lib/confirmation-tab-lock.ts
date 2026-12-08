@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { storageGet, storageSet } from '@/lib/storage'
+
 const CHANNEL_NAME = 'al-confirmation-order-lock'
-const TAB_ID_KEY = 'al_confirmation_tab_id'
 
 type LockMsg =
   | { type: 'claim'; tabId: string; orderId: string; at: number }
@@ -10,10 +11,10 @@ type LockMsg =
 
 function getTabId(): string {
   try {
-    let id = sessionStorage.getItem(TAB_ID_KEY)
+    let id = storageGet<string>('confirmationTabId')
     if (!id) {
       id = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `tab-${Date.now()}`
-      sessionStorage.setItem(TAB_ID_KEY, id)
+      storageSet('confirmationTabId', id)
     }
     return id
   } catch {

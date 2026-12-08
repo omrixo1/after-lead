@@ -49,6 +49,11 @@ export class UpdatePreferencesDto {
   @IsObject()
   navState?: Record<string, unknown>
 
+  /** Préférences UI côté client (colonnes, KPI, sidebar, vues, onglets). */
+  @IsOptional()
+  @IsObject()
+  clientPrefs?: Record<string, unknown>
+
   /** Filtre marque global (null = toutes les marques). Empty string clears. */
   @IsOptional()
   @IsString()

@@ -25,6 +25,7 @@ import { fetchExpeditionPage } from '@/lib/expedition-api'
 import { fetchOrderDetail } from '@/lib/orders-api'
 import { currentAppDateLocale, formatAppTime, TUNIS_TIME_ZONE } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { storageGet, storageSet } from '@/lib/storage'
 import { useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import {
@@ -104,17 +105,15 @@ function localDayKey(d = new Date()): string {
   return `${y}-${m}-${day}`
 }
 
-function expeditionSessionKey(scope: QueryScope | null, day = localDayKey()): string | null {
-  if (!scope) return null
-  return `exp-scan-session:${scope.tenantId}:${scope.userId}:${day}`
-}
-
-function readExpeditionSession(key: string): SessionPersist {
+function readExpeditionSession(scope: QueryScope | null, day = localDayKey()): SessionPersist {
   const empty: SessionPersist = { scanned: 0, dup: 0, err: 0, recent: [] }
+  if (!scope) return empty
   try {
-    const raw = sessionStorage.getItem(key)
-    if (!raw) return empty
-    const p = JSON.parse(raw) as Partial<SessionPersist>
+    const p = storageGet<SessionPersist>('expeditionScanSession', {
+      identity: { tenantId: scope.tenantId, userId: scope.userId },
+      suffix: day,
+    })
+    if (!p) return empty
     return {
       scanned: Math.max(0, Number(p.scanned) || 0),
       dup: Math.max(0, Number(p.dup) || 0),
@@ -126,16 +125,21 @@ function readExpeditionSession(key: string): SessionPersist {
   }
 }
 
-function writeExpeditionSession(key: string, data: SessionPersist) {
+function writeExpeditionSession(scope: QueryScope | null, day: string, data: SessionPersist) {
+  if (!scope) return
   try {
-    sessionStorage.setItem(
-      key,
-      JSON.stringify({
+    storageSet(
+      'expeditionScanSession',
+      {
         scanned: data.scanned,
         dup: data.dup,
         err: data.err,
         recent: data.recent.slice(0, SCAN_RING),
-      }),
+      },
+      {
+        identity: { tenantId: scope.tenantId, userId: scope.userId },
+        suffix: day,
+      },
     )
   } catch {
     /* quota / private mode */
@@ -290,7 +294,7 @@ export function ExpeditionPage() {
       window.clearInterval(id)
     }
   }, [])
-  const sessionKey = useMemo(() => expeditionSessionKey(scope, sessionDay), [scope, sessionDay])
+  const sessionDayRef = sessionDay
   /**
    * Live session mirror — we only READ from sessionStorage on key change, and WRITE from
    * mutation helpers (never a sync effect). An effect that wrote on every state tick was
@@ -302,26 +306,26 @@ export function ExpeditionPage() {
   const [recentScans, setRecentScans] = useState<RecentScanEntry[]>([])
 
   useEffect(() => {
-    if (!sessionKey) {
+    if (!scope) {
       sessionRef.current = { scanned: 0, dup: 0, err: 0, recent: [] }
       setSessionStats({ scanned: 0, dup: 0, err: 0 })
       setRecentScans([])
       return
     }
-    const data = readExpeditionSession(sessionKey)
+    const data = readExpeditionSession(scope, sessionDayRef)
     sessionRef.current = data
     setSessionStats({ scanned: data.scanned, dup: data.dup, err: data.err })
     setRecentScans(data.recent)
-  }, [sessionKey])
+  }, [scope, sessionDayRef])
 
   const persistSession = useCallback(
     (next: SessionPersist) => {
       sessionRef.current = next
       setSessionStats({ scanned: next.scanned, dup: next.dup, err: next.err })
       setRecentScans(next.recent)
-      if (sessionKey) writeExpeditionSession(sessionKey, next)
+      if (scope) writeExpeditionSession(scope, sessionDayRef, next)
     },
-    [sessionKey],
+    [scope, sessionDayRef],
   )
   const [lateAsk, setLateAsk] = useState<{
     key: string

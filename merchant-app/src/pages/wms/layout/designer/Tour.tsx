@@ -11,6 +11,7 @@ import {
 } from '@afterlead/ui'
 
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { storageGet, storageSet } from '@/lib/storage'
 
 const STEPS: { title: MessageKey; body: MessageKey }[] = [
   { title: 'wms.layout.tour.select.title', body: 'wms.layout.tour.select.body' },
@@ -20,11 +21,9 @@ const STEPS: { title: MessageKey; body: MessageKey }[] = [
   { title: 'wms.layout.tour.publish.title', body: 'wms.layout.tour.publish.body' },
 ]
 
-const KEY = 'wms-designer-tour-v1'
-
 export function shouldShowTour(): boolean {
   try {
-    return localStorage.getItem(KEY) !== '1'
+    return storageGet('wmsDesignerTour') !== '1'
   } catch {
     return false
   }
@@ -32,7 +31,7 @@ export function shouldShowTour(): boolean {
 
 export function markTourDone() {
   try {
-    localStorage.setItem(KEY, '1')
+    storageSet('wmsDesignerTour', '1')
   } catch {
     /* ignore */
   }

@@ -402,6 +402,8 @@ model UserPreference {
   notifications  Json?
   /// État ouvert/replié des groupes de navigation (JSON id → booléen, absent = ouvert).
   navState       Json?
+  /// Préférences client (colonnes commandes, période KPI, sidebar, vues enregistrées, onglets).
+  clientPrefs    Json?
   /// Filtre marque global (null = « Toutes les marques »).
   selectedBoutiqueId String?
   selectedBoutique   Boutique? @relation(fields: [selectedBoutiqueId], references: [id], onDelete: SetNull)

@@ -1,54 +1,64 @@
 import type { AuthUser } from '@/auth/types'
+import {
+  storageGet,
+  storagePlainGetEither,
+  storagePlainHasInLocal,
+  storagePlainRemoveEither,
+  storageRemove,
+  storageSet,
+} from '@/lib/storage'
 
-/** Clé partagée : localStorage si « se souvenir », sinon sessionStorage uniquement */
-const STORAGE_KEY = 'erp_access_token'
-const REFRESH_KEY = 'erp_refresh_token'
-const USER_KEY = 'erp_auth_user'
+const LEGACY_ACCESS_KEY = 'erp_access_token'
+const LEGACY_REFRESH_KEY = 'erp_refresh_token'
+const LEGACY_USER_KEY = 'erp_auth_user'
 
-/** Persisted auth user — full AuthUser so soft workspace switch can remount from storage. */
-type CachedAuthUser = AuthUser
+/** Access JWT is memory-only (never Web Storage). */
+let memoryAccessToken: string | null = null
+let rememberMeSession = false
 
-export function getStoredToken(): string | null {
-  return localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY)
+type CachedAuthUser = Pick<
+  AuthUser,
+  | 'id'
+  | 'fullName'
+  | 'tenantId'
+  | 'tenantName'
+  | 'tenantLogo'
+  | 'tenantSlug'
+  | 'membershipRole'
+  | 'roles'
+  | 'isSuperAdmin'
+  | 'platformRole'
+>
+
+function migrateLegacyAccessFromStorage(): void {
+  if (memoryAccessToken) return
+  const legacy = storagePlainGetEither(LEGACY_ACCESS_KEY)
+  if (!legacy) return
+  memoryAccessToken = legacy
+  rememberMeSession = storagePlainHasInLocal(LEGACY_ACCESS_KEY)
+  storagePlainRemoveEither(LEGACY_ACCESS_KEY)
+  storagePlainRemoveEither(LEGACY_REFRESH_KEY)
 }
 
-export function isRememberedSession(): boolean {
-  return localStorage.getItem(STORAGE_KEY) !== null
-}
+migrateLegacyAccessFromStorage()
 
-export function getStoredRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_KEY) ?? sessionStorage.getItem(REFRESH_KEY)
-}
-
-export function setStoredToken(accessToken: string, rememberMe: boolean) {
-  if (rememberMe) {
-    localStorage.setItem(STORAGE_KEY, accessToken)
-    sessionStorage.removeItem(STORAGE_KEY)
-  } else {
-    sessionStorage.setItem(STORAGE_KEY, accessToken)
-    localStorage.removeItem(STORAGE_KEY)
+function slimAuthUser(user: AuthUser): CachedAuthUser {
+  return {
+    id: user.id,
+    fullName: user.fullName,
+    tenantId: user.tenantId,
+    tenantName: user.tenantName,
+    tenantLogo: user.tenantLogo ?? null,
+    tenantSlug: user.tenantSlug,
+    membershipRole: user.membershipRole,
+    roles: user.roles,
+    isSuperAdmin: user.isSuperAdmin,
+    platformRole: user.platformRole ?? null,
   }
 }
 
-export function setStoredRefreshToken(refreshToken: string, rememberMe: boolean) {
-  if (rememberMe) {
-    localStorage.setItem(REFRESH_KEY, refreshToken)
-    sessionStorage.removeItem(REFRESH_KEY)
-  } else {
-    sessionStorage.setItem(REFRESH_KEY, refreshToken)
-    localStorage.removeItem(REFRESH_KEY)
-  }
-}
-
-export function clearStoredToken() {
-  localStorage.removeItem(STORAGE_KEY)
-  sessionStorage.removeItem(STORAGE_KEY)
-  localStorage.removeItem(REFRESH_KEY)
-  sessionStorage.removeItem(REFRESH_KEY)
-}
-
-export function getStoredAuthUser(): CachedAuthUser | null {
-  const raw = localStorage.getItem(USER_KEY) ?? sessionStorage.getItem(USER_KEY)
+function readLegacyAuthUser(): CachedAuthUser | null {
+  const raw = storagePlainGetEither(LEGACY_USER_KEY)
   if (!raw) return null
   try {
     return JSON.parse(raw) as CachedAuthUser
@@ -57,22 +67,70 @@ export function getStoredAuthUser(): CachedAuthUser | null {
   }
 }
 
-export function setStoredAuthUser(user: CachedAuthUser, rememberMe: boolean) {
-  const payload = JSON.stringify(user)
-  if (rememberMe) {
-    localStorage.setItem(USER_KEY, payload)
-    sessionStorage.removeItem(USER_KEY)
-  } else {
-    sessionStorage.setItem(USER_KEY, payload)
-    localStorage.removeItem(USER_KEY)
+export function getStoredToken(): string | null {
+  return memoryAccessToken
+}
+
+export function isRememberedSession(): boolean {
+  if (rememberMeSession) return true
+  return storageGet<CachedAuthUser>('authUser') != null || readLegacyAuthUser() != null
+}
+
+/** Web refresh uses the httpOnly cookie — never Web Storage. */
+export function getStoredRefreshToken(): string | null {
+  return null
+}
+
+export function setStoredToken(accessToken: string, rememberMe: boolean) {
+  memoryAccessToken = accessToken
+  rememberMeSession = rememberMe
+  storagePlainRemoveEither(LEGACY_ACCESS_KEY)
+}
+
+export function setStoredRefreshToken(_refreshToken: string, _rememberMe: boolean) {
+  storagePlainRemoveEither(LEGACY_REFRESH_KEY)
+}
+
+export function clearStoredToken() {
+  memoryAccessToken = null
+  rememberMeSession = false
+  storagePlainRemoveEither(LEGACY_ACCESS_KEY)
+  storagePlainRemoveEither(LEGACY_REFRESH_KEY)
+}
+
+export function getStoredAuthUser(): CachedAuthUser | null {
+  return storageGet<CachedAuthUser>('authUser') ?? readLegacyAuthUser()
+}
+
+/** Hydrate a slim cache row into AuthUser (email/phone filled by /auth/me). */
+export function authUserFromCache(cached: CachedAuthUser | null): AuthUser | null {
+  if (!cached) return null
+  return {
+    id: cached.id,
+    email: '',
+    isSuperAdmin: cached.isSuperAdmin ?? false,
+    platformRole: cached.platformRole ?? null,
+    tenantId: cached.tenantId,
+    tenantName: cached.tenantName,
+    tenantLogo: cached.tenantLogo ?? null,
+    tenantSlug: cached.tenantSlug,
+    membershipRole: cached.membershipRole,
+    roles: cached.roles ?? [],
+    fullName: cached.fullName,
   }
 }
 
-export function setStoredAuthUserForCurrentSession(user: CachedAuthUser) {
+export function setStoredAuthUser(user: AuthUser, rememberMe: boolean) {
+  rememberMeSession = rememberMe
+  storageSet('authUser', slimAuthUser(user))
+  storagePlainRemoveEither(LEGACY_USER_KEY)
+}
+
+export function setStoredAuthUserForCurrentSession(user: AuthUser) {
   setStoredAuthUser(user, isRememberedSession())
 }
 
 export function clearStoredAuthUser() {
-  localStorage.removeItem(USER_KEY)
-  sessionStorage.removeItem(USER_KEY)
+  storageRemove('authUser')
+  storagePlainRemoveEither(LEGACY_USER_KEY)
 }

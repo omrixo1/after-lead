@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
@@ -9,7 +9,9 @@ import {
   clearPosCart,
   finalizePosSale,
   getPosRegister,
+  hydratePosCart,
   loadPosCart,
+  type PosCartState,
 } from '@/lib/pos-api'
 import { printPosReceipt } from '@/print/pos-receipt'
 import { cn } from '@/lib/utils'
@@ -23,7 +25,21 @@ export function PosCheckoutPage() {
   const deviceKey = usePosDeviceKey()
   const cartScope =
     user?.id && user?.tenantId ? { userId: user.id, tenantId: user.tenantId } : null
-  const cart = loadPosCart(cartScope)
+  const [cart, setCart] = useState<PosCartState | null>(() => loadPosCart(cartScope))
+
+  useEffect(() => {
+    if (!cartScope) {
+      setCart(null)
+      return
+    }
+    let cancelled = false
+    void hydratePosCart(cartScope).then((next) => {
+      if (!cancelled) setCart(next)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [cartScope?.tenantId, cartScope?.userId])
 
   const [method, setMethod] = useState<'CASH' | 'OTHER'>('CASH')
   const [otherNote, setOtherNote] = useState('')

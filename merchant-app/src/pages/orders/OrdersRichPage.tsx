@@ -215,6 +215,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { resolveCodTotal } from '@/lib/money'
 import { type ChannelOptions } from '@/lib/sales-channels-api'
 import { isPermissionDenied } from '@/lib/api'
+import { storageGet, storageRemove, storageSet, __storageFlushPending } from '@/lib/storage'
 import { moveOrderToStage, type WorkflowStage } from '@/lib/workflow-api'
 import { cancelShipperOrder, sendOrdersToShipper } from '@/lib/shipper-api'
 import { displayProductTitle } from '@/lib/variant-display'
@@ -729,9 +730,20 @@ function defaultColsForStage(stage: Stage): Set<ToggleColId> {
 
 function readLs<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return fallback
-    return JSON.parse(raw) as T
+    if (key === LS_PAGE) {
+      return (storageGet<number>('ordersPageSize') ?? fallback) as T
+    }
+    if (key === LS_COLLAPSED_LOTS) {
+      return (storageGet<string[]>('ordersCollapsedLotKeys') ?? fallback) as T
+    }
+    if (key === LS_LOT_COLLAPSE_SEEN) {
+      return (storageGet<string[]>('ordersLotCollapseSeen') ?? fallback) as T
+    }
+    if (key.startsWith(LS_COLS_PREFIX)) {
+      const stage = key.slice(LS_COLS_PREFIX.length)
+      return (storageGet<ToggleColId[]>('ordersVisibleCols', { suffix: stage }) ?? fallback) as T
+    }
+    return fallback
   } catch {
     return fallback
   }
@@ -1879,7 +1891,7 @@ export function OrdersRichPage() {
   }, [qDraft])
 
   useEffect(() => {
-    localStorage.setItem(LS_PAGE, JSON.stringify(pageSize))
+    storageSet('ordersPageSize', pageSize)
   }, [pageSize])
 
 
@@ -2077,7 +2089,8 @@ export function OrdersRichPage() {
 
   useEffect(() => {
     if (!colsStageRef.current) return
-    localStorage.setItem(colsStageRef.current, JSON.stringify([...visibleCols]))
+    const stageSuffix = colsStageRef.current.slice(LS_COLS_PREFIX.length)
+    storageSet('ordersVisibleCols', [...visibleCols], { suffix: stageSuffix })
   }, [visibleCols])
 
   const tabIds = tabSteps.map((s) => s.id)
@@ -2257,12 +2270,12 @@ export function OrdersRichPage() {
     if (searchParams.get('reopenPrepare') !== '1') return
     let resume: PrepareResumeState | null = null
     try {
-      const raw = sessionStorage.getItem(PREPARE_RESUME_KEY)
-      if (raw) resume = JSON.parse(raw) as PrepareResumeState
+      resume = storageGet<PrepareResumeState>('prepareResume')
     } catch {
       resume = null
     }
-    sessionStorage.removeItem(PREPARE_RESUME_KEY)
+    storageRemove('prepareResume')
+    void PREPARE_RESUME_KEY
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
       next.delete('reopenPrepare')
@@ -2419,7 +2432,7 @@ export function OrdersRichPage() {
   }, [stage, renderedRows])
 
   useEffect(() => {
-    localStorage.setItem(LS_COLLAPSED_LOTS, JSON.stringify([...collapsedLotKeys]))
+    storageSet('ordersCollapsedLotKeys', [...collapsedLotKeys])
   }, [collapsedLotKeys])
 
   /** Replié par défaut si > 10 colis (une fois par clé de groupe ; préférence utilisateur conservée). */
@@ -2441,10 +2454,7 @@ export function OrdersRichPage() {
       return changed ? next : prev
     })
     if (seenChanged) {
-      localStorage.setItem(
-        LS_LOT_COLLAPSE_SEEN,
-        JSON.stringify([...lotCollapseDefaultsApplied.current]),
-      )
+      storageSet('ordersLotCollapseSeen', [...lotCollapseDefaultsApplied.current])
     }
   }, [readyLotGroups])
   // Nouvelles commandes arrivées via le flux SSE : entrée + pulsation.
@@ -3323,7 +3333,8 @@ export function OrdersRichPage() {
       returnPath: `${window.location.pathname}${window.location.search}`,
     }
     try {
-      sessionStorage.setItem(PREPARE_RESUME_KEY, JSON.stringify(payload))
+      storageSet('prepareResume', payload)
+      __storageFlushPending()
     } catch {
       /* ignore quota */
     }

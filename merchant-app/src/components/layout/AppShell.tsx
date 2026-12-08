@@ -28,8 +28,10 @@ import { RollingNumber, useScrollRestoration } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { ensureClientPrefsHydrated } from '@/lib/client-prefs-sync'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog'
+import { OfflineDrainDialog } from '@/components/offline/OfflineDrainDialog'
 import {
   ShellFrame,
   SidebarBrand,
@@ -211,6 +213,10 @@ export function AppShell() {
   const belowLg = useBelowLg()
   const collapsed = collapsedPref || belowLg
   const sidebarState = useMemo(() => ({ collapsed, toggle }), [collapsed, toggle])
+
+  useEffect(() => {
+    ensureClientPrefsHydrated(token, user?.id ?? null, user?.tenantId ?? null)
+  }, [token, user?.id, user?.tenantId])
 
   useEffect(() => {
     const base = 'After Lead'
@@ -740,6 +746,7 @@ export function AppShell() {
           <AskAiPanel />
         </div>
         <ForcePasswordChangeDialog />
+        <OfflineDrainDialog />
       </ShellFrame>
     </SidebarStateProvider>
   )

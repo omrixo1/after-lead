@@ -6,7 +6,6 @@ import type { AuthUser } from '@/auth/types'
 import { homePathForUser, isNoWorkspaceUser, redirectToNoWorkspace } from '@/auth/access'
 import {
   setStoredAuthUser,
-  setStoredRefreshToken,
   setStoredToken,
 } from '@/auth/token-storage'
 import { apiFetch, ApiError } from '@/lib/api'
@@ -24,15 +23,15 @@ export default function GoogleCallbackPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const access_token = params.get('at')
-    const refresh_token = params.get('rt')
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    const access_token = hash.get('at')
     const noticeKey = params.get('notice')
     const noticeMsg =
       noticeKey && NOTICE_MESSAGES[noticeKey] ? NOTICE_MESSAGES[noticeKey] : null
 
     window.history.replaceState({}, '', '/auth/google/callback')
 
-    if (!access_token || !refresh_token) {
+    if (!access_token) {
       navigate('/login?error=google_failed', { replace: true })
       return
     }
@@ -40,7 +39,6 @@ export default function GoogleCallbackPage() {
     if (noticeMsg) setNotice(noticeMsg)
 
     setStoredToken(access_token, true)
-    setStoredRefreshToken(refresh_token, true)
 
     const go = (path: string) => {
       if (noticeMsg) {

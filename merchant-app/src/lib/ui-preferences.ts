@@ -1,6 +1,5 @@
 import type { UserPreferences } from '@/lib/me-api'
-
-const STORAGE_KEY = 'erp_ui_preferences_v1'
+import { storageGet, storageSet } from '@/lib/storage'
 
 /** Facteur global UI (~−10 %) : combiné aux préférences utilisateur. */
 const GLOBAL_UI_SCALE = 0.9
@@ -61,12 +60,12 @@ export function applyUiPreferences(input: Partial<UiPreferencesInput> | null | u
 export function applyStoredUiPreferences() {
   if (typeof window === 'undefined') return
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
+    const stored = storageGet<UiPreferencesInput>('uiPreferences')
+    if (!stored) {
       applyUiPreferences(null)
       return
     }
-    applyUiPreferences(JSON.parse(raw) as Partial<UiPreferencesInput>)
+    applyUiPreferences(stored)
   } catch {
     applyUiPreferences(null)
   }
@@ -75,6 +74,6 @@ export function applyStoredUiPreferences() {
 export function persistUiPreferences(input: Partial<UiPreferencesInput> | null | undefined) {
   if (typeof window === 'undefined') return
   const p = normalize(input)
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(p))
+  storageSet('uiPreferences', p)
   applyUiPreferences(p)
 }

@@ -23,9 +23,11 @@ export function classifyOutcomeError(err: unknown): OutcomeErrorKind {
 
 export const isFailedOutcome = (item: PendingOutcomeItem) => item.status === 'failed'
 
-/** The next item a sync may send: failed ones wait for an explicit « Réessayer ». */
+export const isExpiredOutcome = (item: PendingOutcomeItem) => item.status === 'expired'
+
+/** The next item a sync may send: failed / expired wait for explicit action or discard. */
 export function nextPendingOutcome(items: PendingOutcomeItem[]): PendingOutcomeItem | undefined {
-  return items.find((i) => !isFailedOutcome(i))
+  return items.find((i) => !isFailedOutcome(i) && !isExpiredOutcome(i))
 }
 
 /** One more unsuccessful attempt: a 4xx marks the item failed with the server's reason. */

@@ -15,7 +15,8 @@ import { useI18n } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { APP_LOCALE_OPTIONS } from '@/lib/locale-preferences'
 import { docLocale } from '@afterlead/shared'
-import { PREPARE_RESUME_KEY, type PrepareResumeState } from '@/pages/orders/prepare-dialog-logic'
+import { storageGet } from '@/lib/storage'
+import type { PrepareResumeState } from '@/pages/orders/prepare-dialog-logic'
 import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
@@ -127,9 +128,8 @@ export function SettingsCompanyPage() {
 
   function resumePreparePath(): string {
     try {
-      const raw = sessionStorage.getItem(PREPARE_RESUME_KEY)
-      if (!raw) return '/app/orders?status=confirmed&reopenPrepare=1'
-      const resume = JSON.parse(raw) as PrepareResumeState
+      const resume = storageGet<PrepareResumeState>('prepareResume')
+      if (!resume) return '/app/orders?status=confirmed&reopenPrepare=1'
       const base = resume.returnPath?.startsWith('/app/')
         ? resume.returnPath
         : '/app/orders?status=confirmed'

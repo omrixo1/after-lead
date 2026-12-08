@@ -3,6 +3,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { storageRemove, __storageTestReset } from '@/lib/storage'
+
 import { useConfirmationOrderTabLock } from './confirmation-tab-lock'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -33,7 +35,11 @@ class FakeBroadcastChannel {
 }
 
 function probe(orderId: string | null) {
+  // Each “tab” in this test shares one window: clear the shared tab id so getTabId() mints a new one.
   try {
+    storageRemove('confirmationTabId')
+    // Drop the in-memory cache entry so the next getTabId() does not reuse the previous tab.
+    __storageTestReset()
     sessionStorage.setItem('al_confirmation_tab_id', `tab-${Math.random().toString(36).slice(2)}`)
   } catch {
     /* ignore */
@@ -59,6 +65,7 @@ describe('useConfirmationOrderTabLock', () => {
 
   beforeEach(() => {
     FakeBroadcastChannel.instances = []
+    __storageTestReset()
     globalThis.BroadcastChannel = FakeBroadcastChannel as unknown as typeof BroadcastChannel
   })
 

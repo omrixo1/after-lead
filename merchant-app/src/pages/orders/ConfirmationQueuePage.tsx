@@ -82,6 +82,7 @@ import { isUnreachableStatus } from '@/lib/api-reachability'
 import { apiMessageText, type ApiMessageSource } from '@/lib/api-text'
 import { useBugReport } from '@/components/bug-report/BugReportProvider'
 import { currentAppDateLocale, TUNIS_TIME_ZONE, formatAppDateTime } from '@/lib/date-format'
+import { withOfflineFlushLock } from '@/lib/offline-queues'
 import {
   beaconReleaseLocks,
   confirmationHeartbeat,
@@ -137,6 +138,7 @@ import {
   type UpsellSummary,
 } from '@/lib/upsell-points-api'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { storageGet, storageSet } from '@/lib/storage'
 import { shortDate } from '@/lib/tunis-day'
 import { RECALL_CHIPS, recallChipView } from '@/pages/orders/recall-chips'
 import { RecallBeforeShipPanel } from '@/pages/orders/RecallBeforeShipPanel'
@@ -345,7 +347,6 @@ function sessionActiveDurationMs(session: NonNullable<ConfirmationSessionState['
   return Math.max(0, now - started - pausedMs)
 }
 
-const SOUND_KEY = 'erp_confirmation_sound'
 /** Notif sonore quand une commande arrive alors que la file était vide. */
 const NEW_ORDER_SOUND_URL = '/sounds/new-order.mp3'
 
@@ -1268,16 +1269,35 @@ export function ConfirmationQueuePage() {
     upsell: UpsellPreview | null
   } | null>(null)
   type OutcomeRetryItem = PendingOutcomeItem
-  const outcomeRetryRef = useRef<OutcomeRetryItem[]>(readPendingOutcomes())
+  const outcomeRetryRef = useRef<OutcomeRetryItem[]>([])
   const outcomeRetryFlushing = useRef(false)
   const outcomeInflightRef = useRef(new Set<string>())
-  const [pendingOutcomes, setPendingOutcomes] = useState<OutcomeRetryItem[]>(readPendingOutcomes)
+  const [pendingOutcomes, setPendingOutcomes] = useState<OutcomeRetryItem[]>([])
   const [syncListOpen, setSyncListOpen] = useState(false)
-  const commitOutcomeQueue = useCallback((next: OutcomeRetryItem[]) => {
-    outcomeRetryRef.current = next
-    writePendingOutcomes(next)
-    setPendingOutcomes(next)
-  }, [])
+  const commitOutcomeQueue = useCallback(
+    (next: OutcomeRetryItem[]) => {
+      outcomeRetryRef.current = next
+      setPendingOutcomes(next)
+      if (queryScope) void writePendingOutcomes(queryScope, next).catch(() => undefined)
+    },
+    [queryScope],
+  )
+  useEffect(() => {
+    if (!queryScope) {
+      outcomeRetryRef.current = []
+      setPendingOutcomes([])
+      return
+    }
+    let cancelled = false
+    void readPendingOutcomes(queryScope).then((items) => {
+      if (cancelled) return
+      outcomeRetryRef.current = items
+      setPendingOutcomes(items)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [queryScope?.tenantId, queryScope?.userId])
   /** Server rejected the outcome (4xx) — blocking, not a sync-queue item. */
   const [outcomeReject, setOutcomeReject] = useState<{
     orderId: string
@@ -1330,7 +1350,7 @@ export function ConfirmationQueuePage() {
   )
   const [soundOn, setSoundOn] = useState(() => {
     try {
-      return localStorage.getItem(SOUND_KEY) !== '0'
+      return storageGet<'0' | '1'>('confirmationSound') !== '0'
     } catch {
       return true
     }
@@ -1933,9 +1953,10 @@ export function ConfirmationQueuePage() {
    * server's reason and the next one goes on; failed items are never sent again without « Réessayer ».
    */
   const flushOutcomeRetries = useCallback(async () => {
-    if (!token || outcomeRetryFlushing.current) return
+    if (!token || !queryScope || outcomeRetryFlushing.current) return
     outcomeRetryFlushing.current = true
     try {
+      await withOfflineFlushLock(async () => {
       for (let item = nextPendingOutcome(outcomeRetryRef.current); item; item = nextPendingOutcome(outcomeRetryRef.current)) {
         const sent = item
         try {
@@ -1989,10 +2010,11 @@ export function ConfirmationQueuePage() {
           break
         }
       }
+      })
     } finally {
       outcomeRetryFlushing.current = false
     }
-  }, [token, t, loadNext, applyNextPayload, commitOutcomeQueue])
+  }, [token, queryScope, t, loadNext, applyNextPayload, commitOutcomeQueue])
 
   function retryOutcome(id: string) {
     commitOutcomeQueue(retryPendingOutcome(outcomeRetryRef.current, id))
@@ -2217,6 +2239,9 @@ export function ConfirmationQueuePage() {
             id: `${current.id}-${clientMutationId}`,
             clientMutationId,
             orderId: current.id,
+            sessionId: stateRef.current?.session?.id,
+            tenantId: queryScope?.tenantId,
+            userId: queryScope?.userId,
             body,
             savedAt: new Date().toISOString(),
             orderRef: formatOrderRef(current.externalNumber, current.id),
@@ -2999,7 +3024,7 @@ export function ConfirmationQueuePage() {
               setSoundOn((v) => {
                 const next = !v
                 try {
-                  localStorage.setItem(SOUND_KEY, next ? '1' : '0')
+                  storageSet('confirmationSound', next ? '1' : '0')
                 } catch {
                   /* ignore */
                 }

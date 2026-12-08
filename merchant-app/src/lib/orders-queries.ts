@@ -26,6 +26,7 @@ import {
 } from '@/lib/orders-live'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import { refetchIfRestored } from '@/lib/query-persist'
+import { storageGet, storageSet } from '@/lib/storage'
 
 export const ORDERS_LIST_STALE_MS = 30_000
 export const ORDERS_COUNTS_STALE_MS = 30_000
@@ -61,7 +62,6 @@ export function useOrdersListQuery(
   })
 }
 
-const LAST_LIST_FILTERS_KEY = 'erp_orders_last_list_filters_v1'
 type RememberedListFilters = { scope: string; filters: OrdersQuery }
 let lastListFilters: RememberedListFilters | null = null
 const scopeId = (scope: QueryScope) => `${scope.tenantId}:${scope.userId}`
@@ -71,7 +71,7 @@ export function rememberOrdersListFilters(scope: QueryScope | null, filters: Ord
   if (!scope) return
   lastListFilters = { scope: scopeId(scope), filters }
   try {
-    sessionStorage.setItem(LAST_LIST_FILTERS_KEY, JSON.stringify(lastListFilters))
+    storageSet('ordersLastListFilters', lastListFilters)
   } catch {
     /* storage blocked */
   }
@@ -81,8 +81,7 @@ function readLastListFilters(scope: QueryScope): OrdersQuery | null {
   let remembered = lastListFilters
   if (!remembered) {
     try {
-      const raw = sessionStorage.getItem(LAST_LIST_FILTERS_KEY)
-      remembered = raw ? (JSON.parse(raw) as RememberedListFilters) : null
+      remembered = storageGet<RememberedListFilters>('ordersLastListFilters')
     } catch {
       remembered = null
     }

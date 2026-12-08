@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 
-const CHUNK_RELOAD_KEY = 'erp:chunk-reload-v1'
+import { storageGet, storageRemove, storageSet } from '@/lib/storage'
 
 function isChunkLoadError(err: unknown): boolean {
   if (!(err instanceof Error)) return false
@@ -16,12 +16,12 @@ export function lazyWithRetry<T extends ComponentType<any>>(
 ): LazyExoticComponent<T> {
   return lazy(() =>
     factory().catch((err: unknown) => {
-      if (isChunkLoadError(err) && !sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
-        sessionStorage.setItem(CHUNK_RELOAD_KEY, '1')
+      if (isChunkLoadError(err) && !storageGet('chunkReload')) {
+        storageSet('chunkReload', '1')
         window.location.reload()
         return new Promise<{ default: T }>(() => {})
       }
-      sessionStorage.removeItem(CHUNK_RELOAD_KEY)
+      storageRemove('chunkReload')
       throw err
     }),
   )
@@ -29,7 +29,7 @@ export function lazyWithRetry<T extends ComponentType<any>>(
 
 export function clearChunkReloadFlag() {
   try {
-    sessionStorage.removeItem(CHUNK_RELOAD_KEY)
+    storageRemove('chunkReload')
   } catch {
     // private mode
   }

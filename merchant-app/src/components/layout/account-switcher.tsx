@@ -421,12 +421,22 @@ export function AccountSwitcher() {
     if (row.active || busy || isWorkspaceSwitchInFlight()) return
     skipFocusRestore.current = true
     setOpen(false)
-    beginWorkspaceSwitchOverlay({
-      tenantId: row.tenantId,
-      name: row.name,
-      logo: row.logo,
-    })
-    switchMut.mutate(row)
+    void (async () => {
+      const { promptOfflineDrainIfNeeded, applyOfflineDrainChoice } = await import('@/lib/offline-drain')
+      const { getOfflineQueueScope } = await import('@/lib/offline-queues')
+      const scope = getOfflineQueueScope()
+      const choice = await promptOfflineDrainIfNeeded(scope)
+      if (choice === 'cancel') return
+      if (choice === 'sync' || choice === 'abandon') {
+        await applyOfflineDrainChoice(choice, token, scope)
+      }
+      beginWorkspaceSwitchOverlay({
+        tenantId: row.tenantId,
+        name: row.name,
+        logo: row.logo,
+      })
+      switchMut.mutate(row)
+    })()
   }
 
   function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {

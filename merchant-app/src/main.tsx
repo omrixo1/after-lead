@@ -13,10 +13,12 @@ import { prefetchRoute } from '@/lib/route-prefetch'
 import { applyAppearance, cachedAppearance } from '@/lib/appearance'
 import { initTheme } from '@/lib/theme'
 import { applyStoredUiPreferences } from '@/lib/ui-preferences'
+import { storagePurgeUnknown } from '@/lib/storage'
 
 import './index.css'
 import App from './router'
 
+storagePurgeUnknown()
 initTheme()
 applyStoredUiPreferences()
 // Apparence cachée (fusionnée) : réappliquée avant le premier rendu React.

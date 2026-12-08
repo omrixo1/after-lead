@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import { storageGet, storageSet } from '@/lib/storage'
 import type { DocLocale } from '@afterlead/shared'
 
 export const POS_DEVICE_KEY = 'erp_pos_device_v1'
@@ -7,6 +8,7 @@ export const POS_CART_KEY = 'erp_pos_cart_v1'
 
 export type { PosCartScope, PosCartState } from '@/lib/pos-cart-storage'
 export {
+  hydratePosCart,
   loadPosCart,
   savePosCart,
   clearPosCart,
@@ -63,9 +65,7 @@ export const POS_FAVORITES_KEY = 'erp_pos_favorites_v1'
 
 export function loadPosFavorites(): string[] {
   try {
-    const raw = window.localStorage.getItem(POS_FAVORITES_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as unknown
+    const parsed = storageGet<string[]>('posFavorites')
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
   } catch {
     return []
@@ -74,7 +74,7 @@ export function loadPosFavorites(): string[] {
 
 export function savePosFavorites(productIds: string[]) {
   try {
-    window.localStorage.setItem(POS_FAVORITES_KEY, JSON.stringify(productIds))
+    storageSet('posFavorites', productIds)
   } catch {
     // ignore
   }
@@ -104,13 +104,13 @@ export type PosSale = {
 
 export function getOrCreatePosDeviceKey(): string {
   try {
-    const existing = window.localStorage.getItem(POS_DEVICE_KEY)
+    const existing = storageGet<string>('posDevice')
     if (existing) return existing
     const key =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
         : `pos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-    window.localStorage.setItem(POS_DEVICE_KEY, key)
+    storageSet('posDevice', key)
     return key
   } catch {
     return `pos-session-${Date.now()}`

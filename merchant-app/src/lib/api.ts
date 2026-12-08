@@ -181,7 +181,12 @@ export async function apiFetch<T>(
   }, timeoutMs)
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
   try {
-    res = await fetch(url, { ...rest, headers, signal: timeoutController.signal })
+    res = await fetch(url, {
+      ...rest,
+      headers,
+      signal: timeoutController.signal,
+      credentials: rest.credentials ?? 'include',
+    })
   } catch (e) {
     const asErr = e as Error
     const isTimeout =

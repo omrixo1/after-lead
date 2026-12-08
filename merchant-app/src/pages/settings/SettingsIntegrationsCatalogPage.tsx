@@ -22,6 +22,7 @@ import {
 } from '@/lib/integrations-queries'
 import type { IntegrationCatalogEntry, IntegrationUiCategory } from '@/lib/integrations-api'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { storageGet, storageSet } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { IntegrationLogo, IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import {
@@ -30,8 +31,6 @@ import {
   SettingsToast,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
-
-const NOTIFY_KEY = 'apps.notify'
 
 const CATEGORY_LABEL: Record<IntegrationUiCategory, MessageKey> = {
   boutiques: 'settings.integrations.cat.boutiques',
@@ -43,8 +42,7 @@ const CATEGORY_LABEL: Record<IntegrationUiCategory, MessageKey> = {
 
 function readNotified(): Record<string, boolean> {
   try {
-    const raw = localStorage.getItem(NOTIFY_KEY)
-    if (raw) return JSON.parse(raw) as Record<string, boolean>
+    return storageGet<Record<string, boolean>>('appsNotify') ?? {}
   } catch {
     /* stockage indisponible */
   }
@@ -117,7 +115,7 @@ export function SettingsIntegrationsCatalogPage() {
     const next = { ...notified, [key]: true }
     setNotified(next)
     try {
-      localStorage.setItem(NOTIFY_KEY, JSON.stringify(next))
+      storageSet('appsNotify', next)
     } catch {
       /* stockage indisponible */
     }

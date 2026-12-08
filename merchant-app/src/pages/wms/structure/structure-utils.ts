@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { printWmsLocationLabels } from '@/lib/inventory-api'
 import { downloadPdfBlob } from '@/lib/shipping-api'
+import { storageGet, storageSet } from '@/lib/storage'
 import { useMyAccess } from '@/lib/use-my-access'
 
 /** Managers (owner / admin) with the structure or adjust permission. */
@@ -122,14 +123,13 @@ export function structureErrorMessage(err: unknown, t: (k: MessageKey, v?: Recor
 
 export const LABEL_FORMATS = ['50x30', '50x25', '100x50', 'A4'] as const
 export type LabelFormat = (typeof LABEL_FORMATS)[number]
-const LABEL_FORMAT_KEY = 'erp_wms_label_format'
 
 const LABEL_FORMAT_EVENT = 'erp:wms-label-format'
 
 function readLabelFormat(): LabelFormat {
   try {
-    const v = localStorage.getItem(LABEL_FORMAT_KEY)
-    return v && (LABEL_FORMATS as readonly string[]).includes(v) ? (v as LabelFormat) : '50x30'
+    const v = storageGet<LabelFormat>('wmsLabelFormat')
+    return v && (LABEL_FORMATS as readonly string[]).includes(v) ? v : '50x30'
   } catch {
     return '50x30'
   }
@@ -149,7 +149,7 @@ export function useLabelFormat() {
   const format = useSyncExternalStore(subscribeLabelFormat, readLabelFormat, (): LabelFormat => '50x30')
   const update = (next: LabelFormat) => {
     try {
-      localStorage.setItem(LABEL_FORMAT_KEY, next)
+      storageSet('wmsLabelFormat', next)
     } catch {
       /* private mode */
     }

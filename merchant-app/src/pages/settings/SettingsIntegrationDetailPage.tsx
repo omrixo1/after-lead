@@ -31,6 +31,7 @@ import {
 } from '@/lib/integrations-api'
 import { useInvalidateConnectionStates } from '@/lib/integrations-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { storageGet, storageSet } from '@/lib/storage'
 import {
   connectShipper,
   disconnectShipper,
@@ -49,8 +50,6 @@ import {
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
 import { SkeletonForm } from '@afterlead/ui'
-
-const NOTIFY_KEY = 'apps.notify'
 
 const inputClass =
   'h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100'
@@ -78,8 +77,8 @@ export function SettingsIntegrationDetailPage() {
   const [loading, setLoading] = useState(true)
   const [notified, setNotified] = useState<boolean>(() => {
     try {
-      const raw = localStorage.getItem(NOTIFY_KEY)
-      return raw ? Boolean((JSON.parse(raw) as Record<string, boolean>)[provider]) : false
+      const map = storageGet<Record<string, boolean>>('appsNotify') ?? {}
+      return Boolean(map[provider])
     } catch {
       return false
     }
@@ -189,10 +188,9 @@ export function SettingsIntegrationDetailPage() {
 
   function notify() {
     try {
-      const raw = localStorage.getItem(NOTIFY_KEY)
-      const map = raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
+      const map = storageGet<Record<string, boolean>>('appsNotify') ?? {}
       map[provider] = true
-      localStorage.setItem(NOTIFY_KEY, JSON.stringify(map))
+      storageSet('appsNotify', map)
     } catch {
       /* stockage indisponible */
     }

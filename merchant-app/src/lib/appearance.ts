@@ -8,6 +8,8 @@
  * script de démarrage (index.html) qui l’applique avant premier paint.
  */
 
+import { storageGet, storagePlainWrite, storageSet } from '@/lib/storage'
+
 import { ARABIC_FONT_STACKS, FONT_STACKS } from './appearance-fonts'
 
 export type AppearanceTheme = 'light' | 'dark' | 'system'
@@ -217,7 +219,9 @@ export function applyAppearance(prefs: Appearance) {
   root.classList.toggle('dark', resolved === 'dark')
   root.style.colorScheme = resolved === 'dark' ? 'dark' : 'light'
   try {
-    window.localStorage.setItem('erp_theme_v1', prefs.theme)
+    if (prefs.theme === 'light' || prefs.theme === 'dark') {
+      storageSet('themeLegacy', prefs.theme)
+    }
   } catch {
     // stockage indisponible
   }
@@ -277,13 +281,13 @@ export type AppearanceCache = {
 export function persistAppearanceCache(cache: AppearanceCache) {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(
-      APPEARANCE_CACHE_KEY,
-      JSON.stringify({
-        workspace: sanitizeAppearance(cache.workspace),
-        user: sanitizeAppearance(cache.user),
-      }),
-    )
+    const payload = {
+      workspace: sanitizeAppearance(cache.workspace),
+      user: sanitizeAppearance(cache.user),
+    }
+    storageSet('appearance', payload)
+    // Plain dual-write for index.html boot (runs before the JS bundle).
+    storagePlainWrite('local', APPEARANCE_CACHE_KEY, JSON.stringify(payload))
   } catch {
     // stockage indisponible
   }
@@ -292,9 +296,8 @@ export function persistAppearanceCache(cache: AppearanceCache) {
 export function readAppearanceCache(): AppearanceCache {
   if (typeof window === 'undefined') return { workspace: {}, user: {} }
   try {
-    const raw = window.localStorage.getItem(APPEARANCE_CACHE_KEY)
-    if (!raw) return { workspace: {}, user: {} }
-    const parsed = JSON.parse(raw) as Partial<AppearanceCache>
+    const parsed = storageGet<AppearanceCache>('appearance')
+    if (!parsed) return { workspace: {}, user: {} }
     return {
       workspace: sanitizeAppearance(parsed.workspace),
       user: sanitizeAppearance(parsed.user),

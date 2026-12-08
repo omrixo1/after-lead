@@ -15,6 +15,7 @@ import { type AiPublicStatus } from '@/lib/ask-ai-api'
 import { useAiStatusQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { getAppLocale, translate } from '@/lib/i18n'
+import { storageGet, storageSet } from '@/lib/storage'
 
 type AskAiHostValue = {
   open: boolean
@@ -37,9 +38,6 @@ type AskAiHostValue = {
 
 const AskAiHostContext = createContext<AskAiHostValue | null>(null)
 
-const STORAGE_KEY = 'afterlead.askAi.open'
-const RETURN_KEY = 'afterlead.askAi.returnPath'
-
 export function AskAiHostProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth()
   const navigate = useNavigate()
@@ -47,7 +45,7 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   const queryScope = useQueryScope()
   const [open, setOpen] = useState(() => {
     try {
-      return sessionStorage.getItem(STORAGE_KEY) === '1'
+      return storageGet<'0' | '1'>('askAiOpen') === '1'
     } catch {
       return false
     }
@@ -70,7 +68,7 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const stored = sessionStorage.getItem(RETURN_KEY)
+      const stored = storageGet<string>('askAiReturnPath')
       if (stored) returnPathRef.current = stored
     } catch {
       /* ignore */
@@ -97,7 +95,7 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(STORAGE_KEY, open ? '1' : '0')
+      storageSet('askAiOpen', open ? '1' : '0')
     } catch {
       /* ignore */
     }
@@ -142,7 +140,7 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
           : location.pathname + location.search
       returnPathRef.current = from || '/app'
       try {
-        sessionStorage.setItem(RETURN_KEY, returnPathRef.current)
+        storageSet('askAiReturnPath', returnPathRef.current)
       } catch {
         /* ignore */
       }

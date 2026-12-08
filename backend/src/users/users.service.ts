@@ -23,6 +23,7 @@ import { readTenantArchiveMeta } from '../common/tenant/tenant-archive'
 import { PrismaService } from '../prisma/prisma.service'
 
 import { sanitizeAppearance } from './appearance-sanitize'
+import { mergeClientPrefs, sanitizeClientPrefs } from './client-prefs-sanitize'
 import { sanitizeNavState } from './nav-state-sanitize'
 import { sanitizeSidebarModules } from './sidebar-modules'
 
@@ -60,9 +61,37 @@ export class UsersService {
   }
 
   async getPreferences(userId: string, tenantId?: string | null) {
-    const pref = await this.prisma.userPreference.findUnique({
-      where: { userId },
-    })
+    let clientPrefs: ReturnType<typeof sanitizeClientPrefs> = {}
+    let pref: {
+      weeklyDigest: boolean
+      securityAlerts: boolean
+      locale: string
+      timezone: string
+      fontScale: string
+      cardDensity: string
+      sidebarSize: string
+      contentWidth: string
+      appearance: Prisma.JsonValue | null
+      navState: Prisma.JsonValue | null
+      clientPrefs?: Prisma.JsonValue | null
+    } | null
+    try {
+      pref = await this.prisma.userPreference.findUnique({ where: { userId } })
+      clientPrefs = sanitizeClientPrefs(pref?.clientPrefs)
+    } catch (e) {
+      // Column not applied yet (migration pending on the DB this process uses).
+      if (
+        !(e instanceof Prisma.PrismaClientKnownRequestError) ||
+        e.code !== 'P2022' ||
+        !/clientPrefs/i.test(e.message)
+      ) {
+        throw e
+      }
+      pref = await this.prisma.userPreference.findUnique({
+        where: { userId },
+        omit: { clientPrefs: true },
+      })
+    }
     return {
       weeklyDigest: pref?.weeklyDigest ?? true,
       securityAlerts: pref?.securityAlerts ?? true,
@@ -74,6 +103,7 @@ export class UsersService {
       contentWidth: pref?.contentWidth ?? 'wide',
       appearance: sanitizeAppearance(pref?.appearance),
       navState: sanitizeNavState(pref?.navState),
+      clientPrefs,
       selectedBoutiqueId: await this.selectedStore(userId, tenantId),
     }
   }
@@ -194,8 +224,29 @@ export class UsersService {
       appearanceUpdate = merged as Prisma.InputJsonValue
     }
 
-    const row = await this.prisma.userPreference.upsert({
-      where: { userId },
+    let clientPrefsUpdate: Prisma.InputJsonValue | undefined
+    if (dto.clientPrefs !== undefined) {
+      try {
+        const existing = await this.prisma.userPreference.findUnique({
+          where: { userId },
+          select: { clientPrefs: true },
+        })
+        const merged = mergeClientPrefs(existing?.clientPrefs, dto.clientPrefs)
+        clientPrefsUpdate = merged as Prisma.InputJsonValue
+      } catch (e) {
+        if (
+          e instanceof Prisma.PrismaClientKnownRequestError &&
+          e.code === 'P2022' &&
+          /clientPrefs/i.test(e.message)
+        ) {
+          clientPrefsUpdate = undefined
+        } else {
+          throw e
+        }
+      }
+    }
+
+    const upsertData = {
       create: {
         userId,
         weeklyDigest: dto.weeklyDigest ?? true,
@@ -210,6 +261,7 @@ export class UsersService {
         ...(dto.navState !== undefined && {
           navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
         }),
+        ...(clientPrefsUpdate !== undefined && { clientPrefs: clientPrefsUpdate }),
       },
       update: {
         ...(dto.weeklyDigest !== undefined && { weeklyDigest: dto.weeklyDigest }),
@@ -224,8 +276,47 @@ export class UsersService {
         ...(dto.navState !== undefined && {
           navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
         }),
+        ...(clientPrefsUpdate !== undefined && { clientPrefs: clientPrefsUpdate }),
       },
-    })
+    }
+
+    type PrefRow = {
+      weeklyDigest: boolean
+      securityAlerts: boolean
+      locale: string
+      timezone: string
+      fontScale: string
+      cardDensity: string
+      sidebarSize: string
+      contentWidth: string
+      appearance: Prisma.JsonValue | null
+      navState: Prisma.JsonValue | null
+      clientPrefs?: Prisma.JsonValue | null
+    }
+    let row: PrefRow
+    try {
+      row = await this.prisma.userPreference.upsert({ where: { userId }, ...upsertData })
+    } catch (e) {
+      if (
+        !(e instanceof Prisma.PrismaClientKnownRequestError) ||
+        e.code !== 'P2022' ||
+        !/clientPrefs/i.test(e.message)
+      ) {
+        throw e
+      }
+      const { clientPrefs: _c1, ...createRest } = upsertData.create as typeof upsertData.create & {
+        clientPrefs?: Prisma.InputJsonValue
+      }
+      const { clientPrefs: _c2, ...updateRest } = upsertData.update as typeof upsertData.update & {
+        clientPrefs?: Prisma.InputJsonValue
+      }
+      row = await this.prisma.userPreference.upsert({
+        where: { userId },
+        create: createRest,
+        update: updateRest,
+        omit: { clientPrefs: true },
+      })
+    }
     return {
       weeklyDigest: row.weeklyDigest,
       securityAlerts: row.securityAlerts,
@@ -237,6 +328,7 @@ export class UsersService {
       contentWidth: row.contentWidth,
       appearance: sanitizeAppearance(row.appearance),
       navState: sanitizeNavState(row.navState),
+      clientPrefs: sanitizeClientPrefs(row.clientPrefs),
       selectedBoutiqueId: await this.selectedStore(userId, tenantId),
     }
   }

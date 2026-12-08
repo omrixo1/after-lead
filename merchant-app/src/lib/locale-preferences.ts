@@ -1,4 +1,5 @@
 import { readAppearanceCache, persistAppearanceCache } from '@/lib/appearance'
+import { storageSet } from '@/lib/storage'
 import type { UserPreferences } from '@/lib/me-api'
 import { getPreferences, patchPreferences } from '@/lib/me-api'
 import { sessionCacheGet, sessionCacheSet } from '@/lib/session-data-cache'
@@ -34,7 +35,7 @@ export function applyLocaleAndTimezoneFromPrefs(
   document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
   const tz = prefs?.timezone?.trim() || 'Europe/Paris'
   try {
-    window.sessionStorage.setItem('erp_preferred_timezone_v1', tz)
+    storageSet('preferredTimezone', tz)
   } catch {
     // quota / navigation privée
   }

@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import { NestExpressApplication } from '@nestjs/platform-express'
+import cookieParser from 'cookie-parser'
 import express from 'express'
 
 import { AppModule } from './app.module'
@@ -63,6 +64,7 @@ async function bootstrap() {
     }),
   )
   app.use(express.urlencoded({ extended: true }))
+  app.use(cookieParser())
   // CORS dynamique : /platform/* et /auth/admin/* → origines admin uniquement.
   app.use((
     req: express.Request,
@@ -80,7 +82,7 @@ async function bootstrap() {
       )
       res.header(
         'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, Accept-Language, x-api-key, x-request-id, Idempotency-Key, X-Device-Id, X-Client-Id, X-App-Version',
+        'Content-Type, Authorization, Accept-Language, x-api-key, x-request-id, Idempotency-Key, X-Device-Id, X-Client-Id, X-App-Version, X-CSRF-Token',
       )
       res.header('Access-Control-Expose-Headers', 'x-request-id, x-skipped-orders, x-label-count, x-label-batch-count')
     }

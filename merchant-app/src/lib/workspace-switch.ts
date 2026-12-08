@@ -1,13 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query'
 
 import type { LoginResponse } from '@/auth/types'
-import {
-  setStoredAuthUser,
-  setStoredRefreshToken,
-  setStoredToken,
-} from '@/auth/token-storage'
+import { setStoredAuthUser, setStoredToken } from '@/auth/token-storage'
 import { appNavigate } from '@/lib/app-navigate'
 import { wipeClientCaches } from '@/lib/cache-lifecycle'
+import {
+  storageEnumerateSessionKeys,
+  storagePlainRemove,
+  storageRemove,
+} from '@/lib/storage'
 import { broadcastWorkspaceSwitch } from '@/lib/workspace-sync'
 import {
   WORKSPACE_SWITCHING_KEY,
@@ -16,19 +17,8 @@ import {
 } from '@/lib/workspace-switch-state'
 import { PREPARE_RESUME_KEY } from '@/pages/orders/prepare-dialog-logic'
 
-const ASK_AI_KEYS = ['afterlead.askAi.open', 'afterlead.askAi.returnPath'] as const
-
-/** Keys that must not survive a workspace switch. */
-const SESSION_KEYS_TO_CLEAR = [
-  PREPARE_RESUME_KEY,
-  ...ASK_AI_KEYS,
-  'erp_wms_last_warehouse_id',
-  'erp_sidebar_modules_v1',
-  'erp_confirmation_sound',
-] as const
-
 /** Session keys kept so the switch skeleton survives the soft remount. */
-const SESSION_KEYS_TO_KEEP = new Set([WORKSPACE_SWITCHING_KEY])
+const SESSION_KEYS_TO_KEEP = new Set([WORKSPACE_SWITCHING_KEY, 'erp.workspaceSwitching.v1'])
 
 export type ApplyWorkspaceSession = (res: LoginResponse, rememberMe: boolean) => void
 
@@ -50,35 +40,41 @@ export function applyWorkspaceSwitch(
   const overlayStartedAt = pending?.startedAt ?? Date.now()
 
   console.info(`[workspace-switch] wipe:start +${Math.round(performance.now() - t0)}ms`)
-  wipeClientCaches(queryClient)
-  for (const key of SESSION_KEYS_TO_CLEAR) {
+  wipeClientCaches(queryClient, { retainOfflineDisk: true })
+  const registryClears = [
+    'prepareResume',
+    'askAiOpen',
+    'askAiReturnPath',
+    'wmsLastWarehouse',
+    'sidebarModules',
+    'confirmationSound',
+  ] as const
+  for (const name of registryClears) {
     try {
-      sessionStorage.removeItem(key)
-      localStorage.removeItem(key)
+      storageRemove(name)
     } catch {
       /* ignore */
     }
   }
+  void PREPARE_RESUME_KEY
   try {
-    const doomed: string[] = []
-    for (let i = 0; i < sessionStorage.length; i++) {
-      const k = sessionStorage.key(i)
+    for (const k of storageEnumerateSessionKeys()) {
+      if (SESSION_KEYS_TO_KEEP.has(k)) continue
       if (
-        k &&
-        (k.startsWith('erp_') || k.startsWith('afterlead.')) &&
-        !SESSION_KEYS_TO_KEEP.has(k)
+        k.startsWith('erp_') ||
+        k.startsWith('afterlead.') ||
+        k.startsWith('erp.') ||
+        k === PREPARE_RESUME_KEY
       ) {
-        doomed.push(k)
+        storagePlainRemove('session', k)
       }
     }
-    for (const k of doomed) sessionStorage.removeItem(k)
   } catch {
     /* ignore */
   }
   console.info(`[workspace-switch] wipe:end +${Math.round(performance.now() - t0)}ms`)
 
   setStoredToken(res.access_token, rememberMe)
-  if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
   setStoredAuthUser(res.user, rememberMe)
 
   if (res.user.tenantId) {

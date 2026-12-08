@@ -27,7 +27,7 @@ export type AuthContextValue = {
   login: (email: string, password: string, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
   loginTotp: (challengeToken: string, code: string, rememberMe?: boolean) => Promise<AuthUser>
   register: (input: RegisterInput, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
-  logout: () => void
+  logout: () => void | Promise<void>
   refreshUser: () => Promise<void>
   /** Apply a LoginResponse (workspace switch / create) without hard reload. */
   applySession: (res: import('@/auth/types').LoginResponse, rememberMe?: boolean) => void

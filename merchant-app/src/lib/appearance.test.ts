@@ -9,6 +9,7 @@ import {
   ensureAccentContrast,
   mergeAppearance,
   persistAppearanceCache,
+  readAppearanceCache,
   resolveTheme,
   sanitizeAppearance,
   TEXT_SIZE_PX,
@@ -150,13 +151,9 @@ describe('applyAppearance + cache (boot)', () => {
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('')
   })
 
-  it('le cache lu par le script de boot (erp_appearance_v1) est réappliqué tel quel', () => {
-    // Contrat du boot index.html : même clé, même forme {workspace, user}.
-    const raw = window.localStorage.getItem('erp_appearance_v1')
-    expect(raw).toBeTruthy()
-    const parsed = JSON.parse(raw!) as { workspace: unknown; user: unknown }
-    expect(sanitizeAppearance(parsed.workspace)).toEqual({ theme: 'dark', textSize: 'xlarge' })
-    // Fusion du cache = ce que le boot affiche dès le premier paint.
+  it('le cache lu par le script de boot est réappliqué tel quel', () => {
+    const cache = readAppearanceCache()
+    expect(sanitizeAppearance(cache.workspace)).toEqual({ theme: 'dark', textSize: 'xlarge' })
     expect(cachedAppearance().theme).toBe('dark')
     expect(cachedAppearance().textSize).toBe('xlarge')
   })

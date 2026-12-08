@@ -47,8 +47,8 @@ import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAppDateTime } from '@/lib/date-format'
+import { storageGet, storageSet } from '@/lib/storage'
 
-const LS_VIEWS = 'activity.savedViews.v1'
 const PAGE_SIZES = [25, 50, 100] as const
 
 const CATEGORIES = [
@@ -136,7 +136,7 @@ export function SettingsActivityPage() {
   const [retention, setRetention] = useState<number | null>(null)
   const [savedViews, setSavedViews] = useState<SavedView[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(LS_VIEWS) || '[]') as SavedView[]
+      return storageGet<SavedView[]>('activitySavedViews') ?? []
     } catch {
       return []
     }
@@ -272,7 +272,7 @@ export function SettingsActivityPage() {
       { id: `v_${Date.now()}`, name: name.trim(), filters: { ...filters } },
     ]
     setSavedViews(next)
-    localStorage.setItem(LS_VIEWS, JSON.stringify(next))
+    storageSet('activitySavedViews', next)
   }
 
   return (

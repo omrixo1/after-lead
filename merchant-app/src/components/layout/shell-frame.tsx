@@ -8,11 +8,11 @@ import { RailTooltip } from '@/components/layout/sidebar-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { academyShell } from '@/lib/academy-ui'
 import { cachedAppearance } from '@/lib/appearance'
+import { notifyClientPrefsChanged } from '@/lib/client-prefs-sync'
 import { SIDEBAR_TOGGLE_ARIA, SIDEBAR_TOGGLE_SHORTCUT } from '@/lib/keyboard-shortcuts'
 import { useI18n } from '@/lib/i18n'
+import { storageGet, storageSet } from '@/lib/storage'
 import { cn } from '@/lib/utils'
-
-const SIDEBAR_COLLAPSED_KEY = 'erp-sidebar-collapsed'
 
 /** Width of the collapsed icon rail (px). */
 export const SIDEBAR_RAIL_WIDTH = 64
@@ -26,13 +26,14 @@ function readExpandedSidebarWidth(): number {
   return Number.isFinite(n) && n > 0 ? n : SIDEBAR_WIDTH_FALLBACK
 }
 
-function storageKey(userId: string | null | undefined) {
-  return userId ? `${SIDEBAR_COLLAPSED_KEY}:${userId}` : SIDEBAR_COLLAPSED_KEY
-}
-
 function readCollapsed(userId: string | null | undefined): boolean {
   try {
-    const stored = localStorage.getItem(storageKey(userId)) ?? localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
+    const perUser =
+      userId != null
+        ? storageGet<'0' | '1'>('sidebarCollapsed', { identity: { userId } })
+        : null
+    const device = storageGet<'0' | '1'>('sidebarCollapsed')
+    const stored = perUser ?? device
     if (stored != null) return stored === '1'
     // « Repliée par défaut » (Réglages → Apparence) tant que l’utilisateur
     // n’a pas basculé manuellement la barre latérale.
@@ -59,12 +60,14 @@ export function useSidebarCollapsedState(userId: string | null | undefined) {
     setCollapsed((current) => {
       const next = !current
       try {
-        localStorage.setItem(storageKey(userId), next ? '1' : '0')
+        const flag = next ? ('1' as const) : ('0' as const)
+        if (userId) storageSet('sidebarCollapsed', flag, { identity: { userId } })
         // Last state on this device: drives the boot skeleton before the user is known.
-        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0')
+        storageSet('sidebarCollapsed', flag)
       } catch {
         /* ignore private mode */
       }
+      notifyClientPrefsChanged(userId ?? null, null)
       return next
     })
   }, [userId])

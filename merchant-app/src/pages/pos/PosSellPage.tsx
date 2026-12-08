@@ -24,6 +24,7 @@ import {
   getPosCatalog,
   getPosCategories,
   getPosRegister,
+  hydratePosCart,
   loadPosCart,
   loadPosFavorites,
   savePosCart,
@@ -131,6 +132,22 @@ export function PosSellPage() {
     saved?.discountKind ?? null,
   )
   const [discountValue, setDiscountValue] = useState<number | null>(saved?.discountValue ?? null)
+
+  useEffect(() => {
+    if (!cartScope) return
+    let cancelled = false
+    void hydratePosCart(cartScope).then((cart) => {
+      if (cancelled || !cart) return
+      setLines(cart.lines)
+      setCustomerName(cart.customerName)
+      setCustomerPhone(cart.customerPhone)
+      setDiscountKind(cart.discountKind)
+      setDiscountValue(cart.discountValue)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [cartScope?.tenantId, cartScope?.userId])
   const [customerHits, setCustomerHits] = useState<Array<{ name: string; phone: string }>>([])
   const [customerSearchBusy, setCustomerSearchBusy] = useState(false)
   const [customerSearchFetched, setCustomerSearchFetched] = useState(false)

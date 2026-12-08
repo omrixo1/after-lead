@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { __storageTestReset, storageSet } from '@/lib/storage'
 import {
   WORKSPACE_SWITCH_SELF_KEY,
   WORKSPACE_SWITCH_STORAGE_KEY,
-  WORKSPACE_SWITCH_TOAST_KEY,
   broadcastWorkspaceSwitch,
   consumeWorkspaceSwitchToast,
   installWorkspaceSwitchListener,
@@ -38,6 +38,7 @@ describe('workspace-sync cross-tab', () => {
     globalThis.BroadcastChannel = FakeBroadcastChannel
     sessionStorage.clear()
     localStorage.clear()
+    __storageTestReset()
   })
 
   afterEach(() => {
@@ -138,7 +139,7 @@ describe('workspace-sync cross-tab', () => {
   })
 
   it('consumeWorkspaceSwitchToast reads once', () => {
-    sessionStorage.setItem(WORKSPACE_SWITCH_TOAST_KEY, 'Vea')
+    storageSet('workspaceSwitchToast', 'Vea')
     expect(consumeWorkspaceSwitchToast()).toBe('Vea')
     expect(consumeWorkspaceSwitchToast()).toBeNull()
   })

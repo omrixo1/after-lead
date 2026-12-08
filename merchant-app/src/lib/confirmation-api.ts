@@ -1,5 +1,14 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import {
+  effectiveConfirmationStatus,
+  listConfirmationQueueItems,
+  newOfflineMutationId,
+  writeConfirmationQueueForScope,
+  type ConfirmationQueueItem,
+  type ConfirmationQueueStatus,
+  type OfflineQueueScope,
+} from '@/lib/offline-queues'
 import type { MessageKey } from '@/lib/i18n'
 
 export type ConfirmationPrefs = {
@@ -690,12 +699,13 @@ export function submitConfirmationOutcome(
   })
 }
 
-const OUTCOME_PENDING_KEY = 'al-confirmation-outcome-pending'
-
 export type PendingOutcomeItem = {
   id: string
   clientMutationId: string
   orderId: string
+  sessionId?: string
+  tenantId?: string
+  userId?: string
   body: {
     outcome: CallOutcome
     reason?: string
@@ -711,35 +721,60 @@ export type PendingOutcomeItem = {
   savedAt: string
   /** « #1063 », shown in the sync list. */
   orderRef?: string
-  /** `failed`: the server rejected it (4xx); it is never sent again without « Réessayer ». */
-  status?: 'pending' | 'failed'
+  /** `failed`: server 4xx; `expired`: past TTL — not sent on flush. */
+  status?: ConfirmationQueueStatus
   lastError?: string
   retryCount?: number
 }
 
-export function readPendingOutcomes(): PendingOutcomeItem[] {
-  try {
-    const raw = localStorage.getItem(OUTCOME_PENDING_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as PendingOutcomeItem[]
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
+function pendingFromStored(item: ConfirmationQueueItem): PendingOutcomeItem {
+  return {
+    id: item.id,
+    clientMutationId: item.clientMutationId,
+    orderId: item.orderId,
+    sessionId: item.sessionId,
+    tenantId: item.tenantId,
+    userId: item.userId,
+    body: item.body as PendingOutcomeItem['body'],
+    savedAt: new Date(item.savedAt).toISOString(),
+    orderRef: item.orderRef,
+    status: effectiveConfirmationStatus(item),
+    lastError: item.lastError,
+    retryCount: item.retryCount,
   }
 }
 
-export function writePendingOutcomes(items: PendingOutcomeItem[]) {
-  try {
-    if (!items.length) localStorage.removeItem(OUTCOME_PENDING_KEY)
-    else localStorage.setItem(OUTCOME_PENDING_KEY, JSON.stringify(items))
-  } catch {
-    /* quota */
+function pendingToStored(item: PendingOutcomeItem, scope: OfflineQueueScope): ConfirmationQueueItem {
+  const savedAt = Date.parse(item.savedAt)
+  return {
+    id: item.id,
+    tenantId: scope.tenantId,
+    userId: scope.userId,
+    savedAt: Number.isFinite(savedAt) ? savedAt : Date.now(),
+    clientMutationId: item.clientMutationId,
+    sessionId: item.sessionId ?? '',
+    orderId: item.orderId,
+    expectedUpdatedAt: item.body.expectedUpdatedAt,
+    body: item.body,
+    orderRef: item.orderRef,
+    status: item.status,
+    lastError: item.lastError,
+    retryCount: item.retryCount,
   }
+}
+
+export async function readPendingOutcomes(scope: OfflineQueueScope | null): Promise<PendingOutcomeItem[]> {
+  if (!scope) return []
+  const items = await listConfirmationQueueItems(scope)
+  return items.map(pendingFromStored)
+}
+
+export async function writePendingOutcomes(scope: OfflineQueueScope, items: PendingOutcomeItem[]): Promise<void> {
+  await writeConfirmationQueueForScope(scope, items.map((i) => pendingToStored(i, scope)))
 }
 
 export function newOutcomeMutationId() {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
-  return `mut_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  return newOfflineMutationId()
 }
 
 export type DeliverySchedule = { date: string; recallBeforeShip: boolean; note?: string }

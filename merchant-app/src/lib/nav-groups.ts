@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import { getPreferences, patchPreferences } from '@/lib/me-api'
+import { storageGet, storageSet } from '@/lib/storage'
 
 /**
  * État ouvert/replié des groupes de navigation (sidebar principale et
@@ -45,27 +46,12 @@ export type NavMoreId =
 
 export type NavGroupState = Partial<Record<NavGroupId, boolean>>
 
-const LS_KEY = 'erp-nav-groups-v1'
-/** Anciennes clés de la sidebar (valeur '1'/'0'), migrées puis supprimées. */
-const LEGACY_KEYS: Array<[string, NavGroupId]> = [
-  ['erp-nav-orders-open', 'orders'],
-  ['erp-nav-products-open', 'products'],
-]
-
 function readLocal(): NavGroupState {
   try {
-    const raw = localStorage.getItem(LS_KEY)
-    const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+    const parsed = storageGet<Record<string, boolean>>('navGroups') ?? {}
     const out: NavGroupState = {}
     for (const [key, value] of Object.entries(parsed)) {
       if (typeof value === 'boolean') out[key as NavGroupId] = value
-    }
-    for (const [legacyKey, id] of LEGACY_KEYS) {
-      const legacy = localStorage.getItem(legacyKey)
-      if (legacy != null && out[id] === undefined) {
-        out[id] = legacy !== '0'
-      }
-      if (legacy != null) localStorage.removeItem(legacyKey)
     }
     return out
   } catch {
@@ -85,7 +71,7 @@ function emit() {
 
 function writeLocal() {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(state))
+    storageSet('navGroups', { ...state })
   } catch {
     /* stockage indisponible : l’état reste en mémoire */
   }

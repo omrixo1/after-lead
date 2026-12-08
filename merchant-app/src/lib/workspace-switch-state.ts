@@ -4,6 +4,8 @@
  * until me + workspaces + first page data are ready (or ~10 s max).
  */
 
+import { storageGet, storageRemove, storageSet } from '@/lib/storage'
+
 export const WORKSPACE_SWITCHING_KEY = 'erp_workspace_switching_v1'
 export const WORKSPACE_SWITCH_MAX_MS = 10_000
 
@@ -16,9 +18,8 @@ export type WorkspaceSwitchingState = {
 
 export function readWorkspaceSwitching(): WorkspaceSwitchingState | null {
   try {
-    const raw = sessionStorage.getItem(WORKSPACE_SWITCHING_KEY)
-    if (!raw) return null
-    const o = JSON.parse(raw) as Partial<WorkspaceSwitchingState>
+    const o = storageGet<WorkspaceSwitchingState>('workspaceSwitching')
+    if (!o) return null
     if (typeof o.tenantId !== 'string' || typeof o.name !== 'string') return null
     if (typeof o.startedAt !== 'number') return null
     return {
@@ -45,7 +46,7 @@ export function writeWorkspaceSwitching(input: {
     startedAt: input.startedAt ?? Date.now(),
   }
   try {
-    sessionStorage.setItem(WORKSPACE_SWITCHING_KEY, JSON.stringify(state))
+    storageSet('workspaceSwitching', state)
   } catch {
     /* ignore */
   }
@@ -54,7 +55,7 @@ export function writeWorkspaceSwitching(input: {
 
 export function clearWorkspaceSwitching(): void {
   try {
-    sessionStorage.removeItem(WORKSPACE_SWITCHING_KEY)
+    storageRemove('workspaceSwitching')
   } catch {
     /* ignore */
   }

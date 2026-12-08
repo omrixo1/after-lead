@@ -48,6 +48,7 @@ function defaultPrefs(selectedBoutiqueId: string | null = null): UserPreferences
     contentWidth: 'wide',
     appearance: {},
     navState: {},
+    clientPrefs: {},
     selectedBoutiqueId,
   }
 }
@@ -57,6 +58,10 @@ vi.mock('@/lib/workspace-api', async (importOriginal) => ({
   switchWorkspace: switchWorkspaceMock,
 }))
 vi.mock('@/lib/workspace-switch', () => ({ applyWorkspaceSwitch: applyWorkspaceSwitchMock }))
+vi.mock('@/lib/offline-drain', () => ({
+  promptOfflineDrainIfNeeded: vi.fn(async () => 'proceed' as const),
+  applyOfflineDrainChoice: vi.fn(async () => undefined),
+}))
 vi.mock('@/lib/me-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/me-api')>()),
   patchPreferences: patchPreferencesMock,
@@ -347,6 +352,11 @@ describe('AccountSwitcher', () => {
     const companyBtn = section.querySelector('button')!
     await act(async () => {
       companyBtn.click()
+    })
+    // Offline-drain gate is async before the switch mutation.
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
     })
     expect(readWorkspaceSwitching()).toMatchObject({ tenantId: 't2' })
     expect(switchWorkspaceMock).toHaveBeenCalledWith('tok', 't2')
