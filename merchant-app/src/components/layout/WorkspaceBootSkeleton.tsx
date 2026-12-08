@@ -109,7 +109,7 @@ export function WorkspaceBootSkeleton({
                 <span className="skeleton-bar block size-[22px] shrink-0 rounded-[6px]" />
               )}
               {collapsed ? null : name ? (
-                <p className="min-w-0 flex-1 truncate text-[12px] font-medium leading-[14px] text-sidebar-foreground">
+                <p className="min-w-0 flex-1 truncate text-body-sm font-medium leading-[14px] text-sidebar-foreground">
                   {name}
                 </p>
               ) : (
@@ -156,7 +156,7 @@ function TargetMark({ name, logo, seed }: { name: string; logo: string | null; s
   return (
     <span
       aria-hidden
-      className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-[6px] text-[10px] text-white"
+      className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-[6px] text-body-xs text-white"
       style={{ backgroundColor: stableLogoColor(seed, 32) }}
     >
       {initial}

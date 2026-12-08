@@ -49,6 +49,7 @@ function defaultPrefs(selectedBoutiqueId: string | null = null): UserPreferences
     appearance: {},
     navState: {},
     clientPrefs: {},
+    clientPrefsEnabled: true,
     selectedBoutiqueId,
   }
 }

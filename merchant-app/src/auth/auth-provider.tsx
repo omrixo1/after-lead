@@ -20,12 +20,14 @@ import {
   clearStoredToken,
   getStoredAuthUser,
   getStoredToken,
+  hasLegacyWebRefreshInStorage,
   setStoredAuthUser,
   setStoredAuthUserForCurrentSession,
   setStoredToken,
 } from '@/auth/token-storage'
 import { apiFetch } from '@/lib/api'
 import { REFRESH_UNAVAILABLE, refreshAccessToken } from '@/lib/auth-refresh'
+import { tryMigrateLegacyWebRefresh } from '@/lib/legacy-refresh-migrate'
 import { hasWebRefreshCookies } from '@/lib/csrf-cookie'
 import { appNavigate } from '@/lib/app-navigate'
 import { ensureCacheScope, onLogoutWipe, wipeClientCaches } from '@/lib/cache-lifecycle'
@@ -51,7 +53,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   const initialToken = getStoredToken()
   const initialUser = authUserFromCache(getStoredAuthUser())
-  const cookieResume = !initialToken && (hasWebRefreshCookies() || initialUser != null)
+  const legacyWebRefresh =
+    !initialToken && !hasWebRefreshCookies() && hasLegacyWebRefreshInStorage()
+  const cookieResume =
+    !initialToken && (hasWebRefreshCookies() || initialUser != null || legacyWebRefresh)
   const [token, setToken] = useState<string | null>(initialToken)
   const [user, setUser] = useState<AuthUser | null>(initialUser)
   const [status, setStatus] = useState<AuthStatus>(
@@ -62,7 +67,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (token || !cookieResume) return
     let cancelled = false
-    void refreshAccessToken().then((next) => {
+    void (async () => {
+      if (legacyWebRefresh) {
+        const migrated = await tryMigrateLegacyWebRefresh()
+        if (cancelled) return
+        if (migrated !== 'skipped') {
+          if (migrated && migrated !== REFRESH_UNAVAILABLE) {
+            setToken(migrated)
+            setStatus('authenticated')
+            return
+          }
+          if (migrated === null) {
+            clearStoredToken()
+            clearStoredAuthUser()
+            setUser(null)
+            setStatus('unauthenticated')
+            return
+          }
+          if (migrated === REFRESH_UNAVAILABLE) return
+        }
+      }
+      if (!hasWebRefreshCookies()) return
+      const next = await refreshAccessToken()
       if (cancelled) return
       if (next && next !== REFRESH_UNAVAILABLE) {
         setToken(next)
@@ -75,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null)
         setStatus('unauthenticated')
       }
-    })
+    })()
     return () => {
       cancelled = true
     }
@@ -85,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const meQ = useAuthMeQuery(token)
   const bootstrapping =
     Boolean(cookieResume && !token) ||
+    Boolean(legacyWebRefresh && !token) ||
     Boolean(token && (meQ.isPending || meQ.isFetching) && !meQ.data)
 
   // The shell renders from the cached session before /auth/me answers: scope the cache now

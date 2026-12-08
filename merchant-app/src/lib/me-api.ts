@@ -30,6 +30,8 @@ export type UserPreferences = {
   navState: Record<string, boolean>
   /** Colonnes commandes, KPI, sidebar, vues enregistrées, onglets (profil utilisateur). */
   clientPrefs: ClientPrefs
+  /** False when the DB column is not applied yet — do not PATCH clientPrefs. */
+  clientPrefsEnabled: boolean
   /** Filtre marque global (null = toutes les marques). */
   selectedBoutiqueId: string | null
 }

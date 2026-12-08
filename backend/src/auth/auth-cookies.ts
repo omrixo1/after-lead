@@ -14,6 +14,9 @@ export const AUTH_CSRF_HEADER = 'x-csrf-token'
 const COOKIE_PATH = '/api'
 const CSRF_BYTES = 24
 
+/** After this instant, web clients must send refresh via httpOnly cookie (mobile body still allowed). */
+const LEGACY_BODY_REFRESH_CUTOFF_MS = Date.parse('2027-01-07T00:00:00.000Z')
+
 function cookieSecure(): boolean {
   return process.env.NODE_ENV === 'production'
 }
@@ -73,8 +76,13 @@ export function readRefreshTokenFromRequest(req: Request, bodyToken?: string | n
   const body =
     typeof bodyToken === 'string' && bodyToken.trim().length >= 16 ? bodyToken.trim() : null
 
-  if (body) return { refreshToken: body, fromCookie: false }
   if (cookie) return { refreshToken: cookie, fromCookie: true }
+  if (body) {
+    if (Date.now() >= LEGACY_BODY_REFRESH_CUTOFF_MS && !isMobileAuthClient(req)) {
+      throw new UnauthorizedException(apiMessage('auth.refreshInvalidOrExpired'))
+    }
+    return { refreshToken: body, fromCookie: false }
+  }
   return null
 }
 

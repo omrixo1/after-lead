@@ -12,6 +12,7 @@ const COLS_REGISTRY_PREFIX = `${registryPhysicalPrefix(STORAGE_REGISTRY.ordersVi
 let profileLoaded = false
 let profileToken: string | null = null
 let saveTimer: number | null = null
+let clientPrefsServerEnabled = false
 
 function readOrderColumnsFromLocal(): Record<string, string[]> {
   const out: Record<string, string[]> = {}
@@ -146,7 +147,7 @@ function applyClientPrefsToLocal(
 }
 
 function scheduleClientPrefsSave(userId: string | null, tenantId: string | null): void {
-  if (!profileToken) return
+  if (!profileToken || !clientPrefsServerEnabled) return
   if (saveTimer) window.clearTimeout(saveTimer)
   const token = profileToken
   saveTimer = window.setTimeout(() => {
@@ -171,6 +172,7 @@ export function ensureClientPrefsHydrated(
   profileLoaded = true
   void getPreferences(token)
     .then((prefs) => {
+      clientPrefsServerEnabled = prefs.clientPrefsEnabled === true
       if (prefs.clientPrefs && Object.keys(prefs.clientPrefs).length > 0) {
         applyClientPrefsToLocal(prefs.clientPrefs, userId, tenantId)
       }
@@ -181,6 +183,7 @@ export function ensureClientPrefsHydrated(
 export function resetClientPrefsSyncForTests(): void {
   profileLoaded = false
   profileToken = null
+  clientPrefsServerEnabled = false
   if (saveTimer) window.clearTimeout(saveTimer)
   saveTimer = null
 }

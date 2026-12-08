@@ -3,7 +3,7 @@ import { MembershipRole } from '@prisma/client'
 
 import { sanitizeAppearance } from './appearance-sanitize'
 import { sanitizeSidebarModules } from './sidebar-modules'
-import { UsersService } from './users.service'
+import { UsersService, setClientPrefsColumnReadyForTests } from './users.service'
 
 describe('sanitizeAppearance', () => {
   it('conserve les clés connues et valeurs valides', () => {
@@ -44,6 +44,10 @@ describe('sanitizeAppearance', () => {
 })
 
 describe('UsersService.updatePreferences (appearance merge)', () => {
+  beforeEach(() => {
+    setClientPrefsColumnReadyForTests(true)
+  })
+
   it('fusionne un PATCH partiel (theme) sans effacer les autres clés', async () => {
     const prisma = {
       userPreference: {

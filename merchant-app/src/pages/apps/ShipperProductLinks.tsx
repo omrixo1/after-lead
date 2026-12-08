@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
-import { RefreshCw } from 'lucide-react'
+import { Check, ChevronDown, RefreshCw } from 'lucide-react'
 
 import { Button, Input, toast } from '@afterlead/ui'
+
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { SearchResults } from '@/components/ui/search-results'
 
 import { ShipperProductLinksSkeleton } from '@/components/skeletons/page-skeletons'
 import { ApiError } from '@/lib/api'
@@ -197,6 +200,7 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
                       key={row.variantId}
                       row={row}
                       options={optionsQ.data?.options ?? []}
+                      optionsLoading={optionsQ.isPending}
                       canManage={canManage}
                       busy={link.isPending}
                       onLink={(mappingId) => link.mutate({ variantId: row.variantId, mappingId })}
@@ -240,15 +244,170 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
   )
 }
 
+type ShipperLinkOption = {
+  mappingId: string
+  name: string | null
+  sku: string | null
+  linkedVariantId: string | null
+}
+
+function ShipperLinkPicker({
+  value,
+  options,
+  variantId,
+  optionsLoading,
+  busy,
+  noneLabel,
+  chooseLabel,
+  ariaLabel,
+  onChange,
+}: {
+  value: string
+  options: ShipperLinkOption[]
+  variantId: string
+  optionsLoading: boolean
+  busy: boolean
+  noneLabel: string
+  chooseLabel: string
+  ariaLabel: string
+  onChange: (mappingId: string | null) => void
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const needle = q.trim()
+  const filtered = useMemo(() => {
+    const key = needle.toLowerCase()
+    if (!key) return options
+    return options.filter((o) => {
+      const label = [o.name, o.sku].filter(Boolean).join(' · ').toLowerCase()
+      return label.includes(key)
+    })
+  }, [options, needle])
+
+  const selected = options.find((o) => o.mappingId === value)
+  const selectedLabel = selected ? [selected.name, selected.sku].filter(Boolean).join(' · ') : null
+
+  const optionButton = (o: ShipperLinkOption) => {
+    const taken = o.linkedVariantId != null && o.linkedVariantId !== variantId
+    const label = [o.name, o.sku].filter(Boolean).join(' · ')
+    const display = taken ? t('shipperProducts.link.taken', { name: label }) : label
+    return (
+      <li key={o.mappingId}>
+        <button
+          type="button"
+          disabled={taken}
+          className={cn(
+            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-neutral-800',
+            value === o.mappingId && 'bg-neutral-50 dark:bg-white/[0.06]',
+          )}
+          onClick={() => {
+            if (taken) return
+            onChange(o.mappingId)
+            setOpen(false)
+          }}
+        >
+          <Check className={cn('size-3.5 shrink-0', value !== o.mappingId && 'invisible')} />
+          <span className="truncate font-medium">{display}</span>
+        </button>
+      </li>
+    )
+  }
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setQ('')
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          aria-label={ariaLabel}
+          className={cn(sx.control, 'h-9 max-w-[280px] justify-between px-2.5 font-normal')}
+        >
+          <span className={cn('truncate text-start', !selectedLabel && 'text-neutral-400 dark:text-neutral-500')}>
+            {selectedLabel ?? (value ? chooseLabel : noneLabel)}
+          </span>
+          <ChevronDown className="size-3.5 shrink-0 opacity-50" aria-hidden />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[260px] p-0" align="start">
+        <div className="border-b border-neutral-100 p-2 dark:border-neutral-800">
+          <Input
+            className="h-8"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('shipperProducts.link.search')}
+            autoFocus
+          />
+        </div>
+        <div className="max-h-56 overflow-auto p-1">
+          <ul>
+            <li>
+              <button
+                type="button"
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-body-md hover:bg-neutral-100 dark:hover:bg-neutral-800',
+                  !value && 'bg-neutral-50 dark:bg-white/[0.06]',
+                )}
+                onClick={() => {
+                  onChange(null)
+                  setOpen(false)
+                }}
+              >
+                <Check className={cn('size-3.5 shrink-0', value && 'invisible')} />
+                <span className="text-neutral-500">{noneLabel}</span>
+              </button>
+            </li>
+          </ul>
+          {needle ? (
+            <SearchResults
+              query={needle}
+              isPending={optionsLoading}
+              isFetching={false}
+              isFetched={!optionsLoading}
+              itemCount={filtered.length}
+              emptyGeneric
+              rowKind="text"
+              listProps={{ className: 'p-0' }}
+            >
+              {filtered.map(optionButton)}
+            </SearchResults>
+          ) : optionsLoading ? (
+            <SearchResults
+              query=""
+              isPending
+              isFetching={false}
+              isFetched={false}
+              itemCount={0}
+              rowKind="text"
+              listProps={{ className: 'p-0' }}
+            />
+          ) : (
+            <ul>{filtered.map(optionButton)}</ul>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 function LinkRow({
   row,
   options,
+  optionsLoading,
   canManage,
   busy,
   onLink,
 }: {
   row: ShipperLinkRow
-  options: Array<{ mappingId: string; name: string | null; sku: string | null; linkedVariantId: string | null }>
+  options: ShipperLinkOption[]
+  optionsLoading: boolean
   canManage: boolean
   busy: boolean
   onLink: (mappingId: string | null) => void
@@ -275,24 +434,17 @@ function LinkRow({
       </td>
       <td className="px-3 py-2.5 align-top">
         {canManage ? (
-          <select
-            className={cn(sx.control, 'h-9 max-w-[280px]')}
+          <ShipperLinkPicker
             value={current}
-            disabled={busy}
-            aria-label={t('shipperProducts.link.aria', { name })}
-            onChange={(e) => onLink(e.target.value || null)}
-          >
-            <option value="">{row.shipper ? t('shipperProducts.link.none') : t('shipperProducts.link.choose')}</option>
-            {options.map((o) => {
-              const taken = o.linkedVariantId != null && o.linkedVariantId !== row.variantId
-              const label = [o.name, o.sku].filter(Boolean).join(' · ')
-              return (
-                <option key={o.mappingId} value={o.mappingId} disabled={taken}>
-                  {taken ? t('shipperProducts.link.taken', { name: label }) : label}
-                </option>
-              )
-            })}
-          </select>
+            options={options}
+            variantId={row.variantId}
+            optionsLoading={optionsLoading}
+            busy={busy}
+            noneLabel={row.shipper ? t('shipperProducts.link.none') : t('shipperProducts.link.choose')}
+            chooseLabel={t('shipperProducts.link.choose')}
+            ariaLabel={t('shipperProducts.link.aria', { name })}
+            onChange={onLink}
+          />
         ) : (
           <span>{row.shipper ? [row.shipper.name, row.shipper.sku].filter(Boolean).join(' · ') : '—'}</span>
         )}

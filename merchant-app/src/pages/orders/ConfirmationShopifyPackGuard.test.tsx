@@ -77,6 +77,12 @@ describe('Confirmation Shopify ×2 with no ×2 pack', () => {
     expect(onPick).not.toHaveBeenCalled()
   })
 
+  /**
+   * #1065 (07/12 ~22:56): « Pack changé : 2 → 1 » was NOT an open/effect auto-write.
+   * Real sender: LineOfferPicker menuitemradio onClick → changeLineOffer → applyLineOffer →
+   * offerChangeMutation { units: 1 }. Shopify ×2 with only ×1 in catalog shows one menu item;
+   * a single click was enough. Journal used packChangedOne (no Shopify lower reason yet).
+   */
   it('clicking around (status, address, Escape, open/close pack menu) still sends zero offerChange', async () => {
     const { host, onPick } = await mountShopifyX2()
 

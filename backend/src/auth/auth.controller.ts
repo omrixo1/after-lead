@@ -150,13 +150,27 @@ export class AuthController {
 
   @Public()
   @Post('refresh')
-  refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
+  async refresh(
+    @Body() dto: RefreshTokenDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const parsed = readRefreshTokenFromRequest(req, dto.refreshToken ?? null)
     if (!parsed) {
       throw new UnauthorizedException(apiMessage('auth.refreshInvalidOrExpired'))
     }
+    if (!parsed.fromCookie) {
+      this.logger.warn('[auth] legacy refresh via request body')
+    }
     if (parsed.fromCookie) assertRefreshCsrf(req)
-    return this.auth.refreshAccessToken(parsed.refreshToken, dto.accessToken)
+    const result = await this.auth.refreshAccessToken(parsed.refreshToken, dto.accessToken)
+    if (!parsed.fromCookie) {
+      return stripRefreshForWebClient(req, res, {
+        ...result,
+        refresh_token: parsed.refreshToken,
+      })
+    }
+    return result
   }
 
   /** Démarre OAuth Google. Query `intent=login|signup` stockée dans le state signé. */

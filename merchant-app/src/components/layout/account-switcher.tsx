@@ -541,11 +541,11 @@ export function AccountSwitcher() {
       <span className="flex min-w-0 flex-1 flex-col items-start justify-center">
         <span
           dir="auto"
-          className="block max-w-full truncate text-[12px] font-medium leading-[14px] text-[#fcfcfc]"
+          className="block max-w-full truncate text-body-sm font-medium leading-[14px] text-[#fcfcfc]"
         >
           {triggerName}
         </span>
-        <span dir="auto" className="block max-w-full truncate text-[11px] leading-[13px] text-[#a6a6a6]">
+        <span dir="auto" className="block max-w-full truncate text-body-xs leading-[13px] text-[#a6a6a6]">
           {subline}
         </span>
       </span>

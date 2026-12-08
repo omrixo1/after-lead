@@ -9,7 +9,7 @@ import {
 } from '@/lib/storage'
 
 const LEGACY_ACCESS_KEY = 'erp_access_token'
-const LEGACY_REFRESH_KEY = 'erp_refresh_token'
+export const LEGACY_REFRESH_KEY = 'erp_refresh_token'
 const LEGACY_USER_KEY = 'erp_auth_user'
 
 /** Access JWT is memory-only (never Web Storage). */
@@ -79,6 +79,22 @@ export function isRememberedSession(): boolean {
 /** Web refresh uses the httpOnly cookie — never Web Storage. */
 export function getStoredRefreshToken(): string | null {
   return null
+}
+
+/** Legacy Web Storage refresh (pre-cookie migration), if still present. */
+export function getLegacyWebRefreshToken(): string | null {
+  const raw = storagePlainGetEither(LEGACY_REFRESH_KEY)
+  return raw && raw.trim().length >= 16 ? raw.trim() : null
+}
+
+export function hasLegacyWebRefreshInStorage(): boolean {
+  return getLegacyWebRefreshToken() != null
+}
+
+/** Removes legacy Web Storage tokens after httpOnly cookie migration. */
+export function clearLegacyWebAuthTokensFromStorage(): void {
+  storagePlainRemoveEither(LEGACY_ACCESS_KEY)
+  storagePlainRemoveEither(LEGACY_REFRESH_KEY)
 }
 
 export function setStoredToken(accessToken: string, rememberMe: boolean) {

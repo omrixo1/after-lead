@@ -55,13 +55,19 @@ describe('auth-cookies', () => {
     expect(cookies.some((c) => c.name === AUTH_REFRESH_COOKIE)).toBe(true)
   })
 
-  it('readRefreshTokenFromRequest prefers body over cookie', () => {
+  it('readRefreshTokenFromRequest prefers cookie over body', () => {
     const req = {
       cookies: { [AUTH_REFRESH_COOKIE]: 'cookie-token-abcdefghij' },
     } as unknown as Request
     expect(
       readRefreshTokenFromRequest(req, 'body-token-abcdefghijkl')?.refreshToken,
-    ).toBe('body-token-abcdefghijkl')
+    ).toBe('cookie-token-abcdefghij')
+    expect(readRefreshTokenFromRequest(req, 'body-token-abcdefghijkl')?.fromCookie).toBe(true)
+  })
+
+  it('readRefreshTokenFromRequest accepts body when no cookie', () => {
+    const req = { cookies: {} } as unknown as Request
+    expect(readRefreshTokenFromRequest(req, 'body-token-abcdefghijkl')?.fromCookie).toBe(false)
   })
 
   it('assertRefreshCsrf rejects mismatch', () => {

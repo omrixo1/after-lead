@@ -34,6 +34,17 @@ import type { UpdateProfileDto } from './dto/update-profile.dto'
 
 const BCRYPT_ROUNDS = 12
 
+/** Probed once per process via information_schema (column may exist in schema before migration runs). */
+let clientPrefsColumnReady: boolean | null = null
+
+export function resetClientPrefsColumnReadyForTests(): void {
+  clientPrefsColumnReady = null
+}
+
+export function setClientPrefsColumnReadyForTests(ready: boolean): void {
+  clientPrefsColumnReady = ready
+}
+
 const accountInclude = {
   platformPermissions: { select: { permission: true } },
 } as const
@@ -46,6 +57,17 @@ export class UsersService {
     private readonly totp: TotpService,
     @Optional() private readonly stores?: StoreAccessService,
   ) {}
+
+  private async isClientPrefsColumnReady(): Promise<boolean> {
+    if (clientPrefsColumnReady !== null) return clientPrefsColumnReady
+    const rows = await this.prisma.$queryRaw<Array<{ one: number }>>`
+      SELECT 1 AS one FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'UserPreference' AND column_name = 'clientPrefs'
+      LIMIT 1
+    `
+    clientPrefsColumnReady = rows.length > 0
+    return clientPrefsColumnReady
+  }
 
   /** Store of the switcher in this workspace (Membership), ignoring one the member may no longer use. */
   private async selectedStore(userId: string, tenantId?: string | null): Promise<string | null> {
@@ -61,37 +83,15 @@ export class UsersService {
   }
 
   async getPreferences(userId: string, tenantId?: string | null) {
-    let clientPrefs: ReturnType<typeof sanitizeClientPrefs> = {}
-    let pref: {
-      weeklyDigest: boolean
-      securityAlerts: boolean
-      locale: string
-      timezone: string
-      fontScale: string
-      cardDensity: string
-      sidebarSize: string
-      contentWidth: string
-      appearance: Prisma.JsonValue | null
-      navState: Prisma.JsonValue | null
-      clientPrefs?: Prisma.JsonValue | null
-    } | null
-    try {
-      pref = await this.prisma.userPreference.findUnique({ where: { userId } })
-      clientPrefs = sanitizeClientPrefs(pref?.clientPrefs)
-    } catch (e) {
-      // Column not applied yet (migration pending on the DB this process uses).
-      if (
-        !(e instanceof Prisma.PrismaClientKnownRequestError) ||
-        e.code !== 'P2022' ||
-        !/clientPrefs/i.test(e.message)
-      ) {
-        throw e
-      }
-      pref = await this.prisma.userPreference.findUnique({
+    const clientPrefsEnabled = await this.isClientPrefsColumnReady()
+    const [pref, selectedBoutiqueId] = await Promise.all([
+      this.prisma.userPreference.findUnique({
         where: { userId },
-        omit: { clientPrefs: true },
-      })
-    }
+        ...(clientPrefsEnabled ? {} : { omit: { clientPrefs: true } }),
+      }),
+      this.selectedStore(userId, tenantId),
+    ])
+    const clientPrefs = clientPrefsEnabled ? sanitizeClientPrefs(pref?.clientPrefs) : {}
     return {
       weeklyDigest: pref?.weeklyDigest ?? true,
       securityAlerts: pref?.securityAlerts ?? true,
@@ -104,7 +104,8 @@ export class UsersService {
       appearance: sanitizeAppearance(pref?.appearance),
       navState: sanitizeNavState(pref?.navState),
       clientPrefs,
-      selectedBoutiqueId: await this.selectedStore(userId, tenantId),
+      clientPrefsEnabled,
+      selectedBoutiqueId,
     }
   }
 
@@ -224,26 +225,15 @@ export class UsersService {
       appearanceUpdate = merged as Prisma.InputJsonValue
     }
 
+    const clientPrefsEnabled = await this.isClientPrefsColumnReady()
     let clientPrefsUpdate: Prisma.InputJsonValue | undefined
-    if (dto.clientPrefs !== undefined) {
-      try {
-        const existing = await this.prisma.userPreference.findUnique({
-          where: { userId },
-          select: { clientPrefs: true },
-        })
-        const merged = mergeClientPrefs(existing?.clientPrefs, dto.clientPrefs)
-        clientPrefsUpdate = merged as Prisma.InputJsonValue
-      } catch (e) {
-        if (
-          e instanceof Prisma.PrismaClientKnownRequestError &&
-          e.code === 'P2022' &&
-          /clientPrefs/i.test(e.message)
-        ) {
-          clientPrefsUpdate = undefined
-        } else {
-          throw e
-        }
-      }
+    if (clientPrefsEnabled && dto.clientPrefs !== undefined) {
+      const existing = await this.prisma.userPreference.findUnique({
+        where: { userId },
+        select: { clientPrefs: true },
+      })
+      const merged = mergeClientPrefs(existing?.clientPrefs, dto.clientPrefs)
+      clientPrefsUpdate = merged as Prisma.InputJsonValue
     }
 
     const upsertData = {
@@ -280,43 +270,11 @@ export class UsersService {
       },
     }
 
-    type PrefRow = {
-      weeklyDigest: boolean
-      securityAlerts: boolean
-      locale: string
-      timezone: string
-      fontScale: string
-      cardDensity: string
-      sidebarSize: string
-      contentWidth: string
-      appearance: Prisma.JsonValue | null
-      navState: Prisma.JsonValue | null
-      clientPrefs?: Prisma.JsonValue | null
-    }
-    let row: PrefRow
-    try {
-      row = await this.prisma.userPreference.upsert({ where: { userId }, ...upsertData })
-    } catch (e) {
-      if (
-        !(e instanceof Prisma.PrismaClientKnownRequestError) ||
-        e.code !== 'P2022' ||
-        !/clientPrefs/i.test(e.message)
-      ) {
-        throw e
-      }
-      const { clientPrefs: _c1, ...createRest } = upsertData.create as typeof upsertData.create & {
-        clientPrefs?: Prisma.InputJsonValue
-      }
-      const { clientPrefs: _c2, ...updateRest } = upsertData.update as typeof upsertData.update & {
-        clientPrefs?: Prisma.InputJsonValue
-      }
-      row = await this.prisma.userPreference.upsert({
-        where: { userId },
-        create: createRest,
-        update: updateRest,
-        omit: { clientPrefs: true },
-      })
-    }
+    const row = await this.prisma.userPreference.upsert({
+      where: { userId },
+      ...upsertData,
+      ...(clientPrefsEnabled ? {} : { omit: { clientPrefs: true } }),
+    })
     return {
       weeklyDigest: row.weeklyDigest,
       securityAlerts: row.securityAlerts,
@@ -328,7 +286,8 @@ export class UsersService {
       contentWidth: row.contentWidth,
       appearance: sanitizeAppearance(row.appearance),
       navState: sanitizeNavState(row.navState),
-      clientPrefs: sanitizeClientPrefs(row.clientPrefs),
+      clientPrefs: clientPrefsEnabled ? sanitizeClientPrefs(row.clientPrefs) : {},
+      clientPrefsEnabled,
       selectedBoutiqueId: await this.selectedStore(userId, tenantId),
     }
   }

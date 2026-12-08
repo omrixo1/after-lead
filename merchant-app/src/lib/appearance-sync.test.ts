@@ -75,6 +75,7 @@ describe('ensureAppearanceLoaded', () => {
       appearance: { theme: 'system' },
       navState: {},
       clientPrefs: {},
+      clientPrefsEnabled: true,
       selectedBoutiqueId: null,
     })
     vi.mocked(getWorkspaceAppearance).mockResolvedValue({ appearance: {} })
@@ -99,6 +100,7 @@ describe('ensureAppearanceLoaded', () => {
       appearance: { theme: 'dark' },
       navState: {},
       clientPrefs: {},
+      clientPrefsEnabled: true,
       selectedBoutiqueId: null,
     })
     vi.mocked(getWorkspaceAppearance).mockResolvedValue({ appearance: {} })
