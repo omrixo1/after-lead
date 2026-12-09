@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import { handleNavDrawerEscape } from '@/components/layout/nav-drawer'
 import { SIDEBAR_RAIL_WIDTH } from '@/components/layout/shell-frame'
 
 /**
@@ -36,5 +37,13 @@ describe('shell layout mode', () => {
   it('sizes the overlay drawer for tablet vs phone', () => {
     expect(drawerWidthClass('tablet')).toBe('w-[220px]')
     expect(drawerWidthClass('phone')).toBe('w-[min(280px,85vw)]')
+  })
+
+  it('closes the drawer on Escape (focus trap / Replier la barre case)', () => {
+    const onOpenChange = vi.fn()
+    const preventDefault = vi.fn()
+    handleNavDrawerEscape({ preventDefault }, onOpenChange)
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })

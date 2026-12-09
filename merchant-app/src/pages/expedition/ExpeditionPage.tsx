@@ -1144,14 +1144,9 @@ export function ExpeditionPage() {
     </Card>
   )
 
+  /** Primary header CTA: send when ready; print stays in the left station card (not duplicated here). */
   const primaryAction =
-    stationOn && toPrintCount > 0 ? (
-      <Button type="button" variant="primary" size="sm" loading={busy === 'print'} disabled={busy !== null} onClick={onPrintAll}>
-        <Printer />
-        <span className="max-md:hidden">{t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', { count: toPrintCount })}</span>
-        <span className="md:hidden">{toPrintCount}</span>
-      </Button>
-    ) : stationOn && readyTotal > 0 ? (
+    stationOn && readyTotal > 0 ? (
       <Button
         type="button"
         variant="primary"
@@ -1167,17 +1162,31 @@ export function ExpeditionPage() {
       </Button>
     ) : null
 
+  const openHistory = () => {
+    setRightTab('livreurs')
+    setHistoryRequest((n) => n + 1)
+  }
+
   const headerActions = (
     <ResponsiveHeaderActions
       primary={primaryAction}
       overflow={[
+        ...(stationOn && toPrintCount > 0
+          ? [
+              {
+                id: 'print',
+                label: t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', {
+                  count: toPrintCount,
+                }),
+                icon: <Printer />,
+                onSelect: () => onPrintAll(),
+              },
+            ]
+          : []),
         {
           id: 'history',
           label: t('exp.header.history'),
-          onSelect: () => {
-            setRightTab('livreurs')
-            setHistoryRequest((n) => n + 1)
-          },
+          onSelect: openHistory,
         },
         ...(stationOn
           ? [
@@ -1192,44 +1201,44 @@ export function ExpeditionPage() {
       ]}
       desktop={
         <>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setRightTab('livreurs')
-              setHistoryRequest((n) => n + 1)
-            }}
-          >
-            {t('exp.header.history')}
-          </Button>
           {stationOn ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <IconButton variant="secondary" size="icon" label={t('orders.moreActions')} icon={<MoreHorizontal />} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {toPrintCount > 0 ? (
+                  <DropdownMenuItem
+                    onSelect={() => onPrintAll()}
+                    disabled={busy !== null}
+                  >
+                    <Printer />
+                    {t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', {
+                      count: toPrintCount,
+                    })}
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem onSelect={openHistory}>{t('exp.header.history')}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setReprintOpen(true)}>
                   <Printer />
                   {t('exp.menu.reprint')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          ) : null}
+          ) : (
+            <Button type="button" variant="secondary" onClick={openHistory}>
+              {t('exp.header.history')}
+            </Button>
+          )}
           {stationOn && readyTotal > 0 ? (
             <Button
               type="button"
-              variant={toPrintCount > 0 ? 'secondary' : 'primary'}
+              variant="primary"
               disabled={sending || busy !== null}
               onClick={() => startSend()}
             >
               <Send />
               {t(readyGroups.length > 1 ? 'exp.group.sendAll' : 'exp.group.send', { count: readyTotal })}
-            </Button>
-          ) : null}
-          {stationOn && toPrintCount > 0 ? (
-            <Button type="button" variant="primary" loading={busy === 'print'} disabled={busy !== null} onClick={onPrintAll}>
-              <Printer />
-              {t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', { count: toPrintCount })}
             </Button>
           ) : null}
         </>

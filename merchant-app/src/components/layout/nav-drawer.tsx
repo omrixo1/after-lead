@@ -6,6 +6,18 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 /**
+ * Esc on the drawer content must close it (Tooltip on « Replier la barre » would
+ * otherwise swallow the key). AppShell restores focus to the hamburger / brand toggle.
+ */
+export function handleNavDrawerEscape(
+  e: { preventDefault: () => void },
+  onOpenChange: (open: boolean) => void,
+) {
+  e.preventDefault()
+  onOpenChange(false)
+}
+
+/**
  * Full sidebar as an overlay drawer (tablet + phone).
  * Sheet already: Esc, focus trap, body scroll lock, RTL side flip, swipe-to-close.
  */
@@ -44,6 +56,9 @@ export function NavDrawer({
         aria-labelledby={labelId}
         id="app-nav-drawer"
         overlayClassName="bg-black/40 supports-backdrop-filter:backdrop-blur-none"
+        onEscapeKeyDown={(e) => {
+          handleNavDrawerEscape(e, onOpenChange)
+        }}
         className={cn(
           'nav-drawer-sheet gap-0 border-0 bg-sidebar p-0 text-nav font-[450] tracking-[-0.13px] text-sidebar-foreground shadow-2xl sm:max-w-none',
           'px-[8px] pb-[8px] pt-[8px]',

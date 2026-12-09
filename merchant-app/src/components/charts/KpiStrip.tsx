@@ -125,15 +125,34 @@ function KpiStripView({
             item.delta === undefined
               ? null
               : formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
-          const labelEl = (
+          const labelInner = (
             <span
               className={cn(
-                'text-kpi-label inline-block whitespace-nowrap text-foreground',
+                'text-kpi-label line-clamp-2 max-w-full text-foreground break-words',
                 item.definition && 'cursor-help border-b border-dashed border-surface-border',
               )}
             >
               {item.label}
             </span>
+          )
+          const labelEl = item.definition ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex max-w-full">{labelInner}</span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-64">
+                {item.definition}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex max-w-full">{labelInner}</span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-64">
+                {item.label}
+              </TooltipContent>
+            </Tooltip>
           )
           return (
             <Comp
@@ -142,27 +161,16 @@ function KpiStripView({
               onClick={item.onClick}
               aria-pressed={item.onClick ? item.active : undefined}
               className={cn(
-                'flex min-w-36 flex-1 snap-start items-end justify-between gap-3 rounded-lg px-4 py-2 text-start transition-colors',
+                'flex min-w-[9.5rem] max-md:min-w-[10.5rem] flex-1 snap-start flex-col justify-between gap-1 rounded-lg px-3 py-2 text-start transition-colors sm:min-w-36 sm:flex-row sm:items-end sm:gap-3 sm:px-4',
                 i > 0 && 'border-s border-surface-border-subtle',
                 'hover:bg-surface-hover',
                 item.active && 'bg-surface-hover',
               )}
             >
-              <div className="min-w-0">
-                {item.definition ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="inline-flex">{labelEl}</span>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" className="max-w-64">
-                      {item.definition}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  labelEl
-                )}
-                <div className="mt-1 flex items-baseline gap-1.5">
-                  <span className="text-kpi-value nums text-foreground">
+              <div className="min-w-0 flex-1">
+                {labelEl}
+                <div className="mt-1 flex min-w-0 items-baseline gap-1.5 overflow-hidden">
+                  <span className="text-kpi-value nums shrink-0 text-foreground">
                     <ValueShimmer loading={loading}>
                       {typeof item.value === 'string' || typeof item.value === 'number' ? (
                         <RollingNumber value={item.value} />
@@ -191,7 +199,7 @@ function KpiStripView({
                     )
                   ) : null}
                   {item.meta ? (
-                    <span className="text-delta nums whitespace-nowrap text-content-secondary">
+                    <span className="text-delta nums truncate text-content-secondary">
                       <ValueShimmer loading={loading}>{item.meta}</ValueShimmer>
                     </span>
                   ) : null}
@@ -206,11 +214,11 @@ function KpiStripView({
                     revealKey={loadEpoch}
                     width={72}
                     height={24}
-                    className="mb-0.5 shrink-0"
+                    className="mb-0.5 hidden shrink-0 sm:inline-block"
                   />
                 </ValueShimmer>
               ) : (
-                <span className="mb-0.5 inline-block h-6 w-18 shrink-0" aria-hidden />
+                <span className="mb-0.5 hidden h-6 w-18 shrink-0 sm:inline-block" aria-hidden />
               )}
             </Comp>
           )

@@ -70,6 +70,7 @@ import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { FloatingBar } from '@/components/layout/FloatingBar'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
+import { useBelowLg } from '@/components/layout/use-breakpoint'
 import { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
@@ -1527,6 +1528,8 @@ export function OrdersRichPage() {
   const stageLabel = useStageLabel()
   const { token, user } = useAuth()
   const navigate = useNavigate()
+  /** Phone + tablet: strip = Toutes + active only; rest in « Plus ». */
+  const compactTabs = useBelowLg()
   const manageApps = canManageApps(user)
   const canForcePrepare = canManageTeam(user)
   const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
@@ -4306,10 +4309,21 @@ export function OrdersRichPage() {
     const strip = tabScroll.current
     const measure = tabMeasureRef.current
     if (!strip || !measure) return
-    const avail = strip.clientWidth
     const nodes = [...measure.querySelectorAll<HTMLElement>('[data-measure-tab]')]
     if (!nodes.length) return
     const ids = nodes.map((n) => n.dataset.measureTab ?? '')
+    // Phone/tablet: always keep « Toutes » + the active tab; everything else goes to « Plus ».
+    if (compactTabs) {
+      const keep = new Set<string>()
+      if (ids.includes('all')) keep.add('all')
+      if (activeTabId) keep.add(activeTabId)
+      const nextIds = ids.filter((id) => keep.has(id))
+      setStripTabIds((prev) =>
+        prev && prev.length === nextIds.length && prev.every((id, i) => id === nextIds[i]) ? prev : nextIds,
+      )
+      return
+    }
+    const avail = strip.clientWidth
     const widths = nodes.map((n) => n.getBoundingClientRect().width)
     const gap = 4
     const tabCountForStrip = (index: number): number | null => {
@@ -4350,7 +4364,7 @@ export function OrdersRichPage() {
     setStripTabIds((prev) =>
       prev && prev.length === nextIds.length && prev.every((id, i) => id === nextIds[i]) ? prev : nextIds,
     )
-  }, [activeTabId, byStage, countsQ.data, countsReady, orderedTabs, stageCounts])
+  }, [activeTabId, byStage, compactTabs, countsQ.data, countsReady, orderedTabs, stageCounts])
 
   useLayoutEffect(() => {
     measureStripFit()
@@ -4947,8 +4961,9 @@ export function OrdersRichPage() {
         {/* Status pills + search/filters — lives in the same sticky chrome as the column header */}
         <div
           ref={toolbarRowRef}
-          className="flex min-h-11 shrink-0 items-center gap-1 border-b border-surface-border-subtle bg-card px-2"
+          className="flex min-h-11 shrink-0 flex-col gap-1.5 border-b border-surface-border-subtle bg-card px-2 py-1.5 md:flex-row md:items-center md:gap-1 md:py-0"
         >
+          <div className="relative flex min-w-0 w-full items-center gap-1 md:flex-1">
           <div className="relative min-w-0 flex-1">
             {/* Offscreen measure row: exact chip widths for fit → Plus overflow. */}
             <div
@@ -5085,37 +5100,40 @@ export function OrdersRichPage() {
               })}
             </div>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className={cn(
-                'inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2.5 text-body-md',
-                activePlusId
-                  ? 'bg-[var(--segment-active)] text-foreground'
-                  : 'text-muted-foreground hover:bg-surface-fill',
-              )}
-            >
-              {t('orders.tabsMore')}
-              <ChevronDown className="size-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-auto">
-              <DropdownMenuLabel>{t('orders.tabsMore')}</DropdownMenuLabel>
-              {moreMenuTabs.map((step) => (
-                <DropdownMenuItem key={step.id} textValue={step.label} onSelect={() => openTab(step)}>
-                  {step.color ? (
-                    <span className="size-2 shrink-0 rounded-full" style={{ background: step.color }} />
-                  ) : (
-                    <LayoutGrid aria-hidden />
-                  )}
-                  <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-medium')}>
-                    {step.label}
-                  </span>
-                  <RollingNumber value={tabCount(step)} className="ms-3 tabular-nums text-content-secondary" />
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="ms-auto flex min-w-0 shrink items-center gap-1.5 ps-2">
-            <label className="flex h-7 w-[16.25rem] min-w-[180px] shrink items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
+          {moreMenuTabs.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                className={cn(
+                  'inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2.5 text-body-md',
+                  activePlusId
+                    ? 'bg-[var(--segment-active)] text-foreground'
+                    : 'text-muted-foreground hover:bg-surface-fill',
+                )}
+              >
+                {t('orders.tabsMore')}
+                <ChevronDown className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-auto">
+                <DropdownMenuLabel>{t('orders.tabsMore')}</DropdownMenuLabel>
+                {moreMenuTabs.map((step) => (
+                  <DropdownMenuItem key={step.id} textValue={step.label} onSelect={() => openTab(step)}>
+                    {step.color ? (
+                      <span className="size-2 shrink-0 rounded-full" style={{ background: step.color }} />
+                    ) : (
+                      <LayoutGrid aria-hidden />
+                    )}
+                    <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-medium')}>
+                      {step.label}
+                    </span>
+                    <RollingNumber value={tabCount(step)} className="ms-3 tabular-nums text-content-secondary" />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+          </div>
+          <div className="flex w-full min-w-0 flex-col gap-1.5 md:ms-auto md:w-auto md:flex-row md:items-center md:ps-2">
+            <label className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)] md:w-[16.25rem] md:min-w-[180px] md:shrink">
               <Search className="size-3.5 shrink-0" />
               <input
                 ref={searchRef}
@@ -5126,6 +5144,7 @@ export function OrdersRichPage() {
                 style={{ fontSize: 13 }}
               />
             </label>
+            <div className="flex min-w-0 items-center gap-1.5">
             <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
               <PopoverTrigger asChild>
                 <Button type="button" variant="secondary" size="sm" aria-expanded={filtersOpen}>
@@ -5279,6 +5298,7 @@ export function OrdersRichPage() {
               size="icon"
               onClick={() => patchParams({ sortDir: newestFirst ? 'asc' : 'desc' })}
             />
+            </div>
           </div>
         </div>
 
