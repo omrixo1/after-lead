@@ -139,6 +139,9 @@ export function PlatformAdminsPage() {
       <label className="relative mt-4 block">
         <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <input
+          type="search"
+          name="app-search"
+          autoComplete="off"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('team.search')}

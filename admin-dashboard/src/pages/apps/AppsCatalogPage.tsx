@@ -90,6 +90,9 @@ export function AppsCatalogPage({ scope }: { scope: AppsScope }) {
         <label className="flex h-8 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900">
           <Search className="size-3.5 shrink-0 text-neutral-400" />
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('apps.search')}

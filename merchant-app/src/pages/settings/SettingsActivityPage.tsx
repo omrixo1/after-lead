@@ -313,6 +313,9 @@ export function SettingsActivityPage() {
         <div className="relative min-w-[14rem] flex-1">
           <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             className={cn(sx.control, 'h-10 ps-8')}
             placeholder={t('activity.searchPlaceholder')}
             value={filters.q}

@@ -337,6 +337,9 @@ export function SettingsAiAccessPage() {
           <div className="relative min-w-0 flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
             <input
+              type="search"
+              name="app-search"
+              autoComplete="off"
               className={cn(sx.control, 'ps-9')}
               value={peopleQ}
               onChange={(e) => {

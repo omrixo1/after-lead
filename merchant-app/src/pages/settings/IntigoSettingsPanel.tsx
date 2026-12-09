@@ -103,27 +103,34 @@ function EnvSeg({
 }) {
   const { t } = useI18n()
   return (
-    <div className="flex items-center gap-2">
-      <div className="inline-flex overflow-hidden rounded-lg border border-neutral-200 dark:border-white/10">
-        {(['production', 'staging'] as const).map((env) => (
-          <button
-            key={env}
-            type="button"
-            className={cn(
-              'px-3 py-1.5 text-[12.5px] font-medium transition-colors',
-              value === env
-                ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
-                : 'bg-white text-neutral-500 hover:bg-neutral-50 dark:bg-transparent dark:text-neutral-400 dark:hover:bg-white/[0.04]',
-            )}
-            onClick={() => onChange(env)}
-          >
-            {env === 'production'
-              ? t('settings.integrations.intigo.environmentProduction')
-              : t('settings.integrations.intigo.environmentStaging')}
-          </button>
-        ))}
+    <div className="grid gap-1.5">
+      <div className="flex items-center gap-2">
+        <div className="inline-flex overflow-hidden rounded-lg border border-neutral-200 dark:border-white/10">
+          {(['production', 'staging'] as const).map((env) => (
+            <button
+              key={env}
+              type="button"
+              className={cn(
+                'px-3 py-1.5 text-[12.5px] font-medium transition-colors',
+                value === env
+                  ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                  : 'bg-white text-neutral-500 hover:bg-neutral-50 dark:bg-transparent dark:text-neutral-400 dark:hover:bg-white/[0.04]',
+              )}
+              onClick={() => onChange(env)}
+            >
+              {env === 'production'
+                ? t('settings.integrations.intigo.environmentProduction')
+                : t('settings.integrations.intigo.environmentStaging')}
+            </button>
+          ))}
+        </div>
+        <InfoTip text={tip} />
       </div>
-      <InfoTip text={tip} />
+      {value === 'staging' ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          {t('settings.integrations.intigo.stagingBanner')}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -185,6 +192,8 @@ export function IntigoSettingsPanel() {
           setWebhook(null)
           setPickupSync([])
           setSettings(null)
+          // New / disconnected accounts always start on Production.
+          setEnv('production')
         }
         setLoaded(true)
       })
@@ -216,7 +225,13 @@ export function IntigoSettingsPanel() {
                 messageParams?: Record<string, string | number>
               })
             : { message: err.message }
-        const msg = apiMessageText(body, locale, t, err.message || t('common.error'))
+        let msg = apiMessageText(body, locale, t, err.message || t('common.error'))
+        if (
+          env === 'staging' &&
+          (body.messageCode === 'shipping.intigoKeyRejected' || /clé API Intigo refusée|API key rejected|مفتاح API/i.test(msg))
+        ) {
+          msg = `${msg} — ${t('settings.integrations.intigo.stagingKeyHint')}`
+        }
         setKeyError(msg)
         showError(msg)
       } else {
@@ -561,7 +576,7 @@ export function IntigoSettingsPanel() {
         {showConnected ? (
           <>
             <IntegrationStatusPill status="connected" />
-            <Chip tone="neutral">
+            <Chip tone={settings?.environment === 'staging' ? 'amber' : 'neutral'}>
               {settings?.environment === 'staging'
                 ? t('settings.integrations.intigo.environmentStaging')
                 : t('settings.integrations.intigo.environmentProduction')}
@@ -584,6 +599,11 @@ export function IntigoSettingsPanel() {
           />
         )}
       </header>
+      {showConnected && settings?.environment === 'staging' ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          {t('settings.integrations.intigo.stagingBanner')}
+        </p>
+      ) : null}
 
       {/* ——— Setup wizard (no key yet, or editing key) ——— */}
       {showWizard ? (

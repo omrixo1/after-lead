@@ -326,6 +326,9 @@ export function AddProductPopover({
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent align="start" className="w-[min(460px,92vw)] gap-0 p-2" data-testid="add-product-popover">
         <input
+          type="search"
+          name="app-search"
+          autoComplete="off"
           autoFocus
           role="combobox"
           aria-expanded

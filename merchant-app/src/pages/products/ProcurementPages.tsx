@@ -6,7 +6,14 @@ import { useAuth } from '@/auth/auth-context'
 import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { GovernorateCombobox } from '@/components/address/GovernorateCombobox'
 import { DelegationCombobox } from '@/components/address/DelegationCombobox'
-import { Button, FilterSelect, FilterSelectItem, SegmentedControl, initialsOf } from '@afterlead/ui'
+import {
+  APP_SEARCH_INPUT_PROPS,
+  Button,
+  FilterSelect,
+  FilterSelectItem,
+  SegmentedControl,
+  initialsOf,
+} from '@afterlead/ui'
 import { normalizeSupplierMfInput } from '@/lib/supplier-mf'
 import {
   checkFinanceSupplierMf,
@@ -113,6 +120,9 @@ function VariantCombobox({
     <Popover open={panelOpen} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
         <input
+          type="search"
+          name="app-search"
+          autoComplete="off"
           className={financeInputClass}
           placeholder={t('productsUi.procurement.searchPh')}
           value={q}
@@ -391,6 +401,7 @@ export function SuppliersPage() {
           <>
             <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-neutral-100 pb-3 dark:border-neutral-800">
               <Input
+                {...APP_SEARCH_INPUT_PROPS}
                 className="h-9 max-w-[300px] flex-1 text-body-md"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
@@ -458,6 +469,7 @@ export function SuppliersPage() {
                 className="-mx-4 -mt-4 flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
               >
                 <Input
+                  {...APP_SEARCH_INPUT_PROPS}
                   className="h-9 max-w-[300px] flex-1 text-body-md"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}

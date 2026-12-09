@@ -369,6 +369,9 @@ export function PacksPage() {
               </ul>
               <div className="relative">
                 <input
+                  type="search"
+                  name="app-search"
+                  autoComplete="off"
                   className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-body-md dark:border-neutral-700 dark:bg-neutral-900"
                   placeholder={t('packs.searchProduct')}
                   aria-label={t('packs.searchProduct')}

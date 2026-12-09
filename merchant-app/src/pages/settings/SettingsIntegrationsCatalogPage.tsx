@@ -242,6 +242,9 @@ export function SettingsIntegrationsCatalogPage() {
         <label className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 dark:border-neutral-700">
           <Search className="size-4 shrink-0 text-neutral-400" />
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('settings.integrations.search')}

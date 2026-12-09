@@ -327,6 +327,9 @@ export function DesignerPalette({
         <label className="relative block">
           <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-[var(--settings-body)]" />
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             value={query}
             onChange={(e) => onQuery(e.target.value)}
             placeholder={t('wms.layout.searchTools')}
@@ -518,6 +521,9 @@ export function LiveSearchBar({
       <label className="pointer-events-auto relative block w-[min(420px,70vw)]">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-[var(--settings-body)]" />
         <input
+          type="search"
+          name="app-search"
+          autoComplete="off"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={t('wms.layout.searchLive')}

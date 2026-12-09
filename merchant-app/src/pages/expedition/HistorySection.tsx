@@ -349,6 +349,9 @@ export function HistorySection({
               <label className="flex h-8 min-w-[12rem] flex-1 items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
                 <Search className="size-3.5 shrink-0" aria-hidden />
                 <input
+                  type="search"
+                  name="app-search"
+                  autoComplete="off"
                   value={searchDraft}
                   onChange={(e) => setSearchDraft(e.target.value)}
                   placeholder={t('exp.history.search')}

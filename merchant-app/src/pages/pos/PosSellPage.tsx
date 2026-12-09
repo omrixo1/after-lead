@@ -421,6 +421,9 @@ export function PosSellPage() {
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
               <input
+                type="search"
+                name="app-search"
+                autoComplete="off"
                 ref={searchRef}
                 autoFocus
                 className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 pe-12 ps-10 text-heading-lg outline-none transition focus:border-primary focus:bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:focus:bg-neutral-900"
@@ -927,6 +930,8 @@ export function PosSellPage() {
 
       <Modal open={customerOpen} title={t('pos.customer.choose')} description={t('pos.customer.chooseDesc')} onClose={() => setCustomerOpen(false)}>
         <input
+          type="tel"
+          autoComplete="tel"
           className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           placeholder={t('pos.customer.search')}
           value={customerPhone}
@@ -935,6 +940,8 @@ export function PosSellPage() {
           autoFocus
         />
         <input
+          type="text"
+          autoComplete="name"
           className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-body-md dark:border-neutral-700 dark:bg-neutral-950"
           placeholder={t('pos.cart.customName')}
           value={customerName === walkIn ? '' : customerName}

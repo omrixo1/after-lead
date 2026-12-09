@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useLocation } from 'react-router-dom'
 import { Check, ChevronDown, RefreshCw } from 'lucide-react'
 
-import { Button, Input, toast } from '@afterlead/ui'
+import { APP_SEARCH_INPUT_PROPS, Button, Input, toast } from '@afterlead/ui'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SearchResults } from '@/components/ui/search-results'
@@ -172,6 +172,7 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
               </button>
             ))}
             <Input
+              {...APP_SEARCH_INPUT_PROPS}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value)
@@ -339,6 +340,7 @@ function ShipperLinkPicker({
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[260px] p-0" align="start">
         <div className="border-b border-neutral-100 p-2 dark:border-neutral-800">
           <Input
+            {...APP_SEARCH_INPUT_PROPS}
             className="h-8"
             value={q}
             onChange={(e) => setQ(e.target.value)}

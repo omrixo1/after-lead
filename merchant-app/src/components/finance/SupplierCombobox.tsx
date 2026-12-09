@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
+import { APP_SEARCH_INPUT_PROPS } from '@afterlead/ui'
+
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -67,6 +69,7 @@ export function SupplierCombobox({
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[240px] p-0" align="start">
         <div className="border-b border-neutral-100 p-2 dark:border-neutral-800">
           <Input
+            {...APP_SEARCH_INPUT_PROPS}
             className="h-8"
             value={q}
             onChange={(e) => setQ(e.target.value)}

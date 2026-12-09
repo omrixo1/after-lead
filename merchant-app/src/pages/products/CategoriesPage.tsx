@@ -204,6 +204,9 @@ export function CategoriesPage() {
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input
+          type="search"
+          name="app-search"
+          autoComplete="off"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t('products.categories.search')}

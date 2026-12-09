@@ -108,6 +108,9 @@ export function SuggestedProductsField({
       {canManage ? (
         <div className="relative mt-1.5">
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             value={query}
             disabled={full}
             onChange={(e) => setQuery(e.target.value)}

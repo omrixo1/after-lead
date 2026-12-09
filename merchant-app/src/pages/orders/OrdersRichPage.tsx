@@ -5136,6 +5136,9 @@ export function OrdersRichPage() {
             <label className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)] md:w-[16.25rem] md:min-w-[180px] md:shrink">
               <Search className="size-3.5 shrink-0" />
               <input
+                type="search"
+                name="app-search"
+                autoComplete="off"
                 ref={searchRef}
                 value={qDraft}
                 onChange={(e) => setQDraft(e.target.value)}

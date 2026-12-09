@@ -200,6 +200,8 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
             <input
               ref={inputRef}
               type="search"
+              name="app-search"
+              autoComplete="off"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value)
@@ -306,6 +308,8 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
           <input
             ref={inputRef}
             type="search"
+            name="app-search"
+            autoComplete="off"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)

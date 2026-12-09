@@ -87,6 +87,9 @@ export function BugReportsPage() {
             ))}
           </FilterSelect>
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             className="h-9 rounded-md border border-neutral-300 px-2 text-[13px]"
             placeholder="Rechercher…"
             value={q}

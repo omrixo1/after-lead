@@ -256,6 +256,9 @@ export function CatalogSyncPage() {
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input
+          type="search"
+          name="app-search"
+          autoComplete="off"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t('products.catalogSync.search')}
@@ -410,6 +413,9 @@ export function CatalogSyncPage() {
                             {t('products.catalogSync.linkTitle')}
                           </span>
                           <input
+                            type="search"
+                            name="app-search"
+                            autoComplete="off"
                             value={pickerQ}
                             onChange={(e) => setPickerQ(e.target.value)}
                             onKeyDown={(e) => {
@@ -475,6 +481,9 @@ export function CatalogSyncPage() {
                 {canManage ? (
                   <>
                     <input
+                      type="search"
+                      name="app-search"
+                      autoComplete="off"
                       value={shipperQ[item.id] ?? ''}
                       onFocus={() => setShipperSearchId(item.id)}
                       onChange={(e) => {

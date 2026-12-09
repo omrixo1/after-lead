@@ -178,6 +178,9 @@ export function OrdersListView({ emptyKey, label, status, header, summary, tabs,
                 <label className="flex h-7 w-[16.25rem] min-w-[180px] shrink items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
                   <Search className="size-3.5 shrink-0" />
                   <input
+                    type="search"
+                    name="app-search"
+                    autoComplete="off"
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder={t('orders.searchClient')}

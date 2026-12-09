@@ -108,6 +108,9 @@ export function ShellTopbar() {
           <Search className="pointer-events-none absolute start-[10px] top-1/2 size-4 -translate-y-1/2 text-[#8a8a8a]" />
           <input
             ref={searchRef}
+            type="search"
+            name="app-search"
+            autoComplete="off"
             value={query}
             placeholder={t('nav.search')}
             aria-label={t('nav.search')}

@@ -1606,6 +1606,9 @@ function BundleEditor({
           {canManage ? (
             <div className="space-y-2">
               <input
+                type="search"
+                name="app-search"
+                autoComplete="off"
                 className="h-9 w-full rounded-lg border border-neutral-200 px-2.5 text-body-sm dark:border-white/10 dark:bg-white/[0.04]"
                 placeholder={t('productsUi.detail.bundle.addPh')}
                 value={bundleSearch}

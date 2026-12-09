@@ -597,6 +597,9 @@ export function StockActionsDialogs({
           <Popover open={searchPanelOpen}>
             <PopoverAnchor asChild>
               <input
+                type="search"
+                name="app-search"
+                autoComplete="off"
                 ref={searchRef}
                 className={cn(sx.control, 'h-11 rounded-xl px-3.5')}
                 placeholder={t('productsUi.stock.addProductPh')}

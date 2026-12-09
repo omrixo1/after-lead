@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ScanBarcode } from 'lucide-react'
-import { Button, ImageThumb, Input } from '@afterlead/ui'
+import { APP_SEARCH_INPUT_PROPS, Button, ImageThumb, Input } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { SearchResults } from '@/components/ui/search-results'
@@ -88,6 +88,7 @@ export function VariantPicker({
       <div className="relative">
         <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
+          {...APP_SEARCH_INPUT_PROPS}
           id="handout-variant-search"
           ref={inputRef}
           className="ps-9"

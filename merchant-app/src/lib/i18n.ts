@@ -1968,6 +1968,9 @@ const messages = {
     'settings.integrations.intigo.keySummary': '{env} · clé ••••{last4}',
     'settings.integrations.intigo.keyTested': 'testée ✓',
     'settings.integrations.intigo.environmentTip': 'Staging = compte de test Intigo. Production = vrais colis.',
+    'settings.integrations.intigo.stagingBanner':
+      'Serveur de test Intigo — vos colis n’apparaîtront pas dans votre compte Intigo',
+    'settings.integrations.intigo.stagingKeyHint': 'Cette clé vient peut-être de Production',
     'settings.integrations.intigo.setupProgress': 'À configurer · {done}/{total}',
     'settings.integrations.intigo.pickupStep': 'Adresse de ramassage',
     'settings.integrations.intigo.pickupShort': 'Ramassage',
@@ -5292,6 +5295,9 @@ const messages = {
     'settings.integrations.intigo.keySummary': '{env} · key ••••{last4}',
     'settings.integrations.intigo.keyTested': 'tested ✓',
     'settings.integrations.intigo.environmentTip': 'Staging = Intigo test account. Production = live parcels.',
+    'settings.integrations.intigo.stagingBanner':
+      'Intigo test server — your parcels will not appear in your Intigo account',
+    'settings.integrations.intigo.stagingKeyHint': 'This key may be from Production',
     'settings.integrations.intigo.setupProgress': 'To configure · {done}/{total}',
     'settings.integrations.intigo.pickupStep': 'Pickup address',
     'settings.integrations.intigo.pickupShort': 'Pickup',
@@ -8612,6 +8618,9 @@ const messages = {
     'settings.integrations.intigo.keySummary': '{env} · مفتاح ••••{last4}',
     'settings.integrations.intigo.keyTested': 'تم الاختبار ✓',
     'settings.integrations.intigo.environmentTip': 'التطوير = حساب اختبار Intigo. الإنتاج = طرود حقيقية.',
+    'settings.integrations.intigo.stagingBanner':
+      'خادم اختبار Intigo — لن تظهر طرودك في حساب Intigo الخاص بك',
+    'settings.integrations.intigo.stagingKeyHint': 'قد يكون هذا المفتاح من الإنتاج',
     'settings.integrations.intigo.setupProgress': 'للإعداد · {done}/{total}',
     'settings.integrations.intigo.pickupStep': 'عنوان الاستلام',
     'settings.integrations.intigo.pickupShort': 'الاستلام',

@@ -1,6 +1,7 @@
 import { Filter, Search } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { APP_SEARCH_INPUT_PROPS } from '../app-search-input'
 import { cn } from '../cn'
 import { control, surface } from '../theme/tokens'
 
@@ -43,6 +44,7 @@ export function ListToolbar({
         <Search className="size-3.5 shrink-0 text-neutral-400" />
         <input
           ref={searchRef}
+          {...APP_SEARCH_INPUT_PROPS}
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={searchPlaceholder}

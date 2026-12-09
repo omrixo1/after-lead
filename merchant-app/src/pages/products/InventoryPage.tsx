@@ -788,6 +788,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     <div className="relative min-w-[200px] flex-1">
                       <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
                       <input
+                        type="search"
+                        name="app-search"
+                        autoComplete="off"
                         className={cn(searchField, 'ps-8')}
                         placeholder={t('productsUi.searchPh')}
                         value={qDraft}

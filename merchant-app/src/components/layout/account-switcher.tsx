@@ -29,6 +29,7 @@ import { useSidebarCollapsed } from '@/components/layout/shell-frame'
 import { useRailSide, RailTooltip } from '@/components/layout/sidebar-rail'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Input } from '@/components/ui/input'
+import { APP_SEARCH_INPUT_PROPS } from '@afterlead/ui'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { OPEN_ACCOUNT_SWITCHER_EVENT } from '@/lib/account-switcher-events'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -520,6 +521,7 @@ export function AccountSwitcher() {
           {showSearch ? (
             <div className={cn('px-[2px] pb-[6px]')}>
               <Input
+                {...APP_SEARCH_INPUT_PROPS}
                 data-menu-item=""
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

@@ -45,6 +45,7 @@ export { Spinner, RefreshIcon } from './components/spinner'
 export { FilterSelect, FilterSelectItem, type FilterSelectProps } from './components/filter-select'
 export { FilterBar } from './components/filter-bar'
 export { ListToolbar } from './components/list-toolbar'
+export { APP_SEARCH_INPUT_PROPS } from './app-search-input'
 export {
   StatusBadge,
   ORDER_STATUS_TONE,

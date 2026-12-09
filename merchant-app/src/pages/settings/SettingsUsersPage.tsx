@@ -387,6 +387,9 @@ export function SettingsUsersPage() {
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             ref={searchRef}
             className={cn(sx.control, 'ps-9')}
             value={query}

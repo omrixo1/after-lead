@@ -238,6 +238,9 @@ function ProductSearchPicker({
   return (
     <div className="relative min-w-0">
       <input
+        type="search"
+        name="app-search"
+        autoComplete="off"
         className={sx.control}
         disabled={disabled}
         placeholder={placeholder}

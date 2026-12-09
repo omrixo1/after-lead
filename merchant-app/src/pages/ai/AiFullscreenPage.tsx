@@ -270,6 +270,9 @@ export function AiFullscreenPage() {
             <div className="relative px-0.5 pt-1">
               <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--ask-ai-muted)]" />
               <input
+                type="search"
+                name="app-search"
+                autoComplete="off"
                 ref={searchRef}
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}

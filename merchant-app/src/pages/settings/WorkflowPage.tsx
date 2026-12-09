@@ -370,6 +370,9 @@ export function WorkflowPage() {
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             className={cn(sx.control, 'ps-9')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -885,6 +888,9 @@ function StatusSelect({
         <div className="relative border-b border-neutral-100 dark:border-neutral-800">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             className="w-full bg-transparent py-2 pe-3 ps-8 text-body-md outline-none"
             placeholder={t('settings.workflow.statusSearch')}
             value={filter}

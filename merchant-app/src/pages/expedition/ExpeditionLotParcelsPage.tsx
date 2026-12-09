@@ -431,6 +431,9 @@ export function ExpeditionLotParcelsPage() {
         <label className="ms-auto flex h-7 w-[16.25rem] min-w-[180px] shrink items-center gap-1.5 rounded-lg px-2.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--surface-border)]">
           <Search className="size-3.5 shrink-0" aria-hidden />
           <input
+            type="search"
+            name="app-search"
+            autoComplete="off"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('exp.parcels.search')}
