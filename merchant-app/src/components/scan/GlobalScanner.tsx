@@ -389,7 +389,7 @@ function OrderSheet({
   )
 }
 
-export function GlobalScanner() {
+export function GlobalScanner({ compact = false }: { compact?: boolean } = {}) {
   const { token } = useAuth()
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -572,16 +572,30 @@ export function GlobalScanner() {
 
   return (
     <>
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={() => setOpen(true)}
-        title={t('scanUi.lookup.buttonTitle')}
-      >
-        <ScanLine />
-        {t('scanUi.lookup.button')}
-        <ButtonKbd>⌘B</ButtonKbd>
-      </Button>
+      {compact ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-10 text-neutral-100 hover:bg-white/[0.07] hover:text-white"
+          onClick={() => setOpen(true)}
+          title={t('scanUi.lookup.buttonTitle')}
+          aria-label={t('scanUi.lookup.button')}
+        >
+          <ScanLine className="size-5" />
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => setOpen(true)}
+          title={t('scanUi.lookup.buttonTitle')}
+        >
+          <ScanLine />
+          {t('scanUi.lookup.button')}
+          <ButtonKbd>⌘B</ButtonKbd>
+        </Button>
+      )}
 
       <Modal open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
           <ModalContent

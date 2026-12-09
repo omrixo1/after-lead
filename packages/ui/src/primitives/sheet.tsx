@@ -103,11 +103,14 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  overlayClassName,
   ref: externalRef,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: SheetSide
   showCloseButton?: boolean
+  /** Extra classes for the dimmed backdrop (e.g. nav drawer `bg-black/40`). */
+  overlayClassName?: string
 }) {
   const rtl = useIsRtl()
   const placed = physicalSide(side, rtl)
@@ -125,7 +128,7 @@ function SheetContent({
 
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={overlayClassName} />
       <SheetPrimitive.Content
         ref={setRefs}
         data-slot="sheet-content"

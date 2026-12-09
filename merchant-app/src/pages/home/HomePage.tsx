@@ -30,9 +30,11 @@ import {
   type ChartGroupBy,
   type ChartSeriesDef,
 } from '@/components/charts'
+import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
+import { useBelowMd } from '@/components/layout/use-breakpoint'
 import { HomeAttentionSkeleton } from '@/components/skeletons/page-skeletons'
 import { OverdueHandoutsBanner } from '@/components/wms/OverdueHandoutsBanner'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAuth } from '@/auth/auth-context'
 import { shouldRedirectAwayFromHome } from '@/lib/app-landing'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -111,6 +113,7 @@ export function HomePage() {
   const { token, user } = useAuth()
   const { access, loaded: accessLoaded } = useMyAccess(token)
   const { t, locale } = useI18n()
+  const belowMd = useBelowMd()
   const queryScope = useQueryScope()
   const [preset, setPreset] = useState<DashboardPreset>(HOME_DEFAULT_DASH_FILTERS.preset)
   const [dateBase, setDateBase] = useState<DashboardDateBase>(HOME_DEFAULT_DASH_FILTERS.dateBase)
@@ -289,160 +292,280 @@ export function HomePage() {
   if (typeof roleLanding === 'string') return <Navigate to={roleLanding} replace />
 
   return (
-    <section className="flex w-full max-w-none flex-col gap-4 p-4 pb-10">
+    <section className="flex w-full max-w-none flex-col gap-4 overflow-x-hidden p-4 pb-10">
       <div className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur">
-        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto">
-          <div
-            className="inline-flex shrink-0 rounded-full border-0 bg-transparent p-0.5"
-            role="group"
-            aria-label={t('home.period')}
-          >
-            {PRESETS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPreset(p)}
-                className={cn(
-                  'h-7 shrink-0 rounded-full px-3 text-button whitespace-nowrap transition-colors',
-                  preset === p
-                    ? 'bg-inverse text-on-inverse'
-                    : 'text-content-secondary hover:bg-fill-hover',
-                )}
-              >
-                {t(PRESET_KEY[p])}
-              </button>
-            ))}
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] max-md:rtl:[mask-image:linear-gradient(to_left,black_calc(100%-1.25rem),transparent)]">
+            <div
+              className="inline-flex shrink-0 snap-start rounded-full border-0 bg-transparent p-0.5"
+              role="group"
+              aria-label={t('home.period')}
+            >
+              {PRESETS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPreset(p)}
+                  className={cn(
+                    'h-7 shrink-0 rounded-full px-3 text-button whitespace-nowrap transition-colors',
+                    preset === p
+                      ? 'bg-inverse text-on-inverse'
+                      : 'text-content-secondary hover:bg-fill-hover',
+                  )}
+                >
+                  {t(PRESET_KEY[p])}
+                </button>
+              ))}
+            </div>
+
+            {!belowMd ? (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" size="sm" variant="secondary" className="shrink-0">
+                      {t('home.dateBase.short', {
+                        value:
+                          dateBase === 'created'
+                            ? t('home.dateBase.createdShort')
+                            : t('home.dateBase.actionShort'),
+                      })}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuRadioGroup
+                      value={dateBase}
+                      onValueChange={(v) => setDateBase(v as DashboardDateBase)}
+                    >
+                      <DropdownMenuRadioItem value="created">{t('home.dateBase.created')}</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="action">{t('home.dateBase.action')}</DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+                  <PopoverTrigger asChild>
+                    <Button type="button" size="sm" variant="secondary" className="shrink-0">
+                      <Filter className="size-3.5" aria-hidden />
+                      {t('home.filters')}
+                      {filterCount > 0 ? (
+                        <span className="ms-1 rounded-full bg-brand-orange/15 px-1.5 text-body-xs text-brand-orange">
+                          {filterCount}
+                        </span>
+                      ) : null}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-72 gap-3 p-3">
+                    {preset === 'custom' ? (
+                      <div className="flex flex-col gap-1.5">
+                        <label className="text-label-sm text-content-secondary">{t('home.customFrom')}</label>
+                        <input
+                          type="date"
+                          className={SELECT}
+                          value={customFrom}
+                          onChange={(e) => setCustomFrom(e.target.value)}
+                        />
+                        <label className="text-label-sm text-content-secondary">{t('home.customTo')}</label>
+                        <input
+                          type="date"
+                          className={SELECT}
+                          value={customTo}
+                          onChange={(e) => setCustomTo(e.target.value)}
+                        />
+                      </div>
+                    ) : null}
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-label-sm text-content-secondary">{t('home.shop')}</label>
+                      <FilterSelect
+                        className={SELECT}
+                        value={shopId ?? ''}
+                        onValueChange={(next) => setShopId(next || null)}
+                      >
+                        <FilterSelectItem value="">{t('home.shop.all')}</FilterSelectItem>
+                        {(data?.filtersData.shops ?? []).map((s) => (
+                          <FilterSelectItem key={s.id} value={s.id}>
+                            {s.name}
+                          </FilterSelectItem>
+                        ))}
+                      </FilterSelect>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-label-sm text-content-secondary">{t('home.channel')}</label>
+                      <FilterSelect
+                        className={SELECT}
+                        value={channel ?? ''}
+                        onValueChange={(next) => setChannel(next || null)}
+                      >
+                        <FilterSelectItem value="">{t('home.channel.all')}</FilterSelectItem>
+                        {(data?.filtersData.channels ?? []).map((c) => (
+                          <FilterSelectItem key={c} value={c}>
+                            {c}
+                          </FilterSelectItem>
+                        ))}
+                      </FilterSelect>
+                    </div>
+                    {!restricted ? (
+                      <div className="flex flex-col gap-1.5">
+                        <p className="text-body-sm text-content-secondary">{t('home.members')}</p>
+                        <div className="max-h-40 overflow-auto rounded-lg border border-surface-border">
+                          {(data?.filtersData.members ?? []).map((m) => {
+                            const checked = memberIds.includes(m.id)
+                            return (
+                              <label
+                                key={m.id}
+                                className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-body-md text-content hover:bg-surface-hover"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setMemberIds((prev) =>
+                                      checked ? prev.filter((id) => id !== m.id) : [...prev, m.id],
+                                    )
+                                  }
+                                />
+                                <Avatar name={m.name} size="sm" />
+                                <span className="truncate">{m.name}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                  </PopoverContent>
+                </Popover>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="shrink-0"
+                  aria-label={t('home.refresh')}
+                  onClick={() => {
+                    void attentionQ.refetch({ cancelRefetch: false })
+                    void dashQ.refetch({ cancelRefetch: false })
+                  }}
+                >
+                  <RefreshIcon spinning={cardsLoading || refreshing} />
+                </Button>
+              </>
+            ) : null}
           </div>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" size="sm" variant="secondary" className="shrink-0">
-                {t('home.dateBase.short', {
-                  value:
-                    dateBase === 'created'
-                      ? t('home.dateBase.createdShort')
-                      : t('home.dateBase.actionShort'),
-                })}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuRadioGroup
-                value={dateBase}
-                onValueChange={(v) => setDateBase(v as DashboardDateBase)}
-              >
-                <DropdownMenuRadioItem value="created">{t('home.dateBase.created')}</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="action">{t('home.dateBase.action')}</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-            <PopoverTrigger asChild>
-              <Button type="button" size="sm" variant="secondary" className="shrink-0">
-                <Filter className="size-3.5" aria-hidden />
-                {t('home.filters')}
-                {filterCount > 0 ? (
-                  <span className="ms-1 rounded-full bg-brand-orange/15 px-1.5 text-body-xs text-brand-orange">
-                    {filterCount}
-                  </span>
-                ) : null}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-72 gap-3 p-3">
-              {preset === 'custom' ? (
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-label-sm text-content-secondary">{t('home.customFrom')}</label>
-                  <input
-                    type="date"
-                    className={SELECT}
-                    value={customFrom}
-                    onChange={(e) => setCustomFrom(e.target.value)}
-                  />
-                  <label className="text-label-sm text-content-secondary">{t('home.customTo')}</label>
-                  <input
-                    type="date"
-                    className={SELECT}
-                    value={customTo}
-                    onChange={(e) => setCustomTo(e.target.value)}
+          {belowMd ? (
+            <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+              <PopoverAnchor asChild>
+                <div className="shrink-0">
+                  <ResponsiveHeaderActions
+                    overflow={[
+                      {
+                        id: 'date-created',
+                        label: t('home.dateBase.created'),
+                        onSelect: () => setDateBase('created'),
+                      },
+                      {
+                        id: 'date-action',
+                        label: t('home.dateBase.action'),
+                        onSelect: () => setDateBase('action'),
+                      },
+                      {
+                        id: 'filters',
+                        label:
+                          filterCount > 0 ? `${t('home.filters')} (${filterCount})` : t('home.filters'),
+                        icon: <Filter className="size-3.5" />,
+                        onSelect: () => setFiltersOpen(true),
+                      },
+                      {
+                        id: 'refresh',
+                        label: t('home.refresh'),
+                        onSelect: () => {
+                          void attentionQ.refetch({ cancelRefetch: false })
+                          void dashQ.refetch({ cancelRefetch: false })
+                        },
+                      },
+                    ]}
                   />
                 </div>
-              ) : null}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-label-sm text-content-secondary">{t('home.shop')}</label>
-                <FilterSelect
-                  className={SELECT}
-                  value={shopId ?? ''}
-                  onValueChange={(next) => setShopId(next || null)}
-                >
-                  <FilterSelectItem value="">{t('home.shop.all')}</FilterSelectItem>
-                  {(data?.filtersData.shops ?? []).map((s) => (
-                    <FilterSelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </FilterSelectItem>
-                  ))}
-                </FilterSelect>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-label-sm text-content-secondary">{t('home.channel')}</label>
-                <FilterSelect
-                  className={SELECT}
-                  value={channel ?? ''}
-                  onValueChange={(next) => setChannel(next || null)}
-                >
-                  <FilterSelectItem value="">{t('home.channel.all')}</FilterSelectItem>
-                  {(data?.filtersData.channels ?? []).map((c) => (
-                    <FilterSelectItem key={c} value={c}>
-                      {c}
-                    </FilterSelectItem>
-                  ))}
-                </FilterSelect>
-              </div>
-              {!restricted ? (
-                <div className="flex flex-col gap-1.5">
-                  <p className="text-body-sm text-content-secondary">{t('home.members')}</p>
-                  <div className="max-h-40 overflow-auto rounded-lg border border-surface-border">
-                    {(data?.filtersData.members ?? []).map((m) => {
-                      const checked = memberIds.includes(m.id)
-                      return (
-                        <label
-                          key={m.id}
-                          className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-body-md text-content hover:bg-surface-hover"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setMemberIds((prev) =>
-                                checked ? prev.filter((id) => id !== m.id) : [...prev, m.id],
-                              )
-                            }
-                          />
-                          <Avatar name={m.name} size="sm" />
-                          <span className="truncate">{m.name}</span>
-                        </label>
-                      )
-                    })}
+              </PopoverAnchor>
+              <PopoverContent align="end" className="w-72 gap-3 p-3">
+                {preset === 'custom' ? (
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-label-sm text-content-secondary">{t('home.customFrom')}</label>
+                    <input
+                      type="date"
+                      className={SELECT}
+                      value={customFrom}
+                      onChange={(e) => setCustomFrom(e.target.value)}
+                    />
+                    <label className="text-label-sm text-content-secondary">{t('home.customTo')}</label>
+                    <input
+                      type="date"
+                      className={SELECT}
+                      value={customTo}
+                      onChange={(e) => setCustomTo(e.target.value)}
+                    />
                   </div>
+                ) : null}
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-label-sm text-content-secondary">{t('home.shop')}</label>
+                  <FilterSelect
+                    className={SELECT}
+                    value={shopId ?? ''}
+                    onValueChange={(next) => setShopId(next || null)}
+                  >
+                    <FilterSelectItem value="">{t('home.shop.all')}</FilterSelectItem>
+                    {(data?.filtersData.shops ?? []).map((s) => (
+                      <FilterSelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </FilterSelectItem>
+                    ))}
+                  </FilterSelect>
                 </div>
-              ) : null}
-            </PopoverContent>
-          </Popover>
-
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="shrink-0"
-            aria-label={t('home.refresh')}
-            onClick={() => {
-              void attentionQ.refetch({ cancelRefetch: false })
-              void dashQ.refetch({ cancelRefetch: false })
-            }}
-          >
-            <RefreshIcon spinning={cardsLoading || refreshing} />
-          </Button>
-
-          {stamp && !cardsLoading ? (
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-label-sm text-content-secondary">{t('home.channel')}</label>
+                  <FilterSelect
+                    className={SELECT}
+                    value={channel ?? ''}
+                    onValueChange={(next) => setChannel(next || null)}
+                  >
+                    <FilterSelectItem value="">{t('home.channel.all')}</FilterSelectItem>
+                    {(data?.filtersData.channels ?? []).map((c) => (
+                      <FilterSelectItem key={c} value={c}>
+                        {c}
+                      </FilterSelectItem>
+                    ))}
+                  </FilterSelect>
+                </div>
+                {!restricted ? (
+                  <div className="flex flex-col gap-1.5">
+                    <p className="text-body-sm text-content-secondary">{t('home.members')}</p>
+                    <div className="max-h-40 overflow-auto rounded-lg border border-surface-border">
+                      {(data?.filtersData.members ?? []).map((m) => {
+                        const checked = memberIds.includes(m.id)
+                        return (
+                          <label
+                            key={m.id}
+                            className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-body-md text-content hover:bg-surface-hover"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setMemberIds((prev) =>
+                                  checked ? prev.filter((id) => id !== m.id) : [...prev, m.id],
+                                )
+                              }
+                            />
+                            <Avatar name={m.name} size="sm" />
+                            <span className="truncate">{m.name}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </PopoverContent>
+            </Popover>
+          ) : stamp && !cardsLoading ? (
             <p className="ms-auto shrink-0 text-body-sm tabular-nums text-content-secondary">
               <RelativeTime since={new Date(stamp).getTime()}>
                 {(ago) => t('home.updatedAgo', { ago })}

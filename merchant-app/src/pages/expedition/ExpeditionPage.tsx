@@ -25,6 +25,7 @@ import { useAuth } from '@/auth/auth-context'
 import { formatRequestRef, toUserFacingError } from '@/lib/user-error'
 import { AssignLivreurDialog } from '@/components/livreur/AssignLivreurDialog'
 import { PageHeaderRow, SegmentTabs } from '@/components/layout/PageHeaderRow'
+import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { StickyTableShell } from '@/components/layout/StickyTableShell'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
@@ -1143,49 +1144,97 @@ export function ExpeditionPage() {
     </Card>
   )
 
-  const headerActions = (
-    <>
+  const primaryAction =
+    stationOn && toPrintCount > 0 ? (
+      <Button type="button" variant="primary" size="sm" loading={busy === 'print'} disabled={busy !== null} onClick={onPrintAll}>
+        <Printer />
+        <span className="max-md:hidden">{t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', { count: toPrintCount })}</span>
+        <span className="md:hidden">{toPrintCount}</span>
+      </Button>
+    ) : stationOn && readyTotal > 0 ? (
       <Button
         type="button"
-        variant="secondary"
-        onClick={() => {
-          setRightTab('livreurs')
-          setHistoryRequest((n) => n + 1)
-        }}
+        variant="primary"
+        size="sm"
+        disabled={sending || busy !== null}
+        onClick={() => startSend()}
       >
-        {t('exp.header.history')}
-      </Button>
-      {stationOn ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <IconButton variant="secondary" size="icon" label={t('orders.moreActions')} icon={<MoreHorizontal />} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setReprintOpen(true)}>
-              <Printer />
-              {t('exp.menu.reprint')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-      {stationOn && readyTotal > 0 ? (
-        <Button
-          type="button"
-          variant={toPrintCount > 0 ? 'secondary' : 'primary'}
-          disabled={sending || busy !== null}
-          onClick={() => startSend()}
-        >
-          <Send />
+        <Send />
+        <span className="max-md:hidden">
           {t(readyGroups.length > 1 ? 'exp.group.sendAll' : 'exp.group.send', { count: readyTotal })}
-        </Button>
-      ) : null}
-      {stationOn && toPrintCount > 0 ? (
-        <Button type="button" variant="primary" loading={busy === 'print'} disabled={busy !== null} onClick={onPrintAll}>
-          <Printer />
-          {t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', { count: toPrintCount })}
-        </Button>
-      ) : null}
-    </>
+        </span>
+        <span className="md:hidden">{readyTotal}</span>
+      </Button>
+    ) : null
+
+  const headerActions = (
+    <ResponsiveHeaderActions
+      primary={primaryAction}
+      overflow={[
+        {
+          id: 'history',
+          label: t('exp.header.history'),
+          onSelect: () => {
+            setRightTab('livreurs')
+            setHistoryRequest((n) => n + 1)
+          },
+        },
+        ...(stationOn
+          ? [
+              {
+                id: 'reprint',
+                label: t('exp.menu.reprint'),
+                icon: <Printer />,
+                onSelect: () => setReprintOpen(true),
+              },
+            ]
+          : []),
+      ]}
+      desktop={
+        <>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setRightTab('livreurs')
+              setHistoryRequest((n) => n + 1)
+            }}
+          >
+            {t('exp.header.history')}
+          </Button>
+          {stationOn ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton variant="secondary" size="icon" label={t('orders.moreActions')} icon={<MoreHorizontal />} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setReprintOpen(true)}>
+                  <Printer />
+                  {t('exp.menu.reprint')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+          {stationOn && readyTotal > 0 ? (
+            <Button
+              type="button"
+              variant={toPrintCount > 0 ? 'secondary' : 'primary'}
+              disabled={sending || busy !== null}
+              onClick={() => startSend()}
+            >
+              <Send />
+              {t(readyGroups.length > 1 ? 'exp.group.sendAll' : 'exp.group.send', { count: readyTotal })}
+            </Button>
+          ) : null}
+          {stationOn && toPrintCount > 0 ? (
+            <Button type="button" variant="primary" loading={busy === 'print'} disabled={busy !== null} onClick={onPrintAll}>
+              <Printer />
+              {t(toPrintCount === 1 ? 'exp.header.print.one' : 'exp.header.print', { count: toPrintCount })}
+            </Button>
+          ) : null}
+        </>
+      }
+    />
   )
 
   return (

@@ -1,7 +1,7 @@
 import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { motion } from 'motion/react'
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode, type RefObject } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { RailTooltip } from '@/components/layout/sidebar-rail'
@@ -115,11 +115,17 @@ export function SidebarBrand({
   collapsed,
   onToggle,
   canExpand = true,
+  expanded,
+  toggleRef,
 }: {
   collapsed: boolean
   onToggle: () => void
-  /** False below lg, where the rail is forced and cannot expand. */
+  /** False when the control must not open anything (rare). */
   canExpand?: boolean
+  /** When the control opens an overlay drawer, reflect open state for a11y. */
+  expanded?: boolean
+  /** Focus target after closing the overlay drawer (tablet brand control). */
+  toggleRef?: RefObject<HTMLButtonElement | null>
 }) {
   const { t, locale } = useI18n()
   return (
@@ -129,9 +135,12 @@ export function SidebarBrand({
       ) : collapsed ? (
         <RailTooltip label={t('nav.expand')} hint={SIDEBAR_TOGGLE_SHORTCUT}>
           <button
+            ref={toggleRef}
             type="button"
             onClick={onToggle}
-            aria-label={t('nav.expand')}
+            aria-label={expanded ? t('nav.closeMenu') : t('nav.openMenu')}
+            aria-expanded={expanded}
+            aria-controls={expanded != null ? 'app-nav-drawer' : undefined}
             aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
             className="group relative mx-auto flex size-[40px] shrink-0 items-center justify-center rounded-[10px] text-neutral-100 outline-none transition-colors duration-150 hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:ring-2 focus-visible:ring-white/30 motion-reduce:transition-none"
           >
@@ -177,17 +186,24 @@ export function SidebarBrand({
   )
 }
 
+export type ShellLayoutMode = 'desktop' | 'tablet' | 'phone'
+
 export function ShellFrame({
   sidebar,
   children,
   collapsed = false,
+  layoutMode = 'desktop',
 }: {
-  sidebar: ReactNode
+  sidebar?: ReactNode
   children: ReactNode
   collapsed?: boolean
+  /** phone = no rail, flush panel; tablet = 64 px rail + drawer overlays; desktop = current. */
+  layoutMode?: ShellLayoutMode
 }) {
   const motionEnabled = useMotionEnabled()
   const [expandedWidth, setExpandedWidth] = useState(readExpandedSidebarWidth)
+  const phone = layoutMode === 'phone'
+  const tablet = layoutMode === 'tablet'
 
   useEffect(() => {
     const sync = () => setExpandedWidth(readExpandedSidebarWidth())
@@ -197,22 +213,36 @@ export function ShellFrame({
     return () => observer.disconnect()
   }, [])
 
+  const asideWidth = phone ? 0 : tablet || collapsed ? SIDEBAR_RAIL_WIDTH : expandedWidth
+
   return (
     <div className={cn(academyShell, 'flex h-svh bg-surface-0')}>
-      <motion.aside
-        initial={false}
-        animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : expandedWidth }}
-        transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-nav font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased"
-        style={shopifyFont}
-      >
-        {sidebar}
-      </motion.aside>
-      {/* §5: main panel radius 16px, 4px inset on top/end/bottom (0 toward sidebar) */}
+      {!phone ? (
+        <motion.aside
+          initial={false}
+          animate={{ width: asideWidth }}
+          transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
+          className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-nav font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased"
+          style={shopifyFont}
+        >
+          {sidebar}
+        </motion.aside>
+      ) : null}
+      {/* §5: main panel radius 16px, 4px inset — phone: full bleed, no top radius */}
       <div
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[var(--panel-inset)] pt-[var(--panel-inset)] pe-[var(--panel-inset)]"
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+          phone
+            ? 'p-0'
+            : 'pb-[var(--panel-inset)] pt-[var(--panel-inset)] pe-[var(--panel-inset)]',
+        )}
       >
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-surface-1 shadow-card">
+        <div
+          className={cn(
+            'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-1 shadow-card',
+            phone ? 'rounded-none' : 'rounded-[var(--radius-panel)]',
+          )}
+        >
           {children}
         </div>
       </div>

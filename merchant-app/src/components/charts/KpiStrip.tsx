@@ -111,7 +111,11 @@ function KpiStripView({
       <div
         role="group"
         aria-label={ariaLabel}
-        className={cn('flex items-stretch overflow-x-auto rounded-xl bg-card p-2 shadow-card', className)}
+        className={cn(
+          // Soft fade at the trailing edge on narrow screens; snap for phone swipe.
+          'relative flex items-stretch overflow-x-auto scroll-smooth rounded-xl bg-card p-2 shadow-card snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-md:rtl:[mask-image:linear-gradient(to_left,black_calc(100%-1.5rem),transparent)]',
+          className,
+        )}
       >
         {leading ? <div className="me-2 flex shrink-0 items-stretch">{leading}</div> : null}
         {items.map((item, i) => {
@@ -138,7 +142,7 @@ function KpiStripView({
               onClick={item.onClick}
               aria-pressed={item.onClick ? item.active : undefined}
               className={cn(
-                'flex min-w-36 flex-1 items-end justify-between gap-3 rounded-lg px-4 py-2 text-start transition-colors',
+                'flex min-w-36 flex-1 snap-start items-end justify-between gap-3 rounded-lg px-4 py-2 text-start transition-colors',
                 i > 0 && 'border-s border-surface-border-subtle',
                 'hover:bg-surface-hover',
                 item.active && 'bg-surface-hover',

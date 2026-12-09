@@ -36,7 +36,7 @@ import {
   VolumeX,
   XCircle,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
 import { SkeletonBar, Spinner, TweenNumber, toast, useMotionEnabled } from '@afterlead/ui'
@@ -162,6 +162,7 @@ import { describeConfirmationOrderChanges } from '@/pages/orders/confirmation-or
 import { isOrderChangedByOtherError } from '@/pages/orders/confirmation-outcome-errors'
 import { useConfirmationOrderTabLock } from '@/lib/confirmation-tab-lock'
 import { PendingSyncChip } from '@/pages/orders/PendingSyncChip'
+import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
 import {
   addressPatch,
@@ -1250,6 +1251,7 @@ export function ConfirmationQueuePage() {
   const { token, user } = useAuth()
   const canDefinePacks = canManageApps(user)
   const { t } = useI18n()
+  const navigate = useNavigate()
   const queryScope = useQueryScope()
   const sessionQ = useConfirmationSessionQuery(token, queryScope)
   const setSessionCache = useSetConfirmationSession()
@@ -2942,7 +2944,7 @@ export function ConfirmationQueuePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-card" style={dtFont}>
-      <header className="sticky top-0 z-10 flex h-[52px] shrink-0 flex-wrap items-center gap-2 border-b border-surface-border-subtle bg-card px-4 dark:border-white/[0.06]">
+      <header className="sticky top-0 z-10 flex h-[52px] shrink-0 items-center gap-2 overflow-x-auto border-b border-surface-border-subtle bg-card px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:px-3 dark:border-white/[0.06]">
         <div className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
           <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#2f6fde] text-delta font-semibold text-white">
             {agentInitials(state.agent.name)}
@@ -2953,9 +2955,9 @@ export function ConfirmationQueuePage() {
           ) : null}
         </div>
 
-        <span className="ms-2 flex items-center gap-2 text-body-md text-muted-foreground">
+        <span className="ms-2 flex min-w-0 items-center gap-2 text-body-md text-muted-foreground">
           <span
-            className="h-[6px] w-[160px] overflow-hidden rounded-full bg-fill-active"
+            className="hidden h-[6px] w-[160px] overflow-hidden rounded-full bg-fill-active md:block"
             role="progressbar"
             aria-valuenow={stats.processedInSession}
             aria-valuemin={0}
@@ -2970,7 +2972,7 @@ export function ConfirmationQueuePage() {
               style={{ transform: `scaleX(${progressPct})` }}
             />
           </span>
-          <span className="tabular-nums">
+          <span className="truncate tabular-nums">
             {t('confirmationQueue.session.progress', {
               processed: stats.processedInSession,
               goal: stats.dailyGoal,
@@ -2978,14 +2980,14 @@ export function ConfirmationQueuePage() {
           </span>
         </span>
 
-        <span className={sessionStatChip} title={t('confirmationQueue.stat.confirmedTitle')}>
+        <span className={cn(sessionStatChip, 'max-md:hidden')} title={t('confirmationQueue.stat.confirmedTitle')}>
           <Check className="size-3.5 text-muted-foreground" aria-hidden />
           <span className="font-semibold text-foreground tabular-nums">
             <TweenNumber value={stats.confirmedInSession} />
           </span>
           {t('confirmationQueue.stat.confirmed')}
         </span>
-        <span className={sessionStatChip}>
+        <span className={cn(sessionStatChip, 'max-md:hidden')}>
           <span className="font-semibold text-foreground tabular-nums">
             <TweenNumber value={stats.waiting} />
           </span>
@@ -3002,146 +3004,274 @@ export function ConfirmationQueuePage() {
 
         <span className="min-w-2 flex-1" />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {upsellSummary ? (
-            <Link
-              to="/app/orders/mes-points"
-              className={sessionStatChip}
-              title={t('upsell.points.myPoints')}
-            >
-              {t('confirmationQueue.points.monthShort', {
-                n: Math.round(upsellSummary.monthValidated),
-              })}
-            </Link>
-          ) : (
-            <span className={sessionStatChip}>
-              {t('confirmationQueue.points.monthShort', { n: 0 })}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setSoundOn((v) => {
-                const next = !v
-                try {
-                  storageSet('confirmationSound', next ? '1' : '0')
-                } catch {
-                  /* ignore */
-                }
-                if (next) playNewOrderChime()
-                return next
-              })
-            }}
-            className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover"
-            title={
-              soundOn ? t('confirmationQueue.sound.on') : t('confirmationQueue.sound.off')
-            }
-          >
-            {soundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setHelpOpen(true)}
-            className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover"
-            title={t('confirmationQueue.shortcutsButton')}
-          >
-            <HelpCircle className="size-4" />
-          </button>
-          {state.state === 'NO_SESSION' || state.state === 'ENDED' ? (
-            <Button
-              type="button"
-              disabled={busy || state.callHoursOpen === false}
-              title={state.callHoursOpen === false ? closedLabel : undefined}
-              onClick={() => void onStart()}
-              className="h-9"
-            >
-              <Play className="size-3.5" />
-              {t('confirmationQueue.session.start')}
-            </Button>
-          ) : (
-            <>
-              {paused ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy || state.callHoursOpen === false}
-                  title={state.callHoursOpen === false ? closedLabel : undefined}
-                  onClick={() =>
-                    void run(async () => {
-                      applySession(await resumeConfirmationSession(token!))
-                      await loadNext()
-                    })
-                  }
-                >
-                  <Play className="size-3.5" />
-                  {t('confirmationQueue.resume')}
-                </Button>
-              ) : (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="outline" disabled={busy}>
-                      <Pause className="size-3.5" />
-                      {t('confirmationQueue.pause')}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>{t('confirmationQueue.pauseReason')}</DropdownMenuLabel>
-                    {(
-                      [
-                        ['lunch', 'confirmationQueue.pause.lunch'],
-                        ['break', 'confirmationQueue.pause.break'],
-                        ['other', 'confirmationQueue.pause.other'],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <DropdownMenuItem
-                        key={id}
-                        onSelect={() =>
-                          void run(async () => {
-                            applySession(await pauseConfirmationSession(token!, id))
-                            setOrder(null)
-                          })
-                        }
-                      >
-                        {t(label)}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
+        <ResponsiveHeaderActions
+          primary={
+            state.state === 'NO_SESSION' || state.state === 'ENDED' ? (
               <Button
                 type="button"
+                size="sm"
+                disabled={busy || state.callHoursOpen === false}
+                title={state.callHoursOpen === false ? closedLabel : undefined}
+                onClick={() => void onStart()}
+                className="h-9"
+              >
+                <Play className="size-3.5" />
+                {t('confirmationQueue.session.start')}
+              </Button>
+            ) : paused ? (
+              <Button
+                type="button"
+                size="sm"
                 variant="outline"
-                disabled={busy}
-                className="text-critical-strong dark:text-[#ff8a80]"
+                disabled={busy || state.callHoursOpen === false}
+                title={state.callHoursOpen === false ? closedLabel : undefined}
                 onClick={() =>
                   void run(async () => {
-                    const snap = state.session
-                      ? {
-                          agentName: state.agent.name,
-                          processed: state.session.processedCount,
-                          confirmed: state.session.confirmedCount,
-                          durationMs: sessionActiveDurationMs(state.session),
-                          waiting: state.stats.waiting,
-                        }
-                      : null
-                    const ended = await endConfirmationSession(token!)
-                    applySession(ended)
-                    setOrder(null)
-                    if (snap) {
-                      setEndSummary({
-                        ...snap,
-                        waiting: ended.stats.waiting,
-                      })
-                    }
+                    applySession(await resumeConfirmationSession(token!))
+                    await loadNext()
                   })
                 }
               >
-                <Square className="size-3.5" />
-                {t('confirmationQueue.session.end')}
+                <Play className="size-3.5" />
+                {t('confirmationQueue.resume')}
               </Button>
-            </>
-          )}
-        </div>
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" size="sm" variant="outline" disabled={busy}>
+                    <Pause className="size-3.5" />
+                    {t('confirmationQueue.pause')}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>{t('confirmationQueue.pauseReason')}</DropdownMenuLabel>
+                  {(
+                    [
+                      ['lunch', 'confirmationQueue.pause.lunch'],
+                      ['break', 'confirmationQueue.pause.break'],
+                      ['other', 'confirmationQueue.pause.other'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <DropdownMenuItem
+                      key={id}
+                      onSelect={() =>
+                        void run(async () => {
+                          applySession(await pauseConfirmationSession(token!, id))
+                          setOrder(null)
+                        })
+                      }
+                    >
+                      {t(label)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
+          }
+          overflow={[
+            {
+              id: 'points',
+              label: t('confirmationQueue.points.monthShort', {
+                n: Math.round(upsellSummary?.monthValidated ?? 0),
+              }),
+              onSelect: () => navigate('/app/orders/mes-points'),
+            },
+            {
+              id: 'sound',
+              label: soundOn ? t('confirmationQueue.sound.on') : t('confirmationQueue.sound.off'),
+              onSelect: () => {
+                setSoundOn((v) => {
+                  const next = !v
+                  try {
+                    storageSet('confirmationSound', next ? '1' : '0')
+                  } catch {
+                    /* ignore */
+                  }
+                  if (next) playNewOrderChime()
+                  return next
+                })
+              },
+            },
+            {
+              id: 'help',
+              label: t('confirmationQueue.shortcutsButton'),
+              onSelect: () => setHelpOpen(true),
+            },
+            ...(state.state !== 'NO_SESSION' && state.state !== 'ENDED'
+              ? [
+                  {
+                    id: 'end',
+                    label: t('confirmationQueue.session.end'),
+                    disabled: busy,
+                    onSelect: () => {
+                      void run(async () => {
+                        const snap = state.session
+                          ? {
+                              agentName: state.agent.name,
+                              processed: state.session.processedCount,
+                              confirmed: state.session.confirmedCount,
+                              durationMs: sessionActiveDurationMs(state.session),
+                              waiting: state.stats.waiting,
+                            }
+                          : null
+                        const ended = await endConfirmationSession(token!)
+                        applySession(ended)
+                        setOrder(null)
+                        if (snap) {
+                          setEndSummary({
+                            ...snap,
+                            waiting: ended.stats.waiting,
+                          })
+                        }
+                      })
+                    },
+                  },
+                ]
+              : []),
+          ]}
+          desktop={
+            <div className="flex flex-wrap items-center gap-2">
+              {upsellSummary ? (
+                <Link
+                  to="/app/orders/mes-points"
+                  className={sessionStatChip}
+                  title={t('upsell.points.myPoints')}
+                >
+                  {t('confirmationQueue.points.monthShort', {
+                    n: Math.round(upsellSummary.monthValidated),
+                  })}
+                </Link>
+              ) : (
+                <span className={sessionStatChip}>
+                  {t('confirmationQueue.points.monthShort', { n: 0 })}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSoundOn((v) => {
+                    const next = !v
+                    try {
+                      storageSet('confirmationSound', next ? '1' : '0')
+                    } catch {
+                      /* ignore */
+                    }
+                    if (next) playNewOrderChime()
+                    return next
+                  })
+                }}
+                className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover"
+                title={
+                  soundOn ? t('confirmationQueue.sound.on') : t('confirmationQueue.sound.off')
+                }
+              >
+                {soundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover"
+                title={t('confirmationQueue.shortcutsButton')}
+              >
+                <HelpCircle className="size-4" />
+              </button>
+              {state.state === 'NO_SESSION' || state.state === 'ENDED' ? (
+                <Button
+                  type="button"
+                  disabled={busy || state.callHoursOpen === false}
+                  title={state.callHoursOpen === false ? closedLabel : undefined}
+                  onClick={() => void onStart()}
+                  className="h-9"
+                >
+                  <Play className="size-3.5" />
+                  {t('confirmationQueue.session.start')}
+                </Button>
+              ) : (
+                <>
+                  {paused ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy || state.callHoursOpen === false}
+                      title={state.callHoursOpen === false ? closedLabel : undefined}
+                      onClick={() =>
+                        void run(async () => {
+                          applySession(await resumeConfirmationSession(token!))
+                          await loadNext()
+                        })
+                      }
+                    >
+                      <Play className="size-3.5" />
+                      {t('confirmationQueue.resume')}
+                    </Button>
+                  ) : (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="outline" disabled={busy}>
+                          <Pause className="size-3.5" />
+                          {t('confirmationQueue.pause')}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuLabel>{t('confirmationQueue.pauseReason')}</DropdownMenuLabel>
+                        {(
+                          [
+                            ['lunch', 'confirmationQueue.pause.lunch'],
+                            ['break', 'confirmationQueue.pause.break'],
+                            ['other', 'confirmationQueue.pause.other'],
+                          ] as const
+                        ).map(([id, label]) => (
+                          <DropdownMenuItem
+                            key={id}
+                            onSelect={() =>
+                              void run(async () => {
+                                applySession(await pauseConfirmationSession(token!, id))
+                                setOrder(null)
+                              })
+                            }
+                          >
+                            {t(label)}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    className="text-critical-strong dark:text-[#ff8a80]"
+                    onClick={() =>
+                      void run(async () => {
+                        const snap = state.session
+                          ? {
+                              agentName: state.agent.name,
+                              processed: state.session.processedCount,
+                              confirmed: state.session.confirmedCount,
+                              durationMs: sessionActiveDurationMs(state.session),
+                              waiting: state.stats.waiting,
+                            }
+                          : null
+                        const ended = await endConfirmationSession(token!)
+                        applySession(ended)
+                        setOrder(null)
+                        if (snap) {
+                          setEndSummary({
+                            ...snap,
+                            waiting: ended.stats.waiting,
+                          })
+                        }
+                      })
+                    }
+                  >
+                    <Square className="size-3.5" />
+                    {t('confirmationQueue.session.end')}
+                  </Button>
+                </>
+              )}
+            </div>
+          }
+        />
       </header>
 
       {error ? (

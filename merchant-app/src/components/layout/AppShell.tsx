@@ -40,6 +40,9 @@ import {
   sidebarFadeClass,
   useSidebarCollapsedState,
 } from '@/components/layout/shell-frame'
+import { MobileTopbar } from '@/components/layout/mobile-topbar'
+import { NavDrawer } from '@/components/layout/nav-drawer'
+import { useShellLayoutMode } from '@/components/layout/use-breakpoint'
 import {
   RailGroup,
   RailLink,
@@ -100,20 +103,6 @@ import { sendHeartbeat } from '@/lib/team-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-
-function useBelowLg() {
-  const [below, setBelow] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)')
-    const onChange = () => setBelow(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return below
-}
 
 type NavSectionId = 'orders' | 'warehouse' | 'shipping' | 'products' | 'finance' | 'analytics'
 
@@ -210,9 +199,22 @@ export function AppShell() {
   const { t } = useI18n()
   const { user, token } = useAuth()
   const { collapsed: collapsedPref, toggle } = useSidebarCollapsedState(user?.id)
-  const belowLg = useBelowLg()
-  const collapsed = collapsedPref || belowLg
-  const sidebarState = useMemo(() => ({ collapsed, toggle }), [collapsed, toggle])
+  const layoutMode = useShellLayoutMode()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null)
+  const brandToggleRef = useRef<HTMLButtonElement | null>(null)
+  /** Desktop: user pref. Tablet/phone rail (or none): always icon rail when present. */
+  const collapsed = layoutMode === 'desktop' ? collapsedPref : true
+  const toggleNav = useCallback(() => {
+    if (layoutMode === 'desktop') toggle()
+    else setDrawerOpen((o) => !o)
+  }, [layoutMode, toggle])
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  const sidebarState = useMemo(() => ({ collapsed, toggle: toggleNav }), [collapsed, toggleNav])
+  const drawerSidebarState = useMemo(
+    () => ({ collapsed: false, toggle: closeDrawer }),
+    [closeDrawer],
+  )
 
   useEffect(() => {
     ensureClientPrefsHydrated(token, user?.id ?? null, user?.tenantId ?? null)
@@ -244,17 +246,19 @@ export function AppShell() {
   }, [user?.tenantLogo])
 
   useEffect(() => {
-    if (belowLg) return
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.code === SIDEBAR_TOGGLE_CODE) {
         event.preventDefault()
-        toggle()
+        toggleNav()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [belowLg, toggle])
+  }, [toggleNav])
   const location = useLocation()
+  useEffect(() => {
+    setDrawerOpen(false)
+  }, [location.pathname])
   const mainRef = useRef<HTMLElement>(null)
   useScrollRestoration(mainRef, location.pathname, useNavigationType())
   const outlet = useOutlet()
@@ -525,197 +529,201 @@ export function AppShell() {
     activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
   }, [navLocation.pathname, collapsed])
 
+  const sidebarChrome = (rail: boolean) => (
+    <div
+      className="contents"
+      onPointerOver={(event) => prefetchFromEvent(event.target)}
+      onFocus={(event) => prefetchFromEvent(event.target)}
+      onClick={(event) => {
+        if (rail) return
+        const a = event.target instanceof Element ? event.target.closest('a[href]') : null
+        if (a) closeDrawer()
+      }}
+    >
+      <SidebarBrand
+        collapsed={rail}
+        onToggle={toggleNav}
+        canExpand
+        expanded={layoutMode !== 'desktop' ? drawerOpen : undefined}
+        toggleRef={rail && layoutMode === 'tablet' ? brandToggleRef : undefined}
+      />
+      <div className="sticky top-0 z-20 shrink-0 bg-sidebar pb-1">
+        <SidebarSearch collapsed={rail} />
+      </div>
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={rail ? navScrollRef : undefined}
+          className="sidebar-nav-scroll absolute inset-0 overflow-x-hidden overflow-y-auto"
+        >
+          <nav
+            className={cn('flex flex-col pb-1 pt-1', rail ? railStackClass : 'gap-[2px]')}
+            aria-label={t('nav.app')}
+          >
+            {rail ? (
+              <RailLink to="/app" end icon={<Home />} label={t('nav.home')} />
+            ) : (
+              <NavLink to="/app" end className={({ isActive }) => shellNavClass({ isActive })}>
+                <Home />
+                <span className={sidebarFadeClass(false)}>{t('nav.home')}</span>
+              </NavLink>
+            )}
+
+            {moduleEnabled('orders') && ordersChildren.length > 0 ? (
+              <SidebarSection
+                id="orders"
+                token={token}
+                collapsed={rail}
+                active={ordersActive}
+                title={t('nav.orders')}
+                toggleLabel={t('nav.orders.toggle')}
+                icon={<ShoppingCart />}
+                items={ordersChildren}
+                renderItems={renderItems}
+                flyoutItems={flyout}
+                itemBadge={itemBadge}
+                badge={flowBadges.toConfirm.value}
+                badgeLabel={flowBadges.toConfirm.label}
+              />
+            ) : null}
+
+            {warehouseChildren.length > 0 ? (
+              <SidebarSection
+                id="warehouse"
+                token={token}
+                collapsed={rail}
+                active={warehouseActive}
+                title={t('nav.warehouse')}
+                toggleLabel={t('nav.warehouse.toggle')}
+                icon={<Warehouse />}
+                items={warehouseChildren}
+                renderItems={renderItems}
+                flyoutItems={flyout}
+                itemBadge={itemBadge}
+                badge={flowBadges.toPack.value}
+                badgeLabel={flowBadges.toPack.label}
+              />
+            ) : null}
+
+            {moduleEnabled('orders') && shippingChildren.length > 0 ? (
+              <SidebarSection
+                id="shipping"
+                token={token}
+                collapsed={rail}
+                active={shippingActive}
+                title={t('nav.shipping')}
+                toggleLabel={t('nav.shipping.toggle')}
+                icon={<Truck />}
+                items={shippingChildren}
+                renderItems={renderItems}
+                flyoutItems={flyout}
+                itemBadge={itemBadge}
+                badge={flowBadges.shipping.value}
+                badgeLabel={flowBadges.shipping.label}
+              />
+            ) : null}
+
+            {moduleEnabled('products') && productsChildren.length > 0 ? (
+              <SidebarSection
+                id="products"
+                token={token}
+                collapsed={rail}
+                active={productsActive}
+                title={t('nav.products')}
+                toggleLabel={t('nav.products.toggle')}
+                icon={<Package />}
+                items={productsChildren}
+                renderItems={renderItems}
+                flyoutItems={flyout}
+                itemBadge={itemBadge}
+              />
+            ) : null}
+
+            {moduleEnabled('finance') && financeChildren.length > 0 ? (
+              rail ? (
+                <RailLink to="/app/finance" end icon={<Wallet />} label={t('nav.finance')} />
+              ) : (
+                <NavLink to="/app/finance" end className={({ isActive }) => shellNavClass({ isActive })}>
+                  <Wallet />
+                  <span className={sidebarFadeClass(false)}>{t('nav.finance')}</span>
+                </NavLink>
+              )
+            ) : null}
+
+            {analyticsChildren.length > 0 ? (
+              rail ? (
+                <RailLink to="/app/analytics" end icon={<BarChart3 />} label={t('nav.analytics')} />
+              ) : (
+                <NavLink to="/app/analytics" end className={({ isActive }) => shellNavClass({ isActive })}>
+                  <BarChart3 />
+                  <span className={sidebarFadeClass(false)}>{t('nav.analytics')}</span>
+                </NavLink>
+              )
+            ) : null}
+          </nav>
+        </div>
+      </div>
+      {rail ? (
+        <div className={cn('mt-[8px] shrink-0 border-t border-white/[0.06] pt-2', railStackClass)}>
+          {moduleEnabled('pos') && !isPreparateur ? (
+            <RailLink to="/app/pos" icon={<Store />} label={t('nav.pos')} />
+          ) : null}
+          <RailLink to="/app/settings" icon={<Settings />} label={t('nav.settings')} />
+          <div className="flex flex-col items-center gap-[4px]">
+            <AccountSwitcher />
+            <BugReportNavButton />
+          </div>
+        </div>
+      ) : (
+        <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
+          {moduleEnabled('pos') && !isPreparateur ? (
+            <NavLink to="/app/pos" className={({ isActive }) => shellNavClass({ isActive })}>
+              <Store />
+              <span className={sidebarFadeClass(false)}>{t('nav.pos')}</span>
+            </NavLink>
+          ) : null}
+          <NavLink to="/app/settings" className={({ isActive }) => shellNavClass({ isActive })}>
+            <Settings />
+            <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
+          </NavLink>
+          <div className="flex shrink-0 items-center gap-[4px]">
+            <div className="min-w-0 flex-1">
+              <AccountSwitcher />
+            </div>
+            <BugReportNavButton />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <SidebarStateProvider value={sidebarState}>
       <ShellFrame
         collapsed={collapsed}
+        layoutMode={layoutMode}
         sidebar={
-          <UNSAFE_LocationContext.Provider value={sidebarLocationContext}>
-          <div
-            className="contents"
-            onPointerOver={(event) => prefetchFromEvent(event.target)}
-            onFocus={(event) => prefetchFromEvent(event.target)}
-          >
-            <SidebarBrand collapsed={collapsed} onToggle={toggle} canExpand={!belowLg} />
-            <div className="sticky top-0 z-20 shrink-0 bg-sidebar pb-1">
-              <SidebarSearch collapsed={collapsed} />
-            </div>
-            <div className="relative min-h-0 flex-1">
-              <div
-                ref={navScrollRef}
-                className="sidebar-nav-scroll absolute inset-0 overflow-x-hidden overflow-y-auto"
-              >
-                <nav
-                  className={cn('flex flex-col pb-1 pt-1', collapsed ? railStackClass : 'gap-[2px]')}
-                  aria-label={t('nav.app')}
-                >
-                  {collapsed ? (
-                    <RailLink to="/app" end icon={<Home />} label={t('nav.home')} />
-                  ) : (
-                    <NavLink to="/app" end className={({ isActive }) => shellNavClass({ isActive })}>
-                      <Home />
-                      <span className={sidebarFadeClass(false)}>{t('nav.home')}</span>
-                    </NavLink>
-                  )}
-
-                  {moduleEnabled('orders') && ordersChildren.length > 0 ? (
-                    <SidebarSection
-                      id="orders"
-                      token={token}
-                      collapsed={collapsed}
-                      active={ordersActive}
-                      title={t('nav.orders')}
-                      toggleLabel={t('nav.orders.toggle')}
-                      icon={<ShoppingCart />}
-                      items={ordersChildren}
-                      renderItems={renderItems}
-                      flyoutItems={flyout}
-                      itemBadge={itemBadge}
-                      badge={flowBadges.toConfirm.value}
-                      badgeLabel={flowBadges.toConfirm.label}
-                    />
-                  ) : null}
-
-                  {warehouseChildren.length > 0 ? (
-                    <SidebarSection
-                      id="warehouse"
-                      token={token}
-                      collapsed={collapsed}
-                      active={warehouseActive}
-                      title={t('nav.warehouse')}
-                      toggleLabel={t('nav.warehouse.toggle')}
-                      icon={<Warehouse />}
-                      items={warehouseChildren}
-                      renderItems={renderItems}
-                      flyoutItems={flyout}
-                      itemBadge={itemBadge}
-                      badge={flowBadges.toPack.value}
-                      badgeLabel={flowBadges.toPack.label}
-                    />
-                  ) : null}
-
-                  {moduleEnabled('orders') && shippingChildren.length > 0 ? (
-                    <SidebarSection
-                      id="shipping"
-                      token={token}
-                      collapsed={collapsed}
-                      active={shippingActive}
-                      title={t('nav.shipping')}
-                      toggleLabel={t('nav.shipping.toggle')}
-                      icon={<Truck />}
-                      items={shippingChildren}
-                      renderItems={renderItems}
-                      flyoutItems={flyout}
-                      itemBadge={itemBadge}
-                      badge={flowBadges.shipping.value}
-                      badgeLabel={flowBadges.shipping.label}
-                    />
-                  ) : null}
-
-                  {moduleEnabled('products') && productsChildren.length > 0 ? (
-                    <SidebarSection
-                      id="products"
-                      token={token}
-                      collapsed={collapsed}
-                      active={productsActive}
-                      title={t('nav.products')}
-                      toggleLabel={t('nav.products.toggle')}
-                      icon={<Package />}
-                      items={productsChildren}
-                      renderItems={renderItems}
-                      flyoutItems={flyout}
-                      itemBadge={itemBadge}
-                    />
-                  ) : null}
-
-                  {moduleEnabled('finance') && financeChildren.length > 0 ? (
-                    collapsed ? (
-                      <RailLink
-                        to="/app/finance"
-                        end
-                        icon={<Wallet />}
-                        label={t('nav.finance')}
-                      />
-                    ) : (
-                      <NavLink
-                        to="/app/finance"
-                        end
-                        className={({ isActive }) => shellNavClass({ isActive })}
-                      >
-                        <Wallet />
-                        <span className={sidebarFadeClass(false)}>{t('nav.finance')}</span>
-                      </NavLink>
-                    )
-                  ) : null}
-
-                  {analyticsChildren.length > 0 ? (
-                    collapsed ? (
-                      <RailLink
-                        to="/app/analytics"
-                        end
-                        icon={<BarChart3 />}
-                        label={t('nav.analytics')}
-                      />
-                    ) : (
-                      <NavLink
-                        to="/app/analytics"
-                        end
-                        className={({ isActive }) => shellNavClass({ isActive })}
-                      >
-                        <BarChart3 />
-                        <span className={sidebarFadeClass(false)}>{t('nav.analytics')}</span>
-                      </NavLink>
-                    )
-                  ) : null}
-                </nav>
-              </div>
-            </div>
-            {collapsed ? (
-              <div className={cn('mt-[8px] shrink-0 border-t border-white/[0.06] pt-2', railStackClass)}>
-                {moduleEnabled('pos') && !isPreparateur ? (
-                  <RailLink to="/app/pos" icon={<Store />} label={t('nav.pos')} />
-                ) : null}
-                <RailLink to="/app/settings" icon={<Settings />} label={t('nav.settings')} />
-                <div className="flex flex-col items-center gap-[4px]">
-                  <AccountSwitcher />
-                  <BugReportNavButton />
-                </div>
-              </div>
-            ) : (
-              <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
-                {moduleEnabled('pos') && !isPreparateur ? (
-                  <NavLink to="/app/pos" className={({ isActive }) => shellNavClass({ isActive })}>
-                    <Store />
-                    <span className={sidebarFadeClass(false)}>{t('nav.pos')}</span>
-                  </NavLink>
-                ) : null}
-                <NavLink to="/app/settings" className={({ isActive }) => shellNavClass({ isActive })}>
-                  <Settings />
-                  <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
-                </NavLink>
-                <div className="flex shrink-0 items-center gap-[4px]">
-                  <div className="min-w-0 flex-1">
-                    <AccountSwitcher />
-                  </div>
-                  <BugReportNavButton />
-                </div>
-              </div>
-            )}
-          </div>
-          </UNSAFE_LocationContext.Provider>
+          layoutMode === 'phone' ? undefined : (
+            <UNSAFE_LocationContext.Provider value={sidebarLocationContext}>
+              {sidebarChrome(layoutMode === 'desktop' ? collapsed : true)}
+            </UNSAFE_LocationContext.Provider>
+          )
         }
       >
         <NavProgressBar pendingKey={pendingLocation?.key ?? null} />
-        <ShellTopbar />
+        {layoutMode === 'phone' ? (
+          <MobileTopbar
+            menuOpen={drawerOpen}
+            onMenuToggle={toggleNav}
+            menuButtonRef={menuButtonRef}
+          />
+        ) : (
+          <ShellTopbar />
+        )}
         <KeyboardShortcutsHost />
         <ApiDownBanner />
         {location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         {location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          {/*
-            List pages own a StickyTableShell / orders scrollport.
-            Keep main from becoming a second vertical scroller on those routes.
-          */}
           <main
             ref={mainRef}
             className={cn(
@@ -730,7 +738,6 @@ export function AppShell() {
                 : 'overflow-auto',
             )}
           >
-            {/* Single boundary: on cold load the page's skeleton frame paints at once, on navigation the previous page stays. */}
             <Suspense
               fallback={
                 <div className="h-full min-h-0">
@@ -748,6 +755,27 @@ export function AppShell() {
         <ForcePasswordChangeDialog />
         <OfflineDrainDialog />
       </ShellFrame>
+
+      {layoutMode !== 'desktop' ? (
+        <NavDrawer
+          open={drawerOpen}
+          onOpenChange={(open) => {
+            setDrawerOpen(open)
+            if (!open) {
+              requestAnimationFrame(() => {
+                ;(layoutMode === 'phone' ? menuButtonRef : brandToggleRef).current?.focus()
+              })
+            }
+          }}
+          widthClass={layoutMode === 'phone' ? 'w-[min(280px,85vw)]' : 'w-[220px]'}
+        >
+          <SidebarStateProvider value={drawerSidebarState}>
+            <UNSAFE_LocationContext.Provider value={sidebarLocationContext}>
+              {sidebarChrome(false)}
+            </UNSAFE_LocationContext.Provider>
+          </SidebarStateProvider>
+        </NavDrawer>
+      ) : null}
     </SidebarStateProvider>
   )
 }

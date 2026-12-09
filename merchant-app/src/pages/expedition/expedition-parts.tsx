@@ -125,7 +125,9 @@ export function ExpeditionPipeline({
     <div
       role="group"
       aria-label={t('exp.counters.label')}
-      className="flex items-stretch overflow-x-auto rounded-xl bg-card p-1.5 shadow-card"
+      className={cn(
+        'flex items-stretch overflow-x-auto scroll-smooth rounded-xl bg-card p-1.5 shadow-card snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-md:rtl:[mask-image:linear-gradient(to_left,black_calc(100%-1.5rem),transparent)]',
+      )}
     >
       {order.map((key, i) => {
         const count = values[key]
@@ -153,7 +155,7 @@ export function ExpeditionPipeline({
             onClick={() => onPick(key)}
             aria-pressed={active === key || isNext}
             className={cn(
-              'flex min-w-[7.5rem] flex-1 flex-col items-start gap-0.5 rounded-[10px] px-3.5 py-2.5 text-start transition-[background-color,box-shadow]',
+              'flex min-w-[7.5rem] flex-1 snap-start flex-col items-start gap-0.5 rounded-[10px] px-3.5 py-2.5 text-start transition-[background-color,box-shadow]',
               motion && 'duration-[200ms] ease-[cubic-bezier(.2,.8,0,1)]',
               i > 0 && 'border-s border-surface-border-subtle',
               'hover:bg-surface-hover',

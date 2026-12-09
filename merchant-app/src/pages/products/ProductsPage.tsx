@@ -60,6 +60,7 @@ import {
 } from '@/components/data-table'
 import { VIRTUAL_ROWS_MIN, VirtualTableRows } from '@/components/data-table/virtual-rows'
 import { FloatingBar } from '@/components/layout/FloatingBar'
+import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { STICKY_SCROLL_ATTR, StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -621,7 +622,22 @@ export function ProductsPage() {
   const trulyEmpty = !loading && items.length === 0 && !filteredEmpty && !displayError
   const chrome = useStickyTableChrome()
 
-  const headerActions = (
+  const exportCatalog = () => {
+    if (!token) return
+    void exportProductsCatalog(token)
+      .then(({ csv }) => {
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = t('productsUi.csvFileName')
+        a.click()
+        URL.revokeObjectURL(url)
+      })
+      .catch((err: Error) => setError(err.message))
+  }
+
+  const headerActionsDesktop = (
     <div className="flex shrink-0 items-center gap-1.5">
       {canManage ? (
         <>
@@ -629,24 +645,7 @@ export function ProductsPage() {
             <Upload className="size-3.5" />
             {t('products.catalog.import')}
           </button>
-          <button
-            type="button"
-            className={btnSecondary}
-            onClick={() => {
-              if (!token) return
-              void exportProductsCatalog(token)
-                .then(({ csv }) => {
-                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-                  const url = URL.createObjectURL(blob)
-                  const a = document.createElement('a')
-                  a.href = url
-                  a.download = t('productsUi.csvFileName')
-                  a.click()
-                  URL.revokeObjectURL(url)
-                })
-                .catch((err: Error) => setError(err.message))
-            }}
-          >
+          <button type="button" className={btnSecondary} onClick={exportCatalog}>
             <Download className="size-3.5" />
             {t('products.catalog.export')}
           </button>
@@ -712,6 +711,43 @@ export function ProductsPage() {
         </Button>
       ) : null}
     </div>
+  )
+
+  const headerActions = (
+    <ResponsiveHeaderActions
+      primary={
+        canManage ? (
+          <Button type="button" variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-3.5" />
+            {t('products.catalog.create')}
+          </Button>
+        ) : null
+      }
+      overflow={[
+        ...(canManage
+          ? [
+              {
+                id: 'import',
+                label: t('products.catalog.import'),
+                icon: <Upload className="size-3.5" />,
+                onSelect: () => setImportOpen(true),
+              },
+              {
+                id: 'export',
+                label: t('products.catalog.export'),
+                icon: <Download className="size-3.5" />,
+                onSelect: exportCatalog,
+              },
+            ]
+          : []),
+        {
+          id: 'stock',
+          label: t('productsUi.manageStock'),
+          onSelect: () => navigate('/app/products/inventory'),
+        },
+      ]}
+      desktop={headerActionsDesktop}
+    />
   )
 
   function renderTableRows(): ReactNode {
@@ -918,7 +954,7 @@ export function ProductsPage() {
         style={dtFont}
       >
         <SurfaceCard className="shrink-0 overflow-hidden p-0 shadow-card">
-          <div className="grid grid-cols-2 divide-x divide-surface-border-subtle lg:grid-cols-4">
+          <div className="grid grid-cols-2 divide-x divide-surface-border-subtle overflow-x-auto lg:grid-cols-4 max-md:flex max-md:snap-x max-md:snap-mandatory max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
             {(
               [
                 {
@@ -954,7 +990,7 @@ export function ProductsPage() {
                   type="button"
                   onClick={k.onClick}
                   className={cn(
-                    'px-4 py-3 text-start transition-colors hover:bg-surface-hover',
+                    'min-w-[8.5rem] shrink-0 snap-start px-4 py-3 text-start transition-colors hover:bg-surface-hover max-md:flex-[0_0_auto] md:min-w-0 md:flex-1',
                     muted && 'opacity-50',
                   )}
                 >

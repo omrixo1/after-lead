@@ -52,6 +52,7 @@ import {
   PhoneOff,
   Pin,
   PinOff,
+  Plus,
   Printer,
   PrinterCheck,
   RotateCcw,
@@ -68,6 +69,7 @@ import {
 import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { FloatingBar } from '@/components/layout/FloatingBar'
+import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
@@ -4885,30 +4887,44 @@ export function OrdersRichPage() {
         aria-label={t('orders.kpi.strip')}
       />
       <OrdersHeaderActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
-        <div className="flex items-center gap-1.5">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <IconButton
-                icon={
-                  <RefreshIcon spinning={listBusy || listQ.isFetching || countsQ.isFetching || exactQ.isFetching} />
-                }
-                label={t('orders.reload')}
-                variant="secondary"
-                size="icon"
-                onClick={reload}
-              />
-            </TooltipTrigger>
-            <TooltipContent>
-              <UpdatedAgo since={updatedAtMs} />
-            </TooltipContent>
-          </Tooltip>
-          <Button type="button" variant="secondary" onClick={() => undefined}>
-            {t('orders.export')}
-          </Button>
-          <Button type="button" onClick={() => setCreateOpen(true)}>
-            {t('orders.create')}
-          </Button>
-        </div>
+        <ResponsiveHeaderActions
+          primary={
+            <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="size-3.5" />
+              {t('orders.create')}
+            </Button>
+          }
+          overflow={[
+            { id: 'reload', label: t('orders.reload'), onSelect: () => reload() },
+            { id: 'export', label: t('orders.export'), onSelect: () => undefined },
+          ]}
+          desktop={
+            <div className="flex items-center gap-1.5">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <IconButton
+                    icon={
+                      <RefreshIcon spinning={listBusy || listQ.isFetching || countsQ.isFetching || exactQ.isFetching} />
+                    }
+                    label={t('orders.reload')}
+                    variant="secondary"
+                    size="icon"
+                    onClick={reload}
+                  />
+                </TooltipTrigger>
+                <TooltipContent>
+                  <UpdatedAgo since={updatedAtMs} />
+                </TooltipContent>
+              </Tooltip>
+              <Button type="button" variant="secondary" onClick={() => undefined}>
+                {t('orders.export')}
+              </Button>
+              <Button type="button" onClick={() => setCreateOpen(true)}>
+                {t('orders.create')}
+              </Button>
+            </div>
+          }
+        />
       </OrdersHeaderActions>
 
       <SurfaceCard

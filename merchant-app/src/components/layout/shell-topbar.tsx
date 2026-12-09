@@ -32,7 +32,7 @@ type Crumb = {
 }
 
 /** Plus spécifique en premier — jamais Accueil hors de `/app` exact. */
-function buildCrumbs(): Crumb[] {
+export function buildShellCrumbs(): Crumb[] {
   return [
     {
       prefix: '/app/orders/confirmation',
@@ -97,7 +97,7 @@ export function ShellTopbar() {
   const { t } = useI18n()
   const { boutique } = useStoreScope()
   const isHome = pathname === '/app' || pathname === '/app/'
-  const crumbs = buildCrumbs()
+  const crumbs = buildShellCrumbs()
   const match = isHome
     ? null
     : crumbs.find((entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`))
@@ -112,7 +112,7 @@ export function ShellTopbar() {
 
   return (
     <header
-      className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-surface-border-subtle bg-surface-1 px-4"
+      className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-surface-border-subtle bg-surface-1 px-4 max-md:hidden"
       style={shopifyFont}
     >
       {accent ? (

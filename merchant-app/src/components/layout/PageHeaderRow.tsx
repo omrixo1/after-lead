@@ -122,9 +122,9 @@ export function PageHeaderRow({
   className?: string
 }) {
   return (
-    <div className={cn('flex h-12 items-center gap-2 px-5', className)}>
+    <div className={cn('flex h-12 items-center gap-2 px-5 max-md:px-3', className)}>
       {children}
-      {actions ? <div className="ms-auto flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+      {actions ? <div className="ms-auto flex min-w-0 shrink-0 items-center gap-1.5">{actions}</div> : null}
     </div>
   )
 }
