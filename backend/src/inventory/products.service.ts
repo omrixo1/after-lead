@@ -34,7 +34,11 @@ import { OffersService } from './offers.service'
 const STATS_CACHE_MS = 60_000
 const SEARCH_SETTINGS_TTL_MS = 30_000
 
-type SearchInvSettings = { stockSourceMode: StockSourceMode; reservationMode: string }
+type SearchInvSettings = {
+  stockSourceMode: StockSourceMode
+  reservationMode: string
+  masterConnectionId: string | null
+}
 const searchInvSettingsCache = new Map<string, { at: number; value: SearchInvSettings | null }>()
 
 async function loadSearchInvSettings(
@@ -45,10 +49,14 @@ async function loadSearchInvSettings(
   if (hit && Date.now() - hit.at < SEARCH_SETTINGS_TTL_MS) return hit.value
   const row = await prisma.tenantInventorySettings.findUnique({
     where: { tenantId },
-    select: { stockSourceMode: true, reservationMode: true },
+    select: { stockSourceMode: true, reservationMode: true, masterConnectionId: true },
   })
   const value = row
-    ? { stockSourceMode: row.stockSourceMode, reservationMode: String(row.reservationMode) }
+    ? {
+        stockSourceMode: row.stockSourceMode,
+        reservationMode: String(row.reservationMode),
+        masterConnectionId: row.masterConnectionId,
+      }
     : null
   searchInvSettingsCache.set(tenantId, { at: Date.now(), value })
   return value
@@ -56,6 +64,9 @@ async function loadSearchInvSettings(
 
 export type ProductStats = {
   activeProducts: number
+  /** Present after ProductStatus.DRAFT is migrated; omitted/0 until then. */
+  draftProducts?: number
+  archivedProducts: number
   stockValue: number | null
   stockValueMissingCosts: boolean
   lowStock: number
@@ -156,12 +167,12 @@ export class ProductsService {
     status?: ProductStatus
     page?: number
     pageSize?: number
+    /** Reuse an already-loaded bag engagement map (combined /page). */
+    bag?: Awaited<ReturnType<typeof loadBagEngaged>>
   }) {
     const page = Math.max(1, args.page ?? 1)
     const pageSize = Math.min(100, Math.max(1, args.pageSize ?? 25))
-    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
-      where: { tenantId: args.tenantId },
-    })
+    const invSettings = await loadSearchInvSettings(this.prisma, args.tenantId)
     const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
     const masterConnectionId = channelMode ? invSettings?.masterConnectionId ?? null : null
 
@@ -209,7 +220,7 @@ export class ProductsService {
         : {}),
     }
 
-    const [total, rows] = await Promise.all([
+    const [total, rows, bag] = await Promise.all([
       this.prisma.product.count({ where }),
       this.prisma.product.findMany({
         where,
@@ -244,6 +255,7 @@ export class ProductsService {
           },
         },
       }),
+      args.bag ? Promise.resolve(args.bag) : loadBagEngaged(this.prisma, args.tenantId),
     ])
 
     const externalBases = await this.externalBaseTitles(
@@ -254,7 +266,6 @@ export class ProductsService {
         )
       }),
     )
-    const bag = await loadBagEngaged(this.prisma, args.tenantId)
     let items = rows.map((p) =>
       this.mapListItem(p, { channelMode, masterConnectionId, boutiqueId: args.boutiqueId, externalBases, bag }),
     )
@@ -271,6 +282,20 @@ export class ProductsService {
       pageSize,
       pageCount: Math.max(1, Math.ceil(filteredTotal / pageSize)),
     }
+  }
+
+  /**
+   * Catalogue index: list + KPI stats in one round-trip, one bag-engagement load.
+   * Settings + bag load in parallel so list does not wait on a serial settings hop.
+   */
+  async page(args: Parameters<ProductsService['list']>[0]) {
+    const settings = await loadSearchInvSettings(this.prisma, args.tenantId)
+    const bag = await loadBagEngaged(this.prisma, args.tenantId, settings?.reservationMode ?? null)
+    const [list, stats] = await Promise.all([
+      this.list({ ...args, bag }),
+      this.stats(args.tenantId, bag),
+    ])
+    return { ...list, stats }
   }
 
   /**
@@ -527,11 +552,16 @@ export class ProductsService {
   private readonly statsCache = new Map<string, { at: number; data: ProductStats }>()
 
   /** Header KPIs of Produits. One SQL round trip; cached 60 s per tenant. */
-  async stats(tenantId: string): Promise<ProductStats> {
-    const hit = this.statsCache.get(tenantId)
-    if (hit && Date.now() - hit.at < STATS_CACHE_MS) return hit.data
-    const data = await this.computeStats(tenantId)
-    this.statsCache.set(tenantId, { at: Date.now(), data })
+  async stats(
+    tenantId: string,
+    bag?: Awaited<ReturnType<typeof loadBagEngaged>>,
+  ): Promise<ProductStats> {
+    if (!bag) {
+      const hit = this.statsCache.get(tenantId)
+      if (hit && Date.now() - hit.at < STATS_CACHE_MS) return hit.data
+    }
+    const data = await this.computeStats(tenantId, bag)
+    if (!bag) this.statsCache.set(tenantId, { at: Date.now(), data })
     return data
   }
 
@@ -547,7 +577,10 @@ export class ProductsService {
   }
   private readonly unmappedCache = new Map<string, { at: number; value: number }>()
 
-  private async computeStats(tenantId: string): Promise<ProductStats> {
+  private async computeStats(
+    tenantId: string,
+    bagIn?: Awaited<ReturnType<typeof loadBagEngaged>>,
+  ): Promise<ProductStats> {
     type Row = {
       productId: string
       productTitle: string
@@ -568,6 +601,7 @@ export class ProductsService {
       mode: string | null
       master: string | null
       activeProducts: number
+      archivedProducts: number
       unmapped: number
       categories: number
       rows: Row[]
@@ -613,6 +647,7 @@ export class ProductsService {
         'mode', (SELECT mode FROM s),
         'master', (SELECT master FROM s),
         'activeProducts', (SELECT COUNT(*) FROM "Product" WHERE "tenantId" = ${tenantId} AND status = 'ACTIVE'),
+        'archivedProducts', (SELECT COUNT(*) FROM "Product" WHERE "tenantId" = ${tenantId} AND status = 'ARCHIVED'),
         'unmapped', (
           SELECT COUNT(*) FROM "ProductMapping" m
           JOIN "AppConnection" c ON c.id = m."connectionId"
@@ -624,7 +659,7 @@ export class ProductsService {
     `
     const channelMode = data.mode === StockSourceMode.CHANNEL
     const masterConnectionId = channelMode ? data.master : null
-    const bag = await loadBagEngaged(this.prisma, tenantId)
+    const bag = bagIn ?? (await loadBagEngaged(this.prisma, tenantId))
 
     const byProduct = new Map<string, { title: string; variants: Row[] }>()
     for (const row of data.rows) {
@@ -679,6 +714,7 @@ export class ProductsService {
 
     return {
       activeProducts: Number(data.activeProducts),
+      archivedProducts: Number(data.archivedProducts ?? 0),
       stockValue: stockValueMissingCosts ? null : stockValue,
       stockValueMissingCosts,
       lowStock,

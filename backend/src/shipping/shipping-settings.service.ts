@@ -50,12 +50,17 @@ const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.T
 export class ShippingSettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Read-only path: findUnique (not upsert). Upsert-on-every-read was ~0.8–1.3 s on the
+   * pooler and showed up on every Expédition state() call.
+   */
   async getSettings(tenantId: string): Promise<ShippingSettingsView> {
-    const row = await this.prisma.tenantShippingSettings.upsert({
-      where: { tenantId },
-      create: { tenantId, updatedAt: new Date() },
-      update: {},
-    })
+    let row = await this.prisma.tenantShippingSettings.findUnique({ where: { tenantId } })
+    if (!row) {
+      row = await this.prisma.tenantShippingSettings.create({
+        data: { tenantId, updatedAt: new Date() },
+      })
+    }
     return this.toView(row)
   }
 

@@ -136,6 +136,7 @@ describe('ProductsService.stats (single query)', () => {
     const first = await stats.stats(tenantId)
     expect(first).toEqual({
       activeProducts: 6,
+      archivedProducts: 1,
       stockValue: 2 * 10 + 3 * 4,
       stockValueMissingCosts: false,
       lowStock: 1,

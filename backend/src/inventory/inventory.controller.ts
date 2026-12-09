@@ -1292,9 +1292,52 @@ export class InventoryController {
       status:
         status === 'ARCHIVED'
           ? ProductStatus.ARCHIVED
-          : status === 'ALL'
-            ? undefined
-            : ProductStatus.ACTIVE,
+          : status === 'DRAFT'
+            ? ProductStatus.DRAFT
+            : status === 'ALL'
+              ? undefined
+              : ProductStatus.ACTIVE,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    })
+  }
+
+  /** Catalogue index: list + stats, one bag load. Must be registered before `products/:id`. */
+  @RequirePermission('products.view')
+  @Get('products/page')
+  @TenantRoles(...ALL)
+  async productsPage(
+    @Req() req: AuthedRequest,
+    @Query('q') q?: string,
+    @Query('lowStock') lowStock?: string,
+    @Query('outOfStock') outOfStock?: string,
+    @Query('unmapped') unmapped?: string,
+    @Query('connectionId') connectionId?: string,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertStoreFilter(req, tenantId, boutiqueId)
+    return this.products.page({
+      tenantId,
+      q,
+      lowStock: lowStock === '1' || lowStock === 'true',
+      outOfStock: outOfStock === '1' || outOfStock === 'true',
+      unmapped: unmapped === '1' || unmapped === 'true',
+      connectionId,
+      boutiqueId: boutiqueId || undefined,
+      categoryId: categoryId || undefined,
+      status:
+        status === 'ARCHIVED'
+          ? ProductStatus.ARCHIVED
+          : status === 'DRAFT'
+            ? ProductStatus.DRAFT
+            : status === 'ALL'
+              ? undefined
+              : ProductStatus.ACTIVE,
       page: page ? Number(page) : undefined,
       pageSize: pageSize ? Number(pageSize) : undefined,
     })

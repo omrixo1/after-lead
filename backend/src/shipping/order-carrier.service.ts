@@ -7,8 +7,13 @@ import { CARRIER_NONE } from '../common/feature-flags'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { mapTnGovernorate } from '../orders/tn-governorates'
 import { PrismaService } from '../prisma/prisma.service'
-import { CarrierAccountsService, carrierRequiresDelegation, isUsableCarrierAccount } from './carrier-accounts.service'
-import { assertCarrierCallAllowed, MOCK_CARRIER_KEY } from './carrier-guard'
+import {
+  CarrierAccountsService,
+  carrierLabelRequired,
+  carrierRequiresDelegation,
+  isUsableCarrierAccount,
+} from './carrier-accounts.service'
+import { assertCarrierCallAllowed, isMockCarrierTenant, MOCK_CARRIER_KEY } from './carrier-guard'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { IntigoService } from './intigo/intigo.service'
 
@@ -112,28 +117,43 @@ export class OrderCarrierService implements OnModuleInit {
     }
   }
 
-  /** Active carriers an order can be assigned to / a parcel sent to (connected, or sandbox / in-house). */
+  /**
+   * Active carriers an order can be assigned to / a parcel sent to (connected, or sandbox / in-house).
+   * One findMany — no region-coverage fan-out (scan UI does not need coveredGovernorates here).
+   * Not cached: e2e and settings create accounts mid-session; change() must see them immediately.
+   */
   async choices(tenantId: string): Promise<CarrierChoice[]> {
-    const all = await this.accounts.list(tenantId)
-    const rows = await this.prisma.carrierAccount.findMany({
-      where: { tenantId, active: true },
-      select: { id: true, name: true, carrierKey: true, settingsJson: true },
-    })
-    const byId = new Map(rows.map((r) => [r.id, r]))
-    return all
-      .filter((a) => a.active && (a.hasCredentials || a.carrierKey === 'test' || a.carrierKey === 'internal'))
-      .map((a) => {
-        const row = byId.get(a.id)
+    const [rows, allowMock] = await Promise.all([
+      this.prisma.carrierAccount.findMany({
+        where: { tenantId, active: true },
+        select: {
+          id: true,
+          name: true,
+          carrierKey: true,
+          settingsJson: true,
+          credentialsEnc: true,
+          isDefault: true,
+        },
+        orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+      }),
+      isMockCarrierTenant(this.prisma, tenantId),
+    ])
+    return rows
+      .filter((r) => (allowMock || r.carrierKey !== MOCK_CARRIER_KEY) && isUsableCarrierAccount(r))
+      .map((r) => {
+        const caps = this.registry.get(r.carrierKey)?.capabilities ?? {
+          labels: { provided: false, printedByCarrier: false },
+        }
         return {
-          id: a.id,
-          name: a.name,
-          carrierKey: a.carrierKey,
-          labelFirst: row ? this.labelFirst(row) : false,
-          requireDelegation: a.requireDelegation,
-          isDefault: a.isDefault,
-          labelRequired: a.labelRequired,
-          testMode: a.testMode,
-          coveredGovernorates: a.coveredGovernorates,
+          id: r.id,
+          name: r.name,
+          carrierKey: r.carrierKey,
+          labelFirst: this.labelFirst(r),
+          requireDelegation: carrierRequiresDelegation(r.settingsJson),
+          isDefault: r.isDefault,
+          labelRequired: carrierLabelRequired(r.carrierKey, r.settingsJson, caps),
+          testMode: r.carrierKey === MOCK_CARRIER_KEY,
+          coveredGovernorates: null,
         }
       })
   }

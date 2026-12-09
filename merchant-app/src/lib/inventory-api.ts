@@ -70,6 +70,8 @@ export type ProductListItem = {
 
 export type ProductStats = {
   activeProducts: number
+  draftProducts?: number
+  archivedProducts?: number
   stockValue: number | null
   stockValueMissingCosts?: boolean
   lowStock: number
@@ -532,6 +534,32 @@ export function switchStockSource(
   })
 }
 
+function productsQueryString(params?: {
+  q?: string
+  lowStock?: boolean
+  outOfStock?: boolean
+  unmapped?: boolean
+  connectionId?: string
+  boutiqueId?: string
+  status?: 'ACTIVE' | 'ARCHIVED' | 'ALL' | 'DRAFT'
+  categoryId?: string
+  page?: number
+  pageSize?: number
+}) {
+  const q = new URLSearchParams()
+  if (params?.q) q.set('q', params.q)
+  if (params?.lowStock) q.set('lowStock', '1')
+  if (params?.outOfStock) q.set('outOfStock', '1')
+  if (params?.unmapped) q.set('unmapped', '1')
+  if (params?.connectionId) q.set('connectionId', params.connectionId)
+  if (params?.boutiqueId) q.set('boutiqueId', params.boutiqueId)
+  if (params?.status) q.set('status', params.status)
+  if (params?.categoryId) q.set('categoryId', params.categoryId)
+  if (params?.page) q.set('page', String(params.page))
+  if (params?.pageSize) q.set('pageSize', String(params.pageSize))
+  return q.toString()
+}
+
 export function fetchProducts(
   token: string,
   params?: {
@@ -547,18 +575,7 @@ export function fetchProducts(
     pageSize?: number
   },
 ) {
-  const q = new URLSearchParams()
-  if (params?.q) q.set('q', params.q)
-  if (params?.lowStock) q.set('lowStock', '1')
-  if (params?.outOfStock) q.set('outOfStock', '1')
-  if (params?.unmapped) q.set('unmapped', '1')
-  if (params?.connectionId) q.set('connectionId', params.connectionId)
-  if (params?.boutiqueId) q.set('boutiqueId', params.boutiqueId)
-  if (params?.status) q.set('status', params.status)
-  if (params?.categoryId) q.set('categoryId', params.categoryId)
-  if (params?.page) q.set('page', String(params.page))
-  if (params?.pageSize) q.set('pageSize', String(params.pageSize))
-  const s = q.toString()
+  const s = productsQueryString(params)
   return apiFetch<{
     items: ProductListItem[]
     total: number
@@ -566,6 +583,22 @@ export function fetchProducts(
     pageSize: number
     pageCount: number
   }>(`/inventory/products${s ? `?${s}` : ''}`, { token })
+}
+
+/** Catalogue index: list + KPI stats in one request. */
+export function fetchProductsPage(
+  token: string,
+  params?: Parameters<typeof fetchProducts>[1],
+) {
+  const s = productsQueryString(params)
+  return apiFetch<{
+    items: ProductListItem[]
+    total: number
+    page: number
+    pageSize: number
+    pageCount: number
+    stats: ProductStats
+  }>(`/inventory/products/page${s ? `?${s}` : ''}`, { token })
 }
 
 /** Sidebar badge: one COUNT, no catalogue stats. */

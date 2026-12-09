@@ -88,8 +88,7 @@ import {
   exportProductsCatalog,
   fetchCategories,
   fetchInventorySettings,
-  fetchProductStats,
-  fetchProducts,
+  fetchProductsPage,
   patchProduct,
   syncCatalog,
   type CatalogCompareResult,
@@ -278,7 +277,13 @@ export function ProductsPage() {
 
   const listQueryFilters = useMemo(() => {
     const status: 'ACTIVE' | 'ARCHIVED' | 'ALL' | 'DRAFT' =
-      viewTab === 'archived' ? 'ARCHIVED' : viewTab === 'active' ? 'ACTIVE' : 'ALL'
+      viewTab === 'archived'
+        ? 'ARCHIVED'
+        : viewTab === 'draft'
+          ? 'DRAFT'
+          : viewTab === 'active'
+            ? 'ACTIVE'
+            : 'ALL'
     return {
       q: q || undefined,
       lowStock: stockFilter === 'low',
@@ -294,14 +299,15 @@ export function ProductsPage() {
 
   const productsQ = useQuery({
     queryKey: queryScope
-      ? queryKeys.stock.list(queryScope, { area: 'products-catalog', ...listQueryFilters })
+      ? queryKeys.stock.list(queryScope, { area: 'products-catalog-page', ...listQueryFilters })
       : ['products-catalog', 'disabled'],
     enabled: Boolean(token && queryScope),
     placeholderData: keepPreviousData,
+    staleTime: 30_000,
     queryFn: async () => {
       if (!token) throw new Error('auth')
       try {
-        return await fetchProducts(token, listQueryFilters)
+        return await fetchProductsPage(token, listQueryFilters)
       } catch (err) {
         const msg = err instanceof Error ? err.message : t('productsUi.error')
         setFetchError(msg)
@@ -310,21 +316,11 @@ export function ProductsPage() {
     },
   })
 
-  const statsQ = useQuery({
-    queryKey: queryScope
-      ? (['stock', ...queryKeys.stock.unmappedCount(queryScope), 'catalog-stats'] as const)
-      : (['product-stats', 'disabled'] as const),
-    enabled: Boolean(token && queryScope),
-    queryFn: () => fetchProductStats(token!),
-    staleTime: 60_000,
-  })
-
-  const stats = statsQ.data ?? null
+  const stats = productsQ.data?.stats ?? null
   const pageCount = productsQ.data?.pageCount ?? 1
   const rawItems = productsQ.data?.items ?? []
   const items = useMemo(() => {
     let list = rawItems
-    if (viewTab === 'draft') list = list.filter((p) => normalizeProductStatus(p.status) === 'DRAFT')
     const min = priceMin.trim() ? Number(priceMin) : null
     const max = priceMax.trim() ? Number(priceMax) : null
     if (min != null && !Number.isNaN(min)) {
@@ -334,8 +330,8 @@ export function ProductsPage() {
       list = list.filter((p) => (p.priceMin ?? p.priceMax ?? 0) <= max)
     }
     return list
-  }, [rawItems, viewTab, priceMin, priceMax])
-  const total = viewTab === 'draft' || priceMin || priceMax ? items.length : (productsQ.data?.total ?? 0)
+  }, [rawItems, priceMin, priceMax])
+  const total = priceMin || priceMax ? items.length : (productsQ.data?.total ?? 0)
   const loading = productsQ.isPending && !productsQ.data
   const reloading = productsQ.isFetching && Boolean(productsQ.data)
 
@@ -355,8 +351,7 @@ export function ProductsPage() {
 
   const reload = useCallback(() => {
     void productsQ.refetch()
-    void statsQ.refetch()
-  }, [productsQ, statsQ])
+  }, [productsQ])
 
   useEffect(() => {
     if (!token) return
@@ -492,8 +487,8 @@ export function ProductsPage() {
     () => ({
       all: stats?.activeProducts ?? undefined,
       active: stats?.activeProducts ?? undefined,
-      draft: undefined,
-      archived: undefined,
+      draft: stats?.draftProducts,
+      archived: stats?.archivedProducts,
       out: stats?.outOfStock ?? undefined,
       unlinked: stats?.unmapped ?? undefined,
     }),

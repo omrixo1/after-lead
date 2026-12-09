@@ -448,22 +448,34 @@ export class ScanDispatchService implements OnModuleInit {
     return orderSnapshot(this.precheckInput(order, null))
   }
 
+  /** Shared Intigo region set — one query per process TTL, not per page load / carrier loop. */
+  private intigoCoveredCache: { at: number; set: ReadonlySet<string> | null } | null = null
+  private static readonly INTIGO_COVERED_TTL_MS = 60_000
+
   /** Governorates each carrier delivers (Intigo: its synchronised regions); null = no list known. */
   private async coveredByKey(carrierKeys: Iterable<string | null>): Promise<Map<string | null, ReadonlySet<string> | null>> {
     const out = new Map<string | null, ReadonlySet<string> | null>()
-    for (const key of new Set(carrierKeys)) {
-      if (key !== 'intigo') {
-        out.set(key, null)
-        continue
-      }
+    const keys = new Set(carrierKeys)
+    let needIntigo = false
+    for (const key of keys) {
+      if (key === 'intigo') needIntigo = true
+      else out.set(key, null)
+    }
+    if (!needIntigo) return out
+    const now = Date.now()
+    if (!this.intigoCoveredCache || now - this.intigoCoveredCache.at > ScanDispatchService.INTIGO_COVERED_TTL_MS) {
       // tenant-scope-ignore: carrier regions are a shared catalogue of the carrier, not tenant data
       const rows = await this.prisma.carrierRegion.findMany({
-        where: { carrierKey: key, matchedGov: { not: null }, matchKind: { not: 'unmatched' } },
+        where: { carrierKey: 'intigo', matchedGov: { not: null }, matchKind: { not: 'unmatched' } },
         select: { matchedGov: true },
         distinct: ['matchedGov'],
       })
-      out.set(key, rows.length ? new Set(rows.map((r) => r.matchedGov as string)) : null)
+      this.intigoCoveredCache = {
+        at: now,
+        set: rows.length ? new Set(rows.map((r) => r.matchedGov as string)) : null,
+      }
     }
+    out.set('intigo', this.intigoCoveredCache.set)
     return out
   }
 
@@ -550,8 +562,16 @@ export class ScanDispatchService implements OnModuleInit {
   }
 
   /** Everything the modal shows: the user's batch, counters, carriers, the setting. */
-  async state(tenantId: string, userId: string, storeIds?: string[]) {
-    await this.assertParcelOnly(tenantId)
+  async state(
+    tenantId: string,
+    userId: string,
+    storeIds?: string[],
+    opts?: { skipParcelCheck?: boolean },
+  ) {
+    if (!opts?.skipParcelCheck) await this.assertParcelOnly(tenantId)
+    // Settings + carrier choices start with the batch open (cached after first hit).
+    const settingsP = this.shippingSettings.getSettings(tenantId)
+    const choicesP = this.orderCarriers.choices(tenantId)
     const batch = await this.openBatch(tenantId, userId)
     const rows = batch
       ? await this.prisma.shipmentScanBatchItem.findMany({
@@ -569,16 +589,11 @@ export class ScanDispatchService implements OnModuleInit {
     const byId = new Map(orders.map((o) => [o.id, o]))
     const pendingIds = rows.filter((r) => r.status !== ShipmentScanItemStatus.SENT).map((r) => r.orderId)
     const sentIds = rows.filter((r) => r.status === ShipmentScanItemStatus.SENT).map((r) => r.orderId)
-    // Cap fan-out: nested Promise.all here used to open 7 pool slots at once on a 5–10 limit.
-    const [pendingBags, sentBags] = await allLimit(
+    // Bags + job/manifests/counts in parallel with the already-started settings/choices.
+    let [pendingBags, sentBags, job, manifests, settings, counts, choices] = await allLimit(
       [
         () => this.bagsByOrder(tenantId, pendingIds, WmsPrepackAllocationStatus.RESERVED),
         () => this.bagsByOrder(tenantId, sentIds, WmsPrepackAllocationStatus.USED),
-      ] as const,
-      Math.min(2, REQUEST_DB_CONCURRENCY),
-    )
-    let [job, manifests, settings, counts, choices] = await allLimit(
-      [
         () =>
           batch?.prepareJobId
             ? this.prisma.shipmentPrepareJob.findUnique({ where: { id: batch.prepareJobId } })
@@ -604,11 +619,11 @@ export class ScanDispatchService implements OnModuleInit {
                 },
               })
             : Promise.resolve([]),
-        () => this.shippingSettings.getSettings(tenantId),
+        () => settingsP,
         () => this.counts(tenantId, batch?.id ?? null, storeIds),
-        () => this.orderCarriers.choices(tenantId),
+        () => choicesP,
       ] as const,
-      Math.min(2, REQUEST_DB_CONCURRENCY),
+      REQUEST_DB_CONCURRENCY,
     )
     // Self-heal: the send finished long ago, parcels reached the carrier, but the manifest was never written (the
     // process stopped between the job's end and its creation). The creation is idempotent per carrier.
@@ -718,8 +733,8 @@ export class ScanDispatchService implements OnModuleInit {
    * Step 1 of « Expédier »: every order of « À étiqueter » whose label still has to come out of the printer — never
    * printed, or printed for an older version (carrier changed since). Already printed, up-to-date ones are excluded.
    */
-  async toPrint(tenantId: string, storeIds?: string[]) {
-    await this.assertParcelOnly(tenantId)
+  async toPrint(tenantId: string, storeIds?: string[], opts?: { skipParcelCheck?: boolean }) {
+    if (!opts?.skipParcelCheck) await this.assertParcelOnly(tenantId)
     const rows = await this.prisma.order.findMany({
       // « Livrer plus tard » orders stay out until their release day (no bag reserved yet).
       where: { tenantId, status: OrderStatus.CONFIRMED, cancelled: false, ...NOT_SCHEDULE_HELD, ...this.storeFilter(storeIds) },
@@ -805,8 +820,13 @@ export class ScanDispatchService implements OnModuleInit {
   }
 
   /** « Voir les manquants »: printed, still in « À étiqueter », not in the batch. */
-  async missing(tenantId: string, userId: string, storeIds?: string[]) {
-    await this.assertParcelOnly(tenantId)
+  async missing(
+    tenantId: string,
+    userId: string,
+    storeIds?: string[],
+    opts?: { skipParcelCheck?: boolean },
+  ) {
+    if (!opts?.skipParcelCheck) await this.assertParcelOnly(tenantId)
     const batch = await this.openBatch(tenantId, userId)
     const inBatch = batch
       ? (
@@ -869,8 +889,13 @@ export class ScanDispatchService implements OnModuleInit {
    * « Expédition › Aujourd'hui »: summary cards only (COUNT/SUM per lot — never load parcel rows).
    * Late = previous-day OPEN/CLOSED lots still waiting. Parcels live on GET /shipping/lots/:id/parcels.
    */
-  async today(tenantId: string, storeIds?: string[]) {
-    await this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
+  async today(tenantId: string, storeIds?: string[], opts?: { repair?: boolean }) {
+    // Hot path (Expédition page): never block on orphan repair — cron + fire-and-forget cover it.
+    if (opts?.repair !== false) {
+      void this.repairOrphanLotAttachments(tenantId).catch((err) =>
+        this.logger.warn(`orphan lot repair failed: ${err instanceof Error ? err.message : String(err)}`),
+      )
+    }
     const { start, end } = tunisDayBounds()
     const todayDay = tunisDay()
     const lots = await this.prisma.shipmentLot.findMany({
@@ -980,15 +1005,14 @@ export class ScanDispatchService implements OnModuleInit {
    * Scan lookup is server-side — do not ship the full printed-label index here.
    */
   async page(tenantId: string, userId: string, storeIds?: string[]) {
-    const today = await this.today(tenantId, storeIds)
-    let parcelOnly = false
-    try {
-      await this.assertParcelOnly(tenantId)
-      parcelOnly = true
-    } catch {
-      parcelOnly = false
-    }
+    // Settings + today start together; station slices join once we know parcel-only.
+    const settingsP = this.stock.getSettings(tenantId)
+    const todayP = this.today(tenantId, storeIds, { repair: false })
+    const settings = await settingsP
+    const parcelOnly = settings.reservationMode === 'PARCEL_ONLY'
     if (!parcelOnly) {
+      const today = await todayP
+      void this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
       return {
         parcelOnly: false,
         today,
@@ -998,15 +1022,16 @@ export class ScanDispatchService implements OnModuleInit {
         index: null,
       }
     }
-    // Cap parallelism so one Expédition load cannot drain the Prisma pool (local limit is 5).
-    const [state, toPrint, missing] = await allLimit(
+    const [today, state, toPrint, missing] = await allLimit(
       [
-        () => this.state(tenantId, userId, storeIds),
-        () => this.toPrint(tenantId, storeIds),
-        () => this.missing(tenantId, userId, storeIds),
+        () => todayP,
+        () => this.state(tenantId, userId, storeIds, { skipParcelCheck: true }),
+        () => this.toPrint(tenantId, storeIds, { skipParcelCheck: true }),
+        () => this.missing(tenantId, userId, storeIds, { skipParcelCheck: true }),
       ] as const,
-      Math.min(2, REQUEST_DB_CONCURRENCY),
+      REQUEST_DB_CONCURRENCY,
     )
+    void this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
     return { parcelOnly: true, today, state, toPrint, missing, index: null }
   }
 
