@@ -15,9 +15,19 @@ export function mockCarrierSlugs(env: NodeJS.ProcessEnv = process.env): string[]
     .filter(Boolean)
 }
 
+const SLUG_TTL_MS = 60_000
+const slugCache = new Map<string, { at: number; slug: string }>()
+
 async function slugOf(prisma: Pick<PrismaService, 'tenant'>, tenantId: string): Promise<string> {
+  // Jest mocks often reuse the same tenantId with different slugs — never cache there.
+  if (!process.env.JEST_WORKER_ID) {
+    const hit = slugCache.get(tenantId)
+    if (hit && Date.now() - hit.at < SLUG_TTL_MS) return hit.slug
+  }
   const row = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { slug: true } })
-  return (row?.slug ?? '').toLowerCase()
+  const slug = (row?.slug ?? '').toLowerCase()
+  if (!process.env.JEST_WORKER_ID) slugCache.set(tenantId, { at: Date.now(), slug })
+  return slug
 }
 
 /** The test carrier exists for our own test workspaces only. */

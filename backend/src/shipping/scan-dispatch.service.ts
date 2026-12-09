@@ -265,11 +265,36 @@ export class ScanDispatchService implements OnModuleInit {
     return this.auditChain
   }
 
+  private readonly parcelOnlyCache = new Map<string, { at: number; ok: boolean }>()
+  private readonly verifyScanCache = new Map<string, { at: number; value: boolean }>()
+  private static readonly PARCEL_ONLY_TTL_MS = 60_000
+
+  /** One column — never the full inventory settings (warehouse + connection) on the hot path. */
   private async assertParcelOnly(tenantId: string) {
-    const settings = await this.stock.getSettings(tenantId)
-    if (settings.reservationMode !== 'PARCEL_ONLY') {
-      throw new BadRequestException(apiMessage('inventory.reservationModeInvalid'))
+    const hit = this.parcelOnlyCache.get(tenantId)
+    if (hit && Date.now() - hit.at < ScanDispatchService.PARCEL_ONLY_TTL_MS) {
+      if (!hit.ok) throw new BadRequestException(apiMessage('inventory.reservationModeInvalid'))
+      return
     }
+    const row = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId },
+      select: { reservationMode: true },
+    })
+    const ok = row?.reservationMode === 'PARCEL_ONLY'
+    this.parcelOnlyCache.set(tenantId, { at: Date.now(), ok })
+    if (!ok) throw new BadRequestException(apiMessage('inventory.reservationModeInvalid'))
+  }
+
+  private async verifyLabelsByScan(tenantId: string): Promise<boolean> {
+    const hit = this.verifyScanCache.get(tenantId)
+    if (hit && Date.now() - hit.at < ScanDispatchService.PARCEL_ONLY_TTL_MS) return hit.value
+    const row = await this.prisma.tenantShippingSettings.findUnique({
+      where: { tenantId },
+      select: { verifyLabelsByScan: true },
+    })
+    const value = Boolean(row?.verifyLabelsByScan)
+    this.verifyScanCache.set(tenantId, { at: Date.now(), value })
+    return value
   }
 
   // ——— batch ———
@@ -538,30 +563,36 @@ export class ScanDispatchService implements OnModuleInit {
    * the previous findMany made every scan pay ~1–4 s on the remote pooler.
    */
   private async counts(tenantId: string, batchId: string | null, storeIds?: string[]) {
+    const [printedCount, scanned] = await Promise.all([
+      this.printedCountOnly(tenantId, storeIds),
+      batchId ? this.prisma.shipmentScanBatchItem.count({ where: { batchId } }) : Promise.resolve(0),
+    ])
+    return { printedCount, scannedCount: scanned }
+  }
+
+  /** Printed labels still waiting (CONFIRMED + bags) — single COUNT, no badge CTE. */
+  private async printedCountOnly(tenantId: string, storeIds?: string[]) {
     const storeFilter =
       storeIds && storeIds.length > 0
         ? Prisma.sql`AND o."boutiqueId" IN (${Prisma.join(storeIds)})`
         : Prisma.empty
-    const [printedRow, scanned] = await Promise.all([
-      this.prisma.$queryRaw<Array<{ c: bigint }>>`
-        SELECT COUNT(*)::bigint AS c
-        FROM "Order" o
-        WHERE o."tenantId" = ${tenantId}
-          AND o.status = 'CONFIRMED'::"OrderStatus"
-          AND o.cancelled = false
-          AND o."labelPrintedAt" IS NOT NULL
-          AND COALESCE(o."labelPrintedVersion", 1) = o."labelVersion"
-          AND EXISTS (
-            SELECT 1 FROM "WmsPrepackAllocation" a
-            WHERE a."orderId" = o.id
-              AND a."tenantId" = ${tenantId}
-              AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
-          )
-          ${storeFilter}
-      `,
-      batchId ? this.prisma.shipmentScanBatchItem.count({ where: { batchId } }) : Promise.resolve(0),
-    ])
-    return { printedCount: Number(printedRow[0]?.c ?? 0), scannedCount: scanned }
+    const printedRow = await this.prisma.$queryRaw<Array<{ c: bigint }>>`
+      SELECT COUNT(*)::bigint AS c
+      FROM "Order" o
+      WHERE o."tenantId" = ${tenantId}
+        AND o.status = 'CONFIRMED'::"OrderStatus"
+        AND o.cancelled = false
+        AND o."labelPrintedAt" IS NOT NULL
+        AND COALESCE(o."labelPrintedVersion", 1) = o."labelVersion"
+        AND EXISTS (
+          SELECT 1 FROM "WmsPrepackAllocation" a
+          WHERE a."orderId" = o.id
+            AND a."tenantId" = ${tenantId}
+            AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+        )
+        ${storeFilter}
+    `
+    return Number(printedRow[0]?.c ?? 0)
   }
 
   /** Everything the modal shows: the user's batch, counters, carriers, the setting. */
@@ -571,29 +602,39 @@ export class ScanDispatchService implements OnModuleInit {
     storeIds?: string[],
     opts?: { skipParcelCheck?: boolean },
   ) {
-    if (!opts?.skipParcelCheck) await this.assertParcelOnly(tenantId)
-    // Settings + carrier choices start with the batch open (cached after first hit).
-    const settingsP = this.shippingSettings.getSettings(tenantId)
+    // Parcel check + open batch (with lines+orders) + choices + verify-scan + printed COUNT in parallel.
+    const parcelP = opts?.skipParcelCheck ? Promise.resolve() : this.assertParcelOnly(tenantId)
+    const verifyP = this.verifyLabelsByScan(tenantId)
     const choicesP = this.orderCarriers.choices(tenantId)
-    const batch = await this.openBatch(tenantId, userId)
-    const rows = batch
-      ? await this.prisma.shipmentScanBatchItem.findMany({
-          where: { batchId: batch.id },
+    const printedP = this.printedCountOnly(tenantId, storeIds)
+    const batchP = this.prisma.shipmentScanBatch.findFirst({
+      where: { tenantId, userId, closedAt: null },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        items: {
           orderBy: { scannedAt: 'desc' },
           take: ITEM_LIMIT,
-        })
-      : []
-    const orders = rows.length
-      ? await this.prisma.order.findMany({
-          where: { tenantId, id: { in: rows.map((r) => r.orderId) } },
-          select: ORDER_SELECT,
-        })
-      : []
+          include: { order: { select: ORDER_SELECT } },
+        },
+      },
+    })
+    const [, batch, requireScan, choices, printedCount] = await Promise.all([
+      parcelP,
+      batchP,
+      verifyP,
+      choicesP,
+      printedP,
+    ])
+    const rows = batch?.items ?? []
+    const orders = rows.map((r) => r.order).filter(Boolean)
     const byId = new Map(orders.map((o) => [o.id, o]))
     const pendingIds = rows.filter((r) => r.status !== ShipmentScanItemStatus.SENT).map((r) => r.orderId)
     const sentIds = rows.filter((r) => r.status === ShipmentScanItemStatus.SENT).map((r) => r.orderId)
-    // Bags + job/manifests/counts in parallel with the already-started settings/choices.
-    let [pendingBags, sentBags, job, manifests, settings, counts, choices] = await allLimit(
+    const counts = { printedCount, scannedCount: rows.length }
+    // Bordereaux only while / after a send (prepareJobId). Skipping the items.orderId OR on cold
+    // station loads cut ~400–500 ms when leftover SENT lines have no active job.
+    const needManifests = Boolean(batch && sentIds.length && batch.prepareJobId)
+    let [pendingBags, sentBags, job, manifests] = await allLimit(
       [
         () => this.bagsByOrder(tenantId, pendingIds, WmsPrepackAllocationStatus.RESERVED),
         () => this.bagsByOrder(tenantId, sentIds, WmsPrepackAllocationStatus.USED),
@@ -602,14 +643,13 @@ export class ScanDispatchService implements OnModuleInit {
             ? this.prisma.shipmentPrepareJob.findUnique({ where: { id: batch.prepareJobId } })
             : Promise.resolve(null),
         () =>
-          batch
+          needManifests && batch
             ? this.prisma.shippingManifest.findMany({
                 where: {
                   tenantId,
-                  // The lot's manifest of the parcels this batch sent (a lot is shared by the day's sends).
                   OR: [
                     { scanBatchId: batch.id },
-                    ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : []),
+                    { items: { some: { orderId: { in: sentIds } } } },
                   ],
                 },
                 orderBy: { createdAt: 'asc' },
@@ -622,12 +662,10 @@ export class ScanDispatchService implements OnModuleInit {
                 },
               })
             : Promise.resolve([]),
-        () => settingsP,
-        () => this.counts(tenantId, batch?.id ?? null, storeIds),
-        () => choicesP,
       ] as const,
       REQUEST_DB_CONCURRENCY,
     )
+    const settings = { verifyLabelsByScan: requireScan }
     // Self-heal: the send finished long ago, parcels reached the carrier, but the manifest was never written (the
     // process stopped between the job's end and its creation). The creation is idempotent per carrier.
     if (
@@ -643,10 +681,9 @@ export class ScanDispatchService implements OnModuleInit {
       )
       manifests = await this.prisma.shippingManifest.findMany({
         where: {
-              tenantId,
-              // The lot's manifest of the parcels this batch sent (a lot is shared by the day's sends).
-              OR: [{ scanBatchId: batch.id }, ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : [])],
-            },
+          tenantId,
+          OR: [{ scanBatchId: batch.id }, ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : [])],
+        },
         orderBy: { createdAt: 'asc' },
         select: {
           id: true,
@@ -658,19 +695,45 @@ export class ScanDispatchService implements OnModuleInit {
       })
     }
     const carrierName = new Map(choices.map((c) => [c.id, c.name]))
-    // Each parcel is checked against ITS carrier (assigned before printing), not against one carrier for the batch.
-    const carriersByOrder = await this.orderCarriers.resolveMany(
-      tenantId,
-      orders.map((o) => ({
-        id: o.id,
-        assignedCarrierAccountId: o.assignedCarrierAccountId,
-        warehouseId: o.warehouseId,
-        shippingGov: o.shippingGov,
-        shippingCity: o.shippingCity,
-        boutiqueId: o.boutiqueId,
-      })),
-    )
-    const covered = await this.coveredByKey([...carriersByOrder.values()].map((c) => c?.carrierKey ?? null))
+    const choiceById = new Map(choices.map((c) => [c.id, c]))
+    // Prefer choices already loaded — skip a second CarrierAccount findMany when every line is assigned.
+    const orderKeys = orders.map((o) => ({
+      id: o.id,
+      assignedCarrierAccountId: o.assignedCarrierAccountId,
+      warehouseId: o.warehouseId,
+      shippingGov: o.shippingGov,
+      shippingCity: o.shippingCity,
+      boutiqueId: o.boutiqueId,
+    }))
+    const allAssignedKnown =
+      !orderKeys.length ||
+      orderKeys.every((o) => o.assignedCarrierAccountId && choiceById.has(o.assignedCarrierAccountId))
+    const carriersByOrder = allAssignedKnown
+      ? new Map(
+          orderKeys.map((o) => {
+            const c = o.assignedCarrierAccountId ? choiceById.get(o.assignedCarrierAccountId) : undefined
+            return [
+              o.id,
+              c
+                ? {
+                    id: c.id,
+                    name: c.name,
+                    carrierKey: c.carrierKey,
+                    labelFirst: c.labelFirst,
+                    requireDelegation: c.requireDelegation,
+                  }
+                : null,
+            ] as const
+          }),
+        )
+      : await this.orderCarriers.resolveMany(tenantId, orderKeys)
+    const pendingCarriers = rows
+      .filter((r) => r.status !== ShipmentScanItemStatus.SENT)
+      .map((r) => carriersByOrder.get(r.orderId)?.carrierKey ?? null)
+    const needCovered = pendingCarriers.some((k) => k === 'intigo')
+    const covered = needCovered
+      ? await this.coveredByKey(pendingCarriers)
+      : new Map<string | null, ReadonlySet<string> | null>(pendingCarriers.map((k) => [k, null]))
     const missing = await this.missingShipperProducts(
       tenantId,
       rows
@@ -696,6 +759,7 @@ export class ScanDispatchService implements OnModuleInit {
         ),
       )
     }
+    dbTrafficMeter.freezeRequest()
     return {
       batchId: batch?.id ?? null,
       items,
@@ -829,45 +893,44 @@ export class ScanDispatchService implements OnModuleInit {
     storeIds?: string[],
     opts?: { skipParcelCheck?: boolean },
   ) {
-    if (!opts?.skipParcelCheck) await this.assertParcelOnly(tenantId)
-    const batch = await this.openBatch(tenantId, userId)
-    const inBatch = batch
-      ? (
-          await this.prisma.shipmentScanBatchItem.findMany({
-            where: { batchId: batch.id },
-            select: { orderId: true },
-          })
-        ).map((r) => r.orderId)
-      : []
+    const parcelP = opts?.skipParcelCheck ? Promise.resolve() : this.assertParcelOnly(tenantId)
+    const batchP = this.prisma.shipmentScanBatch.findFirst({
+      where: { tenantId, userId, closedAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, items: { select: { orderId: true } } },
+    })
+    const [, batch] = await Promise.all([parcelP, batchP])
+    const inBatch = batch?.items.map((r) => r.orderId) ?? []
     const where = this.printedWhere(tenantId, storeIds)
+    const filter = { ...where, ...(inBatch.length ? { id: { notIn: inBatch } } : {}) }
     // Over-fetch then drop stale reprints — those belong only in « À imprimer », never « À scanner ».
     const candidates = await this.prisma.order.findMany({
-      where: { ...where, ...(inBatch.length ? { id: { notIn: inBatch } } : {}) },
+      where: filter,
       orderBy: { labelPrintedAt: 'asc' },
       take: MISSING_LIMIT * 3,
       select: ORDER_SELECT,
     })
-    const orders = candidates.filter((o) => !isLabelStale(o)).slice(0, MISSING_LIMIT)
-    const totalBase = await this.prisma.order.count({
-      where: { ...where, ...(inBatch.length ? { id: { notIn: inBatch } } : {}) },
-    })
-    // Approximate: subtract stale among the over-fetched window; exact when under the window.
-    const staleInWindow = candidates.length - candidates.filter((o) => !isLabelStale(o)).length
+    const fresh = candidates.filter((o) => !isLabelStale(o))
+    const orders = fresh.slice(0, MISSING_LIMIT)
+    // Under the window: exact from the fetch. Over: reuse Expédition badge toScan (often warm from /page).
     const total =
       candidates.length < MISSING_LIMIT * 3
-        ? candidates.filter((o) => !isLabelStale(o)).length
-        : Math.max(0, totalBase - staleInWindow)
-    const carriers = await this.orderCarriers.resolveMany(
-      tenantId,
-      orders.map((o) => ({
-        id: o.id,
-        assignedCarrierAccountId: o.assignedCarrierAccountId,
-        warehouseId: o.warehouseId,
-        shippingGov: o.shippingGov,
-        shippingCity: o.shippingCity,
-        boutiqueId: o.boutiqueId,
-      })),
-    )
+        ? fresh.length
+        : Math.max((await this.navBadge(tenantId, userId, storeIds)).toScan, orders.length)
+    const carriers = orders.length
+      ? await this.orderCarriers.resolveMany(
+          tenantId,
+          orders.map((o) => ({
+            id: o.id,
+            assignedCarrierAccountId: o.assignedCarrierAccountId,
+            warehouseId: o.warehouseId,
+            shippingGov: o.shippingGov,
+            shippingCity: o.shippingCity,
+            boutiqueId: o.boutiqueId,
+          })),
+        )
+      : new Map()
+    dbTrafficMeter.freezeRequest()
     return {
       total,
       items: orders.map((o) => {
@@ -1075,6 +1138,10 @@ export class ScanDispatchService implements OnModuleInit {
     if (hit && Date.now() - hit.at < ScanDispatchService.NAV_BADGE_TTL_MS) return hit.value
 
     const fresh = await this.navBadgeFresh(tenantId, userId, storeIds)
+    this.parcelOnlyCache.set(tenantId, {
+      at: Date.now(),
+      ok: fresh.reservationMode === 'PARCEL_ONLY',
+    })
     const value = {
       count: fresh.count,
       late: fresh.late,

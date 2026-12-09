@@ -101,42 +101,129 @@ export class CarrierAccountsService {
   }
 
   async list(tenantId: string): Promise<CarrierAccountView[]> {
-    const rows = await this.prisma.carrierAccount.findMany({
-      where: { tenantId },
-      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
-      include: { warehouse: { select: { id: true, name: true } } },
-    })
-    const allowMock = await isMockCarrierTenant(this.prisma, tenantId)
+    const [rows, allowMock] = await Promise.all([
+      this.prisma.carrierAccount.findMany({
+        where: { tenantId },
+        orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+        include: { warehouse: { select: { id: true, name: true } } },
+      }),
+      isMockCarrierTenant(this.prisma, tenantId),
+    ])
     const visible = allowMock ? rows : rows.filter((r) => r.carrierKey !== MOCK_CARRIER_KEY)
-    const coverage = await this.coverageByKey(visible.map((r) => r.carrierKey))
+    const coverage = await this.coverageByKey(
+      visible.map((r) => r.carrierKey),
+      visible.filter((r) => r.carrierKey === 'intigo').map((r) => r.settingsJson),
+    )
     return visible.map((r) => this.toView(r, coverage.get(r.carrierKey) ?? null))
   }
 
   /**
+   * GET /shipping/accounts: heal default + in-house once, then list — without the old
+   * ensureDefault → ensureInternal → list triple account fetch.
+   */
+  async listEnsured(tenantId: string): Promise<CarrierAccountView[]> {
+    const [settings, rows, allowMock] = await Promise.all([
+      this.prisma.tenantShippingSettings.findUnique({
+        where: { tenantId },
+        select: { defaultCarrierAccountId: true },
+      }),
+      this.prisma.carrierAccount.findMany({
+        where: { tenantId },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        include: { warehouse: { select: { id: true, name: true } } },
+      }),
+      isMockCarrierTenant(this.prisma, tenantId),
+    ])
+
+    let accounts = rows
+    const internal = accounts.find((a) => a.carrierKey === INTERNAL_CARRIER_KEY)
+    if (!internal) {
+      const created = await this.ensureInternal(tenantId)
+      const withWh = await this.prisma.carrierAccount.findFirst({
+        where: { id: created.id, tenantId },
+        include: { warehouse: { select: { id: true, name: true } } },
+      })
+      if (withWh) accounts = [...accounts, withWh]
+    } else if (!internal.active) {
+      const reactivated = await this.prisma.carrierAccount.update({
+        where: { id: internal.id },
+        data: { active: true },
+        include: { warehouse: { select: { id: true, name: true } } },
+      })
+      accounts = accounts.map((a) => (a.id === reactivated.id ? reactivated : a))
+    }
+
+    const active = accounts.filter((a) => a.active)
+    const usable = active.filter(isUsableCarrierAccount)
+    const chosen =
+      usable.find((a) => a.id === settings?.defaultCarrierAccountId) ??
+      usable.find((a) => a.isDefault) ??
+      usable.find((a) => a.carrierKey !== INTERNAL_CARRIER_KEY) ??
+      usable[0]
+    if (!chosen) {
+      await this.ensureInternal(tenantId, { makeDefault: true })
+      return this.list(tenantId)
+    }
+    const flagged = active.filter((a) => a.isDefault).map((a) => a.id)
+    const consistent =
+      settings?.defaultCarrierAccountId === chosen.id && flagged.length === 1 && flagged[0] === chosen.id
+    if (!consistent) {
+      await this.setDefault(tenantId, chosen.id)
+      accounts = accounts.map((a) => ({ ...a, isDefault: a.id === chosen.id }))
+    }
+
+    const visible = allowMock ? accounts : accounts.filter((r) => r.carrierKey !== MOCK_CARRIER_KEY)
+    const ordered = [...visible].sort((a, b) => {
+      if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1
+      return a.name.localeCompare(b.name)
+    })
+    const coverage = await this.coverageByKey(
+      ordered.map((r) => r.carrierKey),
+      ordered.filter((r) => r.carrierKey === 'intigo').map((r) => r.settingsJson),
+    )
+    return ordered.map((r) => this.toView(r, coverage.get(r.carrierKey) ?? null))
+  }
+
+  private intigoRegionsCache: { at: number; govs: string[] | null } | null = null
+  private static readonly INTIGO_REGIONS_TTL_MS = 60_000
+
+  /**
    * Governorates each carrier delivers (Intigo: its synchronised regions); null = no list known. A region sync that
    * never reached its end leaves a partial catalogue (cities are written one by one): unknown, never « Hors zone ».
+   * Pass this tenant's Intigo `settingsJson` rows when already loaded — never scan every tenant's accounts.
    */
-  async coverageByKey(carrierKeys: Iterable<string>): Promise<Map<string, string[] | null>> {
+  async coverageByKey(
+    carrierKeys: Iterable<string>,
+    intigoSettingsJson: unknown[] = [],
+  ): Promise<Map<string, string[] | null>> {
     const out = new Map<string, string[] | null>()
     for (const key of new Set(carrierKeys)) {
       if (key !== 'intigo') {
         out.set(key, null)
         continue
       }
-      // tenant-scope-ignore: completion flag of the shared region catalogue (any account's full sync)
-      const accounts = await this.prisma.carrierAccount.findMany({ where: { carrierKey: key }, select: { settingsJson: true } })
-      const completed = accounts.some((a) => Boolean(parseIntigoSettings(a.settingsJson).regionsSyncedAt))
+      const completed = intigoSettingsJson.some((s) => Boolean(parseIntigoSettings(s).regionsSyncedAt))
       if (!completed) {
         out.set(key, null)
         continue
       }
-      // tenant-scope-ignore: carrier regions are a shared catalogue of the carrier, not tenant data
-      const regions = await this.prisma.carrierRegion.findMany({
-        where: { carrierKey: key, matchedGov: { not: null }, matchKind: { not: 'unmatched' } },
-        select: { matchedGov: true },
-        distinct: ['matchedGov'],
-      })
-      out.set(key, regions.length ? regions.map((r) => r.matchedGov as string) : null)
+      const now = Date.now()
+      if (
+        !this.intigoRegionsCache ||
+        now - this.intigoRegionsCache.at > CarrierAccountsService.INTIGO_REGIONS_TTL_MS
+      ) {
+        // tenant-scope-ignore: carrier regions are a shared catalogue of the carrier, not tenant data
+        const regions = await this.prisma.carrierRegion.findMany({
+          where: { carrierKey: key, matchedGov: { not: null }, matchKind: { not: 'unmatched' } },
+          select: { matchedGov: true },
+          distinct: ['matchedGov'],
+        })
+        this.intigoRegionsCache = {
+          at: now,
+          govs: regions.length ? regions.map((r) => r.matchedGov as string) : null,
+        }
+      }
+      out.set(key, this.intigoRegionsCache.govs)
     }
     return out
   }

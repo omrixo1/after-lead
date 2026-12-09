@@ -464,9 +464,8 @@ export function ExpeditionPage() {
   const openCount = items.filter((i) => i.status !== 'SENT').length
   const toScanCount =
     missing?.total ??
-    (state ? Math.max(0, state.printedCount - openCount) : null) ??
     pageKpis?.toScan ??
-    null
+    (state ? Math.max(0, state.printedCount - openCount) : null)
   /** « Aujourd'hui (3 livreurs) »: distinct livreurs, not manifests. */
   const livreurCount = new Set((today?.cards ?? []).map((c) => c.carrier?.id ?? c.lotId)).size
 

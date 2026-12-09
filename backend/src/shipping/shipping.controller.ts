@@ -171,11 +171,8 @@ export class ShippingController {
   @Get('accounts')
   async listAccounts(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    // The default livreur is required: heal it (disconnected / switched off) before the list is read.
-    await this.accounts.ensureDefault(tenantId)
-    // « Mes propres livreurs » is always available as a livreur (never the default unless nothing else exists).
-    await this.accounts.ensureInternal(tenantId)
-    return { items: await this.accounts.list(tenantId) }
+    // Heal default + in-house and list in one pass (no triple CarrierAccount fetch).
+    return { items: await this.accounts.listEnsured(tenantId) }
   }
 
   @RequirePermission('delivery.manage')
