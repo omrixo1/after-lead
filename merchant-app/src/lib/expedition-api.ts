@@ -68,11 +68,24 @@ export type ExpeditionCarrierAlert = {
   credentialsLastError: string | null
 }
 
+/** First-paint counters (no station rows). Station lists load via /to-print, /, /missing. */
+export type ExpeditionPageKpis = {
+  toPrint: number
+  toScan: number
+  ready: number
+  waiting: number
+  late: number
+}
+
 export type ExpeditionPagePayload = {
   parcelOnly: boolean
   today: ExpeditionToday
+  kpis?: ExpeditionPageKpis
+  /** Lazy: null on /page — client loads GET /shipping/scan-dispatch. */
   state: ScanState | null
+  /** Lazy: null on /page — client loads GET …/to-print. */
   toPrint: ScanToPrint | null
+  /** Lazy: null on /page — client loads GET …/missing. */
   missing: { items: ScanMissingItem[]; total: number } | null
   index: { truncated: boolean; entries: ScanIndexEntry[] } | null
   /** API carriers whose key was refused — block sending until tested OK. */

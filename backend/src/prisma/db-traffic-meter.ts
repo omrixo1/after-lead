@@ -106,8 +106,9 @@ class DbTrafficMeter {
     const store = this.als.getStore()
     const n = store?.requestQueries ?? 0
     const dbMs = Math.round(store?.requestQueryMs ?? 0)
-    const isConfirm = /\/confirmation\/(next|outcome)/i.test(label)
-    if (isConfirm && store?.queryTimings?.length) {
+    const detailRoute =
+      /\/confirmation\/(next|outcome)/i.test(label) || /\/shipping\/scan-dispatch\/page/i.test(label)
+    if (detailRoute && store?.queryTimings?.length) {
       const detail = store.queryTimings
         .map((t, i) => `#${i + 1} ${Math.round(t.ms)}ms ${t.sql.slice(0, 80).replace(/\s+/g, ' ')}`)
         .join(' | ')

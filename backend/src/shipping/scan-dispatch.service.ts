@@ -47,6 +47,7 @@ import { normalizeScanInput, shortScanRaw } from '@afterlead/shared'
 import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
 import { isLabelStale, isStaleLabelRead } from './label-barcode'
 import { carrierRequiresDelegation } from './carrier-accounts.service'
+import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import { isApiCarrierKey, isAfterLeadTracking, readCredentialsStatus, trackingValidForCarrier } from './carrier-tracking'
 import { OrderCarrierService, type OrderCarrierRef } from './order-carrier.service'
 import { ShipperProductLinkService } from '../fulfillment/shipper/shipper-product-links.service'
@@ -1003,41 +1004,37 @@ export class ScanDispatchService implements OnModuleInit {
   }
 
   /**
-   * One payload for the Expédition page: station + to-print + missing + today/late.
-   * Scan lookup is server-side — do not ship the full printed-label index here.
+   * Expédition first paint: KPIs + today's livreur cards + key-refusal alerts.
+   * Station (« À imprimer » / scan batch / missing / carrier choices) loads via
+   * GET /to-print, GET /, GET /missing — keep this under ~6 DB round-trips.
    */
   async page(tenantId: string, userId: string, storeIds?: string[]) {
-    // Settings + today start together; station slices join once we know parcel-only.
-    const settingsP = this.stock.getSettings(tenantId)
-    const todayP = this.today(tenantId, storeIds, { repair: false })
-    const settings = await settingsP
-    const parcelOnly = settings.reservationMode === 'PARCEL_ONLY'
-    if (!parcelOnly) {
-      const today = await todayP
-      void this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
-      const carrierAlerts = await this.carrierCredentialAlerts(tenantId)
-      return {
-        parcelOnly: false,
-        today,
-        state: null,
-        toPrint: null,
-        missing: null,
-        index: null,
-        carrierAlerts,
-      }
+    // 4 parallel DB paths: today cards (3 queries) + KPI aggregate (1) + alerts (1).
+    const [today, kpis, carrierAlerts] = await Promise.all([
+      this.today(tenantId, storeIds, { repair: false }),
+      this.navBadgeFresh(tenantId, userId, storeIds),
+      this.carrierCredentialAlerts(tenantId),
+    ])
+    const parcelOnly = kpis.reservationMode === 'PARCEL_ONLY'
+    // Orphan-lot repair runs on cron / boot — never on the Expédition first-paint path.
+    dbTrafficMeter.freezeRequest()
+    return {
+      parcelOnly,
+      today,
+      kpis: {
+        toPrint: parcelOnly ? kpis.toPrint : 0,
+        toScan: parcelOnly ? kpis.toScan : 0,
+        ready: parcelOnly ? kpis.ready : 0,
+        waiting: kpis.waiting,
+        late: kpis.late,
+      },
+      // Station slices: fetched lazily by the client (own requests).
+      state: null,
+      toPrint: null,
+      missing: null,
+      index: null,
+      carrierAlerts,
     }
-    const [today, state, toPrint, missing] = await allLimit(
-      [
-        () => todayP,
-        () => this.state(tenantId, userId, storeIds, { skipParcelCheck: true }),
-        () => this.toPrint(tenantId, storeIds, { skipParcelCheck: true }),
-        () => this.missing(tenantId, userId, storeIds, { skipParcelCheck: true }),
-      ] as const,
-      REQUEST_DB_CONCURRENCY,
-    )
-    void this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
-    const carrierAlerts = await this.carrierCredentialAlerts(tenantId)
-    return { parcelOnly: true, today, state, toPrint, missing, index: null, carrierAlerts }
   }
 
   /** API carriers whose key was refused — Expédition banner + block send for that account. */
@@ -1077,7 +1074,15 @@ export class ScanDispatchService implements OnModuleInit {
     const hit = this.navBadgeCache.get(key)
     if (hit && Date.now() - hit.at < ScanDispatchService.NAV_BADGE_TTL_MS) return hit.value
 
-    const value = await this.navBadgeFresh(tenantId, userId, storeIds)
+    const fresh = await this.navBadgeFresh(tenantId, userId, storeIds)
+    const value = {
+      count: fresh.count,
+      late: fresh.late,
+      toPrint: fresh.toPrint,
+      toScan: fresh.toScan,
+      ready: fresh.ready,
+      waiting: fresh.waiting,
+    }
     this.navBadgeCache.set(key, { at: Date.now(), value })
     return value
   }
@@ -1202,7 +1207,15 @@ export class ScanDispatchService implements OnModuleInit {
     const toPrint = Number(r.toPrint) || 0
     const toScan = Number(r.toScan) || 0
     const ready = Number(r.ready) || 0
-    return { count: late + toPrint + toScan + ready + waiting, late, toPrint, toScan, ready, waiting }
+    return {
+      count: late + toPrint + toScan + ready + waiting,
+      late,
+      toPrint,
+      toScan,
+      ready,
+      waiting,
+      reservationMode: r.reservationMode,
+    }
   }
 
   /**

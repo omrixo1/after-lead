@@ -36,7 +36,7 @@ import { ConfirmModal } from '@/components/ui/dialog'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
-import { fetchExpeditionPage } from '@/lib/expedition-api'
+import { fetchExpeditionPage, type ExpeditionPageKpis, type ExpeditionToday } from '@/lib/expedition-api'
 import { fetchOrderDetail } from '@/lib/orders-api'
 import { currentAppDateLocale, formatAppTime, TUNIS_TIME_ZONE } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -45,7 +45,10 @@ import { useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import {
   deleteScanItem,
+  fetchScanMissing,
   fetchScanPrinted,
+  fetchScanState,
+  fetchScanToPrint,
   postScan,
   postScanClose,
   postScanRetry,
@@ -56,7 +59,6 @@ import {
   type ScanState,
   type ScanToPrint,
 } from '@/lib/scan-dispatch-api'
-import type { ExpeditionToday } from '@/lib/expedition-api'
 import { scanBeep } from '@/lib/scan-sounds'
 import { printLabelsFromClick } from '@/lib/shipping-api'
 import { handOverLot } from '@/lib/shipping-lots-api'
@@ -232,6 +234,7 @@ export function ExpeditionPage() {
   const [localToday, setLocalToday] = useState<ExpeditionToday | null>(null)
   const [localToPrint, setLocalToPrint] = useState<ScanToPrint | null>(null)
   const [localMissing, setLocalMissing] = useState<{ items: ScanMissingItem[]; total: number } | null>(null)
+  const [pageKpis, setPageKpis] = useState<ExpeditionPageKpis | null>(null)
 
   const pageQ = useQuery({
     queryKey: pageKey ?? ['orders', 'expeditionPage', 'idle'],
@@ -246,6 +249,42 @@ export function ExpeditionPage() {
   const parcelOnly = pageQ.data?.parcelOnly ?? inventoryQ.data?.reservationMode === 'PARCEL_ONLY'
   const stationOn = Boolean(parcelOnly && canStation)
 
+  const stateKey = useMemo(
+    () => (scope ? [...queryKeys.orders.scanDispatch(scope), boutiqueId ?? 'all'] : null),
+    [scope, boutiqueId],
+  )
+  const toPrintKey = useMemo(
+    () => (scope ? [...queryKeys.orders.scanToPrint(scope), boutiqueId ?? 'all'] : null),
+    [scope, boutiqueId],
+  )
+  const missingKey = useMemo(
+    () => (scope ? [...queryKeys.orders.scanMissing(scope), boutiqueId ?? 'all'] : null),
+    [scope, boutiqueId],
+  )
+
+  const stateQ = useQuery({
+    queryKey: stateKey ?? ['orders', 'scanDispatch', 'idle'],
+    queryFn: () => fetchScanState(token!),
+    enabled: Boolean(token && scope && stationOn && stateKey),
+    staleTime: 10_000,
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
+  })
+  const toPrintQ = useQuery({
+    queryKey: toPrintKey ?? ['orders', 'scanToPrint', 'idle'],
+    queryFn: () => fetchScanToPrint(token!),
+    enabled: Boolean(token && scope && stationOn && toPrintKey),
+    staleTime: 10_000,
+    placeholderData: keepPreviousData,
+  })
+  const missingQ = useQuery({
+    queryKey: missingKey ?? ['orders', 'scanMissing', 'idle'],
+    queryFn: () => fetchScanMissing(token!),
+    enabled: Boolean(token && scope && stationOn && missingKey),
+    staleTime: 10_000,
+    placeholderData: keepPreviousData,
+  })
+
   const seededPage = useRef<string | null>(null)
   useEffect(() => {
     const d = pageQ.data
@@ -254,36 +293,46 @@ export function ExpeditionPage() {
     if (seededPage.current === sig) return
     seededPage.current = sig
     setLocalToday(d.today)
-    if (d.parcelOnly) {
-      const serverItems = d.state?.items ?? []
-      for (const id of [...optimistic.current.keys()]) {
-        if (serverItems.some((x) => x.orderId === id)) optimistic.current.delete(id)
-      }
-      const extra = [...optimistic.current.values()].filter((i) => !serverItems.some((x) => x.orderId === i.orderId))
-      const base = d.state
-      setLocalState(
-        base && extra.length
-          ? { ...base, items: [...extra, ...base.items], scannedCount: base.scannedCount + extra.length }
-          : base,
-      )
-      setLocalToPrint(d.toPrint)
-      if (d.missing) {
-        const drop = droppedMissing.current
-        const items = d.missing.items.filter((i) => !drop.has(i.orderId))
-        const removed = d.missing.items.length - items.length
-        for (const id of [...drop]) {
-          if (!d.missing.items.some((i) => i.orderId === id)) drop.delete(id)
-        }
-        setLocalMissing({ items, total: Math.max(0, d.missing.total - removed) })
-      } else {
-        setLocalMissing(null)
-      }
-    } else {
+    setPageKpis(d.kpis ?? null)
+    if (!d.parcelOnly) {
       setLocalState(null)
       setLocalToPrint(null)
       setLocalMissing(null)
     }
   }, [pageQ.data, pageQ.dataUpdatedAt, pageKey])
+
+  const seededState = useRef<string | null>(null)
+  useEffect(() => {
+    const d = stateQ.data
+    if (!d || !stateKey) return
+    const sig = `${stateQ.dataUpdatedAt}`
+    if (seededState.current === sig) return
+    seededState.current = sig
+    const serverItems = d.items ?? []
+    for (const id of [...optimistic.current.keys()]) {
+      if (serverItems.some((x) => x.orderId === id)) optimistic.current.delete(id)
+    }
+    const extra = [...optimistic.current.values()].filter((i) => !serverItems.some((x) => x.orderId === i.orderId))
+    setLocalState(
+      extra.length ? { ...d, items: [...extra, ...d.items], scannedCount: d.scannedCount + extra.length } : d,
+    )
+  }, [stateQ.data, stateQ.dataUpdatedAt, stateKey])
+
+  useEffect(() => {
+    if (toPrintQ.data) setLocalToPrint(toPrintQ.data)
+  }, [toPrintQ.data])
+
+  useEffect(() => {
+    const d = missingQ.data
+    if (!d) return
+    const drop = droppedMissing.current
+    const items = d.items.filter((i) => !drop.has(i.orderId))
+    const removed = d.items.length - items.length
+    for (const id of [...drop]) {
+      if (!d.items.some((i) => i.orderId === id)) drop.delete(id)
+    }
+    setLocalMissing({ items, total: Math.max(0, d.total - removed) })
+  }, [missingQ.data])
 
   const state = localState ?? undefined
   const today = canToday ? localToday : null
@@ -298,8 +347,8 @@ export function ExpeditionPage() {
     staleTime: 0,
   })
 
-  // Live: one soft key — the page payload (not index/to-print/missing storms).
-  useOrdersSse(token, scope, { softKeys: ['expeditionPage'] })
+  // Live: page shell + station slices (each owns its query key).
+  useOrdersSse(token, scope, { softKeys: ['expeditionPage', 'scanDispatch', 'scanToPrint', 'scanMissing'] })
 
   const motionOn = useMotionEnabled()
   const [code, setCode] = useState('')
@@ -411,9 +460,13 @@ export function ExpeditionPage() {
   const sending = Boolean(state?.sending)
   const progress = state ? sendProgress(state) : null
   const testMode = items.some((i) => carriers.find((c) => c.id === i.carrier?.id)?.testMode)
-  const toPrintCount = toPrint?.orderIds.length ?? 0
+  const toPrintCount = toPrint?.orderIds.length ?? pageKpis?.toPrint ?? 0
   const openCount = items.filter((i) => i.status !== 'SENT').length
-  const toScanCount = missing?.total ?? (state ? Math.max(0, state.printedCount - openCount) : null)
+  const toScanCount =
+    missing?.total ??
+    (state ? Math.max(0, state.printedCount - openCount) : null) ??
+    pageKpis?.toScan ??
+    null
   /** « Aujourd'hui (3 livreurs) »: distinct livreurs, not manifests. */
   const livreurCount = new Set((today?.cards ?? []).map((c) => c.carrier?.id ?? c.lotId)).size
 
@@ -477,9 +530,13 @@ export function ExpeditionPage() {
 
   const refreshAll = useCallback(async () => {
     seededPage.current = null
+    seededState.current = null
     if (pageKey) await qc.invalidateQueries({ queryKey: pageKey })
+    if (stateKey) void qc.invalidateQueries({ queryKey: stateKey })
+    if (toPrintKey) void qc.invalidateQueries({ queryKey: toPrintKey })
+    if (missingKey) void qc.invalidateQueries({ queryKey: missingKey })
     if (printedKey) void qc.invalidateQueries({ queryKey: printedKey })
-  }, [qc, pageKey, printedKey])
+  }, [qc, pageKey, stateKey, toPrintKey, missingKey, printedKey])
 
   // A send finished: today's manifests and the orders list are out of date; surface error summary for retry.
   const wasSending = useRef(false)
@@ -971,8 +1028,8 @@ export function ExpeditionPage() {
   const offline = pageNetworkDown
   const counterValues: Record<CounterKey, number | null> = {
     toPrint: pageQ.isSuccess ? toPrintCount : null,
-    toScan: toScanCount,
-    ready: state ? summary.ready : null,
+    toScan: pageQ.isSuccess ? (toScanCount ?? pageKpis?.toScan ?? null) : null,
+    ready: state ? summary.ready : pageQ.isSuccess ? (pageKpis?.ready ?? null) : null,
     sent: today ? today.counters.sent : null,
     handed: today ? today.counters.handedOver : null,
   }
