@@ -5,7 +5,9 @@ import {
   Delete,
   Get,
   HttpCode,
+  Inject,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -55,6 +57,8 @@ import {
   type SkippedOrder,
 } from '../orders/expected-status'
 import { PrismaService } from '../prisma/prisma.service'
+import { IntigoService } from './intigo/intigo.service'
+import { isApiCarrierKey } from './carrier-tracking'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -102,6 +106,7 @@ export class ShippingController {
     private readonly scanDispatch: ScanDispatchService,
     private readonly orderCarriers: OrderCarrierService,
     private readonly scheduled: ScheduledDeliveryService,
+    @Optional() private readonly intigo?: IntigoService,
   ) {}
 
   private async storeIds(req: AuthedRequest, tenantId: string, requested?: string) {
@@ -197,6 +202,28 @@ export class ShippingController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.accounts.update(tenantId, id, req.user.membershipRole!, body as never)
+  }
+
+  /** « Tester la connexion » — persists credentialsStatus (ok / refused). */
+  @RequirePermission('delivery.manage')
+  @Post('accounts/:id/test-connection')
+  @TenantRoles(...MANAGERS)
+  async testAccountConnection(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const account = await this.prisma.carrierAccount.findFirst({
+      where: { id, tenantId },
+      select: { id: true, carrierKey: true, name: true },
+    })
+    if (!account) throw new NotFoundException(apiMessage('shipping.accountNotFound'))
+    if (!isApiCarrierKey(account.carrierKey)) {
+      return { ok: true as const, credentialsStatus: 'ok' as const, skipped: true as const }
+    }
+    if (account.carrierKey === 'intigo') {
+      if (!this.intigo) throw new BadRequestException(apiMessage('shipping.intigoUnavailable'))
+      return this.intigo.testAccountKey(tenantId, id)
+    }
+    // Other API carriers: no live probe yet — leave as untested.
+    return { ok: false as const, credentialsStatus: 'untested' as const }
   }
 
   @RequirePermission('delivery.manage')

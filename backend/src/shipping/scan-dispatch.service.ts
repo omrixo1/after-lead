@@ -47,6 +47,7 @@ import { normalizeScanInput, shortScanRaw } from '@afterlead/shared'
 import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
 import { isLabelStale, isStaleLabelRead } from './label-barcode'
 import { carrierRequiresDelegation } from './carrier-accounts.service'
+import { isApiCarrierKey, isAfterLeadTracking, readCredentialsStatus, trackingValidForCarrier } from './carrier-tracking'
 import { OrderCarrierService, type OrderCarrierRef } from './order-carrier.service'
 import { ShipperProductLinkService } from '../fulfillment/shipper/shipper-product-links.service'
 import {
@@ -69,6 +70,7 @@ export type ScanRejectReason =
   | 'no_carrier'
   | 'label_stale'
   | 'other_carrier'
+  | 'no_carrier_ref'
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 
@@ -1013,6 +1015,7 @@ export class ScanDispatchService implements OnModuleInit {
     if (!parcelOnly) {
       const today = await todayP
       void this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
+      const carrierAlerts = await this.carrierCredentialAlerts(tenantId)
       return {
         parcelOnly: false,
         today,
@@ -1020,6 +1023,7 @@ export class ScanDispatchService implements OnModuleInit {
         toPrint: null,
         missing: null,
         index: null,
+        carrierAlerts,
       }
     }
     const [today, state, toPrint, missing] = await allLimit(
@@ -1032,7 +1036,29 @@ export class ScanDispatchService implements OnModuleInit {
       REQUEST_DB_CONCURRENCY,
     )
     void this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
-    return { parcelOnly: true, today, state, toPrint, missing, index: null }
+    const carrierAlerts = await this.carrierCredentialAlerts(tenantId)
+    return { parcelOnly: true, today, state, toPrint, missing, index: null, carrierAlerts }
+  }
+
+  /** API carriers whose key was refused — Expédition banner + block send for that account. */
+  private async carrierCredentialAlerts(tenantId: string) {
+    const rows = await this.prisma.carrierAccount.findMany({
+      where: { tenantId, active: true },
+      select: { id: true, name: true, carrierKey: true, settingsJson: true },
+    })
+    return rows
+      .filter((r) => isApiCarrierKey(r.carrierKey))
+      .map((r) => {
+        const cred = readCredentialsStatus(r.settingsJson)
+        return {
+          id: r.id,
+          name: r.name,
+          carrierKey: r.carrierKey,
+          credentialsStatus: cred.status,
+          credentialsLastError: cred.lastError,
+        }
+      })
+      .filter((r) => r.credentialsStatus === 'refused')
   }
 
   /** Sidebar badge cache — called on every page; 30s per tenant/user/stores. */
@@ -1573,6 +1599,11 @@ export class ScanDispatchService implements OnModuleInit {
     if (current?.carrierAccountId && current.carrierAccountId !== carrier.id) {
       return reject('other_carrier', undefined, carrier.name)
     }
+    // API carriers (Intigo, Shipper…) need a carrier-issued NID — never an After Lead AL… number.
+    // Check before upserting into the batch so a refused scan leaves no phantom line.
+    if (isApiCarrierKey(carrier.carrierKey) && !trackingValidForCarrier(carrier.carrierKey, order.trackingNumber)) {
+      return reject('no_carrier_ref')
+    }
     // Reuse the open batch; only rollover when a prior send left SENT rows (rare — one extra count).
     let batch = current
     if (!batch) {
@@ -1613,14 +1644,22 @@ export class ScanDispatchService implements OnModuleInit {
     // Intigo coverage is cached catalogue data; skip on the scan hot path (issue rechecked on send).
     const covered = null
 
-    // Intigo + NID (created at print): skip « À envoyer » — finalize into today's lot immediately.
-    if (carrier.carrierKey === 'intigo' && order.trackingNumber) {
+    // Intigo + real NID (created at print): skip « À envoyer » — finalize into today's lot immediately.
+    if (
+      carrier.carrierKey === 'intigo' &&
+      order.trackingNumber &&
+      trackingValidForCarrier('intigo', order.trackingNumber)
+    ) {
       try {
         const finalized = await this.finalizeIntigoScan(tenantId, userId, batch.id, order, carrier)
         return withCounts({ result: 'ok', item: finalized, titles }, batch.id)
       } catch (err) {
         const reason = (err instanceof Error ? err.message : String(err)).slice(0, 500)
         this.logger.warn(`Intigo scan auto-finalize ${order.id}: ${reason}`)
+        await this.prisma.order.updateMany({
+          where: { id: order.id, tenantId },
+          data: { shipmentLastError: reason },
+        })
         const failed = await this.prisma.shipmentScanBatchItem.update({
           where: { batchId_orderId: { batchId: batch.id, orderId: order.id } },
           data: { status: ShipmentScanItemStatus.FAILED, lastError: reason },
@@ -1933,6 +1972,29 @@ export class ScanDispatchService implements OnModuleInit {
         if (!issue || issue.severity === 'warn') eligible.push(o.id)
       }
       if (!eligible.length) throw new BadRequestException(apiMessage('scanDispatch.nothingToSend'))
+      // Block send when an API carrier's key was refused (401/403).
+      const accountIds = [
+        ...new Set(
+          eligible
+            .map((id) => carriers.get(id)?.id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ]
+      if (accountIds.length) {
+        const accounts = await this.prisma.carrierAccount.findMany({
+          where: { tenantId, id: { in: accountIds } },
+          select: { id: true, name: true, carrierKey: true, settingsJson: true },
+        })
+        for (const a of accounts) {
+          if (!isApiCarrierKey(a.carrierKey)) continue
+          const cred = readCredentialsStatus(a.settingsJson)
+          if (cred.status === 'refused') {
+            throw new BadRequestException(
+              apiMessage('shipping.carrierKeyRefused', { carrier: a.name }),
+            )
+          }
+        }
+      }
       const res = await this.enqueue(tenantId, userId, batch.id, eligible, args.sendKey)
       return { ...res, skipped: Math.max(0, rows.length - eligible.length), alreadyRunning: false }
     })

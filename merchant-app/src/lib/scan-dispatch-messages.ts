@@ -153,6 +153,10 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.no_carrier': '#{ref} : aucun livreur. Choisissez-en un dans « À étiqueter ».',
     'scanDispatch.reject.label_stale': '#{ref} : Étiquette périmée — réimprimez-la.',
     'scanDispatch.reject.other_carrier': '#{ref} : Autre livreur : {carrier} — mettre de côté.',
+    'scanDispatch.reject.no_carrier_ref':
+      '#{ref} : pas de référence transporteur (NID) — réimprimez après une création réussie chez le livreur.',
+    'activity.action.shipping.scan.rejected.no_carrier_ref':
+      'scan de {ref} refusé : pas de référence transporteur',
     'scanDispatch.issue.sent_carrier': 'Déjà envoyé à {carrier} : ne sera pas renvoyé.',
     'scanDispatch.issue.no_carrier': 'Aucun livreur : choisissez-en un dans « À étiqueter ».',
     'scanDispatch.issue.label_stale': 'Étiquette périmée : réimprimez-la.',
@@ -167,7 +171,8 @@ export const SCAN_DISPATCH_I18N = {
     'activity.action.shipping.scan.rejected.no_carrier': 'scan de {ref} refusé : aucun livreur',
     'activity.action.shipping.scan.rejected.label_stale': 'scan de {ref} refusé : étiquette périmée',
     'activity.action.shipping.scan.rejected.other_carrier': 'scan de {ref} mis de côté : autre livreur ({carrier})',
-    'activity.action.shipping.carrier.changed': 'a changé le livreur de {ref} : {from} → {to}',
+    'activity.action.shipping.carrier.changed':
+      'a changé le livreur de {ref} : {from} → {to} (ancienne référence transporteur effacée)',
     'orderCarrier.col': 'Livreur',
     'orderCarrier.pick': 'Choisir un livreur',
     'orderCarrier.change': 'Changer de livreur',
@@ -334,6 +339,10 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.no_carrier': '#{ref}: no courier. Pick one in « To label ».',
     'scanDispatch.reject.label_stale': '#{ref}: Label out of date — reprint it.',
     'scanDispatch.reject.other_carrier': '#{ref}: Other courier: {carrier} — set aside.',
+    'scanDispatch.reject.no_carrier_ref':
+      '#{ref}: no carrier reference (NID) — reprint after a successful create at the courier.',
+    'activity.action.shipping.scan.rejected.no_carrier_ref':
+      'scan of {ref} refused: no carrier reference',
     'scanDispatch.issue.sent_carrier': 'Already sent to {carrier}: will not be sent again.',
     'scanDispatch.issue.no_carrier': 'No courier: pick one in « To label ».',
     'scanDispatch.issue.label_stale': 'Label out of date: reprint it.',
@@ -348,7 +357,8 @@ export const SCAN_DISPATCH_I18N = {
     'activity.action.shipping.scan.rejected.no_carrier': 'scan of {ref} refused: no courier',
     'activity.action.shipping.scan.rejected.label_stale': 'scan of {ref} refused: label out of date',
     'activity.action.shipping.scan.rejected.other_carrier': 'scan of {ref} set aside: other courier ({carrier})',
-    'activity.action.shipping.carrier.changed': 'changed the courier of {ref}: {from} → {to}',
+    'activity.action.shipping.carrier.changed':
+      'changed the courier of {ref}: {from} → {to} (previous carrier reference cleared)',
     'orderCarrier.col': 'Courier',
     'orderCarrier.pick': 'Pick a courier',
     'orderCarrier.change': 'Change courier',
@@ -513,6 +523,9 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.no_carrier': '#{ref}: لا توجد شركة شحن. اختر واحدة في «للوسم».',
     'scanDispatch.reject.label_stale': '#{ref}: ملصق قديم — أعد طباعته.',
     'scanDispatch.reject.other_carrier': '#{ref}: شركة شحن أخرى: {carrier} — ضعه جانبًا.',
+    'scanDispatch.reject.no_carrier_ref':
+      '#{ref}: لا توجد مرجعية ناقل (NID) — أعد الطباعة بعد إنشاء ناجح لدى الموصّل.',
+    'activity.action.shipping.scan.rejected.no_carrier_ref': 'رُفض مسح {ref}: لا توجد مرجعية ناقل',
     'scanDispatch.issue.sent_carrier': 'أُرسل مسبقًا إلى {carrier}: لن يُرسل مرة أخرى.',
     'scanDispatch.issue.no_carrier': 'لا توجد شركة شحن: اختر واحدة في «للوسم».',
     'scanDispatch.issue.label_stale': 'ملصق قديم: أعد طباعته.',
@@ -527,7 +540,8 @@ export const SCAN_DISPATCH_I18N = {
     'activity.action.shipping.scan.rejected.no_carrier': 'رُفض مسح {ref}: لا توجد شركة شحن',
     'activity.action.shipping.scan.rejected.label_stale': 'رُفض مسح {ref}: ملصق قديم',
     'activity.action.shipping.scan.rejected.other_carrier': 'وُضع {ref} جانبًا: شركة شحن أخرى ({carrier})',
-    'activity.action.shipping.carrier.changed': 'غيّر الموصّل لـ {ref}: {from} ← {to}',
+    'activity.action.shipping.carrier.changed':
+      'غيّر الموصّل لـ {ref}: {from} ← {to} (مُسحت المرجعية السابقة)',
     'orderCarrier.col': 'الموصّل',
     'orderCarrier.pick': 'اختر شركة شحن',
     'orderCarrier.change': 'تغيير الموصّل',

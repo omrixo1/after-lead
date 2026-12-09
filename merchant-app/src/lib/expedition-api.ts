@@ -60,6 +60,14 @@ export type ExpeditionToday = {
   }
 }
 
+export type ExpeditionCarrierAlert = {
+  id: string
+  name: string
+  carrierKey: string
+  credentialsStatus: 'ok' | 'refused' | 'untested'
+  credentialsLastError: string | null
+}
+
 export type ExpeditionPagePayload = {
   parcelOnly: boolean
   today: ExpeditionToday
@@ -67,6 +75,8 @@ export type ExpeditionPagePayload = {
   toPrint: ScanToPrint | null
   missing: { items: ScanMissingItem[]; total: number } | null
   index: { truncated: boolean; entries: ScanIndexEntry[] } | null
+  /** API carriers whose key was refused — block sending until tested OK. */
+  carrierAlerts?: ExpeditionCarrierAlert[]
 }
 
 export type ExpeditionNavBadge = {

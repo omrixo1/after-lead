@@ -356,9 +356,24 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'مفتاح API لـ Intigo مطلوب',
   },
   'shipping.intigoKeyRejected': {
-    fr: 'Clé API Intigo refusée',
-    en: 'Intigo API key rejected',
-    ar: 'مفتاح API لـ Intigo مرفوض',
+    fr: 'Clé API Intigo refusée — vérifiez la clé dans Réglages › Livraison',
+    en: 'Intigo API key rejected — check the key in Settings › Delivery',
+    ar: 'مفتاح API لـ Intigo مرفوض — تحقق من المفتاح في الإعدادات › التوصيل',
+  },
+  'shipping.carrierKeyRefused': {
+    fr: '{carrier} : clé API refusée — rien ne peut être envoyé',
+    en: '{carrier}: API key rejected — nothing can be sent',
+    ar: '{carrier}: مفتاح API مرفوض — لا يمكن إرسال أي شيء',
+  },
+  'shipping.apiCarrierNeedsNid': {
+    fr: 'Ce livreur exige une référence transporteur (NID) : la création du colis a échoué',
+    en: 'This courier requires a carrier reference (NID): parcel creation failed',
+    ar: 'هذا الموصّل يتطلب مرجعاً من شركة التوصيل (NID): فشل إنشاء الطرد',
+  },
+  'shipping.carrierChangedCleared': {
+    fr: 'Livreur changé : l’ancienne référence transporteur a été effacée',
+    en: 'Courier changed: previous carrier reference cleared',
+    ar: 'تم تغيير الموصّل: مُسحت المرجعية السابقة',
   },
   'shipping.intigoRelanceFeeRequired': {
     fr: 'Des frais de relance sont requis',
@@ -624,5 +639,10 @@ export const SHIPPING_API_MESSAGES = {
     fr: 'Impossible de créer le manifeste, réessayez',
     en: 'Could not create the manifest, try again',
     ar: 'تعذّر إنشاء المانيفست، أعد المحاولة',
+  },
+  'scanDispatch.noCarrierRef': {
+    fr: 'Pas de référence transporteur (NID) : réimprimez l’étiquette après une création réussie chez le livreur',
+    en: 'No carrier reference (NID): reprint the label after a successful create at the courier',
+    ar: 'لا توجد مرجعية ناقل (NID): أعد طباعة الملصق بعد إنشاء ناجح لدى الموصّل',
   },
 } as const

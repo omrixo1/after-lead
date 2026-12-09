@@ -3,6 +3,7 @@ import { OrderStatus, ShipmentLotStatus, ShippingManifestStatus } from '@prisma/
 
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
+import { isApiCarrierKey, trackingValidForCarrier } from './carrier-tracking'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentLotsService, tunisDay } from './shipment-lots.service'
 
@@ -38,11 +39,29 @@ export class LotHandoverService {
   ): Promise<{ id: string; code: string; lotId: string; lotRef: string } | null> {
     const orderIds = [...new Set(args.orderIds)]
     if (!orderIds.length) return null
+    const account = await this.prisma.carrierAccount.findFirst({
+      where: { id: args.carrierAccountId, tenantId },
+      select: { carrierKey: true },
+    })
+    // API carriers: never put an AL… / empty tracking onto a manifest.
+    let attachIds = orderIds
+    if (account && isApiCarrierKey(account.carrierKey)) {
+      const rows = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: orderIds } },
+        select: { id: true, trackingNumber: true },
+      })
+      attachIds = rows
+        .filter((r) => trackingValidForCarrier(account.carrierKey, r.trackingNumber))
+        .map((r) => r.id)
+      if (!attachIds.length) {
+        throw new BadRequestException(apiMessage('shipping.apiCarrierNeedsNid'))
+      }
+    }
     const day = tunisDay(args.sentAt ?? new Date())
     const lot = await this.lots.ensureLotForDay(tenantId, args.carrierAccountId, day, args.createdById, {
       warehouseId: args.warehouseId ?? null,
     })
-    await this.lots.attach(tenantId, args.createdById ?? null, lot.id, orderIds)
+    await this.lots.attach(tenantId, args.createdById ?? null, lot.id, attachIds)
     const manifest = await this.syncManifest(tenantId, lot.id, {
       scanBatchId: args.scanBatchId,
       createdById: args.createdById,

@@ -721,17 +721,23 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     await printBatch([p1!, p2!, p3!, p4!])
     const tracking = async (id: string) => (await orderOf(id)).trackingNumber!
     const t1 = await tracking(p1!)
+    const oldP4 = await tracking(p4!)
 
-    // Changing after printing: the old label is stale (reprint), the scan of the old barcode is red.
+    // Changing after printing: tracking/label cleared so the new carrier creates its own parcel;
+    // the old barcode no longer matches (unknown), labelStale asks for a reprint.
     expect((await to([p4!], second.id)).body).toMatchObject({ changed: [p4], reprint: [p4] })
+    expect((await orderOf(p4!)).trackingNumber).toBeNull()
     const p4row = (
       (await owner('GET', '/orders?pageSize=100')).body.items as Array<Body & { id: string; labelStale: boolean }>
     ).find((r) => r.id === p4)
     expect(p4row?.labelStale).toBe(true)
-    expect(await scan(await tracking(p4!))).toMatchObject({ result: 'rejected', reason: 'label_stale' })
-    // Reprinting gives the new version; its barcode is accepted.
+    expect(await scan(oldP4)).toMatchObject({ result: 'unknown' })
+    // Reprinting issues a new AL… (version bumped); scan the versioned barcode.
     await printBatch([p4!])
-    expect(await scan(`${await tracking(p4!)}~2`)).toMatchObject({ result: 'ok' })
+    const p4After = await orderOf(p4!)
+    expect(p4After.trackingNumber).toMatch(/^AL/)
+    expect(p4After.labelVersion).toBeGreaterThanOrEqual(2)
+    expect(await scan(`${p4After.trackingNumber!}~${p4After.labelVersion}`)).toMatchObject({ result: 'ok' })
 
     // « Ne scanner que » B: the parcel of A is set aside, not added.
     expect((await owner('PUT', '/shipping/scan-dispatch/filter', { carrierAccountId: second.id })).status).toBeLessThan(300)
@@ -1037,6 +1043,27 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     expect(await scan(newUrl)).toMatchObject({ result: 'ok', item: { orderId: q2 } })
   })
 
+  it('API carrier (Shipper/Intigo) with AL… tracking only: scan refused (no_carrier_ref)', async () => {
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await reserveBags('+21620009291')
+    const shipperCarrier = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'shipper', name: 'Shipper AL', credentialsEnc: 'x', active: true },
+    })
+    const id = await confirmedOrder('ALN')
+    const assigned = await owner('POST', '/shipping/orders/carrier', {
+      orderIds: [id],
+      carrierAccountId: shipperCarrier.id,
+    })
+    expect(assigned.status).toBeLessThan(300)
+    await printBatch([id])
+    // Print leaves a provisional AL…; API carriers must not be scanned until a real NID exists.
+    const o = await orderOf(id)
+    expect(o.trackingNumber).toMatch(/^AL/)
+    expect(await scan(o.trackingNumber!)).toMatchObject({ result: 'rejected', reason: 'no_carrier_ref' })
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await prisma.carrierAccount.update({ where: { id: shipperCarrier.id }, data: { active: false } })
+  })
+
   it('Shipper delivery only: a product not created on Shipper is red at the scan (named), nothing is sent; linked → green', async () => {
     await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
     await reserveBags('+21620009292')
@@ -1058,8 +1085,21 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     const assigned = await owner('POST', '/shipping/orders/carrier', { orderIds: [id], carrierAccountId: shipperCarrier.id })
     expect(assigned.status).toBeLessThan(300)
     await printBatch([id])
+    // Simulate a successful Shipper create-at-print (real barcode + labelPrecreatedAt) so the scan
+    // can check product mapping — without labelPrecreatedAt, scan would refuse as « already sent ».
+    await prisma.order.update({
+      where: { id },
+      data: {
+        trackingNumber: `SHP-${stamp}`,
+        carrierRef: `SHP-${stamp}`,
+        carrier: 'shipper',
+        carrierAccountId: shipperCarrier.id,
+        shipmentSyncedAt: new Date(),
+        labelPrecreatedAt: new Date(),
+      },
+    })
 
-    const red = (await scan('#LVSH')) as Body
+    const red = (await scan(`SHP-${stamp}`)) as Body
     expect(red).toMatchObject({ result: 'ok' })
     expect((red.item as Body).issue).toMatchObject({ code: 'shipper_product', severity: 'error' })
     expect((((red.item as Body).issue as Body).product as string)).toContain('Sac')

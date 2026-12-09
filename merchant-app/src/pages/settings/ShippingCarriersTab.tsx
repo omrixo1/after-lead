@@ -27,6 +27,7 @@ import {
   fetchCarrierAccounts,
   patchShippingSettings,
   reorderAssignmentRules,
+  testCarrierConnection,
   updateAssignmentRule,
   type CarrierAccount,
   type CarrierAssignmentRule,
@@ -610,16 +611,63 @@ export function ShippingCarriersTab() {
               <p className="mt-0.5 min-h-[18px] truncate text-[12.5px] text-neutral-500 dark:text-neutral-400">
                 {isOwn ? t('livreur.own.desc') : (a.warehouseName ?? '')}
               </p>
-              <div className="mt-auto flex items-center justify-between pt-2">
-                {selected ? <IntegrationStatusPill status="connected" /> : <span />}
-                <Link
-                  to={configureHref}
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 text-body-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
-                >
-                  <Settings2 className="size-3.5" />
-                  {t('settings.shipping.carriers.configure')}
-                </Link>
+              <div className="mt-auto flex flex-col gap-1.5 pt-2">
+                {!isOwn && a.credentialsStatus === 'refused' ? (
+                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-body-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                    {t('settings.shipping.carriers.keyRefused')}
+                  </span>
+                ) : !isOwn && a.credentialsStatus === 'untested' && a.hasCredentials ? (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                    {t('settings.shipping.carriers.keyUntested')}
+                  </span>
+                ) : !isOwn && a.credentialsStatus === 'ok' ? (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+                    {t('settings.shipping.carriers.keyOk')}
+                  </span>
+                ) : null}
+                <div className="flex items-center justify-between gap-2">
+                  {selected ? <IntegrationStatusPill status="connected" /> : <span />}
+                  <span className="flex items-center gap-2">
+                    {!isOwn && a.hasCredentials && canManage ? (
+                      <button
+                        type="button"
+                        className="text-body-sm text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-neutral-100"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void (async () => {
+                            try {
+                              await testCarrierConnection(token!, a.id)
+                              toast.success(t('settings.shipping.carriers.testOk'))
+                            } catch (err) {
+                              toast.error(
+                                err instanceof ApiError
+                                  ? err.message
+                                  : t('settings.shipping.carriers.testFail'),
+                              )
+                            }
+                            try {
+                              const acc = await fetchCarrierAccounts(token!)
+                              setAccounts(acc.items)
+                            } catch {
+                              /* keep previous cards */
+                            }
+                            if (scope) void invalidateConfig(scope)
+                          })()
+                        }}
+                      >
+                        {t('settings.shipping.carriers.testConnection')}
+                      </button>
+                    ) : null}
+                    <Link
+                      to={configureHref}
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-body-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                    >
+                      <Settings2 className="size-3.5" />
+                      {t('settings.shipping.carriers.configure')}
+                    </Link>
+                  </span>
+                </div>
               </div>
             </div>
           )

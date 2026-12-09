@@ -98,6 +98,10 @@ export type CarrierAccount = {
   testMode?: boolean
   /** Gouvernorats this livreur delivers; null = no list known (assumed everywhere). */
   coveredGovernorates?: string[] | null
+  /** API key health: ok | refused | untested. */
+  credentialsStatus?: 'ok' | 'refused' | 'untested'
+  credentialsCheckedAt?: string | null
+  credentialsLastError?: string | null
 }
 
 export type CarrierAssignmentRule = {
@@ -300,6 +304,18 @@ export function patchCarrierAccount(
     token,
     method: 'PATCH',
     body: JSON.stringify(body),
+  })
+}
+
+/** « Tester la connexion » — persists credentialsStatus on the account. */
+export function testCarrierConnection(token: string, id: string) {
+  return apiFetch<{
+    ok: boolean
+    credentialsStatus: 'ok' | 'refused' | 'untested'
+    skipped?: boolean
+  }>(`/shipping/accounts/${encodeURIComponent(id)}/test-connection`, {
+    token,
+    method: 'POST',
   })
 }
 

@@ -21,6 +21,7 @@ import { courierRemark } from '../orders/scheduled-delivery'
 import { createHash, randomBytes } from 'crypto'
 
 import { CARRIER_NONE } from '../common/feature-flags'
+import { isAfterLeadTracking, trackingValidForCarrier } from './carrier-tracking'
 import { assertCarrierCallAllowed } from './carrier-guard'
 import { storedReason } from '../common/stored-reason'
 import { displayProductTitle } from '../confirmation/confirmation.types'
@@ -275,7 +276,15 @@ export class ShipmentService {
       })
       const eligible = orders.filter((o) => {
         if (o.cancelled || o.status === OrderStatus.CANCELLED) return false
-        if (o.shipmentSyncedAt && o.trackingNumber) return false
+        // Real Intigo NID already present — skip. Provisional AL… must still be created at Intigo.
+        if (
+          o.shipmentSyncedAt &&
+          o.trackingNumber &&
+          !isAfterLeadTracking(o.trackingNumber) &&
+          o.carrier === 'intigo'
+        ) {
+          return false
+        }
         return (
           o.status === OrderStatus.CONFIRMED ||
           o.status === OrderStatus.AWAITING_STOCK ||
@@ -792,10 +801,16 @@ export class ShipmentService {
     if (order.cancelled || order.status === OrderStatus.CANCELLED) throw new Error('Commande annulée')
 
     const sameCarrier = order.carrierAccountId === account.id && order.carrier !== CARRIER_NONE
-    if (order.status === OrderStatus.READY_TO_SHIP && sameCarrier && order.trackingNumber) {
-      // Already sent (double click, second job): nothing to do.
+    const hasValidCarrierRef =
+      Boolean(order.trackingNumber) && trackingValidForCarrier(account.carrierKey, order.trackingNumber)
+    if (
+      order.status === OrderStatus.READY_TO_SHIP &&
+      sameCarrier &&
+      hasValidCarrierRef
+    ) {
+      // Already sent (double click, second job): nothing to do — only with a real carrier NID.
       return {
-        trackingNumber: order.trackingNumber,
+        trackingNumber: order.trackingNumber!,
         carrierKey: account.carrierKey,
         carrierName: account.name,
         previousTracking: null,
@@ -805,13 +820,39 @@ export class ShipmentService {
     if (order.status !== OrderStatus.CONFIRMED) {
       throw new Error(`Statut ${order.status} — attendu CONFIRMED (À étiqueter)`)
     }
-    if (order.shipmentSyncedAt && order.trackingNumber && order.carrier !== CARRIER_NONE && !sameCarrier) {
+    if (
+      order.shipmentSyncedAt &&
+      order.trackingNumber &&
+      order.carrier !== CARRIER_NONE &&
+      !isAfterLeadTracking(order.trackingNumber) &&
+      !sameCarrier
+    ) {
       throw new Error(`Colis déjà créé chez un autre livreur (${order.carrier ?? '?'})`)
+    }
+    // Strip a stale AL… / wrong-carrier tracking so syncOne creates at this carrier.
+    if (order.trackingNumber && !trackingValidForCarrier(account.carrierKey, order.trackingNumber)) {
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: {
+          trackingNumber: null,
+          carrierRef: null,
+          carrier: CARRIER_NONE,
+          carrierAccountId: null,
+          shipmentSyncedAt: null,
+          labelPrecreatedAt: null,
+          carrierStatusRaw: null,
+        },
+      })
+      order.trackingNumber = null
+      order.carrierRef = null
+      order.carrier = CARRIER_NONE
+      order.carrierAccountId = null
+      order.shipmentSyncedAt = null
     }
 
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
     const previousTracking = order.carrier === CARRIER_NONE ? order.trackingNumber : null
-    const alreadyAtCarrier = Boolean(order.shipmentSyncedAt && order.trackingNumber && sameCarrier)
+    const alreadyAtCarrier = Boolean(sameCarrier && hasValidCarrierRef && order.shipmentSyncedAt)
     // Idempotent: an order already created at this carrier is reused, never created twice.
     const synced = await this.syncOne(
       tenantId,
@@ -1697,7 +1738,9 @@ export class ShipmentService {
         if (intigoOrders.length !== orders.length) {
           throw new BadRequestException(apiMessage('shipping.printIntigoSeparately'))
         }
-        const missingNid = intigoOrders.filter((o) => !o.trackingNumber)
+        const missingNid = intigoOrders.filter(
+          (o) => !o.trackingNumber || !trackingValidForCarrier('intigo', o.trackingNumber),
+        )
         if (missingNid.length) {
           throw new BadRequestException(NO_SHIPMENT_LABEL_PARCEL_MESSAGE)
         }
@@ -2460,8 +2503,15 @@ export class ShipmentService {
         `Statut ${order.status} — attendu ${ctx.allowStatuses.join('|')}`,
       )
     }
-    const provisional = ctx.replaceProvisional === true && order.carrier === CARRIER_NONE
-    if (order.shipmentSyncedAt && order.trackingNumber && !provisional) {
+    const provisional =
+      ctx.replaceProvisional === true &&
+      (order.carrier === CARRIER_NONE || isAfterLeadTracking(order.trackingNumber))
+    if (
+      order.shipmentSyncedAt &&
+      order.trackingNumber &&
+      !provisional &&
+      trackingValidForCarrier(order.carrier, order.trackingNumber)
+    ) {
       return {
         orderId: order.id,
         trackingNumber: order.trackingNumber,

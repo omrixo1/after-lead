@@ -16,6 +16,7 @@ import {
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { MOCK_CARRIER_KEY, isMockCarrierTenant } from './carrier-guard'
 import { parseIntigoSettings } from './intigo/intigo-settings'
+import { readCredentialsStatus, type CarrierCredentialsStatus } from './carrier-tracking'
 import { DEFAULT_BASE_DELIVERY_FEE } from './shipping-cost.logic'
 import { ShippingTariffService } from './shipping-tariff.service'
 
@@ -41,6 +42,10 @@ export type CarrierAccountView = {
   requireDelegation: boolean
   /** Gouvernorats this livreur delivers (Intigo: its synchronised regions); null = no list known (assumed everywhere). */
   coveredGovernorates: string[] | null
+  /** API key health (Intigo / Shipper…): ok | refused | untested. */
+  credentialsStatus: CarrierCredentialsStatus
+  credentialsCheckedAt: string | null
+  credentialsLastError: string | null
 }
 
 /** carrierKey of « Mes propres livreurs » (in-house delivery: After Lead label, store name on it). */
@@ -469,6 +474,14 @@ export class CarrierAccountsService {
       testMode: r.carrierKey === MOCK_CARRIER_KEY,
       requireDelegation: carrierRequiresDelegation(r.settingsJson),
       coveredGovernorates,
+      ...(() => {
+        const c = readCredentialsStatus(r.settingsJson)
+        return {
+          credentialsStatus: c.status,
+          credentialsCheckedAt: c.checkedAt,
+          credentialsLastError: c.lastError,
+        }
+      })(),
     }
   }
 }

@@ -1353,6 +1353,19 @@ export function ExpeditionPage() {
         </Card>
       ) : null}
 
+      {(pageQ.data?.carrierAlerts ?? []).map((alert) => (
+        <div
+          key={alert.id}
+          role="alert"
+          className="rounded-[10px] border border-critical/40 bg-critical/10 px-3 py-2.5 text-body-md text-critical-strong"
+        >
+          {t('exp.banner.keyRefused', { carrier: alert.name })}{' '}
+          <Link to="/app/settings/livraison?tab=transporteurs" className="underline underline-offset-2">
+            {t('exp.banner.keyRefusedFix')}
+          </Link>
+        </div>
+      ))}
+
       {stationOn ? (
         <ExpeditionPipeline
           values={counterValues}

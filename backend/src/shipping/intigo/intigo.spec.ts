@@ -394,6 +394,93 @@ describe('Intigo idempotence par cid', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('AL… provisional is cleared and does not short-circuit create', async () => {
+    const provisional = orderRow({ trackingNumber: 'AL20261209M7F15815' })
+    const { prisma, updates } = prismaStub([provisional])
+    const { impl, calls } = fetchReturning((url) => {
+      if (url.includes('/parcels/?search=')) {
+        return jsonResponse(200, { success: true, parcels: [], pagination: { page: 1, total: 0 } })
+      }
+      if (url.includes('/parcels/batch-by-name')) {
+        return jsonResponse(201, {
+          success: true,
+          total: 1,
+          created: 1,
+          failed: 0,
+          results: [{ index: 0, success: true, nid: 'NID-NEW', error: null, district_fallback: null }],
+        })
+      }
+      throw new Error(`URL inattendue ${url}`)
+    })
+    const svc = service(prisma)
+    const outcomes = await svc.createParcelsForOrders({
+      account: ACCOUNT as never,
+      orders: [provisional] as never,
+      fetchImpl: impl,
+    })
+    expect(updates.some((u) => (u as { data?: { trackingNumber?: null } }).data?.trackingNumber === null)).toBe(
+      true,
+    )
+    expect(calls.some((c) => c.url.includes('batch-by-name'))).toBe(true)
+    expect(outcomes.get('ord-1')).toEqual({ ok: true, trackingNumber: 'NID-NEW', districtFallback: null })
+  })
+
+  it('clé API refusée (401): outcome fail + credentialsStatus refused — no NID', async () => {
+    const order = orderRow()
+    const accountUpdates: Array<Record<string, unknown>> = []
+    const stub = prismaStub([order])
+    ;(stub.prisma.carrierAccount as { update: (args: Record<string, unknown>) => Promise<typeof ACCOUNT> }).update =
+      async (args: Record<string, unknown>) => {
+        accountUpdates.push(args)
+        return ACCOUNT
+      }
+    const { impl } = fetchReturning((url) => {
+      if (url.includes('/parcels/?search=')) {
+        return jsonResponse(200, { success: true, parcels: [], pagination: { page: 1, total: 0 } })
+      }
+      return jsonResponse(401, { detail: 'Invalid API key' })
+    })
+    const svc = service(stub.prisma)
+    const outcomes = await svc.createParcelsForOrders({
+      account: ACCOUNT as never,
+      orders: [order] as never,
+      fetchImpl: impl,
+    })
+    expect(outcomes.get('ord-1')).toMatchObject({
+      ok: false,
+      messageCode: 'shipping.intigoKeyRejected',
+    })
+    expect((outcomes.get('ord-1') as { error: string }).error).toMatch(/clé API Intigo refusée/i)
+    await svc.persistCreateOutcome('ord-1', ACCOUNT.id, outcomes.get('ord-1')!)
+    expect(stub.updates[0]).toMatchObject({
+      data: expect.objectContaining({
+        shipmentLastError: expect.stringMatching(/clé API Intigo refusée/i),
+        shipmentSyncedAt: null,
+      }),
+    })
+    expect(accountUpdates.length).toBeGreaterThan(0)
+    const settings = (accountUpdates[0] as { data: { settingsJson: { credentialsStatus: string } } }).data
+      .settingsJson
+    expect(settings.credentialsStatus).toBe('refused')
+  })
+
+  it('persistCreateOutcome refuses to store an AL… as an Intigo NID', async () => {
+    const { prisma, updates } = prismaStub([orderRow()])
+    const svc = service(prisma)
+    await svc.persistCreateOutcome('ord-1', ACCOUNT.id, {
+      ok: true,
+      trackingNumber: 'AL20261209FAKE',
+      districtFallback: null,
+    })
+    expect(updates[0]).toMatchObject({
+      data: expect.objectContaining({
+        trackingNumber: null,
+        shipmentSyncedAt: null,
+        shipmentLastError: expect.stringMatching(/NID|référence/i),
+      }),
+    })
+  })
+
   it('timeout du batch : vérification par cid avant échec', async () => {
     const order = orderRow()
     const { impl } = fetchReturning((url) => {

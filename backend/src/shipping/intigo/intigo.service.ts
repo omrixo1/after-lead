@@ -35,6 +35,8 @@ import {
   type IntigoSource,
 } from './intigo.types'
 import { moneyAmountText } from '../../common/money-text'
+import { isAfterLeadTracking, withCredentialsStatus } from '../carrier-tracking'
+// withCredentialsStatus also used on connect / testAccountKey
 
 export type IntigoPickupSyncRow = {
   warehouseId: string
@@ -172,6 +174,23 @@ export class IntigoService {
     }
   }
 
+  /** Test the stored key of an Intigo account and persist credentialsStatus. */
+  async testAccountKey(tenantId: string, accountId: string, fetchImpl?: IntigoFetch) {
+    const account = await this.requireAccount(tenantId, accountId)
+    const key = this.apiKeyOf(account)
+    if (key.length < 8) throw new BadRequestException(apiMessage('shipping.intigoApiKeyRequired'))
+    const env = this.settingsOf(account).environment
+    try {
+      const pickups = await this.client(key, fetchImpl, env).listPickupAddresses()
+      await this.markCredentialsOk(account.id)
+      return { ok: true as const, pickups, credentialsStatus: 'ok' as const }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      await this.markCredentialsRefused(account.id, msg)
+      this.rethrowIntigoHttp(err)
+    }
+  }
+
   /** Map IntigoApiError → BadRequestException with messageCode (FR/EN/AR in the app). */
   private rethrowIntigoHttp(err: unknown): never {
     if (err instanceof IntigoApiError && err.messageCode) {
@@ -214,7 +233,10 @@ export class IntigoService {
         data: {
           credentialsEnc,
           active: true,
-          settingsJson: { ...prev, environment, apiKeyLast4 } as unknown as object,
+          settingsJson: withCredentialsStatus(
+            { ...prev, environment, apiKeyLast4 },
+            { status: 'ok' },
+          ) as object,
         },
       })
       await this.tariffs.ensureTariff(args.tenantId, { carrierAccountId: account.id })
@@ -228,7 +250,10 @@ export class IntigoService {
           credentialsEnc,
           isDefault: count === 0,
           defaultDeliveryFee: DEFAULT_BASE_DELIVERY_FEE,
-          settingsJson: { ...parseIntigoSettings({ environment, apiKeyLast4 }) } as object,
+          settingsJson: withCredentialsStatus(
+            { ...parseIntigoSettings({ environment, apiKeyLast4 }) },
+            { status: 'ok' },
+          ) as object,
         },
       })
       // Grille initiale : base 7.000 TND, 2 relances gratuites (défaut Intigo).
@@ -793,13 +818,30 @@ export class IntigoService {
         }
         continue
       }
-      if (order.trackingNumber) {
+      // Only a real Intigo NID counts — After Lead AL… numbers must never short-circuit create.
+      if (order.trackingNumber && !isAfterLeadTracking(order.trackingNumber)) {
         outcomes.set(order.id, {
           ok: true,
           trackingNumber: order.trackingNumber,
           districtFallback: null,
         })
         continue
+      }
+      // Provisional AL…: treat as "not created yet" and clear before minting a NID.
+      if (isAfterLeadTracking(order.trackingNumber)) {
+        await this.prisma.order.update({
+          where: { id: order.id },
+          data: {
+            trackingNumber: null,
+            carrierRef: null,
+            carrier: null,
+            carrierAccountId: null,
+            shipmentSyncedAt: null,
+            carrierStatusRaw: null,
+            labelPrecreatedAt: null,
+          },
+        })
+        order.trackingNumber = null
       }
       // Always lookup before create (not only on retry) — Shipper S0 parity.
       const found = await this.findByCid(client, order).catch(() => null)
@@ -823,11 +865,23 @@ export class IntigoService {
         batchError = err instanceof Error ? err : new Error(String(err))
       }
       if (!results) {
-        // Échec global (timeout…) : vérifier par cid avant de déclarer l’échec.
+        // Échec global (timeout / clé refusée…) : vérifier par cid avant de déclarer l’échec.
+        const keyRefused =
+          batchError instanceof IntigoApiError && batchError.messageCode === 'shipping.intigoKeyRejected'
+        if (keyRefused && batchError) {
+          await this.markCredentialsRefused(account.id, batchError.message)
+        }
+        const refusedMsg = apiMessage('shipping.intigoKeyRejected')
         for (const order of chunk) {
-          const found = await this.findByCid(client, order).catch(() => null)
+          const found = keyRefused ? null : await this.findByCid(client, order).catch(() => null)
           if (found) {
             outcomes.set(order.id, { ok: true, trackingNumber: found, districtFallback: null })
+          } else if (keyRefused) {
+            outcomes.set(order.id, {
+              ok: false,
+              error: refusedMsg.message,
+              messageCode: refusedMsg.messageCode,
+            })
           } else {
             outcomes.set(order.id, {
               ok: false,
@@ -882,6 +936,20 @@ export class IntigoService {
     fetchImpl?: IntigoFetch,
   ) {
     if (outcome.ok) {
+      if (isAfterLeadTracking(outcome.trackingNumber)) {
+        // Never persist an AL number as an Intigo NID (defence in depth).
+        await this.prisma.order.update({
+          where: { id: orderId },
+          data: {
+            shipmentLastError: apiMessage('shipping.apiCarrierNeedsNid').message.slice(0, 500),
+            trackingNumber: null,
+            carrierRef: null,
+            shipmentSyncedAt: null,
+            labelPrecreatedAt: null,
+          },
+        })
+        return
+      }
       await this.prisma.order.update({
         where: { id: orderId },
         data: {
@@ -896,6 +964,7 @@ export class IntigoService {
           shipmentLastError: null,
         },
       })
+      await this.markCredentialsOk(accountId)
       // Estimé grille, puis override API (GET /parcels/{nid}).
       await this.shippingCosts.applyEstimateFromTariff(orderId, { carrierAccountId: accountId })
       try {
@@ -908,13 +977,49 @@ export class IntigoService {
         this.logger.warn(
           `Intigo coût post-création ${orderId}: ${err instanceof Error ? err.message : err}`,
         )
+        if (err instanceof IntigoApiError && err.messageCode === 'shipping.intigoKeyRejected') {
+          await this.markCredentialsRefused(accountId, err.message)
+        }
       }
     } else {
+      // « Erreur transporteur »: keep CONFIRMED, surface readable reason — never enter a manifest.
       await this.prisma.order.update({
         where: { id: orderId },
-        data: { shipmentLastError: outcome.error.slice(0, 500) },
+        data: {
+          shipmentLastError: outcome.error.slice(0, 500),
+          shipmentSyncedAt: null,
+          labelPrecreatedAt: null,
+        },
       })
+      if (outcome.messageCode === 'shipping.intigoKeyRejected') {
+        await this.markCredentialsRefused(accountId, outcome.error)
+      }
     }
+  }
+
+  async markCredentialsRefused(accountId: string, error: string | null) {
+    const account = await this.prisma.carrierAccount.findUnique({ where: { id: accountId } })
+    if (!account) return
+    await this.prisma.carrierAccount.update({
+      where: { id: accountId },
+      data: {
+        settingsJson: withCredentialsStatus(account.settingsJson, {
+          status: 'refused',
+          error,
+        }) as object,
+      },
+    })
+  }
+
+  async markCredentialsOk(accountId: string) {
+    const account = await this.prisma.carrierAccount.findUnique({ where: { id: accountId } })
+    if (!account) return
+    await this.prisma.carrierAccount.update({
+      where: { id: accountId },
+      data: {
+        settingsJson: withCredentialsStatus(account.settingsJson, { status: 'ok' }) as object,
+      },
+    })
   }
 
   // ————————————————— Polling des statuts —————————————————

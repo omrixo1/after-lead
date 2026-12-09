@@ -13,6 +13,7 @@ export type ScanRejectReason =
   | 'no_carrier'
   | 'label_stale'
   | 'other_carrier'
+  | 'no_carrier_ref'
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 

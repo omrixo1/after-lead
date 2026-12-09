@@ -371,6 +371,7 @@ export class OrderCarrierService implements OnModuleInit {
         cancelled: true,
         externalNumber: true,
         trackingNumber: true,
+        carrierRef: true,
         carrier: true,
         carrierAccountId: true,
         shipmentSyncedAt: true,
@@ -434,7 +435,7 @@ export class OrderCarrierService implements OnModuleInit {
         assignedCarrierAccountId: target.id,
       }
       if (atCarrier && o.labelPrecreatedAt && o.carrierAccount) {
-        // The label of this order is the old carrier's own: cancel the parcel there, back to a provisional number.
+        // The label of this order is the old carrier's own: cancel the parcel there first.
         try {
           await assertCarrierCallAllowed(this.prisma, tenantId, o.carrierAccount.carrierKey)
           const adapter = this.registry.require(o.carrierAccount.carrierKey)
@@ -451,6 +452,11 @@ export class OrderCarrierService implements OnModuleInit {
           skipped.push({ orderId: o.id, reason: 'cancel_failed' })
           continue
         }
+      }
+      // Always clear previous tracking / carrierRef / label so the new carrier creates its own parcel
+      // (covers provisional AL… with carrier=none that previously slipped through).
+      const hadTracking = Boolean(o.trackingNumber || o.carrierRef || o.shipmentSyncedAt || o.labelPrintedAt)
+      if (hadTracking || from?.id !== target.id) {
         Object.assign(data, {
           trackingNumber: null,
           carrierRef: null,
@@ -462,6 +468,7 @@ export class OrderCarrierService implements OnModuleInit {
           labelPdf: null,
           labelPrecreatedAt: null,
           pickupDate: null,
+          carrierStatusRaw: null,
         })
       }
       if (o.labelPrintedAt && from?.id !== target.id) {
@@ -476,7 +483,12 @@ export class OrderCarrierService implements OnModuleInit {
         orderId: o.id,
         ref: o.externalNumber?.trim() || o.trackingNumber?.trim() || o.id.slice(0, 10),
         params: { from: from?.name ?? '—', to: target.name },
-        metadata: { fromCarrierAccountId: from?.id ?? null, toCarrierAccountId: target.id, labelStale: reprint.includes(o.id) },
+        metadata: {
+          fromCarrierAccountId: from?.id ?? null,
+          toCarrierAccountId: target.id,
+          labelStale: reprint.includes(o.id),
+          clearedTracking: hadTracking,
+        },
       })
     }
     return { changed, reprint, skipped }
