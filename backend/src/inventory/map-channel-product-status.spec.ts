@@ -9,8 +9,8 @@ describe('mapChannelProductStatus', () => {
     expect(mapChannelProductStatus('ARCHIVED')).toBe('ARCHIVED')
   })
 
-  it('maps Shopify DRAFT → ACTIVE until ProductStatus.DRAFT exists', () => {
-    expect(mapChannelProductStatus('DRAFT')).toBe('ACTIVE')
+  it('maps Shopify DRAFT → DRAFT', () => {
+    expect(mapChannelProductStatus('DRAFT')).toBe('DRAFT')
   })
 
   it('defaults missing/unknown to ACTIVE', () => {

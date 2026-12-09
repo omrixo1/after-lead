@@ -72,13 +72,13 @@ export type CatalogVariantInput = {
   channelOnHand?: number | null
 }
 
-/** Map a channel product status onto After Lead ProductStatus (ACTIVE | ARCHIVED today). */
+/** Map a channel product status onto After Lead ProductStatus (ACTIVE | DRAFT | ARCHIVED). */
 export function mapChannelProductStatus(
   status: CatalogVariantInput['productStatus'],
-): 'ACTIVE' | 'ARCHIVED' {
+): 'ACTIVE' | 'DRAFT' | 'ARCHIVED' {
   const s = String(status ?? 'ACTIVE').toUpperCase()
   if (s === 'ARCHIVED') return 'ARCHIVED'
-  // DRAFT stays ACTIVE until ProductStatus.DRAFT exists in the DB (additive migration).
+  if (s === 'DRAFT') return 'DRAFT'
   return 'ACTIVE'
 }
 

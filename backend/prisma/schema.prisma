@@ -1783,6 +1783,7 @@ model OrderDailyCounter {
 
 enum ProductStatus {
   ACTIVE
+  DRAFT
   ARCHIVED
 }
 
