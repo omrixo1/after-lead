@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Camera, ExternalLink, MoreHorizontal, Printer, ScanLine, Send, WifiOff } from 'lucide-react'
+import { AlertTriangle, Camera, ChevronRight, ExternalLink, MoreHorizontal, Printer, ScanLine, Send, WifiOff } from 'lucide-react'
 
 import {
   Button,
@@ -1049,7 +1049,7 @@ export function ExpeditionPage() {
   )
 
   const rightPanel = (
-    <Card ref={todayRef} className="min-w-0 self-start overflow-hidden p-0">
+    <Card ref={todayRef} className="min-w-0 w-full self-start overflow-hidden p-0">
       <div className="flex min-h-11 items-center border-b border-surface-border-subtle px-2">
         <SegmentTabs
           ariaLabel={t('exp.tab.livreurs')}
@@ -1309,128 +1309,119 @@ export function ExpeditionPage() {
         />
       ) : null}
 
-      <div
-        className={cn(
-          'grid min-h-0 flex-1 items-start gap-4',
-          stationOn && 'grid-cols-[360px_minmax(0,1fr)]',
-        )}
-      >
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
         {stationOn ? (
-          <Card className="sticky top-[calc(var(--sticky-header-h,0px)+1rem)] min-w-0 self-start overflow-hidden p-0">
-            <header className="flex h-11 items-center gap-2 border-b border-surface-border-subtle px-4">
-              <h3 className="text-heading-md">{t('exp.station.title')}</h3>
-              <HelpTooltip text={t('exp.station.help')} side="bottom" />
-              <span
-                className={cn(
-                  'ms-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-badge',
-                  scanFocused
-                    ? 'bg-success-soft text-success-strong'
-                    : 'bg-fill text-muted-foreground',
-                )}
-              >
+          <div className="flex flex-col gap-2">
+            <Card className="overflow-hidden p-0">
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <motion.form
+                  onSubmit={onSubmitScan}
+                  className="flex min-w-0 flex-1 items-center gap-2"
+                  animate={motionOn && inputShake ? { x: [0, 3, -3, 3, -3, 0] } : { x: 0 }}
+                  transition={{ duration: SHAKE_MS / 1000, ease: EXP_EASE }}
+                >
+                  <Input
+                    ref={inputRef}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder={t('scanDispatch.scan.placeholder')}
+                    aria-label={t('scanDispatch.scan.label')}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    onFocus={() => setScanFocused(true)}
+                    onBlur={() => setScanFocused(false)}
+                    className={cn(
+                      'h-10 min-w-[12rem] flex-1 font-mono text-body-md transition-[box-shadow,border-color] duration-150 ease-[cubic-bezier(.2,.8,0,1)]',
+                      inputFlash === 'ok' && 'border-success-strong ring-2 ring-success-strong/35',
+                      inputFlash === 'warn' && 'border-warning-strong ring-2 ring-warning-strong/35',
+                      inputFlash === 'err' && 'border-critical-strong ring-2 ring-critical-strong/35',
+                    )}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-10 shrink-0"
+                    aria-pressed={cameraOn}
+                    onClick={() => {
+                      setCameraOn((v) => !v)
+                      focusScan()
+                    }}
+                  >
+                    <Camera />
+                    {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
+                  </Button>
+                </motion.form>
                 <span
                   className={cn(
-                    'size-1.5 rounded-full',
-                    scanFocused ? 'bg-success-strong' : 'bg-muted-foreground/50',
-                    scanFocused && motionOn && 'animate-[exp-breathe_2s_ease-in-out_infinite]',
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-badge',
+                    scanFocused ? 'bg-success-soft text-success-strong' : 'bg-fill text-muted-foreground',
                   )}
-                  aria-hidden
-                />
-                {scanFocused ? t('exp.station.ready') : t('exp.station.paused')}
-              </span>
-            </header>
-            <div className="space-y-2.5 p-4">
-              <motion.form
-                onSubmit={onSubmitScan}
-                className="flex items-center gap-2"
-                animate={
-                  motionOn && inputShake
-                    ? { x: [0, 3, -3, 3, -3, 0] }
-                    : { x: 0 }
-                }
-                transition={{ duration: SHAKE_MS / 1000, ease: EXP_EASE }}
-              >
-                <Input
-                  ref={inputRef}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder={t('scanDispatch.scan.placeholder')}
-                  aria-label={t('scanDispatch.scan.label')}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  onFocus={() => setScanFocused(true)}
-                  onBlur={() => setScanFocused(false)}
-                  className={cn(
-                    'h-12 flex-1 font-mono text-base transition-[box-shadow,border-color] duration-150 ease-[cubic-bezier(.2,.8,0,1)]',
-                    inputFlash === 'ok' && 'border-success-strong ring-2 ring-success-strong/35',
-                    inputFlash === 'warn' && 'border-warning-strong ring-2 ring-warning-strong/35',
-                    inputFlash === 'err' && 'border-critical-strong ring-2 ring-critical-strong/35',
-                  )}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  className="h-12"
-                  aria-pressed={cameraOn}
-                  onClick={() => {
-                    setCameraOn((v) => !v)
-                    focusScan()
-                  }}
                 >
-                  <Camera />
-                  {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
-                </Button>
-              </motion.form>
+                  <span
+                    className={cn(
+                      'size-1.5 rounded-full',
+                      scanFocused ? 'bg-success-strong' : 'bg-muted-foreground/50',
+                      scanFocused && motionOn && 'animate-[exp-breathe_2s_ease-in-out_infinite]',
+                    )}
+                    aria-hidden
+                  />
+                  {scanFocused ? t('exp.station.ready') : t('exp.station.paused')}
+                </span>
+                {sessionStarted ? (
+                  <p className="nums ms-auto text-body-sm text-content-secondary" aria-live="polite">
+                    <RollingNumber value={sessionStats.scanned} />{' '}
+                    {t(sessionStats.scanned === 1 ? 'exp.station.sessionScanned.one' : 'exp.station.sessionScanned')}
+                    {' · '}
+                    <RollingNumber value={sessionStats.dup} />{' '}
+                    {t(sessionStats.dup === 1 ? 'exp.station.sessionDup.one' : 'exp.station.sessionDup')}
+                    {' · '}
+                    <span className={cn(sessionStats.err > 0 && 'text-critical-strong')}>
+                      <RollingNumber value={sessionStats.err} />{' '}
+                      {t(sessionStats.err === 1 ? 'exp.station.sessionErr.one' : 'exp.station.sessionErr')}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
               {cameraOn ? (
-                <QrCameraPane
-                  active={cameraOn}
-                  elementId="exp-scan-camera"
-                  onDecode={onCameraDecode}
-                  className="mx-auto max-h-56 max-w-sm overflow-hidden rounded-lg"
-                />
+                <div className="border-t border-surface-border-subtle px-3 py-2">
+                  <QrCameraPane
+                    active={cameraOn}
+                    elementId="exp-scan-camera"
+                    onDecode={onCameraDecode}
+                    className="mx-auto max-h-48 max-w-sm overflow-hidden rounded-lg"
+                  />
+                </div>
               ) : null}
               {banner ? (
                 <div
                   role="status"
-                  className={cn(
-                    'rounded-[10px] border px-3 py-2.5 text-center',
-                    TONE_PANEL[banner.tone],
-                  )}
+                  className={cn('border-t border-surface-border-subtle px-3 py-2 text-center', TONE_PANEL[banner.tone])}
                 >
-                  <div className="text-heading-lg font-medium leading-tight tracking-tight">{banner.title}</div>
+                  <div className="text-heading-md font-medium leading-tight tracking-tight">{banner.title}</div>
                   {banner.detail ? <div className="mt-0.5 text-body-sm opacity-80">{banner.detail}</div> : null}
                   {banner.tone === 'ok' && addedCarrier ? (
-                    <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-body-sm text-content">
+                    <div className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-body-sm text-content">
                       {addedCarrier} · {t('exp.scan.added')}
                     </div>
                   ) : null}
                   {banner.link ? (
-                    <Link to={banner.link.to} className="mt-1.5 inline-block text-body-sm underline underline-offset-2">
+                    <Link to={banner.link.to} className="mt-1 inline-block text-body-sm underline underline-offset-2">
                       {banner.link.label}
                     </Link>
                   ) : null}
                 </div>
               ) : null}
-              {sessionStarted ? (
-                <p className="nums text-body-sm text-content-secondary" aria-live="polite">
-                  <RollingNumber value={sessionStats.scanned} />{' '}
-                  {t(sessionStats.scanned === 1 ? 'exp.station.sessionScanned.one' : 'exp.station.sessionScanned')}
-                  {' · '}
-                  <RollingNumber value={sessionStats.dup} />{' '}
-                  {t(sessionStats.dup === 1 ? 'exp.station.sessionDup.one' : 'exp.station.sessionDup')}
-                  {' · '}
-                  <span className={cn(sessionStats.err > 0 && 'text-critical-strong')}>
-                    <RollingNumber value={sessionStats.err} />{' '}
-                    {t(sessionStats.err === 1 ? 'exp.station.sessionErr.one' : 'exp.station.sessionErr')}
-                  </span>
-                </p>
-              ) : null}
               {recentScans.length > 0 ? (
-                <div aria-label={t('exp.station.recentScans')}>
-                  <p className="text-body-xs text-content-secondary">{t('exp.station.recentScans')}</p>
-                  <ul className="mt-1 space-y-0.5">
+                <details className="group border-t border-surface-border-subtle" open>
+                  <summary className="cursor-pointer list-none px-3 py-1.5 text-body-sm text-content-secondary marker:content-none [&::-webkit-details-marker]:hidden">
+                    <span className="inline-flex items-center gap-1">
+                      <ChevronRight className="size-3.5 transition-transform group-open:rotate-90 rtl:rotate-180 group-open:rtl:rotate-90" />
+                      {t('exp.station.recentScans')}
+                    </span>
+                  </summary>
+                  <ul className="space-y-0.5 px-3 pb-2" aria-label={t('exp.station.recentScans')}>
                     <AnimatePresence initial={false}>
                       {recentScans.map((entry) => (
                         <motion.li
@@ -1449,15 +1440,17 @@ export function ExpeditionPage() {
                         >
                           <span className="min-w-0 truncate font-mono font-medium">{entry.ref}</span>
                           <span className="max-w-[7rem] truncate text-content-secondary">{entry.carrier || '—'}</span>
-                          <span className="tabular-nums text-content-secondary">{formatAppTime(new Date(entry.at).toISOString())}</span>
+                          <span className="tabular-nums text-content-secondary">
+                            {formatAppTime(new Date(entry.at).toISOString())}
+                          </span>
                         </motion.li>
                       ))}
                     </AnimatePresence>
                   </ul>
-                </div>
+                </details>
               ) : null}
               {resumedCount > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 text-body-sm text-content-secondary">
+                <div className="flex flex-wrap items-center gap-2 border-t border-surface-border-subtle px-3 py-1.5 text-body-sm text-content-secondary">
                   {t(resumedCount === 1 ? 'exp.resume.one' : 'exp.resume', { count: resumedCount })}
                   <Button
                     type="button"
@@ -1471,79 +1464,76 @@ export function ExpeditionPage() {
                   </Button>
                 </div>
               ) : null}
-            </div>
-            {readyGroups.length > 0 || sending || sendSummary ? (
-              <div className="space-y-1.5 border-t border-surface-border-subtle bg-surface-secondary px-4 py-3">
-                {readyGroups.map((g) => (
-                  <div key={g.key} className="flex items-center gap-2 py-1">
-                    <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" />
-                    <b className="min-w-0 truncate text-body-md">{g.name}</b>
-                    <span className="shrink-0 text-body-sm text-content-secondary tabular-nums">
-                      {t('scanDispatch.group.meta', { count: g.summary.ready, amount: formatMoney(g.cod) })}
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="ms-auto"
-                      disabled={g.summary.ready === 0 || sending || busy === 'send'}
-                      onClick={() => startSend(g)}
-                    >
-                      {t('exp.group.send', { count: g.summary.ready })}
-                    </Button>
-                  </div>
-                ))}
-                {sending ? (
-                  <div className="rounded-lg bg-info-soft px-2.5 py-2 text-info-strong" role="status">
-                    <div className="flex items-center gap-2 text-body-md">
-                      <Spinner className="size-3.5" />
-                      {progress
-                        ? t('exp.group.sending', { done: progress.done, total: progress.total })
-                        : t('ship.send.sending')}
-                      <span className="ms-auto text-body-sm font-normal">
-                        {progress && progress.total ? `${progress.done} / ${progress.total}` : ''}
+              {readyGroups.length > 0 || sending || sendSummary ? (
+                <div className="space-y-1.5 border-t border-surface-border-subtle bg-surface-secondary px-3 py-2">
+                  {readyGroups.map((g) => (
+                    <div key={g.key} className="flex items-center gap-2 py-0.5">
+                      <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="xs" />
+                      <b className="min-w-0 truncate text-body-md">{g.name}</b>
+                      <span className="shrink-0 text-body-sm text-content-secondary tabular-nums">
+                        {t('scanDispatch.group.meta', { count: g.summary.ready, amount: formatMoney(g.cod) })}
                       </span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-current/15">
-                      <div
-                        className="h-full rounded-full bg-current transition-[width] duration-300 ease-[cubic-bezier(.2,.8,0,1)]"
-                        style={{
-                          width: `${progress && progress.total ? (progress.done / progress.total) * 100 : 0}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ) : null}
-                {sendSummary && !sending ? (
-                  <div className="space-y-1.5 rounded-lg bg-surface-2 px-2.5 py-2">
-                    <p className="text-body-sm">
-                      {sendSummary.errors.length
-                        ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })
-                        : t('exp.group.sendSummary.ok', { sent: sendSummary.sent })}
-                    </p>
-                    {sendSummary.errors.length > 0 ? (
                       <Button
                         type="button"
                         size="sm"
-                        loading={busy === 'retry'}
-                        disabled={busy !== null}
-                        onClick={() => void onRetryErrors()}
+                        className="ms-auto"
+                        disabled={g.summary.ready === 0 || sending || busy === 'send'}
+                        onClick={() => startSend(g)}
                       >
-                        {t('exp.group.retryErrors')}
+                        {t('exp.group.send', { count: g.summary.ready })}
                       </Button>
-                    ) : (
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setSendSummary(null)}>
-                        {t('common.cancel')}
-                      </Button>
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </Card>
-        ) : null}
-
-        {stationOn ? (
-          rightPanel
+                    </div>
+                  ))}
+                  {sending ? (
+                    <div className="rounded-lg bg-info-soft px-2.5 py-2 text-info-strong" role="status">
+                      <div className="flex items-center gap-2 text-body-md">
+                        <Spinner className="size-3.5" />
+                        {progress
+                          ? t('exp.group.sending', { done: progress.done, total: progress.total })
+                          : t('ship.send.sending')}
+                        <span className="ms-auto text-body-sm font-normal">
+                          {progress && progress.total ? `${progress.done} / ${progress.total}` : ''}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-current/15">
+                        <div
+                          className="h-full rounded-full bg-current transition-[width] duration-300 ease-[cubic-bezier(.2,.8,0,1)]"
+                          style={{
+                            width: `${progress && progress.total ? (progress.done / progress.total) * 100 : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                  {sendSummary && !sending ? (
+                    <div className="space-y-1.5 rounded-lg bg-surface-2 px-2.5 py-2">
+                      <p className="text-body-sm">
+                        {sendSummary.errors.length
+                          ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })
+                          : t('exp.group.sendSummary.ok', { sent: sendSummary.sent })}
+                      </p>
+                      {sendSummary.errors.length > 0 ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          loading={busy === 'retry'}
+                          disabled={busy !== null}
+                          onClick={() => void onRetryErrors()}
+                        >
+                          {t('exp.group.retryErrors')}
+                        </Button>
+                      ) : (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setSendSummary(null)}>
+                          {t('common.cancel')}
+                        </Button>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </Card>
+            {rightPanel}
+          </div>
         ) : (
           <aside className="mx-auto w-full max-w-3xl min-w-0">
             {!parcelOnly && canStation ? (

@@ -414,40 +414,26 @@ export function ExpeditionPageSkeleton() {
       <HeaderRow start={[120]} actions={[160, 28, 144]} />
       <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
         <KpiStripFrame cells={5} />
-        <div className="grid grid-cols-[360px_minmax(0,1fr)] items-start gap-4">
-          <Card className="overflow-hidden p-0">
-            <div className="flex h-11 items-center border-b border-surface-border-subtle px-4">
-              <SkeletonBar width={96} />
-              <SkeletonBar width={72} className="ms-auto" />
-            </div>
-            <div className="space-y-3 p-4">
-              <Field className="h-12 w-full" />
-              <SkeletonBar width={200} />
-              <div className="grid grid-cols-3 gap-2">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="space-y-2 rounded-xl bg-surface-secondary px-2.5 py-2">
-                    <SkeletonBar value width={24} />
-                    <SkeletonBar width={48} />
-                  </div>
-                ))}
-              </div>
-              <SkeletonText lines={3} />
-            </div>
-          </Card>
-          <Card className="overflow-hidden p-0">
-            <div className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4">
-              {[104, 72, 72, 56].map((w, i) => (
-                <SkeletonBar key={i} width={w} />
-              ))}
-            </div>
-            <div className="flex h-[31px] items-center gap-6 bg-surface-secondary px-4">
-              {[64, 88, 40, 40, 48].map((w, i) => (
-                <SkeletonBar key={i} width={w} className={i === 2 ? 'ms-auto' : undefined} />
-              ))}
-            </div>
-            <ListRows rows={4} cols={3} />
-          </Card>
-        </div>
+        <Card className="overflow-hidden p-0">
+          <div className="flex h-12 items-center gap-2 px-3">
+            <Field className="h-10 flex-1" />
+            <SkeletonBar width={88} />
+            <SkeletonBar width={96} />
+          </div>
+        </Card>
+        <Card className="overflow-hidden p-0">
+          <div className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4">
+            {[104, 72, 72, 56].map((w, i) => (
+              <SkeletonBar key={i} width={w} />
+            ))}
+          </div>
+          <div className="flex h-[31px] items-center gap-6 bg-surface-secondary px-4">
+            {[64, 88, 40, 40, 48].map((w, i) => (
+              <SkeletonBar key={i} width={w} className={i === 2 ? 'ms-auto' : undefined} />
+            ))}
+          </div>
+          <ListRows rows={4} cols={3} />
+        </Card>
       </div>
     </Root>
   )

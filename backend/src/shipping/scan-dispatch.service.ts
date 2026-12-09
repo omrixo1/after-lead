@@ -1153,17 +1153,23 @@ export class ScanDispatchService implements OnModuleInit {
   }
 
   /**
-   * « Jours précédents »: manifests of earlier days, newest first, searchable by number or livreur, with keyset paging
-   * (`before` = createdAt of the last row received). Empty manifests are never listed.
+   * « Jours précédents »: manifests of earlier days, newest first, searchable by number or livreur.
+   * Keyset paging on (createdAt, id); `before` kept for legacy ISO createdAt upper bound.
+   * Empty manifests are never listed.
    */
   async history(
     tenantId: string,
     args: {
       q?: string
       before?: string
+      /** Opaque `${iso}|${id}` composite cursor. */
+      cursor?: string
+      /** `next` = older page (default); `prev` = newer page. */
+      dir?: 'next' | 'prev'
       take?: number
       manifestId?: string
       storeIds?: string[]
+      carrierAccountId?: string
       /** Tunis calendar day YYYY-MM-DD (inclusive). */
       from?: string
       /** Tunis calendar day YYYY-MM-DD (inclusive). */
@@ -1172,7 +1178,9 @@ export class ScanDispatchService implements OnModuleInit {
   ) {
     const { start } = tunisDayBounds()
     const take = Math.min(Math.max(args.take ?? 20, 1), 50)
+    const dir = args.dir === 'prev' ? 'prev' : 'next'
     const before = args.before ? new Date(args.before) : null
+    const cursor = decodeHistoryCursor(args.cursor)
     const q = args.q?.trim()
     const fromDay = args.from?.trim() && /^\d{4}-\d{2}-\d{2}$/.test(args.from.trim()) ? args.from.trim() : null
     const toDay = args.to?.trim() && /^\d{4}-\d{2}-\d{2}$/.test(args.to.trim()) ? args.to.trim() : null
@@ -1191,11 +1199,12 @@ export class ScanDispatchService implements OnModuleInit {
     } else {
       createdAt.lt = before && !Number.isNaN(before.getTime()) && before < start ? before : start
     }
-    const where: Prisma.ShippingManifestWhereInput = {
+
+    const baseWhere: Prisma.ShippingManifestWhereInput = {
       tenantId,
-      // A link to one manifest (QR, activity log) finds it whatever its day.
       ...(args.manifestId ? { id: args.manifestId } : { createdAt }),
       items: { some: { order: { tenantId, ...this.storeFilter(args.storeIds) } } },
+      ...(args.carrierAccountId ? { carrierAccountId: args.carrierAccountId } : {}),
       ...(q
         ? {
             OR: [
@@ -1206,35 +1215,109 @@ export class ScanDispatchService implements OnModuleInit {
           }
         : {}),
     }
-    const rows = await this.prisma.shippingManifest.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: take + 1,
-      select: {
-        id: true,
-        code: true,
-        createdAt: true,
-        validatedAt: true,
-        courierLabel: true,
-        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
-        items: { select: { order: { select: { total: true, shippingFee: true, currency: true } } } },
-      },
-    })
-    const page = rows.slice(0, take)
+
+    const pageWhere: Prisma.ShippingManifestWhereInput = cursor
+      ? {
+          AND: [
+            baseWhere,
+            dir === 'prev'
+              ? {
+                  OR: [
+                    { createdAt: { gt: cursor.at } },
+                    { createdAt: cursor.at, id: { gt: cursor.id } },
+                  ],
+                }
+              : {
+                  OR: [
+                    { createdAt: { lt: cursor.at } },
+                    { createdAt: cursor.at, id: { lt: cursor.id } },
+                  ],
+                },
+          ],
+        }
+      : baseWhere
+
+    const select = {
+      id: true,
+      code: true,
+      createdAt: true,
+      validatedAt: true,
+      courierLabel: true,
+      carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+      items: { select: { order: { select: { total: true, shippingFee: true, currency: true } } } },
+    } as const
+
+    const [total, rows] = await Promise.all([
+      this.prisma.shippingManifest.count({ where: baseWhere }),
+      this.prisma.shippingManifest.findMany({
+        where: pageWhere,
+        orderBy:
+          dir === 'prev'
+            ? [{ createdAt: 'asc' }, { id: 'asc' }]
+            : [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: take + 1,
+        select,
+      }),
+    ])
+
+    const hasMore = rows.length > take
+    const sliced = rows.slice(0, take)
+    const page = dir === 'prev' ? [...sliced].reverse() : sliced
+
+    const lots =
+      page.length === 0
+        ? []
+        : await this.prisma.shipmentLot.findMany({
+            where: { tenantId, manifestId: { in: page.map((m) => m.id) } },
+            select: { id: true, manifestId: true },
+          })
+    const lotByManifest = new Map<string, string>()
+    for (const lot of lots) {
+      if (lot.manifestId && !lotByManifest.has(lot.manifestId)) lotByManifest.set(lot.manifestId, lot.id)
+    }
+
+    const items = page.map((m) => ({
+      manifestId: m.id,
+      lotId: lotByManifest.get(m.id) ?? null,
+      // Display MAN- for legacy BRD- codes (vea data is renamed; other tenants mapped at read time only).
+      code: m.code.startsWith('BRD-') ? `MAN-${m.code.slice(4)}` : m.code,
+      day: tunisDay(m.createdAt),
+      createdAt: m.createdAt.toISOString(),
+      carrier: m.carrierAccount,
+      carrierLabel: m.courierLabel,
+      handedOverAt: m.validatedAt?.toISOString() ?? null,
+      orderCount: m.items.length,
+      totalCod: sumCod(m.items.map((i) => i.order)),
+      currency: m.items[0]?.order.currency ?? 'TND',
+    }))
+
+    const first = page[0]
+    const last = page[page.length - 1]
+    // Legacy `next` = ISO createdAt for `?before=` clients (e2e).
+    const nextLegacy = hasMore && last && dir === 'next' ? last.createdAt.toISOString() : null
+    const nextCursor =
+      dir === 'next'
+        ? hasMore && last
+          ? encodeHistoryCursor(last.createdAt, last.id)
+          : null
+        : last
+          ? encodeHistoryCursor(last.createdAt, last.id)
+          : null
+    const prevCursor =
+      dir === 'prev'
+        ? hasMore && first
+          ? encodeHistoryCursor(first.createdAt, first.id)
+          : null
+        : first && (cursor != null || Boolean(args.before))
+          ? encodeHistoryCursor(first.createdAt, first.id)
+          : null
+
     return {
-      items: page.map((m) => ({
-        manifestId: m.id,
-        // Display MAN- for legacy BRD- codes (vea data is renamed; other tenants mapped at read time only).
-        code: m.code.startsWith('BRD-') ? `MAN-${m.code.slice(4)}` : m.code,
-        day: tunisDay(m.createdAt),
-        carrier: m.carrierAccount,
-        carrierLabel: m.courierLabel,
-        handedOverAt: m.validatedAt?.toISOString() ?? null,
-        orderCount: m.items.length,
-        totalCod: sumCod(m.items.map((i) => i.order)),
-        currency: m.items[0]?.order.currency ?? 'TND',
-      })),
-      next: rows.length > take ? page[page.length - 1]!.createdAt.toISOString() : null,
+      items,
+      total,
+      nextCursor,
+      prevCursor,
+      next: nextLegacy ?? (dir === 'prev' && last ? last.createdAt.toISOString() : null),
     }
   }
 
@@ -2156,4 +2239,19 @@ export class ScanDispatchService implements OnModuleInit {
       )
       .catch((err) => this.logger.warn(`scan dispatch audit: ${err instanceof Error ? err.message : String(err)}`))
   }
+}
+
+/** Composite keyset cursor for history: `${iso}|${id}`. */
+function encodeHistoryCursor(at: Date, id: string): string {
+  return `${at.toISOString()}|${id}`
+}
+
+function decodeHistoryCursor(raw?: string | null): { at: Date; id: string } | null {
+  if (!raw?.trim()) return null
+  const i = raw.lastIndexOf('|')
+  if (i <= 0) return null
+  const at = new Date(raw.slice(0, i))
+  const id = raw.slice(i + 1)
+  if (!id || Number.isNaN(at.getTime())) return null
+  return { at, id }
 }

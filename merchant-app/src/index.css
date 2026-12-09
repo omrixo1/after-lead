@@ -37,9 +37,18 @@
     transform: scale(1);
   }
 }
+@keyframes exp-load {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .animate-\[exp-breathe_2s_ease-in-out_infinite\],
-  .animate-\[exp-count-pulse_400ms_ease-out\] {
+  .animate-\[exp-count-pulse_400ms_ease-out\],
+  .animate-\[exp-load_1s_ease-in-out_infinite\] {
     animation: none !important;
   }
 }

@@ -189,10 +189,13 @@ export class ScanDispatchController {
     @Req() req: AuthedRequest,
     @Query('q') q?: string,
     @Query('before') before?: string,
+    @Query('cursor') cursor?: string,
+    @Query('dir') dir?: string,
     @Query('take') take?: string,
     @Query('manifestId') manifestId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('carrierAccountId') carrierAccountId?: string,
     @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId, storeIds } = await this.ctx(req, boutiqueId)
@@ -200,11 +203,14 @@ export class ScanDispatchController {
     return this.dispatch.history(tenantId, {
       q,
       before,
+      cursor,
+      dir: dir === 'prev' ? 'prev' : 'next',
       manifestId,
       take: Number.isFinite(n) ? n : undefined,
       storeIds,
       from,
       to,
+      carrierAccountId: carrierAccountId || undefined,
     })
   }
 

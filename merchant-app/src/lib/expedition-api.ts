@@ -80,14 +80,25 @@ export type ExpeditionNavBadge = {
 
 export type ExpeditionHistoryItem = {
   manifestId: string
+  lotId: string | null
   code: string
   day: string
+  createdAt?: string
   carrier: { id: string; name: string; carrierKey: string } | null
   carrierLabel: string | null
   handedOverAt: string | null
   orderCount: number
   totalCod: number
   currency: string
+}
+
+export type ExpeditionHistoryPage = {
+  items: ExpeditionHistoryItem[]
+  total: number
+  nextCursor: string | null
+  prevCursor: string | null
+  /** @deprecated legacy ISO createdAt for `?before=` — prefer nextCursor */
+  next: string | null
 }
 
 export type LotParcelsFilter = 'toHand' | 'handed' | 'missing' | 'cancelled' | 'carrierError' | null
@@ -138,23 +149,29 @@ export function fetchExpeditionHistory(
   params: {
     q?: string
     before?: string | null
+    cursor?: string | null
+    dir?: 'next' | 'prev'
     manifestId?: string | null
     take?: number
     from?: string | null
     to?: string | null
+    carrierAccountId?: string | null
     boutiqueId?: string | null
   },
 ) {
   const qs = new URLSearchParams()
   if (params.q?.trim()) qs.set('q', params.q.trim())
   if (params.before) qs.set('before', params.before)
+  if (params.cursor) qs.set('cursor', params.cursor)
+  if (params.dir) qs.set('dir', params.dir)
   if (params.manifestId) qs.set('manifestId', params.manifestId)
   if (params.take) qs.set('take', String(params.take))
   if (params.from) qs.set('from', params.from)
   if (params.to) qs.set('to', params.to)
+  if (params.carrierAccountId) qs.set('carrierAccountId', params.carrierAccountId)
   if (params.boutiqueId) qs.set('boutiqueId', params.boutiqueId)
   const s = qs.toString()
-  return apiFetch<{ items: ExpeditionHistoryItem[]; next: string | null }>(`${BASE}/history${s ? `?${s}` : ''}`, { token })
+  return apiFetch<ExpeditionHistoryPage>(`${BASE}/history${s ? `?${s}` : ''}`, { token })
 }
 
 export function fetchLotParcels(

@@ -1,31 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { useInfiniteQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronRight, FileText, Search, Truck, X } from 'lucide-react'
+import { Check, ChevronRight, FileText, Truck, X } from 'lucide-react'
 
-import { Button, ConfirmDialog, Input, SkeletonBar, Spinner, toast, useMotionEnabled } from '@afterlead/ui'
+import { Button, ConfirmDialog, SkeletonBar, Spinner, toast, useMotionEnabled } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { dt } from '@/components/data-table'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
-import {
-  fetchExpeditionHistory,
-  type ExpeditionCard,
-  type ExpeditionHistoryItem,
-} from '@/lib/expedition-api'
+import { type ExpeditionCard } from '@/lib/expedition-api'
 import { formatAppTime } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
-import { queryKeys } from '@/lib/query-keys'
-import { postManifestPrinted } from '@/lib/scan-dispatch-api'
 import { handOverLot } from '@/lib/shipping-lots-api'
-import { openManifestsPdf, openPendingPdfTab } from '@/lib/shipping-api'
 import { isTunisToday, shortDate } from '@/lib/tunis-day'
-import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { CompactEmpty } from '@/components/layout/CompactEmpty'
+import { HistorySection } from '@/pages/expedition/HistorySection'
 import { printManifestPdf } from '@/pages/expedition/print-manifest'
 
 export type TodayFilter = 'sent' | 'handed' | null
@@ -113,31 +105,24 @@ function ProgressBar({
 }) {
   const motionOn = useMotionEnabled()
   const barTotal = Math.max(1, total + sendingN)
-  const remisPct = (remisN / barTotal) * 100
-  const sendingPct = (sendingN / barTotal) * 100
+  const done = remisN >= total && sendingN === 0 && total > 0
+  const fillPct = done ? 100 : ((remisN + sendingN * 0.35) / barTotal) * 100
   return (
-    <div className="relative h-5 min-w-0 overflow-hidden rounded-md bg-fill-active">
-      <span
+    <div className="flex min-w-0 items-center gap-2">
+      <div
         aria-hidden
-        className={cn(
-          'absolute inset-y-0 start-0 block bg-[var(--chart-status-inDelivery)]',
-          motionOn && 'transition-[width] duration-300 ease-[cubic-bezier(.2,.8,0,1)]',
-        )}
-        style={{ width: `${remisPct}%` }}
-      />
-      {sendingN > 0 ? (
+        className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-[3px] bg-black/8 dark:bg-white/10"
+      >
         <span
-          aria-hidden
           className={cn(
-            'absolute inset-y-0 block bg-[var(--chart-muted)]',
-            motionOn && 'transition-[width,inset-inline-start] duration-300 ease-[cubic-bezier(.2,.8,0,1)]',
+            'block h-full rounded-[3px]',
+            done ? 'bg-success-strong' : 'bg-info-strong',
+            motionOn && 'transition-[width] duration-300 ease-[cubic-bezier(.2,.8,0,1)]',
           )}
-          style={{ insetInlineStart: `${remisPct}%`, width: `${sendingPct}%` }}
+          style={{ width: `${Math.min(100, Math.max(0, fillPct))}%` }}
         />
-      ) : null}
-      <span className="relative z-[1] flex h-full items-center px-2 text-body-xs font-medium text-foreground/90">
-        {label}
-      </span>
+      </div>
+      <span className="shrink-0 text-body-sm text-content-secondary tabular-nums">{label}</span>
     </div>
   )
 }
@@ -670,187 +655,5 @@ function PickupRow({
         {t('exp.livreur.parcels')}
       </Button>
     </div>
-  )
-}
-
-/** « Jours précédents »: collapsed; searchable + optional Tunis date range. */
-function HistorySection({
-  highlightManifestId,
-  autoOpen,
-  openRequest = 0,
-}: {
-  highlightManifestId: string | null
-  autoOpen: boolean
-  openRequest?: number
-}) {
-  const { t } = useI18n()
-  const { token } = useAuth()
-  const scope = useQueryScope()
-  const [expanded, setExpanded] = useState(false)
-  useEffect(() => {
-    if (autoOpen) setExpanded(true)
-  }, [autoOpen])
-  useEffect(() => {
-    if (openRequest > 0) setExpanded(true)
-  }, [openRequest])
-  const [search, setSearch] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [busyId, setBusyId] = useState<string | null>(null)
-
-  useEffect(() => {
-    const id = window.setTimeout(() => setDebounced(search.trim()), 300)
-    return () => window.clearTimeout(id)
-  }, [search])
-
-  const q = useInfiniteQuery({
-    queryKey: scope
-      ? [...queryKeys.orders.shipHistory(scope, debounced, highlightManifestId), from, to]
-      : ['orders', 'shipHistory', 'idle'],
-    queryFn: ({ pageParam }) =>
-      fetchExpeditionHistory(token!, {
-        q: debounced,
-        before: pageParam,
-        manifestId: debounced ? null : highlightManifestId,
-        from: from || null,
-        to: to || null,
-      }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next,
-    enabled: Boolean(token && scope && expanded),
-    staleTime: 30_000,
-  })
-  const rows: ExpeditionHistoryItem[] = q.data?.pages.flatMap((p) => p.items) ?? []
-
-  async function onReprint(row: ExpeditionHistoryItem) {
-    if (!token) return
-    const tab = openPendingPdfTab()
-    setBusyId(row.manifestId)
-    try {
-      await openManifestsPdf(token, [row.manifestId], tab)
-      void postManifestPrinted(token, row.manifestId).catch(() => undefined)
-    } catch (e) {
-      tab?.close()
-      toast.error(e instanceof Error && e.message ? e.message : t('lot.printError'))
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  return (
-    <section className="border-t border-surface-border-subtle px-3.5 py-2.5">
-      <button
-        type="button"
-        className="flex w-full items-center gap-1.5 text-start text-body-md text-content"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
-      >
-        <ChevronRight
-          className={cn(
-            'size-4 transition-transform duration-[200ms] ease-[cubic-bezier(.2,.8,0,1)] rtl:rotate-180',
-            expanded && 'rotate-90 rtl:rotate-90',
-          )}
-          aria-hidden
-        />
-        {t('exp.history.title')}
-      </button>
-      <Collapsible open={expanded}>
-        <CollapsibleContent>
-            <div className="mt-2 space-y-2">
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-content-secondary"
-                  aria-hidden
-                />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t('exp.history.search')}
-                  aria-label={t('exp.history.search')}
-                  className="ps-8"
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  type="date"
-                  value={from}
-                  onChange={(e) => setFrom(e.target.value)}
-                  aria-label={t('exp.history.from')}
-                  className="w-auto"
-                />
-                <span className="text-body-sm text-content-secondary">{t('exp.history.rangeSep')}</span>
-                <Input
-                  type="date"
-                  value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                  aria-label={t('exp.history.to')}
-                  className="w-auto"
-                />
-              </div>
-              {q.isPending ? (
-                <div className="space-y-1.5" aria-busy>
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className="flex h-12 items-center gap-3 rounded-xl bg-surface-secondary px-3">
-                      <SkeletonBar width={140} />
-                      <SkeletonBar width={96} className="ms-auto" />
-                    </div>
-                  ))}
-                </div>
-              ) : q.isError ? (
-                <p className="text-body-md text-critical-strong">{t('exp.history.error')}</p>
-              ) : rows.length === 0 ? (
-                <p className="text-body-md text-content-secondary">{t('exp.history.empty')}</p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {rows.map((r) => (
-                    <li
-                      key={r.manifestId}
-                      className={cn(
-                        'flex items-center gap-2.5 rounded-xl bg-surface-secondary px-3 py-2',
-                        highlightManifestId === r.manifestId && 'ring-2 ring-primary',
-                      )}
-                    >
-                      <LivreurLogo carrierKey={r.carrier?.carrierKey ?? 'none'} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline gap-x-2 text-body-md">
-                          <span className="truncate font-medium">{r.carrier?.name ?? r.carrierLabel ?? '—'}</span>
-                          <span className="font-mono text-body-xs text-content-secondary" dir="ltr">
-                            {r.code}
-                          </span>
-                        </div>
-                        <div className="truncate text-body-sm tabular-nums text-content-secondary">
-                          {shortDate(r.day)} ·{' '}
-                          {t(r.orderCount === 1 ? 'exp.card.meta.one' : 'exp.card.meta', {
-                            count: r.orderCount,
-                            amount: formatMoney(r.totalCod, r.currency),
-                          })}
-                          {' · '}
-                          {r.handedOverAt ? t('exp.card.handedOn', { date: shortDate(r.handedOverAt) }) : t('exp.history.notHanded')}
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        loading={busyId === r.manifestId}
-                        onClick={() => void onReprint(r)}
-                      >
-                        <FileText />
-                        {t('exp.history.reprint')}
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {q.hasNextPage ? (
-                <Button type="button" variant="ghost" size="sm" loading={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
-                  {t('exp.history.more')}
-                </Button>
-              ) : null}
-            </div>
-        </CollapsibleContent>
-      </Collapsible>
-    </section>
   )
 }
