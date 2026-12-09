@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Camera, ChevronRight, ExternalLink, MoreHorizontal, Printer, ScanLine, Send, WifiOff } from 'lucide-react'
+import { AlertTriangle, Camera, Check, ExternalLink, MoreHorizontal, Printer, ScanLine, Send, WifiOff } from 'lucide-react'
 
 import {
   Button,
@@ -1358,14 +1358,39 @@ export function ExpeditionPage() {
         />
       ) : null}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div
+        className={cn(
+          'grid min-h-0 flex-1 items-start gap-4',
+          stationOn && 'grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)]',
+        )}
+      >
         {stationOn ? (
-          <div className="flex flex-col gap-2">
+          <aside className="sticky top-[calc(var(--sticky-header-h,0px)+1rem)] flex max-h-[calc(100dvh-var(--sticky-header-h,0px)-2rem)] w-full min-w-0 flex-col gap-3 self-start overflow-y-auto lg:w-[360px]">
             <Card className="overflow-hidden p-0">
-              <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <header className="flex h-11 items-center gap-2 border-b border-surface-border-subtle px-4">
+                <h3 className="text-heading-md">{t('exp.station.title')}</h3>
+                <HelpTooltip text={t('exp.station.help')} side="bottom" />
+                <span
+                  className={cn(
+                    'ms-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-badge',
+                    scanFocused ? 'bg-success-soft text-success-strong' : 'bg-fill text-muted-foreground',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'size-1.5 rounded-full',
+                      scanFocused ? 'bg-success-strong' : 'bg-muted-foreground/50',
+                      scanFocused && motionOn && 'animate-[exp-breathe_2s_ease-in-out_infinite]',
+                    )}
+                    aria-hidden
+                  />
+                  {scanFocused ? t('exp.station.ready') : t('exp.station.paused')}
+                </span>
+              </header>
+              <div className="space-y-2.5 p-4">
                 <motion.form
                   onSubmit={onSubmitScan}
-                  className="flex min-w-0 flex-1 items-center gap-2"
+                  className="flex items-center gap-2"
                   animate={motionOn && inputShake ? { x: [0, 3, -3, 3, -3, 0] } : { x: 0 }}
                   transition={{ duration: SHAKE_MS / 1000, ease: EXP_EASE }}
                 >
@@ -1381,7 +1406,7 @@ export function ExpeditionPage() {
                     onFocus={() => setScanFocused(true)}
                     onBlur={() => setScanFocused(false)}
                     className={cn(
-                      'h-10 min-w-[12rem] flex-1 font-mono text-body-md transition-[box-shadow,border-color] duration-150 ease-[cubic-bezier(.2,.8,0,1)]',
+                      'h-12 flex-1 font-mono text-base transition-[box-shadow,border-color] duration-150 ease-[cubic-bezier(.2,.8,0,1)]',
                       inputFlash === 'ok' && 'border-success-strong ring-2 ring-success-strong/35',
                       inputFlash === 'warn' && 'border-warning-strong ring-2 ring-warning-strong/35',
                       inputFlash === 'err' && 'border-critical-strong ring-2 ring-critical-strong/35',
@@ -1390,8 +1415,8 @@ export function ExpeditionPage() {
                   <Button
                     type="button"
                     variant="secondary"
-                    size="sm"
-                    className="h-10 shrink-0"
+                    size="lg"
+                    className="h-12"
                     aria-pressed={cameraOn}
                     onClick={() => {
                       setCameraOn((v) => !v)
@@ -1402,24 +1427,32 @@ export function ExpeditionPage() {
                     {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
                   </Button>
                 </motion.form>
-                <span
-                  className={cn(
-                    'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-badge',
-                    scanFocused ? 'bg-success-soft text-success-strong' : 'bg-fill text-muted-foreground',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'size-1.5 rounded-full',
-                      scanFocused ? 'bg-success-strong' : 'bg-muted-foreground/50',
-                      scanFocused && motionOn && 'animate-[exp-breathe_2s_ease-in-out_infinite]',
-                    )}
-                    aria-hidden
+                {cameraOn ? (
+                  <QrCameraPane
+                    active={cameraOn}
+                    elementId="exp-scan-camera"
+                    onDecode={onCameraDecode}
+                    className="mx-auto max-h-56 max-w-sm overflow-hidden rounded-lg"
                   />
-                  {scanFocused ? t('exp.station.ready') : t('exp.station.paused')}
-                </span>
+                ) : null}
+                {banner ? (
+                  <div role="status" className={cn('rounded-[10px] border px-3 py-2.5 text-center', TONE_PANEL[banner.tone])}>
+                    <div className="text-heading-lg font-medium leading-tight tracking-tight">{banner.title}</div>
+                    {banner.detail ? <div className="mt-0.5 text-body-sm opacity-80">{banner.detail}</div> : null}
+                    {banner.tone === 'ok' && addedCarrier ? (
+                      <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-body-sm text-content">
+                        {addedCarrier} · {t('exp.scan.added')}
+                      </div>
+                    ) : null}
+                    {banner.link ? (
+                      <Link to={banner.link.to} className="mt-1.5 inline-block text-body-sm underline underline-offset-2">
+                        {banner.link.label}
+                      </Link>
+                    ) : null}
+                  </div>
+                ) : null}
                 {sessionStarted ? (
-                  <p className="nums ms-auto text-body-sm text-content-secondary" aria-live="polite">
+                  <p className="nums text-body-sm text-content-secondary" aria-live="polite">
                     <RollingNumber value={sessionStats.scanned} />{' '}
                     {t(sessionStats.scanned === 1 ? 'exp.station.sessionScanned.one' : 'exp.station.sessionScanned')}
                     {' · '}
@@ -1432,92 +1465,27 @@ export function ExpeditionPage() {
                     </span>
                   </p>
                 ) : null}
+                {resumedCount > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2 text-body-sm text-content-secondary">
+                    {t(resumedCount === 1 ? 'exp.resume.one' : 'exp.resume', { count: resumedCount })}
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-auto px-0 text-content"
+                      disabled={busy === 'resume'}
+                      onClick={() => setStartOverAsk(true)}
+                    >
+                      {t('exp.resume.startOver')}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
-              {cameraOn ? (
-                <div className="border-t border-surface-border-subtle px-3 py-2">
-                  <QrCameraPane
-                    active={cameraOn}
-                    elementId="exp-scan-camera"
-                    onDecode={onCameraDecode}
-                    className="mx-auto max-h-48 max-w-sm overflow-hidden rounded-lg"
-                  />
-                </div>
-              ) : null}
-              {banner ? (
-                <div
-                  role="status"
-                  className={cn('border-t border-surface-border-subtle px-3 py-2 text-center', TONE_PANEL[banner.tone])}
-                >
-                  <div className="text-heading-md font-medium leading-tight tracking-tight">{banner.title}</div>
-                  {banner.detail ? <div className="mt-0.5 text-body-sm opacity-80">{banner.detail}</div> : null}
-                  {banner.tone === 'ok' && addedCarrier ? (
-                    <div className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-body-sm text-content">
-                      {addedCarrier} · {t('exp.scan.added')}
-                    </div>
-                  ) : null}
-                  {banner.link ? (
-                    <Link to={banner.link.to} className="mt-1 inline-block text-body-sm underline underline-offset-2">
-                      {banner.link.label}
-                    </Link>
-                  ) : null}
-                </div>
-              ) : null}
-              {recentScans.length > 0 ? (
-                <details className="group border-t border-surface-border-subtle" open>
-                  <summary className="cursor-pointer list-none px-3 py-1.5 text-body-sm text-content-secondary marker:content-none [&::-webkit-details-marker]:hidden">
-                    <span className="inline-flex items-center gap-1">
-                      <ChevronRight className="size-3.5 transition-transform group-open:rotate-90 rtl:rotate-180 group-open:rtl:rotate-90" />
-                      {t('exp.station.recentScans')}
-                    </span>
-                  </summary>
-                  <ul className="space-y-0.5 px-3 pb-2" aria-label={t('exp.station.recentScans')}>
-                    <AnimatePresence initial={false}>
-                      {recentScans.map((entry) => (
-                        <motion.li
-                          key={entry.id}
-                          layout
-                          initial={motionOn ? { y: -6, opacity: 0 } : false}
-                          animate={{ y: 0, opacity: 1 }}
-                          exit={motionOn ? { opacity: 0 } : undefined}
-                          transition={{ duration: motionOn ? 0.15 : 0, ease: EXP_EASE }}
-                          className={cn(
-                            'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md px-1.5 py-1 text-body-sm',
-                            entry.tone === 'warn' && tintDupId === entry.id && 'bg-warning-soft',
-                            entry.tone === 'err' && 'bg-critical-soft/40',
-                            recentId && entry.ref.includes(recentId) && 'bg-[var(--dt-selected)]',
-                          )}
-                        >
-                          <span className="min-w-0 truncate font-mono font-medium">{entry.ref}</span>
-                          <span className="max-w-[7rem] truncate text-content-secondary">{entry.carrier || '—'}</span>
-                          <span className="tabular-nums text-content-secondary">
-                            {formatAppTime(new Date(entry.at).toISOString())}
-                          </span>
-                        </motion.li>
-                      ))}
-                    </AnimatePresence>
-                  </ul>
-                </details>
-              ) : null}
-              {resumedCount > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 border-t border-surface-border-subtle px-3 py-1.5 text-body-sm text-content-secondary">
-                  {t(resumedCount === 1 ? 'exp.resume.one' : 'exp.resume', { count: resumedCount })}
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="h-auto px-0 text-content"
-                    disabled={busy === 'resume'}
-                    onClick={() => setStartOverAsk(true)}
-                  >
-                    {t('exp.resume.startOver')}
-                  </Button>
-                </div>
-              ) : null}
               {readyGroups.length > 0 || sending || sendSummary ? (
-                <div className="space-y-1.5 border-t border-surface-border-subtle bg-surface-secondary px-3 py-2">
+                <div className="space-y-1.5 border-t border-surface-border-subtle bg-surface-secondary px-4 py-3">
                   {readyGroups.map((g) => (
-                    <div key={g.key} className="flex items-center gap-2 py-0.5">
-                      <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="xs" />
+                    <div key={g.key} className="flex items-center gap-2 py-1">
+                      <LivreurLogo carrierKey={g.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" />
                       <b className="min-w-0 truncate text-body-md">{g.name}</b>
                       <span className="shrink-0 text-body-sm text-content-secondary tabular-nums">
                         {t('scanDispatch.group.meta', { count: g.summary.ready, amount: formatMoney(g.cod) })}
@@ -1581,8 +1549,92 @@ export function ExpeditionPage() {
                 </div>
               ) : null}
             </Card>
-            {rightPanel}
-          </div>
+
+            {toPrintCount > 0 ? (
+              <Card className="overflow-hidden p-0">
+                <div className="flex h-10 items-center border-b border-surface-border-subtle px-3.5 text-body-md font-medium">
+                  {t(toPrintCount === 1 ? 'exp.station.toPrintTitle.one' : 'exp.station.toPrintTitle', {
+                    count: toPrintCount,
+                  })}
+                </div>
+                <ul className="divide-y divide-surface-border-subtle">
+                  {(toPrint?.items ?? []).slice(0, 5).map((item) => (
+                    <li
+                      key={item.orderId}
+                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2 text-body-sm"
+                    >
+                      <span className="font-mono font-medium" dir="ltr">
+                        #{cleanRef(item.ref)}
+                      </span>
+                      <span className="min-w-0 truncate text-content-secondary">{item.customerName}</span>
+                      <span className="max-w-[6.5rem] truncate text-content-secondary">
+                        {item.carrierName || '—'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-surface-border-subtle p-3">
+                  <Button
+                    type="button"
+                    className="w-full"
+                    loading={busy === 'print'}
+                    disabled={busy !== null}
+                    onClick={onPrintAll}
+                  >
+                    <Printer />
+                    {t(toPrintCount === 1 ? 'exp.station.printLabels.one' : 'exp.station.printLabels', {
+                      count: toPrintCount,
+                    })}
+                  </Button>
+                </div>
+              </Card>
+            ) : sessionStarted ? (
+              <Card className="overflow-hidden p-0">
+                <div className="flex h-10 items-center border-b border-surface-border-subtle px-3.5 text-body-md font-medium">
+                  {t('exp.station.recentScans')}
+                </div>
+                {recentScans.length === 0 ? (
+                  <p className="px-3.5 py-3 text-body-sm text-content-secondary">{t('exp.station.allCaughtUp')}</p>
+                ) : (
+                  <ul className="space-y-0.5 px-2 py-2" aria-label={t('exp.station.recentScans')}>
+                    <AnimatePresence initial={false}>
+                      {recentScans.map((entry) => (
+                        <motion.li
+                          key={entry.id}
+                          layout
+                          initial={motionOn ? { y: -6, opacity: 0 } : false}
+                          animate={{ y: 0, opacity: 1 }}
+                          exit={motionOn ? { opacity: 0 } : undefined}
+                          transition={{ duration: motionOn ? 0.15 : 0, ease: EXP_EASE }}
+                          className={cn(
+                            'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md px-1.5 py-1 text-body-sm',
+                            entry.tone === 'warn' && tintDupId === entry.id && 'bg-warning-soft',
+                            entry.tone === 'err' && 'bg-critical-soft/40',
+                            recentId && entry.ref.includes(recentId) && 'bg-[var(--dt-selected)]',
+                          )}
+                        >
+                          <span className="min-w-0 truncate font-mono font-medium">{entry.ref}</span>
+                          <span className="max-w-[7rem] truncate text-content-secondary">{entry.carrier || '—'}</span>
+                          <span className="tabular-nums text-content-secondary">
+                            {formatAppTime(new Date(entry.at).toISOString())}
+                          </span>
+                        </motion.li>
+                      ))}
+                    </AnimatePresence>
+                  </ul>
+                )}
+              </Card>
+            ) : (
+              <p className="flex items-center gap-1.5 px-1 text-body-sm text-content-secondary">
+                <Check className="size-3.5 text-success-strong" strokeWidth={2.5} aria-hidden />
+                {t('exp.station.allCaughtUp')}
+              </p>
+            )}
+          </aside>
+        ) : null}
+
+        {stationOn ? (
+          rightPanel
         ) : (
           <aside className="mx-auto w-full max-w-3xl min-w-0">
             {!parcelOnly && canStation ? (

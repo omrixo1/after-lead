@@ -142,6 +142,7 @@ export type ScanToPrint = {
     ref: string
     customerName: string
     governorate: string | null
+    carrierName?: string | null
     cod: number
     currency: string
     /** Printed before for an older version of the label. */

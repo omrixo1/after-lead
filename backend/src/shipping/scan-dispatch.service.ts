@@ -756,11 +756,13 @@ export class ScanDispatchService implements OnModuleInit {
     const byId = new Map(rows.map((r) => [r.id, r]))
     const items = [...fresh, ...stale].map((id) => {
       const r = byId.get(id)!
+      const carrier = resolved.get(id)
       return {
         orderId: id,
         ref: r.externalNumber?.trim() || id.slice(0, 8),
         customerName: r.customerName,
         governorate: r.shippingGov,
+        carrierName: carrier?.name ?? null,
         cod: orderCod(r).total,
         currency: r.currency,
         /** Printed before, for an older version of the label (carrier changed since). */

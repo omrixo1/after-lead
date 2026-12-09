@@ -416,7 +416,7 @@ export function HistorySection({
                     {groups.map((g) => (
                       <div key={g.day}>
                         <div className="sticky top-0 z-10 flex h-8 items-center gap-2 bg-surface-2 px-1 text-body-sm text-content-secondary backdrop-blur-sm">
-                          {t('exp.history.dayHeader', {
+                          {t(g.items.length === 1 ? 'exp.history.dayHeader.one' : 'exp.history.dayHeader', {
                             when: formatDayWhen(g.day),
                             count: g.items.length,
                             amount: formatMoney(g.totalCod, g.currency),
@@ -448,14 +448,22 @@ export function HistorySection({
               </div>
             )}
 
-            {total > 0 ? (
-              <div onMouseEnter={prefetchNext} onFocus={prefetchNext}>
+            {expanded && (total > 0 || q.isSuccess) ? (
+              <div
+                className="sticky bottom-0 z-10 -mx-3.5 border-t border-surface-border-subtle bg-surface-2 px-3.5 pt-1"
+                onMouseEnter={prefetchNext}
+                onFocus={prefetchNext}
+              >
                 <Pagination
-                  label={t('exp.history.footerRange', { from: fromIdx, to: toIdx, total })}
+                  label={t('exp.history.footerRange', {
+                    from: total === 0 ? 0 : fromIdx,
+                    to: total === 0 ? 0 : toIdx,
+                    total,
+                  })}
                   onPrev={goPrev}
                   onNext={goNext}
-                  prevDisabled={page <= 1 || softReload}
-                  nextDisabled={!nextCursor || softReload}
+                  prevDisabled={page <= 1 || softReload || total === 0}
+                  nextDisabled={!nextCursor || softReload || total === 0}
                   prevLabel={t('common.previous')}
                   nextLabel={t('common.next')}
                   className="px-0"
@@ -512,16 +520,16 @@ function HistoryRow({
       <span className="ms-auto shrink-0 text-body-md font-medium tabular-nums">
         {formatMoney(row.totalCod, row.currency)}
       </span>
-      <span
-        className={cn(
-          'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-badge',
-          row.handedOverAt ? 'bg-success-soft text-success-strong' : 'bg-fill text-content-secondary',
-        )}
-      >
-        {row.handedOverAt
-          ? t('exp.card.handedOn', { date: shortDate(row.handedOverAt) })
-          : t('exp.history.notHanded')}
-      </span>
+      {row.handedOverAt ? (
+        <span className="inline-flex shrink-0 items-center gap-1 text-body-sm text-content-secondary">
+          {t('exp.history.handedQuiet', { date: shortDate(row.handedOverAt) })}
+          <Check className="size-3 text-success-strong" strokeWidth={2.5} aria-hidden />
+        </span>
+      ) : (
+        <span className="inline-flex shrink-0 items-center rounded-full bg-warning-soft px-2 py-0.5 text-badge text-warning-strong">
+          {t('exp.history.notHanded')}
+        </span>
+      )}
       <div
         className="flex shrink-0 items-center gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
         onClick={(e) => e.stopPropagation()}

@@ -114,8 +114,12 @@ const expeditionSessionSchema = z.object({
   recent: z.array(
     z.object({
       tone: z.enum(['ok', 'warn', 'err']),
-      label: z.string(),
+      ref: z.string(),
+      carrier: z.string(),
       at: z.number(),
+      id: z.string(),
+      /** @deprecated legacy field — still accepted when reading old session payloads */
+      label: z.string().optional(),
     }),
   ),
 })

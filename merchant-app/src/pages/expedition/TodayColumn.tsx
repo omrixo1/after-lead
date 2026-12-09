@@ -364,13 +364,15 @@ export function TodayColumn({
           ))}
         </div>
       ) : groups.length === 0 && ghosts.length === 0 ? (
-        <div className={cn(!hideTitle && CARD)}>
-          <CompactEmpty
-            icon={Truck}
-            title={filter ? t('exp.today.noMatch') : t('exp.today.emptyTitle')}
-            line={filter ? undefined : t('exp.today.emptyLine')}
-          />
-        </div>
+        filter ? (
+          <div className={cn(!hideTitle && CARD)}>
+            <CompactEmpty icon={Truck} title={t('exp.today.noMatch')} />
+          </div>
+        ) : (
+          <p className="flex h-12 items-center px-3.5 text-body-md text-content-secondary">
+            {t('exp.today.emptyTitle')}
+          </p>
+        )
       ) : (
         <div className={cn(!hideTitle && CARD, 'overflow-x-auto')}>
           <div role="row" className={cn(ROW_GRID, 'h-[31px] min-w-[640px]', dt.header, dt.headerBg)}>
