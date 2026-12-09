@@ -48,7 +48,13 @@ import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
 import { isLabelStale, isStaleLabelRead } from './label-barcode'
 import { carrierRequiresDelegation } from './carrier-accounts.service'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
-import { isApiCarrierKey, isAfterLeadTracking, readCredentialsStatus, trackingValidForCarrier } from './carrier-tracking'
+import {
+  isApiCarrierKey,
+  isAfterLeadTracking,
+  readBalanceInsufficient,
+  readCredentialsStatus,
+  trackingValidForCarrier,
+} from './carrier-tracking'
 import { OrderCarrierService, type OrderCarrierRef } from './order-carrier.service'
 import { ShipperProductLinkService } from '../fulfillment/shipper/shipper-product-links.service'
 import {
@@ -1100,7 +1106,7 @@ export class ScanDispatchService implements OnModuleInit {
     }
   }
 
-  /** API carriers whose key was refused — Expédition banner + block send for that account. */
+  /** API carriers whose key was refused or Intigo balance is empty — Expédition banner + block send. */
   private async carrierCredentialAlerts(tenantId: string) {
     const rows = await this.prisma.carrierAccount.findMany({
       where: { tenantId, active: true },
@@ -1110,15 +1116,18 @@ export class ScanDispatchService implements OnModuleInit {
       .filter((r) => isApiCarrierKey(r.carrierKey))
       .map((r) => {
         const cred = readCredentialsStatus(r.settingsJson)
+        const bal = readBalanceInsufficient(r.settingsJson)
         return {
           id: r.id,
           name: r.name,
           carrierKey: r.carrierKey,
           credentialsStatus: cred.status,
           credentialsLastError: cred.lastError,
+          balanceInsufficient: bal.insufficient,
+          balanceLastError: bal.lastError,
         }
       })
-      .filter((r) => r.credentialsStatus === 'refused')
+      .filter((r) => r.credentialsStatus === 'refused' || r.balanceInsufficient)
   }
 
   /** Sidebar badge cache — called on every page; 30s per tenant/user/stores. */
@@ -2071,6 +2080,11 @@ export class ScanDispatchService implements OnModuleInit {
           if (cred.status === 'refused') {
             throw new BadRequestException(
               apiMessage('shipping.carrierKeyRefused', { carrier: a.name }),
+            )
+          }
+          if (readBalanceInsufficient(a.settingsJson).insufficient) {
+            throw new BadRequestException(
+              apiMessage('shipping.intigoBalanceBlock', { carrier: a.name }),
             )
           }
         }

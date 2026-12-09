@@ -35,7 +35,11 @@ import {
   type IntigoSource,
 } from './intigo.types'
 import { moneyAmountText } from '../../common/money-text'
-import { isAfterLeadTracking, withCredentialsStatus } from '../carrier-tracking'
+import {
+  isAfterLeadTracking,
+  withBalanceInsufficient,
+  withCredentialsStatus,
+} from '../carrier-tracking'
 // withCredentialsStatus also used on connect / testAccountKey
 
 export type IntigoPickupSyncRow = {
@@ -865,15 +869,23 @@ export class IntigoService {
         batchError = err instanceof Error ? err : new Error(String(err))
       }
       if (!results) {
-        // Échec global (timeout / clé refusée…) : vérifier par cid avant de déclarer l’échec.
+        // Échec global (timeout / clé refusée / solde…) : vérifier par cid avant de déclarer l’échec.
         const keyRefused =
           batchError instanceof IntigoApiError && batchError.messageCode === 'shipping.intigoKeyRejected'
+        const balanceShort =
+          batchError instanceof IntigoApiError &&
+          batchError.messageCode === 'shipping.intigoInsufficientBalance'
         if (keyRefused && batchError) {
           await this.markCredentialsRefused(account.id, batchError.message)
         }
+        if (balanceShort && batchError) {
+          await this.markBalanceInsufficient(account.id, batchError.message)
+        }
         const refusedMsg = apiMessage('shipping.intigoKeyRejected')
+        const balanceMsg = apiMessage('shipping.intigoInsufficientBalance')
         for (const order of chunk) {
-          const found = keyRefused ? null : await this.findByCid(client, order).catch(() => null)
+          const found =
+            keyRefused || balanceShort ? null : await this.findByCid(client, order).catch(() => null)
           if (found) {
             outcomes.set(order.id, { ok: true, trackingNumber: found, districtFallback: null })
           } else if (keyRefused) {
@@ -882,10 +894,18 @@ export class IntigoService {
               error: refusedMsg.message,
               messageCode: refusedMsg.messageCode,
             })
+          } else if (balanceShort) {
+            outcomes.set(order.id, {
+              ok: false,
+              error: balanceMsg.message,
+              messageCode: balanceMsg.messageCode,
+            })
           } else {
             outcomes.set(order.id, {
               ok: false,
               error: batchError?.message ?? 'Création du colis impossible chez Intigo',
+              messageCode:
+                batchError instanceof IntigoApiError ? batchError.messageCode : undefined,
             })
           }
         }
@@ -965,6 +985,7 @@ export class IntigoService {
         },
       })
       await this.markCredentialsOk(accountId)
+      await this.markBalanceOk(accountId)
       // Estimé grille, puis override API (GET /parcels/{nid}).
       await this.shippingCosts.applyEstimateFromTariff(orderId, { carrierAccountId: accountId })
       try {
@@ -994,6 +1015,9 @@ export class IntigoService {
       if (outcome.messageCode === 'shipping.intigoKeyRejected') {
         await this.markCredentialsRefused(accountId, outcome.error)
       }
+      if (outcome.messageCode === 'shipping.intigoInsufficientBalance') {
+        await this.markBalanceInsufficient(accountId, outcome.error)
+      }
     }
   }
 
@@ -1007,6 +1031,34 @@ export class IntigoService {
           status: 'refused',
           error,
         }) as object,
+      },
+    })
+  }
+
+  async markBalanceInsufficient(accountId: string, error: string | null) {
+    const account = await this.prisma.carrierAccount.findUnique({ where: { id: accountId } })
+    if (!account) return
+    await this.prisma.carrierAccount.update({
+      where: { id: accountId },
+      data: {
+        settingsJson: withBalanceInsufficient(account.settingsJson, {
+          insufficient: true,
+          error,
+        }) as object,
+      },
+    })
+  }
+
+  async markBalanceOk(accountId: string) {
+    const account = await this.prisma.carrierAccount.findUnique({ where: { id: accountId } })
+    if (!account) return
+    const flag = (account.settingsJson as { intigoBalanceInsufficient?: boolean } | null)
+      ?.intigoBalanceInsufficient
+    if (!flag) return
+    await this.prisma.carrierAccount.update({
+      where: { id: accountId },
+      data: {
+        settingsJson: withBalanceInsufficient(account.settingsJson, { insufficient: false }) as object,
       },
     })
   }

@@ -5,6 +5,7 @@ import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ShippingCostService } from '../shipping-cost.service'
 import { IntigoClient, type IntigoFetch } from './intigo-client'
+import { intigoBordereauFormat } from './intigo-bordereau-format'
 import { IntigoService } from './intigo.service'
 import { IntigoApiError, normalizeTnPhone8 } from './intigo.types'
 
@@ -313,13 +314,27 @@ export class IntigoActionsService {
     return created
   }
 
-  /** HTML des étiquettes Intigo (chunks de 50 nids), récupéré côté serveur. */
-  async labelHtml(tenantId: string, orderIds: string[], fetchImpl?: IntigoFetch): Promise<string> {
-    const orders = await this.prisma.order.findMany({
-      where: { tenantId, id: { in: orderIds }, trackingNumber: { not: null } },
-      select: { id: true, trackingNumber: true, carrierAccountId: true },
-    })
+  /**
+   * Étiquettes Intigo (chunks de 50 nids). `format` follows Réglages › Livraison label format
+   * (Partner V3.4.0 bordereau `format`).
+   */
+  async labelHtml(
+    tenantId: string,
+    orderIds: string[],
+    fetchImpl?: IntigoFetch,
+  ): Promise<{ kind: 'html' | 'zpl'; body: string }> {
+    const [orders, settings] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { tenantId, id: { in: orderIds }, trackingNumber: { not: null } },
+        select: { id: true, trackingNumber: true, carrierAccountId: true },
+      }),
+      this.prisma.tenantShippingSettings.findUnique({
+        where: { tenantId },
+        select: { labelFormat: true },
+      }),
+    ])
     if (!orders.length) throw new BadRequestException(apiMessage('shipping.noIntigoToPrint'))
+    const format = intigoBordereauFormat(settings?.labelFormat)
     const byAccount = new Map<string, string[]>()
     for (const o of orders) {
       if (!o.carrierAccountId || !o.trackingNumber) continue
@@ -328,15 +343,22 @@ export class IntigoActionsService {
       byAccount.set(o.carrierAccountId, list)
     }
     const parts: string[] = []
+    let kind: 'html' | 'zpl' = format === 'zpl' ? 'zpl' : 'html'
     for (const [accountId, nids] of byAccount) {
       const account = await this.intigo.requireAccount(tenantId, accountId)
       const client = this.intigo.clientFor(account, fetchImpl)
       for (let i = 0; i < nids.length; i += 50) {
-        parts.push(await client.fetchLabelHtml(nids.slice(i, i + 50)))
+        const chunk = await client.fetchLabelHtml(nids.slice(i, i + 50), format)
+        kind = chunk.kind
+        parts.push(chunk.body)
       }
     }
     if (!parts.length) throw new BadRequestException(apiMessage('shipping.noIntigoToPrint'))
-    return parts.join('\n<div style="page-break-after: always;"></div>\n')
+    if (kind === 'zpl') return { kind: 'zpl', body: parts.join('\n') }
+    return {
+      kind: 'html',
+      body: parts.join('\n<div style="page-break-after: always;"></div>\n'),
+    }
   }
 }
 

@@ -77,6 +77,7 @@ export function labelPageSpec(format: PrintLabelsPayload['labelFormat'] | undefi
 } {
   if (format === 'A4_4') return { page: 'A4', perPage: 4, zoom: 0.985 }
   if (format === 'A4_1') return { page: '105mm 148mm', perPage: 1, zoom: 0.985 }
+  // ZPL is Intigo-only raw; After Lead PDF falls back to 100×150 mm.
   return { page: '100mm 150mm', perPage: 1, zoom: 1 }
 }
 

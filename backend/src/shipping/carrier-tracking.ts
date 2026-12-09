@@ -70,3 +70,33 @@ export function withCredentialsStatus(
   else if (patch.status === 'ok') delete base.credentialsLastError
   return base
 }
+
+/** Intigo wallet / create 402 — Expédition banner until a create succeeds again. */
+export function readBalanceInsufficient(settingsJson: unknown): {
+  insufficient: boolean
+  lastError: string | null
+} {
+  const s = (settingsJson && typeof settingsJson === 'object' ? settingsJson : {}) as Record<string, unknown>
+  return {
+    insufficient: s.intigoBalanceInsufficient === true,
+    lastError: typeof s.intigoBalanceLastError === 'string' ? s.intigoBalanceLastError : null,
+  }
+}
+
+export function withBalanceInsufficient(
+  settingsJson: unknown,
+  patch: { insufficient: boolean; error?: string | null },
+): Record<string, unknown> {
+  const base = (settingsJson && typeof settingsJson === 'object' ? { ...(settingsJson as object) } : {}) as Record<
+    string,
+    unknown
+  >
+  if (patch.insufficient) {
+    base.intigoBalanceInsufficient = true
+    if (patch.error != null) base.intigoBalanceLastError = patch.error.slice(0, 300)
+  } else {
+    delete base.intigoBalanceInsufficient
+    delete base.intigoBalanceLastError
+  }
+  return base
+}

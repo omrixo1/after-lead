@@ -2,7 +2,8 @@
  * Réglages Intigo stockés dans `CarrierAccount.settingsJson`
  * (jamais de secret — clé API + webhook secret dans credentials / webhookSecretEnc).
  *
- * Labels: always Intigo’s bordereau (never After Lead ALM). Format A4/Zebra is set in their portal.
+ * Labels: always Intigo’s bordereau (never After Lead ALM). Partner V3.4 `format` follows
+ * Réglages › Livraison (zebra / zebra_100x100 / a4 / zpl).
  * Polling: safety net only (6 h default) when webhooks are silent.
  * Environment: production vs staging (partner-staging) — base URL is per account.
  */

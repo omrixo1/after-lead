@@ -82,6 +82,10 @@ export type ScanJobHandler = {
 }
 
 export function isTransientError(reason: string): boolean {
+  // Never retry wallet / key / validation failures (402 Solde Intigo, 401/403 clé, …).
+  if (/solde intigo|insufficient|402|clé api|key rejected|intigoKeyRejected|intigoInsufficientBalance/i.test(reason)) {
+    return false
+  }
   return /timeout|ETIMEDOUT|ECONNRESET|ECONNREFUSED|503|502|429|temporair|network|socket/i.test(
     reason,
   )

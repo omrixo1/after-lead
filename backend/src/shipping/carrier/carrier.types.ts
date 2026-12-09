@@ -79,7 +79,7 @@ export type CarrierSenderInfo = {
   gov: string
 }
 
-export type LabelFormatKey = 'A6_THERMAL' | 'A4_1' | 'A4_4'
+export type LabelFormatKey = 'A6_THERMAL' | 'A4_1' | 'A4_4' | 'ZPL'
 
 export type CreateShipmentContext = {
   account: {

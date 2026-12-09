@@ -380,6 +380,16 @@ export const SHIPPING_API_MESSAGES = {
     en: 'A retry fee is required',
     ar: 'رسوم إعادة المحاولة مطلوبة',
   },
+  'shipping.intigoInsufficientBalance': {
+    fr: 'Solde Intigo insuffisant',
+    en: 'Insufficient Intigo balance',
+    ar: 'رصيد Intigo غير كافٍ',
+  },
+  'shipping.intigoBalanceBlock': {
+    fr: '{carrier} : solde insuffisant — rechargez le compte Intigo avant d’envoyer',
+    en: '{carrier}: insufficient balance — top up the Intigo account before sending',
+    ar: '{carrier}: الرصيد غير كافٍ — اشحن حساب Intigo قبل الإرسال',
+  },
   'shipping.intigoParcelNotFound': {
     fr: 'Colis introuvable chez Intigo',
     en: 'Parcel not found at Intigo',

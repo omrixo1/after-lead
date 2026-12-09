@@ -16,7 +16,12 @@ export class IntigoWebhookController {
     const raw = req.rawBody
     if (!raw?.length) throw new UnauthorizedException('Signature invalide')
     const signature = (req as Request).header('x-webhook-signature') ?? undefined
-    const result = await this.webhooks.ingest(accountId, raw, signature)
+    // Partner V3.4: Intigo retries up to 3× — dedupe on nid + X-Webhook-Timestamp.
+    const webhookTimestamp =
+      (req as Request).header('x-webhook-timestamp') ??
+      (req as Request).header('X-Webhook-Timestamp') ??
+      undefined
+    const result = await this.webhooks.ingest(accountId, raw, signature, webhookTimestamp)
     if (!result.accepted) throw new UnauthorizedException('Signature invalide')
     return { ok: true }
   }

@@ -48,6 +48,7 @@ const LABEL_FORMATS: Array<{ value: LabelFormat; label: MessageKey }> = [
   { value: 'A6_THERMAL', label: 'shippingUi.settings.format.a6' },
   { value: 'A4_1', label: 'shippingUi.settings.format.a4one' },
   { value: 'A4_4', label: 'shippingUi.settings.format.a4four' },
+  { value: 'ZPL', label: 'shippingUi.settings.format.zpl' },
 ]
 
 function normalizeSettings(s: ShippingSettings): ShippingSettings {

@@ -4,9 +4,10 @@ import type { DocLocale } from './print-doc-i18n.js'
 
 /**
  * Label paper. Stored values are historical: A6_THERMAL = 100×150 mm thermal roll (default), A4_1 = one A6 label
- * (105×148 mm) per page, A4_4 = four labels per A4 sheet.
+ * (105×148 mm) per page, A4_4 = four labels per A4 sheet, ZPL = raw Zebra ZPL (Intigo bordereau; After Lead PDF
+ * falls back to 100×150 mm).
  */
-export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
+export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4' | 'ZPL'
 
 export type PrintLineRow = {
   qty: number

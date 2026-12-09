@@ -66,6 +66,9 @@ export type ExpeditionCarrierAlert = {
   carrierKey: string
   credentialsStatus: 'ok' | 'refused' | 'untested'
   credentialsLastError: string | null
+  /** Intigo create 402 — wallet empty; block send until topped up. */
+  balanceInsufficient?: boolean
+  balanceLastError?: string | null
 }
 
 /** First-paint counters (no station rows). Station lists load via /to-print, /, /missing. */

@@ -148,9 +148,16 @@ export function intigoHttpError(
     }
   }
   if (status === 402) {
+    // Relance endpoint returns a fee in the body; parcel create 402 = wallet / balance.
+    if (bodyLooksLikeRelanceFee(body)) {
+      return {
+        message: fromBody ?? formatApiText({ code: 'shipping.intigoRelanceFeeRequired' }, 'fr'),
+        messageCode: 'shipping.intigoRelanceFeeRequired',
+      }
+    }
     return {
-      message: fromBody ?? formatApiText({ code: 'shipping.intigoRelanceFeeRequired' }, 'fr'),
-      messageCode: 'shipping.intigoRelanceFeeRequired',
+      message: formatApiText({ code: 'shipping.intigoInsufficientBalance' }, 'fr'),
+      messageCode: 'shipping.intigoInsufficientBalance',
     }
   }
   if (status === 404) {
@@ -211,6 +218,34 @@ function extractDetail(body: unknown): string | null {
     if (parts.length) return parts.join(' ; ').slice(0, 300)
   }
   return null
+}
+
+/** True when a 402 body looks like a paid relance (fee), not a create-time wallet shortage. */
+function bodyLooksLikeRelanceFee(body: unknown): boolean {
+  if (!body || typeof body !== 'object') return false
+  const seen = new Set<object>()
+  const queue: unknown[] = [body]
+  while (queue.length) {
+    const current = queue.shift()
+    if (!current || typeof current !== 'object' || seen.has(current as object)) continue
+    seen.add(current as object)
+    for (const [key, value] of Object.entries(current as Record<string, unknown>)) {
+      const k = key.toLowerCase()
+      if (['fee', 'relance_fee', 'surcharge', 'extra_fee', 'accept_fee'].includes(k)) {
+        if (typeof value === 'boolean' && value) return true
+        const n = Number(value)
+        if (Number.isFinite(n) && n > 0) return true
+      }
+      if (typeof value === 'string' && /relance|frais/i.test(value)) return true
+      if (value && typeof value === 'object') queue.push(value)
+    }
+  }
+  return false
+}
+
+/** Create-path 402 / key refusal must never enter the prepare retry loop. */
+export function isNonRetryableIntigoStatus(status: number): boolean {
+  return status === 401 || status === 402 || status === 403 || status === 422
 }
 
 /** Normalise un numéro tunisien vers 8 chiffres (sans indicatif). */

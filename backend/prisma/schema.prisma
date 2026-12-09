@@ -3112,6 +3112,8 @@ enum LabelFormat {
   A6_THERMAL
   A4_1
   A4_4
+  /// Raw ZPL for Zebra printers (Intigo bordereau format=zpl).
+  ZPL
 }
 
 enum PrintMode {

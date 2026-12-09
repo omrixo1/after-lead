@@ -121,10 +121,16 @@ export class IntigoWebhookService {
   }
 
   /**
-   * Verify signature, store inbox row (dedupe), bump lastWebhookAt, return fast.
-   * Processing is async via `processPending`.
+   * Verify signature, store inbox row (dedupe), bump lastWebhookAt, return 2xx fast (< 10 s).
+   * Heavy work runs via `setImmediate` → `processPending`.
+   * Dedupe key: accountId + nid + newStatus + eventAt (eventAt prefers `X-Webhook-Timestamp`).
    */
-  async ingest(accountId: string, rawBody: Buffer, signatureHeader: string | undefined): Promise<{ accepted: boolean }> {
+  async ingest(
+    accountId: string,
+    rawBody: Buffer,
+    signatureHeader: string | undefined,
+    webhookTimestampHeader?: string | null,
+  ): Promise<{ accepted: boolean }> {
     // tenant-scope-ignore: public webhook keyed by accountId (tenant comes from the account row)
     const account = await this.prisma.carrierAccount.findFirst({
       where: { id: accountId, carrierKey: INTIGO_KEY, active: true },
@@ -146,7 +152,9 @@ export class IntigoWebhookService {
     const nid = String(data.nid ?? '').trim()
     const newStatus = Number(data.new_status)
     const oldStatus = data.old_status != null ? Number(data.old_status) : null
-    const eventAt = parseEventAt(payload.timestamp)
+    // Prefer X-Webhook-Timestamp (Partner V3.4 retries) so the unique key matches across retries.
+    const eventAt =
+      parseEventAt(webhookTimestampHeader ?? undefined) ?? parseEventAt(payload.timestamp)
     if (!nid || !Number.isFinite(newStatus) || !eventAt) {
       // Signature OK but not a real parcel event — do not mark webhook "Actif".
       this.logger.warn(`Intigo webhook ${accountId}: missing nid/status/timestamp`)

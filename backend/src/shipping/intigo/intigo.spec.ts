@@ -176,6 +176,8 @@ describe('Intigo téléphone', () => {
 describe('Intigo HTTP errors (coded FR/EN/AR)', () => {
   it('maps 401 / 429 / 5xx to message codes', () => {
     expect(intigoHttpError(401, null).messageCode).toBe('shipping.intigoKeyRejected')
+    expect(intigoHttpError(402, null).messageCode).toBe('shipping.intigoInsufficientBalance')
+    expect(intigoHttpError(402, { detail: { fee: 5 } }).messageCode).toBe('shipping.intigoRelanceFeeRequired')
     expect(intigoHttpError(429, null).messageCode).toBe('shipping.intigoRateLimited')
     expect(intigoHttpError(503, null).messageCode).toBe('shipping.intigoUnavailable')
     expect(intigoHttpError(418, null).messageCode).toBe('shipping.intigoGenericError')

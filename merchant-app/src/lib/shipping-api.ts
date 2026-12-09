@@ -33,7 +33,7 @@ export function isNoShipmentLabelParcelError(raw: string): boolean {
   return raw.includes(NO_SHIPMENT_LABEL_PARCEL_FRAGMENT) || /Could not create the shipping label/i.test(raw)
 }
 
-export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
+export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4' | 'ZPL'
 export type PrintMode = 'BROWSER' | 'PDF'
 
 export type ShippingSettings = {
@@ -645,6 +645,20 @@ export async function printLabelsFromClick(
     const count = Number(res.headers.get('X-Label-Count')) || orderIds.length - skipped.length
     const batchCount = Number(res.headers.get('X-Label-Batch-Count'))
     const blob = await res.blob()
+    const isZpl = (res.headers.get('content-type') || '').includes('zpl')
+    if (isZpl) {
+      tab?.close()
+      downloadPdfBlob(blob, 'etiquettes.zpl')
+      if (Number.isFinite(batchCount) && batchCount > 0) announcePrintedBatch(batchCount)
+      return {
+        kind: 'pdf',
+        count,
+        printed: true,
+        opened: false,
+        message: tr('shippingUi.print.zplDownloaded', { count }),
+        skipped,
+      }
+    }
     // ONE message for the caller to show: opened in the tab, or (pop-up blocked) downloaded instead, never both.
     const opened = showPdfInTab(tab, blob, 'etiquettes.pdf')
     if (!opened) toast.info(tr('shippingUi.print.popupBlocked'), { durationMs: 9000 })

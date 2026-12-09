@@ -810,6 +810,13 @@ export class ShippingController {
     if (result.kind === 'carrier_html') {
       return res.json({ kind: 'carrier_html', html: result.html, count: result.count, skipped })
     }
+    if (result.kind === 'carrier_zpl') {
+      setSkippedHeader(res, skipped)
+      res.setHeader('Content-Type', 'application/vnd.zebra.zpl')
+      res.setHeader('Content-Disposition', 'attachment; filename="etiquettes.zpl"')
+      res.setHeader('X-Label-Count', String(result.count))
+      return res.send(result.zpl)
+    }
     setSkippedHeader(res, skipped)
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'attachment; filename="etiquettes.pdf"')
@@ -841,6 +848,11 @@ export class ShippingController {
     setSkippedHeader(res, skipped)
     res.setHeader('X-Label-Count', String(result.count))
     if (result.batchCount) res.setHeader('X-Label-Batch-Count', String(result.batchCount))
+    if (result.kind === 'carrier_zpl') {
+      res.setHeader('Content-Type', 'application/vnd.zebra.zpl')
+      res.setHeader('Content-Disposition', 'attachment; filename="etiquettes.zpl"')
+      return res.send(result.zpl)
+    }
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'inline; filename="etiquettes.pdf"')
     return res.send(result.pdf)

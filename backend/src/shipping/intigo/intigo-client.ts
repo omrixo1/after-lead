@@ -236,9 +236,15 @@ export class IntigoClient {
     }))
   }
 
-  /** HTML de l’étiquette Intigo : URL signée récupérée côté serveur (jamais exposée au navigateur avec la clé). */
-  async fetchLabelHtml(nids: string[]): Promise<string> {
-    const res = await this.request('POST', '/api/v3/parcels/bordereau/signed', { nids })
+  /**
+   * Étiquette Intigo (Partner V3.4): `format` from workspace label settings
+   * (zebra | zebra_100x100 | a4 | zpl). HTML/signed URL for print formats; raw ZPL when format=zpl.
+   */
+  async fetchLabelHtml(
+    nids: string[],
+    format: import('./intigo-bordereau-format').IntigoBordereauFormat = 'zebra',
+  ): Promise<{ kind: 'html' | 'zpl'; body: string }> {
+    const res = await this.request('POST', '/api/v3/parcels/bordereau/signed', { nids, format })
     if (res.status >= 400) {
       const mapped = intigoHttpError(res.status, res.body)
       throw new IntigoApiError(
@@ -249,17 +255,28 @@ export class IntigoClient {
         mapped.messageParams,
       )
     }
+    const text = res.text?.trim() ?? ''
+    if (format === 'zpl' || looksLikeZpl(text) || looksLikeZpl(typeof res.body === 'string' ? res.body : '')) {
+      const zpl =
+        typeof res.body === 'string' && looksLikeZpl(res.body)
+          ? res.body
+          : text || extractZplPayload(res.body) || ''
+      if (!zpl.trim()) {
+        throw new IntigoApiError(502, frenchIntigoError(502, null), null, 'shipping.intigoUnavailable')
+      }
+      return { kind: 'zpl', body: zpl }
+    }
     const body = res.body
-    if (typeof body === 'string' && body.trim().startsWith('<')) return body
+    if (typeof body === 'string' && body.trim().startsWith('<')) return { kind: 'html', body }
     const url = extractSignedUrl(body)
     if (url) {
       const htmlRes = await this.fetchImpl({ method: 'GET', url, headers: { Accept: 'text/html' } })
       if (htmlRes.status >= 400) {
         throw new IntigoApiError(htmlRes.status, frenchIntigoError(htmlRes.status, htmlRes.body), htmlRes.body)
       }
-      return htmlRes.text
+      return { kind: 'html', body: htmlRes.text }
     }
-    if (res.text.trim().startsWith('<')) return res.text
+    if (text.startsWith('<')) return { kind: 'html', body: res.text }
     throw new IntigoApiError(502, frenchIntigoError(502, null), null, 'shipping.intigoUnavailable')
   }
 
@@ -350,6 +367,21 @@ function extractSignedUrl(body: unknown): string | null {
   for (const key of ['url', 'signed_url', 'bordereau_url', 'href', 'link']) {
     const value = obj[key]
     if (typeof value === 'string' && /^https?:\/\//.test(value)) return value
+  }
+  return null
+}
+
+function looksLikeZpl(raw: string): boolean {
+  const t = raw.trim()
+  return t.startsWith('^XA') || t.includes('\n^XA') || t.includes('\r^XA')
+}
+
+function extractZplPayload(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null
+  const obj = body as Record<string, unknown>
+  for (const key of ['zpl', 'label', 'content', 'data', 'bordereau']) {
+    const value = obj[key]
+    if (typeof value === 'string' && looksLikeZpl(value)) return value
   }
   return null
 }

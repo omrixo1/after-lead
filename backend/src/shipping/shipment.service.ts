@@ -1383,9 +1383,9 @@ export class ShipmentService {
           ignored: 0,
         }
       }
-      if (result.kind === 'carrier_html') {
-        // Étiquette transporteur en HTML : impression depuis la liste des
-        // commandes (flux iframe), pas depuis le scan groupé.
+      if (result.kind === 'carrier_html' || result.kind === 'carrier_zpl') {
+        // Étiquette transporteur (HTML / ZPL) : impression depuis la liste des
+        // commandes, pas depuis le scan groupé.
         return {
           action: args.action,
           ok: [],
@@ -1681,6 +1681,7 @@ export class ShipmentService {
     | { kind: 'carrier_pdf'; orderIds: string[] }
     | { kind: 'download_pdf'; pdf: Buffer; orderIds: string[] }
     | { kind: 'carrier_html'; html: string; count: number }
+    | { kind: 'carrier_zpl'; zpl: string; count: number }
   > {
     const ids = [...new Set(orderIds.filter(Boolean))]
     if (!ids.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
@@ -1744,11 +1745,14 @@ export class ShipmentService {
         if (missingNid.length) {
           throw new BadRequestException(NO_SHIPMENT_LABEL_PARCEL_MESSAGE)
         }
-        const html = await this.intigoActions.labelHtml(
+        const label = await this.intigoActions.labelHtml(
           tenantId,
           intigoOrders.map((o) => o.id),
         )
-        return { kind: 'carrier_html', html, count: intigoOrders.length }
+        if (label.kind === 'zpl') {
+          return { kind: 'carrier_zpl', zpl: label.body, count: intigoOrders.length }
+        }
+        return { kind: 'carrier_html', html: label.body, count: intigoOrders.length }
       }
     }
 
@@ -1789,12 +1793,23 @@ export class ShipmentService {
   ): Promise<
     | { kind: 'pdf'; pdf: Buffer; count: number; batchCount: number | null }
     | { kind: 'carrier_pdf'; orderIds: string[] }
+    | { kind: 'carrier_zpl'; zpl: string; count: number; batchCount: number | null }
   > {
     const job = await this.createLabelsPrintJob(tenantId, orderIds)
     if (job.kind === 'carrier_pdf') return { kind: 'carrier_pdf', orderIds: job.orderIds }
     if (job.kind === 'download_pdf') {
       // getMergedLabelsPdf already recorded the print.
       return { kind: 'pdf', pdf: job.pdf, count: job.orderIds.length, batchCount: null }
+    }
+    if (job.kind === 'carrier_zpl') {
+      const ids = [...new Set(orderIds)]
+      const marked = await this.markPrinted(tenantId, ids, actorUserId)
+      return {
+        kind: 'carrier_zpl',
+        zpl: job.zpl,
+        count: job.count,
+        batchCount: marked.batch?.orderCount ?? null,
+      }
     }
     let pdf: Buffer
     let ids: string[]
@@ -2134,7 +2149,7 @@ export class ShipmentService {
 
     return {
       type: 'labels',
-      labelFormat: settings.labelFormat as 'A6_THERMAL' | 'A4_1' | 'A4_4',
+      labelFormat: settings.labelFormat as 'A6_THERMAL' | 'A4_1' | 'A4_4' | 'ZPL',
       carrierName,
       storeName,
       showHtVat: settings.showHtVat,
