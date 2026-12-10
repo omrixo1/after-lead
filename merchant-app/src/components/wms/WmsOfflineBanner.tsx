@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { WifiOff } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { Banner } from '@/components/ui/banner'
 import { apiFetch } from '@/lib/api'
 import { flushWmsOfflineQueue, loadWmsOfflineQueue } from '@/lib/wms-offline-queue'
 import { useI18n } from '@/lib/i18n'
@@ -44,16 +45,17 @@ export function WmsOfflineBanner() {
     ).then((r) => setPending(r.remaining))
   }, [online, token, scope, pending])
 
-  if (online && pending === 0) return null
+  const show = !online || pending > 0
 
   return (
-    <div className="mb-3 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100">
-      <WifiOff className="size-4 shrink-0" />
-      <span>
-        {!online
-          ? t('wms.offline.banner')
-          : t('wms.offline.flushing', { count: pending })}
-      </span>
-    </div>
+    <Banner
+      open={show}
+      tone={online ? 'info' : 'warning'}
+      icon={WifiOff}
+      title={
+        !online ? t('wms.offline.banner') : t('wms.offline.flushing', { count: pending })
+      }
+      className="mb-3"
+    />
   )
 }

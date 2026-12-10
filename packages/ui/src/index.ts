@@ -104,6 +104,13 @@ export { RevealOnMountProvider, useRevealOnMount } from './components/reveal-on-
 export { Input } from './components/input'
 export { Badge, badgeVariants } from './components/badge'
 export {
+  Banner,
+  BannerPill,
+  type BannerTone,
+  type BannerProps,
+  type BannerListItem,
+} from './components/banner'
+export {
   Dialog,
   DialogTrigger,
   DialogPortal,

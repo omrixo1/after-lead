@@ -30,6 +30,7 @@ import { StickyTableShell } from '@/components/layout/StickyTableShell'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
 import { ExpeditionPageSkeleton } from '@/components/skeletons/page-skeletons'
+import { Banner } from '@/components/ui/banner'
 import { IconButton } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmModal } from '@/components/ui/dialog'
@@ -1337,22 +1338,28 @@ export function ExpeditionPage() {
         contentClassName="gap-4 px-5 pb-5 pt-4"
       >
       {offline ? (
-        <div className="flex items-center gap-2 rounded-xl bg-warning-soft px-4 py-2 text-body-md text-warning-strong">
-          <WifiOff className="size-4" aria-hidden />
-          {t('scanDispatch.offline')}
-        </div>
+        <Banner tone="warning" icon={WifiOff} title={t('scanDispatch.offline')} />
       ) : null}
       {pageServerError ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-critical-soft px-4 py-2 text-body-md text-critical-strong">
-          <span className="font-medium">{t('scanDispatch.serverError')}</span>
-          <span>{t('scanDispatch.serverErrorDetail')}</span>
-          {pageRequestRef ? (
-            <span className="font-mono text-body-xs opacity-70">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</span>
-          ) : null}
-          <Button type="button" variant="secondary" size="sm" onClick={() => void pageQ.refetch()}>
-            {t('scanDispatch.retry')}
-          </Button>
-        </div>
+        <Banner
+          tone="critical"
+          title={t('scanDispatch.serverError')}
+          description={
+            <>
+              {t('scanDispatch.serverErrorDetail')}
+              {pageRequestRef ? (
+                <span className="ms-2 font-mono text-body-xs opacity-70">
+                  {t('scanDispatch.serverErrorRef', { id: pageRequestRef })}
+                </span>
+              ) : null}
+            </>
+          }
+          actions={
+            <Button type="button" variant="secondary" size="sm" className="h-7 rounded-full px-2.5" onClick={() => void pageQ.refetch()}>
+              {t('scanDispatch.retry')}
+            </Button>
+          }
+        />
       ) : null}
 
       {stationOn && lateCount != null && lateCount > 0 ? (
@@ -1410,18 +1417,21 @@ export function ExpeditionPage() {
       ) : null}
 
       {(pageQ.data?.carrierAlerts ?? []).map((alert) => (
-        <div
+        <Banner
           key={alert.id}
+          tone="critical"
           role="alert"
-          className="rounded-[10px] border border-critical/40 bg-critical/10 px-3 py-2.5 text-body-md text-critical-strong"
-        >
-          {alert.balanceInsufficient
-            ? t('exp.banner.balanceInsufficient', { carrier: alert.name })
-            : t('exp.banner.keyRefused', { carrier: alert.name })}{' '}
-          <Link to="/app/settings/livraison?tab=transporteurs" className="underline underline-offset-2">
-            {t('exp.banner.keyRefusedFix')}
-          </Link>
-        </div>
+          title={
+            alert.balanceInsufficient
+              ? t('exp.banner.balanceInsufficient', { carrier: alert.name })
+              : t('exp.banner.keyRefused', { carrier: alert.name })
+          }
+          actions={
+            <Button asChild type="button" variant="secondary" size="sm" className="h-7 rounded-full px-2.5">
+              <Link to="/app/settings/livraison?tab=transporteurs">{t('exp.banner.keyRefusedFix')}</Link>
+            </Button>
+          }
+        />
       ))}
 
       {stationOn ? (

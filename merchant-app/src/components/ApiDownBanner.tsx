@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { WifiOff } from 'lucide-react'
 
+import { Banner } from '@/components/ui/banner'
 import {
   isApiDown,
   probeApiHealth,
@@ -9,7 +10,7 @@ import {
 } from '@/lib/api-reachability'
 import { useI18n } from '@/lib/i18n'
 
-/** Single top banner while the API circuit is open — no per-page red boxes. */
+/** Single top banner while the API circuit is open — no dismiss (live outage). */
 export function ApiDownBanner() {
   const { t } = useI18n()
   const queryClient = useQueryClient()
@@ -38,16 +39,14 @@ export function ApiDownBanner() {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [down])
 
-  if (!down) return null
-
   return (
-    <div
+    <Banner
+      open={down}
+      tone="warning"
+      icon={WifiOff}
+      title={t('errors.apiDownBanner')}
       role="status"
-      aria-live="polite"
-      className="flex items-center justify-center gap-2 border-b border-amber-200/80 bg-amber-50 px-3 py-2 text-[12.5px] font-medium text-amber-950 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-100"
-    >
-      <WifiOff className="size-3.5 shrink-0 opacity-80" aria-hidden />
-      <span>{t('errors.apiDownBanner')}</span>
-    </div>
+      className="rounded-none px-3 py-2"
+    />
   )
 }

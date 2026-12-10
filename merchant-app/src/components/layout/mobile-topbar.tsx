@@ -1,6 +1,7 @@
 import { Menu, X } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 
+import { AlertPillsTopbar } from '@/components/alerts/AlertPillsTopbar'
 import { AccountSwitcher } from '@/components/layout/account-switcher'
 import { SidebarStateProvider } from '@/components/layout/shell-frame'
 import { buildShellCrumbs } from '@/components/layout/shell-topbar'
@@ -53,6 +54,7 @@ export function MobileTopbar({
         {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
       </button>
       <h1 className="min-w-0 flex-1 truncate text-page-title text-neutral-100">{title}</h1>
+      <AlertPillsTopbar />
       <GlobalScanner compact />
       <SidebarStateProvider value={{ collapsed: true, toggle: () => undefined }}>
         <AccountSwitcher />

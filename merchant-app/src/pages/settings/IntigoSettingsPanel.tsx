@@ -34,7 +34,7 @@ import {
   SettingsToggleRow,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
-import { AnimatedTabs, InfoTip, SkeletonForm } from '@afterlead/ui'
+import { AnimatedTabs, Banner, InfoTip, SkeletonForm } from '@afterlead/ui'
 
 const inputClass =
   'h-9 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md font-normal text-neutral-900 outline-none placeholder:text-neutral-400 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:placeholder:text-neutral-500'
@@ -127,9 +127,7 @@ function EnvSeg({
         <InfoTip text={tip} />
       </div>
       {value === 'staging' ? (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          {t('settings.integrations.intigo.stagingBanner')}
-        </p>
+        <Banner tone="warning" title={t('settings.integrations.intigo.stagingBanner')} />
       ) : null}
     </div>
   )
@@ -600,9 +598,7 @@ export function IntigoSettingsPanel() {
         )}
       </header>
       {showConnected && settings?.environment === 'staging' ? (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          {t('settings.integrations.intigo.stagingBanner')}
-        </p>
+        <Banner tone="warning" title={t('settings.integrations.intigo.stagingBanner')} />
       ) : null}
 
       {/* ——— Setup wizard (no key yet, or editing key) ——— */}

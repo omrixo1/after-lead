@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 
+import { AlertPillsTopbar } from '@/components/alerts/AlertPillsTopbar'
 import { AskAiTopbarButton } from '@/components/ask-ai/ask-ai-panel'
 import { shopifyFont } from '@/components/layout/shell-frame'
 import { LanguageMenu } from '@/components/layout/language-menu'
@@ -148,6 +149,7 @@ export function ShellTopbar() {
       </div>
       <div className="ms-auto flex items-center gap-1">
         <AskAiTopbarButton />
+        <AlertPillsTopbar />
         <GlobalScanner />
         <LanguageMenu />
         <ThemeToggle />

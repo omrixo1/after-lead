@@ -495,6 +495,24 @@ export const STORAGE_REGISTRY = {
     schema: posCartSchema,
     deprecated: true,
   }),
+  /**
+   * Banner dismiss = snooze until next calendar day (Africa/Tunis) or until the
+   * item fingerprint changes (new alert). Never permanent — critical included.
+   */
+  bannerSnooze: entry({
+    name: 'bannerSnooze',
+    version: 1,
+    backend: 'local',
+    scope: 'user',
+    schema: z.record(
+      z.string(),
+      z.object({
+        untilDay: z.string(),
+        fingerprint: z.string(),
+      }),
+    ),
+    defaultValue: {},
+  }),
 } as const satisfies Record<string, StorageEntry<unknown>>
 
 export type StorageRegistryName = keyof typeof STORAGE_REGISTRY

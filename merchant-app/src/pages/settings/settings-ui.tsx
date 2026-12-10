@@ -11,6 +11,7 @@ import { AlertTriangle, Check } from 'lucide-react'
 import { useBlocker } from 'react-router-dom'
 
 import {
+  Banner,
   Button,
   InfoTip,
   ModalBody,
@@ -73,14 +74,7 @@ export function SettingsSoonPill({ label }: { label?: string }) {
 
 export function SettingsReadonlyBanner() {
   const { t } = useI18n()
-  return (
-    <div
-      role="status"
-      className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
-    >
-      {t('settings.common.readonly')}
-    </div>
-  )
+  return <Banner tone="warning" title={t('settings.common.readonly')} className="mb-5" />
 }
 
 export function SettingsPageHeader({

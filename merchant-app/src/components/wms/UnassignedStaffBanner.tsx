@@ -1,25 +1,29 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { UserX } from 'lucide-react'
+import { Button } from '@afterlead/ui'
 
 import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { Banner } from '@/components/ui/banner'
+import { bannerFingerprint, isBannerSnoozed, snoozeBanner, useBannerSnoozeVersion } from '@/lib/banner-snooze'
 import { useI18n } from '@/lib/i18n'
 import { fetchWmsUnassignedStaff } from '@/lib/inventory-api'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { cn } from '@/lib/utils'
 
 const SHOWN_NAMES = 3
+const ALERT_KEY = 'wms-unassigned-staff'
 
 /**
  * Owner/admin notice: WMS staff with no assigned warehouse still reach every warehouse.
- * `inline` renders as a card (settings page) instead of a full-width strip.
+ * `inline` keeps card chrome (settings); strip elsewhere.
  */
 export function UnassignedStaffBanner({ inline = false }: { inline?: boolean }) {
   const { t } = useI18n()
   const { token, user } = useAuth()
   const scope = useQueryScope()
+  const snoozeVersion = useBannerSnoozeVersion()
   const allowed = canManageTeam(user)
   const query = useQuery({
     queryKey: scope ? queryKeys.wms.unassignedStaff(scope) : ['wms', 'unassignedStaff', 'disabled'],
@@ -29,32 +33,30 @@ export function UnassignedStaffBanner({ inline = false }: { inline?: boolean }) 
     retry: false,
   })
   const staff = query.data?.items ?? []
-  if (!allowed || staff.length === 0) return null
+  const fingerprint = bannerFingerprint(staff.map((s) => s.userId))
+  const snoozed = snoozeVersion >= 0 && isBannerSnoozed(ALERT_KEY, fingerprint)
+  if (!allowed || staff.length === 0 || snoozed) return null
 
   const names = staff.slice(0, SHOWN_NAMES).map((s) => s.name?.trim() || s.email)
   const more = staff.length - names.length
   const list = more > 0 ? t('wms.unassigned.listMore', { names: names.join(', '), count: more }) : names.join(', ')
 
   return (
-    <div
-      role="status"
-      className={cn(
-        'flex items-start gap-2.5 bg-amber-500/[0.08] text-sm text-amber-900 dark:text-amber-100',
-        inline ? 'rounded-xl border border-amber-500/30 p-3' : 'border-b border-amber-500/20 px-4 py-2',
-      )}
-    >
-      <UserX className="mt-0.5 size-4 shrink-0" />
-      <p className="min-w-0 flex-1">
-        <span className="font-medium">
-          {t(staff.length === 1 ? 'wms.unassigned.titleOne' : 'wms.unassigned.title', { count: staff.length })}
-        </span>{' '}
-        {t('wms.unassigned.body', { names: list })}
-      </p>
-      {inline ? null : (
-        <Link to="/app/settings/users" className="shrink-0 font-medium underline-offset-2 hover:underline">
-          {t('wms.unassigned.action')}
-        </Link>
-      )}
-    </div>
+    <Banner
+      tone="warning"
+      icon={UserX}
+      title={t(staff.length === 1 ? 'wms.unassigned.titleOne' : 'wms.unassigned.title', { count: staff.length })}
+      description={t('wms.unassigned.body', { names: list })}
+      dismissLabel={t('banner.dismiss')}
+      onDismiss={() => snoozeBanner(ALERT_KEY, fingerprint)}
+      actions={
+        inline ? undefined : (
+          <Button asChild type="button" variant="secondary" size="sm" className="h-7 rounded-full px-2.5">
+            <Link to="/app/settings/users">{t('wms.unassigned.action')}</Link>
+          </Button>
+        )
+      }
+      className={inline ? undefined : 'rounded-none'}
+    />
   )
 }

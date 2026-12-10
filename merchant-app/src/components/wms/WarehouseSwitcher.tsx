@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, ChevronDown, CircleSlash, Warehouse } from 'lucide-react'
 
+import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -115,12 +116,16 @@ export function WmsInactiveWarehouseBanner() {
   const { warehouse } = useWmsWarehouse()
   if (!warehouse || warehouse.active !== false) return null
   return (
-    <div className="flex items-start gap-2.5 border-b border-amber-500/20 bg-amber-500/[0.08] px-4 py-2 text-sm text-amber-900 dark:text-amber-100">
-      <CircleSlash className="mt-0.5 size-4 shrink-0" />
-      <p className="min-w-0 flex-1">{t('wms.wh.inactiveBody', { name: warehouse.name })}</p>
-      <Link to="/app/products/locations" className="shrink-0 font-medium underline-offset-2 hover:underline">
-        {t('wms.wh.manage')}
-      </Link>
-    </div>
+    <Banner
+      tone="warning"
+      icon={CircleSlash}
+      title={t('wms.wh.inactiveBody', { name: warehouse.name })}
+      actions={
+        <Button asChild type="button" variant="secondary" size="sm" className="h-7 rounded-full px-2.5">
+          <Link to="/app/products/locations">{t('wms.wh.manage')}</Link>
+        </Button>
+      }
+      className="rounded-none"
+    />
   )
 }
