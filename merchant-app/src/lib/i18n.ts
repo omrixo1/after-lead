@@ -18,6 +18,7 @@ import { SKU_CONFLICTS_I18N } from '@/lib/sku-conflicts-messages'
 import { NAV_CONSOLIDATION_I18N } from '@/lib/nav-consolidation-messages'
 import { ORDER_FLOW_I18N } from '@/lib/order-flow-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
+import { ANALYTICS_PREP_I18N } from '@/lib/analytics-prep-messages'
 import { AUTH_I18N } from '@/lib/auth-messages'
 import { EMPLOYEE_I18N } from '@/lib/employee-messages'
 import { GEO_I18N, PRINT_DOC_I18N } from '@afterlead/shared'
@@ -696,6 +697,7 @@ const messages = {
     ...NAV_CONSOLIDATION_I18N.fr,
     ...ORDER_FLOW_I18N.fr,
     ...ANALYTICS_HUB_I18N.fr,
+    ...ANALYTICS_PREP_I18N.fr,
     ...STOCK_MOVEMENT_I18N.fr,
     ...AUTH_I18N.fr,
     ...EMPLOYEE_I18N.fr,
@@ -4024,6 +4026,7 @@ const messages = {
     ...NAV_CONSOLIDATION_I18N.en,
     ...ORDER_FLOW_I18N.en,
     ...ANALYTICS_HUB_I18N.en,
+    ...ANALYTICS_PREP_I18N.en,
     ...STOCK_MOVEMENT_I18N.en,
     ...AUTH_I18N.en,
     ...EMPLOYEE_I18N.en,
@@ -7349,6 +7352,7 @@ const messages = {
     ...NAV_CONSOLIDATION_I18N.ar,
     ...ORDER_FLOW_I18N.ar,
     ...ANALYTICS_HUB_I18N.ar,
+    ...ANALYTICS_PREP_I18N.ar,
     ...STOCK_MOVEMENT_I18N.ar,
     ...AUTH_I18N.ar,
     ...EMPLOYEE_I18N.ar,

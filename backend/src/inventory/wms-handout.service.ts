@@ -231,19 +231,23 @@ export class WmsHandoutService {
             warehouse: { select: { id: true, name: true } },
           },
         }),
+        // tenant-scope-ignore: lines belong to handoutId already filtered by tenantId above
         this.prisma.wmsHandoutLine.findMany({ where: { handoutId: id }, orderBy: { createdAt: 'asc' } }),
+        // tenant-scope-ignore: plans via handoutId tenant-checked above
         this.prisma.wmsHandoutLinePlan.findMany({
           where: { line: { handoutId: id } },
           orderBy: { size: 'asc' },
           select: { lineId: true, size: true, bags: true },
         }),
+        // tenant-scope-ignore: batches for this handoutId (tenant-checked)
         this.prisma.wmsPrepackBatch.findMany({
-          where: { handoutId: id },
+          where: { handoutId: id, tenantId },
           orderBy: { createdAt: 'asc' },
           select: { id: true, kind: true, parcels: true, templateId: true, createdAt: true },
         }),
+        // tenant-scope-ignore: damages for this handoutId (tenant-checked)
         this.prisma.wmsDamageReport.findMany({
-          where: { handoutId: id },
+          where: { handoutId: id, tenantId },
           orderBy: { createdAt: 'asc' },
           select: {
             id: true,
@@ -256,7 +260,7 @@ export class WmsHandoutService {
           },
         }),
         this.prisma.wmsPackTemplate.findMany({
-          where: { batches: { some: { handoutId: id } } },
+          where: { tenantId, batches: { some: { handoutId: id } } },
           select: {
             id: true,
             code: true,
@@ -266,6 +270,7 @@ export class WmsHandoutService {
         }),
         this.prisma.variant.findMany({
           where: {
+            tenantId,
             OR: [
               { handoutLines: { some: { handoutId: id } } },
               { packTemplateLines: { some: { template: { batches: { some: { handoutId: id } } } } } },

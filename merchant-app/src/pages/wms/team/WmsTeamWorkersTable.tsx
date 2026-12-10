@@ -1,33 +1,25 @@
-import { Avatar, HelpTooltip } from '@afterlead/ui'
+import { Avatar } from '@afterlead/ui'
 
 import { dt, dtFont } from '@/components/data-table'
 import { formatAppTime } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { WmsTeamWorker } from '@/lib/wms-team-api'
-import { formatDuration } from '@/lib/wms-team-export'
 
 const NUM = 'whitespace-nowrap px-3 py-2 text-end tabular-nums'
 
+/** ≤ 10 columns; the rest live in the worker drawer. */
 const NUMERIC_COLS: { key: MessageKey; value: (w: WmsTeamWorker) => number; alert?: boolean }[] = [
   { key: 'wmsTeam.col.ordersPicked', value: (w) => w.ordersPicked },
-  { key: 'wmsTeam.col.itemsPicked', value: (w) => w.itemsPicked },
   { key: 'wmsTeam.col.ordersPacked', value: (w) => w.ordersPacked },
-  { key: 'wmsTeam.col.ordersFromParcels', value: (w) => w.ordersFromParcels },
-  { key: 'wmsTeam.col.ordersPackedNormal', value: (w) => w.ordersPackedNormal },
   { key: 'wmsTeam.col.itemsPacked', value: (w) => w.itemsPacked },
   { key: 'wmsTeam.col.damaged', value: (w) => w.damaged, alert: true },
   { key: 'wmsTeam.col.missing', value: (w) => w.missing, alert: true },
-  { key: 'wmsTeam.col.notFound', value: (w) => w.notFound, alert: true },
   { key: 'wmsTeam.col.parcelsPrepacked', value: (w) => w.parcelsPrepacked },
-  { key: 'wmsTeam.col.handoutReturned', value: (w) => w.handoutReturned },
-  { key: 'wmsTeam.col.handoutDamaged', value: (w) => w.handoutDamaged, alert: true },
-  { key: 'wmsTeam.col.handoutMissing', value: (w) => w.handoutMissing, alert: true },
 ]
 
 export function WmsTeamWorkersTable({
   workers,
-  idleAfterMinutes,
   onOpen,
 }: {
   workers: WmsTeamWorker[]
@@ -37,7 +29,7 @@ export function WmsTeamWorkersTable({
   const { t } = useI18n()
   return (
     <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card" style={dtFont}>
-      <table className="w-full min-w-[1440px] text-start text-body-md">
+      <table className="w-full min-w-[880px] text-start text-body-md">
         <thead className="border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 dark:border-white/[0.08] dark:bg-neutral-900/85">
           <tr>
             <th className="sticky start-0 z-10 bg-inherit px-3 py-2 text-start">{t('wmsTeam.col.worker')}</th>
@@ -48,15 +40,7 @@ export function WmsTeamWorkersTable({
                 {t(c.key)}
               </th>
             ))}
-            <th className="px-3 py-2 text-end">{t('wmsTeam.col.avgPick')}</th>
-            <th className="px-3 py-2 text-end">{t('wmsTeam.col.avgPack')}</th>
             <th className="px-3 py-2 text-end">{t('wmsTeam.col.perHour')}</th>
-            <th className="px-3 py-2 text-end">
-              <span className="inline-flex items-center gap-1">
-                {t('wmsTeam.col.idle')}
-                <HelpTooltip text={t('wmsTeam.idleHelp', { m: idleAfterMinutes })} />
-              </span>
-            </th>
           </tr>
         </thead>
         <tbody>
@@ -92,10 +76,7 @@ export function WmsTeamWorkersTable({
                   </td>
                 )
               })}
-              <td className={cn(NUM, dt.nums)}>{formatDuration(t, w.avgPickMs)}</td>
-              <td className={cn(NUM, dt.nums)}>{formatDuration(t, w.avgPackMs)}</td>
               <td className={cn(NUM, dt.nums, 'font-medium')}>{w.ordersPerHour ?? '—'}</td>
-              <td className={cn(NUM, dt.nums, dt.secondary)}>{w.idleMs > 0 ? formatDuration(t, w.idleMs) : '—'}</td>
             </tr>
           ))}
         </tbody>

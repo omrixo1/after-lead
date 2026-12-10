@@ -48,11 +48,25 @@ export function WmsTeamWorkerDrawer({
   name,
   filters,
   onClose,
+  summary,
 }: {
   userId: string | null
   name: string
   filters: WmsTeamFilters
   onClose: () => void
+  /** Extra board columns kept out of the ≤10 table. */
+  summary?: {
+    itemsPicked: number
+    notFound: number
+    ordersFromParcels: number
+    ordersPackedNormal: number
+    handoutReturned: number
+    handoutDamaged: number
+    handoutMissing: number
+    avgPickMs: number | null
+    avgPackMs: number | null
+    idleMs: number
+  } | null
 }) {
   const { token } = useAuth()
   const scope = useQueryScope()
@@ -90,6 +104,54 @@ export function WmsTeamWorkerDrawer({
           <DrawerSkeleton />
         ) : (
           <ModalBody className="block gap-0 overflow-y-auto px-0 py-0">
+            {summary ? (
+              <Section title={t('wmsTeam.drawer.stats')}>
+                <dl className="grid grid-cols-2 gap-2 text-body-md sm:grid-cols-3">
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.itemsPicked')}</dt>
+                    <dd className="tabular-nums font-medium">{summary.itemsPicked}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.notFound')}</dt>
+                    <dd className="tabular-nums font-medium">{summary.notFound}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.ordersFromParcels')}</dt>
+                    <dd className="tabular-nums font-medium">{summary.ordersFromParcels}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.ordersPackedNormal')}</dt>
+                    <dd className="tabular-nums font-medium">{summary.ordersPackedNormal}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.handoutReturned')}</dt>
+                    <dd className="tabular-nums font-medium">{summary.handoutReturned}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.handoutDamaged')}</dt>
+                    <dd className="tabular-nums font-medium">{summary.handoutDamaged}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.handoutMissing')}</dt>
+                    <dd className="tabular-nums font-medium">{summary.handoutMissing}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.avgPick')}</dt>
+                    <dd className="tabular-nums font-medium">{formatDuration(t, summary.avgPickMs)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.avgPack')}</dt>
+                    <dd className="tabular-nums font-medium">{formatDuration(t, summary.avgPackMs)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-body-xs text-neutral-500">{t('wmsTeam.col.idle')}</dt>
+                    <dd className="tabular-nums font-medium">
+                      {summary.idleMs > 0 ? formatDuration(t, summary.idleMs) : '—'}
+                    </dd>
+                  </div>
+                </dl>
+              </Section>
+            ) : null}
             <Section title={t('wmsTeam.drawer.timeline')} count={d.timeline.length}>
               {d.timeline.length === 0 ? (
                 <Empty />

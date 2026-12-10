@@ -105,6 +105,16 @@ const CARDS: HubCard[] = [
     value: (n) => (n.packedToday == null ? undefined : formatCount(n.packedToday)),
   },
   {
+    id: 'preparation',
+    to: '/app/analytics?tab=preparation',
+    labelKey: 'nav.analytics.preparation',
+    descKey: 'analyticsPrep.subtitle',
+    metricKey: 'analyticsPrep.kpi.parcels',
+    icon: Package,
+    permission: ['wms.team.view', 'wms.all_warehouses'],
+    value: (n) => (n.packedToday == null ? undefined : formatCount(n.packedToday)),
+  },
+  {
     id: 'delivery',
     to: '/app/analytics?tab=livraison',
     labelKey: 'nav.analytics.delivery',

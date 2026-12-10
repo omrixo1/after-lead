@@ -48,7 +48,6 @@
   "inventory/stock.service.ts::warehouse.findFirst": 1,
   "inventory/warehouse-layout.service.ts::inventoryMovement.findMany": 1,
   "inventory/warehouse-layout.service.ts::stockLayer.findMany": 1,
-  "inventory/wms-handout.service.ts::user.findMany": 1,
   "inventory/wms-handout.service.ts::wmsHandout.updateMany": 1,
   "inventory/wms-handout.service.ts::wmsPrepackBatch.groupBy": 1,
   "inventory/wms-location.service.ts::warehouseZone.findMany": 1,

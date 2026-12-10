@@ -20,7 +20,6 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsTeamSkeleton } from '@/components/skeletons/page-skeletons'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatAppTime } from '@/lib/date-format'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
@@ -44,7 +43,6 @@ import {
 } from '@/lib/wms-team-export'
 import { printHtmlDocument } from '@/print/run-print'
 
-import { WmsTeamHandout } from './WmsTeamHandout'
 import { WmsTeamWorkerDrawer } from './WmsTeamWorkerDrawer'
 import { WmsTeamWorkersTable } from './WmsTeamWorkersTable'
 
@@ -88,7 +86,7 @@ export function useWmsTeamFilters() {
       { replace: true },
     )
   const ready = period !== 'custom' || Boolean(filters.from && filters.to && filters.from <= filters.to)
-  return { filters, set, ready, tab: params.get('tab') === 'handout' ? 'handout' : 'team' }
+  return { filters, set, ready }
 }
 
 export function WmsTeamPage() {
@@ -96,7 +94,7 @@ export function WmsTeamPage() {
   const scope = useQueryScope()
   const { t, locale } = useI18n()
   const { warehouses } = useWmsWarehouse()
-  const { filters, set, ready, tab } = useWmsTeamFilters()
+  const { filters, set, ready } = useWmsTeamFilters()
   const [workerId, setWorkerId] = useState<string | null>(null)
   useOrdersSse(token, scope)
 
@@ -257,105 +255,115 @@ export function WmsTeamPage() {
         </div>
       ) : null}
 
-      <Tabs value={tab} onValueChange={(v) => set({ tab: v === 'team' ? null : v })}>
-        <TabsList>
-          <TabsTrigger value="team">{t('wmsTeam.tab.team')}</TabsTrigger>
-          <TabsTrigger value="handout">{t('wmsTeam.tab.handout')}</TabsTrigger>
-        </TabsList>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-body-sm text-muted-foreground">{t('wmsTeam.tab.team')}</p>
+        <Button asChild variant="secondary" size="sm">
+          <Link to="/app/analytics?tab=preparation">{t('wmsTeam.tab.handout')}</Link>
+        </Button>
+      </div>
 
-        <TabsContent value="team" className="flex flex-col gap-3">
-          {s && settings ? (
-            <>
-              <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
-                <KpiCard label={t('wmsTeam.kpi.orders')} value={`${s.ordersPicked} / ${s.ordersPacked}`} />
-                <KpiCard label={t('wmsTeam.kpi.items')} value={`${s.itemsPicked} / ${s.itemsPacked}`} />
-                <KpiCard label={t('wmsTeam.kpi.damaged')} value={s.damaged} />
-                <KpiCard label={t('wmsTeam.kpi.missing')} value={s.missing} />
-                <KpiCard label={t('wmsTeam.kpi.notFound')} value={s.notFound} />
-                <KpiCard label={t('wmsTeam.kpi.returned')} value={s.returned} />
-                <KpiCard
-                  label={t('wmsTeam.kpi.gap')}
-                  value={s.gap}
-                  className={cn(s.gap > 0 && 'border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30')}
-                  hint={
-                    <span className="inline-flex items-center gap-1">
-                      {t('wmsTeam.kpi.gapHint', { n: s.gapOrders })}
-                      <HelpTooltip text={t('wmsTeam.kpi.gapHelp')} />
-                    </span>
-                  }
-                />
-                <KpiCard
-                  label={t('wmsTeam.kpi.avgTime')}
-                  value={`${formatDuration(t, s.avgPickMs)} / ${formatDuration(t, s.avgPackMs)}`}
-                  hint={
-                    <span className="inline-flex items-center gap-1">
-                      {t('wmsTeam.kpi.avgTimeHint')}
-                      <HelpTooltip text={t('wmsTeam.timeHelp', { m: settings.idleAfterMinutes })} />
-                    </span>
-                  }
-                />
-                <KpiCard
-                  label={t('wmsTeam.kpi.cadence')}
-                  value={s.ordersPerHour != null ? t('wmsTeam.kpi.cadenceValue', { n: s.ordersPerHour }) : '—'}
-                />
-                <KpiCard
-                  label={t('wmsTeam.kpi.late')}
-                  value={s.lateOrders}
-                  className={cn(s.lateOrders > 0 && 'border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30')}
-                  hint={t('wmsTeam.kpi.lateHint', { h: settings.lateAfterHours })}
-                />
-                <KpiCard label={t('wmsTeam.kpi.parcels')} value={s.parcelsPrepacked} />
-                <KpiCard label={t('wmsTeam.kpi.fromParcels')} value={s.ordersFromParcels} />
-                <KpiCard
-                  label={t('wmsTeam.kpi.handoutMissing')}
-                  value={s.handoutMissing}
-                  className={cn(s.handoutMissing > 0 && 'border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30')}
-                />
-              </div>
+      {s && settings ? (
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+            <KpiCard label={t('wmsTeam.kpi.orders')} value={`${s.ordersPicked} / ${s.ordersPacked}`} />
+            <KpiCard label={t('wmsTeam.kpi.items')} value={`${s.itemsPicked} / ${s.itemsPacked}`} />
+            <KpiCard label={t('wmsTeam.kpi.damaged')} value={s.damaged} />
+            <KpiCard label={t('wmsTeam.kpi.missing')} value={s.missing} />
+            <KpiCard label={t('wmsTeam.kpi.notFound')} value={s.notFound} />
+            <KpiCard label={t('wmsTeam.kpi.returned')} value={s.returned} />
+            <KpiCard
+              label={t('wmsTeam.kpi.gap')}
+              value={s.gap}
+              className={cn(s.gap > 0 && 'border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30')}
+              hint={
+                <span className="inline-flex items-center gap-1">
+                  {t('wmsTeam.kpi.gapHint', { n: s.gapOrders })}
+                  <HelpTooltip text={t('wmsTeam.kpi.gapHelp')} />
+                </span>
+              }
+            />
+            <KpiCard
+              label={t('wmsTeam.kpi.avgTime')}
+              value={`${formatDuration(t, s.avgPickMs)} / ${formatDuration(t, s.avgPackMs)}`}
+              hint={
+                <span className="inline-flex items-center gap-1">
+                  {t('wmsTeam.kpi.avgTimeHint')}
+                  <HelpTooltip text={t('wmsTeam.timeHelp', { m: settings.idleAfterMinutes })} />
+                </span>
+              }
+            />
+            <KpiCard
+              label={t('wmsTeam.kpi.cadence')}
+              value={s.ordersPerHour != null ? t('wmsTeam.kpi.cadenceValue', { n: s.ordersPerHour }) : '—'}
+            />
+            <KpiCard
+              label={t('wmsTeam.kpi.late')}
+              value={s.lateOrders}
+              className={cn(s.lateOrders > 0 && 'border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30')}
+              hint={t('wmsTeam.kpi.lateHint', { h: settings.lateAfterHours })}
+            />
+            <KpiCard label={t('wmsTeam.kpi.parcels')} value={s.parcelsPrepacked} />
+            <KpiCard label={t('wmsTeam.kpi.fromParcels')} value={s.ordersFromParcels} />
+            <KpiCard
+              label={t('wmsTeam.kpi.handoutMissing')}
+              value={s.handoutMissing}
+              className={cn(s.handoutMissing > 0 && 'border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30')}
+            />
+          </div>
 
-              {board.late.orders.length > 0 ? (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
-                  <p className="mb-1 font-medium">{t('wmsTeam.late.title', { h: settings.lateAfterHours })}</p>
-                  <ul className="flex flex-wrap gap-1.5">
-                    {board.late.orders.map((o) => (
-                      <li key={o.orderId}>
-                        <Link
-                          to={`/app/orders?order=${encodeURIComponent(o.orderId)}`}
-                          className="inline-flex items-center gap-1 rounded-md bg-white/70 px-1.5 py-0.5 tabular-nums underline-offset-2 hover:underline dark:bg-white/10"
-                        >
-                          <span className="font-medium">{formatOrderRef(o.externalNumber, o.orderId)}</span>
-                          <span className="opacity-75">{t('wmsTeam.late.since', { time: formatAppTime(o.pickedAt) })}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                  {board.late.more ? <p className="mt-1 opacity-75">{t('wmsTeam.late.more')}</p> : null}
-                </div>
-              ) : null}
-
-              {board.workers.length === 0 ? (
-                <EmptyState icon={UsersRound} title={t('wmsTeam.empty.title')} description={t('wmsTeam.empty.body')} />
-              ) : (
-                <WmsTeamWorkersTable
-                  workers={board.workers}
-                  idleAfterMinutes={settings.idleAfterMinutes}
-                  onOpen={setWorkerId}
-                />
-              )}
-            </>
+          {board.late.orders.length > 0 ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+              <p className="mb-1 font-medium">{t('wmsTeam.late.title', { h: settings.lateAfterHours })}</p>
+              <ul className="flex flex-wrap gap-1.5">
+                {board.late.orders.map((o) => (
+                  <li key={o.orderId}>
+                    <Link
+                      to={`/app/orders?order=${encodeURIComponent(o.orderId)}`}
+                      className="inline-flex items-center gap-1 rounded-md bg-white/70 px-1.5 py-0.5 tabular-nums underline-offset-2 hover:underline dark:bg-white/10"
+                    >
+                      <span className="font-medium">{formatOrderRef(o.externalNumber, o.orderId)}</span>
+                      <span className="opacity-75">{t('wmsTeam.late.since', { time: formatAppTime(o.pickedAt) })}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {board.late.more ? <p className="mt-1 opacity-75">{t('wmsTeam.late.more')}</p> : null}
+            </div>
           ) : null}
-        </TabsContent>
 
-        <TabsContent value="handout">
-          {tab === 'handout' ? <WmsTeamHandout filters={filters} ready={ready} fileBase={fileBase} /> : null}
-        </TabsContent>
-      </Tabs>
+          {board.workers.length === 0 ? (
+            <EmptyState icon={UsersRound} title={t('wmsTeam.empty.title')} description={t('wmsTeam.empty.body')} />
+          ) : (
+            <WmsTeamWorkersTable
+              workers={board.workers}
+              idleAfterMinutes={settings.idleAfterMinutes}
+              onOpen={setWorkerId}
+            />
+          )}
+        </div>
+      ) : null}
 
       <WmsTeamWorkerDrawer
         userId={workerId}
         name={board?.workers.find((w) => w.userId === workerId)?.name ?? ''}
         filters={filters}
         onClose={() => setWorkerId(null)}
+        summary={(() => {
+          const w = board?.workers.find((row) => row.userId === workerId)
+          if (!w) return null
+          return {
+            itemsPicked: w.itemsPicked,
+            notFound: w.notFound,
+            ordersFromParcels: w.ordersFromParcels,
+            ordersPackedNormal: w.ordersPackedNormal,
+            handoutReturned: w.handoutReturned,
+            handoutDamaged: w.handoutDamaged,
+            handoutMissing: w.handoutMissing,
+            avgPickMs: w.avgPickMs,
+            avgPackMs: w.avgPackMs,
+            idleMs: w.idleMs,
+          }
+        })()}
       />
     </section>
   )

@@ -89,7 +89,7 @@ export const queryKeys = {
     pickBoard: (scope: QueryScope, warehouseId: string | null) =>
       ['orders', ...scopePrefix(scope), 'pickBoard', warehouseId] as const,
     /** « Équipe entrepôt »; under `orders` so order SSE events refresh it. */
-    wmsTeam: (scope: QueryScope, view: 'board' | 'handout' | 'mine', filters: Record<string, unknown>) =>
+    wmsTeam: (scope: QueryScope, view: 'board' | 'handout' | 'prep' | 'mine', filters: Record<string, unknown>) =>
       ['orders', ...scopePrefix(scope), 'wmsTeam', view, filters] as const,
     wmsTeamWorker: (scope: QueryScope, userId: string, filters: Record<string, unknown>) =>
       ['orders', ...scopePrefix(scope), 'wmsTeam', 'worker', userId, filters] as const,

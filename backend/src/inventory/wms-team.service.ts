@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger } from '@nestjs/common'
 import { MembershipRole, Prisma } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
+import { displayProductTitle } from '../confirmation/confirmation.types'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type WmsTeamShift = 'all' | 'morning' | 'afternoon'
@@ -27,6 +28,8 @@ export type WmsTeamQuery = {
   to?: string
   shift?: string
   userId?: string
+  /** Optional product/variant filter for Préparation analytics. */
+  variantId?: string
 }
 
 export type WmsTeamScope = {
@@ -107,6 +110,8 @@ function perHour(orders: number, activeMs: number): Num {
  */
 @Injectable()
 export class WmsTeamService {
+  private readonly logger = new Logger(WmsTeamService.name)
+
   constructor(private readonly prisma: PrismaService) {}
 
   async timezone(tenantId: string): Promise<string> {
@@ -126,6 +131,14 @@ export class WmsTeamService {
       from = to = addDays(today, -1)
     } else if (q.period === '7d') {
       from = addDays(today, -6)
+    } else if (q.period === '30d') {
+      from = addDays(today, -29)
+    } else if (q.period === 'month') {
+      from = `${today.slice(0, 8)}01`
+    } else if (q.period === 'lastMonth') {
+      const firstThis = `${today.slice(0, 8)}01`
+      to = addDays(firstThis, -1)
+      from = `${to.slice(0, 8)}01`
     } else if (q.period === 'custom') {
       if (!q.from || !q.to || !DATE_RE.test(q.from) || !DATE_RE.test(q.to)) {
         throw new BadRequestException(apiMessage('wms.teamRangeInvalid'))
@@ -150,6 +163,16 @@ export class WmsTeamService {
       toUtc: new Date(Date.parse(`${to}T00:00:00Z`) + DAY_MS + TZ_MARGIN_MS).toISOString(),
       idleMs: WMS_TEAM_DEFAULTS.idleAfterMinutes * 60_000,
     }
+  }
+
+  private previousRange(from: string, to: string): { from: string; to: string } {
+    const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1
+    return { from: addDays(from, -days), to: addDays(from, -1) }
+  }
+
+  private userDisplayName(u: { fullName: string | null; email: string | null; phone: string | null } | null | undefined, fallback: string) {
+    if (!u) return fallback
+    return u.fullName?.trim() || u.email?.trim() || u.phone?.trim() || fallback
   }
 
   private local(r: Resolved, col: Prisma.Sql) {
@@ -257,7 +280,7 @@ export class WmsTeamService {
       this.staff(r.tenantId),
       this.prepackStats(r),
     ])
-    const workers = this.withPrepack(baseWorkers, prepack, staff)
+    const workers = await this.withPrepack(baseWorkers, prepack, staff)
     const s = summaryRows[0] ?? {}
     const teamSpanMs = toInt(s.team_span_ms)
     const ordersPacked = toInt(s.orders_packed)
@@ -289,11 +312,11 @@ export class WmsTeamService {
     }
   }
 
-  private withPrepack(
+  private async withPrepack(
     rows: Omit<WmsTeamWorkerRow, 'parcelsPrepacked' | 'handoutReturned' | 'handoutDamaged' | 'handoutMissing' | 'ordersFromParcels' | 'ordersPackedNormal'>[],
     prepack: Awaited<ReturnType<WmsTeamService['prepackStats']>>,
     staff: Array<{ userId: string; name: string }>,
-  ): WmsTeamWorkerRow[] {
+  ): Promise<WmsTeamWorkerRow[]> {
     const out: WmsTeamWorkerRow[] = rows.map((w) => {
       const p = prepack.get(w.userId)
       const fromParcels = Math.min(p?.fromParcels ?? 0, w.ordersPacked)
@@ -308,11 +331,13 @@ export class WmsTeamService {
       }
     })
     const seen = new Set(out.map((w) => w.userId))
+    const orphanIds: string[] = []
     for (const [userId, p] of prepack) {
       if (seen.has(userId)) continue
+      orphanIds.push(userId)
       out.push({
         userId,
-        name: staff.find((s) => s.userId === userId)?.name ?? userId,
+        name: staff.find((s) => s.userId === userId)?.name ?? '',
         firstAt: null,
         lastAt: null,
         ordersPicked: 0,
@@ -335,6 +360,21 @@ export class WmsTeamService {
         ordersPackedNormal: 0,
       })
     }
+    // Fill names for packers who are not PREPARATEUR staff (e.g. AGENT) — never show a raw UUID.
+    const needName = out.filter((w) => !w.name.trim() || w.name === w.userId).map((w) => w.userId)
+    if (needName.length) {
+      // tenant-scope-ignore: User is platform-wide; ids come from already tenant-scoped handout/prepack rows
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: [...new Set(needName)] } },
+        select: { id: true, fullName: true, email: true, phone: true },
+      })
+      const byId = new Map(users.map((u) => [u.id, u]))
+      for (const w of out) {
+        if (w.name.trim() && w.name !== w.userId) continue
+        w.name = this.userDisplayName(byId.get(w.userId), w.userId)
+      }
+    }
+    void orphanIds
     return out
   }
 
@@ -643,6 +683,569 @@ export class WmsTeamService {
       items,
       alerts,
     }
+  }
+
+  /**
+   * Analytique › Préparation — one payload (KPIs + series + packers + products).
+   * Gap = open held + closed lost (same formula as Emballage). Includes OPEN handouts in scope.
+   */
+  async prep(scope: WmsTeamScope, q: WmsTeamQuery) {
+    const t0 = Date.now()
+    const r = await this.resolve(scope, q)
+    const prev = this.previousRange(r.from, r.to)
+    const rPrev: Resolved = {
+      ...r,
+      from: prev.from,
+      to: prev.to,
+      fromUtc: new Date(Date.parse(`${prev.from}T00:00:00Z`) - TZ_MARGIN_MS).toISOString(),
+      toUtc: new Date(Date.parse(`${prev.to}T00:00:00Z`) + DAY_MS + TZ_MARGIN_MS).toISOString(),
+    }
+    const variantId = q.variantId?.trim() || null
+    const shift = r.shift === 'all' ? Prisma.empty : Prisma.sql` AND h.shift = ${r.shift}`
+    const variantLine = variantId ? Prisma.sql` AND l."variantId" = ${variantId}` : Prisma.empty
+    // Same window as Emballage list: period days ∪ still-open handouts up to `to`.
+    const handoutWindow = (from: string, to: string) => Prisma.sql`
+      (
+        (h."shiftDate" BETWEEN ${from}::date AND ${to}::date)
+        OR (h.status = 'OPEN' AND h."shiftDate" <= ${to}::date)
+      )`
+
+    type Tot = {
+      parcels: number
+      taken: number
+      prepacked: number
+      returned: number
+      damaged: number
+      lost: number
+      heldOpen: number
+      chargedLost: number
+      handouts: number
+      overdueClosed: number
+      activeMs: number
+    }
+    const emptyTot = (): Tot => ({
+      parcels: 0,
+      taken: 0,
+      prepacked: 0,
+      returned: 0,
+      damaged: 0,
+      lost: 0,
+      heldOpen: 0,
+      chargedLost: 0,
+      handouts: 0,
+      overdueClosed: 0,
+      activeMs: 0,
+    })
+    const sumRows = (rows: Record<string, unknown>[]): Tot => {
+      const t = emptyTot()
+      for (const row of rows) {
+        t.parcels += toInt(row.parcels)
+        t.taken += toInt(row.taken)
+        t.prepacked += toInt(row.prepacked)
+        t.returned += toInt(row.returned_good)
+        t.damaged += toInt(row.returned_damaged)
+        t.lost += toInt(row.lost)
+        t.heldOpen += toInt(row.held_open)
+        t.chargedLost += toInt(row.charged_lost)
+        t.handouts += toInt(row.handouts)
+        t.overdueClosed += toInt(row.overdue_closed)
+        t.activeMs += toInt(row.active_ms)
+      }
+      return t
+    }
+    const gapOf = (t: Tot) => t.heldOpen + t.lost
+    const yieldOf = (t: Tot) => (t.taken > 0 ? Math.round((t.prepacked / t.taken) * 1000) / 10 : null)
+    const kpiPair = (cur: number, prevN: number) => ({
+      value: cur,
+      delta: prevN === 0 && cur === 0 ? null : cur - prevN,
+    })
+
+    const overdueClosedExpr = Prisma.sql`
+      h.status = 'CLOSED' AND h."closedAt" IS NOT NULL AND (
+        (h.shift = 'afternoon' AND (
+          (h."closedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${r.tz})::date > h."shiftDate"
+          OR (h."closedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${r.tz})::time > ${WMS_TEAM_DEFAULTS.shifts.afternoon.end}::time
+        ))
+        OR (h.shift <> 'afternoon' AND (
+          (h."closedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${r.tz})::date > h."shiftDate"
+          OR (h."closedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${r.tz})::time > ${WMS_TEAM_DEFAULTS.shifts.morning.end}::time
+        ))
+      )`
+    const aggSql = (from: string, to: string) => Prisma.sql`
+      WITH hs AS (
+        SELECT h.id, h.status, h."closeNote", h."openedAt", h."closedAt", h.shift, h."shiftDate"
+        FROM "WmsHandout" h
+        WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(from, to)}
+          ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
+      ),
+      ls AS (
+        SELECT l."handoutId" AS id,
+          SUM(l."qtyTaken")::int AS taken,
+          SUM(l."qtyPrepacked")::int AS prepacked,
+          SUM(l."qtyReturnedGood")::int AS returned_good,
+          SUM(l."qtyReturnedDamaged")::int AS returned_damaged,
+          SUM(l."qtyLost")::int AS lost
+        FROM "WmsHandoutLine" l
+        JOIN hs ON hs.id = l."handoutId"
+        WHERE TRUE${variantLine}
+        GROUP BY l."handoutId"
+      ),
+      bs AS (
+        SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
+        FROM "WmsPrepackBatch" b
+        JOIN hs ON hs.id = b."handoutId"
+        WHERE b.kind = 'PACK'
+        GROUP BY b."handoutId"
+      )
+      SELECT
+        COALESCE(SUM(bs.parcels), 0)::int AS parcels,
+        COALESCE(SUM(ls.taken), 0)::int AS taken,
+        COALESCE(SUM(ls.prepacked), 0)::int AS prepacked,
+        COALESCE(SUM(ls.returned_good), 0)::int AS returned_good,
+        COALESCE(SUM(ls.returned_damaged), 0)::int AS returned_damaged,
+        COALESCE(SUM(ls.lost), 0)::int AS lost,
+        COALESCE(SUM(CASE WHEN h.status = 'OPEN'
+          THEN GREATEST(COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0) - COALESCE(ls.returned_damaged,0) - COALESCE(ls.lost,0), 0)
+          ELSE 0 END), 0)::int AS held_open,
+        COALESCE(SUM(CASE WHEN h.status = 'CLOSED' AND h."closeNote" LIKE '%[CHARGE]%' THEN COALESCE(ls.lost, 0) ELSE 0 END), 0)::int AS charged_lost,
+        COUNT(*)::int AS handouts,
+        COUNT(*) FILTER (WHERE ${overdueClosedExpr})::int AS overdue_closed,
+        COALESCE(SUM(EXTRACT(EPOCH FROM COALESCE(h."closedAt", NOW()) - h."openedAt") * 1000), 0)::float8 AS active_ms
+      FROM hs h
+      LEFT JOIN ls ON ls.id = h.id
+      LEFT JOIN bs ON bs.id = h.id`
+
+    const today = localDate(r.tz)
+    const nowHm = new Intl.DateTimeFormat('en-GB', {
+      timeZone: r.tz,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date())
+
+    const [
+      curRows,
+      prevRows,
+      dailyWorkerBags,
+      dailyMetrics,
+      backlogRows,
+      waitingLive,
+      overdueOpen,
+      workerRows,
+      productRows,
+      latencyRows,
+      filterUsers,
+      filterVariants,
+      handoutDetailRows,
+    ] = await Promise.all([
+      this.prisma.$queryRaw<Record<string, unknown>[]>(aggSql(r.from, r.to)),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(aggSql(rPrev.from, rPrev.to)),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        WITH hs AS (
+          SELECT h.id, h."shiftDate", h."workerUserId"
+          FROM "WmsHandout" h
+          WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(r.from, r.to)}
+            ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
+            ${variantId ? Prisma.sql` AND EXISTS (SELECT 1 FROM "WmsHandoutLine" l WHERE l."handoutId" = h.id AND l."variantId" = ${variantId})` : Prisma.empty}
+        )
+        SELECT to_char(h."shiftDate", 'YYYY-MM-DD') AS day, h."workerUserId" AS uid,
+          COALESCE(NULLIF(u."fullName", ''), u.email, u.phone, h."workerUserId") AS name,
+          COALESCE(SUM(b.parcels), 0)::int AS parcels
+        FROM hs h
+        LEFT JOIN "User" u ON u.id = h."workerUserId"
+        LEFT JOIN "WmsPrepackBatch" b ON b."handoutId" = h.id AND b.kind = 'PACK'
+        GROUP BY day, h."workerUserId", u."fullName", u.email, u.phone
+        ORDER BY day ASC`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        WITH hs AS (
+          SELECT h.id, h."shiftDate", h.status
+          FROM "WmsHandout" h
+          WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(r.from, r.to)}
+            ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
+        ),
+        ls AS (
+          SELECT l."handoutId" AS id,
+            SUM(l."qtyTaken")::int AS taken, SUM(l."qtyPrepacked")::int AS prepacked,
+            SUM(l."qtyReturnedDamaged")::int AS damaged, SUM(l."qtyLost")::int AS lost,
+            SUM(l."qtyReturnedGood")::int AS returned_good
+          FROM "WmsHandoutLine" l JOIN hs ON hs.id = l."handoutId"
+          WHERE TRUE${variantLine}
+          GROUP BY l."handoutId"
+        ),
+        bs AS (
+          SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
+          FROM "WmsPrepackBatch" b JOIN hs ON hs.id = b."handoutId" WHERE b.kind = 'PACK'
+          GROUP BY b."handoutId"
+        )
+        SELECT to_char(h."shiftDate", 'YYYY-MM-DD') AS day,
+          COALESCE(SUM(bs.parcels), 0)::int AS parcels,
+          COALESCE(SUM(ls.taken), 0)::int AS taken,
+          COALESCE(SUM(ls.prepacked), 0)::int AS prepacked,
+          COALESCE(SUM(ls.damaged), 0)::int AS damaged,
+          COALESCE(SUM(ls.lost), 0)::int AS lost,
+          COALESCE(SUM(CASE WHEN h.status = 'OPEN'
+            THEN GREATEST(COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0) - COALESCE(ls.damaged,0) - COALESCE(ls.lost,0), 0)
+            ELSE 0 END), 0)::int AS held_open
+        FROM hs h
+        LEFT JOIN ls ON ls.id = h.id
+        LEFT JOIN bs ON bs.id = h.id
+        GROUP BY day
+        ORDER BY day ASC`),
+      // End-of-day backlog ≈ confirmed orders without a USED ready-bag allocation by that local day.
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        WITH days AS (
+          SELECT generate_series(${r.from}::date, ${r.to}::date, '1 day'::interval)::date AS day
+        )
+        SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(o.id)::int AS bags
+        FROM days d
+        LEFT JOIN "Order" o ON o."tenantId" = ${r.tenantId}
+          AND o."confirmedAt" IS NOT NULL
+          AND (o."confirmedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${r.tz})::date <= d.day
+          AND o.status IN ('CONFIRMED', 'PACKING', 'AWAITING_STOCK', 'AWAITING_PARCEL')
+          AND NOT EXISTS (
+            SELECT 1 FROM "WmsPrepackAllocation" a
+            WHERE a."orderId" = o.id AND a.status = 'USED' AND a."usedAt" IS NOT NULL
+              AND (a."usedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${r.tz})::date <= d.day
+          )
+          ${this.warehouse(r, raw('o."warehouseId"'))}
+        GROUP BY d.day
+        ORDER BY d.day ASC`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        SELECT COUNT(*)::int AS orders,
+          COUNT(*)::int AS units,
+          MIN(o."confirmedAt") AS oldest
+        FROM "Order" o
+        WHERE o."tenantId" = ${r.tenantId}
+          AND o.status IN ('CONFIRMED', 'AWAITING_STOCK')
+          ${this.warehouse(r, raw('o."warehouseId"'))}`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        SELECT h.id, to_char(h."shiftDate", 'YYYY-MM-DD') AS day, h.shift
+        FROM "WmsHandout" h
+        WHERE h."tenantId" = ${r.tenantId} AND h.status = 'OPEN'
+          ${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        WITH hs AS (
+          SELECT h.id, h."workerUserId", h.status, h."closeNote", h."openedAt", h."closedAt", h.shift, h."shiftDate"
+          FROM "WmsHandout" h
+          WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(r.from, r.to)}
+            ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
+        ),
+        ls AS (
+          SELECT l."handoutId" AS id,
+            SUM(l."qtyTaken")::int AS taken, SUM(l."qtyPrepacked")::int AS prepacked,
+            SUM(l."qtyReturnedGood")::int AS returned_good, SUM(l."qtyReturnedDamaged")::int AS returned_damaged,
+            SUM(l."qtyLost")::int AS lost
+          FROM "WmsHandoutLine" l JOIN hs ON hs.id = l."handoutId"
+          WHERE TRUE${variantLine}
+          GROUP BY l."handoutId"
+        ),
+        bs AS (
+          SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
+          FROM "WmsPrepackBatch" b JOIN hs ON hs.id = b."handoutId" WHERE b.kind = 'PACK'
+          GROUP BY b."handoutId"
+        )
+        SELECT h."workerUserId" AS uid,
+          COALESCE(NULLIF(u."fullName", ''), u.email, u.phone, h."workerUserId") AS name,
+          COUNT(*)::int AS handouts,
+          COALESCE(SUM(ls.taken), 0)::int AS taken,
+          COALESCE(SUM(ls.prepacked), 0)::int AS prepacked,
+          COALESCE(SUM(bs.parcels), 0)::int AS parcels,
+          COALESCE(SUM(ls.returned_good), 0)::int AS returned_good,
+          COALESCE(SUM(ls.returned_damaged), 0)::int AS returned_damaged,
+          COALESCE(SUM(ls.lost), 0)::int AS lost,
+          COALESCE(SUM(CASE WHEN h.status = 'OPEN'
+            THEN GREATEST(COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0) - COALESCE(ls.returned_damaged,0) - COALESCE(ls.lost,0), 0)
+            ELSE 0 END), 0)::int AS held_open,
+          COALESCE(SUM(CASE WHEN h.status = 'CLOSED' AND h."closeNote" LIKE '%[CHARGE]%' THEN COALESCE(ls.lost, 0) ELSE 0 END), 0)::int AS charged_lost,
+          COUNT(*) FILTER (WHERE ${overdueClosedExpr})::int AS overdue_closed,
+          COALESCE(SUM(EXTRACT(EPOCH FROM COALESCE(h."closedAt", NOW()) - h."openedAt") * 1000), 0)::float8 AS active_ms
+        FROM hs h
+        LEFT JOIN "User" u ON u.id = h."workerUserId"
+        LEFT JOIN ls ON ls.id = h.id
+        LEFT JOIN bs ON bs.id = h.id
+        GROUP BY h."workerUserId", u."fullName", u.email, u.phone
+        ORDER BY taken DESC, name ASC`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        SELECT l."variantId" AS vid,
+          COALESCE(SUM(CASE WHEN h.status = 'OPEN'
+            THEN GREATEST(l."qtyTaken" - l."qtyPrepacked" - l."qtyReturnedGood" - l."qtyReturnedDamaged" - l."qtyLost", 0)
+            ELSE 0 END), 0)::int AS to_pack,
+          COALESCE(SUM(l."qtyPrepacked"), 0)::int AS prepacked,
+          COALESCE(SUM(l."qtyReturnedDamaged"), 0)::int AS damaged,
+          COALESCE(SUM(l."qtyLost"), 0)::int AS lost,
+          COALESCE(SUM(CASE WHEN h.status = 'OPEN'
+            THEN GREATEST(l."qtyTaken" - l."qtyPrepacked" - l."qtyReturnedGood" - l."qtyReturnedDamaged" - l."qtyLost", 0)
+            ELSE 0 END), 0)::int + COALESCE(SUM(l."qtyLost"), 0)::int AS gap
+        FROM "WmsHandout" h
+        JOIN "WmsHandoutLine" l ON l."handoutId" = h.id
+        WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(r.from, r.to)}
+          ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
+          ${variantId ? Prisma.sql` AND l."variantId" = ${variantId}` : Prisma.empty}
+        GROUP BY l."variantId"
+        ORDER BY gap DESC, prepacked DESC
+        LIMIT 100`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        SELECT AVG(EXTRACT(EPOCH FROM (a."usedAt" - o."confirmedAt")) / 3600.0)::float8 AS hours
+        FROM "WmsPrepackAllocation" a
+        JOIN "Order" o ON o.id = a."orderId"
+        WHERE a."tenantId" = ${r.tenantId} AND a.status = 'USED'
+          AND o."confirmedAt" IS NOT NULL AND a."usedAt" IS NOT NULL
+          AND a."usedAt" >= ${r.fromUtc}::timestamp AND a."usedAt" < ${r.toUtc}::timestamp
+          ${this.warehouse(r, raw('a."warehouseId"'))}`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        SELECT DISTINCT h."workerUserId" AS uid,
+          COALESCE(NULLIF(u."fullName", ''), u.email, u.phone, h."workerUserId") AS name
+        FROM "WmsHandout" h
+        LEFT JOIN "User" u ON u.id = h."workerUserId"
+        WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(r.from, r.to)}
+          ${this.warehouse(r, raw('h."warehouseId"'))}
+        ORDER BY name ASC
+        LIMIT 200`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        SELECT DISTINCT l."variantId" AS vid
+        FROM "WmsHandout" h
+        JOIN "WmsHandoutLine" l ON l."handoutId" = h.id
+        WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(r.from, r.to)}
+          ${this.warehouse(r, raw('h."warehouseId"'))}
+        LIMIT 200`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        WITH hs AS (
+          SELECT h.id, h."workerUserId", h."shiftDate", h.shift, h.status, h."closeNote"
+          FROM "WmsHandout" h
+          WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(r.from, r.to)}
+            ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
+        ),
+        ls AS (
+          SELECT l."handoutId" AS id,
+            SUM(l."qtyTaken")::int AS taken, SUM(l."qtyPrepacked")::int AS prepacked,
+            SUM(l."qtyReturnedGood")::int AS returned_good, SUM(l."qtyReturnedDamaged")::int AS returned_damaged,
+            SUM(l."qtyLost")::int AS lost
+          FROM "WmsHandoutLine" l JOIN hs ON hs.id = l."handoutId"
+          WHERE TRUE${variantLine}
+          GROUP BY l."handoutId"
+        ),
+        bs AS (
+          SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
+          FROM "WmsPrepackBatch" b JOIN hs ON hs.id = b."handoutId" WHERE b.kind = 'PACK'
+          GROUP BY b."handoutId"
+        )
+        SELECT h.id, h."workerUserId" AS uid, to_char(h."shiftDate", 'YYYY-MM-DD') AS day, h.shift, h.status, h."closeNote",
+          COALESCE(ls.taken, 0)::int AS taken,
+          COALESCE(bs.parcels, 0)::int AS parcels,
+          COALESCE(ls.prepacked, 0)::int AS prepacked,
+          COALESCE(ls.lost, 0)::int AS lost,
+          CASE WHEN h.status = 'OPEN'
+            THEN GREATEST(COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0) - COALESCE(ls.returned_damaged,0) - COALESCE(ls.lost,0), 0)
+            ELSE 0 END::int AS held_open
+        FROM hs h
+        LEFT JOIN ls ON ls.id = h.id
+        LEFT JOIN bs ON bs.id = h.id
+        ORDER BY h."shiftDate" DESC
+        LIMIT 500`),
+    ])
+
+    const cur = sumRows(curRows)
+    const prv = sumRows(prevRows)
+    const gap = gapOf(cur)
+    const gapPrev = gapOf(prv)
+    const yld = yieldOf(cur)
+    const yldPrev = yieldOf(prv)
+    const avgHours = toNum(latencyRows[0]?.hours)
+    const avgHoursPrev = null as number | null
+
+    const overdueOpenCount = overdueOpen.filter((h) => {
+      const day = String(h.day)
+      const shiftName = String(h.shift) === 'afternoon' ? 'afternoon' : 'morning'
+      return day < today || (day === today && nowHm >= WMS_TEAM_DEFAULTS.shifts[shiftName].end)
+    }).length
+
+    const waitingBags = toInt(waitingLive[0]?.orders) // order count as proxy; bags refined below if formats exist
+    const waitingOldest = (waitingLive[0]?.oldest as Date | null) ?? null
+
+    // Prefer format bag count from waiting when no warehouse filter mess — use units as bags fallback.
+    const toPackNow = {
+      bags: Math.max(waitingBags, toInt(waitingLive[0]?.units) > 0 ? waitingBags : 0),
+      orders: waitingBags,
+      oldestConfirmedAt: waitingOldest,
+    }
+
+    // Build day axis
+    const days: string[] = []
+    for (let d = r.from; d <= r.to; d = addDays(d, 1)) days.push(d)
+
+    const workersByDay = new Map<string, Map<string, { name: string; parcels: number }>>()
+    const workerKeys = new Map<string, string>()
+    for (const row of dailyWorkerBags) {
+      const day = String(row.day)
+      const uid = String(row.uid)
+      const name = String(row.name)
+      workerKeys.set(uid, name)
+      const m = workersByDay.get(day) ?? new Map()
+      m.set(uid, { name, parcels: toInt(row.parcels) })
+      workersByDay.set(day, m)
+    }
+    const topWorkers = [...workerKeys.entries()]
+      .map(([uid, name]) => {
+        let total = 0
+        for (const m of workersByDay.values()) total += m.get(uid)?.parcels ?? 0
+        return { uid, name, total }
+      })
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8)
+
+    const bagsByWorkerSeries = days.map((day) => {
+      const point: Record<string, string | number> = { day }
+      const m = workersByDay.get(day)
+      for (const w of topWorkers) point[`w_${w.uid}`] = m?.get(w.uid)?.parcels ?? 0
+      return point
+    })
+
+    const metricsByDay = new Map(dailyMetrics.map((row) => [String(row.day), row]))
+    const yieldDamageSeries = days.map((day) => {
+      const row = metricsByDay.get(day)
+      const taken = toInt(row?.taken)
+      const prepacked = toInt(row?.prepacked)
+      const heldOpen = toInt(row?.held_open)
+      const lost = toInt(row?.lost)
+      return {
+        day,
+        gap: heldOpen + lost,
+        damaged: toInt(row?.damaged),
+        yieldPct: taken > 0 ? Math.round((prepacked / taken) * 1000) / 10 : 0,
+      }
+    })
+
+    const backlogByDay = new Map(backlogRows.map((row) => [String(row.day), toInt(row.bags)]))
+    const backlogSeries = days.map((day) => ({ day, backlog: backlogByDay.get(day) ?? 0 }))
+
+    const packers = workerRows.map((row) => {
+      const taken = toInt(row.taken)
+      const prepacked = toInt(row.prepacked)
+      const parcels = toInt(row.parcels)
+      const heldOpen = toInt(row.held_open)
+      const lost = toInt(row.lost)
+      const gapU = heldOpen + lost
+      const activeMs = toInt(row.active_ms)
+      return {
+        userId: String(row.uid),
+        name: String(row.name),
+        handouts: toInt(row.handouts),
+        taken,
+        parcels,
+        prepacked,
+        returned: toInt(row.returned_good),
+        damaged: toInt(row.returned_damaged),
+        gap: gapU,
+        chargedLost: toInt(row.charged_lost),
+        yieldPct: taken > 0 ? Math.round((prepacked / taken) * 1000) / 10 : null,
+        bagsPerHour: perHour(parcels, activeMs),
+        overdueClosed: toInt(row.overdue_closed),
+      }
+    })
+
+    const variantIds = [
+      ...new Set([
+        ...productRows.map((p) => String(p.vid)),
+        ...filterVariants.map((p) => String(p.vid)),
+      ]),
+    ]
+    const variants =
+      variantIds.length === 0
+        ? []
+        : await this.prisma.variant.findMany({
+            where: { tenantId: r.tenantId, id: { in: variantIds } },
+            select: {
+              id: true,
+              title: true,
+              sku: true,
+              product: { select: { title: true } },
+            },
+          })
+    const vLabel = new Map(
+      variants.map((v) => [
+        v.id,
+        {
+          title: displayProductTitle(v.product?.title, v.title) || v.sku || v.id,
+          format: (v.title ?? '').trim() || null,
+          sku: v.sku,
+        },
+      ]),
+    )
+
+    const products = productRows.map((p) => {
+      const vid = String(p.vid)
+      const label = vLabel.get(vid)
+      const prepacked = toInt(p.prepacked)
+      const damaged = toInt(p.damaged)
+      const base = prepacked + damaged
+      return {
+        variantId: vid,
+        title: label?.title ?? vid,
+        format: label?.format,
+        sku: label?.sku ?? null,
+        toPack: toInt(p.to_pack),
+        packed: prepacked,
+        damagedPct: base > 0 ? Math.round((damaged / base) * 1000) / 10 : 0,
+        gap: toInt(p.gap),
+      }
+    })
+
+    const handoutsByWorker = new Map<string, Array<Record<string, unknown>>>()
+    for (const h of handoutDetailRows) {
+      const uid = String(h.uid)
+      const list = handoutsByWorker.get(uid) ?? []
+      list.push({
+        handoutId: String(h.id),
+        date: String(h.day),
+        shift: String(h.shift) === 'afternoon' ? 'afternoon' : 'morning',
+        status: String(h.status),
+        taken: toInt(h.taken),
+        parcels: toInt(h.parcels),
+        prepacked: toInt(h.prepacked),
+        gap: toInt(h.held_open) + toInt(h.lost),
+        closeNote: (h.closeNote as string | null) ?? null,
+      })
+      handoutsByWorker.set(uid, list)
+    }
+
+    const result = {
+      range: { from: r.from, to: r.to, shift: r.shift, timezone: r.tz, previous: prev },
+      kpis: {
+        parcels: kpiPair(cur.parcels, prv.parcels),
+        taken: kpiPair(cur.taken, prv.taken),
+        yieldPct: { value: yld, delta: yld != null && yldPrev != null ? Math.round((yld - yldPrev) * 10) / 10 : null },
+        gap: { value: gap, delta: gap - gapPrev, pctOfTaken: cur.taken > 0 ? Math.round((gap / cur.taken) * 1000) / 10 : null },
+        damaged: {
+          value: cur.damaged,
+          delta: cur.damaged - prv.damaged,
+          pctOfTaken: cur.taken > 0 ? Math.round((cur.damaged / cur.taken) * 1000) / 10 : null,
+        },
+        avgConfirmToReadyHours: { value: avgHours != null ? Math.round(avgHours * 10) / 10 : null, delta: avgHoursPrev },
+      },
+      slim: {
+        toPack: toPackNow,
+        overdueOpen: overdueOpenCount,
+        overdueClosed: cur.overdueClosed,
+      },
+      series: {
+        bagsByWorker: bagsByWorkerSeries,
+        workerKeys: topWorkers.map((w) => ({ key: `w_${w.uid}`, name: w.name })),
+        yieldDamage: yieldDamageSeries,
+        backlog: backlogSeries,
+      },
+      packers: packers.map((p) => ({ ...p, handoutsDetail: handoutsByWorker.get(p.userId) ?? [] })),
+      products,
+      filters: {
+        workers: filterUsers.map((u) => ({ userId: String(u.uid), name: String(u.name) })),
+        products: filterVariants.map((v) => {
+          const vid = String(v.vid)
+          const label = vLabel.get(vid)
+          return { variantId: vid, title: label?.title ?? vid }
+        }),
+      },
+    }
+    this.logger.log(`[prep.analytics] ${Date.now() - t0}ms from=${r.from} to=${r.to} packers=${packers.length}`)
+    return result
   }
 
   /** Per worker: parcels pre-packed, handout returns / damage / loss, orders labeled from ready parcels. */

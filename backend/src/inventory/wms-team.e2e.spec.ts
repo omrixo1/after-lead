@@ -326,6 +326,82 @@ describe('WMS team performance', () => {
     await expect(team.mine(tenantId, packerId)).resolves.toMatchObject({ ordersPicked: 0, ordersPacked: 0 })
   })
 
+  it('prep analytics gap/taken match Emballage (open held + closed lost)', async () => {
+    const loc = await prisma.warehouseLocation.findFirstOrThrow({ where: { tenantId } })
+    const variants = await prisma.variant.findMany({ where: { tenantId }, orderBy: { title: 'asc' } })
+    const agent = await prisma.user.create({
+      data: {
+        email: `agent-boutique-${stamp}@test.local`,
+        passwordHash: 'x',
+        status: UserStatus.ACTIVE,
+        tenantId,
+        fullName: 'Agent Boutique',
+      },
+    })
+    await prisma.membership.create({
+      data: { tenantId, userId: agent.id, role: MembershipRole.AGENT },
+    })
+    // Open: 5 sortis, 2 held → gap contribution 2; Closed: lost 8 → total gap 10; taken open+closed = 5+10.
+    await prisma.wmsHandout.create({
+      data: {
+        tenantId,
+        warehouseId,
+        workerUserId: agent.id,
+        locationId: loc.id,
+        shiftDate: new Date(`${DAY}T00:00:00Z`),
+        shift: 'morning',
+        status: 'OPEN',
+        lines: {
+          create: [
+            {
+              variantId: variants[0]!.id,
+              qtyTaken: 5,
+              qtyPrepacked: 3,
+              qtyReturnedGood: 0,
+              qtyReturnedDamaged: 0,
+              qtyLost: 0,
+            },
+          ],
+        },
+      },
+    })
+    await prisma.wmsHandout.create({
+      data: {
+        tenantId,
+        warehouseId,
+        workerUserId: agent.id,
+        locationId: loc.id,
+        shiftDate: new Date(`${DAY}T00:00:00Z`),
+        shift: 'afternoon',
+        status: 'CLOSED',
+        closedAt: at('18:00'),
+        closeNote: '[OTHER][CHARGE] test',
+        lines: {
+          create: [
+            {
+              variantId: variants[0]!.id,
+              qtyTaken: 10,
+              qtyPrepacked: 2,
+              qtyReturnedGood: 0,
+              qtyReturnedDamaged: 0,
+              qtyLost: 8,
+            },
+          ],
+        },
+      },
+    })
+
+    const prep = await team.prep({ tenantId, warehouseIds: null }, { period: 'custom', from: DAY, to: DAY, userId: agent.id })
+    const packer = prep.packers.find((p) => p.userId === agent.id)
+    expect(packer?.name).toBe('Agent Boutique')
+    expect(packer?.taken).toBe(15)
+    // Emballage KPI: Σ open.held + Σ closed.lost = 2 + 8
+    expect(prep.kpis.gap.value).toBe(10)
+    expect(prep.kpis.taken.value).toBe(15)
+    expect(packer?.gap).toBe(10)
+    expect(packer?.chargedLost).toBe(8)
+  })
+
   it('rejects ranges longer than 92 days', async () => {
     await expect(
       team.board({ tenantId, warehouseIds: null }, { period: 'custom', from: '2026-01-01', to: '2026-06-01' }),
