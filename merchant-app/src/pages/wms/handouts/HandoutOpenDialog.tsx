@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { MoreHorizontal, PackagePlus, X } from 'lucide-react'
-import { ImageThumb, TweenNumber, toast } from '@afterlead/ui'
+import { AlertTriangle, Info, MoreHorizontal, PackagePlus, X } from 'lucide-react'
+import { Avatar, ImageThumb, TweenNumber, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { formatAppDateShort, formatAppDateTime } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
 import type { VariantSearchHit } from '@/lib/inventory-api'
 import { createEmployee } from '@/lib/team-api'
@@ -44,6 +45,7 @@ import {
   fetchHandoutSources,
   fetchHandoutWorkers,
   fetchHandouts,
+  fetchOverdueHandouts,
   fetchPrepackWaiting,
   HANDOUT_TAKES_RESERVED,
   openHandout,
@@ -54,6 +56,7 @@ import {
 } from '@/lib/wms-handout-api'
 import { cn } from '@/lib/utils'
 
+import { HandoutFinishDialog } from './HandoutFinishDialog'
 import { QtyInput } from './handout-ui'
 import { bagCount, hasPackFormats, plannedUnits, toPlan } from './handout-plan'
 import { control, errText, hitTitle } from './handout-utils'
@@ -114,6 +117,18 @@ function capCountsToStock(counts: Record<number, number>, physical: number): Rec
   return out
 }
 
+function firstName(full: string) {
+  return full.trim().split(/\s+/)[0] || full
+}
+
+function productSummary(h: HandoutDetail) {
+  return h.lines
+    .filter((l) => l.taken > 0)
+    .slice(0, 3)
+    .map((l) => `${l.variant?.title || l.variant?.sku || '—'} ×${l.taken}`)
+    .join(', ')
+}
+
 export type HandoutSeedLine = {
   variantId: string
   productId: string
@@ -135,6 +150,10 @@ type Props = {
   seedLines?: HandoutSeedLine[]
   openHandouts: HandoutListItem[]
   onDone: (h: HandoutDetail) => void
+  /** Open the handout drawer (Voir). */
+  onSeeHandout?: (id: string) => void
+  /** After closing an overdue handout from this modal. */
+  onHandoutClosed?: (h: HandoutDetail) => void
 }
 
 const ADD_PACKER = '__add_packer__'
@@ -167,34 +186,6 @@ function draftFromHit(hit: VariantSearchHit): Draft {
   }
 }
 
-export function HandoutOpenDialog(props: Props) {
-  const { t } = useI18n()
-  const [busy, setBusy] = useState(false)
-  const close = () => {
-    if (!busy) props.onClose()
-  }
-  return (
-    <Modal open={props.open} onOpenChange={(v) => !v && close()}>
-      <ModalContent size="lg" anchor="top">
-        <ModalHeader
-          icon={<PackagePlus className="size-4" strokeWidth={2} />}
-          title={props.topUp ? t('wmsHandout.open.topUpTitle', { name: props.topUp.worker.name }) : t('wmsHandout.open.title')}
-          description={t('wmsHandout.subtitle')}
-          onClose={close}
-        />
-        {props.open ? (
-          <OpenBody
-            key={`${props.topUp?.id ?? 'new'}:${props.seedLines?.map((s) => s.variantId).join(',') ?? ''}`}
-            {...props}
-            busy={busy}
-            setBusy={setBusy}
-          />
-        ) : null}
-      </ModalContent>
-    </Modal>
-  )
-}
-
 function draftFromSeed(seed: HandoutSeedLine): Draft {
   const labels = rowLabels({
     productTitle: seed.productTitle,
@@ -224,7 +215,38 @@ function draftFromSeed(seed: HandoutSeedLine): Draft {
   }
 }
 
-function OpenBody({
+/** Entrepôt › Nouvelle / Compléter dotation. */
+export function HandoutOpenDialog(props: Props) {
+  const { t } = useI18n()
+  const [busy, setBusy] = useState(false)
+  const close = () => {
+    if (!busy) props.onClose()
+  }
+
+  return (
+    <Modal open={props.open} onOpenChange={(v) => !v && close()}>
+      <ModalContent size="md" anchor="top" className="sm:!max-w-[560px]">
+        {props.open ? (
+          <OpenShell
+            key={`${props.topUp?.id ?? 'new'}:${props.seedLines?.map((s) => s.variantId).join(',') ?? ''}`}
+            {...props}
+            busy={busy}
+            setBusy={setBusy}
+            onClose={close}
+          />
+        ) : (
+          <ModalHeader
+            icon={<PackagePlus className="size-4" strokeWidth={2} />}
+            title={t('wmsHandout.open.title')}
+            onClose={close}
+          />
+        )}
+      </ModalContent>
+    </Modal>
+  )
+}
+
+function OpenShell({
   onClose,
   warehouses,
   defaultWarehouseId,
@@ -232,12 +254,14 @@ function OpenBody({
   seedLines,
   openHandouts,
   onDone,
+  onSeeHandout,
+  onHandoutClosed,
   busy,
   setBusy,
-}: Props & { busy: boolean; setBusy: (b: boolean) => void }) {
+}: Props & { busy: boolean; setBusy: (b: boolean) => void; onClose: () => void }) {
+  const { t } = useI18n()
   const { token, user } = useAuth()
   const scope = useQueryScope()
-  const { t } = useI18n()
   const locationsOff = useLocationsOff()
   const canDefinePacks = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
   const rowRefs = useRef<Record<string, HTMLLIElement | null>>({})
@@ -251,6 +275,8 @@ function OpenBody({
   const [packerBusy, setPackerBusy] = useState(false)
   const [reservedPrompt, setReservedPrompt] = useState<string | null>(null)
   const [fillBusy, setFillBusy] = useState(false)
+  const [allowAnyway, setAllowAnyway] = useState(false)
+  const [finishHandout, setFinishHandout] = useState<HandoutDetail | null>(null)
   const optional = `(${t('address.optional')})`
   const seededRef = useRef(false)
 
@@ -295,16 +321,57 @@ function OpenBody({
     enabled: Boolean(token && scope && warehouseId),
     staleTime: 30_000,
   })
-  const workers = workersQ.data ?? []
-  const existing = !topUp && workerId ? openHandouts.find((h) => h.worker.userId === workerId && h.status === 'OPEN') : null
+  const overdueQ = useQuery({
+    queryKey: scope
+      ? queryKeys.orders.wmsHandouts(scope, 'overdue', warehouseId || 'all')
+      : ['orders', 'handouts', 'overdue', 'off'],
+    queryFn: () => fetchOverdueHandouts(token!, warehouseId || undefined),
+    enabled: Boolean(token && scope),
+    staleTime: 60_000,
+  })
 
-  const waitingProductCount = useMemo(() => {
-    const formats = waitingQ.data?.formats ?? []
-    const ids = new Set(
-      formats.filter((f) => f.variantId && f.bags > 0 && f.unitsPerBag != null).map((f) => f.variantId!),
-    )
-    return ids.size
-  }, [waitingQ.data])
+  const workers = workersQ.data ?? []
+  const existingOpen = useMemo(() => {
+    if (topUp) return openHandouts.find((h) => h.id === topUp.id) ?? null
+    if (!workerId) return null
+    return openHandouts.find((h) => h.worker.userId === workerId && h.status === 'OPEN') ?? null
+  }, [topUp, workerId, openHandouts])
+
+  const effectiveTopUp = useMemo(() => {
+    if (topUp) return topUp
+    if (!existingOpen) return null
+    return {
+      id: existingOpen.id,
+      worker: existingOpen.worker,
+      warehouseId: existingOpen.warehouse.id,
+    }
+  }, [topUp, existingOpen])
+
+  const isTopUpMode = Boolean(effectiveTopUp)
+  const titleName = firstName(effectiveTopUp?.worker.name ?? topUp?.worker.name ?? '')
+
+  const detailQ = useQuery({
+    queryKey: scope && existingOpen
+      ? queryKeys.orders.wmsHandouts(scope, 'detail', existingOpen.id)
+      : ['orders', 'handouts', 'detail', 'off'],
+    queryFn: () => fetchHandout(token!, existingOpen!.id),
+    enabled: Boolean(token && scope && existingOpen),
+    staleTime: 15_000,
+  })
+
+  const overdue = useMemo(() => {
+    if (!existingOpen) return null
+    return (overdueQ.data?.items ?? []).find((o) => o.handoutId === existingOpen.id) ?? null
+  }, [existingOpen, overdueQ.data])
+
+  useEffect(() => {
+    setAllowAnyway(false)
+  }, [existingOpen?.id])
+
+  const waitingBagCount = useMemo(
+    () => (waitingQ.data?.formats ?? []).reduce((n, f) => n + (f.bags > 0 ? f.bags : 0), 0),
+    [waitingQ.data],
+  )
 
   async function savePacker() {
     if (!token || !packerName.trim()) return
@@ -365,8 +432,10 @@ function OpenBody({
     if (!locationsOff && !l.fromLocationId) return true
     return qty > physicalOf(l)
   })
+  const overdueBlocks = Boolean(overdue && !allowAnyway)
   const disabledReason = (() => {
     if (busy) return undefined
+    if (overdueBlocks) return t('wmsHandout.open.overdueWarn')
     if (!topUp && !workerId) return t('wmsHandout.open.pickWorker')
     if (!topUp && !warehouseId) return t('wmsHandout.open.warehouse')
     if (!lines.length) return t('wmsHandout.open.empty')
@@ -375,22 +444,12 @@ function OpenBody({
       const physical = physicalOf(l)
       if (qty <= 0) {
         if (l.demanded != null && l.demanded > 0 && physical <= 0) {
-          const base = t('wmsHandout.open.demandedVsAvail', {
-            demanded: l.demanded,
-            available: physical,
-          })
-          if (l.holders.length) {
-            const held = l.holders
-              .map((h) => t('wmsHandout.gap.with', { n: h.qty, name: h.name }))
-              .join(', ')
-            return `${base} · ${held} — ${t('wmsHandout.open.closeTheirHandouts')}`
-          }
-          return base
+          return t('wmsHandout.open.stockInsufficient')
         }
         return t('wmsHandout.open.needQty')
       }
       if (!locationsOff && !l.fromLocationId) return t('wmsHandout.open.needFrom')
-      if (qty > physical) return t('wmsHandout.open.over', { n: physical })
+      if (qty > physical) return t('wmsHandout.open.stockInsufficient')
     }
     return undefined
   })()
@@ -483,7 +542,6 @@ function OpenBody({
             locations: [] as HandoutSource[],
             holders: [] as HandoutHolder[],
           }))
-          // sources are sorted richest-first; cap to the shelf we will take from.
           const physical = res.locations[0]?.physical ?? 0
           setLines((prev) =>
             prev.map((l) => {
@@ -528,6 +586,7 @@ function OpenBody({
       setError(t('wmsHandout.open.empty'))
       return
     }
+    if (overdueBlocks) return
     setBusy(true)
     setLines((prev) => prev.map((l) => ({ ...l, saving: true })))
     setError(null)
@@ -538,8 +597,8 @@ function OpenBody({
       packPlan: toPlan(l.counts),
     }))
     try {
-      const h = topUp
-        ? await addHandoutLines(token, topUp.id, payload, { allowReserved })
+      const h = effectiveTopUp
+        ? await addHandoutLines(token, effectiveTopUp.id, payload, { allowReserved })
         : await openHandout(token, { warehouseId, workerUserId: workerId, lines: payload, allowReserved })
       toast.success(t('wmsHandout.open.done', { n: units, name: h.worker.name }))
       onDone(h)
@@ -551,8 +610,8 @@ function OpenBody({
       }
       if (e instanceof ApiError && (e.code === 'TIMEOUT' || e.code === 'NETWORK')) {
         try {
-          if (topUp) {
-            const fresh = await fetchHandout(token, topUp.id)
+          if (effectiveTopUp) {
+            const fresh = await fetchHandout(token, effectiveTopUp.id)
             onDone(fresh)
             toast.success(t('wmsHandout.open.done', { n: units, name: fresh.worker.name }))
             onClose()
@@ -583,11 +642,65 @@ function OpenBody({
     }
   }
 
+  async function startCloseFirst() {
+    if (!token || !existingOpen) return
+    const h = detailQ.data ?? (await fetchHandout(token, existingOpen.id))
+    setFinishHandout(h)
+  }
+
   const floorWorkers = workers.filter((w) => w.worker)
   const otherWorkers = workers.filter((w) => !w.worker)
+  const selectedWorker = workers.find((w) => w.userId === workerId)
+
+  function workerStatus(userId: string) {
+    const open = openHandouts.find((h) => h.worker.userId === userId && h.status === 'OPEN')
+    if (!open) return { label: t('wmsHandout.open.workerFree'), overdue: false }
+    const isOd = (overdueQ.data?.items ?? []).some((o) => o.handoutId === open.id)
+    return {
+      label: t('wmsHandout.open.workerOpen', {
+        n: open.totals.held,
+        date: formatAppDateShort(open.openedAt),
+      }),
+      overdue: isOd,
+    }
+  }
+
+  const headerTitle = isTopUpMode
+    ? t('wmsHandout.open.topUpTitle', { name: titleName })
+    : t('wmsHandout.open.title')
+  const confirmLabel = busy
+    ? t('wmsHandout.open.opening')
+    : isTopUpMode
+      ? t('wmsHandout.open.addToHandout')
+      : t('wmsHandout.open.submit')
+
+  const infoDetail = detailQ.data
+  const infoHeld = infoDetail?.totals.held ?? existingOpen?.totals.held ?? 0
+  const infoPacked = infoDetail?.totals.prepacked ?? existingOpen?.totals.prepacked ?? 0
+  const infoProducts = infoDetail ? productSummary(infoDetail) : '—'
 
   return (
     <>
+      <ModalHeader
+        icon={<PackagePlus className="size-4" strokeWidth={2} />}
+        title={
+          <span className="relative inline-grid">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={headerTitle}
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 4 }}
+                transition={{ duration: 0.16 }}
+                className="col-start-1 row-start-1"
+              >
+                {headerTitle}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        }
+        onClose={onClose}
+      />
       <ModalBody>
         {!topUp ? (
           <div className="grid gap-3">
@@ -604,29 +717,72 @@ function OpenBody({
                   setWorkerId(v === '__pick__' ? '' : v)
                 }}
               >
-                <SelectTrigger className="w-full" aria-label={t('wmsHandout.open.worker')}>
-                  <SelectValue />
+                <SelectTrigger className="h-auto min-h-9 w-full py-1.5" aria-label={t('wmsHandout.open.worker')}>
+                  {selectedWorker && !addingPacker ? (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Avatar name={selectedWorker.name} size="sm" />
+                      <span className="truncate">{selectedWorker.name}</span>
+                    </span>
+                  ) : (
+                    <SelectValue placeholder={t('wmsHandout.open.pickWorker')} />
+                  )}
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__pick__">{t('wmsHandout.open.pickWorker')}</SelectItem>
                   {floorWorkers.length > 0 ? (
                     <SelectGroup>
                       <SelectLabel>{t('wmsHandout.open.worker')}</SelectLabel>
-                      {floorWorkers.map((w) => (
-                        <SelectItem key={w.userId} value={w.userId}>
-                          {w.phone ? `${w.name} · ${w.phone}` : w.name}
-                        </SelectItem>
-                      ))}
+                      {floorWorkers.map((w) => {
+                        const st = workerStatus(w.userId)
+                        return (
+                          <SelectItem key={w.userId} value={w.userId} textValue={w.name} className="items-start py-2">
+                            <span className="flex min-w-0 items-start gap-2">
+                              <Avatar name={w.name} size="sm" className="mt-0.5" />
+                              <span className="min-w-0 leading-tight">
+                                <span className="block truncate font-medium">{w.name}</span>
+                                <span
+                                  className={cn(
+                                    'block truncate text-body-xs',
+                                    st.overdue
+                                      ? 'text-amber-700 dark:text-amber-300'
+                                      : 'text-muted-foreground',
+                                  )}
+                                >
+                                  {st.label}
+                                </span>
+                              </span>
+                            </span>
+                          </SelectItem>
+                        )
+                      })}
                     </SelectGroup>
                   ) : null}
                   {otherWorkers.length > 0 ? (
                     <SelectGroup>
                       <SelectLabel>{t('wmsHandout.open.otherMembers')}</SelectLabel>
-                      {otherWorkers.map((w) => (
-                        <SelectItem key={w.userId} value={w.userId}>
-                          {w.name}
-                        </SelectItem>
-                      ))}
+                      {otherWorkers.map((w) => {
+                        const st = workerStatus(w.userId)
+                        return (
+                          <SelectItem key={w.userId} value={w.userId} textValue={w.name} className="items-start py-2">
+                            <span className="flex min-w-0 items-start gap-2">
+                              <Avatar name={w.name} size="sm" className="mt-0.5" />
+                              <span className="min-w-0 leading-tight">
+                                <span className="block truncate font-medium">{w.name}</span>
+                                <span
+                                  className={cn(
+                                    'block truncate text-body-xs',
+                                    st.overdue
+                                      ? 'text-amber-700 dark:text-amber-300'
+                                      : 'text-muted-foreground',
+                                  )}
+                                >
+                                  {st.label}
+                                </span>
+                              </span>
+                            </span>
+                          </SelectItem>
+                        )
+                      })}
                     </SelectGroup>
                   ) : null}
                   <SelectItem value={ADD_PACKER}>{t('wmsHandout.open.addPacker')}</SelectItem>
@@ -677,233 +833,296 @@ function OpenBody({
                 </div>
               ) : null}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {warehouses.length > 1 ? (
-                <Select value={warehouseId} disabled={lines.length > 0} onValueChange={setWarehouseId}>
-                  <SelectTrigger className="min-w-[10rem] flex-1" aria-label={t('wmsHandout.open.warehouse')}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {warehouses.map((w) => (
-                      <SelectItem key={w.id} value={w.id}>
-                        {w.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : null}
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="shrink-0"
-                loading={fillBusy}
-                disabled={fillBusy || !warehouseId || waitingProductCount === 0}
-                onClick={() => void fillAllFromOrders()}
-              >
-                {t('wmsHandout.open.fillAll', { n: waitingProductCount })}
-              </Button>
-            </div>
+            {warehouses.length > 1 ? (
+              <Select value={warehouseId} disabled={lines.length > 0} onValueChange={setWarehouseId}>
+                <SelectTrigger className="w-full" aria-label={t('wmsHandout.open.warehouse')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {warehouses.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>
+                      {w.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
           </div>
         ) : null}
-        {existing ? (
-          <p className="text-body-md text-sky-800 dark:text-sky-200">
-            {t('wmsHandout.open.existing', { name: existing.worker.name })}
-          </p>
-        ) : null}
 
-        <ul className="grid gap-0">
-          <AnimatePresence initial={false}>
-            {lines.map((l) => {
-              const physical = physicalOf(l)
-              const qty = lineQty(l)
-              const over = qty > physical
-              const packs = hasPackFormats(l.formats)
-              const short =
-                l.demanded != null && l.demanded > physical
-                  ? { demanded: l.demanded, available: physical }
-                  : null
-              const holderHint =
-                short && l.holders.length
-                  ? `${l.holders.map((h) => t('wmsHandout.gap.with', { n: h.qty, name: h.name })).join(', ')} — ${t('wmsHandout.open.closeTheirHandouts')}`
-                  : null
-              return (
-                <motion.li
-                  key={l.variantId}
-                  ref={(el) => {
-                    rowRefs.current[l.variantId] = el
-                  }}
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.18 }}
-                  className={cn(
-                    'flex min-h-[52px] items-center gap-2 overflow-hidden border-b border-neutral-100 px-0 py-1 dark:border-white/[0.06]',
-                    l.saving && 'opacity-70',
-                  )}
-                >
-                  <ImageThumb src={l.imageUrl ?? undefined} name={l.variantLabel} size={32} />
-                  <div className="min-w-0 flex-1 leading-tight">
-                    <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                      {l.variantLabel}
-                    </p>
-                    <p className="truncate text-body-xs text-neutral-500 dark:text-neutral-400">
-                      {l.productLine || null}
-                      {l.productLine && l.saving ? ' · ' : null}
-                      {l.saving ? t('wmsHandout.open.rowSaving') : null}
-                    </p>
-                    {short ? (
-                      <p className="truncate text-body-xs text-red-600 dark:text-red-400">
-                        {t('wmsHandout.open.demandedVsAvail', {
-                          demanded: short.demanded,
-                          available: short.available,
-                        })}
-                        {holderHint ? ` · ${holderHint}` : null}
-                      </p>
-                    ) : null}
-                  </div>
+        <AnimatePresence initial={false}>
+          {existingOpen && overdue && !allowAnyway ? (
+            <motion.div
+              key={`od-${existingOpen.id}`}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18 }}
+              className="flex flex-col gap-2 rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2.5 text-body-sm text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100"
+              data-testid="handout-open-overdue"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <p className="font-medium">{t('wmsHandout.open.overdueWarn')}</p>
+              </div>
+              <div className="flex flex-wrap gap-2 ps-6">
+                <Button type="button" size="sm" onClick={() => void startCloseFirst()}>
+                  {t('wmsHandout.open.closeFirst')}
+                </Button>
+                <Button type="button" size="sm" variant="secondary" onClick={() => setAllowAnyway(true)}>
+                  {t('wmsHandout.open.addAnyway')}
+                </Button>
+              </div>
+            </motion.div>
+          ) : existingOpen ? (
+            <motion.div
+              key={`info-${existingOpen.id}`}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18 }}
+              className="flex items-start gap-2 rounded-xl border border-surface-border bg-surface-2 px-3 py-2.5 text-body-sm"
+              data-testid="handout-open-existing"
+            >
+              <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1 leading-snug">
+                <p className="text-foreground">
+                  {t('wmsHandout.open.existingInfo', {
+                    when: formatAppDateTime(existingOpen.openedAt),
+                    held: infoHeld,
+                    products: infoProducts,
+                    packed: infoPacked,
+                  })}
+                </p>
+                {onSeeHandout ? (
+                  <button
+                    type="button"
+                    className="mt-1 font-medium text-foreground underline-offset-2 hover:underline"
+                    onClick={() => onSeeHandout(existingOpen.id)}
+                  >
+                    {t('wmsHandout.open.existingSee')}
+                  </button>
+                ) : null}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
 
-                  {packs ? (
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                      {l.formats.map((size) => (
-                        <label key={size} className="flex items-center gap-1 text-body-xs text-neutral-500">
-                          <span className="tabular-nums">
-                            {size === 1 ? t('wmsHandout.open.looseShort') : t('wmsHandout.plan.size', { n: size })}
-                          </span>
-                          <QtyInput
-                            label={
-                              size === 1
-                                ? t('wmsHandout.open.looseShort')
-                                : t('wmsHandout.plan.size', { n: size })
-                            }
-                            value={l.counts[size] ?? 0}
-                            min={0}
-                            className="h-8 w-12"
-                            disabled={busy}
-                            onChange={(n) => setCount(l.variantId, size, n)}
-                          />
-                        </label>
-                      ))}
-                      <span className="text-body-xs tabular-nums text-neutral-500">
-                        = {qty} {t('wmsHandout.open.unitsShort')}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="icon"
-                        className="size-8"
-                        disabled={busy || (l.counts[1] ?? 0) <= 0}
-                        aria-label="−"
-                        onClick={() => setLooseQty(l.variantId, (l.counts[1] ?? 0) - 1)}
-                      >
-                        −
-                      </Button>
-                      <span className="min-w-[1.5rem] text-center text-sm font-medium tabular-nums">
-                        {l.counts[1] ?? 0}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="icon"
-                        className="size-8"
-                        disabled={busy}
-                        aria-label="+"
-                        onClick={() => setLooseQty(l.variantId, (l.counts[1] ?? 0) + 1)}
-                      >
-                        +
-                      </Button>
-                    </div>
-                  )}
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <VariantPicker
+                warehouseId={warehouseId}
+                onPick={(h) => void addHit(h)}
+                autoFocus={Boolean(topUp)}
+                inlineResults
+                blockOutOfStock
+                hideLabel
+                searchLabel={t('wmsHandout.open.addOrScan')}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="shrink-0"
+              loading={fillBusy}
+              disabled={fillBusy || !warehouseId || waitingBagCount === 0}
+              onClick={() => void fillAllFromOrders()}
+            >
+              {t('wmsHandout.open.fillAll', { n: waitingBagCount })}
+            </Button>
+          </div>
 
-                  <span
+          {!lines.length ? (
+            <p className="px-0.5 text-body-sm text-muted-foreground" data-testid="handout-open-lines-empty">
+              {t('wmsHandout.open.linesEmpty')}
+            </p>
+          ) : null}
+
+          <ul className="grid gap-0">
+            <AnimatePresence initial={false}>
+              {lines.map((l) => {
+                const physical = physicalOf(l)
+                const qty = lineQty(l)
+                const over = qty > physical
+                const packs = hasPackFormats(l.formats)
+                const short =
+                  l.demanded != null && l.demanded > physical
+                    ? { demanded: l.demanded, available: physical }
+                    : null
+                const holderHint =
+                  short && l.holders.length
+                    ? `${l.holders.map((h) => t('wmsHandout.gap.with', { n: h.qty, name: h.name })).join(', ')} — ${t('wmsHandout.open.closeTheirHandouts')}`
+                    : null
+                return (
+                  <motion.li
+                    key={l.variantId}
+                    ref={(el) => {
+                      rowRefs.current[l.variantId] = el
+                    }}
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.18 }}
                     className={cn(
-                      'shrink-0 text-body-xs tabular-nums',
-                      over ? 'text-red-600 dark:text-red-400' : 'text-neutral-500',
+                      'flex min-h-[52px] items-center gap-2 overflow-hidden border-b border-neutral-100 px-0 py-1 dark:border-white/[0.06]',
+                      l.saving && 'opacity-70',
                     )}
                   >
-                    / {physical} {t('wmsHandout.open.inStock')}
-                  </span>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 shrink-0"
-                        aria-label={t('wmsHandout.open.more')}
-                        disabled={busy}
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {!packs && canDefinePacks ? (
-                        <DropdownMenuItem asChild>
-                          <a
-                            href={`/app/products/${encodeURIComponent(l.productId)}?tab=offres`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {t('wmsHandout.open.definePacks')}
-                          </a>
-                        </DropdownMenuItem>
+                    <ImageThumb src={l.imageUrl ?? undefined} name={l.variantLabel} size={32} />
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                        {l.variantLabel}
+                      </p>
+                      <p className="truncate text-body-xs text-neutral-500 dark:text-neutral-400">
+                        {l.productLine || null}
+                        {l.productLine && l.saving ? ' · ' : null}
+                        {l.saving ? t('wmsHandout.open.rowSaving') : null}
+                      </p>
+                      {short ? (
+                        <p className="truncate text-body-xs text-red-600 dark:text-red-400">
+                          {t('wmsHandout.open.demandedVsAvail', {
+                            demanded: short.demanded,
+                            available: short.available,
+                          })}
+                          {holderHint ? ` · ${holderHint}` : null}
+                        </p>
                       ) : null}
-                      {!locationsOff && l.sources && l.sources.length > 1
-                        ? l.sources.map((s) => (
-                            <DropdownMenuItem
-                              key={s.locationId}
-                              onSelect={() =>
-                                setLines((prev) =>
-                                  prev.map((x) =>
-                                    x.variantId === l.variantId
-                                      ? { ...x, fromLocationId: s.locationId }
-                                      : x,
-                                  ),
-                                )
+                    </div>
+
+                    {packs ? (
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        {l.formats.map((size) => (
+                          <label key={size} className="flex items-center gap-1 text-body-xs text-neutral-500">
+                            <span className="tabular-nums">
+                              {size === 1 ? t('wmsHandout.open.looseShort') : t('wmsHandout.plan.size', { n: size })}
+                            </span>
+                            <QtyInput
+                              label={
+                                size === 1
+                                  ? t('wmsHandout.open.looseShort')
+                                  : t('wmsHandout.plan.size', { n: size })
                               }
+                              value={l.counts[size] ?? 0}
+                              min={0}
+                              className="h-8 w-12"
+                              disabled={busy}
+                              onChange={(n) => setCount(l.variantId, size, n)}
+                            />
+                          </label>
+                        ))}
+                        <span className="text-body-xs tabular-nums text-neutral-500">
+                          = {qty} {t('wmsHandout.open.unitsShort')}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="icon"
+                          className="size-8"
+                          disabled={busy || (l.counts[1] ?? 0) <= 0}
+                          aria-label="−"
+                          onClick={() => setLooseQty(l.variantId, (l.counts[1] ?? 0) - 1)}
+                        >
+                          −
+                        </Button>
+                        <span className="min-w-[1.5rem] text-center text-sm font-medium tabular-nums">
+                          {l.counts[1] ?? 0}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="icon"
+                          className="size-8"
+                          disabled={busy}
+                          aria-label="+"
+                          onClick={() => setLooseQty(l.variantId, (l.counts[1] ?? 0) + 1)}
+                        >
+                          +
+                        </Button>
+                      </div>
+                    )}
+
+                    <span
+                      className={cn(
+                        'shrink-0 text-body-xs tabular-nums',
+                        over ? 'text-red-600 dark:text-red-400' : 'text-neutral-500',
+                      )}
+                    >
+                      / {physical} {t('wmsHandout.open.inStock')}
+                    </span>
+
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 shrink-0"
+                          aria-label={t('wmsHandout.open.more')}
+                          disabled={busy}
+                        >
+                          <MoreHorizontal className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {!packs && canDefinePacks ? (
+                          <DropdownMenuItem asChild>
+                            <a
+                              href={`/app/products/${encodeURIComponent(l.productId)}?tab=offres`}
+                              target="_blank"
+                              rel="noreferrer"
                             >
-                              {t('wmsHandout.open.source', { code: s.code, n: s.physical })}
-                            </DropdownMenuItem>
-                          ))
-                        : null}
-                      <DropdownMenuItem
-                        onSelect={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
-                      >
-                        {t('wmsHandout.open.remove')}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                              {t('wmsHandout.open.definePacks')}
+                            </a>
+                          </DropdownMenuItem>
+                        ) : null}
+                        {!locationsOff && l.sources && l.sources.length > 1
+                          ? l.sources.map((s) => (
+                              <DropdownMenuItem
+                                key={s.locationId}
+                                onSelect={() =>
+                                  setLines((prev) =>
+                                    prev.map((x) =>
+                                      x.variantId === l.variantId
+                                        ? { ...x, fromLocationId: s.locationId }
+                                        : x,
+                                    ),
+                                  )
+                                }
+                              >
+                                {t('wmsHandout.open.source', { code: s.code, n: s.physical })}
+                              </DropdownMenuItem>
+                            ))
+                          : null}
+                        <DropdownMenuItem
+                          onSelect={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
+                        >
+                          {t('wmsHandout.open.remove')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
 
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 shrink-0"
-                    aria-label={t('wmsHandout.open.remove')}
-                    disabled={busy}
-                    onClick={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
-                  >
-                    <X className="size-4" />
-                  </Button>
-                </motion.li>
-              )
-            })}
-          </AnimatePresence>
-        </ul>
-
-        <VariantPicker
-          warehouseId={warehouseId}
-          onPick={(h) => void addHit(h)}
-          autoFocus={Boolean(topUp)}
-          inlineResults
-          blockOutOfStock
-          hideLabel
-          searchLabel={t('wmsHandout.open.addOrScan')}
-        />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-8 shrink-0"
+                      aria-label={t('wmsHandout.open.remove')}
+                      disabled={busy}
+                      onClick={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </motion.li>
+                )
+              })}
+            </AnimatePresence>
+          </ul>
+        </div>
 
         {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
       </ModalBody>
@@ -923,8 +1142,29 @@ function OpenBody({
         onCancel={() => {
           if (!busy) onClose()
         }}
-        confirmLabel={busy ? t('wmsHandout.open.opening') : t('wmsHandout.open.submit')}
-        confirmDisabled={busy || !lines.length || invalid || (!topUp && (!workerId || !warehouseId))}
+        confirmLabel={
+          <span className="relative inline-grid">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={confirmLabel}
+                initial={{ opacity: 0, y: 3 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -3 }}
+                transition={{ duration: 0.14 }}
+                className="col-start-1 row-start-1"
+              >
+                {confirmLabel}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        }
+        confirmDisabled={
+          busy ||
+          overdueBlocks ||
+          !lines.length ||
+          invalid ||
+          (!topUp && (!workerId || !warehouseId))
+        }
         confirmDisabledReason={disabledReason}
         confirmLoading={busy}
         onConfirm={() => void submit()}
@@ -942,6 +1182,16 @@ function OpenBody({
           void submit(true)
         }}
         body={reservedPrompt ? <p>{reservedPrompt}</p> : null}
+      />
+      <HandoutFinishDialog
+        open={finishHandout != null}
+        handout={finishHandout}
+        onClose={() => setFinishHandout(null)}
+        onDone={(h) => {
+          setFinishHandout(null)
+          setAllowAnyway(false)
+          onHandoutClosed?.(h)
+        }}
       />
     </>
   )

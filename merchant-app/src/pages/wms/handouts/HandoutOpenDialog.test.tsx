@@ -58,11 +58,27 @@ vi.mock('@/lib/i18n', () => ({
   }),
 }))
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({
-    data: [{ userId: 'u1', name: 'Ali', worker: true, phone: null }],
-    isLoading: false,
-    refetch: vi.fn(),
-  }),
+  useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
+    const kind = queryKey.includes('workers')
+      ? 'workers'
+      : queryKey.includes('waiting')
+        ? 'waiting'
+        : queryKey.includes('overdue')
+          ? 'overdue'
+          : queryKey.includes('detail')
+            ? 'detail'
+            : 'other'
+    if (kind === 'workers') {
+      return {
+        data: [{ userId: 'u1', name: 'Ali', worker: true, phone: null }],
+        isLoading: false,
+        refetch: vi.fn(),
+      }
+    }
+    if (kind === 'waiting') return { data: { orders: [], formats: [] }, isLoading: false, refetch: vi.fn() }
+    if (kind === 'overdue') return { data: { items: [] }, isLoading: false, refetch: vi.fn() }
+    return { data: undefined, isLoading: false, refetch: vi.fn() }
+  },
 }))
 vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => ({}) }))
 vi.mock('@/auth/auth-context', () => ({
@@ -103,8 +119,14 @@ vi.mock('@/lib/wms-handout-api', async (orig) => ({
     }
   }),
   fetchHandoutWorkers: vi.fn(),
+  fetchOverdueHandouts: vi.fn(async () => ({ items: [] })),
+  addHandoutLines: vi.fn(),
+  fetchHandout: vi.fn(),
 }))
 vi.mock('@/lib/team-api', () => ({ createEmployee: vi.fn() }))
+vi.mock('./HandoutFinishDialog', () => ({
+  HandoutFinishDialog: () => null,
+}))
 vi.mock('@afterlead/ui', async (orig) => ({
   ...(await orig<typeof import('@afterlead/ui')>()),
   toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
@@ -233,7 +255,7 @@ describe('HandoutOpenDialog', () => {
     })
     typeInto(input('wmsHandout.plan.size|n=3'), '2')
     expect(submitBtn()!.disabled).toBe(true)
-    expect(document.querySelector('[title*="wmsHandout.open.over"]')).toBeTruthy()
+    expect(document.querySelector('[title*="wmsHandout.open.stockInsufficient"]')).toBeTruthy()
   })
 
   it('shows define packs in the row menu when the product has no pack formats', async () => {

@@ -224,7 +224,7 @@ function ModalFooter({
   hint?: React.ReactNode
   cancelLabel?: string
   onCancel?: () => void
-  confirmLabel?: string
+  confirmLabel?: React.ReactNode
   onConfirm?: () => void
   confirmDisabled?: boolean
   confirmLoading?: boolean

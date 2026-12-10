@@ -459,6 +459,8 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
             : null
         }
         openHandouts={items}
+        onSeeHandout={(id) => set({ h: id })}
+        onHandoutClosed={(h) => refreshed(h)}
         onDone={(h) => {
           refreshed(h)
           set({ h: h.id })
