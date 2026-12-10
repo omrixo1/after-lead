@@ -226,7 +226,7 @@ export function HandoutOpenDialog(props: Props) {
 
   return (
     <Modal open={props.open} onOpenChange={(v) => !v && close()}>
-      <ModalContent size="md" anchor="top" className="sm:!max-w-[560px]">
+      <ModalContent size="md" className="sm:!max-w-[560px]">
         {props.open ? (
           <OpenShell
             key={`${props.topUp?.id ?? 'new'}:${props.seedLines?.map((s) => s.variantId).join(',') ?? ''}`}

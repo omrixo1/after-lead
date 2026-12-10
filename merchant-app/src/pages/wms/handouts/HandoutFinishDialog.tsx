@@ -93,7 +93,7 @@ export function HandoutFinishDialog(props: Props) {
   const [busy, setBusy] = useState(false)
   return (
     <Modal open={props.open && props.handoutId != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <ModalContent size="lg" anchor="top" className="sm:!max-w-[860px]">
+      <ModalContent size="lg" className="sm:!max-w-[860px]">
         {props.open && props.handoutId != null ? (
           <TooltipProvider delayDuration={200}>
             <RetourShell key={props.handoutId} {...props} handoutId={props.handoutId} busy={busy} setBusy={setBusy} />
@@ -402,8 +402,6 @@ function RetourBody({
     name: titleName,
     ofName: frenchDe(titleName),
   })
-
-  const closePrimary = overdue
 
   if (closed) {
     return (
@@ -716,32 +714,17 @@ function RetourBody({
         }
         cancelLabel={t('common.cancel')}
         onCancel={close}
-        {...(closePrimary
-          ? {
-              secondaryLabel: t('wmsHandout.retour.save'),
-              onSecondary: () => void submit(false),
-              secondaryDisabled: busy || saveBlocked || lines.length === 0,
-              secondaryDisabledReason: saveDisabledReason,
-              secondaryLoading: busy,
-              confirmLabel: t('wmsHandout.retour.close'),
-              onConfirm: () => void submit(true),
-              confirmDisabled: busy || closeBlocked || lines.length === 0,
-              confirmDisabledReason: closeDisabledReason,
-              confirmLoading: busy,
-              confirmTone: stillHeld > 0 ? ('danger' as const) : ('default' as const),
-            }
-          : {
-              secondaryLabel: t('wmsHandout.retour.close'),
-              onSecondary: () => void submit(true),
-              secondaryDisabled: busy || closeBlocked || lines.length === 0,
-              secondaryDisabledReason: closeDisabledReason,
-              secondaryLoading: busy,
-              confirmLabel: t('wmsHandout.retour.save'),
-              onConfirm: () => void submit(false),
-              confirmDisabled: busy || saveBlocked || lines.length === 0,
-              confirmDisabledReason: saveDisabledReason,
-              confirmLoading: busy,
-            })}
+        secondaryLabel={t('wmsHandout.retour.save')}
+        onSecondary={() => void submit(false)}
+        secondaryDisabled={busy || saveBlocked || lines.length === 0}
+        secondaryDisabledReason={saveDisabledReason}
+        secondaryLoading={busy}
+        confirmLabel={t('wmsHandout.retour.close')}
+        onConfirm={() => void submit(true)}
+        confirmDisabled={busy || closeBlocked || lines.length === 0}
+        confirmDisabledReason={closeDisabledReason}
+        confirmLoading={busy}
+        confirmTone={overdue || stillHeld > 0 ? 'danger' : 'default'}
       />
     </>
   )

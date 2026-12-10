@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { AlertTriangle, XIcon } from "lucide-react"
+import { motion } from "motion/react"
 
 import { cn } from "../cn"
 import { Button } from "./button"
@@ -22,69 +23,88 @@ const SIZE_MAX: Record<ModalSize, string> = {
   lg: "sm:max-w-[760px]",
 }
 
+/** Radix Content + Motion layout; omit React drag handlers that clash with Motion's. */
+type ModalContentProps = Omit<
+  React.ComponentProps<typeof DialogPrimitive.Content>,
+  "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart"
+> & {
+  size?: ModalSize
+  /** @deprecated Always centred; kept for call-site compat. */
+  anchor?: "center" | "top"
+  overlayClassName?: string
+  animated?: boolean
+}
+
+const MotionDialogContent = motion.create(DialogPrimitive.Content)
+
 /**
  * Centered modal shell (Radix Dialog).
- * Desktop: sm 400 / md 600 / lg 760. Mobile &lt; 640px: full-screen bottom sheet.
+ * Desktop: horizontally + vertically centred, max 85 vh; height changes animate 200 ms (layout).
+ * Mobile &lt; 640px: bottom sheet, full width, max 90 vh. Header/footer stay put; body scrolls.
  */
 function ModalContent({
   className,
   overlayClassName,
   size = "md",
-  /** `center` (default) or `top` — top stays pinned so growing content scrolls inside instead of recentering. */
-  anchor = "center",
+  anchor: _anchor = "center",
   animated = true,
   children,
   onKeyDown,
   onOpenAutoFocus,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  size?: ModalSize
-  anchor?: "center" | "top"
-  overlayClassName?: string
-  animated?: boolean
-}) {
+}: ModalContentProps) {
+  void _anchor
   return (
     <DialogPortal>
       <DialogOverlay data-al-backdrop={animated ? "" : undefined} className={overlayClassName} />
-      <DialogPrimitive.Content
-        data-slot="dialog-content"
-        data-al-dialog={animated ? "" : undefined}
-        data-modal-size={size}
-        data-modal-anchor={anchor}
-        className={cn(
-          // Mobile: bottom sheet full-bleed
-          "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(96dvh,100%)] w-full flex-col overflow-hidden rounded-t-2xl border-0 bg-card shadow-[var(--shadow-modal)] outline-none",
-          // Desktop: centered card — radius 16, shadow-modal (§5)
-          "sm:inset-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:rounded-2xl",
-          anchor === "top"
-            ? "sm:top-[8vh] sm:max-h-[min(84vh,calc(100dvh-4rem))] sm:translate-y-0"
-            : "sm:top-1/2 sm:max-h-[min(90vh,calc(100dvh-2rem))] sm:-translate-y-1/2",
-          SIZE_MAX[size],
-          className,
-        )}
-        onKeyDown={(event) => {
-          onKeyDown?.(event)
-          submitDialogOnEnter(event)
-        }}
-        onOpenAutoFocus={(event) => {
-          if (onOpenAutoFocus) {
-            onOpenAutoFocus(event)
-            return
-          }
-          // Focus the first text-like field inside the body.
-          const root = event.currentTarget as HTMLElement | null
-          const field = root?.querySelector<HTMLElement>(
-            '[data-slot="modal-body"] input:not([type="hidden"]):not([disabled]), [data-slot="modal-body"] textarea:not([disabled]), [data-slot="modal-body"] [role="combobox"]:not([disabled])',
-          )
-          if (field) {
-            event.preventDefault()
-            field.focus()
-          }
-        }}
-        {...props}
+      {/* Flex shell keeps the card centred when its height grows (no translate-Y jump). */}
+      <div
+        data-slot="modal-center"
+        className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       >
-        {children}
-      </DialogPrimitive.Content>
+        <MotionDialogContent
+          layout={animated}
+          transition={
+            animated
+              ? { layout: { duration: 0.2, ease: [0.2, 0, 0, 1] } }
+              : undefined
+          }
+          data-slot="dialog-content"
+          data-al-dialog={animated ? "" : undefined}
+          data-modal-size={size}
+          className={cn(
+            "pointer-events-auto relative flex w-full flex-col overflow-hidden border-0 bg-card shadow-[var(--shadow-modal)] outline-none",
+            // Mobile: bottom sheet, max 90 vh
+            "max-h-[90dvh] rounded-t-2xl",
+            // Desktop: centred card, max 85 vh — radius 16, shadow-modal (§5)
+            "sm:max-h-[85vh] sm:w-[calc(100vw-2rem)] sm:rounded-2xl",
+            SIZE_MAX[size],
+            className,
+          )}
+          onKeyDown={(event) => {
+            onKeyDown?.(event)
+            submitDialogOnEnter(event)
+          }}
+          onOpenAutoFocus={(event) => {
+            if (onOpenAutoFocus) {
+              onOpenAutoFocus(event)
+              return
+            }
+            // Focus the first text-like field inside the body.
+            const root = event.currentTarget as HTMLElement | null
+            const field = root?.querySelector<HTMLElement>(
+              '[data-slot="modal-body"] input:not([type="hidden"]):not([disabled]), [data-slot="modal-body"] textarea:not([disabled]), [data-slot="modal-body"] [role="combobox"]:not([disabled])',
+            )
+            if (field) {
+              event.preventDefault()
+              field.focus()
+            }
+          }}
+          {...props}
+        >
+          {children}
+        </MotionDialogContent>
+      </div>
     </DialogPortal>
   )
 }

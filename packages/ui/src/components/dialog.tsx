@@ -100,23 +100,29 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay data-al-backdrop={animated ? "" : undefined} className={overlayClassName} />
-      <DialogPrimitive.Content
-        data-slot="dialog-content"
-        data-al-dialog={animated ? "" : undefined}
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(96dvh,100%)] w-full flex-col overflow-hidden rounded-t-2xl border-0 bg-card p-0 shadow-[var(--shadow-modal)] outline-none",
-          "sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[min(90vh,calc(100dvh-2rem))] sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl",
-          sizeMax,
-          className,
-        )}
-        onKeyDown={(event) => {
-          onKeyDown?.(event)
-          submitDialogOnEnter(event)
-        }}
-        {...props}
+      <div
+        data-slot="modal-center"
+        className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       >
-        {children}
-      </DialogPrimitive.Content>
+        <DialogPrimitive.Content
+          data-slot="dialog-content"
+          data-al-dialog={animated ? "" : undefined}
+          className={cn(
+            "pointer-events-auto relative flex w-full flex-col overflow-hidden border-0 bg-card p-0 shadow-[var(--shadow-modal)] outline-none",
+            "max-h-[90dvh] rounded-t-2xl",
+            "sm:max-h-[85vh] sm:w-[calc(100vw-2rem)] sm:rounded-2xl",
+            sizeMax,
+            className,
+          )}
+          onKeyDown={(event) => {
+            onKeyDown?.(event)
+            submitDialogOnEnter(event)
+          }}
+          {...props}
+        >
+          {children}
+        </DialogPrimitive.Content>
+      </div>
     </DialogPortal>
   )
 }
