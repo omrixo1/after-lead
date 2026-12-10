@@ -211,6 +211,11 @@ function ModalFooter({
   hint,
   cancelLabel,
   onCancel,
+  secondaryLabel,
+  onSecondary,
+  secondaryDisabled,
+  secondaryLoading,
+  secondaryDisabledReason,
   confirmLabel,
   onConfirm,
   confirmDisabled,
@@ -224,6 +229,12 @@ function ModalFooter({
   hint?: React.ReactNode
   cancelLabel?: string
   onCancel?: () => void
+  /** Optional middle action (e.g. Enregistrer next to Clôturer). */
+  secondaryLabel?: React.ReactNode
+  onSecondary?: () => void
+  secondaryDisabled?: boolean
+  secondaryLoading?: boolean
+  secondaryDisabledReason?: string
   confirmLabel?: React.ReactNode
   onConfirm?: () => void
   confirmDisabled?: boolean
@@ -233,7 +244,7 @@ function ModalFooter({
   confirmTone?: "default" | "danger"
   confirmType?: "button" | "submit"
 }) {
-  const hasSlots = cancelLabel != null || confirmLabel != null
+  const hasSlots = cancelLabel != null || confirmLabel != null || secondaryLabel != null
   return (
     <div
       data-slot="dialog-footer"
@@ -264,6 +275,19 @@ function ModalFooter({
                 </Button>
               </DialogClose>
             )
+          ) : null}
+          {secondaryLabel != null ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={secondaryDisabled}
+              loading={secondaryLoading}
+              disabledReason={secondaryDisabled ? secondaryDisabledReason : undefined}
+              onClick={onSecondary}
+            >
+              {secondaryLabel}
+            </Button>
           ) : null}
           {confirmLabel != null ? (
             <Button

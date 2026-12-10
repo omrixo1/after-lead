@@ -28,7 +28,7 @@ vi.mock('@/lib/wms-handout-api', async (orig) => ({
   ...(await orig<typeof import('@/lib/wms-handout-api')>()),
   finishHandout: vi.fn(async (_t: string, _id: string, body: Record<string, unknown>) => {
     state.sent = body
-    return { ...handoutDone }
+    return { ...handoutDone, status: body.close === false ? 'OPEN' : 'CLOSED' }
   }),
 }))
 
@@ -89,7 +89,6 @@ const day = {
   ],
 } as unknown as HandoutDetail
 
-/** Typing into a controlled React input: native setter + input event. */
 function typeInto(el: HTMLInputElement, value: string) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
@@ -108,7 +107,6 @@ function installPointerCapture() {
   if (!proto.releasePointerCapture) proto.releasePointerCapture = () => undefined
 }
 
-/** Radix Select: open the labelled trigger and choose an option by its text. */
 async function pickOption(label: string, optionText: string) {
   installPointerCapture()
   const trigger = document.body.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
@@ -128,31 +126,35 @@ async function pickOption(label: string, optionText: string) {
   })
 }
 const input = (label: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
-const submitBtn = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'wmsHandout.finish.submit')!
+const btn = (label: string) => [...document.body.querySelectorAll('button')].find((b) => b.textContent === label)!
 
-describe('Fin de journée', () => {
+describe('Retour (declare + close)', () => {
   beforeEach(() => {
     state.sent = null
     state.off = true
     document.body.innerHTML = ''
   })
 
-  it('pre-fills bags from the morning split; 1 damaged → 2 loose; reconciled; one call; no location picker (WMS off)', async () => {
+  it('pre-fills bags; never auto-balances rendus; rest-good link; Enregistrer leaves open', async () => {
     mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
+    expect(document.body.textContent).toContain('wmsHandout.retour.title')
     expect(document.body.textContent).not.toContain('wmsHandout.return.to')
-    // Only real plan formats (×2 / ×3) — no invented Unité.
     expect(input('Ski Wax x2').value).toBe('2')
     expect(input('Ski Wax x3').value).toBe('1')
+    expect(input('wmsHandout.finish.loose').value).toBe('0')
+    // Held left = 10 − 7 = 3
+    expect(document.body.textContent).toContain('wmsHandout.retour.restGood')
+    await act(async () => {
+      ;[...document.body.querySelectorAll('button')]
+        .find((b) => b.textContent === 'wmsHandout.retour.restGood')!
+        .click()
+    })
     expect(input('wmsHandout.finish.loose').value).toBe('3')
-    expect(document.body.querySelector('input[aria-label="Ski Wax x1"]')).toBeNull()
-    // The packer hands back one damaged unit: « rendus bons » follows (10 = 4 + 3 + 2 + 1).
-    typeInto(input('wmsHandout.finish.damaged'), '1')
-    expect(input('wmsHandout.finish.loose').value).toBe('2')
-    expect(document.body.querySelector('[aria-label="wmsHandout.finish.reconciled"]')).not.toBeNull()
-    // Damage note optional; reason defaults to OTHER on save.
-    expect(submitBtn().disabled).toBe(false)
-    await act(async () => submitBtn().click())
+    // Mid-shift: Enregistrer is primary
+    expect(btn('wmsHandout.retour.save').disabled).toBe(false)
+    await act(async () => btn('wmsHandout.retour.save').click())
     expect(state.sent).toMatchObject({
+      close: false,
       lines: [
         {
           variantId: 'v1',
@@ -160,51 +162,43 @@ describe('Fin de journée', () => {
             { size: 2, count: 2 },
             { size: 3, count: 1 },
           ],
-          good: 2,
-          damaged: 1,
-          damageReason: 'OTHER',
+          good: 3,
+          damaged: 0,
         },
       ],
-      toLocationId: null,
-      gapReason: null,
-      chargeGapToWorker: null,
     })
-    expect(typeof state.sent?.clientMutationId).toBe('string')
   })
 
-  it('a gap needs a reason (OTHER also a note) and is sent with charge flag', async () => {
-    mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
-    typeInto(input('wmsHandout.finish.loose'), '1') // 4 + 3 + 1 = 8 of 10 → 2 missing
-    expect(document.body.textContent).toContain('wmsHandout.finish.gapMissing|n=2')
-    expect(submitBtn().disabled).toBe(true)
-    await pickOption('wmsHandout.finish.gap.reason', 'wmsHandout.finish.gap.OTHER')
-    expect(submitBtn().disabled).toBe(true) // « Autre » needs a note
-    const note = document.body.querySelector<HTMLTextAreaElement>('textarea')!
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, 'carton mouillé')
-      note.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    expect(submitBtn().disabled).toBe(false)
-    await act(async () => submitBtn().click())
+  it('Clôturer with leftover requires gap reason; overdue makes Clôturer primary', async () => {
+    mount(<HandoutFinishDialog open overdue handout={day} onClose={() => undefined} onDone={() => undefined} />)
+    // Prefill leaves 3 held → gap block for close
+    expect(document.body.textContent).toContain('wmsHandout.finish.gap.reason')
+    expect(btn('wmsHandout.retour.close').disabled).toBe(true)
+    await pickOption('wmsHandout.finish.gap.reason', 'wmsHandout.finish.gap.LOST')
+    expect(btn('wmsHandout.retour.close').disabled).toBe(false)
+    await act(async () => btn('wmsHandout.retour.close').click())
     expect(state.sent).toMatchObject({
-      gapReason: 'OTHER',
-      gapNote: 'carton mouillé',
+      close: true,
+      gapReason: 'LOST',
       chargeGapToWorker: true,
     })
   })
 
-  it('more units than the packer holds: « N en trop » and the button is blocked', () => {
+  it('more units than held blocks both actions', () => {
     mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
-    typeInto(input('Ski Wax x2'), '6') // 12 + 3 + 3 loose > 10
-    expect(document.body.textContent).toContain('wmsHandout.finish.gapExtra')
-    expect(submitBtn().disabled).toBe(true)
+    typeInto(input('Ski Wax x2'), '6')
+    expect(btn('wmsHandout.retour.save').disabled).toBe(true)
+    expect(btn('wmsHandout.retour.close').disabled).toBe(true)
   })
 
-  it('WMS on: the shelf picker for loose units stays', () => {
+  it('WMS on: the shelf picker for loose units stays', async () => {
     state.off = false
     mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
-    typeInto(input('wmsHandout.finish.damaged'), '0')
-    // Loose > 0 with WMS on shows the location picker (prefill already leaves 3 loose).
+    await act(async () => {
+      ;[...document.body.querySelectorAll('button')]
+        .find((b) => b.textContent === 'wmsHandout.retour.restGood')!
+        .click()
+    })
     expect(document.body.textContent).toContain('wmsHandout.return.to')
   })
 })

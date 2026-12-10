@@ -1,17 +1,15 @@
 import type { MessageKey } from '@/lib/i18n'
-import type { HandoutDamageReason, HandoutGapReason, HandoutLine, PackTemplate } from '@/lib/wms-handout-api'
+import type { HandoutDamageReason, HandoutDetail, HandoutGapReason, HandoutLine, PackTemplate } from '@/lib/wms-handout-api'
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
-/** One product's end-of-day entry. */
+/** One product's retour entry — never auto-balances columns. */
 export type FinishRow = {
   /** Bags made now, by size (1 = Unité). */
   bags: Record<number, number>
   /** Sizes the agent typed himself: stop pre-filling them. */
   bagsTouched: boolean
   good: number
-  /** « Rendus bons » typed by the agent: stop deriving it from the rest. */
-  goodTouched: boolean
   damaged: number
   note: string
 }
@@ -20,7 +18,6 @@ export const EMPTY_FINISH_ROW: FinishRow = {
   bags: {},
   bagsTouched: false,
   good: 0,
-  goodTouched: false,
   damaged: 0,
   note: '',
 }
@@ -49,6 +46,7 @@ export function finishSizes(
 
 /**
  * Bags pre-filled from the morning split (targets − already declared), never more units than the packer still holds.
+ * Does not touch « Rendus » / « Endommagés ».
  */
 export function prefillBags(line: Pick<HandoutLine, 'held' | 'plan'>): Record<number, number> {
   const out: Record<number, number> = {}
@@ -68,40 +66,78 @@ export function bagUnits(bags: Record<number, number>): number {
   return Object.entries(bags).reduce((s, [size, n]) => s + Number(size) * (n || 0), 0)
 }
 
-/** The row as the dialog shows it: the pre-filled split until touched, « Rendus » = what is left until touched. */
+/** Prefill bags until touched; good/damaged stay as typed (no auto-balance). */
 export function effectiveRow(line: Pick<HandoutLine, 'held' | 'plan'>, row: FinishRow | undefined): FinishRow {
   const r = row ?? EMPTY_FINISH_ROW
   const bags = r.bagsTouched ? r.bags : prefillBags(line)
-  const good = r.goodTouched ? r.good : Math.max(0, line.held - bagUnits(bags) - r.damaged)
-  return { ...r, bags, good }
+  return { ...r, bags }
+}
+
+/** Units still with the packer after this entry (incl. mixed consumption for the variant). */
+export function heldRemaining(
+  line: Pick<HandoutLine, 'held'>,
+  row: Pick<FinishRow, 'bags' | 'good' | 'damaged'>,
+  mixedUnits = 0,
+): number {
+  return line.held - bagUnits(row.bags) - row.good - row.damaged - mixedUnits
 }
 
 /**
- * Live reconciliation.
- * Display écart = accounted − sorti (taken): 0 ok, < 0 missing, > 0 surplus.
- * Server still books against `held` (sorti − already accounted earlier).
+ * Live reconciliation against taken.
+ * Display écart = accounted − sorti: 0 ok, < 0 missing, > 0 surplus.
  */
-export function reconcileRow(line: Pick<HandoutLine, 'held' | 'taken'>, row: Pick<FinishRow, 'bags' | 'good' | 'damaged'>) {
+export function reconcileRow(
+  line: Pick<HandoutLine, 'held' | 'taken'>,
+  row: Pick<FinishRow, 'bags' | 'good' | 'damaged'>,
+  mixedUnits = 0,
+) {
   const bagsNow = bagUnits(row.bags)
   const alreadyDone = Math.max(0, line.taken - line.held)
-  const countedNow = bagsNow + row.good + row.damaged
+  const countedNow = bagsNow + row.good + row.damaged + mixedUnits
   const accounted = alreadyDone + countedNow
-  /** Server gap on remaining held (positive = missing). */
-  const heldGap = line.held - countedNow
-  /** UI écart: negative = manquant, positive = en trop. */
+  const heldLeft = line.held - countedNow
   const ecart = accounted - line.taken
   return {
     bagsNow,
     alreadyDone,
     countedNow,
     accounted,
-    heldGap,
+    heldLeft,
+    heldGap: heldLeft,
     ecart,
     missing: Math.max(0, -ecart),
     extra: Math.max(0, ecart),
     /** @deprecated use missing/extra/ecart */
-    gap: heldGap,
+    gap: heldLeft,
   }
+}
+
+/** Mixed templates the packer's held stock can still make (multi-line only). */
+export function matchingMixedTemplates(templates: PackTemplate[], handout: HandoutDetail) {
+  const held = new Map(handout.lines.map((l) => [l.variantId, l.held]))
+  return templates
+    .filter((t) => t.active && t.lines.length > 1)
+    .map((t) => ({
+      ...t,
+      maxParcels: Math.min(...t.lines.map((l) => Math.floor((held.get(l.variantId) ?? 0) / l.qty))),
+    }))
+    .filter((t) => t.maxParcels > 0)
+}
+
+/** Units of a variant consumed by current mixed steppers. */
+export function mixedUnitsForVariant(
+  mixed: Record<string, number>,
+  templates: Array<Pick<PackTemplate, 'id' | 'lines'>>,
+  variantId: string,
+): number {
+  let n = 0
+  for (const t of templates) {
+    const parcels = mixed[t.id] ?? 0
+    if (parcels <= 0) continue
+    const line = t.lines.find((l) => l.variantId === variantId)
+    if (line) n += line.qty * parcels
+  }
+  return n
 }
 
 export const GAP_CODE = /^\[(LOST|RECOUNT|OTHER)\](?:\[(CHARGE|NO_CHARGE)\])?\s*/
@@ -138,6 +174,11 @@ export function closeNoteText(t: T, note: string | null | undefined): string {
   const { code, text } = parseCloseNote(note)
   const label = code ? t(`wmsHandout.finish.gap.${code}`) : ''
   return [label, text].filter(Boolean).join(' — ')
+}
+
+/** Proper plural: 1 sac / 5 sacs (never sac(s)). */
+export function bagsLabel(t: T, n: number): string {
+  return n === 1 ? t('wmsHandout.retour.bagsOne', { n }) : t('wmsHandout.retour.bagsMany', { n })
 }
 
 export type { HandoutDamageReason }

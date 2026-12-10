@@ -1196,6 +1196,7 @@ function OpenShell({
       <HandoutFinishDialog
         open={finishHandout != null}
         handout={finishHandout}
+        overdue
         onClose={() => setFinishHandout(null)}
         onDone={(h) => {
           setFinishHandout(null)

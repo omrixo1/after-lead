@@ -10,12 +10,12 @@ export async function timedPrepFetch<T>(label: string, run: () => PromiseLike<T>
   }
 }
 
-/** Log handout finish transaction timing (`[prep.finish] save=312ms`). */
-export async function timedFinishSave<T>(run: () => PromiseLike<T>): Promise<T> {
+/** Log handout finish/retour transaction timing (`[prep.finish] save=312ms` / `close=…`). */
+export async function timedFinishSave<T>(run: () => PromiseLike<T>, action: 'save' | 'close' = 'close'): Promise<T> {
   const t0 = performance.now()
   try {
     return await run()
   } finally {
-    console.info(`[prep.finish] save=${Math.round(performance.now() - t0)}ms`)
+    console.info(`[prep.finish] ${action}=${Math.round(performance.now() - t0)}ms`)
   }
 }

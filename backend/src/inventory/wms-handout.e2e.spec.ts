@@ -748,5 +748,29 @@ describe('Dotations + colis prêts', () => {
       expect(second.body.id).toBe(first.body.id)
       expect(await prisma.inventoryMovement.count({ where: { handoutId: h.id, reasonCode: 'handoutReturn' } })).toBe(1)
     })
+
+    it('Enregistrer (close:false) declares bags, leaves the handout open, leftover stays held', async () => {
+      const h = await openFor('Finisher Save', 10)
+      const before = await totalOnHand(variantD)
+      const stockBefore = (await parcelStock((await tpl(2)).id))?.qtyParcels ?? 0
+      const saved = await owner('POST', path(h.id), {
+        close: false,
+        lines: [{ variantId: variantD, bags: [{ size: 2, count: 2 }], good: 1 }],
+      })
+      expect(saved.status).toBe(201)
+      expect(saved.body).toMatchObject({ status: 'OPEN' })
+      expect(saved.body.totals).toMatchObject({ prepacked: 4, returnedGood: 1, held: 5, lost: 0 })
+      expect((await parcelStock((await tpl(2)).id))?.qtyParcels ?? 0).toBe(stockBefore + 2)
+      // Bags + returns stay in the warehouse (prepack / shelf) — stock is not written off.
+      expect(await totalOnHand(variantD)).toBe(before)
+      // Closing afterwards still works on the remainder.
+      const closed = await owner('POST', path(h.id), {
+        close: true,
+        lines: [{ variantId: variantD, good: 5 }],
+      })
+      expect(closed.status).toBe(201)
+      expect(closed.body).toMatchObject({ status: 'CLOSED' })
+      expect(closed.body.totals).toMatchObject({ returnedGood: 6, held: 0, lost: 0 })
+    })
   })
 })

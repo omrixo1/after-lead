@@ -49,13 +49,20 @@ export type FinishLineInput = {
 }
 export type FinishInput = {
   lines: FinishLineInput[]
+  /** Mixed multi-line pack models declared in the same step (templateId + parcel count). */
+  mixedBags?: Array<{ templateId: string; parcels: number }> | null
   /** Shelf for the loose good units (locations ON only; default shelf otherwise). */
   toLocationId?: string | null
-  /** Required when units are missing. */
+  /** Required when units are missing and close is true. */
   gapReason?: string | null
   gapNote?: string | null
   /** Journal: attribute the gap to the packer (default true). Stock is still written off. */
   chargeGapToWorker?: boolean | null
+  /**
+   * true (default) = close the handout (gap reason required if units remain).
+   * false = mid-shift save: declare bags + optional returns/damage, leave open (leftover stays held).
+   */
+  close?: boolean | null
   clientMutationId?: string
 }
 
@@ -1149,14 +1156,15 @@ export class WmsHandoutService {
   // ——— End of day (one step: bags + loose units + damaged + close) ———
 
   /**
-   * « Fin de journée »: the packer hands back three things at once — packed bags, loose good units, damaged units.
-   * One transaction: creates the bags (Ready parcels), returns the loose units to the warehouse stock, books the
-   * damaged ones, writes off any gap (reason required) and closes the dotation. The gap stays on the packer's stats.
-   * Units entered above what he still holds are refused (stock cannot be invented here).
+   * « Retour »: declare bags (+ optional mixed) + optional returns/damage in one transaction.
+   * `close: true` (default) also books any gap and closes the handout.
+   * `close: false` leaves leftover units held (mid-shift Enregistrer).
+   * Declared bags promote awaiting orders FIFO the same way as `/prepack`.
    */
   async finish(tenantId: string, actorUserId: string, handoutId: string, body: FinishInput) {
     const mutationId = body?.clientMutationId?.trim() || null
-    const idemKey = `handout:finish:${handoutId}:${mutationId}`
+    const doClose = body?.close !== false
+    const idemKey = `handout:finish:${handoutId}:${doClose ? 'close' : 'save'}:${mutationId}`
     if (mutationId) {
       const cached = await this.readIdempotent(tenantId, actorUserId, idemKey)
       if (cached) return cached as unknown as Awaited<ReturnType<WmsHandoutService['detail']>>
@@ -1174,11 +1182,48 @@ export class WmsHandoutService {
       input.set(id, raw)
     }
 
+    // Mixed multi-line templates declared in the same step.
+    type MixedPlan = {
+      tpl: { id: string; code: string; name: string; lines: Array<{ variantId: string; qty: number }> }
+      parcels: number
+    }
+    const mixedPlans: MixedPlan[] = []
+    const mixedUnits = new Map<string, number>()
+    const mixedRaw = Array.isArray(body?.mixedBags) ? body.mixedBags : []
+    if (mixedRaw.length) {
+      const ids = [...new Set(mixedRaw.map((m) => String(m?.templateId ?? '')).filter(Boolean))]
+      const found = await this.prisma.wmsPackTemplate.findMany({
+        where: { tenantId, id: { in: ids }, active: true },
+        include: { lines: true },
+      })
+      const byId = new Map(found.map((t) => [t.id, t]))
+      for (const raw of mixedRaw) {
+        const parcels = positiveInt(raw?.parcels)
+        if (!parcels) continue
+        const tpl = byId.get(String(raw?.templateId ?? ''))
+        if (!tpl) throw new NotFoundException(apiMessage('prepack.templateNotFound'))
+        if (tpl.lines.length < 2) {
+          throw new BadRequestException(apiMessage('handout.planBadFormat', { sku: tpl.code, size: 0 }))
+        }
+        for (const l of tpl.lines) {
+          if (!h.lines.some((hl) => hl.variantId === l.variantId)) {
+            throw new BadRequestException(apiMessage('inventory.variantNotFound'))
+          }
+          mixedUnits.set(l.variantId, (mixedUnits.get(l.variantId) ?? 0) + l.qty * parcels)
+        }
+        mixedPlans.push({
+          tpl: { id: tpl.id, code: tpl.code, name: tpl.name, lines: tpl.lines.map((l) => ({ variantId: l.variantId, qty: l.qty })) },
+          parcels,
+        })
+      }
+    }
+
     type Plan = {
       line: (typeof h.lines)[number]
       bags: Array<{ size: number; count: number }>
       good: number
       damaged: number
+      mixed: number
       gap: number
       accounted: number
       raw: FinishLineInput | undefined
@@ -1188,7 +1233,8 @@ export class WmsHandoutService {
       const bags = normalizeBags(raw?.bags)
       const good = positiveInt(raw?.good)
       const damaged = positiveInt(raw?.damaged)
-      const accounted = bags.reduce((n, b) => n + b.size * b.count, 0) + good + damaged
+      const mixed = mixedUnits.get(line.variantId) ?? 0
+      const accounted = bags.reduce((n, b) => n + b.size * b.count, 0) + good + damaged + mixed
       const held = heldOf(line)
       if (accounted > held) {
         const label = labels.get(line.variantId)
@@ -1196,27 +1242,28 @@ export class WmsHandoutService {
           apiMessage('handout.notHeld', { sku: label?.sku || label?.title || line.variantId, worker, held, qty: accounted }),
         )
       }
-      // Compact close UI may omit the reason; default to OTHER (optional note still stored).
+      // Compact UI may omit the reason; default to OTHER (optional note still stored).
       if (damaged > 0 && !(HANDOUT_DAMAGE_REASONS as readonly string[]).includes(String(raw?.damageReason))) {
         raw = { ...(raw ?? { variantId: line.variantId }), damageReason: 'OTHER' }
       }
       if (raw?.photoKey && !raw.photoKey.startsWith(`${tenantId}/`)) {
         throw new BadRequestException(apiMessage('handout.photoInvalid'))
       }
-      return { line, bags, good, damaged, gap: held - accounted, accounted, raw }
+      const gap = doClose ? held - accounted : 0
+      return { line, bags, good, damaged, mixed, gap, accounted, raw }
     })
     const missing = plans.reduce((n, p) => n + p.gap, 0)
     const gapReason = String(body?.gapReason ?? '')
     const gapNote = body?.gapNote?.trim().slice(0, 900) || null
     const chargeGapToWorker = body?.chargeGapToWorker !== false
-    if (missing > 0) {
+    if (doClose && missing > 0) {
       if (!(HANDOUT_GAP_REASONS as readonly string[]).includes(gapReason)) {
         throw new BadRequestException(apiMessage('handout.gapReasonRequired', { missing }))
       }
       if (gapReason === 'OTHER' && !gapNote) throw new BadRequestException(apiMessage('handout.noteRequired', { missing }))
     }
     const closeNote =
-      missing > 0
+      doClose && missing > 0
         ? `[${gapReason}][${chargeGapToWorker ? 'CHARGE' : 'NO_CHARGE'}]${gapNote ? ` ${gapNote}` : ''}`.slice(0, 1000)
         : null
 
@@ -1244,8 +1291,9 @@ export class WmsHandoutService {
         }
       }
     }
+    const needsPrepack = bagVariantIds.length > 0 || mixedPlans.length > 0
     const [prepackLoc, goodTarget, damagedLoc] = await Promise.all([
-      bagVariantIds.length ? this.prepack.prepackLocation(tenantId, h.warehouseId) : Promise.resolve(null),
+      needsPrepack ? this.prepack.prepackLocation(tenantId, h.warehouseId) : Promise.resolve(null),
       plans.some((p) => p.good > 0)
         ? this.prepack.assertReturnLocation(tenantId, h.warehouseId, body?.toLocationId ?? null)
         : Promise.resolve(null),
@@ -1256,13 +1304,74 @@ export class WmsHandoutService {
 
     await this.prisma.$transaction(
       async (tx) => {
-        const closed = await tx.wmsHandout.updateMany({
-          where: { id: h.id, tenantId, status: WmsHandoutStatus.OPEN },
-          data: { status: WmsHandoutStatus.CLOSED, closedAt: new Date(), closedByUserId: actorUserId, closeNote },
-        })
-        if (!closed.count) throw new BadRequestException(apiMessage('handout.closed'))
+        if (doClose) {
+          const closed = await tx.wmsHandout.updateMany({
+            where: { id: h.id, tenantId, status: WmsHandoutStatus.OPEN },
+            data: { status: WmsHandoutStatus.CLOSED, closedAt: new Date(), closedByUserId: actorUserId, closeNote },
+          })
+          if (!closed.count) throw new BadRequestException(apiMessage('handout.closed'))
+        } else {
+          const stillOpen = await tx.wmsHandout.count({ where: { id: h.id, tenantId, status: WmsHandoutStatus.OPEN } })
+          if (!stillOpen) throw new BadRequestException(apiMessage('handout.closed'))
+        }
+
+        // Mixed bags first (consume units across variants), then per-line single-product bags / returns.
+        for (const m of mixedPlans) {
+          for (const l of m.tpl.lines) {
+            const need = l.qty * m.parcels
+            const n = await tx.$executeRaw`
+              UPDATE "WmsHandoutLine"
+              SET "qtyPrepacked" = "qtyPrepacked" + ${need}::int, "updatedAt" = CURRENT_TIMESTAMP
+              WHERE "handoutId" = ${h.id} AND "variantId" = ${l.variantId}
+                AND "qtyTaken" - "qtyPrepacked" - "qtyReturnedGood" - "qtyReturnedDamaged" - "qtyLost" >= ${need}::int
+            `
+            if (!n) {
+              const label = labels.get(l.variantId)
+              const line = h.lines.find((x) => x.variantId === l.variantId)
+              throw new BadRequestException(
+                apiMessage('handout.notHeld', {
+                  sku: label?.sku || label?.title || l.variantId,
+                  worker,
+                  held: line ? heldOf(line) : 0,
+                  qty: need,
+                }),
+              )
+            }
+            await this.prepack.moveUnits(tx, {
+              tenantId,
+              warehouseId: h.warehouseId,
+              variantId: l.variantId,
+              fromLocationId: h.locationId,
+              toLocationId: prepackLoc!.id,
+              qty: need,
+              reason: storedReason('prepackDeclare', { code: m.tpl.name, parcels: m.parcels, worker }),
+              actorUserId,
+              handoutId: h.id,
+            })
+          }
+          await tx.$executeRaw`
+            INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "updatedAt")
+            VALUES (${`ps_${h.warehouseId.slice(-8)}_${m.tpl.id}`}, ${tenantId}, ${h.warehouseId}, ${m.tpl.id}, ${m.parcels}::int, CURRENT_TIMESTAMP)
+            ON CONFLICT ("warehouseId", "templateId")
+            DO UPDATE SET "qtyParcels" = "WmsPrepackStock"."qtyParcels" + EXCLUDED."qtyParcels", "updatedAt" = CURRENT_TIMESTAMP
+          `
+          await tx.wmsPrepackBatch.create({
+            data: {
+              tenantId,
+              warehouseId: h.warehouseId,
+              templateId: m.tpl.id,
+              kind: 'PACK',
+              parcels: m.parcels,
+              handoutId: h.id,
+              workerUserId: h.workerUserId,
+              actorUserId,
+            },
+          })
+        }
+
         for (const p of plans) {
           const bagUnits = p.bags.reduce((n, b) => n + b.size * b.count, 0)
+          // Mixed units already incremented qtyPrepacked above — only bag/return/damage/gap here.
           if (bagUnits + p.good + p.damaged + p.gap <= 0) continue
           const need = bagUnits + p.good + p.damaged + p.gap
           const n = await tx.$executeRaw`
@@ -1351,8 +1460,7 @@ export class WmsHandoutService {
     )
 
     this.prepack.notify(tenantId, h.warehouseId)
-    if (plans.some((p) => p.bags.length)) {
-      // FIFO promotion of orders waiting for parcels, off the request path (same as a mid-day declaration).
+    if (needsPrepack) {
       void this.inventorySettings
         .getSettings(tenantId)
         .then((settings) =>
@@ -1363,23 +1471,29 @@ export class WmsHandoutService {
         .catch(() => undefined)
     }
     if (this.activity) {
+      const bagsCount =
+        plans.reduce((n, p) => n + p.bags.reduce((m, b) => m + b.count, 0), 0) +
+        mixedPlans.reduce((n, m) => n + m.parcels, 0)
       await this.activity.append(this.prisma, {
         tenantId,
         actorUserId,
-        action: 'wms.handout.close',
+        action: doClose ? 'wms.handout.close' : 'wms.handout.close',
         entityType: 'WmsHandout',
         entityId: h.id,
-        summaryParams: { worker, missing },
-        description: `Dotation ${worker} clôturée — fin de journée (écart ${missing}${missing > 0 ? `, ${gapReason}${chargeGapToWorker ? '' : ', non imputé'}` : ''})`,
+        summaryParams: { worker, missing: doClose ? missing : 0 },
+        description: doClose
+          ? `Dotation ${worker} clôturée — retour (écart ${missing}${missing > 0 ? `, ${gapReason}${chargeGapToWorker ? '' : ', non imputé'}` : ''})`
+          : `Dotation ${worker} — retour enregistré (${bagsCount} sacs, reste ouvert)`,
         source: AuditSource.WEB,
         metadata: {
           module: 'wms',
           warehouseId: h.warehouseId,
-          missing,
-          gapReason: missing > 0 ? gapReason : null,
-          chargeGapToWorker: missing > 0 ? chargeGapToWorker : null,
+          missing: doClose ? missing : 0,
+          gapReason: doClose && missing > 0 ? gapReason : null,
+          chargeGapToWorker: doClose && missing > 0 ? chargeGapToWorker : null,
           finish: true,
-          bags: plans.reduce((n, p) => n + p.bags.reduce((m, b) => m + b.count, 0), 0),
+          close: doClose,
+          bags: bagsCount,
           returnedGood: plans.reduce((n, p) => n + p.good, 0),
           returnedDamaged: plans.reduce((n, p) => n + p.damaged, 0),
         },

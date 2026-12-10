@@ -39,7 +39,6 @@ import {
   type PrepackWaiting,
 } from '@/lib/wms-handout-api'
 
-import { HandoutDeclareDialog } from './HandoutDeclareDialog'
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { HandoutOpenDialog, type HandoutSeedLine } from './HandoutOpenDialog'
 import { usePrepackWaiting } from './handout-queries'
@@ -53,8 +52,7 @@ const FILTER_CLASS = 'h-9 min-w-[9rem] rounded-lg border border-surface-border b
 type Dialogs =
   | { kind: 'open'; seed?: HandoutSeedLine[] }
   | { kind: 'topUp'; handout: HandoutDetail }
-  | { kind: 'declare'; handout: HandoutDetail }
-  | { kind: 'finish'; handout: HandoutDetail }
+  | { kind: 'finish'; handout: HandoutDetail; overdue?: boolean }
   | null
 
 function seedFromFormat(f: PrepackWaiting['formats'][number]): HandoutSeedLine | null {
@@ -390,11 +388,10 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
                         h={h}
                         overdue={overdueById.get(h.id)}
                         onOpen={(id) => set({ h: id })}
-                        onDeclare={() => {
-                          void fetchHandoutThen(token!, h.id, (detail) => setDialog({ kind: 'declare', handout: detail }))
-                        }}
-                        onClose={() => {
-                          void fetchHandoutThen(token!, h.id, (detail) => setDialog({ kind: 'finish', handout: detail }))
+                        onRetour={() => {
+                          void fetchHandoutThen(token!, h.id, (detail) =>
+                            setDialog({ kind: 'finish', handout: detail, overdue: Boolean(overdueById.get(h.id)) }),
+                          )
                         }}
                       />
                     ))}
@@ -448,8 +445,9 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         handoutId={openId}
         onClose={() => set({ h: null })}
         onTopUp={(h) => setDialog({ kind: 'topUp', handout: h })}
-        onDeclare={(h) => setDialog({ kind: 'declare', handout: h })}
-        onFinish={(h) => setDialog({ kind: 'finish', handout: h })}
+        onRetour={(h) =>
+          setDialog({ kind: 'finish', handout: h, overdue: Boolean(overdueById.get(h.id)) })
+        }
       />
 
       <HandoutOpenDialog
@@ -472,16 +470,10 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
           if (!embedded) void printHandoutSlip(t, h, locale)
         }}
       />
-      <HandoutDeclareDialog
-        open={dialog?.kind === 'declare'}
-        handout={dialog?.kind === 'declare' ? dialog.handout : null}
-        onClose={() => setDialog(null)}
-        onDone={refreshed}
-        noLabels={embedded}
-      />
       <HandoutFinishDialog
         open={dialog?.kind === 'finish'}
         handout={dialog?.kind === 'finish' ? dialog.handout : null}
+        overdue={dialog?.kind === 'finish' ? Boolean(dialog.overdue) : false}
         onClose={() => setDialog(null)}
         onDone={refreshed}
       />
@@ -564,14 +556,12 @@ function HandoutRow({
   h,
   overdue,
   onOpen,
-  onDeclare,
-  onClose,
+  onRetour,
 }: {
   h: HandoutListItem
   overdue?: OverdueHandout
   onOpen: (id: string) => void
-  onDeclare?: () => void
-  onClose?: () => void
+  onRetour?: () => void
 }) {
   const { t } = useI18n()
   const taken = h.totals.taken
@@ -645,20 +635,10 @@ function HandoutRow({
         <GapCell n={gap} open={isOpen} name={h.worker.name} />
       </td>
       <td className="px-3 py-2.5 text-end" onClick={(e) => e.stopPropagation()}>
-        {isOpen ? (
-          <div className="flex justify-end gap-1.5">
-            <Button type="button" size="sm" variant="secondary" onClick={onDeclare}>
-              {t('wmsHandout.packers.declare')}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={overdue ? 'primary' : 'secondary'}
-              onClick={onClose}
-            >
-              {t('wmsHandout.packers.close')}
-            </Button>
-          </div>
+        {isOpen && onRetour ? (
+          <Button type="button" size="sm" variant={overdue ? 'primary' : 'secondary'} onClick={onRetour}>
+            {t('wmsHandout.packers.retour')}
+          </Button>
         ) : null}
       </td>
     </motion.tr>

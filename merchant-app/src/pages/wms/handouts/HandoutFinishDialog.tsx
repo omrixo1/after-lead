@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, ClipboardCheck, Printer } from 'lucide-react'
+import { ClipboardCheck, Printer } from 'lucide-react'
 import { HelpTooltip, ImageThumb, RollingNumber, toast } from '@afterlead/ui'
 import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
 
@@ -37,14 +37,18 @@ import {
 
 import {
   EMPTY_FINISH_ROW,
+  bagsLabel,
   effectiveRow,
   finishSizes,
+  heldRemaining,
+  matchingMixedTemplates,
+  mixedUnitsForVariant,
   reconcileRow,
   type FinishRow,
 } from './handout-finish'
 import { printHandoutSlip } from './handout-print'
 import { Stepper } from './handout-ui'
-import { errText } from './handout-utils'
+import { errText, templateContents } from './handout-utils'
 import { timedFinishSave } from './prep-timing'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
@@ -53,6 +57,8 @@ type Props = {
   onClose: () => void
   handout: HandoutDetail | null
   onDone: (h: HandoutDetail) => void
+  /** Shift over / previous day → Clôturer is primary. */
+  overdue?: boolean
 }
 
 function productLabels(line: HandoutDetail['lines'][number]) {
@@ -67,17 +73,17 @@ function productLabels(line: HandoutDetail['lines'][number]) {
 }
 
 /**
- * « Clôturer la dotation »: compact one-row-per-product close with live écart.
- * One server transaction books bags + returns + damage + gap + close.
+ * Unified « Retour »: declare bags mid-shift (Enregistrer) or close the handout (Clôturer).
+ * One server transaction either way; bags promote awaiting orders FIFO.
  */
 export function HandoutFinishDialog(props: Props) {
   const [busy, setBusy] = useState(false)
   return (
     <Modal open={props.open && props.handout != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <ModalContent size="lg" anchor="top" className="sm:!max-w-[760px]">
+      <ModalContent size="lg" anchor="top" className="sm:!max-w-[860px]">
         {props.open && props.handout != null ? (
           <TooltipProvider delayDuration={200}>
-            <FinishBody key={props.handout.id} {...props} handout={props.handout} busy={busy} setBusy={setBusy} />
+            <RetourBody key={props.handout.id} {...props} handout={props.handout} busy={busy} setBusy={setBusy} />
           </TooltipProvider>
         ) : null}
       </ModalContent>
@@ -85,11 +91,12 @@ export function HandoutFinishDialog(props: Props) {
   )
 }
 
-function FinishBody({
+function RetourBody({
   open,
   onClose,
   handout,
   onDone,
+  overdue = false,
   busy,
   setBusy,
 }: Props & { handout: HandoutDetail; busy: boolean; setBusy: (b: boolean) => void }) {
@@ -99,6 +106,7 @@ function FinishBody({
   const locationsOff = useLocationsOff()
   const { locations } = useReturnLocations(handout.warehouse.id, open && !locationsOff)
   const [rows, setRows] = useState<Record<string, FinishRow>>({})
+  const [mixed, setMixed] = useState<Record<string, number>>({})
   const [toLocationId, setToLocationId] = useState('')
   const [gapReason, setGapReason] = useState<HandoutGapReason | ''>('')
   const [gapNote, setGapNote] = useState('')
@@ -115,34 +123,44 @@ function FinishBody({
     staleTime: 60_000,
   })
   const templates = templatesQ.data ?? []
+  const mixedOptions = matchingMixedTemplates(templates, handout)
   const lines = handout.lines.filter((l) => l.taken > 0)
 
   const view = lines.map((l) => {
     const r = effectiveRow(l, rows[l.variantId])
-    return { l, r, sizes: finishSizes(l, templates), rec: reconcileRow(l, r), labels: productLabels(l) }
+    const mixedU = mixedUnitsForVariant(mixed, mixedOptions, l.variantId)
+    const left = heldRemaining(l, r, mixedU)
+    const rec = reconcileRow(l, r, mixedU)
+    return { l, r, sizes: finishSizes(l, templates), mixedU, left, rec, labels: productLabels(l) }
   })
 
-  const totals = view.reduce(
-    (acc, v) => {
-      acc.taken += v.l.taken
-      acc.packed += v.rec.alreadyDone + v.rec.bagsNow
-      acc.good += v.r.good
-      acc.damaged += v.r.damaged
-      acc.ecart += v.rec.ecart
-      acc.missing += v.rec.missing
-      acc.extra += v.rec.extra
-      return acc
-    },
-    { taken: 0, packed: 0, good: 0, damaged: 0, ecart: 0, missing: 0, extra: 0 },
-  )
+  const bagsNow = view.reduce((n, v) => n + Object.values(v.r.bags).reduce((s, x) => s + (x || 0), 0), 0)
+  const mixedBagsNow = Object.values(mixed).reduce((s, n) => s + (n || 0), 0)
+  const bagsDeclared = bagsNow + mixedBagsNow
+  const goodNow = view.reduce((n, v) => n + v.r.good, 0)
+  const damagedNow = view.reduce((n, v) => n + v.r.damaged, 0)
+  const stillHeld = view.reduce((n, v) => n + Math.max(0, v.left), 0)
+  const extra = view.reduce((n, v) => n + Math.max(0, -v.left), 0)
+  const anyNegative = view.some((v) => v.left < 0)
 
-  const needsGapReason = totals.missing > 0 && !gapReason
-  const needsGapNote = totals.missing > 0 && gapReason === 'OTHER' && !gapNote.trim()
-  const blocked = totals.extra > 0 || needsGapReason || needsGapNote
+  const needsGapForClose = stillHeld > 0
+  const needsGapReason = needsGapForClose && !gapReason
+  const needsGapNote = needsGapForClose && gapReason === 'OTHER' && !gapNote.trim()
+  const hasAnyEntry = bagsDeclared > 0 || goodNow > 0 || damagedNow > 0
 
-  const disabledReason = (() => {
+  const saveBlocked = anyNegative || extra > 0 || !hasAnyEntry
+  const closeBlocked = anyNegative || extra > 0 || needsGapReason || needsGapNote
+
+  const saveDisabledReason = (() => {
     if (busy) return undefined
-    if (totals.extra > 0) return t('wmsHandout.finish.fixExtra')
+    if (anyNegative || extra > 0) return t('wmsHandout.retour.fixExtra')
+    if (!hasAnyEntry) return t('wmsHandout.retour.needEntry')
+    return undefined
+  })()
+
+  const closeDisabledReason = (() => {
+    if (busy) return undefined
+    if (anyNegative || extra > 0) return t('wmsHandout.retour.fixExtra')
     if (needsGapReason) return t('wmsHandout.finish.needGapReason')
     if (needsGapNote) return t('wmsHandout.finish.needGapNote')
     return undefined
@@ -156,45 +174,76 @@ function FinishBody({
     patch(id, { bags: { ...cur, [size]: n }, bagsTouched: true })
   }
 
-  function succeed(h: HandoutDetail) {
-    toast.success(t('wmsHandout.finish.done'))
-    onDone(h)
-    setClosed(h)
+  function restGood(variantId: string) {
+    const v = view.find((x) => x.l.variantId === variantId)
+    if (!v) return
+    const leftIfZeroGood = v.l.held - Object.entries(v.r.bags).reduce((s, [sz, c]) => s + Number(sz) * (c || 0), 0) - v.r.damaged - v.mixedU
+    patch(variantId, { good: Math.max(0, leftIfZeroGood) })
   }
 
-  async function submit() {
-    if (!token || blocked) return
+  function restGoodAll() {
+    for (const v of view) {
+      const leftIfZeroGood =
+        v.l.held -
+        Object.entries(v.r.bags).reduce((s, [sz, c]) => s + Number(sz) * (c || 0), 0) -
+        v.r.damaged -
+        v.mixedU
+      if (leftIfZeroGood > 0) patch(v.l.variantId, { good: leftIfZeroGood })
+    }
+  }
+
+  function succeed(h: HandoutDetail, didClose: boolean) {
+    toast.success(didClose ? t('wmsHandout.finish.done') : t('wmsHandout.retour.saved'))
+    onDone(h)
+    if (didClose) setClosed(h)
+    else onClose()
+  }
+
+  async function submit(doClose: boolean) {
+    if (!token) return
+    if (doClose ? closeBlocked : saveBlocked) return
     setBusy(true)
     setError(null)
     try {
-      const h = await timedFinishSave(() =>
-        finishHandout(token, handout.id, {
-          lines: view.map(({ l, r }) => ({
-            variantId: l.variantId,
-            bags: Object.entries(r.bags)
-              .map(([size, count]) => ({ size: Number(size), count }))
-              .filter((b) => b.count > 0),
-            good: r.good,
-            damaged: r.damaged,
-            damageReason: r.damaged > 0 ? 'OTHER' : null,
-            note: r.damaged > 0 ? damageNote.trim() || r.note.trim() || null : null,
-            photoKey: null,
-            photoMimeType: null,
-          })),
-          toLocationId: locationsOff ? null : toLocationId || null,
-          gapReason: totals.missing > 0 ? (gapReason as HandoutGapReason) : null,
-          gapNote: totals.missing > 0 ? gapNote.trim() || null : null,
-          chargeGapToWorker: totals.missing > 0 ? chargeGap : null,
-          clientMutationId: mutationId.current,
-        }),
+      const h = await timedFinishSave(
+        () =>
+          finishHandout(token, handout.id, {
+            lines: view.map(({ l, r }) => ({
+              variantId: l.variantId,
+              bags: Object.entries(r.bags)
+                .map(([size, count]) => ({ size: Number(size), count }))
+                .filter((b) => b.count > 0),
+              good: r.good,
+              damaged: r.damaged,
+              damageReason: r.damaged > 0 ? 'OTHER' : null,
+              note: r.damaged > 0 ? damageNote.trim() || r.note.trim() || null : null,
+              photoKey: null,
+              photoMimeType: null,
+            })),
+            mixedBags: mixedOptions
+              .map((tpl) => ({ templateId: tpl.id, parcels: mixed[tpl.id] ?? 0 }))
+              .filter((m) => m.parcels > 0),
+            toLocationId: locationsOff ? null : toLocationId || null,
+            gapReason: doClose && needsGapForClose ? (gapReason as HandoutGapReason) : null,
+            gapNote: doClose && needsGapForClose ? gapNote.trim() || null : null,
+            chargeGapToWorker: doClose && needsGapForClose ? chargeGap : null,
+            close: doClose,
+            clientMutationId: mutationId.current,
+          }),
+        doClose ? 'close' : 'save',
       )
-      succeed(h)
+      mutationId.current = newHandoutMutationId()
+      succeed(h, doClose)
     } catch (e) {
       if (e instanceof ApiError && (e.code === 'TIMEOUT' || e.code === 'NETWORK')) {
         try {
           const fresh = await fetchHandout(token, handout.id)
-          if (fresh.status === 'CLOSED') {
-            succeed(fresh)
+          if (doClose && fresh.status === 'CLOSED') {
+            succeed(fresh, true)
+            return
+          }
+          if (!doClose && (fresh.totals.prepacked > handout.totals.prepacked || fresh.totals.returnedGood > handout.totals.returnedGood)) {
+            succeed(fresh, false)
             return
           }
           setError(t('wmsHandout.mutate.unconfirmed'))
@@ -214,10 +263,12 @@ function FinishBody({
   }
 
   const titleName = handout.worker.name
-  const headerTitle = t('wmsHandout.finish.title', {
+  const headerTitle = t('wmsHandout.retour.title', {
     name: titleName,
     ofName: frenchDe(titleName),
   })
+
+  const closePrimary = overdue
 
   if (closed) {
     return (
@@ -254,18 +305,17 @@ function FinishBody({
   return (
     <>
       <ModalHeader
-        tone={totals.missing > 0 ? 'danger' : 'default'}
+        tone={overdue ? 'danger' : 'default'}
         icon={<ClipboardCheck className="size-4" strokeWidth={2} />}
         title={
           <span className="inline-flex items-center gap-1.5">
             <span>{headerTitle}</span>
-            <HelpTooltip text={t('wmsHandout.finish.intro')} />
+            <HelpTooltip text={t('wmsHandout.retour.intro')} />
           </span>
         }
-        description={t('wmsHandout.finish.subtitle', {
+        description={t('wmsHandout.retour.subtitle', {
           when: formatAppDateTime(handout.openedAt),
           taken: handout.totals.taken,
-          warehouse: handout.warehouse.name,
         })}
         onClose={close}
       />
@@ -274,21 +324,23 @@ function FinishBody({
           <p className="text-body-md text-emerald-800 dark:text-emerald-200">{t('wmsHandout.finish.nothingLeft')}</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-surface-border">
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
                 <tr className="border-b border-surface-border bg-surface-2/80">
                   <th className="px-2 py-2 text-start font-medium">{t('wmsHandout.finish.col.product')}</th>
                   <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.sorti')}</th>
-                  <th className="px-2 py-2 text-start font-medium">{t('wmsHandout.finish.bags')}</th>
+                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.retour.already')}</th>
+                  <th className="px-2 py-2 text-start font-medium">{t('wmsHandout.retour.bagsNow')}</th>
                   <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.loose')}</th>
                   <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.damaged')}</th>
-                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.col.gap')}</th>
+                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.retour.held')}</th>
                 </tr>
               </thead>
               <tbody>
                 <AnimatePresence initial={false}>
-                  {view.map(({ l, r, sizes, rec, labels }, i) => {
+                  {view.map(({ l, r, sizes, left, labels }, i) => {
                     const plannedOf = (size: number) => l.plan?.find((p) => p.size === size)?.bags ?? 0
+                    const alreadyBags = (l.plan ?? []).reduce((s, p) => s + p.done, 0)
                     return (
                       <motion.tr
                         key={l.variantId}
@@ -299,33 +351,41 @@ function FinishBody({
                       >
                         <td className="px-2 py-1.5">
                           <div className="flex min-w-0 items-center gap-2">
-                            <ImageThumb
-                              src={l.variant?.imageUrl ?? undefined}
-                              name={labels.variantLabel}
-                              size={32}
-                            />
+                            <ImageThumb src={l.variant?.imageUrl ?? undefined} name={labels.variantLabel} size={32} />
                             <div className="min-w-0 leading-tight">
                               <p className="truncate text-sm font-medium">{labels.variantLabel}</p>
                               {labels.productLine ? (
                                 <p className="truncate text-body-xs text-muted-foreground">{labels.productLine}</p>
                               ) : null}
+                              {left > 0 ? (
+                                <button
+                                  type="button"
+                                  className="mt-0.5 text-body-xs text-primary underline-offset-2 hover:underline"
+                                  disabled={busy}
+                                  onClick={() => restGood(l.variantId)}
+                                >
+                                  {t('wmsHandout.retour.restGood')}
+                                </button>
+                              ) : null}
                             </div>
                           </div>
                         </td>
                         <td className="px-2 py-1.5 text-end tabular-nums text-muted-foreground">{l.taken}</td>
+                        <td className="px-2 py-1.5 text-end tabular-nums text-muted-foreground">
+                          {alreadyBags > 0 ? alreadyBags : l.prepacked}
+                        </td>
                         <td className="px-2 py-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             {sizes.map((size) => {
                               const planned = plannedOf(size)
-                              const label = `x${size}`
                               return (
                                 <label key={size} className="flex items-center gap-1 text-body-xs text-muted-foreground">
                                   <span className="tabular-nums">{t('wmsHandout.plan.size', { n: size })}</span>
                                   <Stepper
-                                    label={`${labels.variantLabel} ${label}`}
+                                    label={`${labels.variantLabel} x${size}`}
                                     title={planned > 0 ? t('wmsHandout.finish.planTip', { n: planned }) : undefined}
                                     value={r.bags[size] ?? 0}
-                                    invalid={rec.extra > 0}
+                                    invalid={left < 0}
                                     disabled={busy || l.held <= 0}
                                     onChange={(n) => setBag(l.variantId, size, n)}
                                   />
@@ -338,33 +398,73 @@ function FinishBody({
                           <Stepper
                             label={t('wmsHandout.finish.loose')}
                             value={r.good}
-                            invalid={rec.extra > 0}
+                            invalid={left < 0}
                             disabled={busy || l.held <= 0}
-                            onChange={(n) => patch(l.variantId, { good: n, goodTouched: true })}
+                            onChange={(n) => patch(l.variantId, { good: n })}
                           />
                         </td>
                         <td className="px-2 py-1.5 text-end">
                           <Stepper
                             label={t('wmsHandout.finish.damaged')}
                             value={r.damaged}
-                            invalid={rec.extra > 0}
+                            invalid={left < 0}
                             disabled={busy || l.held <= 0}
                             onChange={(n) => patch(l.variantId, { damaged: n })}
                           />
                         </td>
                         <td className="px-2 py-1.5 text-end">
-                          <EcartCell ecart={rec.ecart} />
+                          <HeldCell value={left} />
                         </td>
                       </motion.tr>
                     )
                   })}
+                  {mixedOptions.map((tpl, i) => (
+                    <motion.tr
+                      key={tpl.id}
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.16, delay: Math.min((view.length + i) * 0.03, 0.2) }}
+                      className="h-[52px] border-t border-neutral-100 dark:border-white/[0.06]"
+                    >
+                      <td className="px-2 py-1.5" colSpan={3}>
+                        <div className="min-w-0 leading-tight">
+                          <p className="truncate text-sm font-medium">{t('wmsHandout.retour.mixed')}</p>
+                          <p className="truncate text-body-xs text-muted-foreground">
+                            {tpl.name} · {templateContents(tpl)}
+                          </p>
+                        </div>
+                      </td>
+                      <td className="px-2 py-1.5">
+                        <Stepper
+                          label={t('wmsHandout.retour.mixed')}
+                          value={mixed[tpl.id] ?? 0}
+                          max={tpl.maxParcels}
+                          invalid={anyNegative}
+                          disabled={busy}
+                          onChange={(n) => setMixed((prev) => ({ ...prev, [tpl.id]: n }))}
+                        />
+                      </td>
+                      <td className="px-2 py-1.5" colSpan={3} />
+                    </motion.tr>
+                  ))}
                 </AnimatePresence>
               </tbody>
             </table>
           </div>
         )}
 
-        {!locationsOff && totals.good > 0 ? (
+        {stillHeld > 0 ? (
+          <button
+            type="button"
+            className="self-start text-body-sm text-primary underline-offset-2 hover:underline"
+            disabled={busy}
+            onClick={restGoodAll}
+          >
+            {t('wmsHandout.retour.restGoodAll')}
+          </button>
+        ) : null}
+
+        {!locationsOff && goodNow > 0 ? (
           <div className="max-w-xs">
             <ModalFieldLabel>{t('wmsHandout.return.to')}</ModalFieldLabel>
             <Select value={toLocationId || '__default__'} onValueChange={(v) => setToLocationId(v === '__default__' ? '' : v)}>
@@ -385,61 +485,71 @@ function FinishBody({
           </div>
         ) : null}
 
-        {totals.extra > 0 ? <ModalFieldHelp error>{t('wmsHandout.finish.extraBlock', { n: totals.extra })}</ModalFieldHelp> : null}
+        {anyNegative ? <ModalFieldHelp error>{t('wmsHandout.retour.fixExtra')}</ModalFieldHelp> : null}
 
-        {totals.missing > 0 ? (
-          <div className="grid gap-2 rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 dark:border-amber-900/40 dark:bg-amber-950/20">
-            <div>
-              <ModalFieldLabel>{t('wmsHandout.finish.gap.reason')}</ModalFieldLabel>
-              <Select
-                value={gapReason || '__none__'}
-                onValueChange={(v) => {
-                  if (v !== '__none__') setGapReason(v as HandoutGapReason)
-                }}
-              >
-                <SelectTrigger
-                  aria-label={t('wmsHandout.finish.gap.reason')}
-                  className={cn('w-full', !gapReason && 'border-amber-400')}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__" disabled>
-                    {t('wmsHandout.finish.gap.reason')}
-                  </SelectItem>
-                  {HANDOUT_GAP_REASONS.map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {t(`wmsHandout.finish.gap.${k}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <label className="flex items-center gap-2 text-body-sm">
-              <input
-                type="checkbox"
-                className="size-4 rounded border-surface-border"
-                checked={chargeGap}
-                onChange={(e) => setChargeGap(e.target.checked)}
-              />
-              {t('wmsHandout.finish.gap.charge')}
-            </label>
-            {gapReason === 'OTHER' ? (
-              <div>
-                <ModalFieldLabel htmlFor="handout-gap-note">{t('wmsHandout.finish.gap.noteRequired')}</ModalFieldLabel>
-                <Textarea
-                  id="handout-gap-note"
-                  rows={2}
-                  value={gapNote}
-                  maxLength={900}
-                  onChange={(e) => setGapNote(e.target.value)}
-                />
+        <AnimatePresence initial={false}>
+          {needsGapForClose ? (
+            <motion.div
+              key="gap"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2 }}
+            >
+              <div className="grid gap-2 rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 dark:border-amber-900/40 dark:bg-amber-950/20">
+                <div>
+                  <ModalFieldLabel>{t('wmsHandout.finish.gap.reason')}</ModalFieldLabel>
+                  <Select
+                    value={gapReason || '__none__'}
+                    onValueChange={(v) => {
+                      if (v !== '__none__') setGapReason(v as HandoutGapReason)
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label={t('wmsHandout.finish.gap.reason')}
+                      className={cn('w-full', !gapReason && 'border-amber-400')}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__" disabled>
+                        {t('wmsHandout.finish.gap.reason')}
+                      </SelectItem>
+                      {HANDOUT_GAP_REASONS.map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {t(`wmsHandout.finish.gap.${k}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <label className="flex items-center gap-2 text-body-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 rounded border-surface-border"
+                    checked={chargeGap}
+                    onChange={(e) => setChargeGap(e.target.checked)}
+                  />
+                  {t('wmsHandout.finish.gap.charge')}
+                </label>
+                {gapReason === 'OTHER' ? (
+                  <div>
+                    <ModalFieldLabel htmlFor="handout-gap-note">{t('wmsHandout.finish.gap.noteRequired')}</ModalFieldLabel>
+                    <Textarea
+                      id="handout-gap-note"
+                      rows={2}
+                      value={gapNote}
+                      maxLength={900}
+                      onChange={(e) => setGapNote(e.target.value)}
+                    />
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-        ) : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
 
-        {totals.damaged > 0 ? (
+        {damagedNow > 0 ? (
           <div>
             <ModalFieldLabel htmlFor="handout-damage-note" optional optionalLabel={`(${t('address.optional')})`}>
               {t('wmsHandout.finish.damageNote')}
@@ -457,97 +567,103 @@ function FinishBody({
         {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
       </ModalBody>
       <ModalFooter
-        hint={<FooterSummary totals={totals} />}
+        hint={
+          <FooterSummary
+            bags={bagsDeclared}
+            good={goodNow}
+            damaged={damagedNow}
+            held={stillHeld}
+            name={titleName}
+          />
+        }
         cancelLabel={t('common.cancel')}
         onCancel={close}
-        confirmLabel={t('wmsHandout.finish.submit')}
-        confirmTone={totals.missing > 0 ? 'danger' : 'default'}
-        confirmDisabled={busy || blocked || lines.length === 0}
-        confirmDisabledReason={disabledReason}
-        confirmLoading={busy}
-        onConfirm={() => void submit()}
+        {...(closePrimary
+          ? {
+              secondaryLabel: t('wmsHandout.retour.save'),
+              onSecondary: () => void submit(false),
+              secondaryDisabled: busy || saveBlocked || lines.length === 0,
+              secondaryDisabledReason: saveDisabledReason,
+              secondaryLoading: busy,
+              confirmLabel: t('wmsHandout.retour.close'),
+              onConfirm: () => void submit(true),
+              confirmDisabled: busy || closeBlocked || lines.length === 0,
+              confirmDisabledReason: closeDisabledReason,
+              confirmLoading: busy,
+              confirmTone: stillHeld > 0 ? ('danger' as const) : ('default' as const),
+            }
+          : {
+              secondaryLabel: t('wmsHandout.retour.close'),
+              onSecondary: () => void submit(true),
+              secondaryDisabled: busy || closeBlocked || lines.length === 0,
+              secondaryDisabledReason: closeDisabledReason,
+              secondaryLoading: busy,
+              confirmLabel: t('wmsHandout.retour.save'),
+              onConfirm: () => void submit(false),
+              confirmDisabled: busy || saveBlocked || lines.length === 0,
+              confirmDisabledReason: saveDisabledReason,
+              confirmLoading: busy,
+            })}
       />
     </>
   )
 }
 
-function EcartCell({ ecart }: { ecart: number }) {
-  const { t } = useI18n()
-  if (ecart === 0) {
-    return (
-      <motion.span
-        key="ok"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="inline-flex items-center justify-end gap-0.5 text-emerald-700 dark:text-emerald-300"
-        aria-label={t('wmsHandout.finish.reconciled')}
-      >
-        <Check className="size-3.5" strokeWidth={2.5} />
-      </motion.span>
-    )
-  }
-  const missing = ecart < 0
-  const label = missing
-    ? t('wmsHandout.finish.gapMissing', { n: -ecart })
-    : t('wmsHandout.finish.gapExtra', { n: ecart })
+function HeldCell({ value }: { value: number }) {
+  const ok = value === 0
+  const over = value < 0
   return (
     <motion.span
-      key={ecart}
+      key={value}
       initial={{ opacity: 0.55 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.18 }}
       className={cn(
-        'inline-block text-body-xs font-medium tabular-nums',
-        missing ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-300',
+        'inline-block text-body-sm font-medium tabular-nums',
+        ok
+          ? 'text-emerald-700 dark:text-emerald-300'
+          : over
+            ? 'text-red-600 dark:text-red-400'
+            : 'text-amber-700 dark:text-amber-300',
       )}
     >
-      <RollingNumber value={label} />
+      <RollingNumber value={String(value)} />
     </motion.span>
   )
 }
 
 function FooterSummary({
-  totals,
+  bags,
+  good,
+  damaged,
+  held,
+  name,
 }: {
-  totals: { taken: number; packed: number; good: number; damaged: number; ecart: number }
+  bags: number
+  good: number
+  damaged: number
+  held: number
+  name: string
 }) {
   const { t } = useI18n()
-  const ok = totals.ecart === 0
-  const gap = totals.ecart > 0 ? `+${totals.ecart}` : String(totals.ecart)
   return (
     <motion.span
-      key={ok ? 'ok' : `g-${totals.ecart}`}
+      key={`${bags}-${good}-${damaged}-${held}`}
       initial={{ opacity: 0.55 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.18 }}
       className={cn(
         'text-body-sm tabular-nums',
-        ok
-          ? 'text-emerald-700 dark:text-emerald-300'
-          : totals.ecart < 0
-            ? 'text-red-600 dark:text-red-400'
-            : 'text-amber-700 dark:text-amber-300',
+        held === 0 ? 'text-emerald-700 dark:text-emerald-300' : held < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground',
       )}
     >
-      {ok ? (
-        t('wmsHandout.finish.footerOk', {
-          taken: totals.taken,
-          packed: totals.packed,
-          good: totals.good,
-          damaged: totals.damaged,
-        })
-      ) : (
-        <>
-          {t('wmsHandout.finish.footer', {
-            taken: totals.taken,
-            packed: totals.packed,
-            good: totals.good,
-            damaged: totals.damaged,
-            gap: '',
-          })}
-          <RollingNumber value={gap} />
-        </>
-      )}
+      {t('wmsHandout.retour.footer', {
+        bags: bagsLabel(t, bags),
+        good,
+        damaged,
+        held,
+        name,
+      })}
     </motion.span>
   )
 }

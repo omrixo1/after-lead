@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest'
 import type { PackTemplate } from '@/lib/wms-handout-api'
 
 import {
+  bagsLabel,
   closeNoteText,
   effectiveRow,
   encodeCloseNote,
   finishSizes,
+  heldRemaining,
   parseCloseNote,
   prefillBags,
   reconcileRow,
@@ -23,7 +25,7 @@ const line = {
   ],
 }
 
-describe('end-of-day logic', () => {
+describe('retour logic', () => {
   it('pre-fills the split minus already declared, never more than the packer holds', () => {
     expect(prefillBags(line)).toEqual({ 2: 2, 3: 1 })
     expect(prefillBags({ held: 10, plan: [{ size: 2, bags: 2, done: 1 }, { size: 3, bags: 1, done: 0 }] })).toEqual({
@@ -34,21 +36,26 @@ describe('end-of-day logic', () => {
     expect(prefillBags({ held: 3, plan: [] })).toEqual({})
   })
 
-  it('10 out = 2×Pack×2 + 1×Pack×3 + 2 loose + 1 damaged → reconciled', () => {
-    const eff = effectiveRow(line, { ...effectiveRow(line, undefined), damaged: 1 })
-    expect(eff.good).toBe(2)
-    expect(reconcileRow(line, eff)).toMatchObject({ accounted: 10, ecart: 0, missing: 0, extra: 0 })
+  it('never auto-balances « rendus » from bags — columns stay independent', () => {
+    const eff = effectiveRow(line, undefined)
+    expect(eff.bags).toEqual({ 2: 2, 3: 1 })
+    expect(eff.good).toBe(0)
+    expect(eff.damaged).toBe(0)
+    expect(heldRemaining(line, eff)).toBe(3)
+  })
+
+  it('held remaining = held − bags − good − damaged (− mixed)', () => {
+    const row = { ...effectiveRow(line, undefined), good: 1, damaged: 1 }
+    expect(heldRemaining(line, row)).toBe(1)
+    expect(heldRemaining(line, row, 1)).toBe(0)
   })
 
   it('écart: negative when missing, positive when surplus', () => {
     const base = effectiveRow(line, undefined)
-    expect(reconcileRow(line, { ...base, good: 1 })).toMatchObject({ ecart: -2, missing: 2, extra: 0 })
+    // prefill accounts 7 of 10 → ecart -3 until rest is returned
+    expect(reconcileRow(line, base)).toMatchObject({ ecart: -3, missing: 3, extra: 0 })
+    expect(reconcileRow(line, { ...base, good: 3 })).toMatchObject({ ecart: 0, missing: 0, extra: 0 })
     expect(reconcileRow(line, { ...base, good: 5 })).toMatchObject({ ecart: 2, missing: 0, extra: 2 })
-  })
-
-  it('a typed « rendus » is kept; otherwise it follows the rest', () => {
-    const typed = effectiveRow(line, { ...effectiveRow(line, undefined), good: 0, goodTouched: true })
-    expect(typed.good).toBe(0)
   })
 
   it('formats = plan ∪ own bag models only (no invented ×2/×3)', () => {
@@ -56,7 +63,13 @@ describe('end-of-day logic', () => {
     const other = { active: true, lines: [{ variantId: 'v2', qty: 9 }] } as unknown as PackTemplate
     expect(finishSizes(line, [tpl, other])).toEqual([2, 3, 5])
     expect(finishSizes({ variantId: 'v1', plan: [], packAs: null }, [])).toEqual([1])
-    expect(finishSizes({ variantId: 'v1', plan: [{ size: 1, bags: 3, done: 0 }], packAs: null }, [])).toEqual([1])
+  })
+
+  it('bags plural: 1 sac / 5 sacs, never sac(s)', () => {
+    const t = ((k: string, v?: Record<string, string | number>) =>
+      k === 'wmsHandout.retour.bagsOne' ? '1 sac' : `${v?.n} sacs`) as never
+    expect(bagsLabel(t, 1)).toBe('1 sac')
+    expect(bagsLabel(t, 5)).toBe('5 sacs')
   })
 
   it('close note: [CODE][CHARGE] prefix is localized, free text from older closings is kept', () => {

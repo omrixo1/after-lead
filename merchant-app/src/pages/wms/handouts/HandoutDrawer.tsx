@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ClipboardCheck, PackagePlus, Plus, Printer } from 'lucide-react'
+import { ClipboardCheck, Plus, Printer } from 'lucide-react'
 import { Avatar, Button, ImageThumb, StatusBadge } from '@afterlead/ui'
 
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
@@ -62,14 +62,12 @@ export function HandoutDrawer({
   handoutId,
   onClose,
   onTopUp,
-  onDeclare,
-  onFinish,
+  onRetour,
 }: {
   handoutId: string | null
   onClose: () => void
   onTopUp: (h: HandoutDetail) => void
-  onDeclare: (h: HandoutDetail) => void
-  onFinish: (h: HandoutDetail) => void
+  onRetour: (h: HandoutDetail) => void
 }) {
   const { t, locale } = useI18n()
   const q = useHandoutDetail(handoutId)
@@ -116,13 +114,9 @@ export function HandoutDrawer({
                     <Plus className="size-4" />
                     {t('wmsHandout.action.add')}
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => onDeclare(h)} disabled={h.totals.held <= 0}>
-                    <PackagePlus className="size-4" />
-                    {t('wmsHandout.action.declare')}
-                  </Button>
-                  <Button size="sm" onClick={() => onFinish(h)}>
+                  <Button size="sm" onClick={() => onRetour(h)} disabled={h.totals.held <= 0}>
                     <ClipboardCheck className="size-4" />
-                    {t('wmsHandout.action.finish')}
+                    {t('wmsHandout.packers.retour')}
                   </Button>
                 </>
               ) : null}

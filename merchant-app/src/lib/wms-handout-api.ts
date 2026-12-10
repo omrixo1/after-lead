@@ -280,17 +280,20 @@ export type HandoutFinishLine = {
   photoMimeType?: string | null
 }
 
-/** « Fin de journée »: bags + loose good units + damaged units + closing, in one server transaction. */
+/** « Retour »: bags (+ mixed) + optional returns/damage; `close: true` also books gap and closes. One transaction. */
 export function finishHandout(
   token: string,
   id: string,
   body: {
     lines: HandoutFinishLine[]
+    mixedBags?: Array<{ templateId: string; parcels: number }> | null
     toLocationId?: string | null
     gapReason?: HandoutGapReason | null
     gapNote?: string | null
     /** Journal: attribute the gap to the packer (default true). */
     chargeGapToWorker?: boolean | null
+    /** false = Enregistrer (leave open). Default true = Clôturer. */
+    close?: boolean | null
     clientMutationId: string
   },
 ) {
