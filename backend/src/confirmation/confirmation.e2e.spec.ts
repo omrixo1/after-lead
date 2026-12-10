@@ -678,20 +678,23 @@ describe('Confirmation queue', () => {
 
   it('max attempts → unreachable list', async () => {
     const current = await call('GET', '/confirmation/settings', undefined, ownerToken)
-    const rules = (
-      current.body.callOutcomeRules as Array<Record<string, unknown>>
-    ).map((rule) =>
-      rule.outcome === 'no_answer'
-        ? { ...rule, maxAttempts: 2, failureStatus: 'UNREACHABLE' }
-        : rule,
-    )
+    const plan = {
+      ...((current.body.relancePlan as Record<string, unknown>) ?? {}),
+      maxAttempts: 2,
+      afterLast: 'UNREACHABLE',
+      attempts: [
+        { attempt: 1, delayPreset: '30m', who: 'same_agent', action: 'none', customMinutes: 60 },
+        { attempt: 2, delayPreset: '30m', who: 'same_agent', action: 'none', customMinutes: 60 },
+      ],
+    }
     const settingsRes = await call(
       'PATCH',
       '/confirmation/settings',
-      { callOutcomeRules: rules },
+      { relancePlan: plan },
       ownerToken,
     )
     expect(settingsRes.status).toBeLessThan(300)
+    expect((settingsRes.body.relancePlan as { maxAttempts?: number })?.maxAttempts).toBe(2)
     const saved = (settingsRes.body.callOutcomeRules as Array<Record<string, unknown>>).find(
       (rule) => rule.outcome === 'no_answer',
     )

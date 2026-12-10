@@ -261,14 +261,27 @@ export function planCallOutcome(args: {
   reason?: string | null
   stageStatus?: OrderStatus | null
   failureStageStatus?: OrderStatus | null
+  /** Client-report counter (Rappeler / Hésitant); defaults to attemptCount for legacy tests. */
+  recallCount?: number
 }): PlannedCall {
   const contactMade = !args.rule.countsAsNoContact
+  const isClientReport =
+    !args.rule.countsAsNoContact &&
+    (args.rule.outcome === 'recall' ||
+      args.rule.outcome === 'hesitant' ||
+      args.rule.outcome === 'postpone')
   const nextAttemptCount = args.attemptCount + (args.rule.countsAsNoContact ? 1 : 0)
+  const nextRecallCount = (args.recallCount ?? 0) + (isClientReport ? 1 : 0)
+  const hitCap = args.rule.countsAsNoContact
+    ? nextAttemptCount >= Math.max(1, args.rule.maxAttempts)
+    : isClientReport
+      ? nextRecallCount >= Math.max(1, args.rule.maxAttempts)
+      : nextAttemptCount >= Math.max(1, args.rule.maxAttempts)
   let nextStatus = args.stageStatus ?? args.rule.targetStatus ?? args.orderStatus
   let stageId = args.rule.targetStageId
   let callbackAt: Date | null = null
   let failure = false
-  if (args.rule.retryable && nextAttemptCount >= Math.max(1, args.rule.maxAttempts)) {
+  if (args.rule.retryable && hitCap) {
     nextStatus = args.failureStageStatus ?? args.rule.failureStatus ?? nextStatus
     stageId = args.rule.failureStageId
     failure = true

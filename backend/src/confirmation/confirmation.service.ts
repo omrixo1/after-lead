@@ -58,6 +58,17 @@ import {
   validateOutcomeRules,
   type CallOutcomeRule,
 } from './call-outcome-rules'
+import {
+  applyRelancePlanToRules,
+  defaultRelancePlan,
+  normalizeRelancePlan,
+  packCallOutcomeStorage,
+  planClientReportCap,
+  planNoContactFromRelance,
+  unpackCallOutcomeStorage,
+  type RelancePlan,
+  type RelanceWho,
+} from './relance-plan'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { StoreAccessService } from '../common/tenant/store-access.service'
@@ -1517,8 +1528,10 @@ export class ConfirmationService {
 
       const contactMade = planned.contactMade
       const oid = order.id
+      const who = planned.relanceWho
       postCommitJobs.push(async () => {
-        if (!contactMade) {
+        // Plan « Qui rappelle »: same_agent keeps sticky; any/supervisor release to pool.
+        if (!contactMade && who !== 'same_agent') {
           await this.assignments?.releaseAfterNoContact(args.tenantId, oid)
         }
         await this.assignments?.assignOnStageEntry(args.tenantId, oid)
@@ -2170,6 +2183,7 @@ export class ConfirmationService {
         statusSlaHours: effectiveStatusSlaHours({}),
         callOutcomeRules: defaultCallOutcomeRules(),
         callOutcomeDefaults: defaultCallOutcomeRules(),
+        relancePlan: defaultRelancePlan(),
       }
     }
     const weightsRaw = row.priorityWeights
@@ -2209,7 +2223,7 @@ export class ConfirmationService {
           : 2,
       allowAgentFilters: row.allowAgentFilters === true,
       priorityOrder: normalizePriorityOrder(row.priorityOrder),
-      callOutcomeRules: this.readOutcomeRules(row.callOutcomeRules),
+      ...this.readOutcomeStorage(row.callOutcomeRules),
       callOutcomeDefaults: defaultCallOutcomeRules(),
       queueOrder:
         row.queueOrder === 'recent' || row.queueOrder === 'oldest' ? row.queueOrder : 'priority',
@@ -2234,10 +2248,15 @@ export class ConfirmationService {
     }
   }
 
-  private readOutcomeRules(raw: unknown): CallOutcomeRule[] {
-    if (!Array.isArray(raw) || raw.length === 0) return defaultCallOutcomeRules()
-    // Migration douce : valeurs vides héritées remplies par les défauts.
-    return normalizeCallOutcomeRules(raw)
+  private readOutcomeStorage(raw: unknown): {
+    callOutcomeRules: CallOutcomeRule[]
+    relancePlan: RelancePlan
+  } {
+    const unpacked = unpackCallOutcomeStorage(raw)
+    return {
+      callOutcomeRules: unpacked.rules,
+      relancePlan: unpacked.relancePlan,
+    }
   }
 
   async updateSettings(tenantId: string, patch: Partial<TenantConfirmationSettingsDto>) {
@@ -2246,6 +2265,9 @@ export class ConfirmationService {
       const problems = validateOutcomeRules(patch.callOutcomeRules)
       if (problems.length > 0) throw new BadRequestException(problems.join(' '))
       patch = { ...patch, callOutcomeRules: normalizeCallOutcomeRules(patch.callOutcomeRules) }
+    }
+    if (patch.relancePlan !== undefined) {
+      patch = { ...patch, relancePlan: normalizeRelancePlan(patch.relancePlan) }
     }
     const current = await this.getSettings(tenantId)
     let priorityOrder = patch.priorityOrder
@@ -2309,6 +2331,15 @@ export class ConfirmationService {
           : current.allowAgentFilters,
       priorityOrder,
     }
+    const relancePlan = normalizeRelancePlan(
+      patch.relancePlan ?? current.relancePlan ?? defaultRelancePlan(),
+    )
+    const callOutcomeRules = applyRelancePlanToRules(
+      normalizeCallOutcomeRules(patch.callOutcomeRules ?? current.callOutcomeRules ?? defaultCallOutcomeRules()),
+      relancePlan,
+    )
+    Object.assign(next, { relancePlan, callOutcomeRules })
+    const packedOutcomes = packCallOutcomeStorage(callOutcomeRules, relancePlan)
     await this.prisma.tenantConfirmationSettings.upsert({
       where: { tenantId },
       create: {
@@ -2332,7 +2363,7 @@ export class ConfirmationService {
         callbackLatenessCapHours: next.callbackLatenessCapHours,
         allowAgentFilters: next.allowAgentFilters,
         priorityOrder: next.priorityOrder as Prisma.InputJsonValue,
-        callOutcomeRules: (next.callOutcomeRules ?? []) as Prisma.InputJsonValue,
+        callOutcomeRules: packedOutcomes as Prisma.InputJsonValue,
         queueOrder: next.queueOrder ?? 'priority',
         reassignAfterNoAnswer: next.reassignAfterNoAnswer === true,
         callRecordingEnabled: next.callRecordingEnabled === true,
@@ -2366,7 +2397,7 @@ export class ConfirmationService {
         callbackLatenessCapHours: next.callbackLatenessCapHours,
         allowAgentFilters: next.allowAgentFilters,
         priorityOrder: next.priorityOrder as Prisma.InputJsonValue,
-        callOutcomeRules: (next.callOutcomeRules ?? []) as Prisma.InputJsonValue,
+        callOutcomeRules: packedOutcomes as Prisma.InputJsonValue,
         queueOrder: next.queueOrder ?? 'priority',
         reassignAfterNoAnswer: next.reassignAfterNoAnswer === true,
         callRecordingEnabled: next.callRecordingEnabled === true,
@@ -2466,10 +2497,14 @@ export class ConfirmationService {
     let unreachableAt: Date | null = null
     let needsReviewAt: Date | null = null
     let confirmedAt: Date | null | undefined
+    let relanceWho: RelanceWho = 'same_agent'
+    let suggestWhatsapp = false
+    let plannedNextAttempt: number | null = null
     const rules =
       settings.callOutcomeRules?.length
         ? settings.callOutcomeRules
         : defaultCallOutcomeRules()
+    const plan = normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan())
     const rule = rules.find((row) => row.outcome === outcome)
     const contactMade = rule ? !rule.countsAsNoContact : !isNoContactOutcome(outcome)
     const noContactBump = rule ? (rule.countsAsNoContact ? 1 : 0) : isNoContactOutcome(outcome) ? 1 : 0
@@ -2480,6 +2515,8 @@ export class ConfirmationService {
       nextStatus = OrderStatus.POSTPONED
       callbackAt = toCallHours(new Date(now.getTime() + mins * 60_000), settings)
     }
+
+    const outcomeLabelFr = rule?.label?.replace(/\s*\(.*\)$/, '') || outcome
 
     switch (outcome) {
       case 'confirmed': {
@@ -2504,14 +2541,26 @@ export class ConfirmationService {
         break
       case 'no_answer':
       case 'rejected':
-        softCallback(rule?.delayMinutes ?? 60)
-        break
       case 'busy':
-        softCallback(rule?.delayMinutes ?? 30)
+      case 'phone_off': {
+        const plannedNc = planNoContactFromRelance({
+          plan,
+          attemptCount: args.attemptCount,
+          now,
+          settings,
+          outcomeMinMinutes: rule?.delayMinutes ?? 0,
+          outcomeLabelFr,
+        })
+        nextStatus = plannedNc.nextStatus as OrderStatus
+        callbackAt = plannedNc.callbackAt
+        reason = plannedNc.reason
+        unreachableAt = plannedNc.unreachableAt
+        needsReviewAt = plannedNc.needsReviewAt
+        relanceWho = plannedNc.who
+        suggestWhatsapp = plannedNc.action === 'whatsapp_suggest'
+        plannedNextAttempt = plannedNc.nextAttemptCount
         break
-      case 'phone_off':
-        softCallback(rule?.delayMinutes ?? 180)
-        break
+      }
       case 'do_not_call':
         nextStatus = rule?.targetStatus ?? OrderStatus.CANCELLED
         break
@@ -2552,53 +2601,36 @@ export class ConfirmationService {
         throw new BadRequestException(apiMessage('confirmation.unknownOutcome'))
     }
 
-    let nextAttemptCount = args.attemptCount + noContactBump
+    let nextAttemptCount =
+      plannedNextAttempt != null ? plannedNextAttempt : args.attemptCount + noContactBump
     let nextRecallCount = args.recallCount + recallBump
 
-    // Plafond sans réponse → étape/statut d’échec de la ligne du résultat.
-    const noContactCapped =
-      noContactBump > 0 &&
-      nextAttemptCount >= Math.max(1, rule?.maxAttempts ?? 5)
-    if (
-      noContactCapped &&
-      nextStatus !== OrderStatus.CANCELLED &&
-      nextStatus !== OrderStatus.CONFIRMED
-    ) {
-      const fail = rule?.failureStatus
-      if (fail === OrderStatus.CANCELLED) {
-        nextStatus = OrderStatus.CANCELLED
-        reason = reason || 'injoignable_max_attempts'
-        callbackAt = null
-      } else {
-        nextStatus = fail ?? OrderStatus.UNREACHABLE
-        unreachableAt = nextStatus === OrderStatus.UNREACHABLE ? now : null
-        callbackAt = null
-        reason = reason || 'injoignable_max_attempts'
+    // Plafond reports client → Annulée / Injoignable (plan.reportsMax), never loop on À rappeler.
+    let recallCapped = false
+    if (recallBump > 0) {
+      const cap = planClientReportCap({
+        plan,
+        recallCount: args.recallCount,
+        recallBump,
+      })
+      nextRecallCount = cap.nextRecallCount
+      recallCapped = cap.capped
+      if (cap.capped) {
+        nextStatus = cap.nextStatus as OrderStatus
+        reason = cap.reason
+        callbackAt = cap.callbackAt
+        unreachableAt =
+          cap.nextStatus === 'UNREACHABLE' ? now : null
+        needsReviewAt = null
       }
     }
 
-    // Plafond reports client → échec de la ligne (annulation, sinon « À revoir »).
-    const recallCapped =
-      recallBump > 0 &&
-      rule?.retryable === true &&
-      nextRecallCount >= Math.max(1, rule.maxAttempts)
-    if (
-      recallCapped &&
-      nextStatus !== OrderStatus.CANCELLED &&
-      nextStatus !== OrderStatus.UNREACHABLE
-    ) {
-      if (rule?.failureStatus === OrderStatus.CANCELLED) {
-        nextStatus = OrderStatus.CANCELLED
-        reason = reason || 'trop_de_reports'
-        callbackAt = null
-      } else {
-        // Reste POSTPONED hors file (callback loin) + flag supervision
-        nextStatus = OrderStatus.POSTPONED
-        needsReviewAt = now
-        callbackAt = null
-        reason = reason || 'trop_de_reports'
-      }
-    }
+    const noContactCapped =
+      noContactBump > 0 &&
+      (nextStatus === OrderStatus.UNREACHABLE ||
+        (nextStatus === OrderStatus.CANCELLED && reason === 'injoignable') ||
+        reason === 'injoignable_max_attempts' ||
+        reason === 'low_priority_after_max')
 
     if (nextStatus !== args.orderStatus && !canTransition(args.orderStatus, nextStatus)) {
       this.logger.error(
@@ -2607,7 +2639,7 @@ export class ConfirmationService {
       throw new BadRequestException(apiMessage('confirmation.statusAlreadyChanged'))
     }
 
-    const capped = noContactCapped || recallCapped
+    const capped = Boolean(noContactCapped || recallCapped)
     return {
       nextStatus,
       callbackAt,
@@ -2620,6 +2652,8 @@ export class ConfirmationService {
       confirmedAt,
       contactMade,
       stageId: capped ? rule?.failureStageId ?? null : rule?.targetStageId ?? null,
+      relanceWho,
+      suggestWhatsapp,
     }
   }
 
@@ -3581,14 +3615,9 @@ export class ConfirmationService {
         updatedAt: order.updatedAt.toISOString(),
         attemptCount: order.attemptCount,
         recallCount: order.recallCount ?? 0,
-        maxAttempts:
-          (settings.callOutcomeRules ?? defaultCallOutcomeRules()).find(
-            (r) => r.outcome === 'no_answer',
-          )?.maxAttempts ?? 5,
-        maxRecalls:
-          (settings.callOutcomeRules ?? defaultCallOutcomeRules()).find(
-            (r) => r.outcome === 'recall',
-          )?.maxAttempts ?? 5,
+        maxAttempts: normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan()).maxAttempts,
+        maxRecalls: normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan()).reportsMax,
+        relancePlan: normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan()),
         needsReviewAt: order.needsReviewAt?.toISOString() ?? null,
         callbackAt: order.callbackAt?.toISOString() ?? null,
         /** « Livrer plus tard »: delivery from this day (YYYY-MM-DD). */

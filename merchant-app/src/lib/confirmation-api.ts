@@ -178,6 +178,8 @@ export type TenantConfirmationSettings = {
   callOutcomeRules?: CallOutcomeRule[]
   /** Défauts usine (badge « Personnalisé », réinitialisation) — fournis par le serveur. */
   callOutcomeDefaults?: CallOutcomeRule[]
+  /** Shared no-contact follow-up plan (v2 envelope in callOutcomeRules JSON). */
+  relancePlan?: import('./relance-plan').RelancePlan
   queueOrder?: 'recent' | 'oldest' | 'priority'
   reassignAfterNoAnswer?: boolean
   callRecordingEnabled?: boolean
@@ -302,6 +304,8 @@ export type ConfirmationOrderCard = {
   attemptCount: number
   recallCount?: number
   maxAttempts?: number
+  /** Shared follow-up plan for agent next-step hints (from tenant settings). */
+  relancePlan?: import('./relance-plan').RelancePlan
   maxRecalls?: number
   needsReviewAt?: string | null
   callbackAt: string | null
@@ -875,10 +879,12 @@ export function setMemberDailyGoal(token: string, membershipId: string, goal: nu
   )
 }
 
-export function whatsappUrl(phoneE164: string): string {
+export function whatsappUrl(phoneE164: string, text?: string): string {
   const digits = phoneE164.replace(/\D/g, '')
   const withCc = digits.startsWith('216') ? digits : `216${digits.replace(/^0+/, '')}`
-  return `https://wa.me/${withCc}`
+  const base = `https://wa.me/${withCc}`
+  if (!text?.trim()) return base
+  return `${base}?text=${encodeURIComponent(text.trim())}`
 }
 
 export const OUTCOME_LABEL_KEYS: Partial<Record<string, MessageKey>> = {

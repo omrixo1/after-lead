@@ -35,6 +35,7 @@ import {
   isCustomized,
   isFinalOutcome,
   isRetryOutcome,
+  NO_CONTACT_RETRY_OUTCOMES,
   OUTCOME_GROUPS,
   outcomeSentence,
 } from '@/pages/settings/outcome-rules-logic'
@@ -194,7 +195,9 @@ export function OutcomeRuleDrawer({
     draft.delayMinutes >= 60 && draft.delayMinutes % 60 === 0 ? 'h' : 'min',
   )
   const retry = isRetryOutcome(draft.outcome)
-  const failureMissing = retry && !draft.failureStageId && !draft.failureStatus
+  const noContact = NO_CONTACT_RETRY_OUTCOMES.has(draft.outcome) || draft.countsAsNoContact
+  const clientReport = draft.outcome === 'recall' || draft.outcome === 'hesitant' || draft.outcome === 'postpone'
+  const failureMissing = retry && !draft.failureStageId && !draft.failureStatus && !noContact && !clientReport
   const sentence = outcomeSentence(
     draft,
     stages,
@@ -250,10 +253,12 @@ export function OutcomeRuleDrawer({
 
           {retry ? (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              <div className={cn('grid gap-3', noContact || clientReport ? 'grid-cols-1' : 'grid-cols-2')}>
                 <label className="block">
                   <span className="mb-1 block text-label-sm font-medium text-neutral-500">
-                    {t('settings.outcomes.drawer.delay')}
+                    {noContact
+                      ? t('settings.outcomes.drawer.minDelay')
+                      : t('settings.outcomes.drawer.delay')}
                   </span>
                   <span className="flex">
                     <input
@@ -289,49 +294,57 @@ export function OutcomeRuleDrawer({
                     .
                   </span>
                 </label>
-                <label className="block">
-                  <span className="mb-1 block text-label-sm font-medium text-neutral-500">
-                    {t('settings.outcomes.drawer.maxAttempts')}
-                  </span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    className={cn(sx.control, 'w-full')}
-                    disabled={!canManage}
-                    value={draft.maxAttempts}
-                    onChange={(e) =>
-                      setDraft((d) => ({
-                        ...d,
-                        maxAttempts: Math.min(20, Math.max(1, Number(e.target.value) || 1)),
-                      }))
-                    }
-                  />
-                </label>
+                {!noContact && !clientReport ? (
+                  <label className="block">
+                    <span className="mb-1 block text-label-sm font-medium text-neutral-500">
+                      {t('settings.outcomes.drawer.maxAttempts')}
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      className={cn(sx.control, 'w-full')}
+                      disabled={!canManage}
+                      value={draft.maxAttempts}
+                      onChange={(e) =>
+                        setDraft((d) => ({
+                          ...d,
+                          maxAttempts: Math.min(20, Math.max(1, Number(e.target.value) || 1)),
+                        }))
+                      }
+                    />
+                  </label>
+                ) : (
+                  <p className="text-body-sm text-neutral-500 dark:text-neutral-400">
+                    {t('settings.outcomes.drawer.maxFromPlan')}
+                  </p>
+                )}
               </div>
 
-              <label className="block">
-                <span className="mb-1 block text-label-sm font-medium text-neutral-500">
-                  {t('settings.outcomes.drawer.then')}
-                </span>
-                <select
-                  className={cn(sx.control, 'w-full')}
-                  disabled={!canManage}
-                  value={effectiveFailureId}
-                  aria-invalid={failureMissing}
-                  onChange={(e) => setDraft((d) => ({ ...d, ...failurePatch(e.target.value) }))}
-                >
-                  {effectiveFailureId === '' ? (
-                    <option value="">{t('settings.outcomes.drawer.failureRequired')}</option>
-                  ) : null}
-                  <StageOptions stages={stages} includeId={draft.failureStageId} />
-                </select>
-                {failureMissing ? (
-                  <span className="mt-1 block text-body-sm text-red-600 dark:text-red-400">
-                    {t('settings.outcomes.drawer.failureRequired')}
+              {!noContact && !clientReport ? (
+                <label className="block">
+                  <span className="mb-1 block text-label-sm font-medium text-neutral-500">
+                    {t('settings.outcomes.drawer.then')}
                   </span>
-                ) : null}
-              </label>
+                  <select
+                    className={cn(sx.control, 'w-full')}
+                    disabled={!canManage}
+                    value={effectiveFailureId}
+                    aria-invalid={failureMissing}
+                    onChange={(e) => setDraft((d) => ({ ...d, ...failurePatch(e.target.value) }))}
+                  >
+                    {effectiveFailureId === '' ? (
+                      <option value="">{t('settings.outcomes.drawer.failureRequired')}</option>
+                    ) : null}
+                    <StageOptions stages={stages} includeId={draft.failureStageId} />
+                  </select>
+                  {failureMissing ? (
+                    <span className="mt-1 block text-body-sm text-red-600 dark:text-red-400">
+                      {t('settings.outcomes.drawer.failureRequired')}
+                    </span>
+                  ) : null}
+                </label>
+              ) : null}
 
               <div className="flex items-center justify-between gap-3">
                 <span className="text-body-md text-neutral-700 dark:text-neutral-200">
@@ -340,7 +353,7 @@ export function OutcomeRuleDrawer({
                 <Switch
                   size="sm"
                   checked={draft.countsAsNoContact}
-                  disabled={!canManage}
+                  disabled={!canManage || noContact}
                   onCheckedChange={(v) => setDraft((d) => ({ ...d, countsAsNoContact: v }))}
                 />
               </div>

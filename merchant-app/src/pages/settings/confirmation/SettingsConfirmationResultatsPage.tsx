@@ -4,10 +4,12 @@ import { Link } from 'react-router-dom'
 import type { CallOutcomeRule } from '@/lib/confirmation-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { formatAppDateTime } from '@/lib/date-format'
+import { defaultRelancePlan, normalizeRelancePlan } from '@/lib/relance-plan'
 import {
   OutcomeRuleDrawer,
   OutcomesList,
 } from '@/pages/settings/confirmation/confirmation-outcomes'
+import { RelancePlanCard } from '@/pages/settings/confirmation/relance-plan-card'
 import { useConfirmationSettings } from '@/pages/settings/confirmation/use-confirmation-settings'
 import {
   SettingsDirtyBar,
@@ -64,6 +66,16 @@ export function SettingsConfirmationResultatsPage() {
         onSave={() => void save()}
       />
       <div className="space-y-5">
+        <SettingsSection title={t('settings.relance.title')} tip={t('settings.relance.desc')}>
+          <RelancePlanCard
+            plan={normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan())}
+            canManage={canManage}
+            onChange={(relancePlan) =>
+              setSettings((s) => (s ? { ...s, relancePlan } : s))
+            }
+          />
+        </SettingsSection>
+
         <SettingsSection
           title={t('settings.outcomes.title')}
           tip={t('settings.outcomes.description')}
@@ -90,6 +102,7 @@ export function SettingsConfirmationResultatsPage() {
                   ? {
                       ...s,
                       callOutcomeRules: s.callOutcomeDefaults.map((r) => ({ ...r })),
+                      relancePlan: defaultRelancePlan(),
                     }
                   : s,
               )

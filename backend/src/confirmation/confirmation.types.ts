@@ -222,6 +222,11 @@ export type TenantConfirmationSettingsDto = {
   callOutcomeRules?: import('./call-outcome-rules').CallOutcomeRule[]
   /** Défauts usine des résultats d’appel (badge « Personnalisé », réinitialisation). Lecture seule. */
   callOutcomeDefaults?: import('./call-outcome-rules').CallOutcomeRule[]
+  /**
+   * Shared no-contact follow-up plan (stored inside callOutcomeRules JSON as v2 envelope —
+   * no extra Prisma column).
+   */
+  relancePlan?: import('./relance-plan').RelancePlan
   queueOrder?: 'recent' | 'oldest' | 'priority'
   reassignAfterNoAnswer?: boolean
   callRecordingEnabled?: boolean
@@ -241,6 +246,7 @@ export const NO_CONTACT_OUTCOMES: ReadonlySet<CallOutcome> = new Set([
   'no_answer',
   'busy',
   'phone_off',
+  'rejected',
 ])
 
 /** Outcomes avec contact — reports client (plafond maxRecalls). */

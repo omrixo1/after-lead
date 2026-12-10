@@ -117,6 +117,12 @@ import {
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
 import {
+  currentStepAction,
+  defaultRelancePlan,
+  nextCallHintForOutcome,
+  normalizeRelancePlan,
+} from '@/lib/relance-plan'
+import {
   useConfirmationSessionQuery,
   useConfirmationSse,
   useSetConfirmationSession,
@@ -550,7 +556,9 @@ export function CallHistoryCard({ order }: { order: ConfirmationOrderCard }) {
                 {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
               </Badge>
               <span className="min-w-0 truncate">
-                {t('confirmationQueue.history.attemptBy', { agent: a.agentName || '—' })}
+                {a.reason && /Tentative|Attempt|محاولة|prochain|plan|dernière|last attempt/i.test(a.reason)
+                  ? a.reason
+                  : t('confirmationQueue.history.attemptBy', { agent: a.agentName || '—' })}
               </span>
               <span className={when}>{formatHistoryWhen(a.createdAt)}</span>
             </li>
@@ -746,6 +754,32 @@ export function DecisionPanel(props: {
   const outcomeBtn =
     'inline-flex h-[52px] w-full items-center justify-start gap-2.5 rounded-full border-0 px-4 text-call-action transition-[background-color,box-shadow,transform] duration-300 ease-out outline-none active:scale-[0.97] focus-visible:shadow-[inset_0_0_0_2px_currentColor] disabled:opacity-45 disabled:active:scale-100'
   const outcomeSelected = 'shadow-[inset_0_0_0_2px_currentColor]'
+  const relancePlan = normalizeRelancePlan(order.relancePlan ?? defaultRelancePlan())
+  const suggestWa =
+    currentStepAction(relancePlan, props.attemptCount) === 'whatsapp_suggest'
+  const noContactNext = (outcomeMinMinutes: number) => {
+    const hint = nextCallHintForOutcome({
+      plan: relancePlan,
+      attemptCount: props.attemptCount,
+      outcomeMinMinutes,
+      workdayStart: props.workHours?.start || '09:00',
+    })
+    if (hint.kind === 'finale') {
+      if (hint.afterLast === 'CANCELLED') return t('confirmationQueue.outcomeNext.lastCancelled')
+      if (hint.afterLast === 'KEEP_LOW') return t('confirmationQueue.outcomeNext.lastKeep')
+      return t('confirmationQueue.outcomeNext.lastUnreachable')
+    }
+    if (hint.labelKey === 'tomorrow_open') {
+      return t('confirmationQueue.outcomeNext.tomorrow', { time: hint.atLabel || '09:00' })
+    }
+    if (hint.labelKey === 'hours') {
+      return t('confirmationQueue.outcomeNext.scheduleHours', { n: hint.atLabel || '1' })
+    }
+    return t('confirmationQueue.outcomeNext.scheduleMin', { n: hint.atLabel || '30' })
+  }
+  const isLastNoContact =
+    props.attemptCount + 1 >= relancePlan.maxAttempts ||
+    props.attemptCount >= relancePlan.maxAttempts
 
   return (
     <div className="flex h-full min-h-0 flex-col justify-start gap-[12px]">
@@ -786,10 +820,18 @@ export function DecisionPanel(props: {
             {t('confirmationQueue.call')}
           </a>
           <a
-            href={whatsappUrl(order.phoneE164 || order.phone)}
+            href={whatsappUrl(
+              order.phoneE164 || order.phone,
+              suggestWa ? t('confirmationQueue.whatsappSuggestTemplate') : undefined,
+            )}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-[48px] items-center justify-center gap-2 rounded-full border border-surface-border bg-card text-call-action text-foreground shadow-[0_0_0_1px_rgba(0,0,0,0.07)] hover:bg-surface-hover"
+            className={cn(
+              'inline-flex h-[48px] items-center justify-center gap-2 rounded-full border text-call-action shadow-[0_0_0_1px_rgba(0,0,0,0.07)]',
+              suggestWa
+                ? 'border-[#25D366] bg-[#25D366]/15 text-foreground ring-2 ring-[#25D366]/40'
+                : 'border-surface-border bg-card text-foreground hover:bg-surface-hover',
+            )}
           >
             <span className="size-[18px] shrink-0 rounded-full bg-[#25D366]" aria-hidden />
             {t('confirmationQueue.whatsapp')}
@@ -1108,31 +1150,61 @@ export function DecisionPanel(props: {
             type="button"
             disabled={disabled}
             onClick={() => onOutcome('no_answer')}
-            className={cn(outcomeBtn, OUTCOME_TONE.warning)}
+            className={cn(outcomeBtn, OUTCOME_TONE.warning, 'flex-col items-stretch gap-0.5 py-2')}
           >
-            <PhoneMissed className="size-[18px] shrink-0" />
-            <span className="truncate">{t('confirmationQueue.outcome.noAnswer')}</span>
-            <OutcomeHint>N</OutcomeHint>
+            <span className="flex w-full items-center gap-2.5">
+              <PhoneMissed className="size-[18px] shrink-0" />
+              <span className="truncate">{t('confirmationQueue.outcome.noAnswer')}</span>
+              <OutcomeHint>N</OutcomeHint>
+            </span>
+            <span
+              className={cn(
+                'ps-7 text-body-xs',
+                isLastNoContact ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground',
+              )}
+            >
+              {noContactNext(60)}
+            </span>
           </button>
           <button
             type="button"
             disabled={disabled}
             onClick={() => onOutcome('busy')}
-            className={cn(outcomeBtn, OUTCOME_TONE.caution)}
+            className={cn(outcomeBtn, OUTCOME_TONE.caution, 'flex-col items-stretch gap-0.5 py-2')}
           >
-            <Ban className="size-[18px] shrink-0" />
-            <span className="truncate">{t('confirmationQueue.outcome.busy')}</span>
-            <OutcomeHint>O</OutcomeHint>
+            <span className="flex w-full items-center gap-2.5">
+              <Ban className="size-[18px] shrink-0" />
+              <span className="truncate">{t('confirmationQueue.outcome.busy')}</span>
+              <OutcomeHint>O</OutcomeHint>
+            </span>
+            <span
+              className={cn(
+                'ps-7 text-body-xs',
+                isLastNoContact ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground',
+              )}
+            >
+              {noContactNext(30)}
+            </span>
           </button>
           <button
             type="button"
             disabled={disabled}
             onClick={() => onOutcome('phone_off')}
-            className={cn(outcomeBtn, OUTCOME_TONE.neutral)}
+            className={cn(outcomeBtn, OUTCOME_TONE.neutral, 'flex-col items-stretch gap-0.5 py-2')}
           >
-            <PhoneOff className="size-[18px] shrink-0" />
-            <span className="truncate">{t('confirmationQueue.outcome.phoneOff')}</span>
-            <OutcomeHint>E</OutcomeHint>
+            <span className="flex w-full items-center gap-2.5">
+              <PhoneOff className="size-[18px] shrink-0" />
+              <span className="truncate">{t('confirmationQueue.outcome.phoneOff')}</span>
+              <OutcomeHint>E</OutcomeHint>
+            </span>
+            <span
+              className={cn(
+                'ps-7 text-body-xs',
+                isLastNoContact ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground',
+              )}
+            >
+              {noContactNext(180)}
+            </span>
           </button>
           <button
             type="button"

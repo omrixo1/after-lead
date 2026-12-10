@@ -11,12 +11,12 @@ import type { WorkflowStage } from '@/lib/workflow-api'
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
-export const OUTCOME_GROUPS: Array<{ id: 'contact' | 'no-contact' | 'closure'; outcomes: string[] }> = [
+export const OUTCOME_GROUPS: Array<{ id: 'contact' | 'noContact' | 'closure'; outcomes: string[] }> = [
   {
     id: 'contact',
     outcomes: ['confirmed', 'cancelled', 'recall', 'hesitant', 'price_refuse', 'delivery_refuse'],
   },
-  { id: 'no-contact', outcomes: ['busy', 'no_answer', 'phone_off', 'rejected'] },
+  { id: 'noContact', outcomes: ['busy', 'no_answer', 'phone_off', 'rejected'] },
   {
     id: 'closure',
     outcomes: ['fake_number', 'duplicate', 'out_of_zone', 'do_not_call', 'product_unavailable'],
@@ -42,6 +42,13 @@ export const RETRY_OUTCOMES: ReadonlySet<string> = new Set([
   'recall',
   'postpone',
   'hesitant',
+  'busy',
+  'no_answer',
+  'phone_off',
+  'rejected',
+])
+
+export const NO_CONTACT_RETRY_OUTCOMES: ReadonlySet<string> = new Set([
   'busy',
   'no_answer',
   'phone_off',
