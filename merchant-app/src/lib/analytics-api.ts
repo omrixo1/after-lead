@@ -1,7 +1,17 @@
 import { apiFetch } from '@/lib/api'
+import type { DashboardOverview, DashboardSeriesPoint } from '@/lib/dashboard-api'
 
-export type AnalyticsPreset = 'today' | '7d' | '30d' | 'month' | 'lastMonth' | 'custom'
+export type AnalyticsPreset =
+  | 'today'
+  | 'yesterday'
+  | '7d'
+  | '30d'
+  | '90d'
+  | 'month'
+  | 'lastMonth'
+  | 'custom'
 export type AnalyticsDateBase = 'created' | 'action'
+export type AnalyticsCompareMode = 'previous' | 'year' | 'none'
 export type AnalyticsReportId =
   | 'orders'
   | 'products'
@@ -50,21 +60,52 @@ export function fetchAnalyticsIndex(token: string) {
   }>('/analytics/index', { token })
 }
 
-/** Headline numbers for the Analytique overview cards (last 30 days; `onlineNow` = live). */
-export type AnalyticsHub = {
-  period: { from: string; to: string }
-  restricted: boolean
-  orders: number | null
-  confirmationRate: number | null
-  calls: number | null
-  activeAgents: number | null
+/** Vue d’ensemble dashboard payload (one call). */
+export type AnalyticsHub = DashboardOverview & {
+  compare: AnalyticsCompareMode
   onlineNow: number
+  prep: {
+    parcels: number
+    taken: number
+    gap: number
+    gapPct: number | null
+  }
+  confirmToShipHours: number | null
+  orderCount: number | null
+  callCount: number | null
+  activeAgents: number | null
+  confirmationRate: number | null
   deliveryRate: number | null
   revenue: number | null
+  timingMs: number
+  compareSeries?: DashboardSeriesPoint[]
 }
 
-export function fetchAnalyticsHub(token: string, boutiqueId?: string | null) {
-  return apiFetch<AnalyticsHub>(`/analytics/hub${boutiqueId ? `?boutiqueId=${encodeURIComponent(boutiqueId)}` : ''}`, { token })
+export type AnalyticsHubQuery = {
+  preset: AnalyticsPreset
+  from?: string
+  to?: string
+  dateBase?: AnalyticsDateBase
+  boutiqueId?: string | null
+  compare?: AnalyticsCompareMode
+}
+
+function hubQs(q: AnalyticsHubQuery): string {
+  const p = new URLSearchParams()
+  p.set('preset', q.preset)
+  if (q.preset === 'custom') {
+    if (q.from) p.set('from', q.from)
+    if (q.to) p.set('to', q.to)
+  }
+  if (q.dateBase && q.dateBase !== 'created') p.set('dateBase', q.dateBase)
+  if (q.boutiqueId) p.set('boutiqueId', q.boutiqueId)
+  if (q.compare && q.compare !== 'previous') p.set('compare', q.compare)
+  return p.toString()
+}
+
+export function fetchAnalyticsHub(token: string, query: AnalyticsHubQuery = { preset: '30d' }) {
+  const qs = hubQs(query)
+  return apiFetch<AnalyticsHub>(`/analytics/hub${qs ? `?${qs}` : ''}`, { token })
 }
 
 export function fetchAnalyticsReport(

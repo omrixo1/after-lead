@@ -49,7 +49,16 @@ describe('prefetchRoute', () => {
       ),
     ).toEqual({ attention: true })
     expect(queryClient.getQueryData(queryKeys.orders.expeditionPage(scope))).toEqual({ lots: [] })
-    expect(queryClient.getQueryData([...queryKeys.reports.hub(scope, 'analytics'), 'all'])).toEqual({ hub: true })
+    expect(
+      queryClient.getQueryData([
+        ...queryKeys.reports.hub(scope, 'analytics'),
+        '30d',
+        '',
+        '',
+        'previous',
+        'all',
+      ]),
+    ).toEqual({ hub: true })
   })
 
   it('ignores unknown routes and works without a session (chunk only)', () => {

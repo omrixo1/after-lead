@@ -21,7 +21,16 @@ import {
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
 const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
-const PRESETS: PeriodPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
+const PRESETS: PeriodPreset[] = [
+  'today',
+  'yesterday',
+  '7d',
+  '30d',
+  '90d',
+  'month',
+  'lastMonth',
+  'custom',
+]
 
 @Controller('dashboard')
 @SkipTenantCheck()

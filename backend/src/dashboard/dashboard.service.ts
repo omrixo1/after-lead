@@ -55,7 +55,15 @@ export type DashboardSeriesPoint = {
 const TIMING = process.env.DASHBOARD_TIMING === '1'
 
 export type DateBase = 'created' | 'action'
-export type PeriodPreset = 'today' | '7d' | '30d' | 'month' | 'lastMonth' | 'custom'
+export type PeriodPreset =
+  | 'today'
+  | 'yesterday'
+  | '7d'
+  | '30d'
+  | '90d'
+  | 'month'
+  | 'lastMonth'
+  | 'custom'
 
 export type DashboardFilters = {
   preset: PeriodPreset
@@ -139,9 +147,18 @@ export function resolvePeriod(
       prevTo = addZonedCalendarDays(to, tz, -1)
       break
     }
+    case 'yesterday': {
+      const todayStart = sod(now)
+      from = addZonedCalendarDays(todayStart, tz, -1)
+      to = todayStart
+      prevFrom = addZonedCalendarDays(from, tz, -1)
+      prevTo = from
+      break
+    }
     case '7d':
-    case '30d': {
-      const n = preset === '7d' ? 7 : 30
+    case '30d':
+    case '90d': {
+      const n = preset === '7d' ? 7 : preset === '90d' ? 90 : 30
       to = now
       from = sod(addZonedCalendarDays(now, tz, -(n - 1)))
       prevTo = addZonedCalendarDays(to, tz, -n)

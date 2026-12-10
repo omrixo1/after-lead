@@ -1,10 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { OrderStatus, Prisma } from '@prisma/client'
 
+import { zonedDateTime, zonedParts } from '../confirmation/confirmation-schedule'
 import {
   DashboardService,
+  DEFAULT_DASHBOARD_TZ,
+  deltaPct,
   rate,
   resolvePeriod,
+  startOfZonedDay,
   type DashboardFilters,
   type DateBase,
   type PeriodPreset,
@@ -12,6 +16,8 @@ import {
 import { apiHints } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { buildConfirmationsReport } from './confirmations-report'
+
+export type AnalyticsCompareMode = 'previous' | 'year' | 'none'
 
 const CACHE_TTL_MS = 60_000
 
@@ -96,32 +102,50 @@ export class AnalyticsService {
     }
   }
 
-  /** One headline number per report for the Analytique overview (last 30 days; presence = now). */
-  async hub(args: { tenantId: string; actorUserId: string; actorRole: string | null; boutiqueIds?: string[] }) {
-    const period = resolvePeriod('30d')
-    const { filters, restricted } = this.resolveActorFilters(
-      {
-        preset: '30d',
-        from: period.from,
-        to: period.to,
-        dateBase: 'created',
-        memberIds: [],
-        connectionId: null,
-        provider: null,
-        boutiqueIds: args.boutiqueIds ?? null,
-      },
-      args.actorUserId,
-      args.actorRole,
-    )
-    const key = JSON.stringify(['hub', args.tenantId, restricted ? args.actorUserId : 'all', args.boutiqueIds ?? null])
+  /**
+   * Vue d’ensemble dashboard — one payload (overview + prep + presence + timing).
+   * Compare: previous period (default), previous year, or none.
+   */
+  async hub(args: {
+    tenantId: string
+    actorUserId: string
+    actorRole: string | null
+    filters: DashboardFilters
+    compare?: AnalyticsCompareMode
+  }) {
+    const compare = args.compare ?? 'previous'
+    const { filters, restricted } = this.resolveActorFilters(args.filters, args.actorUserId, args.actorRole)
+    const key = JSON.stringify([
+      'hub.v2',
+      args.tenantId,
+      restricted ? args.actorUserId : 'all',
+      filters.preset,
+      filters.from.toISOString(),
+      filters.to.toISOString(),
+      filters.dateBase,
+      filters.boutiqueIds ?? null,
+      compare,
+    ])
     return this.cached(key, async () => {
-      const [overview, onlineNow] = await Promise.all([
-        this.overviewBase(
-          args.tenantId,
-          filters,
-          restricted ? args.actorUserId : 'system',
-          restricted ? 'AGENT' : 'OWNER',
-        ),
+      const t0 = Date.now()
+      const actorUserId = restricted ? args.actorUserId : 'system'
+      const actorRole = restricted ? 'AGENT' : 'OWNER'
+
+      const yearFilters =
+        compare === 'year'
+          ? {
+              ...filters,
+              preset: 'custom' as const,
+              from: this.shiftYears(filters.from, -1),
+              to: this.shiftYears(filters.to, -1),
+            }
+          : null
+
+      const [overview, yoyOverview, onlineNow, prep, confirmToShipHours] = await Promise.all([
+        this.overviewBase(args.tenantId, filters, actorUserId, actorRole),
+        yearFilters
+          ? this.overviewBase(args.tenantId, yearFilters, actorUserId, actorRole)
+          : Promise.resolve(null),
         this.prisma.agentPresence.count({
           where: {
             tenantId: args.tenantId,
@@ -129,25 +153,184 @@ export class AnalyticsService {
             ...(restricted ? { userId: args.actorUserId } : {}),
           },
         }),
+        this.prepHubSummary(args.tenantId, filters.from, filters.to),
+        this.avgConfirmToShipHours(args.tenantId, filters),
       ])
-      const kpis = (overview.kpis ?? {}) as {
-        orders?: { value: number }
-        revenue?: { value: number }
-        confirmationRate?: number | null
-        deliveryRate?: number | null
+
+      let payload = overview as Record<string, unknown>
+      if (compare === 'year' && yoyOverview) {
+        payload = this.rebaseOverviewCompare(overview as Record<string, unknown>, yoyOverview as Record<string, unknown>)
+      } else if (compare === 'none') {
+        payload = this.stripOverviewCompare(overview as Record<string, unknown>)
       }
+
+      const kpis = (payload.kpis ?? {}) as Record<string, { value?: number; delta?: number | null }>
+      const rates = (payload.rates ?? {}) as {
+        confirmation?: { value: number | null }
+        delivery?: { value: number | null }
+      }
+      const calls = (payload.calls ?? {}) as { total?: number }
+      const agents = Array.isArray(payload.agents) ? (payload.agents as unknown[]) : []
+      const timingMs = Date.now() - t0
+      this.logger.log(`[hub] tenant=${args.tenantId} timingMs=${timingMs} compare=${compare}`)
+
       return {
-        period: { from: filters.from.toISOString(), to: filters.to.toISOString() },
-        restricted,
-        orders: kpis.orders?.value ?? null,
-        confirmationRate: kpis.confirmationRate ?? null,
-        calls: (overview.calls as { total?: number } | undefined)?.total ?? null,
-        activeAgents: Array.isArray(overview.agents) ? overview.agents.length : null,
+        ...payload,
+        compare,
         onlineNow,
-        deliveryRate: kpis.deliveryRate ?? null,
+        prep,
+        confirmToShipHours,
+        // Flat headlines (menu cards / legacy)
+        orderCount: kpis.orders?.value ?? null,
+        confirmationRate: rates.confirmation?.value ?? null,
+        callCount: calls.total ?? null,
+        activeAgents: agents.length || null,
+        deliveryRate: rates.delivery?.value ?? null,
         revenue: kpis.revenue?.value ?? null,
+        timingMs,
       }
     })
+  }
+
+  private shiftYears(d: Date, years: number): Date {
+    const tz = DEFAULT_DASHBOARD_TZ
+    const p = zonedParts(d, tz)
+    return zonedDateTime(tz, p.year + years, p.month, p.day, p.hour, p.minute)
+  }
+
+  private stripOverviewCompare(overview: Record<string, unknown>): Record<string, unknown> {
+    const kpis = { ...(overview.kpis as Record<string, unknown>) }
+    for (const key of Object.keys(kpis)) {
+      const cell = kpis[key]
+      if (cell && typeof cell === 'object' && 'delta' in (cell as object)) {
+        kpis[key] = { ...(cell as object), delta: null, previous: undefined }
+      }
+    }
+    return { ...overview, kpis, compareSeries: undefined }
+  }
+
+  private rebaseOverviewCompare(
+    current: Record<string, unknown>,
+    previous: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const curKpis = (current.kpis ?? {}) as Record<string, { value?: number; delta?: number | null; previous?: number }>
+    const prevKpis = (previous.kpis ?? {}) as Record<string, { value?: number }>
+    const kpis: Record<string, unknown> = {}
+    for (const key of Object.keys(curKpis)) {
+      const cur = curKpis[key]
+      const prevVal = prevKpis[key]?.value
+      if (!cur || typeof cur !== 'object' || !('value' in cur)) {
+        kpis[key] = cur
+        continue
+      }
+      const value = Number(cur.value ?? 0)
+      const previousValue = prevVal == null ? undefined : Number(prevVal)
+      kpis[key] = {
+        ...cur,
+        previous: previousValue,
+        delta: previousValue == null ? null : deltaPct(value, previousValue),
+      }
+    }
+    return {
+      ...current,
+      kpis,
+      compareSeries: previous.series,
+      period: {
+        ...(current.period as object),
+        prevFrom: (previous.period as { from?: string } | undefined)?.from,
+      },
+    }
+  }
+
+  /** Lightweight prep KPIs for overview (same gap formula as Emballage). */
+  private async prepHubSummary(tenantId: string, from: Date, to: Date) {
+    const fromDay = startOfZonedDay(from, DEFAULT_DASHBOARD_TZ).toISOString().slice(0, 10)
+    const toDay = startOfZonedDay(to, DEFAULT_DASHBOARD_TZ).toISOString().slice(0, 10)
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        parcels: number
+        taken: number
+        heldOpen: number
+        lost: number
+      }>
+    >`
+      WITH hs AS (
+        SELECT h.id, h.status
+        FROM "WmsHandout" h
+        WHERE h."tenantId" = ${tenantId}
+          AND (
+            (h."shiftDate" BETWEEN ${fromDay}::date AND ${toDay}::date)
+            OR (h.status = 'OPEN' AND h."shiftDate" <= ${toDay}::date)
+          )
+      ),
+      ls AS (
+        SELECT
+          l."handoutId" AS id,
+          SUM(l."qtyTaken")::int AS taken,
+          SUM(l."qtyPrepacked")::int AS prepacked,
+          SUM(l."qtyReturnedGood")::int AS returned_good,
+          SUM(l."qtyReturnedDamaged")::int AS returned_damaged,
+          SUM(l."qtyLost")::int AS lost
+        FROM "WmsHandoutLine" l
+        INNER JOIN hs ON hs.id = l."handoutId"
+        GROUP BY l."handoutId"
+      ),
+      bs AS (
+        SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
+        FROM "WmsPrepackBatch" b
+        INNER JOIN hs ON hs.id = b."handoutId"
+        WHERE b.kind = 'PACK'
+        GROUP BY b."handoutId"
+      )
+      SELECT
+        COALESCE(SUM(bs.parcels), 0)::int AS parcels,
+        COALESCE(SUM(ls.taken), 0)::int AS taken,
+        COALESCE(SUM(
+          CASE WHEN hs.status = 'OPEN'
+            THEN GREATEST(
+              COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0)
+              - COALESCE(ls.returned_damaged,0) - COALESCE(ls.lost,0), 0)
+            ELSE 0 END
+        ), 0)::int AS "heldOpen",
+        COALESCE(SUM(CASE WHEN hs.status <> 'OPEN' THEN COALESCE(ls.lost, 0) ELSE 0 END), 0)::int AS lost
+      FROM hs
+      LEFT JOIN ls ON ls.id = hs.id
+      LEFT JOIN bs ON bs.id = hs.id
+    `
+    const r = rows[0] ?? { parcels: 0, taken: 0, heldOpen: 0, lost: 0 }
+    const gap = Number(r.heldOpen) + Number(r.lost)
+    const taken = Number(r.taken)
+    return {
+      parcels: Number(r.parcels),
+      taken,
+      gap,
+      gapPct: taken ? Math.round((gap / taken) * 1000) / 10 : null,
+    }
+  }
+
+  private async avgConfirmToShipHours(tenantId: string, filters: DashboardFilters) {
+    const boutique =
+      filters.boutiqueIds && filters.boutiqueIds.length
+        ? Prisma.sql` AND o."boutiqueId" = ANY(${filters.boutiqueIds})`
+        : Prisma.empty
+    const rows = await this.prisma.$queryRaw<Array<{ hours: number | null }>>`
+      SELECT AVG(EXTRACT(EPOCH FROM (h."enteredAt" - o."confirmedAt")) / 3600.0) AS hours
+      FROM "Order" o
+      INNER JOIN LATERAL (
+        SELECT h."enteredAt"
+        FROM "OrderStatusHistory" h
+        WHERE h."orderId" = o.id AND h."toStatus" = 'SHIPPED'
+        ORDER BY h."enteredAt" ASC
+        LIMIT 1
+      ) h ON true
+      WHERE o."tenantId" = ${tenantId}
+        AND o."confirmedAt" IS NOT NULL
+        AND o."confirmedAt" >= ${filters.from}
+        AND o."confirmedAt" < ${filters.to}
+        ${boutique}
+    `
+    const hours = rows[0]?.hours
+    return hours == null || !Number.isFinite(Number(hours)) ? null : Math.round(Number(hours) * 10) / 10
   }
 
   async report(

@@ -20,7 +20,17 @@ import {
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
 const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
-const PRESETS: PeriodPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
+const PRESETS: PeriodPreset[] = [
+  'today',
+  'yesterday',
+  '7d',
+  '30d',
+  '90d',
+  'month',
+  'lastMonth',
+  'custom',
+]
+export type AnalyticsCompareMode = 'previous' | 'year' | 'none'
 const REPORTS: AnalyticsReportId[] = [
   'orders',
   'products',
@@ -52,11 +62,34 @@ export class AnalyticsController {
   @RequirePermission('analytics.view')
   @Get('hub')
   @TenantRoles(...ALL)
-  async hub(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
+  async hub(
+    @Req() req: AuthedRequest,
+    @Query('preset') presetRaw?: string,
+    @Query('from') fromRaw?: string,
+    @Query('to') toRaw?: string,
+    @Query('dateBase') dateBaseRaw?: string,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('compare') compareRaw?: string,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const compare: AnalyticsCompareMode =
+      compareRaw === 'year' || compareRaw === 'none' ? compareRaw : 'previous'
+    const filters = this.parseFilters(
+      presetRaw,
+      fromRaw,
+      toRaw,
+      dateBaseRaw,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId),
+    )
     return this.analytics.hub({
       tenantId,
-      boutiqueIds: this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId),
+      filters,
+      compare,
       actorUserId: req.user.sub,
       actorRole: req.user.membershipRole ?? null,
     })

@@ -3,6 +3,7 @@ import {
   SkeletonAvatar,
   SkeletonBar,
   SkeletonChartCard,
+  SkeletonChartPlot,
   SkeletonForm,
   SkeletonKpi,
   SkeletonTable,
@@ -660,27 +661,56 @@ export function ShipperProductLinksSkeleton({ rows = 6 }: { rows?: number }) {
   )
 }
 
-/** Analytique (hub) : grille de cartes rapport 3 colonnes (comme AnalyticsHubPage). */
+/** Analytique Vue d’ensemble : 3-col MetricCards + chart + 2 tables (matches AnalyticsHubPage). */
 export function AnalyticsHubSkeleton() {
   return (
-    <Root className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {Array.from({ length: 8 }).map((_, i) => (
-        // Same box and line heights as the real report card: the swap never shifts the grid.
-        <Card key={i} className="flex flex-col rounded-xl border border-surface-border p-4">
-          <span className="flex h-9 items-center">
-            <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[160px]" />
-          </span>
-          <span className="mt-2 flex h-lh items-center text-body-md">
-            <SkeletonBar width={skeletonBarWidth(i, 2)} className="max-w-[220px]" />
-          </span>
-          <span className="mt-4 flex h-lh items-center text-display-sm">
-            <SkeletonBar value width={72} />
-          </span>
-          <span className="mt-1 flex h-lh items-center text-body-sm">
+    <Root className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SkeletonBar width={140} className="h-7" />
+        <div className="flex gap-2">
+          <SkeletonBar width={112} className="h-9 rounded-full" />
+          <SkeletonBar width={140} className="h-9 rounded-full" />
+          <SkeletonBar width={96} className="h-9 rounded-full" />
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 9 }).map((_, i) => (
+          <Card key={i} className="flex flex-col gap-3 rounded-[20px] p-4 shadow-card">
+            <span className="flex h-5 items-center justify-between gap-2">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
+              <SkeletonBar width={40} />
+            </span>
+            <span className="flex h-7 items-center">
+              <SkeletonBar value width={72} />
+            </span>
+            <SkeletonChartPlot className="h-14 w-full" />
             <SkeletonBar width={96} />
-          </span>
-        </Card>
-      ))}
+          </Card>
+        ))}
+      </div>
+      <Card className="rounded-[20px] p-4 shadow-card">
+        <SkeletonBar width={160} className="mb-3" />
+        <SkeletonChartPlot className="h-[280px] w-full" />
+      </Card>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <Card key={i} className="rounded-[20px] p-0 shadow-card overflow-hidden">
+            <div className="space-y-0">
+              <div className="flex h-[31px] items-center gap-3 bg-[#f7f7f7] px-3 dark:bg-surface-secondary">
+                <SkeletonBar width={80} />
+                <SkeletonBar width={48} />
+                <SkeletonBar width={64} />
+              </div>
+              {Array.from({ length: 6 }).map((__, j) => (
+                <div key={j} className="flex h-[33px] items-center gap-3 px-3">
+                  <SkeletonBar width={skeletonBarWidth(j)} className="max-w-[160px]" />
+                  <SkeletonBar width={40} className="ms-auto" />
+                </div>
+              ))}
+            </div>
+          </Card>
+        ))}
+      </div>
     </Root>
   )
 }

@@ -3,12 +3,27 @@ import { AgentPresenceStatus, MembershipRole, OrderStatus, PrismaClient, UserSta
 
 import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
+import { resolvePeriod } from '../dashboard/dashboard.service'
 import { AnalyticsService } from './analytics.service'
 
 jest.setTimeout(90_000)
 
 const prisma = new PrismaClient()
 const stamp = `${Date.now()}`
+
+function filters30d(boutiqueIds: string[] | null = null) {
+  const period = resolvePeriod('30d')
+  return {
+    preset: '30d' as const,
+    from: period.from,
+    to: period.to,
+    dateBase: 'created' as const,
+    memberIds: [] as string[],
+    connectionId: null,
+    provider: null,
+    boutiqueIds,
+  }
+}
 
 describe('Analytique overview (hub)', () => {
   let close: () => Promise<void>
@@ -76,18 +91,33 @@ describe('Analytique overview (hub)', () => {
     await prisma.$disconnect()
   })
 
-  it('returns one headline number per report over the last 30 days', async () => {
-    const hub = await analytics.hub({ tenantId, actorUserId: ownerId, actorRole: 'OWNER' })
+  it('returns a dashboard payload with KPIs, series, prep and timing', async () => {
+    const hub = (await analytics.hub({
+      tenantId,
+      actorUserId: ownerId,
+      actorRole: 'OWNER',
+      filters: filters30d(),
+    })) as Record<string, unknown>
     expect(hub.restricted).toBe(false)
-    expect(hub.orders).toBe(3)
+    expect(hub.orderCount).toBe(3)
     expect(hub.onlineNow).toBe(1)
-    expect(new Date(hub.period.to).getTime() - new Date(hub.period.from).getTime()).toBeGreaterThan(29 * 86_400_000)
+    expect(hub.prep).toEqual(expect.objectContaining({ parcels: expect.any(Number), gap: expect.any(Number) }))
+    expect(Array.isArray(hub.series)).toBe(true)
+    expect(typeof hub.timingMs).toBe('number')
+    expect(hub.timingMs as number).toBeLessThan(8000)
+    const period = hub.period as { from: string; to: string }
+    expect(new Date(period.to).getTime() - new Date(period.from).getTime()).toBeGreaterThan(29 * 86_400_000)
   })
 
   it('an agent only gets numbers about their own work', async () => {
-    const hub = await analytics.hub({ tenantId, actorUserId: agentId, actorRole: 'AGENT' })
+    const hub = (await analytics.hub({
+      tenantId,
+      actorUserId: agentId,
+      actorRole: 'AGENT',
+      filters: filters30d(),
+    })) as Record<string, unknown>
     expect(hub.restricted).toBe(true)
-    expect(hub.orders).toBe(1)
+    expect(hub.orderCount).toBe(1)
     expect(hub.onlineNow).toBe(0)
   })
 })

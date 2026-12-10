@@ -57,6 +57,23 @@ describe('resolvePeriod / rate / deltaPct', () => {
     expect(p.to.getTime() - p.from.getTime()).toBe(p.prevTo.getTime() - p.prevFrom.getTime())
   })
 
+  it('yesterday = previous calendar day 00:00→00:00', () => {
+    const now = zonedDateTime(TZ, 2026, 10, 22, 15, 0)
+    const p = resolvePeriod('yesterday', null, null, now, TZ)
+    expect(p.from.getTime()).toBe(zonedDateTime(TZ, 2026, 10, 21, 0, 0).getTime())
+    expect(p.to.getTime()).toBe(zonedDateTime(TZ, 2026, 10, 22, 0, 0).getTime())
+    expect(p.prevFrom.getTime()).toBe(zonedDateTime(TZ, 2026, 10, 20, 0, 0).getTime())
+    expect(p.prevTo.getTime()).toBe(p.from.getTime())
+  })
+
+  it('90d = like-for-like window shifted back 90 calendar days', () => {
+    const now = zonedDateTime(TZ, 2026, 10, 22, 15, 0)
+    const p = resolvePeriod('90d', null, null, now, TZ)
+    expect(p.to.getTime()).toBe(now.getTime())
+    expect(p.from.getTime()).toBe(startOfZonedDay(addZonedCalendarDays(now, TZ, -89), TZ).getTime())
+    expect(p.prevTo.getTime()).toBe(addZonedCalendarDays(now, TZ, -90).getTime())
+  })
+
   it('mois dernier = mois calendaire complet (TZ)', () => {
     const p = resolvePeriod('lastMonth', null, null, zonedDateTime(TZ, 2026, 10, 22, 12, 0), TZ)
     expect(zonedParts(p.from, TZ)).toMatchObject({ year: 2026, month: 9, day: 1 })

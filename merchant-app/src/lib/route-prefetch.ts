@@ -58,8 +58,20 @@ const ROUTES: RouteEntry[] = [
     chunk: loadAnalyticsWorkspacePage,
     data: ({ queryClient, token, scope, boutiqueId }) =>
       void queryClient.prefetchQuery({
-        queryKey: [...queryKeys.reports.hub(scope, 'analytics'), boutiqueId ?? 'all'],
-        queryFn: () => fetchAnalyticsHub(token, boutiqueId),
+        queryKey: [
+          ...queryKeys.reports.hub(scope, 'analytics'),
+          '30d',
+          '',
+          '',
+          'previous',
+          boutiqueId ?? 'all',
+        ],
+        queryFn: () =>
+          fetchAnalyticsHub(token, {
+            preset: '30d',
+            boutiqueId: boutiqueId ?? null,
+            compare: 'previous',
+          }),
         staleTime: 60_000,
       }),
   },

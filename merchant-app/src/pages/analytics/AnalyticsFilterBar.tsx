@@ -24,14 +24,24 @@ type FiltersData = {
   products?: Array<{ id: string; name: string }>
 }
 
-const PRESETS: AnalyticsPreset[] = ['today', '7d', '30d', 'month', 'lastMonth']
+const PRESETS: AnalyticsPreset[] = [
+  'today',
+  'yesterday',
+  '7d',
+  '30d',
+  '90d',
+  'month',
+  'lastMonth',
+]
 const PRESET_KEY: Record<AnalyticsPreset, MessageKey> = {
-  today: 'home.preset.today',
-  '7d': 'home.preset.7d',
-  '30d': 'home.preset.30d',
-  month: 'home.preset.month',
-  lastMonth: 'home.preset.lastMonth',
-  custom: 'home.preset.custom',
+  today: 'period.today',
+  yesterday: 'period.yesterday',
+  '7d': 'period.7d',
+  '30d': 'period.30d',
+  '90d': 'period.90d',
+  month: 'period.month',
+  lastMonth: 'period.lastMonth',
+  custom: 'period.custom',
 }
 
 const SELECT_CLASS =
