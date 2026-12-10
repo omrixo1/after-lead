@@ -665,36 +665,31 @@ export function ShipperProductLinksSkeleton({ rows = 6 }: { rows?: number }) {
 export function AnalyticsHubSkeleton() {
   return (
     <Root className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SkeletonBar width={140} className="h-7" />
-        <div className="flex gap-2">
-          <SkeletonBar width={112} className="h-9 rounded-full" />
-          <SkeletonBar width={140} className="h-9 rounded-full" />
-          <SkeletonBar width={96} className="h-9 rounded-full" />
-        </div>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 9 }).map((_, i) => (
-          <Card key={i} className="flex flex-col gap-3 rounded-[20px] p-4 shadow-card">
+          <Card key={i} className="flex h-full flex-col gap-2 rounded-[20px] p-4 shadow-card">
             <span className="flex h-5 items-center justify-between gap-2">
               <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
-              <SkeletonBar width={40} />
+              <SkeletonBar width={20} className="size-7 rounded-full" />
             </span>
-            <span className="flex h-7 items-center">
+            <span className="flex h-7 items-center gap-2">
               <SkeletonBar value width={72} />
+              <SkeletonBar width={48} />
             </span>
-            <SkeletonChartPlot className="h-14 w-full" />
-            <SkeletonBar width={96} />
+            <SkeletonChartPlot className="mt-auto h-[72px] w-full" />
           </Card>
         ))}
       </div>
       <Card className="rounded-[20px] p-4 shadow-card">
-        <SkeletonBar width={160} className="mb-3" />
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <SkeletonBar width={160} />
+          <SkeletonBar width={128} className="h-7 rounded-full" />
+        </div>
         <SkeletonChartPlot className="h-[280px] w-full" />
       </Card>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         {Array.from({ length: 2 }).map((_, i) => (
-          <Card key={i} className="rounded-[20px] p-0 shadow-card overflow-hidden">
+          <Card key={i} className="overflow-hidden rounded-[20px] p-0 shadow-card">
             <div className="space-y-0">
               <div className="flex h-[31px] items-center gap-3 bg-[#f7f7f7] px-3 dark:bg-surface-secondary">
                 <SkeletonBar width={80} />

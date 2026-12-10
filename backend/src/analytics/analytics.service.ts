@@ -141,7 +141,7 @@ export class AnalyticsService {
             }
           : null
 
-      const [overview, yoyOverview, onlineNow, prep, confirmToShipHours] = await Promise.all([
+      const [overview, yoyOverview, onlineNow, prep, confirmToShip, callsByDay] = await Promise.all([
         this.overviewBase(args.tenantId, filters, actorUserId, actorRole),
         yearFilters
           ? this.overviewBase(args.tenantId, yearFilters, actorUserId, actorRole)
@@ -154,7 +154,8 @@ export class AnalyticsService {
           },
         }),
         this.prepHubSummary(args.tenantId, filters.from, filters.to),
-        this.avgConfirmToShipHours(args.tenantId, filters),
+        this.confirmToShipSeries(args.tenantId, filters),
+        this.callsByDay(args.tenantId, filters, restricted ? args.actorUserId : null),
       ])
 
       let payload = overview as Record<string, unknown>
@@ -179,7 +180,13 @@ export class AnalyticsService {
         compare,
         onlineNow,
         prep,
-        confirmToShipHours,
+        confirmToShipHours: confirmToShip.avgHours,
+        metricSeries: {
+          parcels: prep.byDay.map((d) => ({ day: d.day, value: d.parcels })),
+          gap: prep.byDay.map((d) => ({ day: d.day, value: d.gap })),
+          confirmToShipHours: confirmToShip.byDay,
+          calls: callsByDay,
+        },
         // Flat headlines (menu cards / legacy)
         orderCount: kpis.orders?.value ?? null,
         confirmationRate: rates.confirmation?.value ?? null,
@@ -242,62 +249,101 @@ export class AnalyticsService {
     }
   }
 
-  /** Lightweight prep KPIs for overview (same gap formula as Emballage). */
+  /** Lightweight prep KPIs + daily series for overview MetricCards. */
   private async prepHubSummary(tenantId: string, from: Date, to: Date) {
     const fromDay = startOfZonedDay(from, DEFAULT_DASHBOARD_TZ).toISOString().slice(0, 10)
     const toDay = startOfZonedDay(to, DEFAULT_DASHBOARD_TZ).toISOString().slice(0, 10)
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        parcels: number
-        taken: number
-        heldOpen: number
-        lost: number
-      }>
-    >`
-      WITH hs AS (
-        SELECT h.id, h.status
-        FROM "WmsHandout" h
-        WHERE h."tenantId" = ${tenantId}
-          AND (
-            (h."shiftDate" BETWEEN ${fromDay}::date AND ${toDay}::date)
-            OR (h.status = 'OPEN' AND h."shiftDate" <= ${toDay}::date)
-          )
-      ),
-      ls AS (
+    const [totRows, dayRows] = await Promise.all([
+      this.prisma.$queryRaw<
+        Array<{ parcels: number; taken: number; heldOpen: number; lost: number }>
+      >`
+        WITH hs AS (
+          SELECT h.id, h.status
+          FROM "WmsHandout" h
+          WHERE h."tenantId" = ${tenantId}
+            AND (
+              (h."shiftDate" BETWEEN ${fromDay}::date AND ${toDay}::date)
+              OR (h.status = 'OPEN' AND h."shiftDate" <= ${toDay}::date)
+            )
+        ),
+        ls AS (
+          SELECT
+            l."handoutId" AS id,
+            SUM(l."qtyTaken")::int AS taken,
+            SUM(l."qtyPrepacked")::int AS prepacked,
+            SUM(l."qtyReturnedGood")::int AS returned_good,
+            SUM(l."qtyReturnedDamaged")::int AS returned_damaged,
+            SUM(l."qtyLost")::int AS lost
+          FROM "WmsHandoutLine" l
+          INNER JOIN hs ON hs.id = l."handoutId"
+          GROUP BY l."handoutId"
+        ),
+        bs AS (
+          SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
+          FROM "WmsPrepackBatch" b
+          INNER JOIN hs ON hs.id = b."handoutId"
+          WHERE b.kind = 'PACK'
+          GROUP BY b."handoutId"
+        )
         SELECT
-          l."handoutId" AS id,
-          SUM(l."qtyTaken")::int AS taken,
-          SUM(l."qtyPrepacked")::int AS prepacked,
-          SUM(l."qtyReturnedGood")::int AS returned_good,
-          SUM(l."qtyReturnedDamaged")::int AS returned_damaged,
-          SUM(l."qtyLost")::int AS lost
-        FROM "WmsHandoutLine" l
-        INNER JOIN hs ON hs.id = l."handoutId"
-        GROUP BY l."handoutId"
-      ),
-      bs AS (
-        SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
-        FROM "WmsPrepackBatch" b
-        INNER JOIN hs ON hs.id = b."handoutId"
-        WHERE b.kind = 'PACK'
-        GROUP BY b."handoutId"
-      )
-      SELECT
-        COALESCE(SUM(bs.parcels), 0)::int AS parcels,
-        COALESCE(SUM(ls.taken), 0)::int AS taken,
-        COALESCE(SUM(
-          CASE WHEN hs.status = 'OPEN'
-            THEN GREATEST(
-              COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0)
-              - COALESCE(ls.returned_damaged,0) - COALESCE(ls.lost,0), 0)
-            ELSE 0 END
-        ), 0)::int AS "heldOpen",
-        COALESCE(SUM(CASE WHEN hs.status <> 'OPEN' THEN COALESCE(ls.lost, 0) ELSE 0 END), 0)::int AS lost
-      FROM hs
-      LEFT JOIN ls ON ls.id = hs.id
-      LEFT JOIN bs ON bs.id = hs.id
-    `
-    const r = rows[0] ?? { parcels: 0, taken: 0, heldOpen: 0, lost: 0 }
+          COALESCE(SUM(bs.parcels), 0)::int AS parcels,
+          COALESCE(SUM(ls.taken), 0)::int AS taken,
+          COALESCE(SUM(
+            CASE WHEN hs.status = 'OPEN'
+              THEN GREATEST(
+                COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0)
+                - COALESCE(ls.returned_damaged,0) - COALESCE(ls.lost,0), 0)
+              ELSE 0 END
+          ), 0)::int AS "heldOpen",
+          COALESCE(SUM(CASE WHEN hs.status <> 'OPEN' THEN COALESCE(ls.lost, 0) ELSE 0 END), 0)::int AS lost
+        FROM hs
+        LEFT JOIN ls ON ls.id = hs.id
+        LEFT JOIN bs ON bs.id = hs.id
+      `,
+      this.prisma.$queryRaw<Array<{ day: Date; parcels: number; gap: number }>>`
+        WITH hs AS (
+          SELECT h.id, h.status, h."shiftDate"::date AS day
+          FROM "WmsHandout" h
+          WHERE h."tenantId" = ${tenantId}
+            AND h."shiftDate" BETWEEN ${fromDay}::date AND ${toDay}::date
+        ),
+        ls AS (
+          SELECT
+            l."handoutId" AS id,
+            SUM(l."qtyTaken")::int AS taken,
+            SUM(l."qtyPrepacked")::int AS prepacked,
+            SUM(l."qtyReturnedGood")::int AS returned_good,
+            SUM(l."qtyReturnedDamaged")::int AS returned_damaged,
+            SUM(l."qtyLost")::int AS lost
+          FROM "WmsHandoutLine" l
+          INNER JOIN hs ON hs.id = l."handoutId"
+          GROUP BY l."handoutId"
+        ),
+        bs AS (
+          SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
+          FROM "WmsPrepackBatch" b
+          INNER JOIN hs ON hs.id = b."handoutId"
+          WHERE b.kind = 'PACK'
+          GROUP BY b."handoutId"
+        )
+        SELECT
+          hs.day AS day,
+          COALESCE(SUM(bs.parcels), 0)::int AS parcels,
+          COALESCE(SUM(
+            CASE WHEN hs.status = 'OPEN'
+              THEN GREATEST(
+                COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0)
+                - COALESCE(ls.returned_damaged,0) - COALESCE(ls.lost,0), 0)
+              ELSE COALESCE(ls.lost, 0) END
+          ), 0)::int AS gap
+        FROM hs
+        LEFT JOIN ls ON ls.id = hs.id
+        LEFT JOIN bs ON bs.id = hs.id
+        GROUP BY hs.day
+        ORDER BY hs.day
+      `,
+    ])
+    const r = totRows[0] ?? { parcels: 0, taken: 0, heldOpen: 0, lost: 0 }
     const gap = Number(r.heldOpen) + Number(r.lost)
     const taken = Number(r.taken)
     return {
@@ -305,32 +351,87 @@ export class AnalyticsService {
       taken,
       gap,
       gapPct: taken ? Math.round((gap / taken) * 1000) / 10 : null,
+      byDay: dayRows.map((d) => ({
+        day: d.day instanceof Date ? d.day.toISOString().slice(0, 10) : String(d.day).slice(0, 10),
+        parcels: Number(d.parcels),
+        gap: Number(d.gap),
+      })),
     }
   }
 
-  private async avgConfirmToShipHours(tenantId: string, filters: DashboardFilters) {
+  private async confirmToShipSeries(tenantId: string, filters: DashboardFilters) {
     const boutique =
       filters.boutiqueIds && filters.boutiqueIds.length
         ? Prisma.sql` AND o."boutiqueId" = ANY(${filters.boutiqueIds})`
         : Prisma.empty
-    const rows = await this.prisma.$queryRaw<Array<{ hours: number | null }>>`
-      SELECT AVG(EXTRACT(EPOCH FROM (h."enteredAt" - o."confirmedAt")) / 3600.0) AS hours
-      FROM "Order" o
-      INNER JOIN LATERAL (
-        SELECT h."enteredAt"
-        FROM "OrderStatusHistory" h
-        WHERE h."orderId" = o.id AND h."toStatus" = 'SHIPPED'
-        ORDER BY h."enteredAt" ASC
-        LIMIT 1
-      ) h ON true
-      WHERE o."tenantId" = ${tenantId}
-        AND o."confirmedAt" IS NOT NULL
-        AND o."confirmedAt" >= ${filters.from}
-        AND o."confirmedAt" < ${filters.to}
-        ${boutique}
+    const [avgRows, dayRows] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ hours: number | null }>>`
+        SELECT AVG(EXTRACT(EPOCH FROM (h."enteredAt" - o."confirmedAt")) / 3600.0) AS hours
+        FROM "Order" o
+        INNER JOIN LATERAL (
+          SELECT h."enteredAt"
+          FROM "OrderStatusHistory" h
+          WHERE h."orderId" = o.id AND h."toStatus" = 'SHIPPED'
+          ORDER BY h."enteredAt" ASC
+          LIMIT 1
+        ) h ON true
+        WHERE o."tenantId" = ${tenantId}
+          AND o."confirmedAt" IS NOT NULL
+          AND o."confirmedAt" >= ${filters.from}
+          AND o."confirmedAt" < ${filters.to}
+          ${boutique}
+      `,
+      this.prisma.$queryRaw<Array<{ day: Date; hours: number | null }>>`
+        SELECT
+          (o."confirmedAt" AT TIME ZONE ${DEFAULT_DASHBOARD_TZ})::date AS day,
+          AVG(EXTRACT(EPOCH FROM (h."enteredAt" - o."confirmedAt")) / 3600.0) AS hours
+        FROM "Order" o
+        INNER JOIN LATERAL (
+          SELECT h."enteredAt"
+          FROM "OrderStatusHistory" h
+          WHERE h."orderId" = o.id AND h."toStatus" = 'SHIPPED'
+          ORDER BY h."enteredAt" ASC
+          LIMIT 1
+        ) h ON true
+        WHERE o."tenantId" = ${tenantId}
+          AND o."confirmedAt" IS NOT NULL
+          AND o."confirmedAt" >= ${filters.from}
+          AND o."confirmedAt" < ${filters.to}
+          ${boutique}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+    ])
+    const hours = avgRows[0]?.hours
+    return {
+      avgHours:
+        hours == null || !Number.isFinite(Number(hours)) ? null : Math.round(Number(hours) * 10) / 10,
+      byDay: dayRows.map((d) => ({
+        day: d.day instanceof Date ? d.day.toISOString().slice(0, 10) : String(d.day).slice(0, 10),
+        value:
+          d.hours == null || !Number.isFinite(Number(d.hours))
+            ? null
+            : Math.round(Number(d.hours) * 10) / 10,
+      })),
+    }
+  }
+
+  private async callsByDay(tenantId: string, filters: DashboardFilters, agentUserId: string | null) {
+    const agent = agentUserId ? Prisma.sql` AND a."agentUserId" = ${agentUserId}` : Prisma.empty
+    const rows = await this.prisma.$queryRaw<Array<{ day: Date; n: number }>>`
+      SELECT (a."createdAt" AT TIME ZONE ${DEFAULT_DASHBOARD_TZ})::date AS day, COUNT(*)::int AS n
+      FROM "ConfirmationAttempt" a
+      WHERE a."tenantId" = ${tenantId}
+        AND a."createdAt" >= ${filters.from}
+        AND a."createdAt" < ${filters.to}
+        ${agent}
+      GROUP BY 1
+      ORDER BY 1
     `
-    const hours = rows[0]?.hours
-    return hours == null || !Number.isFinite(Number(hours)) ? null : Math.round(Number(hours) * 10) / 10
+    return rows.map((d) => ({
+      day: d.day instanceof Date ? d.day.toISOString().slice(0, 10) : String(d.day).slice(0, 10),
+      value: Number(d.n),
+    }))
   }
 
   async report(

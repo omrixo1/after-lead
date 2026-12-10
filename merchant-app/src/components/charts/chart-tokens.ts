@@ -95,7 +95,7 @@ export const CHART_THEME = {
   activeDotR: 6,
   activeDotStroke: '#ffffff',
   activeDotStrokeWidth: 2,
-  tickFontSize: 12,
+  tickFontSize: 11,
   tooltipOffset: 12,
   sparklineStroke: 1.5,
   sparklineSize: { w: 80, h: 24 },

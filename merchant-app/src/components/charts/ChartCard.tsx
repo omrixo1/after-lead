@@ -70,6 +70,8 @@ export type ChartCardProps = {
   height?: number
   /** Prefer under-chart legend (§8) instead of totals row under title. */
   legendBelow?: boolean
+  /** Extra controls next to the ⋯ menu (e.g. Commandes | CA segmented). */
+  toolbar?: ReactNode
 }
 
 export function ChartCard({
@@ -95,6 +97,7 @@ export function ChartCard({
   exportName = 'chart',
   height = 240,
   legendBelow = true,
+  toolbar,
 }: ChartCardProps) {
   const loading = useBatchedReveal(Boolean(loadingProp))
   const { t, locale } = useI18n()
@@ -191,6 +194,7 @@ export function ChartCard({
           </LoadingCrossfade>
         </div>
         <div className="flex items-center gap-1.5">
+          {toolbar}
           {groupByOptions && groupBy != null && onGroupByChange ? (
             <div className="flex items-center gap-1.5">
               <span className="text-body-xs text-content-secondary">{t('chart.groupBy')}</span>

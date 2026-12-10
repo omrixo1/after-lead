@@ -1,7 +1,8 @@
 import {
+  Area,
   CartesianGrid,
+  ComposedChart,
   Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -30,6 +31,8 @@ function ChartLineView({
   rangeDays,
   height = 240,
   hiddenKeys,
+  lightTooltip = false,
+  showArea = true,
 }: {
   data: Array<Record<string, unknown>>
   xKey?: string
@@ -39,10 +42,16 @@ function ChartLineView({
   rangeDays?: number
   height?: number
   hiddenKeys?: Set<string>
+  /** Analytique light white card tooltip (default stays Accueil dark). */
+  lightTooltip?: boolean
+  /** Soft gradient under the first non-comparison series. */
+  showArea?: boolean
 }) {
   const visible = series.filter((s) => !hiddenKeys?.has(s.key))
+  const primary = visible.find((s) => !s.comparison)
   const clipId = `chart-reveal-${svgSafeId(useId())}`
-  const { run, revealing } = useChartReveal(
+  const gradientId = `chart-fill-${svgSafeId(useId())}`
+  const { run, revealing, morphing } = useChartReveal(
     chartDatasetKey(data, xKey, series.map((s) => s.key)),
     CHART_THEME.revealLineMs,
   )
@@ -58,7 +67,6 @@ function ChartLineView({
   const rows = split?.data ?? data
   const ticks = sparseTickIndices(rows.length).map((i) => String(rows[i]?.[xKey] ?? ''))
   const lines = [...visible]
-    // Comparison series first so they sit under the primary stroke
     .sort((a, b) => Number(Boolean(b.comparison)) - Number(Boolean(a.comparison)))
     .flatMap((s): Array<{ def: ChartSeriesDef; dataKey: string; dash?: string }> =>
       split && !s.comparison
@@ -75,7 +83,15 @@ function ChartLineView({
       style={{ height, '--chart-reveal-clip': `url(#${clipId})` } as CSSProperties}
     >
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <defs>
+            {showArea && primary ? (
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={primary.color} stopOpacity={0.08} />
+                <stop offset="100%" stopColor={primary.color} stopOpacity={0} />
+              </linearGradient>
+            ) : null}
+          </defs>
           <ChartRevealClip id={clipId} run={run} durationMs={CHART_THEME.revealLineMs} />
           <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
           <XAxis
@@ -115,20 +131,34 @@ function ChartLineView({
                   series={visible}
                   money={money}
                   locale={locale}
+                  light={lightTooltip}
+                  showTotal={!visible.some((s) => s.comparison)}
                 />
               )}
             />
           )}
+          {showArea && primary ? (
+            <Area
+              type="monotoneX"
+              dataKey={primary.key}
+              stroke="none"
+              fill={`url(#${gradientId})`}
+              isAnimationActive={morphing}
+              animationDuration={400}
+              connectNulls
+            />
+          ) : null}
           {lines.map(({ def: s, dataKey, dash }) => (
             <Line
               key={dataKey}
-              type="monotone"
+              type="monotoneX"
               dataKey={dataKey}
               name={s.label}
               stroke={s.color}
-              strokeWidth={CHART_THEME.strokeWidth}
+              strokeWidth={s.comparison ? 1.5 : CHART_THEME.strokeWidth}
               strokeDasharray={dash}
-              strokeLinecap={dash ? 'round' : undefined}
+              strokeLinecap="round"
+              strokeLinejoin="round"
               dot={false}
               activeDot={
                 s.comparison || revealing
@@ -140,10 +170,12 @@ function ChartLineView({
                       fill: s.color,
                     }
               }
-              isAnimationActive={false}
+              isAnimationActive={morphing}
+              animationDuration={400}
+              connectNulls
             />
           ))}
-        </LineChart>
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   )

@@ -90,8 +90,20 @@
   transform-box: view-box;
   animation: chart-reveal-wipe var(--chart-reveal-ms, 800ms) cubic-bezier(0.2, 0.8, 0, 1) both;
 }
-.chart-revealing .recharts-line {
+.chart-revealing .recharts-line,
+.chart-revealing .recharts-area {
   clip-path: var(--chart-reveal-clip);
+}
+/* Axes first (150 ms) → line wipe → area fade → comparison dashed last. */
+.chart-revealing .recharts-cartesian-axis,
+.chart-revealing .recharts-cartesian-grid {
+  animation: chart-axis-fade 150ms ease-out both;
+}
+.chart-revealing .recharts-area {
+  animation: chart-area-fade 320ms ease-out 420ms both;
+}
+.chart-revealing .recharts-line[stroke-dasharray] {
+  animation: chart-compare-fade 280ms ease-out 720ms both;
 }
 @keyframes chart-reveal-wipe {
   from {
@@ -99,6 +111,30 @@
   }
   to {
     transform: scaleX(1);
+  }
+}
+@keyframes chart-axis-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes chart-area-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes chart-compare-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -132,13 +168,21 @@
 
 [data-motion='reduced'] .chart-reveal-rect,
 [data-motion='reduced'] .chart-bar-grow,
-[data-motion='reduced'] .chart-donut-sweep {
+[data-motion='reduced'] .chart-donut-sweep,
+[data-motion='reduced'] .recharts-cartesian-axis,
+[data-motion='reduced'] .recharts-cartesian-grid,
+[data-motion='reduced'] .recharts-area,
+[data-motion='reduced'] .recharts-line[stroke-dasharray] {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion='normal']) .chart-reveal-rect,
   :root:not([data-motion='normal']) .chart-bar-grow,
-  :root:not([data-motion='normal']) .chart-donut-sweep {
+  :root:not([data-motion='normal']) .chart-donut-sweep,
+  :root:not([data-motion='normal']) .recharts-cartesian-axis,
+  :root:not([data-motion='normal']) .recharts-cartesian-grid,
+  :root:not([data-motion='normal']) .recharts-area,
+  :root:not([data-motion='normal']) .recharts-line[stroke-dasharray] {
     animation: none !important;
   }
 }

@@ -26,6 +26,8 @@ export function ChartTooltipContent({
   money = false,
   locale = 'fr-TN',
   showTotal = true,
+  /** White card tooltip (Analytique 2026); default stays dark Accueil style. */
+  light = false,
 }: {
   active?: boolean
   label?: string | number
@@ -34,6 +36,7 @@ export function ChartTooltipContent({
   money?: boolean
   locale?: string
   showTotal?: boolean
+  light?: boolean
 }) {
   const { t, locale: i18nLocale } = useI18n()
   const loc = locale || i18nLocale
@@ -47,8 +50,42 @@ export function ChartTooltipContent({
       return { ...s, value: Number.isFinite(value) ? value : 0 }
     })
     .filter((r) => byKey.has(r.key))
+  const primary = rows.find((r) => !r.comparison)
+  const compare = rows.find((r) => r.comparison)
+  const delta =
+    primary && compare && compare.value !== 0
+      ? Math.round(((primary.value - compare.value) / Math.abs(compare.value)) * 1000) / 10
+      : primary && compare && compare.value === 0
+        ? null
+        : null
   const total = rows.reduce((s, r) => s + r.value, 0)
   const fmt = (v: number) => (money ? formatChartMoneyFull(v) : formatChartCount(v, loc))
+  // Different meanings (e.g. Commandes vs compare) → never a Total row.
+  const allowTotal = showTotal && rows.length > 1 && !rows.some((r) => r.comparison)
+
+  if (light) {
+    return (
+      <div className="min-w-[180px] rounded-xl bg-card px-3 py-2.5 text-content shadow-pop">
+        <p className="text-label mb-2">{formatChartTooltipDate(String(label ?? ''), loc)}</p>
+        <ul className="space-y-1.5">
+          {rows.map((r) => (
+            <li key={r.key} className="text-body-sm flex items-center justify-between gap-3">
+              <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                <span className="size-2 shrink-0 rounded-full" style={{ background: r.color }} aria-hidden />
+                <span className="truncate text-content-secondary">{r.label}</span>
+              </span>
+              <span className="text-label tabular-nums">{fmt(r.value)}</span>
+            </li>
+          ))}
+        </ul>
+        {delta != null && Number.isFinite(delta) ? (
+          <p className="text-details mt-2 border-t border-surface-border pt-2 text-content-secondary">
+            {delta > 0 ? '↑' : delta < 0 ? '↓' : '—'} {Math.abs(delta)} %
+          </p>
+        ) : null}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -79,7 +116,7 @@ export function ChartTooltipContent({
           </li>
         ))}
       </ul>
-      {showTotal && rows.length > 1 ? (
+      {allowTotal ? (
         <div
           className="mt-2 flex items-center justify-between border-t pt-2 text-body-sm"
           style={{ borderColor: '#ffffff1f' }}

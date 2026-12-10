@@ -122,6 +122,7 @@ export function AnalyticsSeriesCharts({
               locale={locale}
               rangeDays={rangeDays}
               hiddenKeys={hiddenKeys}
+              lightTooltip
             />
           )
         }
@@ -146,6 +147,7 @@ export function AnalyticsSeriesCharts({
             locale={locale}
             rangeDays={rangeDays}
             hiddenKeys={hiddenKeys}
+            lightTooltip
           />
         )}
       </ChartCard>

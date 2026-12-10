@@ -1,18 +1,31 @@
-import { Link } from 'react-router-dom'
+import { useId, useMemo, useState, type CSSProperties } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
+  Area,
   CartesianGrid,
+  ComposedChart,
   Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
-import { RollingNumber, surface } from '@afterlead/ui'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  IconButton,
+  RollingNumber,
+  surface,
+} from '@afterlead/ui'
+import { MoreHorizontal } from 'lucide-react'
 
 import type { ChartSeriesDef } from '@/components/charts/chart-export'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
 import { CHART_COMPARE, CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
+import { ChartRevealClip } from '@/components/charts/ChartRevealClip'
+import { chartDatasetKey, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 import { Tooltip as UiTooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -26,19 +39,21 @@ export type MetricSparkPoint = {
 export type MetricCardProps = {
   title: string
   definition?: string
-  /** Displayed value; `null` / undefined → muted em dash (never a fake 0). */
   value: string | number | null | undefined
   delta?: number | null
-  /** When true, ↑ is red (gap, returns…). */
   deltaInvert?: boolean
+  /** e.g. « vs 1–30 nov. » */
+  compareLabel?: string | null
   series?: MetricSparkPoint[]
   href?: string
-  linkLabel?: string
+  onExport?: () => void
+  onHide?: () => void
   loading?: boolean
   className?: string
-  /** Money / count formatting is left to the caller (value already formatted or numeric for RollingNumber). */
   rolling?: boolean
 }
+
+const CHART_H = 72
 
 function deltaTone(delta: number | null | undefined, invert: boolean): { text: string; className: string } {
   if (delta == null || !Number.isFinite(delta)) {
@@ -54,8 +69,8 @@ function deltaTone(delta: number | null | undefined, invert: boolean): { text: s
 }
 
 /**
- * Shopify-style metric tile: dotted title + definition, 24/500 value, delta chip,
- * mini line (current solid / compare dashed) with hover tooltip, optional report link.
+ * Shopify MetricCard — dotted title, 24/500 value + delta + vs-range,
+ * fixed 72 px area chart (solid + soft fill / dashed compare), ⋯ menu.
  */
 export function MetricCard({
   title,
@@ -63,22 +78,47 @@ export function MetricCard({
   value,
   delta,
   deltaInvert = false,
+  compareLabel,
   series,
   href,
-  linkLabel,
+  onExport,
+  onHide,
   loading,
   className,
   rolling = true,
 }: MetricCardProps) {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const tone = deltaTone(delta, deltaInvert)
   const empty = value == null || value === ''
+  const [hidden, setHidden] = useState(false)
+  const clipId = `metric-reveal-${svgSafeId(useId())}`
+  const gradientId = `metric-fill-${svgSafeId(useId())}`
+
+  const chartRows = useMemo(() => {
+    if (!series?.length) return []
+    return series.map((p) => ({
+      day: p.day,
+      value: p.value,
+      compare: p.compare ?? null,
+    }))
+  }, [series])
+
+  const hasValues = chartRows.some((r) => r.value != null && Number.isFinite(r.value))
+  const { run, revealing, morphing } = useChartReveal(
+    chartDatasetKey(chartRows, 'day', ['value', 'compare']),
+    CHART_THEME.revealSparklineMs,
+  )
+
   const tipSeries: ChartSeriesDef[] = [
     { key: 'value', label: title, color: 'var(--chart-blue)' },
-    ...(series?.some((p) => p.compare != null)
+    ...(chartRows.some((p) => p.compare != null)
       ? [{ key: 'compare', label: t('analyticsUi.compare.previous'), color: CHART_COMPARE, comparison: true }]
       : []),
   ]
+
+  if (hidden) return null
+
   const titleInner = (
     <span
       className={cn(
@@ -91,12 +131,12 @@ export function MetricCard({
   )
 
   return (
-    <div className={cn(surface.card, 'flex flex-col gap-3 p-4', className)}>
+    <div className={cn(surface.card, 'flex h-full flex-col gap-2 p-4', className)}>
       <div className="flex items-start justify-between gap-2">
         {definition ? (
           <UiTooltip>
             <TooltipTrigger asChild>
-              <span className="inline-flex max-w-full">{titleInner}</span>
+              <span className="inline-flex max-w-[calc(100%-2rem)]">{titleInner}</span>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-64">
               {definition}
@@ -105,80 +145,136 @@ export function MetricCard({
         ) : (
           titleInner
         )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton
+              type="button"
+              variant="tertiary"
+              size="icon-sm"
+              label={t('analyticsUi.menu.report')}
+              icon={<MoreHorizontal className="size-4" aria-hidden />}
+              className="size-7 shrink-0"
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-[11rem]">
+            {href ? (
+              <DropdownMenuItem onSelect={() => navigate(href)}>
+                {t('analyticsUi.menu.report')}
+              </DropdownMenuItem>
+            ) : null}
+            {onExport ? (
+              <DropdownMenuItem onSelect={() => onExport()}>{t('analyticsUi.menu.export')}</DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem
+              onSelect={() => {
+                setHidden(true)
+                onHide?.()
+              }}
+            >
+              {t('analyticsUi.menu.hide')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        {/* typography-ignore — Shopify MetricCard value 24/500 */}
+        <div className="min-h-[28px] text-[24px] font-medium leading-7 tracking-[-0.1px] tabular-nums text-content">
+          {loading ? (
+            <span className="skeleton-bar inline-block h-5 w-20" aria-hidden />
+          ) : empty ? (
+            <span className="text-content-secondary">—</span>
+          ) : rolling ? (
+            <RollingNumber value={value as string | number} />
+          ) : (
+            value
+          )}
+        </div>
         {!loading ? (
-          <span
-            className={cn(
-              'text-delta shrink-0 rounded-md px-1.5 py-0.5 tabular-nums',
-              tone.className,
-            )}
-          >
-            {tone.text}
-          </span>
+          <span className={cn('text-delta tabular-nums', tone.className)}>{tone.text}</span>
+        ) : null}
+        {compareLabel && !loading ? (
+          <span className="text-details text-content-secondary">{compareLabel}</span>
         ) : null}
       </div>
 
-      {/* typography-ignore — Shopify MetricCard value 24/500 (closest token is display-sm 22) */}
-      <div className="min-h-[28px] text-[24px] font-medium leading-7 tracking-[-0.1px] tabular-nums text-content">
+      <div
+        className={cn('mt-auto w-full', revealing && 'chart-revealing')}
+        style={{ height: CHART_H, '--chart-reveal-clip': `url(#${clipId})` } as CSSProperties}
+        dir="ltr"
+      >
         {loading ? (
-          <span className="skeleton-bar inline-block h-5 w-20" aria-hidden />
-        ) : empty ? (
-          <span className="text-content-secondary">—</span>
-        ) : rolling && typeof value === 'number' ? (
-          <RollingNumber value={value} />
-        ) : rolling && typeof value === 'string' ? (
-          <RollingNumber value={value} />
-        ) : (
-          value
-        )}
-      </div>
-
-      {series && series.length > 1 ? (
-        <div className="h-14 w-full" dir="ltr">
+          <div className="skeleton-bar h-full w-full rounded-lg" aria-hidden />
+        ) : hasValues ? (
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={series} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeDasharray="0" />
+            <ComposedChart data={chartRows} margin={{ top: 4, right: 2, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-blue)" stopOpacity={0.08} />
+                  <stop offset="100%" stopColor="var(--chart-blue)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <ChartRevealClip id={clipId} run={run} durationMs={CHART_THEME.revealSparklineMs} />
+              <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
               <XAxis dataKey="day" hide />
               <YAxis hide domain={['auto', 'auto']} />
-              <Tooltip
-                cursor={{ stroke: CHART_CSS_VARS.crosshair, strokeWidth: 1 }}
-                content={<ChartTooltipContent series={tipSeries} showTotal={false} />}
+              {!revealing ? (
+                <Tooltip
+                  cursor={{ stroke: CHART_CSS_VARS.crosshair, strokeWidth: 1 }}
+                  content={<ChartTooltipContent series={tipSeries} showTotal={false} light />}
+                />
+              ) : null}
+              <Area
+                type="monotoneX"
+                dataKey="value"
+                stroke="none"
+                fill={`url(#${gradientId})`}
+                isAnimationActive={morphing}
+                animationDuration={400}
+                connectNulls
               />
-              {series.some((p) => p.compare != null) ? (
+              {chartRows.some((p) => p.compare != null) ? (
                 <Line
-                  type="monotone"
+                  type="monotoneX"
                   dataKey="compare"
-                  name={t('analyticsUi.compare.previous')}
                   stroke={CHART_COMPARE}
-                  strokeWidth={CHART_THEME.sparklineStroke}
+                  strokeWidth={1.5}
                   strokeDasharray={CHART_THEME.compareDash}
                   dot={false}
-                  isAnimationActive={false}
+                  isAnimationActive={morphing}
+                  animationDuration={400}
                   connectNulls
                 />
               ) : null}
               <Line
-                type="monotone"
+                type="monotoneX"
                 dataKey="value"
-                name={title}
                 stroke="var(--chart-blue)"
-                strokeWidth={CHART_THEME.sparklineStroke}
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
                 dot={false}
-                isAnimationActive={false}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff', fill: 'var(--chart-blue)' }}
+                isAnimationActive={morphing}
+                animationDuration={400}
                 connectNulls
               />
-            </LineChart>
+            </ComposedChart>
           </ResponsiveContainer>
-        </div>
-      ) : (
-        <div className="h-14" aria-hidden />
-      )}
+        ) : (
+          <div className="flex h-full flex-col justify-end gap-1">
+            <div className="h-px w-full bg-surface-border" aria-hidden />
+            <p className="text-details text-content-secondary">{t('analyticsUi.noSpark')}</p>
+          </div>
+        )}
+      </div>
 
       {href ? (
         <Link
           to={href}
-          className="text-label mt-auto inline-flex items-center gap-1 text-content-secondary transition-colors hover:text-content"
+          className="text-label mt-1 inline-flex items-center gap-1 text-content-secondary transition-colors hover:text-content"
         >
-          {linkLabel ?? t('analyticsUi.seeReport')}
+          {t('analyticsUi.seeReport')}
           <span aria-hidden>→</span>
         </Link>
       ) : null}

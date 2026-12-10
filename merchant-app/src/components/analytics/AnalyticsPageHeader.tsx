@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Calendar, Download } from 'lucide-react'
-import { Button, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { Calendar, Download, GitCompareArrows, Store } from 'lucide-react'
+import { Button, FilterSelect, FilterSelectItem, IconButton } from '@afterlead/ui'
 
 import {
   ANALYTICS_PERIODS,
@@ -41,9 +41,11 @@ const COMPARE_LABEL: Record<AnalyticsCompareMode, MessageKey> = {
 
 type ShopOption = { id: string; name: string }
 
+const PILL =
+  'h-7 gap-1.5 rounded-full px-3 text-button font-medium shadow-none'
+
 /**
- * Shared analytics chrome: title · period · compare · boutique · export.
- * Filters are controlled by the parent (URL-backed via useAnalyticsUrlFilters).
+ * Analytique chrome — one line: title left · period · compare · boutique · export icon.
  */
 export function AnalyticsPageHeader({
   title,
@@ -51,8 +53,6 @@ export function AnalyticsPageHeader({
   onChange,
   shops,
   onExport,
-  exportLabel,
-  trailing,
   className,
 }: {
   title: string
@@ -79,8 +79,8 @@ export function AnalyticsPageHeader({
 
   return (
     <div className={cn('flex flex-wrap items-center justify-between gap-3', className)}>
-      <h1 className="text-chart-value text-content">{title}</h1>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <h1 className="text-chart-value shrink-0 text-content">{title}</h1>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
         <Popover open={periodOpen} onOpenChange={setPeriodOpen}>
           <PopoverTrigger asChild>
             <Button
@@ -88,7 +88,7 @@ export function AnalyticsPageHeader({
               variant="secondary"
               size="sm"
               aria-label={t('period.select')}
-              className="h-9 gap-2 rounded-full px-3 font-medium shadow-none"
+              className={PILL}
             >
               <Calendar className="size-3.5 opacity-70" aria-hidden />
               <span className="whitespace-nowrap">{t(PERIOD_LABEL[filters.preset])}</span>
@@ -115,9 +115,9 @@ export function AnalyticsPageHeader({
                       selected ? 'bg-surface-secondary' : 'hover:bg-surface-secondary/70',
                     )}
                   >
-                    <span className="text-sm font-medium leading-5 text-content">{opt.label}</span>
+                    <span className="text-label text-content">{opt.label}</span>
                     {opt.hint ? (
-                      <span className="text-xs font-normal leading-4 text-content-secondary">{opt.hint}</span>
+                      <span className="text-details text-content-secondary">{opt.hint}</span>
                     ) : null}
                   </Button>
                 )
@@ -148,30 +148,35 @@ export function AnalyticsPageHeader({
           </PopoverContent>
         </Popover>
 
-        <div className="flex items-center gap-1.5">
-          <span className="text-label-sm hidden text-content-secondary sm:inline">{t('analyticsUi.compare')}</span>
-          <FilterSelect
-            value={filters.compare}
-            onValueChange={(v) => onChange({ compare: v as AnalyticsCompareMode })}
-            aria-label={t('analyticsUi.compare')}
-            className="h-9 min-w-[10rem] rounded-full"
-          >
-            {(['previous', 'year', 'none'] as const).map((mode) => (
-              <FilterSelectItem key={mode} value={mode}>
+        <FilterSelect
+          value={filters.compare}
+          onValueChange={(v) => onChange({ compare: v as AnalyticsCompareMode })}
+          aria-label={t('analyticsUi.compare')}
+          className={cn(PILL, 'min-w-[10.5rem]')}
+        >
+          {(['previous', 'year', 'none'] as const).map((mode) => (
+            <FilterSelectItem key={mode} value={mode}>
+              <span className="inline-flex items-center gap-1.5">
+                {mode !== 'none' ? <GitCompareArrows className="size-3.5 opacity-70" aria-hidden /> : null}
                 {t(COMPARE_LABEL[mode])}
-              </FilterSelectItem>
-            ))}
-          </FilterSelect>
-        </div>
+              </span>
+            </FilterSelectItem>
+          ))}
+        </FilterSelect>
 
         {shops && shops.length > 0 ? (
           <FilterSelect
             value={filters.boutiqueId ?? ''}
             onValueChange={(v) => onChange({ boutiqueId: v || null })}
             aria-label={t('analyticsUi.shop')}
-            className="h-9 min-w-[8rem] rounded-full"
+            className={cn(PILL, 'min-w-[8rem]')}
           >
-            <FilterSelectItem value="">{t('analyticsUi.shopAll')}</FilterSelectItem>
+            <FilterSelectItem value="">
+              <span className="inline-flex items-center gap-1.5">
+                <Store className="size-3.5 opacity-70" aria-hidden />
+                {t('analyticsUi.shopAll')}
+              </span>
+            </FilterSelectItem>
             {shops.map((s) => (
               <FilterSelectItem key={s.id} value={s.id}>
                 {s.name}
@@ -181,18 +186,16 @@ export function AnalyticsPageHeader({
         ) : null}
 
         {onExport ? (
-          <Button
+          <IconButton
             type="button"
             variant="secondary"
-            size="sm"
+            size="icon-sm"
+            label={t('analyticsUi.export')}
+            icon={<Download className="size-3.5" aria-hidden />}
             onClick={onExport}
-            className="h-9 gap-1.5 rounded-full px-3 font-medium shadow-none"
-          >
-            <Download className="size-3.5 opacity-70" aria-hidden />
-            {exportLabel ?? t('analyticsUi.export')}
-          </Button>
+            className="size-7 rounded-full shadow-none"
+          />
         ) : null}
-        {trailing}
       </div>
     </div>
   )

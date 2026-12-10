@@ -163,17 +163,31 @@ function TabbedFrame({ tabs, children }: { tabs: number; children: ReactNode }) 
 
 function AnalyticsRouteSkeleton({ tab }: { tab: string | null }) {
   return (
-    <TabbedFrame tabs={9}>
-      <div className={cn('mx-auto w-full', REPORT_PAGE_MAX_W)}>
-        {!tab || tab === 'overview' ? (
-          <AnalyticsHubSkeleton />
-        ) : tab === 'entrepot' ? (
-          <WmsTeamSkeleton />
-        ) : (
-          <AnalyticsReportSkeleton />
-        )}
+    <div className={cn(skeletonRootClass, 'flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1')}>
+      <div className={cn('mx-auto w-full shrink-0 px-6 pt-4', REPORT_PAGE_MAX_W)}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SkeletonBar width={140} className="h-7" />
+          <div className="flex gap-1.5">
+            <SkeletonBar width={128} className="h-7 rounded-full" />
+            <SkeletonBar width={148} className="h-7 rounded-full" />
+            <SkeletonBar width={96} className="h-7 rounded-full" />
+            <SkeletonBar width={28} className="size-7 rounded-full" />
+          </div>
+        </div>
       </div>
-    </TabbedFrame>
+      <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col px-6 pb-4 pt-3', REPORT_PAGE_MAX_W)}>
+        <SkeletonTabs count={9} />
+        <div className="min-h-0 flex-1 overflow-auto pt-3">
+          {!tab || tab === 'overview' ? (
+            <AnalyticsHubSkeleton />
+          ) : tab === 'entrepot' ? (
+            <WmsTeamSkeleton />
+          ) : (
+            <AnalyticsReportSkeleton />
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 

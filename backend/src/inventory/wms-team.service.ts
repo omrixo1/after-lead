@@ -133,6 +133,8 @@ export class WmsTeamService {
       from = addDays(today, -6)
     } else if (q.period === '30d') {
       from = addDays(today, -29)
+    } else if (q.period === '90d') {
+      from = addDays(today, -89)
     } else if (q.period === 'month') {
       from = `${today.slice(0, 8)}01`
     } else if (q.period === 'lastMonth') {

@@ -56,6 +56,8 @@ export function AnalyticsFilterBar({
   onRefresh,
   updatedLabel,
   showConfirmationsExtras = false,
+  /** Period / compare live in the workspace header — hide the duplicate picker. */
+  hidePeriod = false,
 }: {
   filters: AnalyticsFilters
   onChange: (next: AnalyticsFilters) => void
@@ -66,6 +68,7 @@ export function AnalyticsFilterBar({
   updatedLabel?: string
   /** Produit + switch doublons (rapport Confirmations). */
   showConfirmationsExtras?: boolean
+  hidePeriod?: boolean
 }) {
   const { t } = useI18n()
   const members = filtersData?.members ?? []
@@ -75,58 +78,60 @@ export function AnalyticsFilterBar({
   const selectedMembers = members.filter((m) => filters.memberIds.includes(m.id))
 
   return (
-    <div className="sticky top-0 z-20 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur">
+    <div className="sticky top-0 z-20 border-b border-surface-border bg-surface-1/95 py-2 backdrop-blur">
       <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1">
-              {t(PRESET_KEY[filters.preset])}
-              <ChevronDown className="size-3.5 opacity-60" aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-[220px]">
-            <DropdownMenuLabel>{t('home.period')}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={filters.preset}
-              onValueChange={(v) => onChange({ ...filters, preset: v as AnalyticsPreset })}
-            >
-              {PRESETS.map((p) => (
-                <DropdownMenuRadioItem key={p} value={p}>
-                  {t(PRESET_KEY[p])}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => onChange({ ...filters, preset: 'custom' })}
-              className={cn(filters.preset === 'custom' && 'bg-neutral-100 dark:bg-neutral-800')}
-            >
-              {t('home.preset.custom')}
-            </DropdownMenuItem>
-            {filters.preset === 'custom' ? (
-              <div className="flex flex-col gap-1.5 px-2 py-2">
-                <label className="flex items-center gap-2 text-label-sm text-neutral-500">
-                  {t('home.customFrom')}
-                  <input
-                    type="date"
-                    className={SELECT_CLASS}
-                    value={filters.from?.slice(0, 10) ?? ''}
-                    onChange={(e) => onChange({ ...filters, from: e.target.value })}
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-label-sm text-neutral-500">
-                  {t('home.customTo')}
-                  <input
-                    type="date"
-                    className={SELECT_CLASS}
-                    value={filters.to?.slice(0, 10) ?? ''}
-                    onChange={(e) => onChange({ ...filters, to: e.target.value })}
-                  />
-                </label>
-              </div>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {!hidePeriod ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1">
+                {t(PRESET_KEY[filters.preset])}
+                <ChevronDown className="size-3.5 opacity-60" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-[220px]">
+              <DropdownMenuLabel>{t('home.period')}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={filters.preset}
+                onValueChange={(v) => onChange({ ...filters, preset: v as AnalyticsPreset })}
+              >
+                {PRESETS.map((p) => (
+                  <DropdownMenuRadioItem key={p} value={p}>
+                    {t(PRESET_KEY[p])}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => onChange({ ...filters, preset: 'custom' })}
+                className={cn(filters.preset === 'custom' && 'bg-neutral-100 dark:bg-neutral-800')}
+              >
+                {t('home.preset.custom')}
+              </DropdownMenuItem>
+              {filters.preset === 'custom' ? (
+                <div className="flex flex-col gap-1.5 px-2 py-2">
+                  <label className="flex items-center gap-2 text-label-sm text-neutral-500">
+                    {t('home.customFrom')}
+                    <input
+                      type="date"
+                      className={SELECT_CLASS}
+                      value={filters.from?.slice(0, 10) ?? ''}
+                      onChange={(e) => onChange({ ...filters, from: e.target.value })}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-label-sm text-neutral-500">
+                    {t('home.customTo')}
+                    <input
+                      type="date"
+                      className={SELECT_CLASS}
+                      value={filters.to?.slice(0, 10) ?? ''}
+                      onChange={(e) => onChange({ ...filters, to: e.target.value })}
+                    />
+                  </label>
+                </div>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
 
         <div
           className="inline-flex shrink-0 items-center rounded-lg border border-neutral-300 p-0.5 dark:border-neutral-600"

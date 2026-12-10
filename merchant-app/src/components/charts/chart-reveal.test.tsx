@@ -23,8 +23,10 @@ function render(node: React.ReactNode) {
 }
 
 function Probe({ datasetKey }: { datasetKey: string }) {
-  const { run, revealing } = useChartReveal(datasetKey, 800)
-  return <span data-run={run}>{revealing ? 'revealing' : 'final'}</span>
+  const { run, revealing, morphing } = useChartReveal(datasetKey, 800)
+  return (
+    <span data-run={run}>{revealing ? 'revealing' : morphing ? 'morphing' : 'final'}</span>
+  )
 }
 
 beforeEach(() => {
@@ -58,13 +60,13 @@ describe('useChartReveal', () => {
     expect(host.textContent).toBe('final')
   })
 
-  it('replays only when a new dataset arrives, not on re-render', () => {
+  it('morphs when a new dataset arrives after cache paint (no clip redraw)', () => {
     render(<Probe datasetKey="a" />)
     render(<Probe datasetKey="a" />)
     expect(host.textContent).toBe('final')
     render(<Probe datasetKey="b" />)
-    expect(host.textContent).toBe('revealing')
-    act(() => vi.advanceTimersByTime(900))
+    expect(host.textContent).toBe('morphing')
+    act(() => vi.advanceTimersByTime(500))
     expect(host.textContent).toBe('final')
   })
 

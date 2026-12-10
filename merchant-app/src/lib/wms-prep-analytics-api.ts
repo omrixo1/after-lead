@@ -1,6 +1,14 @@
 import { apiFetch } from '@/lib/api'
 
-export type PrepPeriod = 'today' | '7d' | '30d' | 'month' | 'lastMonth' | 'custom'
+export type PrepPeriod =
+  | 'today'
+  | 'yesterday'
+  | '7d'
+  | '30d'
+  | '90d'
+  | 'month'
+  | 'lastMonth'
+  | 'custom'
 
 export type PrepFilters = {
   period: PrepPeriod

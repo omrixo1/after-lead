@@ -4,34 +4,59 @@ import { useMotionEnabled, useRevealOnMount } from '@afterlead/ui'
 /**
  * Drives a chart's load reveal (docs/design/loading-spec-shopify.md §4).
  *
- * - On mount it plays only when the chart replaces a skeleton (`useRevealOnMount`); a chart painted
- *   from cache shows its final state.
- * - It replays when `datasetKey` changes (a new period / filter / grouping), never on re-render,
- *   resize or theme change.
- * - Reduced motion: never plays.
- *
- * `run` increments per reveal — key the animated node on it so the CSS animation restarts.
+ * - First paint after a skeleton (`useRevealOnMount`): clip wipe left → right.
+ * - Later dataset changes (period / filter): morph paths (no clip redraw).
+ * - Cache / reduced motion: neither.
  */
-export function useChartReveal(datasetKey: string, durationMs: number): { run: number; revealing: boolean } {
+export function useChartReveal(
+  datasetKey: string,
+  durationMs: number,
+  morphMs = 400,
+): { run: number; revealing: boolean; morphing: boolean } {
   const motion = useMotionEnabled()
   const revealOnMount = useRevealOnMount()
-  const [state, setState] = useState(() => ({ key: datasetKey, run: motion && revealOnMount ? 1 : 0 }))
-  const [doneRun, setDoneRun] = useState(0)
+  const [state, setState] = useState(() => ({
+    key: datasetKey,
+    clipRun: motion && revealOnMount ? 1 : 0,
+    morphRun: 0,
+    /** True once the chart has been shown (clip finished or painted from cache). */
+    shown: !(motion && revealOnMount),
+  }))
+  const [doneClip, setDoneClip] = useState(0)
+  const [doneMorph, setDoneMorph] = useState(0)
 
-  let run = state.run
+  let { clipRun, morphRun, shown } = state
   if (state.key !== datasetKey) {
-    run = motion ? state.run + 1 : state.run
-    setState({ key: datasetKey, run })
+    if (!motion) {
+      setState({ key: datasetKey, clipRun, morphRun, shown: true })
+    } else if (shown || clipRun > 0) {
+      morphRun += 1
+      setState({ key: datasetKey, clipRun, morphRun, shown: true })
+    } else {
+      clipRun += 1
+      setState({ key: datasetKey, clipRun, morphRun, shown: false })
+    }
   }
-  const revealing = run > doneRun
+
+  const revealing = clipRun > doneClip
+  const morphing = morphRun > doneMorph
 
   useEffect(() => {
     if (!revealing) return
-    const id = setTimeout(() => setDoneRun(run), durationMs + 50)
+    const id = setTimeout(() => {
+      setDoneClip(clipRun)
+      setState((s) => ({ ...s, shown: true }))
+    }, durationMs + 50)
     return () => clearTimeout(id)
-  }, [revealing, run, durationMs])
+  }, [revealing, clipRun, durationMs])
 
-  return { run, revealing }
+  useEffect(() => {
+    if (!morphing) return
+    const id = setTimeout(() => setDoneMorph(morphRun), morphMs + 50)
+    return () => clearTimeout(id)
+  }, [morphing, morphRun, morphMs])
+
+  return { run: clipRun, revealing, morphing }
 }
 
 /** Identity of a chart dataset: its x-domain and series set — not the values, which may refresh in place. */

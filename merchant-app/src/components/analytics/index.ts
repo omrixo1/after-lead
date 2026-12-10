@@ -1,6 +1,7 @@
 export { AnalyticsChartCard } from '@/components/analytics/AnalyticsChartCard'
 export { AnalyticsEmpty } from '@/components/analytics/AnalyticsEmpty'
 export { AnalyticsPageHeader } from '@/components/analytics/AnalyticsPageHeader'
+export { AnalyticsSegmented } from '@/components/analytics/AnalyticsSegmented'
 export { MetricCard, type MetricCardProps, type MetricSparkPoint } from '@/components/analytics/MetricCard'
 export { ReportTable, type ReportColumn, type ReportTableProps } from '@/components/analytics/ReportTable'
 export {

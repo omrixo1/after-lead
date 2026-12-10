@@ -60,6 +60,8 @@ export function fetchAnalyticsIndex(token: string) {
   }>('/analytics/index', { token })
 }
 
+export type AnalyticsMetricDay = { day: string; value: number | null }
+
 /** Vue d’ensemble dashboard payload (one call). */
 export type AnalyticsHub = DashboardOverview & {
   compare: AnalyticsCompareMode
@@ -69,8 +71,15 @@ export type AnalyticsHub = DashboardOverview & {
     taken: number
     gap: number
     gapPct: number | null
+    byDay?: Array<{ day: string; parcels: number; gap: number }>
   }
   confirmToShipHours: number | null
+  metricSeries?: {
+    parcels: AnalyticsMetricDay[]
+    gap: AnalyticsMetricDay[]
+    confirmToShipHours: AnalyticsMetricDay[]
+    calls: AnalyticsMetricDay[]
+  }
   orderCount: number | null
   callCount: number | null
   activeAgents: number | null

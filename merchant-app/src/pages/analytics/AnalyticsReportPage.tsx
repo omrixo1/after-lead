@@ -32,6 +32,7 @@ import { apiTextLabel } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { LoadingCrossfade, ORDER_STATUS_TONE } from '@afterlead/ui'
+import { useAnalyticsUrlFilters } from '@/components/analytics'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
 import {
   formatCount,
@@ -87,10 +88,14 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
   const { reportPath: reportPathParam } = useParams()
   const reportPath = reportPathProp ?? reportPathParam
   const reportId = PATH_TO_ID[reportPath ?? ''] ?? 'orders'
-  const meta = ANALYTICS_REPORTS.find((r) => r.id === reportId)
 
-  const [filters, setFilters] = useState<AnalyticsFilters>({
-    preset: '30d',
+  const { filters: urlFilters } = useAnalyticsUrlFilters()
+  const [localFilters, setLocalFilters] = useState<
+    Pick<
+      AnalyticsFilters,
+      'memberIds' | 'connectionId' | 'provider' | 'agentId' | 'productId' | 'excludeDupFake' | 'dateBase'
+    >
+  >({
     dateBase: 'created',
     memberIds: [],
     connectionId: null,
@@ -99,13 +104,39 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
     productId: null,
     excludeDupFake: false,
   })
+  const filters = useMemo<AnalyticsFilters>(
+    () => ({
+      ...localFilters,
+      preset: urlFilters.preset,
+      from: urlFilters.from,
+      to: urlFilters.to,
+      dateBase: urlFilters.dateBase !== 'created' ? urlFilters.dateBase : localFilters.dateBase,
+      boutiqueId: urlFilters.boutiqueId,
+    }),
+    [localFilters, urlFilters],
+  )
+  const setFilters = useCallback(
+    (next: AnalyticsFilters) => {
+      setLocalFilters({
+        dateBase: next.dateBase,
+        memberIds: next.memberIds,
+        connectionId: next.connectionId,
+        provider: next.provider,
+        agentId: next.agentId,
+        productId: next.productId,
+        excludeDupFake: next.excludeDupFake,
+      })
+    },
+    [],
+  )
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const { boutiqueId: storeId } = useStoreScope()
   const requestFilters = useMemo(() => {
-    const withStore = { ...filters, boutiqueId: storeId }
+    const boutiqueId = filters.boutiqueId ?? storeId
+    const withStore = { ...filters, boutiqueId }
     if (reportId !== 'agents') return withStore
     const agentId = filters.agentId ?? filters.memberIds[0] ?? null
     return { ...withStore, agentId }
@@ -165,12 +196,6 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-        <h1 className="text-chart-value tracking-tight">
-          {meta ? t(meta.titleKey as MessageKey) : reportId}
-        </h1>
-      </div>
-
       <AnalyticsFilterBar
         filters={filters}
         onChange={setFilters}
@@ -179,10 +204,11 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
         loading={loading}
         onRefresh={() => void load()}
         showConfirmationsExtras={reportId === 'confirmations'}
+        hidePeriod
       />
 
-      <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="flex flex-col gap-4">
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <LoadingCrossfade loading={loading && !data} skeleton={<AnalyticsReportSkeleton />}>
             {data ? (

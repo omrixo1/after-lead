@@ -9,7 +9,6 @@ import {
   EmptyState,
   FilterSelect,
   FilterSelectItem,
-  Input,
   LoadingCrossfade,
   toast,
 } from '@afterlead/ui'
@@ -45,16 +44,26 @@ import {
 } from '@/pages/analytics/analytics-ui'
 import { printHtmlDocument } from '@/print/run-print'
 
-const PERIODS: PrepPeriod[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
-const FILTER_CLASS = 'h-9 min-w-[9rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-body-md'
+const PREP_PERIODS: PrepPeriod[] = [
+  'today',
+  'yesterday',
+  '7d',
+  '30d',
+  '90d',
+  'month',
+  'lastMonth',
+  'custom',
+]
+const FILTER_CLASS = 'h-7 min-w-[9rem] rounded-full border border-surface-border bg-surface-2 px-3 text-body-md'
 
-function isPeriod(v: string | null): v is PrepPeriod {
-  return PERIODS.includes(v as PrepPeriod)
+function isPrepPeriod(v: string | null): v is PrepPeriod {
+  return PREP_PERIODS.includes(v as PrepPeriod)
 }
 
 function usePrepFilters() {
   const [params, setParams] = useSearchParams()
-  const period = isPeriod(params.get('p')) ? (params.get('p') as PrepPeriod) : 'today'
+  // Share `p` / `from` / `to` with the Analytique workspace header.
+  const period = isPrepPeriod(params.get('p')) ? (params.get('p') as PrepPeriod) : '30d'
   const filters = useMemo<PrepFilters>(
     () => ({
       period,
@@ -209,12 +218,9 @@ export function AnalyticsPrepPage() {
   const slim = data?.slim
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-        <div>
-          <h1 className="text-chart-value tracking-tight">{t('analyticsPrep.title')}</h1>
-          <p className="text-body-sm text-content-secondary">{t('analyticsPrep.subtitle')}</p>
-        </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-body-sm text-content-secondary">{t('analyticsPrep.subtitle')}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" disabled={!data} onClick={() => data && downloadPrepCsv(`prep-${data.range.from}.csv`, data)}>
             <Download className="size-4" />
@@ -227,25 +233,7 @@ export function AnalyticsPrepPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-neutral-200 px-4 py-2 dark:border-neutral-800">
-        <FilterSelect
-          className={FILTER_CLASS}
-          value={filters.period}
-          aria-label={t('wmsTeam.filter.period')}
-          onValueChange={(v) => set({ p: v === 'today' ? null : v })}
-        >
-          {PERIODS.map((p) => (
-            <FilterSelectItem key={p} value={p}>
-              {t(`home.preset.${p}` as MessageKey)}
-            </FilterSelectItem>
-          ))}
-        </FilterSelect>
-        {filters.period === 'custom' ? (
-          <>
-            <Input type="date" className="h-9 w-auto text-label" value={filters.from ?? ''} onChange={(e) => set({ from: e.target.value || null })} />
-            <Input type="date" className="h-9 w-auto text-label" value={filters.to ?? ''} min={filters.from} onChange={(e) => set({ to: e.target.value || null })} />
-          </>
-        ) : null}
+      <div className="flex flex-wrap items-center gap-2">
         {warehouses.length > 1 ? (
           <FilterSelect
             className={FILTER_CLASS}
@@ -347,12 +335,24 @@ export function AnalyticsPrepPage() {
                 </ChartCard>
                 <ChartCard title={t('analyticsPrep.chart.yieldDamage')} series={yieldSeries} data={data.series.yieldDamage}>
                   {({ hiddenKeys }) => (
-                    <ChartLine data={data.series.yieldDamage} series={yieldSeries} locale={locale} hiddenKeys={hiddenKeys} />
+                    <ChartLine
+                      data={data.series.yieldDamage}
+                      series={yieldSeries}
+                      locale={locale}
+                      hiddenKeys={hiddenKeys}
+                      lightTooltip
+                    />
                   )}
                 </ChartCard>
                 <ChartCard title={t('analyticsPrep.chart.backlog')} series={backlogSeries} data={data.series.backlog}>
                   {({ hiddenKeys }) => (
-                    <ChartLine data={data.series.backlog} series={backlogSeries} locale={locale} hiddenKeys={hiddenKeys} />
+                    <ChartLine
+                      data={data.series.backlog}
+                      series={backlogSeries}
+                      locale={locale}
+                      hiddenKeys={hiddenKeys}
+                      lightTooltip
+                    />
                   )}
                 </ChartCard>
               </ChartGrid>
@@ -532,6 +532,7 @@ export function AnalyticsPrepPage() {
                         locale={locale}
                         hiddenKeys={hiddenKeys}
                         height={180}
+                        lightTooltip
                       />
                     )}
                   </ChartCard>

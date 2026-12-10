@@ -1,32 +1,59 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { LoadingCrossfade } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import {
   AnalyticsChartCard,
   AnalyticsEmpty,
-  AnalyticsPageHeader,
   MetricCard,
   ReportTable,
   useAnalyticsUrlFilters,
+  type AnalyticsUrlFilters,
   type MetricSparkPoint,
   type ReportColumn,
 } from '@/components/analytics'
+import { AnalyticsSegmented } from '@/components/analytics/AnalyticsSegmented'
 import { ChartLine, type ChartSeriesDef } from '@/components/charts'
 import { AnalyticsHubSkeleton } from '@/components/skeletons/page-skeletons'
 import { fetchAnalyticsHub, type AnalyticsHub } from '@/lib/analytics-api'
+import {
+  formatCount,
+  formatDurationHours,
+  formatMoneyKpi,
+  formatMoneyTable,
+  formatPct,
+} from '@/lib/analytics-format-kpi'
+import { formatAppDateShort } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
-import { REPORT_PAGE_MAX_W } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { formatCount, formatPct } from '@/pages/analytics/analytics-format'
-import { formatMoneyTnCompact } from '@/pages/home/home-format'
 
 type ProductRow = AnalyticsHub['topProducts'][number]
 type AgentRow = AnalyticsHub['agents'][number]
+type SalesMode = 'orders' | 'revenue'
+
+function alignSpark(
+  days: string[],
+  values: Map<string, number | null>,
+  compareByIndex?: Array<number | null>,
+): MetricSparkPoint[] {
+  return days.map((day, i) => ({
+    day,
+    value: values.has(day) ? (values.get(day) ?? null) : 0,
+    compare: compareByIndex?.[i] ?? null,
+  }))
+}
+
+function mapSeries(
+  points: Array<{ day: string; value: number | null }> | undefined,
+): Map<string, number | null> {
+  const m = new Map<string, number | null>()
+  for (const p of points ?? []) m.set(p.day, p.value)
+  return m
+}
 
 function sparkFromSeries(
   series: AnalyticsHub['series'] | undefined,
@@ -62,14 +89,54 @@ function rateSpark(
   })
 }
 
-/** Analytique › Vue d’ensemble — Shopify-style dashboard (not a menu). */
-export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = {}) {
+function basketSpark(
+  series: AnalyticsHub['series'] | undefined,
+  compare: AnalyticsHub['compareSeries'] | undefined,
+): MetricSparkPoint[] {
+  if (!series?.length) return []
+  return series.map((p, i) => {
+    const delivered = Number(p.delivered ?? 0)
+    const revenue = Number(p.revenue ?? 0)
+    const c = compare?.[i]
+    const cDel = c ? Number(c.delivered ?? 0) : 0
+    const cRev = c ? Number(c.revenue ?? 0) : 0
+    return {
+      day: p.day,
+      value: delivered ? Math.round((revenue / delivered) * 1000) / 1000 : null,
+      compare: cDel ? Math.round((cRev / cDel) * 1000) / 1000 : null,
+    }
+  })
+}
+
+function compareRangeLabel(
+  compareSeries: AnalyticsHub['compareSeries'] | undefined,
+  fallback: string,
+  t: (k: 'analyticsUi.compare.vsRange', v: { range: string }) => string,
+): string {
+  if (!compareSeries?.length) return fallback
+  const a = formatAppDateShort(compareSeries[0]!.day)
+  const b = formatAppDateShort(compareSeries[compareSeries.length - 1]!.day)
+  return t('analyticsUi.compare.vsRange', { range: a === b ? a : `${a}–${b}` })
+}
+
+/** Analytique › Vue d’ensemble — Shopify-style dashboard (embedded under workspace chrome). */
+export function AnalyticsHubPage({
+  embedded = false,
+  filters: filtersProp,
+  registerExport,
+}: {
+  embedded?: boolean
+  filters?: AnalyticsUrlFilters
+  registerExport?: (fn: (() => void) | null) => void
+} = {}) {
   const { t } = useI18n()
   const { token } = useAuth()
   const scope = useQueryScope()
   const { loaded, can } = useMyAccess(token)
   const canReports = can('analytics.view')
-  const { filters, setFilters } = useAnalyticsUrlFilters()
+  const urlFilters = useAnalyticsUrlFilters()
+  const filters = filtersProp ?? urlFilters.filters
+  const [salesMode, setSalesMode] = useState<SalesMode>('orders')
 
   const hubQ = useQuery({
     queryKey: scope
@@ -91,7 +158,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
         boutiqueId: filters.boutiqueId,
         compare: filters.compare,
       }),
-    enabled: Boolean(token && scope && loaded && canReports),
+    enabled: Boolean(token && scope && loaded && canReports && filters),
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   })
@@ -99,6 +166,15 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
   const data = hubQ.data
   const loading = hubQ.isPending && !data
   const showCompare = filters.compare !== 'none'
+
+  const compareLabel = useMemo(() => {
+    if (!showCompare || !data) return null
+    return compareRangeLabel(
+      data.compareSeries,
+      t('analyticsUi.compare.previous'),
+      t as (k: 'analyticsUi.compare.vsRange', v: { range: string }) => string,
+    )
+  }, [data, showCompare, t])
 
   const metrics = useMemo(() => {
     if (!data) return []
@@ -109,6 +185,40 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
     const callsPerAgent = agentN ? Math.round((calls / agentN) * 10) / 10 : null
     const series = data.series
     const compareSeries = showCompare ? data.compareSeries : undefined
+    const days = (series ?? []).map((p) => p.day)
+    const metricSeries = data.metricSeries
+
+    const parcelsSpark = days.length
+      ? alignSpark(days, mapSeries(metricSeries?.parcels))
+      : (metricSeries?.parcels ?? []).map((p) => ({ day: p.day, value: p.value, compare: null }))
+
+    const gapSpark = days.length
+      ? alignSpark(days, mapSeries(metricSeries?.gap))
+      : (metricSeries?.gap ?? []).map((p) => ({ day: p.day, value: p.value, compare: null }))
+
+    const confirmSpark = days.length
+      ? alignSpark(days, mapSeries(metricSeries?.confirmToShipHours))
+      : (metricSeries?.confirmToShipHours ?? []).map((p) => ({
+          day: p.day,
+          value: p.value,
+          compare: null,
+        }))
+
+    const callsMap = mapSeries(metricSeries?.calls)
+    const callsSpark = days.length
+      ? days.map((day) => {
+          const raw = callsMap.has(day) ? Number(callsMap.get(day) ?? 0) : 0
+          return {
+            day,
+            value: agentN ? Math.round((raw / agentN) * 10) / 10 : raw,
+            compare: null as number | null,
+          }
+        })
+      : (metricSeries?.calls ?? []).map((p) => ({
+          day: p.day,
+          value: agentN && p.value != null ? Math.round((p.value / agentN) * 10) / 10 : p.value,
+          compare: null as number | null,
+        }))
 
     return [
       {
@@ -136,7 +246,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
         title: t('analyticsOverview.metric.revenue'),
         definition: t('analyticsOverview.metric.revenue.def'),
         value: k.revenue?.value ?? null,
-        display: k.revenue?.value == null ? null : formatMoneyTnCompact(k.revenue.value),
+        display: k.revenue?.value == null ? null : formatMoneyKpi(k.revenue.value),
         delta: showCompare ? k.revenue?.delta : null,
         series: sparkFromSeries(series, compareSeries, 'revenue'),
         href: '/app/analytics?tab=livraison',
@@ -156,9 +266,9 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
         title: t('analyticsOverview.metric.avgBasket'),
         definition: t('analyticsOverview.metric.avgBasket.def'),
         value: k.avgBasket?.value ?? null,
-        display: k.avgBasket?.value == null ? null : formatMoneyTnCompact(k.avgBasket.value),
+        display: k.avgBasket?.value == null ? null : formatMoneyKpi(k.avgBasket.value),
         delta: showCompare ? k.avgBasket?.delta : null,
-        series: [],
+        series: basketSpark(series, compareSeries),
         href: '/app/analytics?tab=produits',
       },
       {
@@ -166,12 +276,10 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
         title: t('analyticsOverview.metric.confirmToShip'),
         definition: t('analyticsOverview.metric.confirmToShip.def'),
         value: data.confirmToShipHours,
-        display:
-          data.confirmToShipHours == null
-            ? null
-            : t('analyticsOverview.hours', { n: data.confirmToShipHours }),
+        display: formatDurationHours(data.confirmToShipHours),
         delta: null,
-        series: [],
+        deltaInvert: true,
+        series: confirmSpark,
         href: '/app/analytics?tab=entrepot',
       },
       {
@@ -181,7 +289,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
         value: data.prep?.parcels ?? null,
         display: data.prep ? formatCount(data.prep.parcels) : null,
         delta: null,
-        series: [],
+        series: parcelsSpark,
         href: '/app/analytics?tab=preparation',
       },
       {
@@ -196,7 +304,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
           : null,
         delta: null,
         deltaInvert: true,
-        series: [],
+        series: gapSpark,
         href: '/app/analytics?tab=preparation',
       },
       {
@@ -206,33 +314,32 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
         value: callsPerAgent,
         display: callsPerAgent == null ? null : formatCount(callsPerAgent),
         delta: null,
-        series: [],
+        series: callsSpark,
         href: '/app/analytics?tab=agents',
       },
     ] as const
   }, [data, showCompare, t])
 
-  const salesSeries: ChartSeriesDef[] = useMemo(
-    () => [
-      { key: 'orders', label: t('analyticsOverview.sales.orders'), color: 'var(--chart-blue)' },
-      {
-        key: 'revenue',
-        label: t('analyticsOverview.sales.revenue'),
-        color: 'var(--chart-green)',
-      },
+  const salesSeries: ChartSeriesDef[] = useMemo(() => {
+    const primary: ChartSeriesDef =
+      salesMode === 'orders'
+        ? { key: 'orders', label: t('analyticsUi.sales.orders'), color: 'var(--chart-blue)' }
+        : { key: 'revenue', label: t('analyticsUi.sales.revenue'), color: 'var(--chart-green)' }
+    const compareKey = salesMode === 'orders' ? 'ordersCompare' : 'revenueCompare'
+    return [
+      primary,
       ...(showCompare && data?.compareSeries?.length
         ? ([
             {
-              key: 'ordersCompare',
+              key: compareKey,
               label: t('analyticsUi.compare.previous'),
               color: 'var(--chart-compare)',
               comparison: true,
             },
           ] as ChartSeriesDef[])
         : []),
-    ],
-    [t, showCompare, data?.compareSeries?.length],
-  )
+    ]
+  }, [t, showCompare, data?.compareSeries?.length, salesMode])
 
   const salesData = useMemo(() => {
     if (!data?.series?.length) return []
@@ -241,6 +348,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
       orders: p.orders,
       revenue: p.revenue,
       ordersCompare: data.compareSeries?.[i]?.orders ?? null,
+      revenueCompare: data.compareSeries?.[i]?.revenue ?? null,
     }))
   }, [data])
 
@@ -264,7 +372,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
         header: t('analyticsOverview.col.revenue'),
         align: 'end',
         primary: true,
-        cell: (r) => formatMoneyTnCompact(r.revenue),
+        cell: (r) => formatMoneyTable(r.revenue),
         sortValue: (r) => r.revenue,
       },
     ],
@@ -308,22 +416,29 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
     [t],
   )
 
-  const exportCsv = () => {
-    if (!data) return
-    const lines = [
-      ['metric', 'value'].join(','),
-      ...metrics.map((m) => [JSON.stringify(m.title), JSON.stringify(m.display ?? '')].join(',')),
-    ]
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `analytics-overview-${filters.preset}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
+  const exportCsv = useMemo(() => {
+    return () => {
+      if (!data) return
+      const lines = [
+        ['metric', 'value'].join(','),
+        ...metrics.map((m) => [JSON.stringify(m.title), JSON.stringify(m.display ?? '')].join(',')),
+      ]
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `analytics-overview-${filters.preset}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+    }
+  }, [data, metrics, filters.preset])
 
-  const shops = data?.filtersData?.shops ?? []
+  useEffect(() => {
+    if (!registerExport) return
+    registerExport(data ? exportCsv : null)
+    return () => registerExport(null)
+  }, [registerExport, data, exportCsv])
+
   const empty = Boolean(
     data &&
       !(data.kpis?.orders?.value > 0) &&
@@ -333,22 +448,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
   )
 
   const body = (
-    <div className={cn('mx-auto flex flex-col gap-4', REPORT_PAGE_MAX_W, !embedded && 'p-4 md:p-6')}>
-      <AnalyticsPageHeader
-        title={t('analyticsHub.title')}
-        filters={filters}
-        onChange={setFilters}
-        shops={shops}
-        onExport={data ? exportCsv : undefined}
-        trailing={
-          data?.timingMs != null ? (
-            <span className="text-body-xs tabular-nums text-content-secondary">
-              {t('analyticsUi.timing', { ms: data.timingMs })}
-            </span>
-          ) : null
-        }
-      />
-
+    <div className={cn('flex flex-col gap-4', !embedded && 'p-4 md:p-6')}>
       <LoadingCrossfade loading={loading || !loaded} skeleton={<AnalyticsHubSkeleton />}>
         {!canReports ? (
           <p className="text-body-md py-12 text-center text-content-secondary">{t('analyticsHub.empty')}</p>
@@ -358,7 +458,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
           <AnalyticsEmpty />
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {metrics.map((m) => (
                 <MetricCard
                   key={m.key}
@@ -367,6 +467,7 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
                   value={m.display}
                   delta={'delta' in m ? m.delta : null}
                   deltaInvert={'deltaInvert' in m ? Boolean(m.deltaInvert) : false}
+                  compareLabel={showCompare ? compareLabel : null}
                   series={[...m.series]}
                   href={m.href}
                   loading={false}
@@ -381,13 +482,32 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
               empty={!salesData.length}
               exportName="analytics-overview-sales"
               height={280}
+              money={salesMode === 'revenue'}
+              toolbar={
+                <AnalyticsSegmented
+                  value={salesMode}
+                  onChange={setSalesMode}
+                  aria-label={t('analyticsOverview.salesTitle')}
+                  options={[
+                    { id: 'orders' as const, label: t('analyticsUi.sales.orders') },
+                    { id: 'revenue' as const, label: t('analyticsUi.sales.revenue') },
+                  ]}
+                />
+              }
             >
               {({ hiddenKeys }) => (
-                <ChartLine data={salesData} series={salesSeries} hiddenKeys={hiddenKeys} height={280} />
+                <ChartLine
+                  data={salesData}
+                  series={salesSeries}
+                  hiddenKeys={hiddenKeys}
+                  height={280}
+                  money={salesMode === 'revenue'}
+                  lightTooltip
+                />
               )}
             </AnalyticsChartCard>
 
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid gap-4 lg:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <h2 className="text-label px-1 text-content">{t('analyticsOverview.topProducts')}</h2>
                 <ReportTable
