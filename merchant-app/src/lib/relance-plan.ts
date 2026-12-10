@@ -1,5 +1,14 @@
 /** Mirrors backend/src/confirmation/relance-plan.ts (settings UI + agent hints). */
 
+import type { TenantConfirmationSettings } from './confirmation-api'
+import { resolveRecallAt, toCallHours } from './confirmation-schedule'
+import { TUNIS_TIME_ZONE } from './date-format'
+
+type CallHoursSettings = Pick<
+  TenantConfirmationSettings,
+  'workdayStart' | 'workdayEnd' | 'timezone' | 'workDays' | 'closedDates' | 'exceptionOpenings'
+>
+
 export type RelanceDelayPreset =
   | '15m'
   | '30m'
@@ -182,4 +191,83 @@ export function currentStepAction(
   const p = normalizeRelancePlan(plan)
   const n = Math.min(p.maxAttempts, Math.max(1, attemptCount + 1))
   return p.attempts.find((a) => a.attempt === n)?.action ?? 'none'
+}
+
+function asScheduleSettings(settings: CallHoursSettings): TenantConfirmationSettings {
+  return settings as TenantConfirmationSettings
+}
+
+function resolveRelanceDelayAt(
+  stepRow: RelanceAttemptStep,
+  now: Date,
+  settings: CallHoursSettings,
+): Date {
+  const s = asScheduleSettings(settings)
+  if (stepRow.delayPreset === 'tomorrow_open') {
+    return resolveRecallAt('tomorrow_morning', undefined, now, s)
+  }
+  const minutes =
+    stepRow.delayPreset === 'custom'
+      ? Math.max(1, stepRow.customMinutes || 60)
+      : PRESET_MINUTES[stepRow.delayPreset]
+  return toCallHours(new Date(now.getTime() + minutes * 60_000), s)
+}
+
+export type RelancePreviewPoint = { at: Date }
+
+/**
+ * Live preview of call times from the plan + call hours (same rules as the backend).
+ * First call = receivedAt + firstCallOffsetMin (default 5).
+ */
+export function previewRelancePlan(args: {
+  plan: RelancePlan
+  settings: CallHoursSettings
+  receivedAt: Date
+  firstCallOffsetMin?: number
+}): { points: RelancePreviewPoint[]; afterLast: RelanceAfterLast } {
+  const plan = normalizeRelancePlan(args.plan)
+  const offset = args.firstCallOffsetMin ?? 5
+  const points: RelancePreviewPoint[] = []
+  let t = toCallHours(
+    new Date(args.receivedAt.getTime() + offset * 60_000),
+    asScheduleSettings(args.settings),
+  )
+  points.push({ at: t })
+  for (let n = 1; n < plan.maxAttempts; n++) {
+    const stepRow = plan.attempts.find((a) => a.attempt === n) ?? plan.attempts[n - 1]!
+    t = resolveRelanceDelayAt(stepRow, t, args.settings)
+    points.push({ at: t })
+  }
+  return { points, afterLast: plan.afterLast }
+}
+
+/** Compact « mardi 10:05, 10:35, mercredi 09:00 → Injoignable ». */
+export function formatRelancePreviewCompact(args: {
+  points: RelancePreviewPoint[]
+  afterLast: RelanceAfterLast
+  timezone: string
+  locale: string
+  finaleLabel: string
+}): string {
+  const tz = args.timezone || TUNIS_TIME_ZONE
+  const weekdayFmt = new Intl.DateTimeFormat(args.locale, { timeZone: tz, weekday: 'long' })
+  const timeFmt = new Intl.DateTimeFormat(args.locale, {
+    timeZone: tz,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+  const parts: string[] = []
+  let lastDay: string | null = null
+  for (const p of args.points) {
+    const day = weekdayFmt.format(p.at)
+    const hm = timeFmt.format(p.at)
+    if (day !== lastDay) {
+      parts.push(`${day} ${hm}`)
+      lastDay = day
+    } else {
+      parts.push(hm)
+    }
+  }
+  return `${parts.join(', ')} → ${args.finaleLabel}`
 }

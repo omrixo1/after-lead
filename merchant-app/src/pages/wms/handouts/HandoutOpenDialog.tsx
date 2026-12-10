@@ -48,6 +48,7 @@ import {
   HANDOUT_TAKES_RESERVED,
   openHandout,
   type HandoutDetail,
+  type HandoutHolder,
   type HandoutListItem,
   type HandoutSource,
 } from '@/lib/wms-handout-api'
@@ -64,17 +65,53 @@ type Draft = {
   productId: string
   /** Primary line (variant name when distinct). */
   variantLabel: string
-  /** Secondary: product · SKU */
+  /** Secondary: product · SKU (never repeats line 1). */
   productLine: string
   title: string
   sku: string | null
   imageUrl: string | null
   sources: HandoutSource[] | null
+  holders: HandoutHolder[]
   fromLocationId: string | null
   formats: number[]
   counts: Record<number, number>
+  /** Units demanded by waiting orders (before stock cap); null = manual add. */
+  demanded: number | null
   /** Row is mid-submit. */
   saving?: boolean
+}
+
+function rowLabels(args: {
+  productTitle: string | null | undefined
+  variantTitle: string | null | undefined
+  sku: string | null | undefined
+  fallback: string
+}): { variantLabel: string; productLine: string } {
+  const split = splitLineTitle(args.productTitle, args.variantTitle, args.fallback)
+  const variantLabel = split.variant || split.product
+  const key = (x: string) => x.trim().toLowerCase()
+  const parts: string[] = []
+  if (split.product && key(split.product) !== key(variantLabel)) parts.push(split.product)
+  if (args.sku?.trim()) parts.push(args.sku.trim())
+  return { variantLabel, productLine: parts.join(' · ') }
+}
+
+/** Cap bag counts so planned units ≤ physical (largest packs first). */
+function capCountsToStock(counts: Record<number, number>, physical: number): Record<number, number> {
+  let remaining = Math.max(0, physical)
+  const sizes = Object.keys(counts)
+    .map(Number)
+    .filter((s) => s > 0)
+    .sort((a, b) => b - a)
+  const out: Record<number, number> = {}
+  for (const size of sizes) {
+    const want = Math.max(0, Math.trunc(counts[size] ?? 0))
+    const maxBags = Math.floor(remaining / size)
+    const bags = Math.min(want, maxBags)
+    out[size] = bags
+    remaining -= bags * size
+  }
+  return out
 }
 
 type Props = {
@@ -90,17 +127,22 @@ type Props = {
 const ADD_PACKER = '__add_packer__'
 
 function draftFromHit(hit: VariantSearchHit): Draft {
-  const split = splitLineTitle(hit.product.title, hit.title, hit.sku || hit.id)
-  const productLine = [split.product, hit.sku].filter(Boolean).join(' · ')
+  const labels = rowLabels({
+    productTitle: hit.product.title,
+    variantTitle: hit.title,
+    sku: hit.sku,
+    fallback: hit.sku || hit.id,
+  })
   return {
     variantId: hit.id,
     productId: hit.product.id,
-    variantLabel: split.variant || split.product,
-    productLine,
+    variantLabel: labels.variantLabel,
+    productLine: labels.productLine,
     title: hitTitle(hit),
     sku: hit.sku,
-    imageUrl: hit.imageUrl ?? hit.product.imageUrl ?? null,
+    imageUrl: hit.product.imageUrl ?? hit.imageUrl ?? null,
     sources: null,
+    holders: [],
     fromLocationId: null,
     formats: [...new Set([1, ...(hit.formats ?? [])])].sort((a, b) => {
       if (a === 1) return 1
@@ -108,6 +150,7 @@ function draftFromHit(hit: VariantSearchHit): Draft {
       return b - a
     }),
     counts: {},
+    demanded: null,
   }
 }
 
@@ -216,9 +259,21 @@ function OpenBody({
     }
     const draft = draftFromHit(hit)
     setLines((prev) => [...prev, draft])
-    const sources = await fetchHandoutSources(token, warehouseId, hit.id).catch(() => [] as HandoutSource[])
+    const res = await fetchHandoutSources(token, warehouseId, hit.id).catch(() => ({
+      locations: [] as HandoutSource[],
+      holders: [] as HandoutHolder[],
+    }))
     setLines((prev) =>
-      prev.map((l) => (l.variantId === hit.id ? { ...l, sources, fromLocationId: sources[0]?.locationId ?? null } : l)),
+      prev.map((l) =>
+        l.variantId === hit.id
+          ? {
+              ...l,
+              sources: res.locations,
+              holders: res.holders,
+              fromLocationId: res.locations[0]?.locationId ?? null,
+            }
+          : l,
+      ),
     )
   }
 
@@ -239,9 +294,25 @@ function OpenBody({
     if (!lines.length) return t('wmsHandout.open.empty')
     for (const l of lines) {
       const qty = lineQty(l)
-      if (qty <= 0) return t('wmsHandout.open.needQty')
+      const physical = physicalOf(l)
+      if (qty <= 0) {
+        if (l.demanded != null && l.demanded > 0 && physical <= 0) {
+          const base = t('wmsHandout.open.demandedVsAvail', {
+            demanded: l.demanded,
+            available: physical,
+          })
+          if (l.holders.length) {
+            const held = l.holders
+              .map((h) => t('wmsHandout.gap.with', { n: h.qty, name: h.name }))
+              .join(', ')
+            return `${base} · ${held} — ${t('wmsHandout.open.closeTheirHandouts')}`
+          }
+          return base
+        }
+        return t('wmsHandout.open.needQty')
+      }
       if (!locationsOff && !l.fromLocationId) return t('wmsHandout.open.needFrom')
-      if (qty > physicalOf(l)) return t('wmsHandout.open.over', { n: physicalOf(l) })
+      if (qty > physical) return t('wmsHandout.open.over', { n: physical })
     }
     return undefined
   })()
@@ -253,12 +324,26 @@ function OpenBody({
       const waiting = waitingQ.data ?? (await fetchPrepackWaiting(token, warehouseId))
       const byVariant = new Map<
         string,
-        { productName: string; sizes: Map<number, number>; formats: number[] }
+        {
+          productId: string
+          productTitle: string
+          variantTitle: string | null
+          sku: string | null
+          imageUrl: string | null
+          title: string
+          sizes: Map<number, number>
+          formats: number[]
+        }
       >()
       for (const f of waiting.formats) {
         if (!f.variantId || f.unitsPerBag == null || f.bags <= 0) continue
         const cur = byVariant.get(f.variantId) ?? {
-          productName: f.productName || f.name,
+          productId: f.productId || f.variantId,
+          productTitle: f.productTitle || f.productName || f.name,
+          variantTitle: f.variantTitle ?? null,
+          sku: f.sku ?? null,
+          imageUrl: f.imageUrl ?? null,
+          title: f.productName || f.name,
           sizes: new Map<number, number>(),
           formats: [1],
         }
@@ -270,8 +355,7 @@ function OpenBody({
         toast.info(t('wmsHandout.open.fillEmpty'))
         return
       }
-      const next = [...lines]
-      const toFetch: string[] = []
+      const next = lines.map((l) => ({ ...l, counts: { ...l.counts } }))
       for (const [variantId, info] of byVariant) {
         const formats = [...new Set([1, ...info.formats])].sort((a, b) => {
           if (a === 1) return 1
@@ -280,9 +364,17 @@ function OpenBody({
         })
         const counts: Record<number, number> = {}
         for (const [size, bagsN] of info.sizes) counts[size] = bagsN
+        const demanded = plannedUnits(counts)
+        const labels = rowLabels({
+          productTitle: info.productTitle,
+          variantTitle: info.variantTitle,
+          sku: info.sku,
+          fallback: info.sku || info.title || variantId,
+        })
         const existingRow = next.find((l) => l.variantId === variantId)
         if (existingRow) {
           existingRow.counts = { ...existingRow.counts, ...counts }
+          existingRow.demanded = demanded
           existingRow.formats = [...new Set([...existingRow.formats, ...formats])].sort((a, b) => {
             if (a === 1) return 1
             if (b === 1) return -1
@@ -291,30 +383,42 @@ function OpenBody({
         } else {
           next.push({
             variantId,
-            productId: variantId,
-            variantLabel: info.productName,
-            productLine: info.productName,
-            title: info.productName,
-            sku: null,
-            imageUrl: null,
+            productId: info.productId,
+            variantLabel: labels.variantLabel,
+            productLine: labels.productLine,
+            title: info.title,
+            sku: info.sku,
+            imageUrl: info.imageUrl,
             sources: null,
+            holders: [],
             fromLocationId: null,
             formats,
             counts,
+            demanded,
           })
-          toFetch.push(variantId)
         }
       }
       setLines(next)
       await Promise.all(
-        toFetch.map(async (variantId) => {
-          const sources = await fetchHandoutSources(token, warehouseId, variantId).catch(() => [] as HandoutSource[])
+        [...byVariant.keys()].map(async (variantId) => {
+          const res = await fetchHandoutSources(token, warehouseId, variantId).catch(() => ({
+            locations: [] as HandoutSource[],
+            holders: [] as HandoutHolder[],
+          }))
+          // sources are sorted richest-first; cap to the shelf we will take from.
+          const physical = res.locations[0]?.physical ?? 0
           setLines((prev) =>
-            prev.map((l) =>
-              l.variantId === variantId
-                ? { ...l, sources, fromLocationId: sources[0]?.locationId ?? null }
-                : l,
-            ),
+            prev.map((l) => {
+              if (l.variantId !== variantId) return l
+              const capped = capCountsToStock(l.counts, physical)
+              return {
+                ...l,
+                sources: res.locations,
+                holders: res.holders,
+                fromLocationId: res.locations[0]?.locationId ?? l.fromLocationId,
+                counts: capped,
+              }
+            }),
           )
         }),
       )
@@ -537,6 +641,14 @@ function OpenBody({
               const qty = lineQty(l)
               const over = qty > physical
               const packs = hasPackFormats(l.formats)
+              const short =
+                l.demanded != null && l.demanded > physical
+                  ? { demanded: l.demanded, available: physical }
+                  : null
+              const holderHint =
+                short && l.holders.length
+                  ? `${l.holders.map((h) => t('wmsHandout.gap.with', { n: h.qty, name: h.name })).join(', ')} — ${t('wmsHandout.open.closeTheirHandouts')}`
+                  : null
               return (
                 <motion.li
                   key={l.variantId}
@@ -548,7 +660,7 @@ function OpenBody({
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.18 }}
                   className={cn(
-                    'flex h-[52px] items-center gap-2 overflow-hidden border-b border-neutral-100 px-0 dark:border-white/[0.06]',
+                    'flex min-h-[52px] items-center gap-2 overflow-hidden border-b border-neutral-100 px-0 py-1 dark:border-white/[0.06]',
                     l.saving && 'opacity-70',
                   )}
                 >
@@ -558,9 +670,19 @@ function OpenBody({
                       {l.variantLabel}
                     </p>
                     <p className="truncate text-body-xs text-neutral-500 dark:text-neutral-400">
-                      {l.productLine}
-                      {l.saving ? ` · ${t('wmsHandout.open.rowSaving')}` : null}
+                      {l.productLine || null}
+                      {l.productLine && l.saving ? ' · ' : null}
+                      {l.saving ? t('wmsHandout.open.rowSaving') : null}
                     </p>
+                    {short ? (
+                      <p className="truncate text-body-xs text-red-600 dark:text-red-400">
+                        {t('wmsHandout.open.demandedVsAvail', {
+                          demanded: short.demanded,
+                          available: short.available,
+                        })}
+                        {holderHint ? ` · ${holderHint}` : null}
+                      </p>
+                    ) : null}
                   </div>
 
                   {packs ? (

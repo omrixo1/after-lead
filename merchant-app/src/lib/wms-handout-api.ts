@@ -138,6 +138,17 @@ export type HandoutSource = {
   reserved: number
 }
 
+export type HandoutHolder = {
+  userId: string
+  name: string
+  qty: number
+}
+
+export type HandoutSourcesResponse = {
+  locations: HandoutSource[]
+  holders: HandoutHolder[]
+}
+
 export type HandoutLineInput = {
   variantId: string
   qty: number
@@ -313,7 +324,7 @@ export function ensureMissingPackTemplates(token: string) {
 
 export function fetchHandoutSources(token: string, warehouseId: string, variantId: string) {
   const p = new URLSearchParams({ warehouseId, variantId })
-  return apiFetch<HandoutSource[]>(`${BASE}/sources?${p}`, { token })
+  return apiFetch<HandoutSourcesResponse>(`${BASE}/sources?${p}`, { token })
 }
 
 export function uploadHandoutPhoto(token: string, body: { mimeType: string; contentBase64: string }) {
@@ -345,6 +356,11 @@ export type PrepackWaiting = {
     /** Single-product bag: its product; null for a bundle bag. */
     variantId: string | null
     productName: string
+    productId?: string | null
+    productTitle?: string | null
+    variantTitle?: string | null
+    sku?: string | null
+    imageUrl?: string | null
     /** Units of the product in one bag (Sac ×N); null for a bundle bag. */
     unitsPerBag: number | null
     /** Bags still to make for the waiting orders. */

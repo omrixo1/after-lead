@@ -81,6 +81,9 @@ export type VariantLabel = {
   barcode: string | null
   title: string
   imageUrl: string | null
+  productId: string
+  productTitle: string
+  variantTitle: string | null
 }
 
 /**
@@ -302,20 +305,29 @@ export class WmsPrepackService implements OnModuleInit {
         barcode: true,
         title: true,
         imageUrl: true,
-        product: { select: { title: true, imageUrl: true } },
+        productId: true,
+        product: { select: { id: true, title: true, imageUrl: true } },
       },
     })
     return new Map(
-      rows.map((v) => [
-        v.id,
-        {
-          id: v.id,
-          sku: v.sku,
-          barcode: v.barcode,
-          title: displayProductTitle(v.product?.title, v.title) || v.sku || v.id,
-          imageUrl: v.imageUrl ?? v.product?.imageUrl ?? null,
-        },
-      ]),
+      rows.map((v) => {
+        const productTitle = (v.product?.title ?? '').trim() || v.sku || v.id
+        const variantTitle = (v.title ?? '').trim() || null
+        return [
+          v.id,
+          {
+            id: v.id,
+            sku: v.sku,
+            barcode: v.barcode,
+            title: displayProductTitle(v.product?.title, v.title) || v.sku || v.id,
+            // Catalogue product photo first (same as product pages); variant photo only as fallback.
+            imageUrl: v.product?.imageUrl ?? v.imageUrl ?? null,
+            productId: v.product?.id ?? v.productId,
+            productTitle,
+            variantTitle,
+          },
+        ]
+      }),
     )
   }
 
@@ -805,11 +817,17 @@ export class WmsPrepackService implements OnModuleInit {
     const rows = [...formats.values()].map(({ orderIds, ...f }) => {
       const t = f.templateId ? templateById.get(f.templateId) : null
       const line = t && t.lines.length === 1 ? t.lines[0]! : null
+      const label = line ? labels.get(line.variantId) : null
       return {
         ...f,
         orders: orderIds.size,
         variantId: line?.variantId ?? null,
-        productName: line ? (labels.get(line.variantId)?.title ?? f.name) : f.name,
+        productName: label?.title ?? f.name,
+        productId: label?.productId ?? null,
+        productTitle: label?.productTitle ?? null,
+        variantTitle: label?.variantTitle ?? null,
+        sku: label?.sku ?? null,
+        imageUrl: label?.imageUrl ?? null,
         unitsPerBag: line ? Math.max(1, line.qty) : null,
       }
     })

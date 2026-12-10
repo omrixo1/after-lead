@@ -1462,27 +1462,41 @@ export class WmsHandoutService {
 
   /** Stock locations a handout can be taken from / returned to (with the product quantities). */
   async sourceLocations(tenantId: string, warehouseId: string, variantId: string) {
-    const levels = await this.prisma.inventoryLevel.findMany({
-      where: {
-        warehouseId,
-        variantId,
-        onHand: { gt: 0 },
-        location: {
-          tenantId,
-          active: true,
-          heldByUserId: null,
-          code: { notIn: [PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE] },
+    const [levels, heldLevels] = await Promise.all([
+      this.prisma.inventoryLevel.findMany({
+        where: {
+          warehouseId,
+          variantId,
+          onHand: { gt: 0 },
+          location: {
+            tenantId,
+            active: true,
+            heldByUserId: null,
+            code: { notIn: [PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE] },
+          },
         },
-      },
-      select: {
-        onHand: true,
-        reserved: true,
-        damaged: true,
-        qualityControl: true,
-        location: { select: { id: true, code: true, isDefault: true, sortOrder: true } },
-      },
-    })
-    return levels
+        select: {
+          onHand: true,
+          reserved: true,
+          damaged: true,
+          qualityControl: true,
+          location: { select: { id: true, code: true, isDefault: true, sortOrder: true } },
+        },
+      }),
+      this.prisma.inventoryLevel.findMany({
+        where: {
+          warehouseId,
+          variantId,
+          onHand: { gt: 0 },
+          location: { tenantId, active: true, heldByUserId: { not: null } },
+        },
+        select: {
+          onHand: true,
+          location: { select: { heldByUserId: true } },
+        },
+      }),
+    ])
+    const locations = levels
       .map((l) => ({
         locationId: l.location.id,
         code: l.location.code,
@@ -1492,5 +1506,29 @@ export class WmsHandoutService {
       }))
       .filter((l) => l.physical > 0)
       .sort((a, b) => b.physical - a.physical)
+
+    const heldByUser = new Map<string, number>()
+    for (const l of heldLevels) {
+      const uid = l.location.heldByUserId
+      if (!uid || l.onHand <= 0) continue
+      heldByUser.set(uid, (heldByUser.get(uid) ?? 0) + l.onHand)
+    }
+    const userIds = [...heldByUser.keys()]
+    const users = userIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : []
+    const nameOf = (uid: string) => {
+      const u = users.find((x) => x.id === uid)
+      return u ? u.fullName?.trim() || u.email || uid : uid
+    }
+    const holders = [...heldByUser.entries()]
+      .map(([userId, qty]) => ({ userId, name: nameOf(userId), qty }))
+      .filter((h) => h.qty > 0)
+      .sort((a, b) => b.qty - a.qty)
+
+    return { locations, holders }
   }
 }

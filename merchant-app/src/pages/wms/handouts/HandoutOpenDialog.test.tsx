@@ -88,7 +88,10 @@ vi.mock('./VariantPicker', () => ({
 }))
 vi.mock('@/lib/wms-handout-api', async (orig) => ({
   ...(await orig<typeof import('@/lib/wms-handout-api')>()),
-  fetchHandoutSources: vi.fn(async (_t: string, _w: string, variantId: string) => state.sources[variantId] ?? []),
+  fetchHandoutSources: vi.fn(async (_t: string, _w: string, variantId: string) => ({
+    locations: state.sources[variantId] ?? [],
+    holders: [],
+  })),
   fetchPrepackWaiting: vi.fn(async () => ({ orders: [], formats: [] })),
   openHandout: vi.fn(async (_t: string, body: { lines: Array<Record<string, unknown>> }) => {
     state.sent = body
@@ -107,6 +110,7 @@ vi.mock('@afterlead/ui', async (orig) => ({
   toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }))
 
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { openHandout } from '@/lib/wms-handout-api'
 
 import { HandoutOpenDialog } from './HandoutOpenDialog'
@@ -116,14 +120,16 @@ function mount() {
   document.body.appendChild(host)
   act(() =>
     createRoot(host).render(
-      <HandoutOpenDialog
-        open
-        onClose={() => undefined}
-        warehouses={[{ id: 'w1', name: 'Main' }]}
-        defaultWarehouseId="w1"
-        openHandouts={[]}
-        onDone={() => undefined}
-      />,
+      <TooltipProvider delayDuration={0}>
+        <HandoutOpenDialog
+          open
+          onClose={() => undefined}
+          warehouses={[{ id: 'w1', name: 'Main' }]}
+          defaultWarehouseId="w1"
+          openHandouts={[]}
+          onDone={() => undefined}
+        />
+      </TooltipProvider>,
     ),
   )
   return host

@@ -4,6 +4,7 @@ import { Check, Loader2 } from "lucide-react"
 import { Slot } from "radix-ui"
 
 import { cn } from "../cn"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../primitives/tooltip"
 
 /**
  * Bouton universel After Lead — Shopify admin 2026 (style-spec §3).
@@ -193,13 +194,19 @@ function Button({
     </Comp>
   )
 
-  // Un bouton désactivé ne reçoit plus d’événements : l’infobulle de raison
-  // est portée par l’enveloppe.
+  // Disabled buttons ignore pointer events — wrap so hover/focus still show the reason.
   if (isDisabled && disabledReason && !asChild) {
     return (
-      <span title={disabledReason} className="inline-flex cursor-not-allowed">
-        {button}
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span title={disabledReason} className="inline-flex cursor-not-allowed">
+            {button}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6} className="max-w-xs">
+          {disabledReason}
+        </TooltipContent>
+      </Tooltip>
     )
   }
   return button

@@ -1,7 +1,13 @@
-import { cn } from '@/lib/utils'
+import { useMemo } from 'react'
+
+import type { TenantConfirmationSettings } from '@/lib/confirmation-api'
+import { TUNIS_TIME_ZONE } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import {
+  formatRelancePreviewCompact,
   normalizeRelancePlan,
+  previewRelancePlan,
   resizeRelanceAttempts,
   type RelanceAction,
   type RelanceAfterLast,
@@ -19,18 +25,42 @@ const ACTIONS: RelanceAction[] = ['none', 'whatsapp_suggest']
 const AFTER_LAST: RelanceAfterLast[] = ['UNREACHABLE', 'CANCELLED', 'KEEP_LOW']
 const REPORTS_AFTER: RelanceReportsAfter[] = ['CANCELLED', 'UNREACHABLE']
 
+/** Fixed sample: Tuesday 10:00 Africa/Tunis (matches backend preview tests). */
+const PREVIEW_RECEIVED_AT = new Date('2026-03-10T10:00:00+01:00')
+
+type CallHours = Pick<
+  TenantConfirmationSettings,
+  'workdayStart' | 'workdayEnd' | 'timezone' | 'workDays' | 'closedDates' | 'exceptionOpenings'
+>
+
 export function RelancePlanCard({
   plan,
+  callHours,
   canManage,
   onChange,
 }: {
   plan: RelancePlan
+  callHours: CallHours
   canManage: boolean
   onChange: (next: RelancePlan) => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const p = normalizeRelancePlan(plan)
-  const finaleKey = `settings.relance.previewFinale.${p.afterLast}` as MessageKey
+  const previewLine = useMemo(() => {
+    const { points, afterLast } = previewRelancePlan({
+      plan: p,
+      settings: callHours,
+      receivedAt: PREVIEW_RECEIVED_AT,
+    })
+    const intlLocale = locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN'
+    return formatRelancePreviewCompact({
+      points,
+      afterLast,
+      timezone: callHours.timezone || TUNIS_TIME_ZONE,
+      locale: intlLocale,
+      finaleLabel: t(`settings.relance.previewFinale.${afterLast}` as MessageKey),
+    })
+  }, [p, callHours, locale, t])
 
   function patchAttempt(
     attempt: number,
@@ -266,7 +296,7 @@ export function RelancePlanCard({
           {t('settings.relance.preview')}
           {': '}
         </span>
-        {t('settings.relance.previewSample', { finale: t(finaleKey) })}
+        {previewLine}
       </div>
     </div>
   )

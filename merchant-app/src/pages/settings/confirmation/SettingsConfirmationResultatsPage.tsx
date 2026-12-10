@@ -69,6 +69,14 @@ export function SettingsConfirmationResultatsPage() {
         <SettingsSection title={t('settings.relance.title')} tip={t('settings.relance.desc')}>
           <RelancePlanCard
             plan={normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan())}
+            callHours={{
+              workdayStart: settings.workdayStart,
+              workdayEnd: settings.workdayEnd,
+              timezone: settings.timezone,
+              workDays: settings.workDays,
+              closedDates: settings.closedDates,
+              exceptionOpenings: settings.exceptionOpenings,
+            }}
             canManage={canManage}
             onChange={(relancePlan) =>
               setSettings((s) => (s ? { ...s, relancePlan } : s))
