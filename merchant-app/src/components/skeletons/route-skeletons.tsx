@@ -45,7 +45,10 @@ export function RouteSkeleton({ pathname, search }: { pathname: string; search: 
   if (path === '/app/analytics') return <AnalyticsRouteSkeleton tab={tab} />
   if (path === '/app/finance') return <FinanceRouteSkeleton />
   if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)
-  if (path === '/app/wms/preparation' || path === '/app/wms/reception') {
+  if (path === '/app/wms/preparation') {
+    return <TabbedWorkspaceSkeleton tabs={2} body="handouts" />
+  }
+  if (path === '/app/wms/reception') {
     return <TabbedWorkspaceSkeleton tabs={3} body="station" />
   }
   if (path.startsWith('/app/wms/')) return withPagePad(<WmsStationSkeleton />)

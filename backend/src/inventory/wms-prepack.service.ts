@@ -798,29 +798,59 @@ export class WmsPrepackService implements OnModuleInit {
       : []
     const variantIds = [...new Set(templates.flatMap((t) => t.lines.map((l) => l.variantId)))]
     const labels = await this.variantLabels(variantIds)
-    const levels = variantIds.length
-      ? await this.prisma.inventoryLevel.groupBy({
-          by: ['variantId'],
+    const levelRows = variantIds.length
+      ? await this.prisma.inventoryLevel.findMany({
           where: {
             variantId: { in: variantIds },
             warehouse: { tenantId },
             ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
+            onHand: { gt: 0 },
           },
-          _sum: { onHand: true, reserved: true },
+          select: {
+            variantId: true,
+            onHand: true,
+            reserved: true,
+            damaged: true,
+            qualityControl: true,
+            location: { select: { code: true, heldByUserId: true } },
+          },
         })
       : []
-    const looseByVariant = new Map(
-      levels.map((r) => [r.variantId, Math.max(0, (r._sum?.onHand ?? 0) - (r._sum?.reserved ?? 0))] as const),
-    )
+    const shelfByVariant = new Map<string, number>()
+    const withPackerByVariant = new Map<string, number>()
+    const looseByVariant = new Map<string, number>()
+    for (const l of levelRows) {
+      const held = Boolean(l.location?.heldByUserId)
+      const code = l.location?.code ?? ''
+      if (held) {
+        withPackerByVariant.set(l.variantId, (withPackerByVariant.get(l.variantId) ?? 0) + l.onHand)
+      } else if (code !== PREPACK_LOCATION_CODE && code !== STAGING_LOCATION_CODE) {
+        const physical = Math.max(0, l.onHand - l.damaged - l.qualityControl)
+        shelfByVariant.set(l.variantId, (shelfByVariant.get(l.variantId) ?? 0) + physical)
+      }
+      looseByVariant.set(
+        l.variantId,
+        (looseByVariant.get(l.variantId) ?? 0) + Math.max(0, l.onHand - l.reserved),
+      )
+    }
     const templateById = new Map(templates.map((t) => [t.id, t]))
+    const orderById = new Map(items.map((o) => [o.id, o]))
     // Only single-product bags have a clear loose-stock figure (units in the bag = its size).
-    const rows = [...formats.values()].map(({ orderIds, ...f }) => {
+    const rows = [...formats.values()].map((f) => {
       const t = f.templateId ? templateById.get(f.templateId) : null
       const line = t && t.lines.length === 1 ? t.lines[0]! : null
       const label = line ? labels.get(line.variantId) : null
+      const orderRefs = [...f.orderIds]
+        .map((id) => orderById.get(id))
+        .filter((o): o is (typeof items)[number] => Boolean(o))
+        .map((o) => ({ id: o.id, externalNumber: o.externalNumber }))
       return {
-        ...f,
-        orders: orderIds.size,
+        templateId: f.templateId,
+        name: f.name,
+        bags: f.bags,
+        oldestConfirmedAt: f.oldestConfirmedAt,
+        orders: f.orderIds.size,
+        orderRefs,
         variantId: line?.variantId ?? null,
         productName: label?.title ?? f.name,
         productId: label?.productId ?? null,
@@ -829,6 +859,8 @@ export class WmsPrepackService implements OnModuleInit {
         sku: label?.sku ?? null,
         imageUrl: label?.imageUrl ?? null,
         unitsPerBag: line ? Math.max(1, line.qty) : null,
+        shelfUnits: line ? (shelfByVariant.get(line.variantId) ?? 0) : null,
+        withPackerUnits: line ? (withPackerByVariant.get(line.variantId) ?? 0) : null,
       }
     })
     // The loose units of one product are shared by its formats: plan them over the waiting bags, largest first.

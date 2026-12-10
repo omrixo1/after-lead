@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { MoreHorizontal, PackagePlus, X } from 'lucide-react'
@@ -114,12 +114,25 @@ function capCountsToStock(counts: Record<number, number>, physical: number): Rec
   return out
 }
 
+export type HandoutSeedLine = {
+  variantId: string
+  productId: string
+  productTitle?: string | null
+  variantTitle?: string | null
+  sku?: string | null
+  imageUrl?: string | null
+  counts: Record<number, number>
+  formats: number[]
+}
+
 type Props = {
   open: boolean
   onClose: () => void
   warehouses: Array<{ id: string; name: string }>
   defaultWarehouseId: string | null
   topUp?: { id: string; worker: { userId: string; name: string }; warehouseId: string } | null
+  /** Prefill product lines (e.g. Confier à… from À emballer). */
+  seedLines?: HandoutSeedLine[]
   openHandouts: HandoutListItem[]
   onDone: (h: HandoutDetail) => void
 }
@@ -169,10 +182,46 @@ export function HandoutOpenDialog(props: Props) {
           description={t('wmsHandout.subtitle')}
           onClose={close}
         />
-        {props.open ? <OpenBody key={props.topUp?.id ?? 'new'} {...props} busy={busy} setBusy={setBusy} /> : null}
+        {props.open ? (
+          <OpenBody
+            key={`${props.topUp?.id ?? 'new'}:${props.seedLines?.map((s) => s.variantId).join(',') ?? ''}`}
+            {...props}
+            busy={busy}
+            setBusy={setBusy}
+          />
+        ) : null}
       </ModalContent>
     </Modal>
   )
+}
+
+function draftFromSeed(seed: HandoutSeedLine): Draft {
+  const labels = rowLabels({
+    productTitle: seed.productTitle,
+    variantTitle: seed.variantTitle,
+    sku: seed.sku,
+    fallback: seed.sku || seed.variantId,
+  })
+  const formats = [...new Set([1, ...seed.formats])].sort((a, b) => {
+    if (a === 1) return 1
+    if (b === 1) return -1
+    return b - a
+  })
+  return {
+    variantId: seed.variantId,
+    productId: seed.productId,
+    variantLabel: labels.variantLabel,
+    productLine: labels.productLine,
+    title: labels.variantLabel,
+    sku: seed.sku ?? null,
+    imageUrl: seed.imageUrl ?? null,
+    sources: null,
+    holders: [],
+    fromLocationId: null,
+    formats,
+    counts: { ...seed.counts },
+    demanded: plannedUnits(seed.counts),
+  }
 }
 
 function OpenBody({
@@ -180,6 +229,7 @@ function OpenBody({
   warehouses,
   defaultWarehouseId,
   topUp,
+  seedLines,
   openHandouts,
   onDone,
   busy,
@@ -193,7 +243,7 @@ function OpenBody({
   const rowRefs = useRef<Record<string, HTMLLIElement | null>>({})
   const [warehouseId, setWarehouseId] = useState<string>(topUp?.warehouseId ?? defaultWarehouseId ?? warehouses[0]?.id ?? '')
   const [workerId, setWorkerId] = useState(topUp?.worker.userId ?? '')
-  const [lines, setLines] = useState<Draft[]>([])
+  const [lines, setLines] = useState<Draft[]>(() => (seedLines?.length ? seedLines.map(draftFromSeed) : []))
   const [error, setError] = useState<string | null>(null)
   const [addingPacker, setAddingPacker] = useState(false)
   const [packerName, setPackerName] = useState('')
@@ -202,6 +252,34 @@ function OpenBody({
   const [reservedPrompt, setReservedPrompt] = useState<string | null>(null)
   const [fillBusy, setFillBusy] = useState(false)
   const optional = `(${t('address.optional')})`
+  const seededRef = useRef(false)
+
+  useEffect(() => {
+    if (!token || !warehouseId || !seedLines?.length || seededRef.current) return
+    seededRef.current = true
+    void Promise.all(
+      seedLines.map(async (seed) => {
+        const res = await fetchHandoutSources(token, warehouseId, seed.variantId).catch(() => ({
+          locations: [] as HandoutSource[],
+          holders: [] as HandoutHolder[],
+        }))
+        const physical = res.locations[0]?.physical ?? 0
+        setLines((prev) =>
+          prev.map((l) =>
+            l.variantId === seed.variantId
+              ? {
+                  ...l,
+                  sources: res.locations,
+                  holders: res.holders,
+                  fromLocationId: res.locations[0]?.locationId ?? null,
+                  counts: capCountsToStock(l.counts, physical),
+                }
+              : l,
+          ),
+        )
+      }),
+    )
+  }, [token, warehouseId, seedLines])
 
   const workersQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'list', 'workers') : ['orders', 'handouts', 'workers', 'off'],

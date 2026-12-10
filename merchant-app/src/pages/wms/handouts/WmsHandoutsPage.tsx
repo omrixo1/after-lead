@@ -1,17 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardList, Plus } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { ChevronDown, ClipboardList, Plus } from 'lucide-react'
 import {
   Avatar,
+  Badge,
   Button,
   EmptyState,
   FilterSelect,
   FilterSelectItem,
   PageHeader,
+  RollingNumber,
   SkeletonBar,
   SkeletonTable,
-  StatusBadge,
+  TweenNumber,
   skeletonRootClass,
 } from '@afterlead/ui'
 
@@ -19,8 +22,9 @@ import { DatePicker } from '@/components/ui/date-picker'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsHandoutsSkeleton } from '@/components/skeletons/page-skeletons'
-import { formatAppTime } from '@/lib/date-format'
+import { formatAppDateTime } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
+import { tunisToday } from '@/lib/tunis-day'
 import { useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -28,27 +32,44 @@ import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
 import {
   fetchHandouts,
-  fetchPackerStats,
+  fetchOverdueHandouts,
   type HandoutDetail,
   type HandoutListItem,
+  type OverdueHandout,
+  type PrepackWaiting,
 } from '@/lib/wms-handout-api'
 
 import { HandoutDeclareDialog } from './HandoutDeclareDialog'
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
-import { useLocationsOff } from './use-return-locations'
-import { HandoutOpenDialog } from './HandoutOpenDialog'
+import { HandoutOpenDialog, type HandoutSeedLine } from './HandoutOpenDialog'
+import { usePrepackWaiting } from './handout-queries'
 import { ToPackPanel } from './ToPackPanel'
 import { HandoutFinishDialog } from './HandoutFinishDialog'
 import { printHandoutSlip } from './handout-print'
+import { timedPrepFetch } from './prep-timing'
 
 const FILTER_CLASS = 'h-9 min-w-[9rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-sm'
 
 type Dialogs =
-  | { kind: 'open' }
+  | { kind: 'open'; seed?: HandoutSeedLine[] }
   | { kind: 'topUp'; handout: HandoutDetail }
   | { kind: 'declare'; handout: HandoutDetail }
   | { kind: 'finish'; handout: HandoutDetail }
   | null
+
+function seedFromFormat(f: PrepackWaiting['formats'][number]): HandoutSeedLine | null {
+  if (!f.variantId || f.unitsPerBag == null || f.bags <= 0) return null
+  return {
+    variantId: f.variantId,
+    productId: f.productId || f.variantId,
+    productTitle: f.productTitle || f.productName,
+    variantTitle: f.variantTitle ?? null,
+    sku: f.sku ?? null,
+    imageUrl: f.imageUrl ?? null,
+    counts: { [f.unitsPerBag]: f.bags },
+    formats: [...new Set([1, f.unitsPerBag])],
+  }
+}
 
 /** Entrepôt › Dotations / Préparation › Emballage (PARCEL_ONLY). No order Colisage. */
 export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
@@ -59,6 +80,8 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   const [params, setParams] = useSearchParams()
   const { warehouseId, warehouses, loading: whLoading, select } = useWmsWarehouse()
   const [dialog, setDialog] = useState<Dialogs>(null)
+  const [closedOpen, setClosedOpen] = useState(false)
+  const packersRef = useRef<HTMLElement | null>(null)
   useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
 
   const legacyTab = params.get('tab')
@@ -86,19 +109,21 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
 
   const listQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'list', { warehouseId, date }) : ['orders', 'handouts', 'list', 'off'],
-    queryFn: () => fetchHandouts(token!, { warehouseId, date: date || undefined }),
+    queryFn: () => timedPrepFetch('list', () => fetchHandouts(token!, { warehouseId, date: date || undefined })),
     enabled: Boolean(token && scope && !whLoading),
     placeholderData: keepPreviousData,
     staleTime: 15_000,
   })
 
-  const statsQ = useQuery({
+  const waitingQ = usePrepackWaiting(warehouseId, Boolean(embedded && !whLoading))
+
+  const overdueQ = useQuery({
     queryKey: scope
-      ? queryKeys.orders.wmsHandouts(scope, 'packerStats', { warehouseId, date })
-      : ['orders', 'handouts', 'packerStats', 'off'],
-    queryFn: () => fetchPackerStats(token!, { warehouseId, date: date || undefined }),
+      ? queryKeys.orders.wmsHandouts(scope, 'overdue', warehouseId ?? 'all')
+      : ['orders', 'handouts', 'overdue', 'off'],
+    queryFn: () => timedPrepFetch('overdue', () => fetchOverdueHandouts(token!, warehouseId)),
     enabled: Boolean(token && scope && !whLoading && embedded),
-    staleTime: 15_000,
+    staleTime: 60_000,
   })
 
   function refreshed(h: HandoutDetail) {
@@ -110,14 +135,46 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
     })
   }
 
-  // Cold warehouse list: paint the frame once, then section skeletons (never block the whole page on list alone).
+  const items = listQ.data?.items ?? []
+  const openItems = useMemo(() => items.filter((h) => h.status === 'OPEN'), [items])
+  const closedItems = useMemo(() => items.filter((h) => h.status === 'CLOSED'), [items])
+  const overdueById = useMemo(() => {
+    const map = new Map<string, OverdueHandout>()
+    for (const h of overdueQ.data?.items ?? []) map.set(h.handoutId, h)
+    return map
+  }, [overdueQ.data])
+  const overdueCount = overdueQ.data?.items.length ?? 0
+
+  const formats = waitingQ.data?.formats ?? []
+  const kpi = useMemo(() => {
+    const bags = formats.reduce((n, f) => n + f.bags, 0)
+    const orderIds = new Set<string>()
+    for (const f of formats) for (const o of f.orderRefs ?? []) orderIds.add(o.id)
+    if (!orderIds.size && waitingQ.data?.orders) {
+      for (const o of waitingQ.data.orders) orderIds.add(o.id)
+    }
+    const held = openItems.reduce((n, h) => n + h.totals.held, 0)
+    const packed = items.reduce((n, h) => n + h.totals.prepacked, 0)
+    const returned = items.reduce((n, h) => n + h.totals.returnedGood, 0)
+    const gap = held + closedItems.reduce((n, h) => n + h.totals.lost, 0)
+    return { bags, orders: orderIds.size, held, packed, returned, gap }
+  }, [formats, items, openItems, closedItems, waitingQ.data])
+
+  const listPending = Boolean(!listQ.data && listQ.isPending)
+  const pageDate = date || listQ.data?.date || tunisToday()
+
+  useEffect(() => {
+    if (!embedded) return
+    const t0 = performance.now()
+    return () => {
+      // eslint-disable-next-line no-console
+      console.info(`[prep.emballage] mount=${Math.round(performance.now() - t0)}ms`)
+    }
+  }, [embedded])
+
   if (whLoading && warehouses.length === 0) {
     return <WmsHandoutsSkeleton embedded={embedded} />
   }
-  const items = listQ.data?.items ?? []
-  const packers = statsQ.data?.items ?? []
-  const listPending = Boolean(!listQ.data && listQ.isPending)
-  const statsPending = Boolean(embedded && !statsQ.data && statsQ.isPending)
 
   return (
     <section
@@ -127,6 +184,27 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
           : 'flex min-h-0 flex-col gap-3 overflow-auto bg-surface-1 p-3 sm:p-4'
       }
     >
+      {embedded && overdueCount > 0 ? (
+        <div
+          role="status"
+          data-testid="overdue-handouts-slim"
+          className="flex items-center gap-2 rounded-lg border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-body-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100"
+        >
+          <span className="font-medium">
+            {overdueCount === 1
+              ? t('wmsHandout.overdue.slim.one')
+              : t('wmsHandout.overdue.slim', { n: overdueCount })}
+          </span>
+          <button
+            type="button"
+            className="ms-auto font-medium underline-offset-2 hover:underline"
+            onClick={() => packersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            {t('wmsHandout.overdue.see')}
+          </button>
+        </div>
+      ) : null}
+
       {!embedded ? (
         <PageHeader
           title={t('wmsHandout.title')}
@@ -140,92 +218,119 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
           }
         />
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-medium text-foreground">{t('wmsHandout.title')}</h2>
-          <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>
-            <Plus className="size-4" />
-            {t('wmsHandout.new')}
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-medium text-foreground">{t('wmsHandout.prep.title')}</h2>
+          <div className="ms-auto flex flex-wrap items-center gap-2">
+            {warehouses.length > 1 ? (
+              <FilterSelect
+                className={FILTER_CLASS}
+                value={warehouseId ?? ''}
+                aria-label={t('wmsHandout.open.warehouse')}
+                onValueChange={(v) => v && select(v)}
+              >
+                {warehouses.map((w) => (
+                  <FilterSelectItem key={w.id} value={w.id}>
+                    {w.name}
+                  </FilterSelectItem>
+                ))}
+              </FilterSelect>
+            ) : null}
+            <DatePicker
+              className="h-9 w-auto text-sm"
+              value={pageDate}
+              onChange={(next) => set({ date: next || null })}
+            />
+            <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>
+              <Plus className="size-4" />
+              {t('wmsHandout.new')}
+            </Button>
+          </div>
         </div>
       )}
 
-      {embedded ? <ToPackPanel warehouseId={warehouseId} /> : null}
-
-      {embedded && statsPending ? (
-        <div
-          className={cn(skeletonRootClass, 'overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card')}
-          aria-busy="true"
-        >
-          <p className="border-b border-surface-border px-3 py-2 text-xs font-medium uppercase tracking-[0.04em] text-neutral-500">
-            {t('wmsHandout.packerStats.title')}
-          </p>
-          <div className="space-y-2 px-3 py-3">
-            <SkeletonBar width="100%" />
-            <SkeletonBar width="94%" />
-            <SkeletonBar width="88%" />
-          </div>
-        </div>
-      ) : null}
-
-      {embedded && !statsPending && packers.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <p className="border-b border-surface-border px-3 py-2 text-xs font-medium uppercase tracking-[0.04em] text-neutral-500">
-            {t('wmsHandout.packerStats.title')}
-          </p>
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="text-xs text-neutral-500">
-              <tr>
-                <th className="px-3 py-1.5 text-start font-medium">{t('wmsHandout.col.worker')}</th>
-                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.taken')}</th>
-                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.packed')}</th>
-                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.returned')}</th>
-                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.damaged')}</th>
-                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.rate')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {packers.map((p) => (
-                <tr key={p.workerUserId} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                  <td className="px-3 py-1.5 font-medium">{p.name}</td>
-                  <td className="px-3 py-1.5 text-end tabular-nums">{p.taken}</td>
-                  <td className="px-3 py-1.5 text-end tabular-nums">{p.packed}</td>
-                  <td className="px-3 py-1.5 text-end tabular-nums">{p.returned}</td>
-                  <td className="px-3 py-1.5 text-end tabular-nums">{p.damaged}</td>
-                  <td className="px-3 py-1.5 text-end tabular-nums">{p.rate}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {warehouses.length > 1 ? (
-          <FilterSelect
-            className={FILTER_CLASS}
-            value={warehouseId ?? ''}
-            aria-label={t('wmsHandout.open.warehouse')}
-            onValueChange={(v) => v && select(v)}
-          >
-            {warehouses.map((w) => (
-              <FilterSelectItem key={w.id} value={w.id}>
-                {w.name}
-              </FilterSelectItem>
-            ))}
-          </FilterSelect>
-        ) : null}
-        <DatePicker
-          className="h-9 w-auto text-sm"
-          value={date || listQ.data?.date || ''}
-          onChange={(next) => set({ date: next || null })}
+      {embedded ? (
+        <KpiStrip
+          loading={Boolean(
+            (waitingQ.isPending && !waitingQ.data && listQ.isPending && !listQ.data),
+          )}
+          tiles={[
+            {
+              key: 'toPack',
+              label: t('wmsHandout.kpi.toPack'),
+              value: kpi.bags,
+              hint: t('wmsHandout.kpi.toPackMeta', { bags: kpi.bags, orders: kpi.orders }),
+              muted: kpi.bags === 0,
+            },
+            {
+              key: 'held',
+              label: t('wmsHandout.kpi.withPackers'),
+              value: kpi.held,
+              hint: t('wmsHandout.kpi.units', { n: kpi.held }),
+              muted: kpi.held === 0,
+            },
+            {
+              key: 'packed',
+              label: t('wmsHandout.kpi.packed'),
+              value: kpi.packed,
+              muted: kpi.packed === 0,
+            },
+            {
+              key: 'returned',
+              label: t('wmsHandout.kpi.returned'),
+              value: kpi.returned,
+              muted: kpi.returned === 0,
+            },
+            {
+              key: 'gap',
+              label: t('wmsHandout.kpi.gap'),
+              value: kpi.gap,
+              hint: t('wmsHandout.kpi.units', { n: kpi.gap }),
+              muted: kpi.gap === 0,
+              warn: kpi.gap > 0 && overdueCount > 0,
+            },
+          ]}
         />
-      </div>
+      ) : null}
+
+      {embedded ? (
+        <ToPackPanel
+          warehouseId={warehouseId}
+          onAssign={(f) => {
+            const seed = seedFromFormat(f)
+            setDialog({ kind: 'open', seed: seed ? [seed] : undefined })
+          }}
+        />
+      ) : null}
+
+      {!embedded ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {warehouses.length > 1 ? (
+            <FilterSelect
+              className={FILTER_CLASS}
+              value={warehouseId ?? ''}
+              aria-label={t('wmsHandout.open.warehouse')}
+              onValueChange={(v) => v && select(v)}
+            >
+              {warehouses.map((w) => (
+                <FilterSelectItem key={w.id} value={w.id}>
+                  {w.name}
+                </FilterSelectItem>
+              ))}
+            </FilterSelect>
+          ) : null}
+          <DatePicker
+            className="h-9 w-auto text-sm"
+            value={pageDate}
+            onChange={(next) => set({ date: next || null })}
+          />
+        </div>
+      ) : null}
 
       {listPending ? (
         <div className={cn(skeletonRootClass, 'rounded-xl border border-surface-border bg-surface-2 p-1 shadow-card')} aria-busy="true">
           <SkeletonTable
-            columnWidths={['1.6fr', '96px', '1fr', '88px', '72px']}
-            cellKinds={['medium', 'short', 'short', 'short', 'short']}
+            columnWidths={['1.6fr', '1.4fr', '64px', '1.2fr', '72px', '72px', '72px', '120px']}
+            cellKinds={['medium', 'short', 'short', 'short', 'short', 'short', 'short', 'short']}
           />
         </div>
       ) : listQ.isError && !listQ.data ? (
@@ -238,7 +343,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
             {t('wmsHandout.retry')}
           </Button>
         </div>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && !embedded ? (
         <EmptyState
           icon={ClipboardList}
           title={t('wmsHandout.empty.title')}
@@ -251,7 +356,87 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
           }
         />
       ) : (
-        <HandoutTable items={items} onOpen={(id) => set({ h: id })} />
+        <section ref={packersRef} className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <header className="border-b border-surface-border px-3 py-2">
+            <h3 className="text-body-md font-medium text-foreground">{t('wmsHandout.packerStats.title')}</h3>
+          </header>
+          {openItems.length === 0 && closedItems.length === 0 ? (
+            <p className="px-3 py-4 text-body-md text-muted-foreground">{t('wmsHandout.empty.body')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[920px] text-sm">
+                <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
+                  <tr>
+                    <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.col.worker')}</th>
+                    <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.col.opened')}</th>
+                    <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.taken')}</th>
+                    <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.col.packed')}</th>
+                    <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.returned')}</th>
+                    <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.damaged')}</th>
+                    <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.gap')}</th>
+                    <th className="px-3 py-2 text-end font-medium" />
+                  </tr>
+                </thead>
+                <tbody>
+                  <AnimatePresence initial={false}>
+                    {openItems.map((h) => (
+                      <HandoutRow
+                        key={h.id}
+                        h={h}
+                        overdue={overdueById.get(h.id)}
+                        onOpen={(id) => set({ h: id })}
+                        onDeclare={() => {
+                          void fetchHandoutThen(token!, h.id, (detail) => setDialog({ kind: 'declare', handout: detail }))
+                        }}
+                        onClose={() => {
+                          void fetchHandoutThen(token!, h.id, (detail) => setDialog({ kind: 'finish', handout: detail }))
+                        }}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {closedItems.length > 0 ? (
+            <div className="border-t border-surface-border">
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 px-3 py-2 text-start text-body-sm font-medium text-muted-foreground hover:bg-neutral-50 dark:hover:bg-white/[0.03]"
+                onClick={() => setClosedOpen((v) => !v)}
+              >
+                <ChevronDown className={cn('size-4 transition-transform', closedOpen && 'rotate-180')} />
+                {t('wmsHandout.packers.closedGroup', { n: closedItems.length })}
+              </button>
+              <AnimatePresence initial={false}>
+                {closedOpen ? (
+                  <motion.div
+                    key="closed"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.18 }}
+                  >
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[920px] text-sm">
+                        <tbody>
+                          {closedItems.map((h) => (
+                            <HandoutRow
+                              key={h.id}
+                              h={h}
+                              onOpen={(id) => set({ h: id })}
+                            />
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
+          ) : null}
+        </section>
       )}
 
       <HandoutDrawer
@@ -267,6 +452,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         onClose={() => setDialog(null)}
         warehouses={warehouses}
         defaultWarehouseId={warehouseId}
+        seedLines={dialog?.kind === 'open' ? dialog.seed : undefined}
         topUp={
           dialog?.kind === 'topUp'
             ? { id: dialog.handout.id, worker: dialog.handout.worker, warehouseId: dialog.handout.warehouse.id }
@@ -276,7 +462,6 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         onDone={(h) => {
           refreshed(h)
           set({ h: h.id })
-          // Team 1 Emballage (embedded): no print/labels. Classic Dotations keep the slip.
           if (!embedded) void printHandoutSlip(t, h, locale)
         }}
       />
@@ -297,72 +482,175 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   )
 }
 
-function HandoutTable({ items, onOpen }: { items: HandoutListItem[]; onOpen: (id: string) => void }) {
-  const { t } = useI18n()
-  const locationsOff = useLocationsOff()
+async function fetchHandoutThen(
+  token: string,
+  id: string,
+  then: (h: HandoutDetail) => void,
+) {
+  const { fetchHandout } = await import('@/lib/wms-handout-api')
+  const h = await fetchHandout(token, id)
+  then(h)
+}
+
+function KpiStrip({
+  loading,
+  tiles,
+}: {
+  loading?: boolean
+  tiles: Array<{
+    key: string
+    label: string
+    value: number
+    hint?: string
+    muted?: boolean
+    warn?: boolean
+  }>
+}) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-      <table className="w-full min-w-[860px] text-sm">
-        <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
-          <tr>
-            <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.col.worker')}</th>
-            <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.col.status')}</th>
-            <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.col.opened')}</th>
-            <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.taken')}</th>
-            <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.parcels')}</th>
-            <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.returnedGood')}</th>
-            <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.returnedDamaged')}</th>
-            <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.col.gap')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((h) => {
-            const gap = h.totals.held + h.totals.lost
-            return (
-              <tr
-                key={h.id}
-                className={cn(
-                  'cursor-pointer border-t border-neutral-100 hover:bg-neutral-50 dark:border-white/[0.06] dark:hover:bg-white/[0.03]',
-                  h.status === 'CLOSED' && gap > 0 && 'bg-red-50/60 dark:bg-red-950/20',
-                )}
-                onClick={() => onOpen(h.id)}
-              >
-                <td className="px-3 py-2">
-                  <Button
-                    variant="link"
-                    className="h-auto gap-2 p-0 text-start font-medium text-foreground"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onOpen(h.id)
-                    }}
-                  >
-                    <Avatar name={h.worker.name} size="sm" />
-                    <span className="truncate">{h.worker.name}</span>
-                  </Button>
-                  {locationsOff ? null : <p className="ms-8 font-mono text-xs text-neutral-500">{h.location}</p>}
-                </td>
-                <td className="px-3 py-2">
-                  <StatusBadge tone={h.status === 'OPEN' ? 'blue' : 'green'}>{t(`wmsHandout.status.${h.status}`)}</StatusBadge>
-                </td>
-                <td className="whitespace-nowrap px-3 py-2 tabular-nums text-neutral-600 dark:text-neutral-300">
-                  {h.shiftDate} · {t(`wmsHandout.shift.${h.shift}`)} · {formatAppTime(h.openedAt)}
-                </td>
-                <td className="px-3 py-2 text-end tabular-nums">{h.totals.taken}</td>
-                <td className={cn('px-3 py-2 text-end tabular-nums', !h.parcels && 'text-neutral-400')}>{h.parcels}</td>
-                <td className={cn('px-3 py-2 text-end tabular-nums', !h.totals.returnedGood && 'text-neutral-400')}>
-                  {h.totals.returnedGood}
-                </td>
-                <td className={cn('px-3 py-2 text-end tabular-nums', !h.totals.returnedDamaged && 'text-neutral-400')}>
-                  {h.totals.returnedDamaged}
-                </td>
-                <td className="px-3 py-2 text-end">
-                  <GapCell n={h.status === 'OPEN' ? h.totals.held : gap} open={h.status === 'OPEN'} name={h.worker.name} />
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+    <div
+      className={cn(
+        'grid grid-cols-2 overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card sm:grid-cols-5',
+        loading && skeletonRootClass,
+      )}
+      aria-busy={loading || undefined}
+    >
+      {tiles.map((tile, i) => (
+        <div
+          key={tile.key}
+          className={cn(
+            'flex min-h-[72px] flex-col justify-center gap-0.5 px-3 py-2.5',
+            i > 0 && 'border-t border-surface-border sm:border-t-0 sm:border-s',
+          )}
+        >
+          <p className="text-kpi-label text-muted-foreground">{tile.label}</p>
+          {loading ? (
+            <SkeletonBar width="40%" className="h-5" />
+          ) : (
+            <p
+              className={cn(
+                'text-kpi-value nums',
+                tile.warn
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : tile.muted
+                    ? 'text-muted-foreground'
+                    : 'text-foreground',
+              )}
+            >
+              <RollingNumber value={String(tile.value)} />
+            </p>
+          )}
+          {tile.hint && !loading ? (
+            <p className={cn('truncate text-body-xs', tile.muted ? 'text-muted-foreground/80' : 'text-muted-foreground')}>
+              {tile.hint}
+            </p>
+          ) : null}
+        </div>
+      ))}
     </div>
+  )
+}
+
+function HandoutRow({
+  h,
+  overdue,
+  onOpen,
+  onDeclare,
+  onClose,
+}: {
+  h: HandoutListItem
+  overdue?: OverdueHandout
+  onOpen: (id: string) => void
+  onDeclare?: () => void
+  onClose?: () => void
+}) {
+  const { t } = useI18n()
+  const taken = h.totals.taken
+  const packed = h.totals.prepacked
+  const pct = taken > 0 ? Math.min(100, Math.round((packed / taken) * 100)) : 0
+  const gap = h.status === 'OPEN' ? h.totals.held : h.totals.held + h.totals.lost
+  const isOpen = h.status === 'OPEN'
+
+  return (
+    <motion.tr
+      initial={{ opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.18 }}
+      className={cn(
+        'border-t border-neutral-100 dark:border-white/[0.06]',
+        isOpen ? 'cursor-pointer hover:bg-neutral-50 dark:hover:bg-white/[0.03]' : 'opacity-80',
+        !isOpen && gap > 0 && 'bg-red-50/60 dark:bg-red-950/20',
+      )}
+      onClick={() => onOpen(h.id)}
+    >
+      <td className="px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <Avatar name={h.worker.name} size="sm" />
+          <span className="truncate font-medium">{h.worker.name}</span>
+        </div>
+      </td>
+      <td className="px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isOpen ? (
+            <span className="text-body-sm text-muted-foreground">
+              {t('wmsHandout.packers.openedSince', { when: formatAppDateTime(h.openedAt) })}
+            </span>
+          ) : (
+            <span className="text-body-sm text-muted-foreground">{formatAppDateTime(h.closedAt ?? h.openedAt)}</span>
+          )}
+          {overdue ? (
+            <Badge variant="warning">
+              {overdue.daysAgo > 0
+                ? t('wmsHandout.packers.overdueBadge', { n: overdue.daysAgo })
+                : t('wmsHandout.packers.overdueBadgeToday')}
+            </Badge>
+          ) : null}
+        </div>
+      </td>
+      <td className={cn('px-3 py-2.5 text-end tabular-nums', !taken && 'text-neutral-400')}>
+        <TweenNumber value={taken} />
+      </td>
+      <td className="px-3 py-2.5">
+        <div className="min-w-[7rem]">
+          <p className="mb-1 text-body-xs tabular-nums text-muted-foreground">
+            {t('wmsHandout.packers.progress', { done: packed, taken })}
+          </p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-white/10">
+            <motion.div
+              className="h-full origin-left rounded-full bg-neutral-900 dark:bg-neutral-100"
+              initial={false}
+              animate={{ scaleX: pct / 100 }}
+              transition={{ duration: 0.35 }}
+            />
+          </div>
+        </div>
+      </td>
+      <td className={cn('px-3 py-2.5 text-end tabular-nums', !h.totals.returnedGood && 'text-neutral-400')}>
+        <TweenNumber value={h.totals.returnedGood} />
+      </td>
+      <td className={cn('px-3 py-2.5 text-end tabular-nums', !h.totals.returnedDamaged && 'text-neutral-400')}>
+        <TweenNumber value={h.totals.returnedDamaged} />
+      </td>
+      <td className="px-3 py-2.5 text-end">
+        <GapCell n={gap} open={isOpen} name={h.worker.name} />
+      </td>
+      <td className="px-3 py-2.5 text-end" onClick={(e) => e.stopPropagation()}>
+        {isOpen ? (
+          <div className="flex justify-end gap-1.5">
+            <Button type="button" size="sm" variant="secondary" onClick={onDeclare}>
+              {t('wmsHandout.packers.declare')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={overdue ? 'primary' : 'secondary'}
+              onClick={onClose}
+            >
+              {t('wmsHandout.packers.close')}
+            </Button>
+          </div>
+        ) : null}
+      </td>
+    </motion.tr>
   )
 }

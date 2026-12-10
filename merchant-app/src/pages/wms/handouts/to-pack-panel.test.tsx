@@ -14,7 +14,7 @@ vi.mock('@/lib/i18n', () => ({
     locale: 'fr',
   }),
 }))
-vi.mock('./handout-queries', () => ({ usePrepackWaiting: () => ({ data: state.data }) }))
+vi.mock('./handout-queries', () => ({ usePrepackWaiting: () => ({ data: state.data, isPending: false }) }))
 
 import { ToPackPanel } from './ToPackPanel'
 
@@ -30,41 +30,45 @@ const format = (over: Partial<PrepackWaiting['formats'][number]>): PrepackWaitin
   name: 'Ski Wax',
   variantId: 'v1',
   productName: 'Ski Wax',
+  productTitle: 'Ski Wax',
+  variantTitle: 'Special',
+  sku: 'WAX-SPECIAL',
+  imageUrl: null,
   unitsPerBag: 1,
-  bags: 3,
-  orders: 1,
+  bags: 8,
+  orders: 4,
+  orderRefs: [
+    { id: 'o1', externalNumber: '#1062' },
+    { id: 'o2', externalNumber: '#1066' },
+  ],
   oldestConfirmedAt: null,
+  shelfUnits: 3,
+  withPackerUnits: 10,
   looseUnits: 3,
   packable: 1,
-  packPlan: [
-    { unitsPerBag: 2, bags: 1 },
-    { unitsPerBag: 1, bags: 1 },
-  ],
+  packPlan: [],
   ...over,
 })
 
-describe('Colis à préparer', () => {
-  it('one row per format: product, « Sac xN », bags, distinct orders and the loose-stock plan', () => {
+describe('À emballer', () => {
+  it('one compact row per format with bags/orders and stock line', () => {
     state.data = {
       orders: [{ id: 'o1', externalNumber: '#1062', warehouseId: 'w', confirmedAt: '2026-12-06T10:00:00Z', missing: [] }],
-      formats: [format({}), format({ templateId: 't2', unitsPerBag: 2, bags: 1 })],
+      formats: [format({}), format({ templateId: 't2', unitsPerBag: 2, bags: 1, variantTitle: 'Special', sku: 'WAX-SPECIAL' })],
     }
     const host = mount(<ToPackPanel warehouseId="w" />)
     const rows = [...host.querySelectorAll('[data-testid="to-pack-format-row"]')]
     expect(rows).toHaveLength(2)
-    const cells = [...rows[0]!.querySelectorAll('td')].map((td) => td.textContent)
-    expect(cells.slice(0, 4)).toEqual(['Ski Wax', 'wmsHandout.toPack.format.bag|n=1', '3', '1'])
-    expect(cells[5]).toBe(
-      'wmsHandout.toPack.loose.possible|units=wmsHandout.toPack.loose.units.other|n=3,plan=wmsHandout.toPack.loose.bag.one|n=1,size=2 + wmsHandout.toPack.loose.bag.one|n=1,size=1',
-    )
+    expect(host.textContent).toContain('Special')
+    expect(host.textContent).toContain('Ski Wax · WAX-SPECIAL')
+    expect(host.textContent).toContain('wmsHandout.toPack.format.bag|n=1')
+    expect(host.textContent).toContain('wmsHandout.toPack.bagsOrders|bags=8,orders=4')
+    expect(host.textContent).toContain('wmsHandout.toPack.stockLine|shelf=3,held=10')
   })
 
-  it('loose units that cannot make any waiting bag say so', () => {
-    state.data = {
-      orders: [{ id: 'o1', externalNumber: '#1', warehouseId: 'w', confirmedAt: '2026-12-06T10:00:00Z', missing: [] }],
-      formats: [format({ unitsPerBag: 2, looseUnits: 1, packable: 0, packPlan: [] })],
-    }
+  it('empty state when nothing is waiting', () => {
+    state.data = { orders: [], formats: [] }
     const host = mount(<ToPackPanel warehouseId="w" />)
-    expect(host.textContent).toContain('wmsHandout.toPack.loose.nonePossible|units=wmsHandout.toPack.loose.units.one|n=1')
+    expect(host.querySelector('[data-testid="to-pack-empty"]')?.textContent).toBe('wmsHandout.toPack.empty')
   })
 })

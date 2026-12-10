@@ -200,18 +200,44 @@ export function WmsHandoutsSkeleton({ embedded = false }: { embedded?: boolean }
       {embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SkeletonBar width={128} />
-          <Field className="h-8 w-36" />
+          <div className="flex gap-2">
+            <Field className="h-9 w-36" />
+            <Field className="h-8 w-36" />
+          </div>
         </div>
       ) : (
         <PageHeader actions={1} />
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Field className="w-40" />
-        <Field className="w-36" />
-      </div>
+      {embedded ? (
+        <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-surface-border bg-surface-2 sm:grid-cols-5">
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className={cn('space-y-2 px-3 py-2.5', i > 0 && 'border-t border-surface-border sm:border-t-0 sm:border-s')}>
+              <SkeletonBar width="48%" />
+              <SkeletonBar width="32%" className="h-5" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Field className="w-40" />
+          <Field className="w-36" />
+        </div>
+      )}
+      {embedded ? (
+        <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <div className="border-b border-surface-border px-3 py-2">
+            <SkeletonBar width={96} />
+          </div>
+          <div className="space-y-2 px-3 py-3">
+            <SkeletonBar width="100%" />
+            <SkeletonBar width="94%" />
+            <SkeletonBar width="88%" />
+          </div>
+        </div>
+      ) : null}
       <SkeletonTable
-        columnWidths={['1.6fr', '96px', '1fr', '88px', '72px']}
-        cellKinds={['medium', 'short', 'short', 'short', 'short']}
+        columnWidths={['1.6fr', '1.4fr', '64px', '1.2fr', '72px', '72px', '72px', '120px']}
+        cellKinds={['medium', 'short', 'short', 'short', 'short', 'short', 'short', 'short']}
       />
     </Root>
   )

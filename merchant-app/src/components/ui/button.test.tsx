@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 import { Save } from 'lucide-react'
 
+import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
+
 import { Button, IconButton } from './button'
 
 function render(node: React.ReactNode): HTMLElement {
@@ -11,7 +13,7 @@ function render(node: React.ReactNode): HTMLElement {
   document.body.appendChild(host)
   const root = createRoot(host)
   act(() => {
-    root.render(node)
+    root.render(<TooltipProvider delayDuration={0}>{node}</TooltipProvider>)
   })
   return host
 }

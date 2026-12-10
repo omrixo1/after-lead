@@ -1,26 +1,48 @@
-import { Badge, SkeletonBar, skeletonRootClass } from '@afterlead/ui'
-import { PackagePlus } from 'lucide-react'
+import { useState } from 'react'
+import { Badge, Button, HelpTooltip, ImageThumb, SkeletonBar, skeletonRootClass } from '@afterlead/ui'
+import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
 
-import { formatAppDateTime } from '@/lib/date-format'
+import { formatAppDateShort } from '@/lib/date-format'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
+import { splitLineTitle } from '@/lib/variant-display'
 import type { PrepackWaiting } from '@/lib/wms-handout-api'
 import { cn } from '@/lib/utils'
 
 import { usePrepackWaiting } from './handout-queries'
 
-const MAX_ORDERS = 8
+type FormatRow = PrepackWaiting['formats'][number]
+
+function rowLabels(f: FormatRow) {
+  const split = splitLineTitle(f.productTitle || f.productName, f.variantTitle, f.sku || f.name)
+  const variantLabel = split.variant || split.product
+  const key = (x: string) => x.trim().toLowerCase()
+  const parts: string[] = []
+  if (split.product && key(split.product) !== key(variantLabel)) parts.push(split.product)
+  if (f.sku?.trim()) parts.push(f.sku.trim())
+  return { variantLabel, productLine: parts.join(' · ') }
+}
+
+function isStale(iso: string | null) {
+  if (!iso) return false
+  return Date.now() - Date.parse(iso) > 24 * 60 * 60 * 1000
+}
 
 /**
- * « Colis à préparer »: confirmed orders waiting for a ready parcel (« Confirmer sans colis prêt » ON, or a bag taken
- * back by an edit), grouped by bag format with the loose stock a packer can draw on. Packers declare the parcels from a
- * dotation; each declared parcel goes to the oldest waiting order automatically. Hidden when nothing is waiting.
+ * « À emballer »: confirmed orders waiting for a ready parcel, one compact row per product × format.
  */
-export function ToPackPanel({ warehouseId }: { warehouseId: string | null }) {
+export function ToPackPanel({
+  warehouseId,
+  onAssign,
+}: {
+  warehouseId: string | null
+  onAssign?: (format: FormatRow) => void
+}) {
   const { t } = useI18n()
   const q = usePrepackWaiting(warehouseId)
-  const orders = q.data?.orders ?? []
   const formats = q.data?.formats ?? []
+  const [expanded, setExpanded] = useState<string | null>(null)
+
   if (q.isPending && !q.data) {
     return (
       <section
@@ -29,8 +51,7 @@ export function ToPackPanel({ warehouseId }: { warehouseId: string | null }) {
         aria-busy="true"
         aria-label={t('wmsHandout.toPack.title')}
       >
-        <header className="flex flex-wrap items-center gap-2 border-b border-surface-border px-3 py-2">
-          <PackagePlus className="size-4 text-warning-strong" aria-hidden />
+        <header className="flex items-center gap-2 border-b border-surface-border px-3 py-2">
           <h3 className="text-body-md font-medium text-foreground">{t('wmsHandout.toPack.title')}</h3>
           <SkeletonBar width={48} />
         </header>
@@ -42,95 +63,97 @@ export function ToPackPanel({ warehouseId }: { warehouseId: string | null }) {
       </section>
     )
   }
-  if (!orders.length) return null
-  const shown = orders.slice(0, MAX_ORDERS)
 
   return (
+    <TooltipProvider delayDuration={200}>
     <section
       className="shrink-0 rounded-xl border border-surface-border bg-surface-2 shadow-card"
       data-testid="to-pack-panel"
       aria-label={t('wmsHandout.toPack.title')}
     >
-      <header className="flex flex-wrap items-center gap-2 border-b border-surface-border px-3 py-2">
-        <PackagePlus className="size-4 text-warning-strong" aria-hidden />
+      <header className="flex flex-wrap items-center gap-1.5 border-b border-surface-border px-3 py-2">
         <h3 className="text-body-md font-medium text-foreground">{t('wmsHandout.toPack.title')}</h3>
-        <Badge variant="warning">
-          {t(orders.length === 1 ? 'wmsHandout.toPack.count.one' : 'wmsHandout.toPack.count.other', { n: orders.length })}
-        </Badge>
-        <p className="w-full text-body-sm text-muted-foreground sm:ms-auto sm:w-auto">{t('wmsHandout.toPack.subtitle')}</p>
+        <HelpTooltip text={t('wmsHandout.toPack.subtitle')} />
       </header>
-      {formats.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
-              <tr>
-                <th className="px-3 py-1.5 text-start font-medium">{t('wmsHandout.toPack.col.product')}</th>
-                <th className="px-3 py-1.5 text-start font-medium">{t('wmsHandout.toPack.col.format')}</th>
-                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.toPack.col.bags')}</th>
-                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.toPack.col.orders')}</th>
-                <th className="px-3 py-1.5 text-start font-medium">{t('wmsHandout.toPack.col.oldest')}</th>
-                <th className="px-3 py-1.5 text-start font-medium">{t('wmsHandout.toPack.col.loose')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {formats.map((f) => (
-                <tr
-                  key={f.templateId ?? f.name}
-                  className="border-t border-neutral-100 dark:border-white/[0.06]"
-                  data-testid="to-pack-format-row"
-                >
-                  <td className="px-3 py-1.5 font-medium">{f.productName}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap">
-                    {f.unitsPerBag != null ? t('wmsHandout.toPack.format.bag', { n: f.unitsPerBag }) : t('wmsHandout.mixed')}
-                  </td>
-                  <td className="px-3 py-1.5 text-end tabular-nums">{f.bags}</td>
-                  <td className="px-3 py-1.5 text-end tabular-nums">{f.orders}</td>
-                  <td className="px-3 py-1.5 tabular-nums text-muted-foreground">
-                    {f.oldestConfirmedAt ? formatAppDateTime(f.oldestConfirmedAt) : '—'}
-                  </td>
-                  <td className="px-3 py-1.5">
-                    <LooseStock format={f} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-      <footer className="flex flex-wrap items-center gap-1.5 border-t border-surface-border px-3 py-2">
-        {shown.map((o) => (
-          <Badge key={o.id} variant="neutral" title={formatAppDateTime(o.confirmedAt)}>
-            {formatOrderRef(o.externalNumber, o.id)}
-          </Badge>
-        ))}
-        {orders.length > shown.length ? (
-          <span className="text-body-sm text-muted-foreground">{t('wmsHandout.toPack.moreOrders', { n: orders.length - shown.length })}</span>
-        ) : null}
-        <p className="w-full text-body-sm text-muted-foreground">{t('wmsHandout.toPack.hint')}</p>
-      </footer>
-    </section>
-  )
-}
 
-/** « 3 unités → 1 sac x2 + 1 sac x1 possible »: the product's loose units planned over its waiting bags. */
-function LooseStock({ format: f }: { format: PrepackWaiting['formats'][number] }) {
-  const { t } = useI18n()
-  if (f.looseUnits == null) return <span className="text-neutral-400">—</span>
-  if (f.looseUnits <= 0) return <span className="text-warning-strong">{t('wmsHandout.toPack.loose.none')}</span>
-  const units = t(f.looseUnits === 1 ? 'wmsHandout.toPack.loose.units.one' : 'wmsHandout.toPack.loose.units.other', {
-    n: f.looseUnits,
-  })
-  const plan = (f.packPlan ?? []).filter((p) => p.bags > 0)
-  if (!plan.length) {
-    return <span className="tabular-nums text-warning-strong">{t('wmsHandout.toPack.loose.nonePossible', { units })}</span>
-  }
-  const bags = plan
-    .map((p) =>
-      t(p.bags === 1 ? 'wmsHandout.toPack.loose.bag.one' : 'wmsHandout.toPack.loose.bag.other', {
-        n: p.bags,
-        size: p.unitsPerBag,
-      }),
-    )
-    .join(' + ')
-  return <span className="tabular-nums">{t('wmsHandout.toPack.loose.possible', { units, plan: bags })}</span>
+      {!formats.length ? (
+        <p className="px-3 py-3 text-body-md text-muted-foreground" data-testid="to-pack-empty">
+          {t('wmsHandout.toPack.empty')}
+        </p>
+      ) : (
+        <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
+          {formats.map((f) => {
+            const key = f.templateId ?? f.name
+            const labels = rowLabels(f)
+            const stale = isStale(f.oldestConfirmedAt)
+            const open = expanded === key
+            const refs = f.orderRefs ?? []
+            return (
+              <li
+                key={key}
+                className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:flex-nowrap"
+                data-testid="to-pack-format-row"
+              >
+                <ImageThumb src={f.imageUrl ?? undefined} name={labels.variantLabel} size={32} />
+                <div className="min-w-0 flex-1 leading-tight">
+                  <p className="truncate text-sm font-medium text-foreground">{labels.variantLabel}</p>
+                  {labels.productLine ? (
+                    <p className="truncate text-body-xs text-muted-foreground">{labels.productLine}</p>
+                  ) : null}
+                </div>
+                <Badge variant="neutral" className="shrink-0">
+                  {f.unitsPerBag != null ? t('wmsHandout.toPack.format.bag', { n: f.unitsPerBag }) : t('wmsHandout.mixed')}
+                </Badge>
+                <button
+                  type="button"
+                  className="shrink-0 text-start text-body-sm tabular-nums text-foreground underline-offset-2 hover:underline"
+                  title={refs.map((o) => formatOrderRef(o.externalNumber, o.id)).join(' ')}
+                  onClick={() => setExpanded(open ? null : key)}
+                >
+                  {t('wmsHandout.toPack.bagsOrders', { bags: f.bags, orders: f.orders })}
+                </button>
+                {f.oldestConfirmedAt ? (
+                  <span
+                    className={cn(
+                      'shrink-0 text-body-xs',
+                      stale ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground',
+                    )}
+                  >
+                    {t('wmsHandout.toPack.oldestShort', { date: formatAppDateShort(f.oldestConfirmedAt) })}
+                  </span>
+                ) : null}
+                <span className="w-full shrink-0 text-body-xs text-muted-foreground sm:w-auto">
+                  {t('wmsHandout.toPack.stockLine', {
+                    shelf: f.shelfUnits ?? 0,
+                    held: f.withPackerUnits ?? 0,
+                  })}
+                </span>
+                {onAssign && f.variantId ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="ms-auto shrink-0"
+                    onClick={() => onAssign(f)}
+                  >
+                    {t('wmsHandout.toPack.assign')}
+                  </Button>
+                ) : null}
+                {open && refs.length ? (
+                  <div className="flex w-full flex-wrap gap-1.5 ps-10">
+                    {refs.map((o) => (
+                      <Badge key={o.id} variant="neutral">
+                        {formatOrderRef(o.externalNumber, o.id)}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+    </TooltipProvider>
+  )
 }

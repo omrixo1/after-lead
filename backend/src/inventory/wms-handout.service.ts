@@ -1516,7 +1516,7 @@ export class WmsHandoutService {
     const userIds = [...heldByUser.keys()]
     const users = userIds.length
       ? await this.prisma.user.findMany({
-          where: { id: { in: userIds } },
+          where: { id: { in: userIds }, memberships: { some: { tenantId } } },
           select: { id: true, fullName: true, email: true },
         })
       : []

@@ -5,6 +5,8 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { fetchHandout, fetchOrdersPrepack, fetchPrepackStock, fetchPrepackWaiting } from '@/lib/wms-handout-api'
 
+import { timedPrepFetch } from './prep-timing'
+
 export function useHandoutDetail(id: string | null) {
   const { token } = useAuth()
   const scope = useQueryScope()
@@ -27,14 +29,14 @@ export function usePrepackStock(warehouseId: string | null, enabled = true) {
   })
 }
 
-/** Confirmed orders waiting for a ready bag (« Colis à préparer »). */
+/** Confirmed orders waiting for a ready bag (« À emballer »). */
 export function usePrepackWaiting(warehouseId: string | null, enabled = true) {
   const { token } = useAuth()
   const scope = useQueryScope()
   return useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'waiting', warehouseId ?? 'all') : ['orders', 'handouts', 'waiting', 'off'],
-    queryFn: () => fetchPrepackWaiting(token!, warehouseId),
-    enabled: Boolean(enabled && token && scope),
+    queryFn: () => timedPrepFetch('waiting', () => fetchPrepackWaiting(token!, warehouseId || undefined)),
+    enabled: Boolean(enabled && token && scope && warehouseId),
     staleTime: 15_000,
   })
 }

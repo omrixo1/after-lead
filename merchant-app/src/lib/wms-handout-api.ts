@@ -367,7 +367,13 @@ export type PrepackWaiting = {
     bags: number
     /** Distinct waiting orders that need this format. */
     orders: number
+    /** Waiting orders for this format (for expand / hover). */
+    orderRefs?: Array<{ id: string; externalNumber: string | null }>
     oldestConfirmedAt: string | null
+    /** Shelf physical (excludes chez préparateur / colis prêts). */
+    shelfUnits?: number | null
+    /** Units currently on open handouts (chez préparateurs). */
+    withPackerUnits?: number | null
     /** Loose units (onHand − reserved) of the product; null = not a single-product bag. */
     looseUnits: number | null
     /** Bags of this format the loose stock can make, shared with the product's other waiting formats. */

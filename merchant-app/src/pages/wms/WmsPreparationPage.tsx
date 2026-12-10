@@ -41,9 +41,13 @@ export function WmsPreparationPage() {
     return <Navigate to="/app/wms/preparation?tab=emballage" replace />
   }
 
+  const emballageTab = !tab || tab === 'emballage'
+  // Emballage shows its own slim overdue notice on the page; keep the banner for other tabs / classic.
+  const showOverdueBanner = !(parcelOnly && emballageTab)
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
-      <OverdueHandoutsBanner warehouseId={warehouseId} inline />
+      {showOverdueBanner ? <OverdueHandoutsBanner warehouseId={warehouseId} inline /> : null}
       <UrlTabs
         tabs={tabs}
       >
