@@ -676,9 +676,14 @@ describe('Dotations + colis prêts', () => {
       expect(await totalOnHand(variantD)).toBe(before)
 
       expect(await worker('POST', path(h.id), { ...payload, gapReason: 'LOST' })).toMatchObject({ status: 403 })
-      const done = await owner('POST', path(h.id), { ...payload, gapReason: 'LOST', gapNote: 'tombés du camion' })
+      const done = await owner('POST', path(h.id), {
+        ...payload,
+        gapReason: 'LOST',
+        gapNote: 'tombés du camion',
+        chargeGapToWorker: true,
+      })
       expect(done.status).toBe(201)
-      expect(done.body).toMatchObject({ status: 'CLOSED', closeNote: '[LOST] tombés du camion' })
+      expect(done.body).toMatchObject({ status: 'CLOSED', closeNote: '[LOST][CHARGE] tombés du camion' })
       expect(done.body.totals).toMatchObject({ taken: 10, prepacked: 2, returnedGood: 3, lost: 5, held: 0 })
       expect(await prisma.inventoryMovement.count({ where: { handoutId: h.id, reasonCode: 'handoutLoss' } })).toBe(1)
       expect(await totalOnHand(variantD)).toBe(before - 5)
@@ -697,11 +702,6 @@ describe('Dotations + colis prêts', () => {
         lines: [{ variantId: variantD, bags: [{ size: 2, count: 2 }], good: 7 }],
       })
       expect(tooMany.status).toBe(400)
-      // Valid bags + damaged without reason: the whole step is refused.
-      const noDamageReason = await owner('POST', path(h.id), {
-        lines: [{ variantId: variantD, bags: [{ size: 2, count: 2 }], good: 5, damaged: 1 }],
-      })
-      expect(noDamageReason.status).toBe(400)
       // Unknown format: refused before anything moves.
       const badFormat = await owner('POST', path(h.id), {
         lines: [{ variantId: variantD, bags: [{ size: 9, count: 1 }], good: 1 }],
@@ -716,6 +716,26 @@ describe('Dotations + colis prêts', () => {
       const exact = await owner('POST', path(h.id), { lines: [{ variantId: variantD, good: 10 }] })
       expect(exact.status).toBe(201)
       expect(exact.body.totals).toMatchObject({ returnedGood: 10, lost: 0, held: 0 })
+    })
+
+    it('damaged without reason defaults to OTHER; chargeGapToWorker=false is kept in the close note', async () => {
+      const damaged = await openFor('Finisher Damage', 10)
+      const ok = await owner('POST', path(damaged.id), {
+        lines: [{ variantId: variantD, bags: [{ size: 2, count: 2 }], good: 5, damaged: 1 }],
+      })
+      expect(ok.status).toBe(201)
+      expect(ok.body.totals).toMatchObject({ prepacked: 4, returnedGood: 5, returnedDamaged: 1, lost: 0 })
+
+      const gap = await openFor('Finisher NoCharge', 10)
+      const done = await owner('POST', path(gap.id), {
+        lines: [{ variantId: variantD, good: 7 }],
+        gapReason: 'LOST',
+        gapNote: 'erreur de comptage',
+        chargeGapToWorker: false,
+      })
+      expect(done.status).toBe(201)
+      expect(done.body).toMatchObject({ status: 'CLOSED', closeNote: '[LOST][NO_CHARGE] erreur de comptage' })
+      expect(done.body.totals).toMatchObject({ returnedGood: 7, lost: 3 })
     })
 
     it('is idempotent on the client mutation id', async () => {

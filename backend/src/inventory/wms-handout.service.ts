@@ -54,6 +54,8 @@ export type FinishInput = {
   /** Required when units are missing. */
   gapReason?: string | null
   gapNote?: string | null
+  /** Journal: attribute the gap to the packer (default true). Stock is still written off. */
+  chargeGapToWorker?: boolean | null
   clientMutationId?: string
 }
 
@@ -1182,7 +1184,7 @@ export class WmsHandoutService {
       raw: FinishLineInput | undefined
     }
     const plans: Plan[] = h.lines.map((line) => {
-      const raw = input.get(line.variantId)
+      let raw = input.get(line.variantId)
       const bags = normalizeBags(raw?.bags)
       const good = positiveInt(raw?.good)
       const damaged = positiveInt(raw?.damaged)
@@ -1194,8 +1196,9 @@ export class WmsHandoutService {
           apiMessage('handout.notHeld', { sku: label?.sku || label?.title || line.variantId, worker, held, qty: accounted }),
         )
       }
+      // Compact close UI may omit the reason; default to OTHER (optional note still stored).
       if (damaged > 0 && !(HANDOUT_DAMAGE_REASONS as readonly string[]).includes(String(raw?.damageReason))) {
-        throw new BadRequestException(apiMessage('handout.damageReasonRequired'))
+        raw = { ...(raw ?? { variantId: line.variantId }), damageReason: 'OTHER' }
       }
       if (raw?.photoKey && !raw.photoKey.startsWith(`${tenantId}/`)) {
         throw new BadRequestException(apiMessage('handout.photoInvalid'))
@@ -1205,13 +1208,17 @@ export class WmsHandoutService {
     const missing = plans.reduce((n, p) => n + p.gap, 0)
     const gapReason = String(body?.gapReason ?? '')
     const gapNote = body?.gapNote?.trim().slice(0, 900) || null
+    const chargeGapToWorker = body?.chargeGapToWorker !== false
     if (missing > 0) {
       if (!(HANDOUT_GAP_REASONS as readonly string[]).includes(gapReason)) {
         throw new BadRequestException(apiMessage('handout.gapReasonRequired', { missing }))
       }
       if (gapReason === 'OTHER' && !gapNote) throw new BadRequestException(apiMessage('handout.noteRequired', { missing }))
     }
-    const closeNote = missing > 0 ? `[${gapReason}]${gapNote ? ` ${gapNote}` : ''}`.slice(0, 1000) : null
+    const closeNote =
+      missing > 0
+        ? `[${gapReason}][${chargeGapToWorker ? 'CHARGE' : 'NO_CHARGE'}]${gapNote ? ` ${gapNote}` : ''}`.slice(0, 1000)
+        : null
 
     // Bag models of the formats being made (single-product bags by size).
     const bagVariantIds = [...new Set(plans.filter((p) => p.bags.length).map((p) => p.line.variantId))]
@@ -1363,13 +1370,14 @@ export class WmsHandoutService {
         entityType: 'WmsHandout',
         entityId: h.id,
         summaryParams: { worker, missing },
-        description: `Dotation ${worker} clôturée — fin de journée (écart ${missing}${missing > 0 ? `, ${gapReason}` : ''})`,
+        description: `Dotation ${worker} clôturée — fin de journée (écart ${missing}${missing > 0 ? `, ${gapReason}${chargeGapToWorker ? '' : ', non imputé'}` : ''})`,
         source: AuditSource.WEB,
         metadata: {
           module: 'wms',
           warehouseId: h.warehouseId,
           missing,
           gapReason: missing > 0 ? gapReason : null,
+          chargeGapToWorker: missing > 0 ? chargeGapToWorker : null,
           finish: true,
           bags: plans.reduce((n, p) => n + p.bags.reduce((m, b) => m + b.count, 0), 0),
           returnedGood: plans.reduce((n, p) => n + p.good, 0),

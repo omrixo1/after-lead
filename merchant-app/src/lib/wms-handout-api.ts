@@ -289,6 +289,8 @@ export function finishHandout(
     toLocationId?: string | null
     gapReason?: HandoutGapReason | null
     gapNote?: string | null
+    /** Journal: attribute the gap to the packer (default true). */
+    chargeGapToWorker?: boolean | null
     clientMutationId: string
   },
 ) {

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, CircleAlert, ClipboardCheck, Printer } from 'lucide-react'
-import { ImageThumb, toast } from '@afterlead/ui'
+import { AnimatePresence, motion } from 'motion/react'
+import { Check, ClipboardCheck, Printer } from 'lucide-react'
+import { HelpTooltip, ImageThumb, RollingNumber, toast } from '@afterlead/ui'
+import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
 
 import { useAuth } from '@/auth/auth-context'
 import {
-  Dropzone,
   Modal,
   ModalBody,
   ModalContent,
@@ -13,26 +14,23 @@ import {
   ModalFieldLabel,
   ModalFooter,
   ModalHeader,
-  type DropzoneValue,
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
+import { formatAppDateTime } from '@/lib/date-format'
 import { frenchDe } from '@/lib/french-elision'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
+import { splitLineTitle } from '@/lib/variant-display'
 import {
-  HANDOUT_DAMAGE_REASONS,
   HANDOUT_GAP_REASONS,
   fetchHandout,
   fetchPackTemplates,
-  fileToBase64,
   finishHandout,
   newHandoutMutationId,
-  uploadHandoutPhoto,
-  type HandoutDamageReason,
   type HandoutDetail,
   type HandoutGapReason,
 } from '@/lib/wms-handout-api'
@@ -45,12 +43,10 @@ import {
   type FinishRow,
 } from './handout-finish'
 import { printHandoutSlip } from './handout-print'
-import { QtyInput } from './handout-ui'
-import { bagKindLabel, control, errText } from './handout-utils'
+import { Stepper } from './handout-ui'
+import { errText } from './handout-utils'
+import { timedFinishSave } from './prep-timing'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
-
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-const PHOTO_MAX = 5 * 1024 * 1024
 
 type Props = {
   open: boolean
@@ -59,17 +55,30 @@ type Props = {
   onDone: (h: HandoutDetail) => void
 }
 
+function productLabels(line: HandoutDetail['lines'][number]) {
+  const title = (line.variant?.title || '').trim()
+  const sku = line.variant?.sku?.trim() || ''
+  const split = splitLineTitle(title, null, sku || line.variantId)
+  const variantLabel = split.variant || split.product || title || sku || line.variantId
+  const parts: string[] = []
+  if (split.product && split.product.toLowerCase() !== variantLabel.toLowerCase()) parts.push(split.product)
+  if (sku) parts.push(sku)
+  return { variantLabel, productLine: parts.join(' · ') }
+}
+
 /**
- * « Fin de journée »: the packer hands back packed bags, loose good units and damaged units at once.
- * One confirmation books everything and closes the dotation; a gap needs a reason.
+ * « Clôturer la dotation »: compact one-row-per-product close with live écart.
+ * One server transaction books bags + returns + damage + gap + close.
  */
 export function HandoutFinishDialog(props: Props) {
   const [busy, setBusy] = useState(false)
   return (
     <Modal open={props.open && props.handout != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <ModalContent size="lg">
+      <ModalContent size="lg" anchor="top" className="sm:!max-w-[760px]">
         {props.open && props.handout != null ? (
-          <FinishBody key={props.handout.id} {...props} handout={props.handout} busy={busy} setBusy={setBusy} />
+          <TooltipProvider delayDuration={200}>
+            <FinishBody key={props.handout.id} {...props} handout={props.handout} busy={busy} setBusy={setBusy} />
+          </TooltipProvider>
         ) : null}
       </ModalContent>
     </Modal>
@@ -90,15 +99,14 @@ function FinishBody({
   const locationsOff = useLocationsOff()
   const { locations } = useReturnLocations(handout.warehouse.id, open && !locationsOff)
   const [rows, setRows] = useState<Record<string, FinishRow>>({})
-  const [photoDrafts, setPhotoDrafts] = useState<Record<string, DropzoneValue | null>>({})
   const [toLocationId, setToLocationId] = useState('')
   const [gapReason, setGapReason] = useState<HandoutGapReason | ''>('')
   const [gapNote, setGapNote] = useState('')
+  const [chargeGap, setChargeGap] = useState(true)
+  const [damageNote, setDamageNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [closed, setClosed] = useState<HandoutDetail | null>(null)
-  // One id per dialog: a retry after a timeout replays the same booking instead of doing it twice.
   const mutationId = useRef(newHandoutMutationId())
-  const optional = `(${t('address.optional')})`
 
   const templatesQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'templates', 'active') : ['orders', 'handouts', 'templates', 'off'],
@@ -107,19 +115,38 @@ function FinishBody({
     staleTime: 60_000,
   })
   const templates = templatesQ.data ?? []
-  const lines = handout.lines.filter((l) => l.held > 0)
+  const lines = handout.lines.filter((l) => l.taken > 0)
 
   const view = lines.map((l) => {
     const r = effectiveRow(l, rows[l.variantId])
-    return { l, r, sizes: finishSizes(l, templates), rec: reconcileRow(l, r) }
+    return { l, r, sizes: finishSizes(l, templates), rec: reconcileRow(l, r), labels: productLabels(l) }
   })
-  const missing = view.reduce((n, v) => n + v.rec.missing, 0)
-  const extra = view.reduce((n, v) => n + v.rec.extra, 0)
-  const missingDamageReason = view.some((v) => v.r.damaged > 0 && !v.r.reason)
-  const uploading = view.some((v) => v.r.uploading)
-  const needsGapReason = missing > 0 && !gapReason
-  const needsGapNote = missing > 0 && gapReason === 'OTHER' && !gapNote.trim()
-  const blocked = extra > 0 || missingDamageReason || uploading || needsGapReason || needsGapNote
+
+  const totals = view.reduce(
+    (acc, v) => {
+      acc.taken += v.l.taken
+      acc.packed += v.rec.alreadyDone + v.rec.bagsNow
+      acc.good += v.r.good
+      acc.damaged += v.r.damaged
+      acc.ecart += v.rec.ecart
+      acc.missing += v.rec.missing
+      acc.extra += v.rec.extra
+      return acc
+    },
+    { taken: 0, packed: 0, good: 0, damaged: 0, ecart: 0, missing: 0, extra: 0 },
+  )
+
+  const needsGapReason = totals.missing > 0 && !gapReason
+  const needsGapNote = totals.missing > 0 && gapReason === 'OTHER' && !gapNote.trim()
+  const blocked = totals.extra > 0 || needsGapReason || needsGapNote
+
+  const disabledReason = (() => {
+    if (busy) return undefined
+    if (totals.extra > 0) return t('wmsHandout.finish.fixExtra')
+    if (needsGapReason) return t('wmsHandout.finish.needGapReason')
+    if (needsGapNote) return t('wmsHandout.finish.needGapNote')
+    return undefined
+  })()
 
   const patch = (id: string, p: Partial<FinishRow>) =>
     setRows((prev) => ({ ...prev, [id]: { ...(prev[id] ?? EMPTY_FINISH_ROW), ...p } }))
@@ -127,38 +154,6 @@ function FinishBody({
     const line = lines.find((x) => x.variantId === id)
     const cur = line ? effectiveRow(line, rows[id]).bags : {}
     patch(id, { bags: { ...cur, [size]: n }, bagsTouched: true })
-  }
-
-  async function onPhoto(variantId: string, file: File) {
-    if (!token) return
-    if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_MAX) {
-      setPhotoDrafts((prev) => ({ ...prev, [variantId]: null }))
-      toast.error(t('wmsHandout.return.photoTooBig'))
-      return
-    }
-    patch(variantId, { uploading: true })
-    try {
-      const res = await uploadHandoutPhoto(token, { mimeType: file.type, contentBase64: await fileToBase64(file) })
-      patch(variantId, { photo: { key: res.key, mimeType: res.mimeType }, uploading: false })
-    } catch (e) {
-      setPhotoDrafts((prev) => ({ ...prev, [variantId]: null }))
-      patch(variantId, { uploading: false })
-      toast.error(errText(e, t('common.error')))
-    }
-  }
-
-  function onDropPhoto(variantId: string, next: DropzoneValue | null) {
-    setPhotoDrafts((prev) => ({ ...prev, [variantId]: next }))
-    if (!next) {
-      patch(variantId, { photo: null })
-      return
-    }
-    if (next.kind !== 'file') {
-      setPhotoDrafts((prev) => ({ ...prev, [variantId]: null }))
-      toast.error(t('wmsHandout.return.photoFile'))
-      return
-    }
-    void onPhoto(variantId, next.file)
   }
 
   function succeed(h: HandoutDetail) {
@@ -172,27 +167,29 @@ function FinishBody({
     setBusy(true)
     setError(null)
     try {
-      const h = await finishHandout(token, handout.id, {
-        lines: view.map(({ l, r }) => ({
-          variantId: l.variantId,
-          bags: Object.entries(r.bags)
-            .map(([size, count]) => ({ size: Number(size), count }))
-            .filter((b) => b.count > 0),
-          good: r.good,
-          damaged: r.damaged,
-          damageReason: r.damaged > 0 ? (r.reason as HandoutDamageReason) : null,
-          note: r.damaged > 0 ? r.note.trim() || null : null,
-          photoKey: r.damaged > 0 ? (r.photo?.key ?? null) : null,
-          photoMimeType: r.damaged > 0 ? (r.photo?.mimeType ?? null) : null,
-        })),
-        toLocationId: locationsOff ? null : toLocationId || null,
-        gapReason: missing > 0 ? (gapReason as HandoutGapReason) : null,
-        gapNote: missing > 0 ? gapNote.trim() || null : null,
-        clientMutationId: mutationId.current,
-      })
+      const h = await timedFinishSave(() =>
+        finishHandout(token, handout.id, {
+          lines: view.map(({ l, r }) => ({
+            variantId: l.variantId,
+            bags: Object.entries(r.bags)
+              .map(([size, count]) => ({ size: Number(size), count }))
+              .filter((b) => b.count > 0),
+            good: r.good,
+            damaged: r.damaged,
+            damageReason: r.damaged > 0 ? 'OTHER' : null,
+            note: r.damaged > 0 ? damageNote.trim() || r.note.trim() || null : null,
+            photoKey: null,
+            photoMimeType: null,
+          })),
+          toLocationId: locationsOff ? null : toLocationId || null,
+          gapReason: totals.missing > 0 ? (gapReason as HandoutGapReason) : null,
+          gapNote: totals.missing > 0 ? gapNote.trim() || null : null,
+          chargeGapToWorker: totals.missing > 0 ? chargeGap : null,
+          clientMutationId: mutationId.current,
+        }),
+      )
       succeed(h)
     } catch (e) {
-      // Timeout/network after a slow write: check what the server did; retrying replays the same booking.
       if (e instanceof ApiError && (e.code === 'TIMEOUT' || e.code === 'NETWORK')) {
         try {
           const fresh = await fetchHandout(token, handout.id)
@@ -215,6 +212,12 @@ function FinishBody({
   const close = () => {
     if (!busy) onClose()
   }
+
+  const titleName = handout.worker.name
+  const headerTitle = t('wmsHandout.finish.title', {
+    name: titleName,
+    ofName: frenchDe(titleName),
+  })
 
   if (closed) {
     return (
@@ -251,140 +254,117 @@ function FinishBody({
   return (
     <>
       <ModalHeader
-        tone={missing > 0 ? 'danger' : 'default'}
+        tone={totals.missing > 0 ? 'danger' : 'default'}
         icon={<ClipboardCheck className="size-4" strokeWidth={2} />}
-        title={t('wmsHandout.finish.title', { name: handout.worker.name })}
-        description={handout.warehouse.name}
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            <span>{headerTitle}</span>
+            <HelpTooltip text={t('wmsHandout.finish.intro')} />
+          </span>
+        }
+        description={t('wmsHandout.finish.subtitle', {
+          when: formatAppDateTime(handout.openedAt),
+          taken: handout.totals.taken,
+          warehouse: handout.warehouse.name,
+        })}
         onClose={close}
       />
-      <ModalBody>
-        <p className="text-body-md text-neutral-500">{t('wmsHandout.finish.intro')}</p>
+      <ModalBody className="gap-3">
         {lines.length === 0 ? (
-          <p className="text-sm text-emerald-800 dark:text-emerald-200">{t('wmsHandout.finish.nothingLeft')}</p>
-        ) : null}
-        <ul className="grid gap-2">
-          {view.map(({ l, r, sizes, rec }) => (
-            <li key={l.variantId} className="grid gap-2 rounded-[10px] border border-neutral-200 p-3 dark:border-[#222227]">
-              <div className="flex items-center gap-2">
-                <ImageThumb src={l.variant?.imageUrl ?? undefined} name={l.variant?.title ?? ''} size={32} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{l.variant?.title ?? l.variantId}</p>
-                  <p className="text-body-sm text-neutral-500">
-                    {t('wmsHandout.finish.sorti', { taken: l.taken, done: rec.alreadyDone })}
-                  </p>
-                </div>
-                <Recon gap={rec.gap} />
-              </div>
-              <div className="grid gap-3">
-                <div>
-                  <span className="text-label">{t('wmsHandout.finish.bags')}</span>
-                  <div className="mt-1.5 flex flex-wrap gap-4">
-                    {sizes.map((size) => {
-                      const planned = l.plan?.find((p) => p.size === size)?.bags ?? 0
-                      const made = r.bags[size] ?? 0
-                      const kind = bagKindLabel(t, size) ?? ''
-                      return (
-                        <div key={size} className="grid gap-1">
-                          <ModalFieldLabel>{kind}</ModalFieldLabel>
-                          <QtyInput
-                            label={`${l.variant?.title ?? ''} · ${kind}`}
-                            value={made}
-                            invalid={rec.extra > 0}
-                            onChange={(n) => setBag(l.variantId, size, n)}
-                          />
-                          {planned > 0 ? (
-                            <p className="text-body-sm tabular-nums text-neutral-500">
-                              {t('wmsHandout.finish.planSummary', { planned, made })}
-                            </p>
-                          ) : null}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-end gap-4">
-                  <div>
-                    <ModalFieldLabel>{t('wmsHandout.finish.loose')}</ModalFieldLabel>
-                    <QtyInput
-                      label={t('wmsHandout.finish.loose')}
-                      value={r.good}
-                      invalid={rec.extra > 0}
-                      onChange={(n) => patch(l.variantId, { good: n, goodTouched: true })}
-                    />
-                  </div>
-                  <div>
-                    <ModalFieldLabel>{t('wmsHandout.finish.damaged')}</ModalFieldLabel>
-                    <QtyInput
-                      label={t('wmsHandout.finish.damaged')}
-                      value={r.damaged}
-                      invalid={rec.extra > 0}
-                      onChange={(n) => patch(l.variantId, { damaged: n })}
-                    />
-                  </div>
-                </div>
-              </div>
-              {r.damaged > 0 ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <ModalFieldLabel>{t('wmsHandout.return.reason')}</ModalFieldLabel>
-                    <Select
-                      value={r.reason || '__none__'}
-                      onValueChange={(v) => {
-                        if (v !== '__none__') patch(l.variantId, { reason: v as HandoutDamageReason })
-                      }}
-                    >
-                      <SelectTrigger
-                        aria-label={t('wmsHandout.return.reason')}
-                        className={cn('w-full', !r.reason && 'border-amber-400')}
+          <p className="text-body-md text-emerald-800 dark:text-emerald-200">{t('wmsHandout.finish.nothingLeft')}</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-surface-border">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
+                <tr className="border-b border-surface-border bg-surface-2/80">
+                  <th className="px-2 py-2 text-start font-medium">{t('wmsHandout.finish.col.product')}</th>
+                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.sorti')}</th>
+                  <th className="px-2 py-2 text-start font-medium">{t('wmsHandout.finish.bags')}</th>
+                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.loose')}</th>
+                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.damaged')}</th>
+                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.col.gap')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <AnimatePresence initial={false}>
+                  {view.map(({ l, r, sizes, rec, labels }, i) => {
+                    const plannedOf = (size: number) => l.plan?.find((p) => p.size === size)?.bags ?? 0
+                    return (
+                      <motion.tr
+                        key={l.variantId}
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.16, delay: Math.min(i * 0.03, 0.18) }}
+                        className="h-[52px] border-t border-neutral-100 dark:border-white/[0.06]"
                       >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__" disabled>
-                          {t('wmsHandout.return.reason')}
-                        </SelectItem>
-                        {HANDOUT_DAMAGE_REASONS.map((k) => (
-                          <SelectItem key={k} value={k}>
-                            {t(`wmsHandout.reason.${k}`)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <ModalFieldLabel optional optionalLabel={optional}>
-                      {t('wmsHandout.return.note')}
-                    </ModalFieldLabel>
-                    <input
-                      className={control}
-                      aria-label={t('wmsHandout.return.note')}
-                      value={r.note}
-                      maxLength={500}
-                      onChange={(e) => patch(l.variantId, { note: e.target.value })}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <ModalFieldLabel optional optionalLabel={optional}>
-                      {t('wmsHandout.return.photo')}
-                    </ModalFieldLabel>
-                    <Dropzone
-                      value={photoDrafts[l.variantId] ?? null}
-                      onChange={(next) => onDropPhoto(l.variantId, next)}
-                      accept={PHOTO_TYPES.join(',')}
-                      maxBytes={PHOTO_MAX}
-                      disabled={r.uploading}
-                      title={r.photo ? t('wmsHandout.return.photoDone') : t('wmsHandout.return.photoAdd')}
-                      hint={t('wmsHandout.return.photoTooBig')}
-                      pasteUrlLabel={t('wmsHandout.return.photo')}
-                    />
-                  </div>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+                        <td className="px-2 py-1.5">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ImageThumb
+                              src={l.variant?.imageUrl ?? undefined}
+                              name={labels.variantLabel}
+                              size={32}
+                            />
+                            <div className="min-w-0 leading-tight">
+                              <p className="truncate text-sm font-medium">{labels.variantLabel}</p>
+                              {labels.productLine ? (
+                                <p className="truncate text-body-xs text-muted-foreground">{labels.productLine}</p>
+                              ) : null}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-2 py-1.5 text-end tabular-nums text-muted-foreground">{l.taken}</td>
+                        <td className="px-2 py-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {sizes.map((size) => {
+                              const planned = plannedOf(size)
+                              const label = `x${size}`
+                              return (
+                                <label key={size} className="flex items-center gap-1 text-body-xs text-muted-foreground">
+                                  <span className="tabular-nums">{t('wmsHandout.plan.size', { n: size })}</span>
+                                  <Stepper
+                                    label={`${labels.variantLabel} ${label}`}
+                                    title={planned > 0 ? t('wmsHandout.finish.planTip', { n: planned }) : undefined}
+                                    value={r.bags[size] ?? 0}
+                                    invalid={rec.extra > 0}
+                                    disabled={busy || l.held <= 0}
+                                    onChange={(n) => setBag(l.variantId, size, n)}
+                                  />
+                                </label>
+                              )
+                            })}
+                          </div>
+                        </td>
+                        <td className="px-2 py-1.5 text-end">
+                          <Stepper
+                            label={t('wmsHandout.finish.loose')}
+                            value={r.good}
+                            invalid={rec.extra > 0}
+                            disabled={busy || l.held <= 0}
+                            onChange={(n) => patch(l.variantId, { good: n, goodTouched: true })}
+                          />
+                        </td>
+                        <td className="px-2 py-1.5 text-end">
+                          <Stepper
+                            label={t('wmsHandout.finish.damaged')}
+                            value={r.damaged}
+                            invalid={rec.extra > 0}
+                            disabled={busy || l.held <= 0}
+                            onChange={(n) => patch(l.variantId, { damaged: n })}
+                          />
+                        </td>
+                        <td className="px-2 py-1.5 text-end">
+                          <EcartCell ecart={rec.ecart} />
+                        </td>
+                      </motion.tr>
+                    )
+                  })}
+                </AnimatePresence>
+              </tbody>
+            </table>
+          </div>
+        )}
 
-        {!locationsOff && view.some((v) => v.r.good > 0) ? (
+        {!locationsOff && totals.good > 0 ? (
           <div className="max-w-xs">
             <ModalFieldLabel>{t('wmsHandout.return.to')}</ModalFieldLabel>
             <Select value={toLocationId || '__default__'} onValueChange={(v) => setToLocationId(v === '__default__' ? '' : v)}>
@@ -405,12 +385,10 @@ function FinishBody({
           </div>
         ) : null}
 
-        {extra > 0 ? <ModalFieldHelp error>{t('wmsHandout.finish.extraBlock', { n: extra })}</ModalFieldHelp> : null}
-        {missing > 0 ? (
-          <div className="grid gap-2" aria-label={t('wmsHandout.finish.gap.title')}>
-            <p className="text-sm font-medium text-red-700 dark:text-red-300">
-              {t('wmsHandout.finish.gap.title', { n: missing })}
-            </p>
+        {totals.extra > 0 ? <ModalFieldHelp error>{t('wmsHandout.finish.extraBlock', { n: totals.extra })}</ModalFieldHelp> : null}
+
+        {totals.missing > 0 ? (
+          <div className="grid gap-2 rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 dark:border-amber-900/40 dark:bg-amber-950/20">
             <div>
               <ModalFieldLabel>{t('wmsHandout.finish.gap.reason')}</ModalFieldLabel>
               <Select
@@ -437,32 +415,55 @@ function FinishBody({
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <ModalFieldLabel optional={gapReason !== 'OTHER'} optionalLabel={optional} htmlFor="handout-gap-note">
-                {t('wmsHandout.return.note')}
-              </ModalFieldLabel>
-              <Textarea
-                id="handout-gap-note"
-                rows={2}
-                value={gapNote}
-                maxLength={900}
-                aria-label={t('wmsHandout.finish.gap.note')}
-                placeholder={gapReason === 'OTHER' ? t('wmsHandout.finish.gap.noteRequired') : t('wmsHandout.finish.gap.note')}
-                onChange={(e) => setGapNote(e.target.value)}
+            <label className="flex items-center gap-2 text-body-sm">
+              <input
+                type="checkbox"
+                className="size-4 rounded border-surface-border"
+                checked={chargeGap}
+                onChange={(e) => setChargeGap(e.target.checked)}
               />
-            </div>
-            <ModalFieldHelp>{t('wmsHandout.finish.gap.hint')}</ModalFieldHelp>
+              {t('wmsHandout.finish.gap.charge')}
+            </label>
+            {gapReason === 'OTHER' ? (
+              <div>
+                <ModalFieldLabel htmlFor="handout-gap-note">{t('wmsHandout.finish.gap.noteRequired')}</ModalFieldLabel>
+                <Textarea
+                  id="handout-gap-note"
+                  rows={2}
+                  value={gapNote}
+                  maxLength={900}
+                  onChange={(e) => setGapNote(e.target.value)}
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
-        {missingDamageReason ? <ModalFieldHelp error>{t('wmsHandout.return.reasonRequired')}</ModalFieldHelp> : null}
+
+        {totals.damaged > 0 ? (
+          <div>
+            <ModalFieldLabel htmlFor="handout-damage-note" optional optionalLabel={`(${t('address.optional')})`}>
+              {t('wmsHandout.finish.damageNote')}
+            </ModalFieldLabel>
+            <Textarea
+              id="handout-damage-note"
+              rows={2}
+              value={damageNote}
+              maxLength={500}
+              onChange={(e) => setDamageNote(e.target.value)}
+            />
+          </div>
+        ) : null}
+
         {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
       </ModalBody>
       <ModalFooter
+        hint={<FooterSummary totals={totals} />}
         cancelLabel={t('common.cancel')}
         onCancel={close}
         confirmLabel={t('wmsHandout.finish.submit')}
-        confirmTone={missing > 0 ? 'danger' : 'default'}
-        confirmDisabled={busy || blocked}
+        confirmTone={totals.missing > 0 ? 'danger' : 'default'}
+        confirmDisabled={busy || blocked || lines.length === 0}
+        confirmDisabledReason={disabledReason}
         confirmLoading={busy}
         onConfirm={() => void submit()}
       />
@@ -470,21 +471,83 @@ function FinishBody({
   )
 }
 
-/** Live reconciliation of one product, in units. */
-function Recon({ gap }: { gap: number }) {
+function EcartCell({ ecart }: { ecart: number }) {
   const { t } = useI18n()
-  if (gap === 0) {
+  if (ecart === 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-        <Check className="size-3.5" />
-        {t('wmsHandout.finish.reconciled')}
-      </span>
+      <motion.span
+        key="ok"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="inline-flex items-center justify-end gap-0.5 text-emerald-700 dark:text-emerald-300"
+        aria-label={t('wmsHandout.finish.reconciled')}
+      >
+        <Check className="size-3.5" strokeWidth={2.5} />
+      </motion.span>
     )
   }
+  const missing = ecart < 0
+  const label = missing
+    ? t('wmsHandout.finish.gapMissing', { n: -ecart })
+    : t('wmsHandout.finish.gapExtra', { n: ecart })
   return (
-    <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400">
-      <CircleAlert className="size-3.5" />
-      {gap > 0 ? t('wmsHandout.finish.gapMissing', { n: gap }) : t('wmsHandout.finish.gapExtra', { n: -gap })}
-    </span>
+    <motion.span
+      key={ecart}
+      initial={{ opacity: 0.55 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
+      className={cn(
+        'inline-block text-body-xs font-medium tabular-nums',
+        missing ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-300',
+      )}
+    >
+      <RollingNumber value={label} />
+    </motion.span>
+  )
+}
+
+function FooterSummary({
+  totals,
+}: {
+  totals: { taken: number; packed: number; good: number; damaged: number; ecart: number }
+}) {
+  const { t } = useI18n()
+  const ok = totals.ecart === 0
+  const gap = totals.ecart > 0 ? `+${totals.ecart}` : String(totals.ecart)
+  return (
+    <motion.span
+      key={ok ? 'ok' : `g-${totals.ecart}`}
+      initial={{ opacity: 0.55 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
+      className={cn(
+        'text-body-sm tabular-nums',
+        ok
+          ? 'text-emerald-700 dark:text-emerald-300'
+          : totals.ecart < 0
+            ? 'text-red-600 dark:text-red-400'
+            : 'text-amber-700 dark:text-amber-300',
+      )}
+    >
+      {ok ? (
+        t('wmsHandout.finish.footerOk', {
+          taken: totals.taken,
+          packed: totals.packed,
+          good: totals.good,
+          damaged: totals.damaged,
+        })
+      ) : (
+        <>
+          {t('wmsHandout.finish.footer', {
+            taken: totals.taken,
+            packed: totals.packed,
+            good: totals.good,
+            damaged: totals.damaged,
+            gap: '',
+          })}
+          <RollingNumber value={gap} />
+        </>
+      )}
+    </motion.span>
   )
 }

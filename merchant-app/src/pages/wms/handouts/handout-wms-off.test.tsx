@@ -42,7 +42,11 @@ function mount(node: React.ReactNode) {
   return host
 }
 
-const handoutDone = vi.hoisted(() => ({ id: 'h1', status: 'CLOSED', totals: { prepacked: 7, returnedGood: 2, returnedDamaged: 1, lost: 0 } }))
+const handoutDone = vi.hoisted(() => ({
+  id: 'h1',
+  status: 'CLOSED',
+  totals: { prepacked: 7, returnedGood: 2, returnedDamaged: 1, lost: 0 },
+}))
 
 describe('handout Écart column', () => {
   it('open: neutral « 10 chez Ahmed », never red « Manquant »', () => {
@@ -58,12 +62,13 @@ describe('handout Écart column', () => {
   })
 })
 
-
 const day = {
   id: 'h2',
   status: 'OPEN',
   warehouse: { id: 'w', name: 'Main' },
   worker: { userId: 'u', name: 'Ahmed' },
+  openedAt: '2026-12-10T02:25:00.000Z',
+  totals: { taken: 10, prepacked: 0, returnedGood: 0, returnedDamaged: 0, lost: 0 },
   lines: [
     {
       id: 'l1',
@@ -135,16 +140,16 @@ describe('Fin de journée', () => {
   it('pre-fills bags from the morning split; 1 damaged → 2 loose; reconciled; one call; no location picker (WMS off)', async () => {
     mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
     expect(document.body.textContent).not.toContain('wmsHandout.return.to')
-    expect(input('Ski Wax · wmsHandout.bag.pack|n=2').value).toBe('2')
-    expect(input('Ski Wax · wmsHandout.bag.pack|n=3').value).toBe('1')
+    // Only real plan formats (×2 / ×3) — no invented Unité.
+    expect(input('Ski Wax x2').value).toBe('2')
+    expect(input('Ski Wax x3').value).toBe('1')
     expect(input('wmsHandout.finish.loose').value).toBe('3')
-    // The packer hands back one damaged unit: « non emballés » follows (10 = 4 + 3 + 2 + 1).
+    expect(document.body.querySelector('input[aria-label="Ski Wax x1"]')).toBeNull()
+    // The packer hands back one damaged unit: « rendus bons » follows (10 = 4 + 3 + 2 + 1).
     typeInto(input('wmsHandout.finish.damaged'), '1')
     expect(input('wmsHandout.finish.loose').value).toBe('2')
-    expect(document.body.textContent).toContain('wmsHandout.finish.reconciled')
-    // Damage needs a reason.
-    expect(submitBtn().disabled).toBe(true)
-    await pickOption('wmsHandout.return.reason', 'wmsHandout.reason.BROKEN')
+    expect(document.body.querySelector('[aria-label="wmsHandout.finish.reconciled"]')).not.toBeNull()
+    // Damage note optional; reason defaults to OTHER on save.
     expect(submitBtn().disabled).toBe(false)
     await act(async () => submitBtn().click())
     expect(state.sent).toMatchObject({
@@ -157,16 +162,17 @@ describe('Fin de journée', () => {
           ],
           good: 2,
           damaged: 1,
-          damageReason: 'BROKEN',
+          damageReason: 'OTHER',
         },
       ],
       toLocationId: null,
       gapReason: null,
+      chargeGapToWorker: null,
     })
     expect(typeof state.sent?.clientMutationId).toBe('string')
   })
 
-  it('a gap needs a reason (OTHER also a note) and is sent with it', async () => {
+  it('a gap needs a reason (OTHER also a note) and is sent with charge flag', async () => {
     mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
     typeInto(input('wmsHandout.finish.loose'), '1') // 4 + 3 + 1 = 8 of 10 → 2 missing
     expect(document.body.textContent).toContain('wmsHandout.finish.gapMissing|n=2')
@@ -180,12 +186,16 @@ describe('Fin de journée', () => {
     })
     expect(submitBtn().disabled).toBe(false)
     await act(async () => submitBtn().click())
-    expect(state.sent).toMatchObject({ gapReason: 'OTHER', gapNote: 'carton mouillé' })
+    expect(state.sent).toMatchObject({
+      gapReason: 'OTHER',
+      gapNote: 'carton mouillé',
+      chargeGapToWorker: true,
+    })
   })
 
   it('more units than the packer holds: « N en trop » and the button is blocked', () => {
     mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
-    typeInto(input('Ski Wax · wmsHandout.bag.unit'), '5') // 4 + 3 + 5 + 3 loose
+    typeInto(input('Ski Wax x2'), '6') // 12 + 3 + 3 loose > 10
     expect(document.body.textContent).toContain('wmsHandout.finish.gapExtra')
     expect(submitBtn().disabled).toBe(true)
   })
@@ -193,6 +203,8 @@ describe('Fin de journée', () => {
   it('WMS on: the shelf picker for loose units stays', () => {
     state.off = false
     mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
+    typeInto(input('wmsHandout.finish.damaged'), '0')
+    // Loose > 0 with WMS on shows the location picker (prefill already leaves 3 loose).
     expect(document.body.textContent).toContain('wmsHandout.return.to')
   })
 })
