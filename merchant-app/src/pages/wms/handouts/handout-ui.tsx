@@ -101,6 +101,7 @@ export function Stepper({
         pattern="[0-9]*"
         disabled={disabled}
         aria-label={label}
+        data-autofocus="stepper"
         className="w-9 border-0 bg-transparent p-0 text-center text-sm font-medium tabular-nums outline-none disabled:opacity-40"
         value={n}
         onChange={(e) => onChange(clamp(Number(e.target.value.replace(/\D/g, ''))))}

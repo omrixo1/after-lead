@@ -90,13 +90,13 @@ function ModalContent({
               onOpenAutoFocus(event)
               return
             }
-            // Focus the first text-like field inside the body.
+            // Never let Radix land on header help/? — that opens tooltips. Body field or nothing.
+            event.preventDefault()
             const root = event.currentTarget as HTMLElement | null
             const field = root?.querySelector<HTMLElement>(
               '[data-slot="modal-body"] input:not([type="hidden"]):not([disabled]), [data-slot="modal-body"] textarea:not([disabled]), [data-slot="modal-body"] [role="combobox"]:not([disabled])',
             )
-            if (field) {
-              event.preventDefault()
+            if (field && field.getAttribute('data-slot') !== 'tooltip-trigger') {
               field.focus()
             }
           }}

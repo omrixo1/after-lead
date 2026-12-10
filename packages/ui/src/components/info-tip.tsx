@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Info } from 'lucide-react'
 
 import { cn } from '../cn'
@@ -7,8 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../primitives/tooltip'
 import { useUiStrings } from './ui-strings'
 
 /**
- * ⓘ next to a label: explanation on hover (desktop) / tap (mobile).
- * Keyboard-focusable; tooltip capped at 240px.
+ * ⓘ next to a label: explanation on hover (desktop) / tap (mobile) / keyboard focus-visible.
+ * Never opens from programmatic autofocus (e.g. modal open).
  */
 function InfoTip({
   text,
@@ -24,16 +24,42 @@ function InfoTip({
 }) {
   const strings = useUiStrings()
   const [open, setOpen] = useState(false)
+  const pointerInside = useRef(false)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
   if (!text.trim()) return null
   return (
-    <Tooltip open={open} onOpenChange={setOpen}>
+    <Tooltip
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setOpen(false)
+          return
+        }
+        if (
+          pointerInside.current ||
+          triggerRef.current?.matches(':focus-visible')
+        ) {
+          setOpen(true)
+        }
+      }}
+    >
       <TooltipTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           aria-label={label ?? strings.help}
           onPointerDown={(event) => event.preventDefault()}
+          onPointerEnter={() => {
+            pointerInside.current = true
+            setOpen(true)
+          }}
+          onPointerLeave={() => {
+            pointerInside.current = false
+            setOpen(false)
+          }}
           onClick={(event) => {
             event.preventDefault()
+            pointerInside.current = true
             setOpen((value) => !value)
           }}
           className={cn(

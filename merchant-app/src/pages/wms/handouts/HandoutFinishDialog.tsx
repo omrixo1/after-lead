@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { ClipboardCheck, Printer } from 'lucide-react'
@@ -250,6 +250,17 @@ function RetourBody({
   const [error, setError] = useState<string | null>(null)
   const [closed, setClosed] = useState<HandoutDetail | null>(null)
   const mutationId = useRef(newHandoutMutationId())
+  const focusedStepper = useRef(false)
+
+  // First stepper once the table is painted (shared Modal skips header « ? »).
+  useEffect(() => {
+    if (focusedStepper.current || closed) return
+    const input = document.querySelector<HTMLInputElement>('input[data-autofocus="stepper"]:not([disabled])')
+    if (!input) return
+    focusedStepper.current = true
+    input.focus()
+    input.select()
+  }, [closed, handout.id])
 
   const templatesQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'templates', 'active') : ['orders', 'handouts', 'templates', 'off'],
@@ -724,7 +735,7 @@ function RetourBody({
         confirmDisabled={busy || closeBlocked || lines.length === 0}
         confirmDisabledReason={closeDisabledReason}
         confirmLoading={busy}
-        confirmTone={overdue || stillHeld > 0 ? 'danger' : 'default'}
+        confirmTone="default"
       />
     </>
   )

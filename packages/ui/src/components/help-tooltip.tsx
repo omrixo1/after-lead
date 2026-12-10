@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CircleHelp } from 'lucide-react'
 
 import { cn } from '../cn'
@@ -8,7 +8,7 @@ import { useUiStrings } from './ui-strings'
 
 /**
  * « (?) » next to a title or label: the explanation moves out of the page into a tooltip
- * (hover, keyboard focus or tap).
+ * (hover, keyboard focus-visible, or tap). Never opens from programmatic autofocus.
  */
 function HelpTooltip({
   text,
@@ -24,15 +24,42 @@ function HelpTooltip({
 }) {
   const strings = useUiStrings()
   const [open, setOpen] = useState(false)
+  const pointerInside = useRef(false)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
   return (
-    <Tooltip open={open} onOpenChange={setOpen}>
+    <Tooltip
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setOpen(false)
+          return
+        }
+        // Hover / click / :focus-visible only — ignore dialog autofocus.
+        if (
+          pointerInside.current ||
+          triggerRef.current?.matches(':focus-visible')
+        ) {
+          setOpen(true)
+        }
+      }}
+    >
       <TooltipTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           aria-label={label ?? strings.help}
           onPointerDown={(event) => event.preventDefault()}
+          onPointerEnter={() => {
+            pointerInside.current = true
+            setOpen(true)
+          }}
+          onPointerLeave={() => {
+            pointerInside.current = false
+            setOpen(false)
+          }}
           onClick={(event) => {
             event.preventDefault()
+            pointerInside.current = true
             setOpen((value) => !value)
           }}
           className={cn(

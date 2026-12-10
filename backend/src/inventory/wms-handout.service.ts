@@ -21,6 +21,7 @@ import {
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { displayProductTitle } from '../confirmation/confirmation.types'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
@@ -211,26 +212,38 @@ export class WmsHandoutService {
 
   async detail(tenantId: string, id: string) {
     const t0 = Date.now()
-    // One JOIN round-trip for handout + lines/plan + batches + damages (relationJoins), then users + labels in parallel.
-    const h = await this.prisma.wmsHandout.findFirst({
-      relationLoadStrategy: 'join',
-      where: { id, tenantId },
-      include: {
-        lines: {
-          orderBy: { createdAt: 'asc' },
-          include: { plan: { orderBy: { size: 'asc' }, select: { size: true, bags: true } } },
-        },
-        location: { select: { id: true, code: true, barcode: true } },
-        warehouse: { select: { id: true, name: true } },
-        prepackBatches: {
-          orderBy: { createdAt: 'asc' },
+    // One query per table, all in one Promise.all round-trip (pooler RTT dominates).
+    const variantSelect = {
+      id: true,
+      sku: true,
+      barcode: true,
+      title: true,
+      imageUrl: true,
+      productId: true,
+      product: { select: { id: true, title: true, imageUrl: true } },
+    } as const
+    const [h, lineRows, planRows, batchRows, damageRows, templateRows, variantRows, userRows] =
+      await Promise.all([
+        this.prisma.wmsHandout.findFirst({
+          where: { id, tenantId },
           include: {
-            template: {
-              select: { id: true, code: true, name: true, lines: { select: { variantId: true, qty: true } } },
-            },
+            location: { select: { id: true, code: true, barcode: true } },
+            warehouse: { select: { id: true, name: true } },
           },
-        },
-        damageReports: {
+        }),
+        this.prisma.wmsHandoutLine.findMany({ where: { handoutId: id }, orderBy: { createdAt: 'asc' } }),
+        this.prisma.wmsHandoutLinePlan.findMany({
+          where: { line: { handoutId: id } },
+          orderBy: { size: 'asc' },
+          select: { lineId: true, size: true, bags: true },
+        }),
+        this.prisma.wmsPrepackBatch.findMany({
+          where: { handoutId: id },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, kind: true, parcels: true, templateId: true, createdAt: true },
+        }),
+        this.prisma.wmsDamageReport.findMany({
+          where: { handoutId: id },
           orderBy: { createdAt: 'asc' },
           select: {
             id: true,
@@ -241,32 +254,90 @@ export class WmsHandoutService {
             photoStorageKey: true,
             createdAt: true,
           },
-        },
-      },
-    })
+        }),
+        this.prisma.wmsPackTemplate.findMany({
+          where: { batches: { some: { handoutId: id } } },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            lines: { select: { variantId: true, qty: true } },
+          },
+        }),
+        this.prisma.variant.findMany({
+          where: {
+            OR: [
+              { handoutLines: { some: { handoutId: id } } },
+              { packTemplateLines: { some: { template: { batches: { some: { handoutId: id } } } } } },
+            ],
+          },
+          select: variantSelect,
+        }),
+        // No User↔Handout relation on workerUserId — one subquery for the three ids.
+        this.prisma.$queryRaw<Array<{ id: string; fullName: string | null; email: string | null }>>`
+          SELECT u.id, u."fullName", u.email
+          FROM "User" u
+          WHERE u.id IN (
+            SELECT uid FROM (
+              SELECT "workerUserId" AS uid FROM "WmsHandout" WHERE id = ${id} AND "tenantId" = ${tenantId}
+              UNION ALL SELECT "openedByUserId" FROM "WmsHandout" WHERE id = ${id} AND "tenantId" = ${tenantId}
+              UNION ALL SELECT "closedByUserId" FROM "WmsHandout" WHERE id = ${id} AND "tenantId" = ${tenantId}
+            ) x WHERE uid IS NOT NULL
+          )
+        `,
+      ])
     if (!h) throw new NotFoundException(apiMessage('handout.notFound'))
-    const userIds = [h.workerUserId, h.openedByUserId, h.closedByUserId].filter((x): x is string => !!x)
-    const variantIds = [...new Set([...h.lines.map((l) => l.variantId), ...h.damageReports.map((d) => d.variantId)])]
-    const [users, labels] = await Promise.all([
-      userIds.length
-        ? this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true, email: true } })
-        : Promise.resolve([] as Array<{ id: string; fullName: string | null; email: string }>),
-      this.prepack.variantLabels(variantIds),
-    ])
+
+    const labels = new Map(
+      variantRows.map((v) => {
+        const productTitle = (v.product?.title ?? '').trim() || v.sku || v.id
+        const variantTitle = (v.title ?? '').trim() || null
+        return [
+          v.id,
+          {
+            id: v.id,
+            sku: v.sku,
+            barcode: v.barcode,
+            title: displayProductTitle(v.product?.title, v.title) || v.sku || v.id,
+            imageUrl: v.product?.imageUrl ?? v.imageUrl ?? null,
+            productId: v.product?.id ?? v.productId,
+            productTitle,
+            variantTitle,
+          },
+        ] as const
+      }),
+    )
+    // Damage reports store variantId without a Prisma relation — fill any missing labels.
+    const missingDamageIds = [
+      ...new Set(damageRows.map((d) => d.variantId).filter((vid) => !labels.has(vid))),
+    ]
+    if (missingDamageIds.length) {
+      const extra = await this.prepack.variantLabels(missingDamageIds)
+      for (const [vid, label] of extra) labels.set(vid, label)
+    }
+
+    const plansByLine = new Map<string, Array<{ size: number; bags: number }>>()
+    for (const p of planRows) {
+      const list = plansByLine.get(p.lineId) ?? []
+      list.push({ size: p.size, bags: p.bags })
+      plansByLine.set(p.lineId, list)
+    }
+    const templateById = new Map(templateRows.map((t) => [t.id, t]))
     const nameOf = (uid: string | null) => {
       if (!uid) return null
-      const u = users.find((x) => x.id === uid)
+      const u = userRows.find((x) => x.id === uid)
       return u ? u.fullName?.trim() || u.email : null
     }
     // Parcels already declared per (product, format): what the packer actually did against the targets.
     const doneOf = new Map<string, number>()
-    for (const b of h.prepackBatches) {
-      const only = b.template?.lines.length === 1 ? b.template.lines[0]! : null
+    for (const b of batchRows) {
+      const tpl = templateById.get(b.templateId)
+      const only = tpl?.lines.length === 1 ? tpl.lines[0]! : null
       if (b.kind !== 'PACK' || !only) continue
       const key = `${only.variantId}:${only.qty}`
       doneOf.set(key, (doneOf.get(key) ?? 0) + b.parcels)
     }
-    const lines = h.lines.map((l) => ({
+    const lines = lineRows.map((l) => ({
       id: l.id,
       variantId: l.variantId,
       variant: labels.get(l.variantId) ?? null,
@@ -277,8 +348,11 @@ export class WmsHandoutService {
       lost: l.qtyLost,
       held: heldOf(l),
       packAs: l.packAs,
-      plan: (l.plan ?? []).map((p) => ({ size: p.size, bags: p.bags, done: doneOf.get(`${l.variantId}:${p.size}`) ?? 0 })),
-      // What the packer really declared, whatever the morning plan said (shown once the handout is closed).
+      plan: (plansByLine.get(l.id) ?? []).map((p) => ({
+        size: p.size,
+        bags: p.bags,
+        done: doneOf.get(`${l.variantId}:${p.size}`) ?? 0,
+      })),
       declared: [...doneOf.entries()]
         .filter(([key]) => key.startsWith(`${l.variantId}:`))
         .map(([key, bags]) => ({ size: Number(key.slice(l.variantId.length + 1)), bags }))
@@ -308,14 +382,14 @@ export class WmsHandoutService {
         lost: sum('lost'),
         held: sum('held'),
       },
-      batches: h.prepackBatches.map((b) => ({
+      batches: batchRows.map((b) => ({
         id: b.id,
         kind: b.kind,
         parcels: b.parcels,
-        template: b.template,
+        template: templateById.get(b.templateId) ?? null,
         createdAt: b.createdAt,
       })),
-      damages: h.damageReports.map((d) => ({
+      damages: damageRows.map((d) => ({
         id: d.id,
         variantId: d.variantId,
         variant: labels.get(d.variantId) ?? null,
@@ -326,7 +400,9 @@ export class WmsHandoutService {
         createdAt: d.createdAt,
       })),
     }
-    this.logger.log(`[handout.detail] ${Date.now() - t0}ms id=${id} lines=${lines.length}`)
+    this.logger.log(
+      `[handout.detail] ${Date.now() - t0}ms id=${id} lines=${lines.length} queries=8parallel`,
+    )
     return result
   }
 
