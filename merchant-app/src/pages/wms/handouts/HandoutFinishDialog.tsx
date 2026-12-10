@@ -18,6 +18,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
+import { frenchDe } from '@/lib/french-elision'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -220,7 +221,10 @@ function FinishBody({
       <>
         <ModalHeader
           icon={<Printer className="size-4" strokeWidth={2} />}
-          title={t('wmsHandout.finish.doneTitle', { name: handout.worker.name })}
+          title={t('wmsHandout.finish.doneTitle', {
+            name: handout.worker.name,
+            ofName: frenchDe(handout.worker.name),
+          })}
           description={handout.warehouse.name}
           onClose={onClose}
         />

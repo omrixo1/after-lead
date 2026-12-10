@@ -48,6 +48,7 @@ import {
   useInventorySettingsQuery,
 } from '@/lib/config-queries'
 import { StoreBadge } from '@/components/layout/StoreSwitcher'
+import { frenchDe } from '@/lib/french-elision'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -575,7 +576,10 @@ export function SettingsUsersPage() {
                         await setMemberAvailability(token, row.member.id, available)
                         await reload()
                       }}
-                      aria-label={t('settings.users.presenceOf', { name: memberLabel(row.member, t) })}
+                      aria-label={t('settings.users.presenceOf', {
+                        name: memberLabel(row.member, t),
+                        ofName: frenchDe(memberLabel(row.member, t)),
+                      })}
                     />
                   </td>
                   <td className="w-14 px-2 py-2.5 text-right align-middle">
@@ -839,7 +843,10 @@ function BackupsPopover({
   return (
     <>
       <ModalHeader
-        title={t('settings.users.backupsOf', { name: memberLabel(member, t) })}
+        title={t('settings.users.backupsOf', {
+          name: memberLabel(member, t),
+          ofName: frenchDe(memberLabel(member, t)),
+        })}
         onClose={onClose}
       />
       <ModalBody className="max-h-64 space-y-1 overflow-y-auto">

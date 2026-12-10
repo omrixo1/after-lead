@@ -1,4 +1,5 @@
 import type { ActivityListItem } from '@/lib/activity-api'
+import { frenchDe } from '@/lib/french-elision'
 import { shortDate } from '@/lib/tunis-day'
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
@@ -57,7 +58,18 @@ export function summarizeActivity(row: ActivityListItem & { changes?: Changes | 
   }
   const raw = (row.summaryParams || {}) as Record<string, unknown>
   const params = row.action.startsWith('order.schedule.') ? scheduleParams(raw, t) : raw
-  const withRef = { ...params, ref: row.entityRef || params.ref || row.entityLabel || row.entityId || '' }
+  const withRef: Record<string, unknown> = {
+    ...params,
+    ref: row.entityRef || params.ref || row.entityLabel || row.entityId || '',
+  }
+  // French « de / d' » before a person name in activity copy.
+  for (const [from, to] of [
+    ['worker', 'ofWorker'],
+    ['name', 'ofName'],
+  ] as const) {
+    const v = withRef[from]
+    if (typeof v === 'string' && v.trim()) withRef[to] = frenchDe(v)
+  }
   for (const key of [row.summaryKey, `activity.action.${row.action}`]) {
     if (!key) continue
     const translated = tryT(t, key, withRef)

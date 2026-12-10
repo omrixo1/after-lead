@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { formatAppDateShort, formatAppDateTime } from '@/lib/date-format'
+import { frenchDe } from '@/lib/french-elision'
 import { useI18n } from '@/lib/i18n'
 import type { VariantSearchHit } from '@/lib/inventory-api'
 import { createEmployee } from '@/lib/team-api'
@@ -666,7 +667,7 @@ function OpenShell({
   }
 
   const headerTitle = isTopUpMode
-    ? t('wmsHandout.open.topUpTitle', { name: titleName })
+    ? t('wmsHandout.open.topUpTitle', { name: titleName, ofName: frenchDe(titleName) })
     : t('wmsHandout.open.title')
   const confirmLabel = busy
     ? t('wmsHandout.open.opening')
@@ -863,7 +864,16 @@ function OpenShell({
             >
               <div className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <p className="font-medium">{t('wmsHandout.open.overdueWarn')}</p>
+                <div className="min-w-0 flex-1 leading-snug">
+                  <p className="font-medium">{t('wmsHandout.open.overdueWarn')}</p>
+                  <p className="mt-0.5 text-body-xs opacity-90">
+                    {t('wmsHandout.open.overdueHold', {
+                      when: formatAppDateTime(existingOpen.openedAt),
+                      held: infoHeld,
+                      packed: infoPacked,
+                    })}
+                  </p>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2 ps-6">
                 <Button type="button" size="sm" onClick={() => void startCloseFirst()}>

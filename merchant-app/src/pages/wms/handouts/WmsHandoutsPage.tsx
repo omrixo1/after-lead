@@ -154,10 +154,11 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
       for (const o of waitingQ.data.orders) orderIds.add(o.id)
     }
     const held = openItems.reduce((n, h) => n + h.totals.held, 0)
+    const packersHolding = openItems.filter((h) => h.totals.held > 0).length
     const packed = items.reduce((n, h) => n + h.totals.prepacked, 0)
     const returned = items.reduce((n, h) => n + h.totals.returnedGood, 0)
     const gap = held + closedItems.reduce((n, h) => n + h.totals.lost, 0)
-    return { bags, orders: orderIds.size, held, packed, returned, gap }
+    return { bags, orders: orderIds.size, held, packersHolding, packed, returned, gap }
   }, [formats, items, openItems, closedItems, waitingQ.data])
 
   const listPending = Boolean(!listQ.data && listQ.isPending)
@@ -258,14 +259,18 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
               key: 'toPack',
               label: t('wmsHandout.kpi.toPack'),
               value: kpi.bags,
-              hint: t('wmsHandout.kpi.toPackMeta', { bags: kpi.bags, orders: kpi.orders }),
+              hint: t('wmsHandout.kpi.toPackOrders', { n: kpi.orders }),
               muted: kpi.bags === 0,
             },
             {
               key: 'held',
               label: t('wmsHandout.kpi.withPackers'),
               value: kpi.held,
-              hint: t('wmsHandout.kpi.units', { n: kpi.held }),
+              unit: t('wmsHandout.open.unitsShort'),
+              hint:
+                kpi.packersHolding === 1
+                  ? t('wmsHandout.kpi.packersCount.one', { n: kpi.packersHolding })
+                  : t('wmsHandout.kpi.packersCount', { n: kpi.packersHolding }),
               muted: kpi.held === 0,
             },
             {
@@ -284,7 +289,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
               key: 'gap',
               label: t('wmsHandout.kpi.gap'),
               value: kpi.gap,
-              hint: t('wmsHandout.kpi.units', { n: kpi.gap }),
+              unit: kpi.gap > 0 ? t('wmsHandout.open.unitsShort') : undefined,
               muted: kpi.gap === 0,
               warn: kpi.gap > 0 && overdueCount > 0,
             },
@@ -503,6 +508,8 @@ function KpiStrip({
     key: string
     label: string
     value: number
+    /** Shown after the rolling number (e.g. « u »). */
+    unit?: string
     hint?: string
     muted?: boolean
     warn?: boolean
@@ -539,6 +546,7 @@ function KpiStrip({
               )}
             >
               <RollingNumber value={String(tile.value)} />
+              {tile.unit ? <span className="ms-1 text-[0.85em] font-medium opacity-80">{tile.unit}</span> : null}
             </p>
           )}
           {tile.hint && !loading ? (
