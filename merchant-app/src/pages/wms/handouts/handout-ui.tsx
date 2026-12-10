@@ -23,6 +23,7 @@ export function QtyInput({
   invalid,
   label,
   className,
+  disabled,
 }: {
   value: number
   onChange: (n: number) => void
@@ -31,6 +32,7 @@ export function QtyInput({
   invalid?: boolean
   label: string
   className?: string
+  disabled?: boolean
 }) {
   return (
     <input
@@ -38,6 +40,7 @@ export function QtyInput({
       inputMode="numeric"
       min={min}
       max={max}
+      disabled={disabled}
       aria-label={label}
       className={cn(control, 'w-20 text-end tabular-nums', invalid && 'border-red-500 focus:border-red-500', className)}
       value={Number.isFinite(value) ? value : 0}

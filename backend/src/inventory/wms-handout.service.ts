@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common'
@@ -116,6 +117,8 @@ function normalizePlan(raw: unknown): Array<{ size: number; bags: number }> {
  */
 @Injectable()
 export class WmsHandoutService {
+  private readonly logger = new Logger(WmsHandoutService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly stock: StockService,
@@ -515,6 +518,7 @@ export class WmsHandoutService {
       allowReserved?: boolean
     },
   ) {
+    const t0 = Date.now()
     const mutationId = body.clientMutationId?.trim() || null
     if (mutationId) {
       const cached = await this.readIdempotent(tenantId, actorUserId, `handout:open:${mutationId}`)
@@ -559,7 +563,11 @@ export class WmsHandoutService {
     }
     if (body.lines?.length) {
       try {
-        await this.addLines(tenantId, actorUserId, handoutId, body.lines, { allowReserved: body.allowReserved === true })
+        await this.addLines(tenantId, actorUserId, handoutId, body.lines, {
+          allowReserved: body.allowReserved === true,
+          skipDetail: true,
+          workerName: worker,
+        })
       } catch (err) {
         // Handout row is committed before lines; drop an empty fresh OPEN so retries stay clean.
         if (weCreated && handoutId) {
@@ -578,6 +586,9 @@ export class WmsHandoutService {
     if (mutationId) {
       await this.writeIdempotent(tenantId, actorUserId, `handout:open:${mutationId}`, 'POST', '/inventory/wms/handouts', detail)
     }
+    this.logger.log(
+      `[handout.open] ${Date.now() - t0}ms lines=${body.lines?.length ?? 0} warehouse=${wh.id} created=${weCreated}`,
+    )
     return detail
   }
 
@@ -586,8 +597,9 @@ export class WmsHandoutService {
     actorUserId: string,
     handoutId: string,
     input: HandoutLineInput[],
-    opts: { allowReserved?: boolean } = {},
+    opts: { allowReserved?: boolean; skipDetail?: boolean; workerName?: string } = {},
   ) {
+    const t0 = Date.now()
     await this.inventorySettings.assertStockMutationsAllowed(tenantId)
     const h = await this.load(tenantId, handoutId)
     this.assertOpen(h)
@@ -602,25 +614,26 @@ export class WmsHandoutService {
       }))
       .filter((l) => l.variantId && l.qty > 0)
     if (!lines.length) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
+    const variantIds = [...new Set(lines.map((l) => l.variantId))]
     const variants = await this.prisma.variant.findMany({
-      where: { tenantId, id: { in: [...new Set(lines.map((l) => l.variantId))] } },
+      where: { tenantId, id: { in: variantIds } },
       select: { id: true, sku: true, title: true, isQuantityOffer: true },
     })
     // Dotations hand out physical items: a quantity offer ("2 pièces") has no stock to hand out.
     const offer = variants.find((v) => v.isQuantityOffer)
     if (offer) throw new BadRequestException(apiMessage('inventory.offerHasNoStock', { title: offer.title || offer.id }))
     const sku = new Map(variants.map((v) => [v.id, v.sku || v.id.slice(-6)]))
-    if (sku.size !== new Set(lines.map((l) => l.variantId)).size) {
+    if (sku.size !== variantIds.length) {
       throw new BadRequestException(apiMessage('inventory.variantNotFound'))
     }
-    // First dotation for a product/bundle auto-creates the 1× parcel model (PARCEL_ONLY).
-    await Promise.all(
-      [...sku.keys()].map((variantId) => this.prepack.ensureUnitTemplate(tenantId, variantId, actorUserId)),
-    )
-    // …and one format per offer (×2, ×3, …) so the packer can declare any size right away.
-    await this.prepack.syncFormats(tenantId, [...sku.keys()], actorUserId)
+    // syncFormats also ensures the 1× template — no separate per-variant ensureUnitTemplate round-trip.
+    const tTpl = Date.now()
+    await this.prepack.syncFormats(tenantId, variantIds, actorUserId)
+    this.logger.log(`[handout.addLines] syncFormats ${Date.now() - tTpl}ms variants=${variantIds.length}`)
     // The split by format: only existing formats of the product, never more units than handed out.
-    const formats = lines.some((l) => l.packPlan.length) ? await this.offers.formatSizesOf(tenantId, [...sku.keys()]) : null
+    const formats = lines.some((l) => l.packPlan.length)
+      ? await this.offers.formatSizesOf(tenantId, variantIds)
+      : null
     for (const l of lines) {
       if (!l.packPlan.length) continue
       const known = new Set(formats?.get(l.variantId) ?? [1])
@@ -631,18 +644,38 @@ export class WmsHandoutService {
         throw new BadRequestException(apiMessage('handout.planTooBig', { sku: sku.get(l.variantId)!, planned, qty: l.qty }))
       }
     }
+    const sourceKeys = [...new Set(lines.map((l) => l.fromLocationId ?? ''))]
     const sources = new Map<string, { id: string; code: string }>()
-    for (const l of lines) {
-      const key = l.fromLocationId ?? ''
-      if (!sources.has(key)) {
-        const loc = await this.prepack.assertReturnLocation(tenantId, h.warehouseId, l.fromLocationId)
+    await Promise.all(
+      sourceKeys.map(async (key) => {
+        const loc = await this.prepack.assertReturnLocation(
+          tenantId,
+          h.warehouseId,
+          key || null,
+        )
         sources.set(key, { id: loc.id, code: loc.code })
-      }
-    }
+      }),
+    )
     if (!opts.allowReserved) await this.assertNotTakingReserved(tenantId, h.warehouseId, lines, sku)
-    const worker = await this.workerName(tenantId, h.workerUserId)
+    const worker = opts.workerName ?? (await this.workerName(tenantId, h.workerUserId))
     const reason = storedReason('handoutOut', { worker })
+    const tTx = Date.now()
     await this.prisma.$transaction(async (tx) => {
+      const movements: Array<{
+        tenantId: string
+        variantId: string
+        warehouseId: string
+        locationFromId: string
+        locationToId: string
+        qty: number
+        handoutId: string
+        reason: string
+        reasonCode: string | null
+        reasonParams: Prisma.InputJsonValue | undefined
+        actorUserId: string | null
+      }> = []
+      const planRows: Array<{ lineId: string; size: number; bags: number }> = []
+
       for (const l of lines) {
         const from = sources.get(l.fromLocationId ?? '')!
         await this.prepack.moveUnits(tx, {
@@ -656,33 +689,81 @@ export class WmsHandoutService {
           actorUserId,
           handoutId: h.id,
           check: 'physical',
+          skipLedger: true,
           onShort: (available) =>
             new BadRequestException(
-              apiMessage('handout.physicalShort', { sku: sku.get(l.variantId)!, available, location: from.code, qty: l.qty }),
+              apiMessage('handout.physicalShort', {
+                sku: sku.get(l.variantId)!,
+                available,
+                location: from.code,
+                qty: l.qty,
+              }),
             ),
         })
+        movements.push({
+          tenantId,
+          variantId: l.variantId,
+          warehouseId: h.warehouseId,
+          locationFromId: from.id,
+          locationToId: h.locationId,
+          qty: l.qty,
+          handoutId: h.id,
+          reason: reason.reason,
+          reasonCode: reason.reasonCode ?? null,
+          reasonParams: reason.reasonParams
+            ? (reason.reasonParams as Prisma.InputJsonValue)
+            : undefined,
+          actorUserId: actorUserId ?? null,
+        })
+        const lineId = `hl_${h.id.slice(-8)}_${l.variantId}`
         await tx.$executeRaw`
           INSERT INTO "WmsHandoutLine" (id, "handoutId", "variantId", "qtyTaken", "packAs", "updatedAt")
-          VALUES (${`hl_${h.id.slice(-8)}_${l.variantId}`}, ${h.id}, ${l.variantId}, ${l.qty}::int, ${l.packAs}::int, CURRENT_TIMESTAMP)
+          VALUES (${lineId}, ${h.id}, ${l.variantId}, ${l.qty}::int, ${l.packAs}::int, CURRENT_TIMESTAMP)
           ON CONFLICT ("handoutId", "variantId")
           DO UPDATE SET "qtyTaken" = "WmsHandoutLine"."qtyTaken" + EXCLUDED."qtyTaken",
             "packAs" = COALESCE(EXCLUDED."packAs", "WmsHandoutLine"."packAs"),
             "updatedAt" = CURRENT_TIMESTAMP
         `
-        if (l.packPlan.length) {
-          const lineId = `hl_${h.id.slice(-8)}_${l.variantId}`
-          for (const p of l.packPlan) {
-            // A top-up adds to the earlier targets, like the quantity itself.
-            await tx.wmsHandoutLinePlan.upsert({
-              where: { lineId_size: { lineId, size: p.size } },
-              create: { lineId, size: p.size, bags: p.bags },
-              update: { bags: { increment: p.bags } },
-            })
-          }
+        for (const p of l.packPlan) {
+          planRows.push({ lineId, size: p.size, bags: p.bags })
+        }
+      }
+
+      if (movements.length) {
+        await tx.inventoryMovement.createMany({
+          data: movements.map((m) => ({
+            tenantId: m.tenantId,
+            variantId: m.variantId,
+            warehouseId: m.warehouseId,
+            locationFromId: m.locationFromId,
+            locationToId: m.locationToId,
+            type: InventoryMovementType.MOVE,
+            qty: m.qty,
+            handoutId: m.handoutId,
+            reason: m.reason,
+            reasonCode: m.reasonCode,
+            ...(m.reasonParams ? { reasonParams: m.reasonParams } : {}),
+            actorUserId: m.actorUserId,
+          })),
+        })
+      }
+      if (planRows.length) {
+        // One upsert-style insert for all plan bags (top-up increments).
+        for (const p of planRows) {
+          await tx.$executeRaw`
+            INSERT INTO "WmsHandoutLinePlan" (id, "lineId", size, bags)
+            VALUES (${`hp_${p.lineId}_${p.size}`}, ${p.lineId}, ${p.size}::int, ${p.bags}::int)
+            ON CONFLICT ("lineId", size)
+            DO UPDATE SET bags = "WmsHandoutLinePlan".bags + EXCLUDED.bags
+          `
         }
       }
     })
+    this.logger.log(
+      `[handout.addLines] tx ${Date.now() - tTx}ms total ${Date.now() - t0}ms lines=${lines.length}`,
+    )
     this.prepack.notify(tenantId, h.warehouseId)
+    if (opts.skipDetail) return null as unknown as Awaited<ReturnType<WmsHandoutService['detail']>>
     return this.detail(tenantId, h.id)
   }
 

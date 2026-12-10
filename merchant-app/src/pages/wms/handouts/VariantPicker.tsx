@@ -27,6 +27,8 @@ export function VariantPicker({
   /** Overrides the default « Chercher un produit » label. */
   label,
   searchLabel,
+  /** Hide the field label above the input (placeholder only). */
+  hideLabel,
 }: {
   warehouseId?: string | null
   onPick: (hit: VariantSearchHit) => void
@@ -35,6 +37,7 @@ export function VariantPicker({
   blockOutOfStock?: boolean
   label?: string
   searchLabel?: string
+  hideLabel?: boolean
 }) {
   const { token } = useAuth()
   const { t } = useI18n()
@@ -84,7 +87,7 @@ export function VariantPicker({
 
   return (
     <div>
-      <ModalFieldLabel htmlFor="handout-variant-search">{fieldLabel}</ModalFieldLabel>
+      {!hideLabel ? <ModalFieldLabel htmlFor="handout-variant-search">{fieldLabel}</ModalFieldLabel> : null}
       <div className="relative">
         <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input

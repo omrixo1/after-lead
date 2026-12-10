@@ -71,6 +71,8 @@ export type MoveUnitsArgs = {
   toBucket?: string
   check?: 'available' | 'physical'
   onShort?: (available: number) => Error
+  /** Caller will write ledger rows in bulk (createMany). */
+  skipLedger?: boolean
 }
 
 export type VariantLabel = {
@@ -265,6 +267,7 @@ export class WmsPrepackService implements OnModuleInit {
       toWarehouseId: a.warehouseId,
       qty: a.qty,
     })
+    if (a.skipLedger) return
     await tx.inventoryMovement.create({
       data: {
         tenantId: a.tenantId,
@@ -1801,10 +1804,15 @@ export class WmsPrepackService implements OnModuleInit {
     actorUserId?: string | null,
   ): Promise<FormatSyncResult> {
     const result: FormatSyncResult = { created: 0, reactivated: 0, deactivated: 0 }
-    for (const r of plan.reactivate) {
-      await this.prisma.wmsPackTemplate.update({ where: { id: r.templateId }, data: { active: true } })
-      result.reactivated += 1
+    if (plan.reactivate.length) {
+      await this.prisma.wmsPackTemplate.updateMany({
+        where: { tenantId, id: { in: plan.reactivate.map((r) => r.templateId) } },
+        data: { active: true },
+      })
+      result.reactivated = plan.reactivate.length
     }
+    // Creates still sequential (unique code allocation), but size-1 templates for the same
+    // batch share one ensure path via ensureUnitTemplate.
     for (const c of plan.create) {
       try {
         if (c.size === 1) await this.ensureUnitTemplate(tenantId, c.variantId, actorUserId)
@@ -1820,9 +1828,12 @@ export class WmsPrepackService implements OnModuleInit {
         if (!(err instanceof ConflictException)) throw err
       }
     }
-    for (const d of plan.deactivate) {
-      await this.prisma.wmsPackTemplate.update({ where: { id: d.templateId }, data: { active: false } })
-      result.deactivated += 1
+    if (plan.deactivate.length) {
+      await this.prisma.wmsPackTemplate.updateMany({
+        where: { tenantId, id: { in: plan.deactivate.map((d) => d.templateId) } },
+        data: { active: false },
+      })
+      result.deactivated = plan.deactivate.length
     }
     return result
   }

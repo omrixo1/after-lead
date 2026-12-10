@@ -163,7 +163,7 @@ async function pickWorker() {
 const input = (label: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
 
 const submitBtn = () =>
-  [...document.body.querySelectorAll('button')].find((b) => b.textContent?.startsWith('wmsHandout.open.submit'))!
+  [...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('wmsHandout.open.submit'))!
 
 describe('HandoutOpenDialog', () => {
   beforeEach(() => {
@@ -188,10 +188,14 @@ describe('HandoutOpenDialog', () => {
     await act(async () => {
       document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v2"]')!.click()
     })
-    typeInto(input('wmsHandout.open.bagsOf|n=3'), '40')
-    typeInto(input('wmsHandout.open.bagsOf|n=2'), '50')
-    const looseInputs = [...document.body.querySelectorAll<HTMLInputElement>('input[aria-label="wmsHandout.open.looseUnits"]')]
-    typeInto(looseInputs[1]!, '10')
+    typeInto(input('wmsHandout.plan.size|n=3'), '40')
+    typeInto(input('wmsHandout.plan.size|n=2'), '50')
+    // No-pack product uses a stepper: bump loose qty to 10.
+    const plus = [...document.body.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '+')
+    expect(plus).toBeTruthy()
+    for (let i = 0; i < 10; i++) {
+      await act(async () => plus!.click())
+    }
     expect(submitBtn()!.disabled).toBe(false)
     await act(async () => submitBtn()!.click())
     expect(openHandout).toHaveBeenCalledTimes(1)
@@ -221,36 +225,39 @@ describe('HandoutOpenDialog', () => {
     await act(async () => {
       document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v1"]')!.click()
     })
-    typeInto(input('wmsHandout.open.bagsOf|n=3'), '2')
+    typeInto(input('wmsHandout.plan.size|n=3'), '2')
     expect(submitBtn()!.disabled).toBe(true)
-    expect(document.body.textContent).toContain('wmsHandout.open.over')
+    expect(document.querySelector('[title*="wmsHandout.open.over"]')).toBeTruthy()
   })
 
-  it('shows define packs for admin when the product has no pack formats', async () => {
+  it('shows define packs in the row menu when the product has no pack formats', async () => {
+    installPointerCapture()
     mount()
     await pickWorker()
     await act(async () => {
       document.body.querySelector<HTMLButtonElement>('[data-testid="pick-nopack"]')!.click()
     })
-    expect(document.body.textContent).toContain('wmsHandout.open.noPackFormats')
-    expect(document.body.textContent).toContain('offers.definePacks')
+    const more = document.body.querySelector<HTMLButtonElement>('[aria-label="wmsHandout.open.more"]')
+    expect(more).toBeTruthy()
+    await act(async () => {
+      more!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }))
+      more!.click()
+    })
+    expect(document.body.textContent).toContain('wmsHandout.open.definePacks')
     const link = document.body.querySelector('a[href*="p3"]')
     expect(link).not.toBeNull()
   })
 
-  it('shows Remplir selon les commandes for every product line', async () => {
+  it('shows one Remplir selon les commandes button for the whole list', async () => {
     mount()
     await pickWorker()
+    expect(document.body.textContent).toContain('wmsHandout.open.fillAll')
     await act(async () => {
       document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v1"]')!.click()
     })
-    expect(document.body.textContent).toContain('wmsHandout.open.fillFromOrders')
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-testid="pick-nopack"]')!.click()
-    })
     const fills = [...document.body.querySelectorAll('button')].filter((b) =>
-      (b.textContent ?? '').includes('wmsHandout.open.fillFromOrders'),
+      (b.textContent ?? '').includes('wmsHandout.open.fillAll'),
     )
-    expect(fills.length).toBeGreaterThanOrEqual(2)
+    expect(fills.length).toBe(1)
   })
 })

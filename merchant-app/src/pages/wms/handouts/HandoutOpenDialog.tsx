@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { PackagePlus, X } from 'lucide-react'
-import { ImageThumb, toast } from '@afterlead/ui'
+import { AnimatePresence, motion } from 'motion/react'
+import { MoreHorizontal, PackagePlus, X } from 'lucide-react'
+import { ImageThumb, TweenNumber, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,12 @@ import {
   ModalFooter,
   ModalHeader,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   Select,
   SelectContent,
@@ -30,6 +37,7 @@ import { createEmployee } from '@/lib/team-api'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { ApiError } from '@/lib/api'
+import { splitLineTitle } from '@/lib/variant-display'
 import {
   addHandoutLines,
   fetchHandout,
@@ -54,27 +62,53 @@ import { VariantPicker } from './VariantPicker'
 type Draft = {
   variantId: string
   productId: string
+  /** Primary line (variant name when distinct). */
+  variantLabel: string
+  /** Secondary: product · SKU */
+  productLine: string
   title: string
   sku: string | null
   imageUrl: string | null
   sources: HandoutSource[] | null
   fromLocationId: string | null
-  /** Pack format sizes of this product (1 = unit, N = pack ×N). Always includes 1 for loose. */
   formats: number[]
-  /** Bags per format the packer must prepare (size 1 = loose units). */
   counts: Record<number, number>
+  /** Row is mid-submit. */
+  saving?: boolean
 }
 
-/** Morning handout (or top-up): scan / search products, pick the source location, hand them to a worker. */
 type Props = {
   open: boolean
   onClose: () => void
   warehouses: Array<{ id: string; name: string }>
   defaultWarehouseId: string | null
-  /** Set when completing an existing handout: worker and warehouse are fixed. */
   topUp?: { id: string; worker: { userId: string; name: string }; warehouseId: string } | null
   openHandouts: HandoutListItem[]
   onDone: (h: HandoutDetail) => void
+}
+
+const ADD_PACKER = '__add_packer__'
+
+function draftFromHit(hit: VariantSearchHit): Draft {
+  const split = splitLineTitle(hit.product.title, hit.title, hit.sku || hit.id)
+  const productLine = [split.product, hit.sku].filter(Boolean).join(' · ')
+  return {
+    variantId: hit.id,
+    productId: hit.product.id,
+    variantLabel: split.variant || split.product,
+    productLine,
+    title: hitTitle(hit),
+    sku: hit.sku,
+    imageUrl: hit.imageUrl ?? hit.product.imageUrl ?? null,
+    sources: null,
+    fromLocationId: null,
+    formats: [...new Set([1, ...(hit.formats ?? [])])].sort((a, b) => {
+      if (a === 1) return 1
+      if (b === 1) return -1
+      return b - a
+    }),
+    counts: {},
+  }
 }
 
 export function HandoutOpenDialog(props: Props) {
@@ -113,7 +147,7 @@ function OpenBody({
   const { t } = useI18n()
   const locationsOff = useLocationsOff()
   const canDefinePacks = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
-  const cardRefs = useRef<Record<string, HTMLLIElement | null>>({})
+  const rowRefs = useRef<Record<string, HTMLLIElement | null>>({})
   const [warehouseId, setWarehouseId] = useState<string>(topUp?.warehouseId ?? defaultWarehouseId ?? warehouses[0]?.id ?? '')
   const [workerId, setWorkerId] = useState(topUp?.worker.userId ?? '')
   const [lines, setLines] = useState<Draft[]>([])
@@ -123,6 +157,7 @@ function OpenBody({
   const [packerPhone, setPackerPhone] = useState('')
   const [packerBusy, setPackerBusy] = useState(false)
   const [reservedPrompt, setReservedPrompt] = useState<string | null>(null)
+  const [fillBusy, setFillBusy] = useState(false)
   const optional = `(${t('address.optional')})`
 
   const workersQ = useQuery({
@@ -131,14 +166,29 @@ function OpenBody({
     enabled: Boolean(token && scope && !topUp),
     staleTime: 5 * 60_000,
   })
+  const waitingQ = useQuery({
+    queryKey: scope
+      ? queryKeys.orders.wmsHandouts(scope, 'waiting', warehouseId || 'all')
+      : ['orders', 'handouts', 'waiting', 'off'],
+    queryFn: () => fetchPrepackWaiting(token!, warehouseId || undefined),
+    enabled: Boolean(token && scope && warehouseId),
+    staleTime: 30_000,
+  })
   const workers = workersQ.data ?? []
   const existing = !topUp && workerId ? openHandouts.find((h) => h.worker.userId === workerId && h.status === 'OPEN') : null
+
+  const waitingProductCount = useMemo(() => {
+    const formats = waitingQ.data?.formats ?? []
+    const ids = new Set(
+      formats.filter((f) => f.variantId && f.bags > 0 && f.unitsPerBag != null).map((f) => f.variantId!),
+    )
+    return ids.size
+  }, [waitingQ.data])
 
   async function savePacker() {
     if (!token || !packerName.trim()) return
     setPackerBusy(true)
     try {
-      // Same endpoint as Réglages › « Ajouter un employé » (no password = floor preparateur without app access).
       const w = await createEmployee(token, {
         fullName: packerName.trim(),
         role: 'PREPARATEUR',
@@ -160,26 +210,11 @@ function OpenBody({
   async function addHit(hit: VariantSearchHit) {
     if (!token || !warehouseId) return
     if (lines.some((l) => l.variantId === hit.id)) {
-      cardRefs.current[hit.id]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      rowRefs.current[hit.id]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       toast.info(t('wmsHandout.open.alreadyAdded'))
       return
     }
-    const draft: Draft = {
-      variantId: hit.id,
-      productId: hit.product.id,
-      title: hitTitle(hit),
-      sku: hit.sku,
-      imageUrl: hit.imageUrl ?? hit.product.imageUrl ?? null,
-      sources: null,
-      fromLocationId: null,
-      // Packs largest-first, loose ×1 last (« Sacs de 3 », « Sacs de 2 », « Unités en vrac »).
-      formats: [...new Set([1, ...(hit.formats ?? [])])].sort((a, b) => {
-        if (a === 1) return 1
-        if (b === 1) return -1
-        return b - a
-      }),
-      counts: {},
-    }
+    const draft = draftFromHit(hit)
     setLines((prev) => [...prev, draft])
     const sources = await fetchHandoutSources(token, warehouseId, hit.id).catch(() => [] as HandoutSource[])
     setLines((prev) =>
@@ -211,21 +246,97 @@ function OpenBody({
     return undefined
   })()
 
-  async function fillFromOrders(variantId: string) {
+  async function fillAllFromOrders() {
     if (!token || !warehouseId) return
-    const waiting = await fetchPrepackWaiting(token, warehouseId).catch(() => null)
-    if (!waiting) return
-    const rows = waiting.formats.filter((f) => f.variantId === variantId && f.unitsPerBag != null)
-    setLines((prev) =>
-      prev.map((l) => {
-        if (l.variantId !== variantId) return l
-        const counts = { ...l.counts }
-        for (const size of l.formats) {
-          const row = rows.find((r) => r.unitsPerBag === size)
-          if (row && row.bags > 0) counts[size] = row.bags
+    setFillBusy(true)
+    try {
+      const waiting = waitingQ.data ?? (await fetchPrepackWaiting(token, warehouseId))
+      const byVariant = new Map<
+        string,
+        { productName: string; sizes: Map<number, number>; formats: number[] }
+      >()
+      for (const f of waiting.formats) {
+        if (!f.variantId || f.unitsPerBag == null || f.bags <= 0) continue
+        const cur = byVariant.get(f.variantId) ?? {
+          productName: f.productName || f.name,
+          sizes: new Map<number, number>(),
+          formats: [1],
         }
-        return { ...l, counts }
-      }),
+        cur.sizes.set(f.unitsPerBag, (cur.sizes.get(f.unitsPerBag) ?? 0) + f.bags)
+        if (!cur.formats.includes(f.unitsPerBag)) cur.formats.push(f.unitsPerBag)
+        byVariant.set(f.variantId, cur)
+      }
+      if (!byVariant.size) {
+        toast.info(t('wmsHandout.open.fillEmpty'))
+        return
+      }
+      const next = [...lines]
+      const toFetch: string[] = []
+      for (const [variantId, info] of byVariant) {
+        const formats = [...new Set([1, ...info.formats])].sort((a, b) => {
+          if (a === 1) return 1
+          if (b === 1) return -1
+          return b - a
+        })
+        const counts: Record<number, number> = {}
+        for (const [size, bagsN] of info.sizes) counts[size] = bagsN
+        const existingRow = next.find((l) => l.variantId === variantId)
+        if (existingRow) {
+          existingRow.counts = { ...existingRow.counts, ...counts }
+          existingRow.formats = [...new Set([...existingRow.formats, ...formats])].sort((a, b) => {
+            if (a === 1) return 1
+            if (b === 1) return -1
+            return b - a
+          })
+        } else {
+          next.push({
+            variantId,
+            productId: variantId,
+            variantLabel: info.productName,
+            productLine: info.productName,
+            title: info.productName,
+            sku: null,
+            imageUrl: null,
+            sources: null,
+            fromLocationId: null,
+            formats,
+            counts,
+          })
+          toFetch.push(variantId)
+        }
+      }
+      setLines(next)
+      await Promise.all(
+        toFetch.map(async (variantId) => {
+          const sources = await fetchHandoutSources(token, warehouseId, variantId).catch(() => [] as HandoutSource[])
+          setLines((prev) =>
+            prev.map((l) =>
+              l.variantId === variantId
+                ? { ...l, sources, fromLocationId: sources[0]?.locationId ?? null }
+                : l,
+            ),
+          )
+        }),
+      )
+      toast.success(t('wmsHandout.open.fillDone', { n: byVariant.size }))
+    } catch (e) {
+      setError(errText(e, t('common.error')))
+    } finally {
+      setFillBusy(false)
+    }
+  }
+
+  function setCount(variantId: string, size: number, n: number) {
+    setLines((prev) =>
+      prev.map((x) =>
+        x.variantId === variantId ? { ...x, counts: { ...x.counts, [size]: Math.max(0, n) } } : x,
+      ),
+    )
+  }
+
+  function setLooseQty(variantId: string, n: number) {
+    setLines((prev) =>
+      prev.map((x) => (x.variantId === variantId ? { ...x, counts: { 1: Math.max(0, n) } } : x)),
     )
   }
 
@@ -236,6 +347,7 @@ function OpenBody({
       return
     }
     setBusy(true)
+    setLines((prev) => prev.map((l) => ({ ...l, saving: true })))
     setError(null)
     const payload = lines.map((l) => ({
       variantId: l.variantId,
@@ -285,6 +397,7 @@ function OpenBody({
       setError(errText(e, t('common.error')))
     } finally {
       setBusy(false)
+      setLines((prev) => prev.map((l) => ({ ...l, saving: false })))
     }
   }
 
@@ -295,10 +408,20 @@ function OpenBody({
     <>
       <ModalBody>
         {!topUp ? (
-          <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="grid gap-3">
             <div>
               <ModalFieldLabel>{t('wmsHandout.open.worker')}</ModalFieldLabel>
-              <Select value={workerId || '__pick__'} onValueChange={(v) => setWorkerId(v === '__pick__' ? '' : v)}>
+              <Select
+                value={addingPacker ? ADD_PACKER : workerId || '__pick__'}
+                onValueChange={(v) => {
+                  if (v === ADD_PACKER) {
+                    setAddingPacker(true)
+                    return
+                  }
+                  setAddingPacker(false)
+                  setWorkerId(v === '__pick__' ? '' : v)
+                }}
+              >
                 <SelectTrigger className="w-full" aria-label={t('wmsHandout.open.worker')}>
                   <SelectValue />
                 </SelectTrigger>
@@ -324,17 +447,10 @@ function OpenBody({
                       ))}
                     </SelectGroup>
                   ) : null}
+                  <SelectItem value={ADD_PACKER}>{t('wmsHandout.open.addPacker')}</SelectItem>
                 </SelectContent>
               </Select>
-              {!addingPacker ? (
-                <button
-                  type="button"
-                  className="mt-1.5 text-button text-sky-700 hover:underline dark:text-sky-300"
-                  onClick={() => setAddingPacker(true)}
-                >
-                  {t('wmsHandout.open.addPacker')}
-                </button>
-              ) : (
+              {addingPacker ? (
                 <div className="mt-3 grid gap-3">
                   <div>
                     <ModalFieldLabel htmlFor="handout-packer-name">{t('wmsHandout.open.packerName')}</ModalFieldLabel>
@@ -357,21 +473,32 @@ function OpenBody({
                     />
                   </div>
                   <div className="flex gap-2">
-                    <Button type="button" size="sm" loading={packerBusy} disabled={packerBusy || !packerName.trim()} onClick={() => void savePacker()}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      loading={packerBusy}
+                      disabled={packerBusy || !packerName.trim()}
+                      onClick={() => void savePacker()}
+                    >
                       {t('wmsHandout.open.packerSave')}
                     </Button>
-                    <Button type="button" size="sm" variant="secondary" disabled={packerBusy} onClick={() => setAddingPacker(false)}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={packerBusy}
+                      onClick={() => setAddingPacker(false)}
+                    >
                       {t('common.cancel')}
                     </Button>
                   </div>
                 </div>
-              )}
+              ) : null}
             </div>
-            {warehouses.length > 1 ? (
-              <div>
-                <ModalFieldLabel>{t('wmsHandout.open.warehouse')}</ModalFieldLabel>
+            <div className="flex flex-wrap items-center gap-2">
+              {warehouses.length > 1 ? (
                 <Select value={warehouseId} disabled={lines.length > 0} onValueChange={setWarehouseId}>
-                  <SelectTrigger className="w-full" aria-label={t('wmsHandout.open.warehouse')}>
+                  <SelectTrigger className="min-w-[10rem] flex-1" aria-label={t('wmsHandout.open.warehouse')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -382,8 +509,19 @@ function OpenBody({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-            ) : null}
+              ) : null}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="shrink-0"
+                loading={fillBusy}
+                disabled={fillBusy || !warehouseId || waitingProductCount === 0}
+                onClick={() => void fillAllFromOrders()}
+              >
+                {t('wmsHandout.open.fillAll', { n: waitingProductCount })}
+              </Button>
+            </div>
           </div>
         ) : null}
         {existing ? (
@@ -392,137 +530,170 @@ function OpenBody({
           </p>
         ) : null}
 
-        {lines.length > 0 ? (
-          <ul className="grid gap-2">
+        <ul className="grid gap-0">
+          <AnimatePresence initial={false}>
             {lines.map((l) => {
               const physical = physicalOf(l)
               const qty = lineQty(l)
               const over = qty > physical
               const packs = hasPackFormats(l.formats)
               return (
-                <li
+                <motion.li
                   key={l.variantId}
                   ref={(el) => {
-                    cardRefs.current[l.variantId] = el
+                    rowRefs.current[l.variantId] = el
                   }}
-                  className="grid gap-2 rounded-[10px] border border-neutral-200 p-3 dark:border-[#222227]"
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18 }}
+                  className={cn(
+                    'flex h-[52px] items-center gap-2 overflow-hidden border-b border-neutral-100 px-0 dark:border-white/[0.06]',
+                    l.saving && 'opacity-70',
+                  )}
                 >
-                  <div className="flex items-center gap-2">
-                    <ImageThumb src={l.imageUrl ?? undefined} name={l.title} size={32} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{l.title}</p>
-                      {l.sku ? <p className="truncate text-body-sm text-neutral-500">{l.sku}</p> : null}
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('wmsHandout.open.remove')}
-                      onClick={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
-                    >
-                      <X className="size-4" />
-                    </Button>
+                  <ImageThumb src={l.imageUrl ?? undefined} name={l.variantLabel} size={32} />
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                      {l.variantLabel}
+                    </p>
+                    <p className="truncate text-body-xs text-neutral-500 dark:text-neutral-400">
+                      {l.productLine}
+                      {l.saving ? ` · ${t('wmsHandout.open.rowSaving')}` : null}
+                    </p>
                   </div>
-                  {!locationsOff ? (
-                    <div>
-                      <ModalFieldLabel>{t('wmsHandout.open.from')}</ModalFieldLabel>
-                      <Select
-                        value={l.fromLocationId ?? '__none__'}
-                        disabled={!l.sources?.length}
-                        onValueChange={(v) =>
-                          setLines((prev) =>
-                            prev.map((x) => (x.variantId === l.variantId ? { ...x, fromLocationId: v === '__none__' ? null : v } : x)),
-                          )
-                        }
-                      >
-                        <SelectTrigger className="w-full" aria-label={t('wmsHandout.open.from')}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {l.sources && !l.sources.length ? (
-                            <SelectItem value="__none__">{t('wmsHandout.open.noSource')}</SelectItem>
-                          ) : null}
-                          {!l.fromLocationId && l.sources?.length ? (
-                            <SelectItem value="__none__" disabled>
-                              {t('wmsHandout.open.from')}
-                            </SelectItem>
-                          ) : null}
-                          {(l.sources ?? []).map((s) => (
-                            <SelectItem key={s.locationId} value={s.locationId}>
-                              {t('wmsHandout.open.source', { code: s.code, n: s.physical })}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+
+                  {packs ? (
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      {l.formats.map((size) => (
+                        <label key={size} className="flex items-center gap-1 text-body-xs text-neutral-500">
+                          <span className="tabular-nums">
+                            {size === 1 ? t('wmsHandout.open.looseShort') : t('wmsHandout.plan.size', { n: size })}
+                          </span>
+                          <QtyInput
+                            label={
+                              size === 1
+                                ? t('wmsHandout.open.looseShort')
+                                : t('wmsHandout.plan.size', { n: size })
+                            }
+                            value={l.counts[size] ?? 0}
+                            min={0}
+                            className="h-8 w-12"
+                            disabled={busy}
+                            onChange={(n) => setCount(l.variantId, size, n)}
+                          />
+                        </label>
+                      ))}
+                      <span className="text-body-xs tabular-nums text-neutral-500">
+                        = {qty} {t('wmsHandout.open.unitsShort')}
+                      </span>
                     </div>
-                  ) : null}
-                  {!packs ? (
-                    <p className="text-body-sm text-neutral-500">
-                      {t('wmsHandout.open.noPackFormats')}
-                      {canDefinePacks ? (
-                        <>
-                          {' · '}
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="icon"
+                        className="size-8"
+                        disabled={busy || (l.counts[1] ?? 0) <= 0}
+                        aria-label="−"
+                        onClick={() => setLooseQty(l.variantId, (l.counts[1] ?? 0) - 1)}
+                      >
+                        −
+                      </Button>
+                      <span className="min-w-[1.5rem] text-center text-sm font-medium tabular-nums">
+                        {l.counts[1] ?? 0}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="icon"
+                        className="size-8"
+                        disabled={busy}
+                        aria-label="+"
+                        onClick={() => setLooseQty(l.variantId, (l.counts[1] ?? 0) + 1)}
+                      >
+                        +
+                      </Button>
+                    </div>
+                  )}
+
+                  <span
+                    className={cn(
+                      'shrink-0 text-body-xs tabular-nums',
+                      over ? 'text-red-600 dark:text-red-400' : 'text-neutral-500',
+                    )}
+                  >
+                    / {physical} {t('wmsHandout.open.inStock')}
+                  </span>
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 shrink-0"
+                        aria-label={t('wmsHandout.open.more')}
+                        disabled={busy}
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {!packs && canDefinePacks ? (
+                        <DropdownMenuItem asChild>
                           <a
                             href={`/app/products/${encodeURIComponent(l.productId)}?tab=offres`}
                             target="_blank"
                             rel="noreferrer"
-                            className="font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
                           >
-                            {t('offers.definePacks')}
+                            {t('wmsHandout.open.definePacks')}
                           </a>
-                        </>
+                        </DropdownMenuItem>
                       ) : null}
-                    </p>
-                  ) : null}
-                  <button
+                      {!locationsOff && l.sources && l.sources.length > 1
+                        ? l.sources.map((s) => (
+                            <DropdownMenuItem
+                              key={s.locationId}
+                              onSelect={() =>
+                                setLines((prev) =>
+                                  prev.map((x) =>
+                                    x.variantId === l.variantId
+                                      ? { ...x, fromLocationId: s.locationId }
+                                      : x,
+                                  ),
+                                )
+                              }
+                            >
+                              {t('wmsHandout.open.source', { code: s.code, n: s.physical })}
+                            </DropdownMenuItem>
+                          ))
+                        : null}
+                      <DropdownMenuItem
+                        onSelect={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
+                      >
+                        {t('wmsHandout.open.remove')}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+
+                  <Button
                     type="button"
-                    className="w-fit text-button text-sky-700 hover:underline dark:text-sky-300"
-                    onClick={() => void fillFromOrders(l.variantId)}
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0"
+                    aria-label={t('wmsHandout.open.remove')}
+                    disabled={busy}
+                    onClick={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
                   >
-                    {t('wmsHandout.open.fillFromOrders')}
-                  </button>
-                  <div className="flex flex-wrap items-end gap-3" role="group" aria-label={t('wmsHandout.plan.title')}>
-                    {l.formats.map((size) => {
-                      const formatLabel =
-                        size === 1 ? t('wmsHandout.open.looseUnits') : t('wmsHandout.open.bagsOf', { n: size })
-                      return (
-                        <div key={size}>
-                          <ModalFieldLabel>{formatLabel}</ModalFieldLabel>
-                          <QtyInput
-                            label={formatLabel}
-                            value={l.counts[size] ?? 0}
-                            min={0}
-                            className="w-16"
-                            onChange={(n) =>
-                              setLines((prev) =>
-                                prev.map((x) =>
-                                  x.variantId === l.variantId ? { ...x, counts: { ...x.counts, [size]: n } } : x,
-                                ),
-                              )
-                            }
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p
-                      className={cn('text-body-md font-medium tabular-nums', over && 'text-red-600 dark:text-red-400')}
-                      aria-live="polite"
-                    >
-                      {t('wmsHandout.open.unitsToHand', { n: qty })}
-                    </p>
-                    <p className={cn('text-body-sm tabular-nums text-neutral-500', over && 'text-red-600 dark:text-red-400')}>
-                      {l.sources && !l.sources.length
-                        ? t('wmsHandout.open.noSource')
-                        : t('wmsHandout.open.stockOnly', { n: physical })}
-                    </p>
-                  </div>
-                  {over ? <ModalFieldHelp error>{t('wmsHandout.open.over', { n: physical })}</ModalFieldHelp> : null}
-                </li>
+                    <X className="size-4" />
+                  </Button>
+                </motion.li>
               )
             })}
-          </ul>
-        ) : null}
+          </AnimatePresence>
+        </ul>
 
         <VariantPicker
           warehouseId={warehouseId}
@@ -530,22 +701,29 @@ function OpenBody({
           autoFocus={Boolean(topUp)}
           inlineResults
           blockOutOfStock
-          label={lines.length > 0 ? t('wmsHandout.open.addAnother') : t('wmsHandout.open.search')}
+          hideLabel
+          searchLabel={t('wmsHandout.open.addOrScan')}
         />
 
         {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
       </ModalBody>
       <ModalFooter
         hint={
-          lines.length > 0
-            ? t('wmsHandout.open.totals', { products: lines.length, units, bags })
-            : undefined
+          lines.length > 0 ? (
+            <span className="tabular-nums">
+              <TweenNumber value={lines.length} /> {t('wmsHandout.open.productsWord')}
+              {' · '}
+              <TweenNumber value={units} /> {t('wmsHandout.open.unitsWord')}
+              {' · '}
+              <TweenNumber value={bags} /> {t('wmsHandout.open.bagsWord')}
+            </span>
+          ) : undefined
         }
         cancelLabel={t('common.cancel')}
         onCancel={() => {
           if (!busy) onClose()
         }}
-        confirmLabel={busy ? t('wmsHandout.open.opening') : t('wmsHandout.open.submit', { n: units })}
+        confirmLabel={busy ? t('wmsHandout.open.opening') : t('wmsHandout.open.submit')}
         confirmDisabled={busy || !lines.length || invalid || (!topUp && (!workerId || !warehouseId))}
         confirmDisabledReason={disabledReason}
         confirmLoading={busy}
@@ -568,4 +746,3 @@ function OpenBody({
     </>
   )
 }
-
