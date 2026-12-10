@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { ClipboardCheck, Printer } from 'lucide-react'
-import { HelpTooltip, ImageThumb, RollingNumber, toast } from '@afterlead/ui'
+import { HelpTooltip, ImageThumb, RollingNumber, SkeletonBar, toast } from '@afterlead/ui'
 import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
 
 import { useAuth } from '@/auth/auth-context'
@@ -46,16 +46,29 @@ import {
   reconcileRow,
   type FinishRow,
 } from './handout-finish'
+import { useHandoutDetail } from './handout-queries'
 import { printHandoutSlip } from './handout-print'
 import { Stepper } from './handout-ui'
 import { errText, templateContents } from './handout-utils'
 import { timedFinishSave } from './prep-timing'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
+export type RetourSeed = {
+  worker: { userId: string; name: string }
+  warehouse: { id: string; name: string }
+  openedAt: string
+  totals: { taken: number }
+}
+
 type Props = {
   open: boolean
   onClose: () => void
-  handout: HandoutDetail | null
+  /** Opens immediately; detail loads inside (prefetch on row hover). */
+  handoutId: string | null
+  /** List-row snapshot for the header while detail loads. */
+  seed?: RetourSeed | null
+  /** Already-fetched detail (drawer / close-first) — seeds the query cache. */
+  initial?: HandoutDetail | null
   onDone: (h: HandoutDetail) => void
   /** Shift over / previous day → Clôturer is primary. */
   overdue?: boolean
@@ -74,16 +87,16 @@ function productLabels(line: HandoutDetail['lines'][number]) {
 
 /**
  * Unified « Retour »: declare bags mid-shift (Enregistrer) or close the handout (Clôturer).
- * One server transaction either way; bags promote awaiting orders FIFO.
+ * Opens immediately with a skeleton; detail loads (or arrives from prefetch) inside.
  */
 export function HandoutFinishDialog(props: Props) {
   const [busy, setBusy] = useState(false)
   return (
-    <Modal open={props.open && props.handout != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
+    <Modal open={props.open && props.handoutId != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
       <ModalContent size="lg" anchor="top" className="sm:!max-w-[860px]">
-        {props.open && props.handout != null ? (
+        {props.open && props.handoutId != null ? (
           <TooltipProvider delayDuration={200}>
-            <RetourBody key={props.handout.id} {...props} handout={props.handout} busy={busy} setBusy={setBusy} />
+            <RetourShell key={props.handoutId} {...props} handoutId={props.handoutId} busy={busy} setBusy={setBusy} />
           </TooltipProvider>
         ) : null}
       </ModalContent>
@@ -91,26 +104,148 @@ export function HandoutFinishDialog(props: Props) {
   )
 }
 
-function RetourBody({
-  open,
+function RetourShell({
+  handoutId,
+  seed,
+  initial,
   onClose,
-  handout,
   onDone,
   overdue = false,
   busy,
   setBusy,
-}: Props & { handout: HandoutDetail; busy: boolean; setBusy: (b: boolean) => void }) {
+}: Props & { handoutId: string; busy: boolean; setBusy: (b: boolean) => void }) {
+  const { t } = useI18n()
+  const detailQ = useHandoutDetail(handoutId, { initialData: initial ?? null })
+  const handout = detailQ.data
+  const titleName = handout?.worker.name ?? seed?.worker.name ?? ''
+  const openedAt = handout?.openedAt ?? seed?.openedAt
+  const taken = handout?.totals.taken ?? seed?.totals.taken ?? 0
+
+  if (detailQ.isError && !handout) {
+    return (
+      <>
+        <ModalHeader
+          tone="danger"
+          icon={<ClipboardCheck className="size-4" strokeWidth={2} />}
+          title={t('wmsHandout.retour.title', { name: titleName, ofName: frenchDe(titleName || '…') })}
+          onClose={onClose}
+        />
+        <ModalBody>
+          <ModalFieldHelp error>{errText(detailQ.error, t('common.error'))}</ModalFieldHelp>
+        </ModalBody>
+        <ModalFooter cancelLabel={t('common.close')} onCancel={onClose} />
+      </>
+    )
+  }
+
+  if (!handout) {
+    return (
+      <>
+        <ModalHeader
+          tone={overdue ? 'danger' : 'default'}
+          icon={<ClipboardCheck className="size-4" strokeWidth={2} />}
+          title={
+            <span className="inline-flex items-center gap-1.5">
+              <span>{t('wmsHandout.retour.title', { name: titleName, ofName: frenchDe(titleName || '…') })}</span>
+              <HelpTooltip text={t('wmsHandout.retour.intro')} />
+            </span>
+          }
+          description={
+            openedAt
+              ? t('wmsHandout.retour.subtitle', { when: formatAppDateTime(openedAt), taken })
+              : undefined
+          }
+          onClose={onClose}
+        />
+        <ModalBody className="gap-3">
+          <RetourTableSkeleton />
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('common.cancel')}
+          onCancel={onClose}
+          confirmLabel={t('wmsHandout.retour.save')}
+          confirmDisabled
+        />
+      </>
+    )
+  }
+
+  return (
+    <RetourBody
+      handout={handout}
+      onClose={onClose}
+      onDone={onDone}
+      overdue={overdue}
+      busy={busy}
+      setBusy={setBusy}
+    />
+  )
+}
+
+function RetourTableSkeleton() {
+  return (
+    <div className="overflow-hidden rounded-xl border border-surface-border">
+      <table className="w-full min-w-[720px] text-sm">
+        <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
+          <tr className="border-b border-surface-border bg-surface-2/80">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <th key={i} className="px-2 py-2">
+                <SkeletonBar width={i === 0 ? '40%' : '60%'} className="h-3" />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <tr key={i} className="h-[52px] border-t border-neutral-100 dark:border-white/[0.06]">
+              <td className="px-2 py-1.5">
+                <div className="flex items-center gap-2">
+                  <SkeletonBar width={32} className="h-8 shrink-0 rounded-md" />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <SkeletonBar width="70%" className="h-3" />
+                    <SkeletonBar width="40%" className="h-2.5" />
+                  </div>
+                </div>
+              </td>
+              {Array.from({ length: 6 }).map((__, j) => (
+                <td key={j} className="px-2 py-1.5">
+                  <SkeletonBar width="50%" className="ms-auto h-3" />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function RetourBody({
+  handout,
+  onClose,
+  onDone,
+  overdue = false,
+  busy,
+  setBusy,
+}: {
+  handout: HandoutDetail
+  onClose: () => void
+  onDone: (h: HandoutDetail) => void
+  overdue?: boolean
+  busy: boolean
+  setBusy: (b: boolean) => void
+}) {
   const { token } = useAuth()
   const scope = useQueryScope()
   const { t, locale } = useI18n()
   const locationsOff = useLocationsOff()
-  const { locations } = useReturnLocations(handout.warehouse.id, open && !locationsOff)
+  const { locations } = useReturnLocations(handout.warehouse.id, !locationsOff)
   const [rows, setRows] = useState<Record<string, FinishRow>>({})
   const [mixed, setMixed] = useState<Record<string, number>>({})
   const [toLocationId, setToLocationId] = useState('')
   const [gapReason, setGapReason] = useState<HandoutGapReason | ''>('')
   const [gapNote, setGapNote] = useState('')
-  const [chargeGap, setChargeGap] = useState(true)
+  const [chargeGap, setChargeGap] = useState(false)
   const [damageNote, setDamageNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [closed, setClosed] = useState<HandoutDetail | null>(null)
@@ -357,16 +492,6 @@ function RetourBody({
                               {labels.productLine ? (
                                 <p className="truncate text-body-xs text-muted-foreground">{labels.productLine}</p>
                               ) : null}
-                              {left > 0 ? (
-                                <button
-                                  type="button"
-                                  className="mt-0.5 text-body-xs text-primary underline-offset-2 hover:underline"
-                                  disabled={busy}
-                                  onClick={() => restGood(l.variantId)}
-                                >
-                                  {t('wmsHandout.retour.restGood')}
-                                </button>
-                              ) : null}
                             </div>
                           </div>
                         </td>
@@ -395,13 +520,25 @@ function RetourBody({
                           </div>
                         </td>
                         <td className="px-2 py-1.5 text-end">
-                          <Stepper
-                            label={t('wmsHandout.finish.loose')}
-                            value={r.good}
-                            invalid={left < 0}
-                            disabled={busy || l.held <= 0}
-                            onChange={(n) => patch(l.variantId, { good: n })}
-                          />
+                          <div className="inline-flex flex-col items-end gap-0.5">
+                            <Stepper
+                              label={t('wmsHandout.finish.loose')}
+                              value={r.good}
+                              invalid={left < 0}
+                              disabled={busy || l.held <= 0}
+                              onChange={(n) => patch(l.variantId, { good: n })}
+                            />
+                            {left > 0 ? (
+                              <button
+                                type="button"
+                                className="max-w-[9rem] text-end text-body-xs leading-tight text-primary underline-offset-2 hover:underline"
+                                disabled={busy}
+                                onClick={() => restGood(l.variantId)}
+                              >
+                                {t('wmsHandout.retour.restGood')}
+                              </button>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="px-2 py-1.5 text-end">
                           <Stepper
@@ -452,17 +589,6 @@ function RetourBody({
             </table>
           </div>
         )}
-
-        {stillHeld > 0 ? (
-          <button
-            type="button"
-            className="self-start text-body-sm text-primary underline-offset-2 hover:underline"
-            disabled={busy}
-            onClick={restGoodAll}
-          >
-            {t('wmsHandout.retour.restGoodAll')}
-          </button>
-        ) : null}
 
         {!locationsOff && goodNow > 0 ? (
           <div className="max-w-xs">
@@ -568,13 +694,25 @@ function RetourBody({
       </ModalBody>
       <ModalFooter
         hint={
-          <FooterSummary
-            bags={bagsDeclared}
-            good={goodNow}
-            damaged={damagedNow}
-            held={stillHeld}
-            name={titleName}
-          />
+          <span className="flex flex-col gap-0.5">
+            <FooterSummary
+              bags={bagsDeclared}
+              good={goodNow}
+              damaged={damagedNow}
+              held={stillHeld}
+              name={titleName}
+            />
+            {stillHeld > 0 ? (
+              <button
+                type="button"
+                className="self-start text-body-xs text-primary underline-offset-2 hover:underline"
+                disabled={busy}
+                onClick={restGoodAll}
+              >
+                {t('wmsHandout.retour.restGoodAll')}
+              </button>
+            ) : null}
+          </span>
         }
         cancelLabel={t('common.cancel')}
         onCancel={close}

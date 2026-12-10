@@ -1195,7 +1195,18 @@ function OpenShell({
       />
       <HandoutFinishDialog
         open={finishHandout != null}
-        handout={finishHandout}
+        handoutId={finishHandout?.id ?? null}
+        seed={
+          finishHandout
+            ? {
+                worker: finishHandout.worker,
+                warehouse: finishHandout.warehouse,
+                openedAt: finishHandout.openedAt,
+                totals: { taken: finishHandout.totals.taken },
+              }
+            : null
+        }
+        initial={finishHandout}
         overdue
         onClose={() => setFinishHandout(null)}
         onDone={(h) => {

@@ -41,7 +41,7 @@ import {
 
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { HandoutOpenDialog, type HandoutSeedLine } from './HandoutOpenDialog'
-import { usePrepackWaiting } from './handout-queries'
+import { usePrefetchHandout, usePrepackWaiting } from './handout-queries'
 import { ToPackPanel } from './ToPackPanel'
 import { HandoutFinishDialog } from './HandoutFinishDialog'
 import { printHandoutSlip } from './handout-print'
@@ -52,7 +52,18 @@ const FILTER_CLASS = 'h-9 min-w-[9rem] rounded-lg border border-surface-border b
 type Dialogs =
   | { kind: 'open'; seed?: HandoutSeedLine[] }
   | { kind: 'topUp'; handout: HandoutDetail }
-  | { kind: 'finish'; handout: HandoutDetail; overdue?: boolean }
+  | {
+      kind: 'finish'
+      handoutId: string
+      seed: {
+        worker: HandoutListItem['worker']
+        warehouse: HandoutListItem['warehouse']
+        openedAt: string
+        totals: { taken: number }
+      }
+      initial?: HandoutDetail | null
+      overdue?: boolean
+    }
   | null
 
 function seedFromFormat(f: PrepackWaiting['formats'][number]): HandoutSeedLine | null {
@@ -80,6 +91,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   const [dialog, setDialog] = useState<Dialogs>(null)
   const [closedOpen, setClosedOpen] = useState(false)
   const packersRef = useRef<HTMLElement | null>(null)
+  const prefetchHandout = usePrefetchHandout()
   useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
 
   const legacyTab = params.get('tab')
@@ -388,11 +400,20 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
                         h={h}
                         overdue={overdueById.get(h.id)}
                         onOpen={(id) => set({ h: id })}
-                        onRetour={() => {
-                          void fetchHandoutThen(token!, h.id, (detail) =>
-                            setDialog({ kind: 'finish', handout: detail, overdue: Boolean(overdueById.get(h.id)) }),
-                          )
-                        }}
+                        onPrefetch={() => prefetchHandout(h.id)}
+                        onRetour={() =>
+                          setDialog({
+                            kind: 'finish',
+                            handoutId: h.id,
+                            seed: {
+                              worker: h.worker,
+                              warehouse: h.warehouse,
+                              openedAt: h.openedAt,
+                              totals: { taken: h.totals.taken },
+                            },
+                            overdue: Boolean(overdueById.get(h.id)),
+                          })
+                        }
                       />
                     ))}
                   </AnimatePresence>
@@ -446,7 +467,18 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         onClose={() => set({ h: null })}
         onTopUp={(h) => setDialog({ kind: 'topUp', handout: h })}
         onRetour={(h) =>
-          setDialog({ kind: 'finish', handout: h, overdue: Boolean(overdueById.get(h.id)) })
+          setDialog({
+            kind: 'finish',
+            handoutId: h.id,
+            seed: {
+              worker: h.worker,
+              warehouse: h.warehouse,
+              openedAt: h.openedAt,
+              totals: { taken: h.totals.taken },
+            },
+            initial: h,
+            overdue: Boolean(overdueById.get(h.id)),
+          })
         }
       />
 
@@ -472,23 +504,15 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
       />
       <HandoutFinishDialog
         open={dialog?.kind === 'finish'}
-        handout={dialog?.kind === 'finish' ? dialog.handout : null}
+        handoutId={dialog?.kind === 'finish' ? dialog.handoutId : null}
+        seed={dialog?.kind === 'finish' ? dialog.seed : null}
+        initial={dialog?.kind === 'finish' ? dialog.initial ?? null : null}
         overdue={dialog?.kind === 'finish' ? Boolean(dialog.overdue) : false}
         onClose={() => setDialog(null)}
         onDone={refreshed}
       />
     </section>
   )
-}
-
-async function fetchHandoutThen(
-  token: string,
-  id: string,
-  then: (h: HandoutDetail) => void,
-) {
-  const { fetchHandout } = await import('@/lib/wms-handout-api')
-  const h = await fetchHandout(token, id)
-  then(h)
 }
 
 function KpiStrip({
@@ -557,11 +581,13 @@ function HandoutRow({
   overdue,
   onOpen,
   onRetour,
+  onPrefetch,
 }: {
   h: HandoutListItem
   overdue?: OverdueHandout
   onOpen: (id: string) => void
   onRetour?: () => void
+  onPrefetch?: () => void
 }) {
   const { t } = useI18n()
   const taken = h.totals.taken
@@ -582,6 +608,8 @@ function HandoutRow({
         !isOpen && gap > 0 && 'bg-red-50/60 dark:bg-red-950/20',
       )}
       onClick={() => onOpen(h.id)}
+      onMouseEnter={onPrefetch}
+      onFocus={onPrefetch}
     >
       <td className="px-3 py-2.5">
         <div className="flex items-center gap-2">

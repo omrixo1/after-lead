@@ -210,10 +210,16 @@ export class WmsHandoutService {
   // ——— Views ———
 
   async detail(tenantId: string, id: string) {
+    const t0 = Date.now()
+    // One JOIN round-trip for handout + lines/plan + batches + damages (relationJoins), then users + labels in parallel.
     const h = await this.prisma.wmsHandout.findFirst({
+      relationLoadStrategy: 'join',
       where: { id, tenantId },
       include: {
-        lines: { orderBy: { createdAt: 'asc' } },
+        lines: {
+          orderBy: { createdAt: 'asc' },
+          include: { plan: { orderBy: { size: 'asc' }, select: { size: true, bags: true } } },
+        },
         location: { select: { id: true, code: true, barcode: true } },
         warehouse: { select: { id: true, name: true } },
         prepackBatches: {
@@ -224,21 +230,34 @@ export class WmsHandoutService {
             },
           },
         },
-        damageReports: { orderBy: { createdAt: 'asc' } },
+        damageReports: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            variantId: true,
+            qty: true,
+            reasonCode: true,
+            note: true,
+            photoStorageKey: true,
+            createdAt: true,
+          },
+        },
       },
     })
     if (!h) throw new NotFoundException(apiMessage('handout.notFound'))
     const userIds = [h.workerUserId, h.openedByUserId, h.closedByUserId].filter((x): x is string => !!x)
+    const variantIds = [...new Set([...h.lines.map((l) => l.variantId), ...h.damageReports.map((d) => d.variantId)])]
     const [users, labels] = await Promise.all([
-      this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true, email: true } }),
-      this.prepack.variantLabels([...h.lines.map((l) => l.variantId), ...h.damageReports.map((d) => d.variantId)]),
+      userIds.length
+        ? this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true, email: true } })
+        : Promise.resolve([] as Array<{ id: string; fullName: string | null; email: string }>),
+      this.prepack.variantLabels(variantIds),
     ])
-    const name = (uid: string | null) => {
+    const nameOf = (uid: string | null) => {
       if (!uid) return null
       const u = users.find((x) => x.id === uid)
       return u ? u.fullName?.trim() || u.email : null
     }
-    const plans = await this.planOf(h.lines.map((l) => l.id))
     // Parcels already declared per (product, format): what the packer actually did against the targets.
     const doneOf = new Map<string, number>()
     for (const b of h.prepackBatches) {
@@ -258,7 +277,7 @@ export class WmsHandoutService {
       lost: l.qtyLost,
       held: heldOf(l),
       packAs: l.packAs,
-      plan: (plans.get(l.id) ?? []).map((p) => ({ ...p, done: doneOf.get(`${l.variantId}:${p.size}`) ?? 0 })),
+      plan: (l.plan ?? []).map((p) => ({ size: p.size, bags: p.bags, done: doneOf.get(`${l.variantId}:${p.size}`) ?? 0 })),
       // What the packer really declared, whatever the morning plan said (shown once the handout is closed).
       declared: [...doneOf.entries()]
         .filter(([key]) => key.startsWith(`${l.variantId}:`))
@@ -267,18 +286,18 @@ export class WmsHandoutService {
     }))
     const sum = (k: 'taken' | 'prepacked' | 'returnedGood' | 'returnedDamaged' | 'lost' | 'held') =>
       lines.reduce((s, l) => s + l[k], 0)
-    return {
+    const result = {
       id: h.id,
       status: h.status,
       warehouse: h.warehouse,
-      worker: { userId: h.workerUserId, name: name(h.workerUserId) ?? h.workerUserId },
+      worker: { userId: h.workerUserId, name: nameOf(h.workerUserId) ?? h.workerUserId },
       location: h.location,
       shiftDate: h.shiftDate.toISOString().slice(0, 10),
       shift: h.shift,
       openedAt: h.openedAt,
-      openedBy: name(h.openedByUserId),
+      openedBy: nameOf(h.openedByUserId),
       closedAt: h.closedAt,
-      closedBy: name(h.closedByUserId),
+      closedBy: nameOf(h.closedByUserId),
       closeNote: h.closeNote,
       lines,
       totals: {
@@ -307,6 +326,8 @@ export class WmsHandoutService {
         createdAt: d.createdAt,
       })),
     }
+    this.logger.log(`[handout.detail] ${Date.now() - t0}ms id=${id} lines=${lines.length}`)
+    return result
   }
 
   /**
