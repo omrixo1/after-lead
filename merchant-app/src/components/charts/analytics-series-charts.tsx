@@ -10,6 +10,7 @@ import {
   type ChartGroupBy,
   type ChartSeriesDef,
 } from '@/components/charts'
+import { AnalyticsSegmented } from '@/components/analytics'
 import { useI18n } from '@/lib/i18n'
 
 type SeriesPoint = {
@@ -19,8 +20,11 @@ type SeriesPoint = {
   cancelled?: number
   delivered?: number
   revenue?: number
+  ordersAmount?: number
   orders?: number
 }
+
+type RevenueMode = 'delivered' | 'all'
 
 function rangeDaysOf(series: SeriesPoint[]): number {
   if (series.length < 2) return series.length
@@ -36,14 +40,18 @@ export function AnalyticsSeriesCharts({
   loading,
   error,
   onRetry,
+  /** Show CA line with « livrées / toutes » toggle (Commandes). */
+  revenueToggle = false,
 }: {
   series: unknown
   loading?: boolean
   error?: string | null
   onRetry?: () => void
+  revenueToggle?: boolean
 }) {
   const { t, locale } = useI18n()
   const [groupBy, setGroupBy] = useState<ChartGroupBy>('status')
+  const [revenueMode, setRevenueMode] = useState<RevenueMode>('all')
   const series = (Array.isArray(raw) ? raw : []) as SeriesPoint[]
   const rangeDays = rangeDaysOf(series)
 
@@ -65,18 +73,36 @@ export function AnalyticsSeriesCharts({
     [t],
   )
 
+  const caKey = revenueMode === 'delivered' ? 'revenue' : 'ordersAmount'
   const revenueSeriesDefs: ChartSeriesDef[] = useMemo(
     () => [
       {
-        key: 'revenue',
-        label: t('analytics.chart.revenue'),
+        key: caKey,
+        label:
+          revenueMode === 'delivered'
+            ? t('analytics.chart.revenueDelivered')
+            : t('analytics.chart.revenueAll'),
         color: 'var(--chart-green)',
       },
     ],
-    [t],
+    [t, caKey, revenueMode],
   )
 
-  if (!loading && series.length === 0) return null
+  const revenueData = useMemo(
+    () =>
+      series.map((d) => ({
+        day: d.day,
+        revenue: Number(d.revenue ?? 0),
+        ordersAmount: Number(d.ordersAmount ?? 0),
+      })),
+    [series],
+  )
+
+  if (!loading && series.length === 0) {
+    return (
+      <p className="text-body-md text-content-secondary">{t('analyticsUi.empty.period')}</p>
+    )
+  }
 
   const byStatus = groupBy === 'status'
   const ordersFlat = series.map((d) => ({
@@ -104,6 +130,7 @@ export function AnalyticsSeriesCharts({
         groupBy={groupBy}
         groupByOptions={['status', 'none']}
         onGroupByChange={setGroupBy}
+        emptyMessage={t('analyticsUi.empty.period')}
         exportName="analytics-orders"
       >
         {({ hiddenKeys }) =>
@@ -131,17 +158,35 @@ export function AnalyticsSeriesCharts({
       <ChartCard
         title={t('home.chart.revenueTitle')}
         series={revenueSeriesDefs}
-        data={series as unknown as Array<Record<string, unknown>>}
+        data={revenueData as unknown as Array<Record<string, unknown>>}
         money
         loading={loading}
         error={error}
         onRetry={onRetry}
-        emptyMessage={t('home.chart.revenueEmpty')}
+        emptyMessage={t('analyticsUi.empty.period')}
         exportName="analytics-revenue"
+        toolbar={
+          revenueToggle ? (
+            <AnalyticsSegmented
+              value={revenueMode}
+              onChange={setRevenueMode}
+              aria-label={t('home.chart.revenueTitle')}
+              options={[
+                { id: 'all' as const, label: t('analytics.chart.revenueAll') },
+                { id: 'delivered' as const, label: t('analytics.chart.revenueDelivered') },
+              ]}
+            />
+          ) : undefined
+        }
+        subtitle={
+          revenueToggle
+            ? undefined
+            : t('home.chart.revenueSubtitle')
+        }
       >
         {({ hiddenKeys }) => (
           <ChartLine
-            data={series as unknown as Array<Record<string, unknown>>}
+            data={revenueData as unknown as Array<Record<string, unknown>>}
             series={revenueSeriesDefs}
             money
             locale={locale}

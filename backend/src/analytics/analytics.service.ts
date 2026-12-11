@@ -519,20 +519,25 @@ export class AnalyticsService {
   }
 
   private async ordersReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
-    const overview = await this.overviewBase(
-      tenantId,
-      filters,
-      filters.memberIds[0] ?? 'system',
-      restricted ? 'AGENT' : 'OWNER',
-    )
+    const t0 = Date.now()
+    // One round: overview (KPIs + daily series) in parallel with breakdown SQL.
+    const [overview, byChannel, byBoutique, zones] = await Promise.all([
+      this.overviewBase(
+        tenantId,
+        filters,
+        filters.memberIds[0] ?? 'system',
+        restricted ? 'AGENT' : 'OWNER',
+      ),
+      this.channelBars(tenantId, filters),
+      this.boutiqueBars(tenantId, filters),
+      this.zoneIntelligence(tenantId, filters),
+    ])
     const kpis = overview.kpis as Record<string, { value: number; delta: number | null }>
-    const statusRows = await this.statusBreakdown(tenantId, filters)
-    const byChannel = await this.channelBars(tenantId, filters)
-    const zones = await this.zoneIntelligence(tenantId, filters)
     const byGov = zones.map((z) => ({
       name: z.governorate,
       governorate: z.governorate,
       count: z.orders,
+      amount: z.revenue ?? 0,
       pct: null as number | null,
       deliveryRate: z.deliveryRate,
       returnRate: z.returnRate,
@@ -541,8 +546,8 @@ export class AnalyticsService {
     for (const g of byGov) {
       g.pct = govTotal ? Math.round((g.count / govTotal) * 1000) / 10 : null
     }
-    const extremes = await this.orderExtremes(tenantId, filters)
-    const topCustomers = await this.topCustomers(tenantId, filters)
+    const timingMs = Date.now() - t0
+    this.logger.log(`[ordersReport] tenant=${tenantId} timingMs=${timingMs}`)
 
     return {
       report: 'orders',
@@ -550,6 +555,7 @@ export class AnalyticsService {
       period: overview.period,
       restricted: overview.restricted,
       filtersData: overview.filtersData,
+      timingMs,
       kpis: {
         orders: kpis.orders,
         ordersAmount: kpis.ordersAmount,
@@ -562,15 +568,11 @@ export class AnalyticsService {
           delta: null,
         },
       },
-      statusBreakdown: statusRows,
       byChannel,
+      byBoutique,
       byGovernorate: byGov,
-      highestOrders: extremes.highest,
-      lowestOrders: extremes.lowest,
-      callCenter: overview.calls,
-      logistics: overview.logistics,
-      topCustomers,
       series: overview.series,
+      compareSeries: (overview as { compareSeries?: unknown }).compareSeries ?? null,
       ...apiHints([]),
     }
   }
@@ -931,6 +933,57 @@ export class AnalyticsService {
       const returned = Number(r.returned)
       return {
         channel: r.channel,
+        name: r.channel,
+        count,
+        amount: num(r.amount),
+        pct: total ? Math.round((count / total) * 1000) / 10 : null,
+        deliveryRate: rate(delivered, shipped),
+        returnRate: rate(returned, shipped),
+      }
+    })
+  }
+
+  /** Orders grouped by boutique name (never raw ids in the UI). */
+  private async boutiqueBars(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        boutiqueId: string | null
+        name: string
+        count: bigint
+        amount: Prisma.Decimal
+        shipped: bigint
+        delivered: bigint
+        returned: bigint
+      }>
+    >`
+      SELECT o."boutiqueId" AS "boutiqueId",
+             COALESCE(b."name", '—') AS name,
+             COUNT(*)::bigint AS count,
+             COALESCE(SUM(o."total"), 0) AS amount,
+             COUNT(*) FILTER (WHERE o.status IN (
+               'AT_FULFILLMENT','SHIPPED','OUT_FOR_DELIVERY','DELIVERY_FAILED',
+               'DELIVERED','PAID','PARTIALLY_DELIVERED','RETURN_IN_TRANSIT','RETURNED'
+             ))::bigint AS shipped,
+             COUNT(*) FILTER (WHERE o.status IN ('DELIVERED','PAID','PARTIALLY_DELIVERED'))::bigint AS delivered,
+             COUNT(*) FILTER (WHERE o.status = 'RETURNED')::bigint AS returned
+      FROM "Order" o
+      LEFT JOIN "Boutique" b ON b."id" = o."boutiqueId"
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+        ${this.storeSql(filters)}
+      GROUP BY o."boutiqueId", b."name"
+      ORDER BY count DESC
+    `
+    const total = rows.reduce((s, r) => s + Number(r.count), 0)
+    return rows.map((r) => {
+      const count = Number(r.count)
+      const shipped = Number(r.shipped)
+      const delivered = Number(r.delivered)
+      const returned = Number(r.returned)
+      return {
+        boutiqueId: r.boutiqueId,
+        name: r.name,
         count,
         amount: num(r.amount),
         pct: total ? Math.round((count / total) * 1000) / 10 : null,

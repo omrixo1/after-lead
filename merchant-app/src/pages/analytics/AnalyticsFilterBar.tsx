@@ -44,8 +44,9 @@ const PRESET_KEY: Record<AnalyticsPreset, MessageKey> = {
   custom: 'period.custom',
 }
 
-const SELECT_CLASS =
-  'h-8 min-w-0 max-w-[160px] rounded-lg border border-neutral-300 bg-surface-2 px-2 text-body-md text-neutral-800 dark:border-neutral-600 dark:text-neutral-100'
+/** Chip-style filter controls (one row under Analytique tabs — never a second boutique select). */
+const CHIP =
+  'h-7 shrink-0 rounded-full border border-surface-border bg-surface-2 px-2.5 text-body-sm text-content shadow-none'
 
 export function AnalyticsFilterBar({
   filters,
@@ -58,6 +59,8 @@ export function AnalyticsFilterBar({
   showConfirmationsExtras = false,
   /** Period / compare live in the workspace header — hide the duplicate picker. */
   hidePeriod = false,
+  /** Boutique lives in the workspace header — never a second shop select. */
+  hideShop = true,
 }: {
   filters: AnalyticsFilters
   onChange: (next: AnalyticsFilters) => void
@@ -69,6 +72,7 @@ export function AnalyticsFilterBar({
   /** Produit + switch doublons (rapport Confirmations). */
   showConfirmationsExtras?: boolean
   hidePeriod?: boolean
+  hideShop?: boolean
 }) {
   const { t } = useI18n()
   const members = filtersData?.members ?? []
@@ -78,12 +82,12 @@ export function AnalyticsFilterBar({
   const selectedMembers = members.filter((m) => filters.memberIds.includes(m.id))
 
   return (
-    <div className="sticky top-0 z-20 border-b border-surface-border bg-surface-1/95 py-2 backdrop-blur">
-      <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
+    <div className="z-10 py-1.5">
+      <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto">
         {!hidePeriod ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1">
+              <Button type="button" size="sm" variant="secondary" className={cn(CHIP, 'gap-1')}>
                 {t(PRESET_KEY[filters.preset])}
                 <ChevronDown className="size-3.5 opacity-60" aria-hidden />
               </Button>
@@ -113,7 +117,7 @@ export function AnalyticsFilterBar({
                     {t('home.customFrom')}
                     <input
                       type="date"
-                      className={SELECT_CLASS}
+                      className={CHIP}
                       value={filters.from?.slice(0, 10) ?? ''}
                       onChange={(e) => onChange({ ...filters, from: e.target.value })}
                     />
@@ -122,7 +126,7 @@ export function AnalyticsFilterBar({
                     {t('home.customTo')}
                     <input
                       type="date"
-                      className={SELECT_CLASS}
+                      className={CHIP}
                       value={filters.to?.slice(0, 10) ?? ''}
                       onChange={(e) => onChange({ ...filters, to: e.target.value })}
                     />
@@ -134,7 +138,7 @@ export function AnalyticsFilterBar({
         ) : null}
 
         <div
-          className="inline-flex shrink-0 items-center rounded-lg border border-neutral-300 p-0.5 dark:border-neutral-600"
+          className="inline-flex shrink-0 items-center rounded-full border border-surface-border bg-surface-secondary p-0.5"
           role="group"
           aria-label={t('home.dateBase')}
         >
@@ -151,17 +155,17 @@ export function AnalyticsFilterBar({
               variant="ghost"
               onClick={() => onChange({ ...filters, dateBase: opt.id })}
               className={cn(
-                'h-7 rounded-md px-2.5 text-body-sm shadow-none',
+                'h-6 rounded-full px-2.5 text-body-sm shadow-none',
                 filters.dateBase === opt.id
-                  ? 'bg-neutral-200 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-50'
-                  : 'text-neutral-500 hover:bg-transparent',
+                  ? 'bg-card text-content shadow-card'
+                  : 'text-content-secondary hover:bg-transparent hover:text-content',
               )}
             >
               {opt.label}
             </Button>
           ))}
           <span
-            className="ms-0.5 inline-flex size-7 items-center justify-center text-neutral-400"
+            className="ms-0.5 inline-flex size-6 items-center justify-center text-content-secondary"
             title={t('home.dateBase.tooltip')}
           >
             <HelpCircle className="size-3.5" aria-hidden />
@@ -171,7 +175,7 @@ export function AnalyticsFilterBar({
         {!restricted ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1.5">
+              <Button type="button" size="sm" variant="secondary" className={cn(CHIP, 'gap-1.5')}>
                 <Users className="size-3.5" aria-hidden />
                 <span className="max-w-[7rem] truncate">
                   {filters.memberIds.length === 0
@@ -179,7 +183,7 @@ export function AnalyticsFilterBar({
                     : t('home.members.selected', { count: filters.memberIds.length })}
                 </span>
                 {selectedMembers.length ? (
-                  <span className="text-body-xs text-neutral-400">{selectedMembers[0]?.name}</span>
+                  <span className="text-body-xs text-content-secondary">{selectedMembers[0]?.name}</span>
                 ) : null}
               </Button>
             </DropdownMenuTrigger>
@@ -205,22 +209,24 @@ export function AnalyticsFilterBar({
           </DropdownMenu>
         ) : null}
 
-        <FilterSelect
-          className={SELECT_CLASS}
-          value={filters.connectionId ?? ''}
-          onValueChange={(next) => onChange({ ...filters, connectionId: next || null })}
-          aria-label={t('home.shop')}
-        >
-          <FilterSelectItem value="">{t('home.shop.all')}</FilterSelectItem>
-          {shops.map((s) => (
-            <FilterSelectItem key={s.id} value={s.id}>
-              {s.name}
-            </FilterSelectItem>
-          ))}
-        </FilterSelect>
+        {!hideShop ? (
+          <FilterSelect
+            className={CHIP}
+            value={filters.connectionId ?? ''}
+            onValueChange={(next) => onChange({ ...filters, connectionId: next || null })}
+            aria-label={t('home.shop')}
+          >
+            <FilterSelectItem value="">{t('home.shop.all')}</FilterSelectItem>
+            {shops.map((s) => (
+              <FilterSelectItem key={s.id} value={s.id}>
+                {s.name}
+              </FilterSelectItem>
+            ))}
+          </FilterSelect>
+        ) : null}
 
         <FilterSelect
-          className={SELECT_CLASS}
+          className={CHIP}
           value={filters.provider ?? ''}
           onValueChange={(next) => onChange({ ...filters, provider: next || null })}
           aria-label={t('home.channel')}
@@ -236,7 +242,7 @@ export function AnalyticsFilterBar({
         {showConfirmationsExtras ? (
           <>
             <FilterSelect
-              className={SELECT_CLASS}
+              className={CHIP}
               value={filters.productId ?? ''}
               onValueChange={(next) => onChange({ ...filters, productId: next || null })}
               aria-label={t('analytics.conf.filter.product')}
@@ -248,7 +254,12 @@ export function AnalyticsFilterBar({
                 </FilterSelectItem>
               ))}
             </FilterSelect>
-            <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 px-2 py-1.5 text-body-sm text-neutral-700 dark:border-neutral-600 dark:text-neutral-200">
+            <label
+              className={cn(
+                CHIP,
+                'inline-flex cursor-pointer items-center gap-2 text-content',
+              )}
+            >
               <input
                 type="checkbox"
                 className="size-3.5 accent-[var(--primary,#fc5a31)]"
@@ -268,12 +279,12 @@ export function AnalyticsFilterBar({
             icon={<RefreshIcon spinning={loading} />}
             label={t('home.refresh')}
             onClick={loading ? undefined : onRefresh}
-            className="shrink-0"
+            className="size-7 shrink-0 rounded-full"
           />
         ) : null}
 
         {updatedLabel ? (
-          <p className="ms-auto shrink-0 whitespace-nowrap text-label-sm tabular-nums text-neutral-400">
+          <p className="ms-auto shrink-0 whitespace-nowrap text-label-sm tabular-nums text-content-secondary">
             {updatedLabel}
           </p>
         ) : null}

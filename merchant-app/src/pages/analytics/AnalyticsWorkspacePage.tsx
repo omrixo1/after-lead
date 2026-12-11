@@ -1,11 +1,15 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import { AnalyticsPageHeader } from '@/components/analytics'
 import { useAnalyticsUrlFilters } from '@/components/analytics/use-analytics-filters'
 import { useAuth } from '@/auth/auth-context'
+import { fetchAnalyticsHub, fetchAnalyticsReport } from '@/lib/analytics-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { ANALYTICS_PAGE_PAD, REPORT_PAGE_MAX_W } from '@/lib/page-layout'
+import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 import { AnalyticsHubPage } from '@/pages/analytics/AnalyticsHubPage'
@@ -50,12 +54,65 @@ export function AnalyticsWorkspacePage() {
   const canReports = can('analytics.view')
   const canWarehouse = can('wms.team.view') || can('wms.all_warehouses')
   const { filters, setFilters } = useAnalyticsUrlFilters()
-  const { boutiques } = useStoreScope()
+  const { boutiques, boutiqueId: storeId } = useStoreScope()
+  const scope = useQueryScope()
+  const queryClient = useQueryClient()
   const exportRef = useRef<(() => void) | null>(null)
 
   const registerExport = useCallback((fn: (() => void) | null) => {
     exportRef.current = fn
   }, [])
+
+  // Prefetch hub (warms dashboard overview cache) + Commandes so tabs paint <1 s.
+  useEffect(() => {
+    if (!token || !scope || !canReports) return
+    const boutiqueId = filters.boutiqueId ?? storeId
+    const requestFilters = {
+      ...filters,
+      boutiqueId,
+      memberIds: [] as string[],
+      connectionId: null as string | null,
+      provider: null as string | null,
+    }
+    const filterKey = {
+      preset: requestFilters.preset,
+      from: requestFilters.from ?? '',
+      to: requestFilters.to ?? '',
+      dateBase: requestFilters.dateBase ?? 'created',
+      boutiqueId: boutiqueId ?? 'all',
+      members: '',
+      connectionId: '',
+      provider: '',
+      agentId: '',
+      productId: '',
+      excludeDupFake: false,
+    }
+    void queryClient.prefetchQuery({
+      queryKey: [
+        ...queryKeys.reports.hub(scope, 'analytics'),
+        filters.preset,
+        filters.from ?? '',
+        filters.to ?? '',
+        filters.compare,
+        boutiqueId ?? 'all',
+      ],
+      queryFn: () =>
+        fetchAnalyticsHub(token, {
+          preset: filters.preset,
+          from: filters.from,
+          to: filters.to,
+          dateBase: filters.dateBase,
+          boutiqueId,
+          compare: filters.compare,
+        }),
+      staleTime: 60_000,
+    })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.reports.report(scope, 'orders', filterKey),
+      queryFn: () => fetchAnalyticsReport(token, 'orders', requestFilters),
+      staleTime: 60_000,
+    })
+  }, [token, scope, canReports, filters, storeId, queryClient])
 
   const tabs = REPORT_TABS.filter((id) => {
     if (id === 'overview') return true

@@ -1,5 +1,6 @@
 import { useStoreScope } from '@/lib/use-store-scope'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   HelpCircle,
@@ -27,12 +28,22 @@ import {
   type AnalyticsFilters,
   type AnalyticsReportId,
 } from '@/lib/analytics-api'
+import { formatMoneyTable } from '@/lib/analytics-format-kpi'
+import { rateSpark, returnRateSpark, sparkFromSeries } from '@/lib/analytics-spark'
 import { isApiMessageCode, type ApiText, type AppLocale } from '@afterlead/shared'
 import { apiTextLabel } from '@/lib/api-text'
+import type { DashboardSeriesPoint } from '@/lib/dashboard-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { LoadingCrossfade, ORDER_STATUS_TONE } from '@afterlead/ui'
-import { useAnalyticsUrlFilters } from '@/components/analytics'
+import {
+  AnalyticsSegmented,
+  ReportTable,
+  type ReportColumn,
+  useAnalyticsUrlFilters,
+} from '@/components/analytics'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
 import {
   formatCount,
@@ -129,10 +140,8 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
     },
     [],
   )
-  const [data, setData] = useState<Record<string, unknown> | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
 
+  const scope = useQueryScope()
   const { boutiqueId: storeId } = useStoreScope()
   const requestFilters = useMemo(() => {
     const boutiqueId = filters.boutiqueId ?? storeId
@@ -142,23 +151,40 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
     return { ...withStore, agentId }
   }, [filters, reportId, storeId])
 
-  const load = useCallback(async () => {
-    if (!token) return
-    setLoading(true)
-    setError(null)
-    try {
-      setData(await fetchAnalyticsReport(token, reportId, requestFilters))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      setData(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [token, reportId, requestFilters])
+  const filterKey = useMemo(
+    () => ({
+      preset: requestFilters.preset,
+      from: requestFilters.from ?? '',
+      to: requestFilters.to ?? '',
+      dateBase: requestFilters.dateBase,
+      boutiqueId: requestFilters.boutiqueId ?? 'all',
+      members: requestFilters.memberIds.join(','),
+      connectionId: requestFilters.connectionId ?? '',
+      provider: requestFilters.provider ?? '',
+      agentId: requestFilters.agentId ?? '',
+      productId: requestFilters.productId ?? '',
+      excludeDupFake: Boolean(requestFilters.excludeDupFake),
+    }),
+    [requestFilters],
+  )
 
-  useEffect(() => {
-    void load()
-  }, [load])
+  const reportQ = useQuery({
+    queryKey: scope
+      ? queryKeys.reports.report(scope, reportId, filterKey)
+      : ['reports', 'report', 'disabled'],
+    queryFn: () => fetchAnalyticsReport(token!, reportId, requestFilters),
+    enabled: Boolean(token && scope),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  })
+
+  const data = (reportQ.data as Record<string, unknown> | undefined) ?? null
+  const loading = reportQ.isPending && !data
+  const error = reportQ.isError
+    ? reportQ.error instanceof Error
+      ? reportQ.error.message
+      : String(reportQ.error)
+    : null
 
   const filtersData = data?.filtersData as
     | {
@@ -201,10 +227,11 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
         onChange={setFilters}
         filtersData={filtersData}
         restricted={Boolean(data?.restricted)}
-        loading={loading}
-        onRefresh={() => void load()}
+        loading={loading || reportQ.isFetching}
+        onRefresh={() => void reportQ.refetch()}
         showConfirmationsExtras={reportId === 'confirmations'}
         hidePeriod
+        hideShop
       />
 
       <div className="min-h-0 flex-1 overflow-auto">
@@ -253,6 +280,18 @@ function emptyHintTexts(data: Record<string, unknown>, locale: AppLocale, t: TFn
   return Array.isArray(data.emptyHints) ? (data.emptyHints as string[]) : []
 }
 
+type OrdersBreakdownSeg = 'channel' | 'boutique' | 'governorate'
+
+type OrdersBreakdownRow = {
+  id: string
+  name: string
+  count: number
+  amount: number
+  pct: number | null
+  deliveryRate: number | null
+  returnRate: number | null
+}
+
 function OrdersReport({
   data,
   onExport,
@@ -263,146 +302,201 @@ function OrdersReport({
   t: TFn
 }) {
   const govLabel = useGovernorateLabel()
+  const [seg, setSeg] = useState<OrdersBreakdownSeg>('channel')
   const orders = kpiVal(data, 'orders')
   const amount = kpiVal(data, 'ordersAmount')
   const toCollect = kpiVal(data, 'toCollect')
   const delivery = kpiVal(data, 'deliveryRate')
   const returns = kpiVal(data, 'returnRate')
   const confirmation = kpiVal(data, 'confirmationRate')
-  const statuses = asRows(data.statusBreakdown).map((r) => {
-    const status = String(r.status ?? '')
-    const tone = ORDER_STATUS_TONE[status] ?? 'neutral'
-    return {
-      ...r,
-      status,
-      label: status,
-      color: chartStatusColor(status) || STATUS_BAR_COLOR[tone] || 'var(--chart-muted)',
+  const series = (Array.isArray(data.series) ? data.series : []) as DashboardSeriesPoint[]
+  const compareSeries = (Array.isArray(data.compareSeries) ? data.compareSeries : undefined) as
+    | DashboardSeriesPoint[]
+    | undefined
+
+  const rows: OrdersBreakdownRow[] = useMemo(() => {
+    if (seg === 'channel') {
+      return asRows(data.byChannel).map((c, i) => ({
+        id: String(c.channel ?? c.name ?? i),
+        name: String(c.channel ?? c.name ?? '—'),
+        count: Number(c.count ?? 0),
+        amount: Number(c.amount ?? 0),
+        pct: c.pct != null ? Number(c.pct) : null,
+        deliveryRate: c.deliveryRate != null ? Number(c.deliveryRate) : null,
+        returnRate: c.returnRate != null ? Number(c.returnRate) : null,
+      }))
     }
-  })
-  const channels = asRows(data.byChannel)
-  const govs = asRows(data.byGovernorate).map((g) => {
-    const label = govLabel(String(g.name ?? g.governorate ?? '—'))
-    return {
-      ...g,
-      label,
-      count: Number(g.count ?? 0),
-      pct: g.pct != null ? Number(g.pct) : null,
-      color: chartColorForId(label),
+    if (seg === 'boutique') {
+      return asRows(data.byBoutique).map((b, i) => ({
+        id: String(b.boutiqueId ?? b.name ?? i),
+        name: String(b.name ?? '—'),
+        count: Number(b.count ?? 0),
+        amount: Number(b.amount ?? 0),
+        pct: b.pct != null ? Number(b.pct) : null,
+        deliveryRate: b.deliveryRate != null ? Number(b.deliveryRate) : null,
+        returnRate: b.returnRate != null ? Number(b.returnRate) : null,
+      }))
     }
-  })
+    return asRows(data.byGovernorate).map((g, i) => {
+      const raw = String(g.name ?? g.governorate ?? '—')
+      return {
+        id: raw || String(i),
+        name: govLabel(raw),
+        count: Number(g.count ?? 0),
+        amount: Number(g.amount ?? 0),
+        pct: g.pct != null ? Number(g.pct) : null,
+        deliveryRate: g.deliveryRate != null ? Number(g.deliveryRate) : null,
+        returnRate: g.returnRate != null ? Number(g.returnRate) : null,
+      }
+    })
+  }, [data.byChannel, data.byBoutique, data.byGovernorate, govLabel, seg])
+
+  const cols: Array<ReportColumn<OrdersBreakdownRow>> = useMemo(
+    () => [
+      {
+        id: 'name',
+        header:
+          seg === 'channel'
+            ? t('analytics.col.channel')
+            : seg === 'boutique'
+              ? t('analyticsUi.segment.boutique')
+              : t('analytics.col.governorate'),
+        cell: (r) => r.name || '—',
+        sortValue: (r) => r.name,
+      },
+      {
+        id: 'count',
+        header: t('analytics.col.orders'),
+        align: 'end',
+        cell: (r) => formatCount(r.count),
+        sortValue: (r) => r.count,
+      },
+      {
+        id: 'amount',
+        header: t('analytics.col.amount'),
+        align: 'end',
+        primary: true,
+        cell: (r) => formatMoneyTable(r.amount),
+        sortValue: (r) => r.amount,
+      },
+      {
+        id: 'deliveryRate',
+        header: t('analytics.col.deliveryRate'),
+        align: 'end',
+        cell: (r) => (r.deliveryRate == null ? '—' : formatPct(r.deliveryRate)),
+        sortValue: (r) => r.deliveryRate,
+      },
+      {
+        id: 'returnRate',
+        header: t('analytics.col.returnRate'),
+        align: 'end',
+        cell: (r) => (r.returnRate == null ? '—' : formatPct(r.returnRate)),
+        sortValue: (r) => r.returnRate,
+      },
+    ],
+    [seg, t],
+  )
+
+  const exportKey =
+    seg === 'channel' ? 'byChannel' : seg === 'boutique' ? 'byBoutique' : 'byGovernorate'
 
   return (
     <>
       <div className={KPI_GRID}>
-        <AnalyticsKpi label={t('analytics.kpi.orders')} value={orders.value} delta={orders.delta} kind="count" />
-        <AnalyticsKpi label={t('analytics.kpi.ordersAmount')} value={amount.value} delta={amount.delta} kind="money" />
-        <AnalyticsKpi label={t('home.kpi.toCollect')} value={toCollect.value} delta={toCollect.delta} kind="money" />
-        <AnalyticsKpi label={t('analytics.kpi.confirmationRate')} value={confirmation.value} delta={confirmation.delta} kind="pct" />
-        <AnalyticsKpi label={t('analytics.kpi.deliveryRate')} value={delivery.value} delta={delivery.delta} kind="pct" />
-        <AnalyticsKpi label={t('analytics.kpi.returnRate')} value={returns.value} delta={returns.delta} kind="pct" invert />
+        <AnalyticsKpi
+          label={t('analytics.kpi.orders')}
+          value={orders.value}
+          delta={orders.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'orders')}
+          staggerIndex={0}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.ordersAmount')}
+          value={amount.value}
+          delta={amount.delta}
+          kind="money"
+          series={sparkFromSeries(series, compareSeries, 'ordersAmount')}
+          staggerIndex={1}
+        />
+        <AnalyticsKpi
+          label={t('home.kpi.toCollect')}
+          value={toCollect.value}
+          delta={toCollect.delta}
+          kind="money"
+          series={sparkFromSeries(series, compareSeries, 'toCollect')}
+          staggerIndex={2}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.confirmationRate')}
+          value={confirmation.value}
+          delta={confirmation.delta}
+          kind="pct"
+          series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
+          staggerIndex={3}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.deliveryRate')}
+          value={delivery.value}
+          delta={delivery.delta}
+          kind="pct"
+          series={rateSpark(series, compareSeries, 'delivered', 'confirmed')}
+          staggerIndex={4}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.returnRate')}
+          value={returns.value}
+          delta={returns.delta}
+          kind="pct"
+          invert
+          series={returnRateSpark(series, compareSeries)}
+          staggerIndex={5}
+        />
       </div>
 
-      <AnalyticsSeriesCharts series={data.series} />
+      <AnalyticsSeriesCharts series={series} revenueToggle />
 
       <AnalyticsSection
-        title={t('analytics.section.statuses')}
-        tip={t('analytics.section.statuses.desc')}
-        onExport={() => onExport('statusBreakdown')}
+        title={t('analyticsUi.orders.breakdown')}
+        tip={t('analytics.section.channels.desc')}
+        onExport={() => onExport(exportKey)}
+        actions={
+          <AnalyticsSegmented
+            value={seg}
+            onChange={setSeg}
+            aria-label={t('analyticsUi.orders.breakdown')}
+            options={[
+              { id: 'channel' as const, label: t('analyticsUi.segment.channel') },
+              { id: 'boutique' as const, label: t('analyticsUi.segment.boutique') },
+              { id: 'governorate' as const, label: t('analyticsUi.segment.governorate') },
+            ]}
+          />
+        }
       >
-        <HorizontalBarList items={statuses} />
-      </AnalyticsSection>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <AnalyticsSection
-          title={t('analytics.section.channels')}
-          tip={t('analytics.section.channels.desc')}
-          onExport={() => onExport('byChannel')}
-        >
-          <RatioTabs
-            volume={
-              <HorizontalBarList
-                items={channels.map((c) => {
-                  const label = String(c.channel ?? '—')
-                  return {
-                    label,
-                    count: Number(c.count ?? 0),
-                    pct: c.pct != null ? Number(c.pct) : null,
-                    color: chartColorForId(label),
-                  }
-                })}
-              />
-            }
-            ratio={
-              <SortableTable
-                columns={[
-                  { key: 'channel', label: t('analytics.col.channel'), format: 'text' },
-                  { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
-                  { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
-                ]}
-                rows={channels}
-              />
-            }
-          />
-        </AnalyticsSection>
-
-        <AnalyticsSection
-          title={t('analytics.section.governorates')}
-          tip={t('analytics.section.governorates.desc')}
-          onExport={() => onExport('byGovernorate')}
-        >
-          <RatioTabs
-            volume={<HorizontalBarList items={govs} />}
-            ratio={
-              <SortableTable
-                columns={[
-                  { key: 'label', label: t('analytics.col.governorate'), format: 'text' },
-                  { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
-                  { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
-                ]}
-                rows={asRows(data.byGovernorate).map((g) => ({
-                  ...g,
-                  label: govLabel(String(g.name ?? g.governorate ?? '—')),
-                }))}
-              />
-            }
-          />
-        </AnalyticsSection>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <AnalyticsSection title={t('analytics.section.highest')} onExport={() => onExport('highestOrders')}>
-          <SortableTable
-            columns={[
-              { key: 'number', label: t('analytics.col.order'), format: 'text' },
-              { key: 'customer', label: t('analytics.col.customer'), format: 'text' },
-              { key: 'status', label: t('analytics.col.status'), format: 'text' },
-              { key: 'total', label: t('analytics.col.total'), align: 'end', format: 'money' },
-            ]}
-            rows={asRows(data.highestOrders)}
-          />
-        </AnalyticsSection>
-        <AnalyticsSection title={t('analytics.section.lowest')} onExport={() => onExport('lowestOrders')}>
-          <SortableTable
-            columns={[
-              { key: 'number', label: t('analytics.col.order'), format: 'text' },
-              { key: 'customer', label: t('analytics.col.customer'), format: 'text' },
-              { key: 'status', label: t('analytics.col.status'), format: 'text' },
-              { key: 'total', label: t('analytics.col.total'), align: 'end', format: 'money' },
-            ]}
-            rows={asRows(data.lowestOrders)}
-          />
-        </AnalyticsSection>
-      </div>
-
-      <AnalyticsSection title={t('analytics.section.topCustomers')} onExport={() => onExport('topCustomers')}>
-        <SortableTable
-          columns={[
-            { key: 'name', label: t('analytics.col.customer'), format: 'text' },
-            { key: 'phone', label: t('analytics.col.phone'), format: 'text' },
-            { key: 'orders', label: t('analytics.col.orders'), align: 'end', format: 'count' },
-            { key: 'amount', label: t('analytics.col.amount'), align: 'end', format: 'money' },
+        <ReportTable
+          rows={rows}
+          columns={cols}
+          rowKey={(r) => r.id}
+          pageSize={20}
+          emptyTitle={t('analyticsUi.empty.period')}
+          aria-label={t('analyticsUi.orders.breakdown')}
+          drawerTitle={(r) => r.name}
+          drawerFields={[
+            { label: t('analytics.col.orders'), value: (r) => formatCount(r.count) },
+            { label: t('analytics.col.amount'), value: (r) => formatMoneyTable(r.amount) },
+            {
+              label: t('analytics.col.deliveryRate'),
+              value: (r) => (r.deliveryRate == null ? '—' : formatPct(r.deliveryRate)),
+            },
+            {
+              label: t('analytics.col.returnRate'),
+              value: (r) => (r.returnRate == null ? '—' : formatPct(r.returnRate)),
+            },
+            {
+              label: '%',
+              value: (r) => (r.pct == null ? '—' : formatPct(r.pct)),
+            },
           ]}
-          rows={asRows(data.topCustomers)}
         />
       </AnalyticsSection>
     </>

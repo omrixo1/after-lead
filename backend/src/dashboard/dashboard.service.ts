@@ -48,6 +48,7 @@ export type DashboardSeriesPoint = {
   pending: number
   cancelled: number
   delivered: number
+  returned: number
   /** @deprecated alias of pending+non-terminal leftovers for older clients */
   other: number
   revenue: number
@@ -303,6 +304,7 @@ function emptySeriesPoint(day: string): DashboardSeriesPoint {
     pending: 0,
     cancelled: 0,
     delivered: 0,
+    returned: 0,
     other: 0,
     revenue: 0,
     toCollect: 0,
@@ -1091,6 +1093,7 @@ export class DashboardService {
       row.orders += 1
       row.ordersAmount += Number(o.total ?? 0)
       if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
+      else if (o.status === OrderStatus.RETURNED) row.returned += 1
       else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
       else if (isConfirmedStatus(o)) row.confirmed += 1
       else {
@@ -1264,6 +1267,7 @@ export class DashboardService {
       row.ordersAmount += num(o.total)
       row.toCollect += orderToCollectMillimes(o) / 1000
       if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
+      else if (o.status === OrderStatus.RETURNED) row.returned += 1
       else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
       else if (isConfirmedStatus(o)) row.confirmed += 1
       else {

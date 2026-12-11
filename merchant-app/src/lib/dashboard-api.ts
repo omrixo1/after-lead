@@ -50,6 +50,7 @@ export type DashboardSeriesPoint = {
   pending: number
   cancelled: number
   delivered: number
+  returned?: number
   other: number
   revenue: number
   toCollect: number

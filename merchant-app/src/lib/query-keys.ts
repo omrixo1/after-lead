@@ -55,10 +55,12 @@ export const queryKeys = {
     shipperLinkOptions: (scope: QueryScope) =>
       ['integrations', ...scopePrefix(scope), 'shipperLinks', 'options'] as const,
   },
-  /** Report headline numbers (Analytique overview) — memory only. */
+  /** Report headline numbers (Analytique overview + tab reports) — memory only. */
   reports: {
     hub: (scope: QueryScope, part: 'analytics' | 'finance') =>
       ['reports', ...scopePrefix(scope), 'hub', part] as const,
+    report: (scope: QueryScope, reportId: string, filters: Record<string, unknown>) =>
+      ['reports', ...scopePrefix(scope), 'report', reportId, filters] as const,
   },
   /** Lists with PII — memory only, never disk. */
   orders: {
