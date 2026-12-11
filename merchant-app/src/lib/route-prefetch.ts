@@ -9,6 +9,7 @@ import { prefetchLastOrdersList } from '@/lib/orders-queries'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import {
   loadAnalyticsWorkspacePage,
+  loadCalendarPage,
   loadCatalogWorkspacePage,
   loadExpeditionPage,
   loadFinancePage,
@@ -128,6 +129,7 @@ const ROUTES: RouteEntry[] = [
     chunk: loadHomePage,
     data: ({ queryClient, token, scope, boutiqueId }) => prefetchHomeDashboard(queryClient, token, scope, boutiqueId),
   },
+  { match: under('/app/calendar'), chunk: loadCalendarPage },
 ]
 
 const chunksRequested = new Set<RouteEntry>()

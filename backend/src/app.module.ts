@@ -36,6 +36,7 @@ import { AppsModule } from './apps/apps.module'
 import { NotificationsModule } from './apps/core/notifications.module'
 import { ConfirmationModule } from './confirmation/confirmation.module'
 import { AnalyticsModule } from './analytics/analytics.module'
+import { CalendarModule } from './calendar/calendar.module'
 import { DashboardModule } from './dashboard/dashboard.module'
 import { InventoryModule } from './inventory/inventory.module'
 import { OrdersModule } from './orders/orders.module'
@@ -77,6 +78,7 @@ import { GeoModule } from './geo/geo.module'
     AppsModule,
     OrdersModule,
     DashboardModule,
+    CalendarModule,
     AnalyticsModule,
     ConfirmationModule,
     InventoryModule,

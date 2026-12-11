@@ -3,6 +3,7 @@
  * prefetched chunk is the exact module the route renders.
  */
 export const loadHomePage = () => import('@/pages/home/HomePage')
+export const loadCalendarPage = () => import('@/pages/calendar/CalendarPage')
 export const loadOrdersWorkspacePage = () => import('@/pages/orders/OrdersWorkspacePage')
 export const loadExpeditionPage = () => import('@/pages/expedition/ExpeditionPage')
 export const loadReturnsPage = () => import('@/pages/orders/ReturnsPage')

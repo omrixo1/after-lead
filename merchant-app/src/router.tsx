@@ -26,6 +26,7 @@ import {
   loadCatalogWorkspacePage,
   loadExpeditionPage,
   loadFinancePage,
+  loadCalendarPage,
   loadHomePage,
   loadOrdersWorkspacePage,
   loadPurchasingWorkspacePage,
@@ -68,6 +69,9 @@ const UseAdminPortalPage = lazy(() =>
 )
 const HomePage = lazy(() =>
   loadHomePage().then((m) => ({ default: m.HomePage })),
+)
+const CalendarPage = lazy(() =>
+  loadCalendarPage().then((m) => ({ default: m.CalendarPage })),
 )
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
 const SignupCompletePage = lazy(() => import('@/pages/auth/SignupCompletePage'))
@@ -643,6 +647,14 @@ export const appRoutes: RouteObject[] = [
                 element: (
                   <LazyOutlet>
                     <HomePage />
+                  </LazyOutlet>
+                ),
+              },
+              {
+                path: 'calendar',
+                element: (
+                  <LazyOutlet>
+                    <CalendarPage />
                   </LazyOutlet>
                 ),
               },

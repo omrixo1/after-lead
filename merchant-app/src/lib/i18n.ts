@@ -56,12 +56,14 @@ import { ACTIVITY_I18N } from '@/lib/activity-messages'
 import { WORKSPACE_I18N } from '@/lib/workspace-messages'
 import { SUPPLIER_I18N } from '@/lib/supplier-messages'
 import { APPS_FLOW_I18N } from '@/lib/apps-flow-messages'
+import { CALENDAR_I18N } from '@/lib/calendar-messages'
 
 const messages = {
   fr: {
     'lang.label': 'Langue : {code}',
     'nav.platform': 'Plateforme',
     'nav.home': 'Accueil',
+    ...CALENDAR_I18N.fr,
     'home.title': 'Accueil',
     'home.subtitle': 'Vue d’ensemble de votre activité',
     'home.period': 'Période',
@@ -3409,6 +3411,7 @@ const messages = {
     'lang.label': 'Language: {code}',
     'nav.platform': 'Platform',
     'nav.home': 'Home',
+    ...CALENDAR_I18N.en,
     'home.title': 'Home',
     'home.subtitle': 'Overview of your business',
     'home.period': 'Period',
@@ -6754,6 +6757,7 @@ const messages = {
     'nav.platform': 'المنصة',
     'nav.admins': 'الفريق',
     'nav.home': 'الرئيسية',
+    ...CALENDAR_I18N.ar,
     'home.title': 'الرئيسية',
     'home.subtitle': 'نظرة عامة على نشاطك',
     'home.period': 'الفترة',

@@ -35,6 +35,7 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   const path = pathname.replace(/\/+$/, '') || '/app'
 
   if (path === '/app') return <HomeRouteSkeleton />
+  if (path === '/app/calendar') return <CalendarRouteSkeleton />
   if (path === '/app/orders') return <OrdersRouteSkeleton />
   if (path === '/app/orders/expedition') return <ExpeditionPageSkeleton />
   if (path === '/app/orders/returns') return <ReturnsPageSkeleton />
@@ -60,6 +61,39 @@ function Root({ className, children }: { className?: string; children: ReactNode
   return (
     <div aria-busy="true" className={cn(skeletonRootClass, className)}>
       {children}
+    </div>
+  )
+}
+
+/** Calendrier: left rail + main grid chrome. */
+function CalendarRouteSkeleton() {
+  return (
+    <div className="flex h-full min-h-0 flex-1 overflow-hidden">
+      <aside className="hidden w-[260px] shrink-0 flex-col gap-3 border-e border-surface-border p-4 md:flex">
+        <div className="h-9 rounded-full bg-surface-secondary/60" />
+        <div className="grid grid-cols-7 gap-1">
+          {Array.from({ length: 35 }).map((_, i) => (
+            <div key={i} className="h-6 rounded bg-surface-secondary/40" />
+          ))}
+        </div>
+        <SkeletonBar width={120} />
+        {Array.from({ length: 6 }).map((_, i) => (
+          <SkeletonBar key={i} width={180} />
+        ))}
+      </aside>
+      <Root className="m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] border border-surface-border">
+        <div className="flex h-12 items-center gap-2 border-b border-surface-border px-4">
+          <SkeletonBar width={28} />
+          <SkeletonBar width={28} />
+          <SkeletonBar width={160} />
+          <SkeletonBar width={88} className="ms-auto" />
+        </div>
+        <div className="grid flex-1 gap-1 p-3" style={{ gridTemplateColumns: '56px repeat(7, 1fr)' }}>
+          {Array.from({ length: 8 * 10 }).map((_, i) => (
+            <div key={i} className="h-7 rounded bg-surface-secondary/40" />
+          ))}
+        </div>
+      </Root>
     </div>
   )
 }

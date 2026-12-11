@@ -998,3 +998,14 @@ svg.lucide[class*='lucide-loader'] circle {
   .search-results-indeterminate { animation: none; width: 100%; }
   .search-results-crossfade { animation: none !important; }
 }
+
+@keyframes calendar-event-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.calendar-event-enter {
+  animation: calendar-event-enter 180ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-event-enter { animation: none !important; }
+}

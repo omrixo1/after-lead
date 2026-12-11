@@ -317,6 +317,19 @@
                     return '<div>' + bar(W[i], '', 'max-width:140px') + bar(W[(i + 4) % 8], 'p-v', 'max-width:120px;margin-top:12px') + '</div>'
                   })) +
                   div('p-g4', '', rep(8, kpi))))
+            } else if (path === '/app/calendar') {
+              body = div('', 'display:flex;height:100%;min-height:0;overflow:hidden',
+                div('', 'display:none;flex-direction:column;gap:12px;width:260px;flex-shrink:0;padding:16px;border-inline-end:1px solid #f2f2f2',
+                  pill(0, 'width:100%;height:36px') +
+                  div('', 'display:grid;grid-template-columns:repeat(7,1fr);gap:4px', rep(35, function () {
+                    return '<i class="p-l" style="height:24px;width:100%;border-radius:6px"></i>'
+                  })) +
+                  bar('120px') + rep(6, function () { return bar('180px', '', 'margin-top:8px') })) +
+                div('p-card', 'display:flex;flex:1;flex-direction:column;margin:12px;overflow:hidden;border-radius:20px',
+                  div('p-bb', flex + 'height:48px;gap:8px;padding:0 16px',
+                    pill(28) + pill(28) + bar('160px') + pill(88, 'margin-inline-start:auto')) +
+                  div('', 'display:grid;flex:1;gap:4px;padding:12px;grid-template-columns:56px repeat(7,1fr)',
+                    rep(80, function () { return '<i class="p-l" style="height:28px;width:100%;border-radius:6px"></i>' }))))
             } else {
               body = div('', 'padding:20px',
                 bar('176px', 'p-v', 'margin-top:4px') + bar('288px', '', 'max-width:100%;margin:12px 0 24px') +

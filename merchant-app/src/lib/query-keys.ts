@@ -152,6 +152,11 @@ export const queryKeys = {
       ['finance', ...scopePrefix(scope), 'overview', filters] as const,
     settings: (scope: QueryScope) => ['finance', ...scopePrefix(scope), 'settings'] as const,
   },
+  calendar: {
+    range: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['calendar', ...scopePrefix(scope), 'range', filters] as const,
+  },
+ 
   wms: {
     all: (scope: QueryScope) => ['wms', ...scopePrefix(scope)] as const,
     structure: (scope: QueryScope, warehouseId: string) =>

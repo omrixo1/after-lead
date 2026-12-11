@@ -5,6 +5,7 @@ vi.mock('@/lib/route-chunks', () => {
   const load = () => Promise.resolve({})
   return {
     loadAnalyticsWorkspacePage: load,
+    loadCalendarPage: load,
     loadCatalogWorkspacePage: load,
     loadExpeditionPage: load,
     loadFinancePage: load,

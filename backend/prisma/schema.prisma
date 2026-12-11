@@ -117,6 +117,9 @@ model Tenant {
   carrierAssignmentRules CarrierAssignmentRule[]
   labelPrintBatches    LabelPrintBatch[]
   shipmentScanBatches  ShipmentScanBatch[]
+  calendarEvents       CalendarEvent[]
+  calendarHolidays     CalendarHoliday[]
+  calendarReminderDeliveries CalendarReminderDelivery[]
 }
 
 model User {
@@ -740,6 +743,7 @@ model Boutique {
   carrierAssignmentRules CarrierAssignmentRule[]
   memberStoreAccess MembershipStoreAccess[]
   selectedByMemberships Membership[] @relation("MembershipSelectedBoutique")
+  calendarEvents CalendarEvent[]
 
   @@index([tenantId])
   @@index([tenantId, confirmationBy])
@@ -4781,4 +4785,76 @@ model LabelPrintBatchOrder {
 
   @@id([batchId, orderId])
   @@index([orderId])
+}
+
+/// Calendrier — événement manuel (« Mes événements » / « Équipe ») ou tâche.
+model CalendarEvent {
+  id                    String    @id @default(cuid())
+  tenantId              String
+  tenant                Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  boutiqueId            String?
+  boutique              Boutique? @relation(fields: [boutiqueId], references: [id], onDelete: SetNull)
+  title                 String
+  description           String?
+  startAt               DateTime
+  endAt                 DateTime?
+  allDay                Boolean   @default(false)
+  location              String?
+  /// personal | team
+  calendar              String    @default("personal")
+  /// Membership ids (JSON string[]).
+  attendeeMembershipIds Json      @default("[]")
+  /// Minutes before start (JSON number[]).
+  reminderMinutes       Json      @default("[]")
+  /// RRULE fragment or null (none).
+  recurrence            String?
+  /// info | warning | success | caution | critical | neutral | violet
+  colour                String    @default("info")
+  /// private | team
+  visibility            String    @default("team")
+  /// event | task
+  kind                  String    @default("event")
+  taskDone              Boolean   @default(false)
+  createdByUserId       String
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  deletedAt             DateTime?
+  reminderDeliveries    CalendarReminderDelivery[]
+
+  @@index([tenantId, startAt])
+  @@index([tenantId, calendar, startAt])
+  @@index([tenantId, createdByUserId])
+}
+
+/// Fire-once log so reminders are not delivered twice.
+model CalendarReminderDelivery {
+  id              String        @id @default(cuid())
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  eventId         String
+  event           CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId          String
+  reminderMinutes Int
+  occurrenceStart DateTime
+  deliveredAt     DateTime      @default(now())
+
+  @@unique([eventId, userId, reminderMinutes, occurrenceStart])
+  @@index([tenantId, userId])
+}
+
+/// Editable closed days / public holidays (Gregorian prefilled; lunar entered per year).
+model CalendarHoliday {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  title     String
+  /// public | custom
+  kind      String   @default("public")
+  lunar     Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, date, title])
+  @@index([tenantId, date])
 }

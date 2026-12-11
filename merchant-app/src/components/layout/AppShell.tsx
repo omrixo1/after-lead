@@ -12,6 +12,7 @@ import {
 } from 'react'
 import {
   BarChart3,
+  CalendarDays,
   Home,
   Package,
   Settings,
@@ -570,6 +571,14 @@ export function AppShell() {
                 <span className={sidebarFadeClass(false)}>{t('nav.home')}</span>
               </NavLink>
             )}
+            {rail ? (
+              <RailLink to="/app/calendar" icon={<CalendarDays />} label={t('nav.calendar')} />
+            ) : (
+              <NavLink to="/app/calendar" className={({ isActive }) => shellNavClass({ isActive })}>
+                <CalendarDays />
+                <span className={sidebarFadeClass(false)}>{t('nav.calendar')}</span>
+              </NavLink>
+            )}
 
             {moduleEnabled('orders') && ordersChildren.length > 0 ? (
               <SidebarSection
@@ -737,6 +746,7 @@ export function AppShell() {
               location.pathname.startsWith('/app/finance') ||
               location.pathname.startsWith('/app/wms') ||
               location.pathname.startsWith('/app/analytics') ||
+              location.pathname.startsWith('/app/calendar') ||
               location.pathname.startsWith('/app/settings')
                 ? undefined
                 : ''
@@ -752,6 +762,7 @@ export function AppShell() {
                 location.pathname.startsWith('/app/finance') ||
                 location.pathname.startsWith('/app/wms') ||
                 location.pathname.startsWith('/app/analytics') ||
+                location.pathname.startsWith('/app/calendar') ||
                 location.pathname.startsWith('/app/settings')
                 ? 'overflow-hidden'
                 : cn('overflow-auto', PAGE_SCROLL_PAD),
