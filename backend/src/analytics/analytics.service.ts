@@ -1139,40 +1139,70 @@ export class AnalyticsService {
   }
 
   private async deliveryReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
-    const overview = await this.overviewBase(
-      tenantId,
-      filters,
-      filters.memberIds[0] ?? 'system',
-      restricted ? 'AGENT' : 'OWNER',
-    )
-    const carrierNames = await this.carrierNamesByKey(tenantId)
+    const t0 = Date.now()
+    const [overview, carrierNames, feeStats, blocked, zones, sameDay] = await Promise.all([
+      this.overviewBase(
+        tenantId,
+        filters,
+        filters.memberIds[0] ?? 'system',
+        restricted ? 'AGENT' : 'OWNER',
+      ),
+      this.carrierNamesByKey(tenantId),
+      this.deliveryCostStats(tenantId, filters),
+      this.blockedParcels(tenantId, 3, filters),
+      this.zoneIntelligence(tenantId, filters),
+      this.sameDayShipRate(tenantId, filters),
+    ])
     const logistics = ((overview.logistics as Array<Record<string, unknown>>) ?? []).map((row) => ({
       ...row,
+      name: String(carrierNames.get(String(row.carrier)) ?? row.carrier ?? '—'),
       carrier: carrierNames.get(String(row.carrier)) ?? row.carrier,
     }))
-    const feeStats = await this.deliveryCostStats(tenantId, filters)
-    const blocked = await this.blockedParcels(tenantId, 3, filters)
-    const zones = await this.zoneIntelligence(tenantId, filters)
-    const sameDay = await this.sameDayShipRate(tenantId, filters)
+    const rates = overview.rates as {
+      delivery?: { value: number | null }
+      returns?: { value: number | null }
+    }
+    const kpisOv = overview.kpis as Record<string, { value: number; delta: number | null }>
+    const series = ((overview.series as Array<Record<string, unknown>>) ?? []).map((p) => {
+      const delivered = Number(p.delivered ?? 0)
+      const returned = Number(p.returned ?? 0)
+      const confirmed = Number(p.confirmed ?? 0)
+      const den = confirmed || delivered + returned
+      return {
+        ...p,
+        deliveryRate: den ? Math.round((delivered / den) * 1000) / 10 : null,
+        returnRate:
+          delivered + returned > 0
+            ? Math.round((returned / (delivered + returned)) * 1000) / 10
+            : null,
+      }
+    })
+    const timingMs = Date.now() - t0
+    this.logger.log(`[deliveryReport] tenant=${tenantId} timingMs=${timingMs}`)
 
     return {
       report: 'delivery',
       generatedAt: new Date().toISOString(),
       period: overview.period,
       filtersData: overview.filtersData,
+      timingMs,
       kpis: {
+        delivered: kpisOv.delivered ?? { value: 0, delta: null },
+        deliveryRate: { value: rates.delivery?.value ?? null, delta: null },
+        returnRate: { value: rates.returns?.value ?? null, delta: null },
         avgCost: { value: feeStats.avgCost, delta: null },
-        costShareOfRevenue: { value: feeStats.costShare, delta: null },
-        wastedCost: { value: feeStats.wasted, delta: null },
-        totalSpend: { value: feeStats.total, delta: null },
         sameDayShipRate: { value: sameDay, delta: null },
         blockedCount: { value: blocked.length, delta: null },
       },
+      series,
+      compareSeries: (overview as { compareSeries?: unknown }).compareSeries ?? null,
       carriers: logistics,
+      zones: zones.map((z) => ({
+        ...z,
+        name: z.governorate,
+        count: z.orders,
+      })),
       blocked,
-      blockReasons: await this.blockReasons(tenantId, filters),
-      zones,
-      avoidZones: zones.filter((z) => (z.deliveryRate ?? 100) < 50 || (z.returnRate ?? 0) > 25),
       ...apiHints(feeStats.known === 0 ? ['analytics.carrierFeesMissing'] : []),
     }
   }
@@ -1779,6 +1809,8 @@ export class AnalyticsService {
       return {
         governorate: r.gov,
         orders,
+        delivered,
+        returned,
         deliveryRate: rate(delivered, orders),
         returnRate: rate(returned, orders),
         revenue: amount,

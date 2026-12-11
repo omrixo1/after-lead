@@ -1,6 +1,6 @@
 import { useStoreScope } from '@/lib/use-store-scope'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
@@ -1600,6 +1600,19 @@ function PresenceReport({
   )
 }
 
+type DeliverySeg = 'carrier' | 'zone'
+type DeliveryRow = {
+  id: string
+  name: string
+  shipped: number
+  delivered: number
+  returned: number
+  deliveryRate: number | null
+  returnRate: number | null
+  revenue: number | null
+  cost: number | null
+}
+
 function DeliveryReport({
   data,
   onExport,
@@ -1609,78 +1622,269 @@ function DeliveryReport({
   onExport: (t: string) => void
   t: TFn
 }) {
+  const { locale } = useI18n()
   const govLabel = useGovernorateLabel()
-  const withGovLabel = (row: Record<string, unknown>) =>
-    typeof row.governorate === 'string' ? { ...row, governorate: govLabel(row.governorate) } : row
+  const [seg, setSeg] = useState<DeliverySeg>('carrier')
+  const delivered = kpiVal(data, 'delivered')
+  const delivery = kpiVal(data, 'deliveryRate')
+  const returns = kpiVal(data, 'returnRate')
   const avgCost = kpiVal(data, 'avgCost')
-  const costShare = kpiVal(data, 'costShareOfRevenue')
-  const wasted = kpiVal(data, 'wastedCost')
-  const total = kpiVal(data, 'totalSpend')
   const sameDay = kpiVal(data, 'sameDayShipRate')
   const blocked = kpiVal(data, 'blockedCount')
+  const series = (Array.isArray(data.series) ? data.series : []) as Array<
+    DashboardSeriesPoint & { deliveryRate?: number | null; returnRate?: number | null }
+  >
+  const compareSeries = (Array.isArray(data.compareSeries) ? data.compareSeries : undefined) as
+    | DashboardSeriesPoint[]
+    | undefined
+
+  const rows: DeliveryRow[] = useMemo(() => {
+    if (seg === 'carrier') {
+      return asRows(data.carriers).map((c, i) => ({
+        id: String(c.carrier ?? c.name ?? i),
+        name: String(c.name ?? c.carrier ?? '—'),
+        shipped: Number(c.shipped ?? c.handed ?? 0),
+        delivered: Number(c.delivered ?? 0),
+        returned: Number(c.returned ?? 0),
+        deliveryRate: c.deliveryRate != null ? Number(c.deliveryRate) : null,
+        returnRate: c.returnRate != null ? Number(c.returnRate) : null,
+        revenue: null,
+        cost: null,
+      }))
+    }
+    return asRows(data.zones).map((z, i) => {
+      const raw = String(z.governorate ?? z.name ?? '—')
+      const shipped = Number(z.orders ?? z.count ?? 0)
+      const deliveredN = Number(z.delivered ?? 0)
+      const returnedN = Number(z.returned ?? 0)
+      return {
+        id: raw || String(i),
+        name: govLabel(raw),
+        shipped,
+        delivered: deliveredN,
+        returned: returnedN,
+        deliveryRate: z.deliveryRate != null ? Number(z.deliveryRate) : null,
+        returnRate: z.returnRate != null ? Number(z.returnRate) : null,
+        revenue: z.revenue != null ? Number(z.revenue) : null,
+        cost: z.cost != null ? Number(z.cost) : null,
+      }
+    })
+  }, [data.carriers, data.zones, govLabel, seg])
+
+  const cols: Array<ReportColumn<DeliveryRow>> = useMemo(
+    () => [
+      {
+        id: 'name',
+        header: seg === 'carrier' ? t('analytics.col.carrier') : t('analytics.col.governorate'),
+        cell: (r) => r.name,
+        sortValue: (r) => r.name,
+      },
+      {
+        id: 'shipped',
+        header: seg === 'carrier' ? t('analytics.col.shipped') : t('analytics.col.orders'),
+        align: 'end',
+        cell: (r) => formatCount(r.shipped),
+        sortValue: (r) => r.shipped,
+      },
+      {
+        id: 'delivered',
+        header: t('analytics.col.delivered'),
+        align: 'end',
+        cell: (r) => formatCount(r.delivered),
+        sortValue: (r) => r.delivered,
+      },
+      {
+        id: 'deliveryRate',
+        header: t('analytics.col.deliveryRate'),
+        align: 'end',
+        primary: true,
+        cell: (r) => (r.deliveryRate == null ? '—' : formatPct(r.deliveryRate)),
+        sortValue: (r) => r.deliveryRate,
+      },
+      {
+        id: 'returnRate',
+        header: t('analytics.col.returnRate'),
+        align: 'end',
+        cell: (r) => (r.returnRate == null ? '—' : formatPct(r.returnRate)),
+        sortValue: (r) => r.returnRate,
+      },
+      {
+        id: 'cost',
+        header: t('analytics.col.cost'),
+        align: 'end',
+        cell: (r) => (r.cost == null ? '—' : formatMoneyTable(r.cost)),
+        sortValue: (r) => r.cost,
+      },
+    ],
+    [seg, t],
+  )
+
+  const rateDefs = useMemo(
+    () => [
+      { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), color: 'var(--chart-green)' },
+      { key: 'returnRate', label: t('analytics.col.returnRate'), color: 'var(--chart-status-return)' },
+    ],
+    [t],
+  )
+  const volumeDefs = useMemo(
+    () => [
+      { key: 'delivered', label: t('analytics.col.delivered'), color: 'var(--chart-green)' },
+      { key: 'returned', label: t('analytics.col.returned'), color: 'var(--chart-status-return)' },
+    ],
+    [t],
+  )
+  const rateData = useMemo(
+    () =>
+      series.map((p) => ({
+        day: p.day,
+        deliveryRate: p.deliveryRate ?? null,
+        returnRate: p.returnRate ?? null,
+      })),
+    [series],
+  )
+  const volumeData = useMemo(
+    () =>
+      series.map((p) => ({
+        day: p.day,
+        delivered: Number(p.delivered ?? 0),
+        returned: Number(p.returned ?? 0),
+      })),
+    [series],
+  )
 
   return (
     <>
       <div className={KPI_GRID}>
-        <AnalyticsKpi label={t('analytics.kpi.avgDeliveryCost')} value={avgCost.value} delta={avgCost.delta} kind="money" />
-        <AnalyticsKpi label={t('analytics.kpi.costShare')} value={costShare.value} delta={costShare.delta} kind="pct" />
-        <AnalyticsKpi label={t('analytics.kpi.wastedCost')} value={wasted.value} delta={wasted.delta} kind="money" invert />
-        <AnalyticsKpi label={t('analytics.kpi.totalSpend')} value={total.value} delta={total.delta} kind="money" />
-        <AnalyticsKpi label={t('analytics.kpi.sameDayShip')} value={sameDay.value} delta={sameDay.delta} kind="pct" />
-        <AnalyticsKpi label={t('analytics.kpi.blocked')} value={blocked.value} delta={blocked.delta} kind="count" invert />
+        <AnalyticsKpi
+          label={t('analytics.col.delivered')}
+          value={delivered.value}
+          delta={delivered.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'delivered')}
+          staggerIndex={0}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.deliveryRate')}
+          value={delivery.value}
+          delta={delivery.delta}
+          kind="pct"
+          series={rateSpark(series, compareSeries, 'delivered', 'confirmed')}
+          staggerIndex={1}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.returnRate')}
+          value={returns.value}
+          delta={returns.delta}
+          kind="pct"
+          invert
+          series={returnRateSpark(series, compareSeries)}
+          staggerIndex={2}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.avgDeliveryCost')}
+          value={avgCost.value}
+          delta={avgCost.delta}
+          kind="money"
+          staggerIndex={3}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.sameDayShip')}
+          value={sameDay.value}
+          delta={sameDay.delta}
+          kind="pct"
+          staggerIndex={4}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.blocked')}
+          value={blocked.value}
+          delta={blocked.delta}
+          kind="count"
+          invert
+          staggerIndex={5}
+        />
       </div>
 
-      <AnalyticsSection title={t('analytics.section.carriers')} onExport={() => onExport('carriers')}>
-        <SortableTable
-          columns={[
-            { key: 'carrier', label: t('analytics.col.carrier'), format: 'text' },
-            { key: 'shipped', label: t('analytics.col.shipped'), align: 'end', format: 'count' },
-            { key: 'delivered', label: t('analytics.col.delivered'), align: 'end', format: 'count' },
-            { key: 'returned', label: t('analytics.col.returned'), align: 'end', format: 'count' },
-            { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
-          ]}
-          rows={asRows(data.carriers).map((c) => ({
-            ...c,
-            carrier: c.carrier ?? c.name ?? '—',
-          }))}
-        />
-      </AnalyticsSection>
+      <ChartGrid>
+        <ChartCard
+          title={t('analytics.delivery.chart.rates')}
+          series={rateDefs}
+          data={rateData as unknown as Array<Record<string, unknown>>}
+          emptyMessage={t('analyticsUi.empty.period')}
+          exportName="analytics-delivery-rates"
+        >
+          {({ hiddenKeys }) => (
+            <ChartLine
+              data={rateData as unknown as Array<Record<string, unknown>>}
+              series={rateDefs}
+              locale={locale}
+              rangeDays={rateData.length}
+              hiddenKeys={hiddenKeys}
+              lightTooltip
+            />
+          )}
+        </ChartCard>
+        <ChartCard
+          title={t('analytics.delivery.chart.volume')}
+          series={volumeDefs}
+          data={volumeData as unknown as Array<Record<string, unknown>>}
+          emptyMessage={t('analyticsUi.empty.period')}
+          exportName="analytics-delivery-volume"
+        >
+          {({ hiddenKeys }) => (
+            <ChartStackedBar
+              data={volumeData as unknown as Array<Record<string, unknown>>}
+              series={volumeDefs}
+              locale={locale}
+              rangeDays={volumeData.length}
+              hiddenKeys={hiddenKeys}
+            />
+          )}
+        </ChartCard>
+      </ChartGrid>
 
-      <AnalyticsSection title={t('analytics.section.zones')} onExport={() => onExport('zones')}>
-        <SortableTable
-          columns={[
-            { key: 'governorate', label: t('analytics.col.governorate'), format: 'text' },
-            { key: 'orders', label: t('analytics.col.orders'), align: 'end', format: 'count' },
-            { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
-            { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
-            { key: 'revenue', label: t('analytics.col.revenue'), align: 'end', format: 'money' },
-            { key: 'cost', label: t('analytics.col.cost'), align: 'end', format: 'money' },
-            { key: 'profit', label: t('analytics.col.profit'), align: 'end', format: 'money' },
+      <AnalyticsSection
+        title={t('analytics.delivery.breakdown')}
+        onExport={() => onExport(seg === 'carrier' ? 'carriers' : 'zones')}
+        actions={
+          <AnalyticsSegmented
+            value={seg}
+            onChange={setSeg}
+            aria-label={t('analytics.delivery.breakdown')}
+            options={[
+              { id: 'carrier' as const, label: t('analytics.col.carrier') },
+              { id: 'zone' as const, label: t('analytics.col.governorate') },
+            ]}
+          />
+        }
+      >
+        <ReportTable
+          rows={rows}
+          columns={cols}
+          rowKey={(r) => r.id}
+          emptyTitle={t('analyticsUi.empty.period')}
+          aria-label={t('analytics.delivery.breakdown')}
+          drawerTitle={(r) => r.name}
+          drawerFields={[
+            { label: t('analytics.col.shipped'), value: (r) => formatCount(r.shipped) },
+            { label: t('analytics.col.delivered'), value: (r) => formatCount(r.delivered) },
+            { label: t('analytics.col.returned'), value: (r) => formatCount(r.returned) },
+            {
+              label: t('analytics.col.deliveryRate'),
+              value: (r) => (r.deliveryRate == null ? '—' : formatPct(r.deliveryRate)),
+            },
+            {
+              label: t('analytics.col.returnRate'),
+              value: (r) => (r.returnRate == null ? '—' : formatPct(r.returnRate)),
+            },
+            {
+              label: t('analytics.col.revenue'),
+              value: (r) => (r.revenue == null ? '—' : formatMoneyTable(r.revenue)),
+            },
+            {
+              label: t('analytics.col.cost'),
+              value: (r) => (r.cost == null ? '—' : formatMoneyTable(r.cost)),
+            },
           ]}
-          rows={asRows(data.zones).map(withGovLabel)}
-        />
-      </AnalyticsSection>
-
-      <AnalyticsSection title={t('analytics.section.avoidZones')} onExport={() => onExport('avoidZones')}>
-        <SortableTable
-          columns={[
-            { key: 'governorate', label: t('analytics.col.governorate'), format: 'text' },
-            { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
-            { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
-          ]}
-          rows={asRows(data.avoidZones).map(withGovLabel)}
-        />
-      </AnalyticsSection>
-
-      <AnalyticsSection title={t('analytics.section.blocked')} onExport={() => onExport('blocked')}>
-        <SortableTable
-          columns={[
-            { key: 'number', label: t('analytics.col.order'), format: 'text' },
-            { key: 'status', label: t('analytics.col.status'), format: 'text' },
-            { key: 'carrier', label: t('analytics.col.carrier'), format: 'text' },
-            { key: 'error', label: t('analytics.col.error'), format: 'text' },
-          ]}
-          rows={asRows(data.blocked)}
         />
       </AnalyticsSection>
     </>
