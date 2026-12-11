@@ -35,7 +35,8 @@ export function PageScroll({
       data-page-scroll={pad === 'none' ? undefined : ''}
       style={style}
       className={cn(
-        'min-h-0 flex-1 overflow-auto',
+        // Only the page scroller scrolls; ancestors must be h-full/min-h-0 flex columns.
+        'min-h-0 flex-1 overflow-y-auto overflow-x-hidden',
         pad === 'page' && PAGE_SCROLL_PAD,
         pad === 'safe' && SCROLL_SAFE_PAD,
         className,

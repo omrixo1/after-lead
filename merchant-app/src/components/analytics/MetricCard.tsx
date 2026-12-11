@@ -205,7 +205,7 @@ export function MetricCard({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1 px-4">
+      <div className="flex min-h-0 flex-1 flex-col px-4">
         {/* typography-ignore — Shopify MetricCard value 24/500 */}
         <div className="min-h-[28px] text-[24px] font-medium leading-7 tracking-[-0.1px] tabular-nums text-content">
           {loading ? (
@@ -218,19 +218,8 @@ export function MetricCard({
             value
           )}
         </div>
-        {!loading ? (
-          <span
-            className={cn(
-              'inline-flex w-fit items-center rounded-full px-2 py-0.5 text-body-xs font-medium leading-4 tabular-nums',
-              pill.className,
-            )}
-          >
-            {pill.text}
-          </span>
-        ) : (
-          <span className="skeleton-bar inline-block h-4 w-14 rounded-full" aria-hidden />
-        )}
-        {composition && composition.some((p) => p.value > 0) ? (
+        {/* Composition on its own line under the value (6 px), before the delta pill. */}
+        {!loading && !empty && composition && composition.some((p) => p.value > 0) ? (
           <div
             className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-surface-secondary"
             aria-hidden
@@ -249,12 +238,25 @@ export function MetricCard({
               })}
           </div>
         ) : null}
+        {!loading ? (
+          <span
+            className={cn(
+              'mt-1 inline-flex w-fit items-center rounded-full px-2 py-0.5 text-body-xs font-medium leading-4 tabular-nums',
+              pill.className,
+            )}
+          >
+            {pill.text}
+          </span>
+        ) : (
+          <span className="skeleton-bar mt-1 inline-block h-4 w-14 rounded-full" aria-hidden />
+        )}
       </div>
 
-      <div className="mt-auto">
+      {/* Full-bleed spark under the body — never when the value is empty (« — »). */}
+      <div className="mt-auto w-full shrink-0">
         {loading ? (
           <div className="skeleton-bar h-12 w-full rounded-none" aria-hidden />
-        ) : (
+        ) : empty ? null : (
           <MetricSparkline
             series={series ?? []}
             kind={sparkKind}

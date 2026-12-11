@@ -64,7 +64,7 @@ export function StickyTableShell({
       <div
         ref={setScrollRef}
         {...{ [STICKY_SCROLL_ATTR]: '' }}
-        className="min-h-0 flex-1 overflow-auto"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
       >
         {header ? (
           <header

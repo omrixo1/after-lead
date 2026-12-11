@@ -1361,7 +1361,9 @@ export function ConfirmationQueuePage() {
   const [retryTick, setRetryTick] = useState(0)
   const [claimLoadError, setClaimLoadError] = useState<ClaimLoadErrorKind | null>(null)
   const [claimingNext, setClaimingNext] = useState(false)
+  /** True only until the first session+/next boot finishes — never re-armed by refetch. */
   const [loading, setLoading] = useState(true)
+  const bootTokenRef = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -1768,6 +1770,9 @@ export function ConfirmationQueuePage() {
 
   useEffect(() => {
     if (!token) return
+    // Only a real token change re-boots — callback identity churn must never re-show the skeleton.
+    if (bootTokenRef.current === token) return
+    bootTokenRef.current = token
     let cancelled = false
     setLoading(true)
     confirmationPerfOrigin.t0 = performance.now()
@@ -1822,7 +1827,9 @@ export function ConfirmationQueuePage() {
     return () => {
       cancelled = true
     }
-  }, [token, refreshSession, applyNextPayload, t])
+    // refreshSession / applyNextPayload / t are read from the render that armed this boot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
 
   /** Bannière réseau : réessaie jusqu’à ce que l’API réponde, puis disparaît. */
   useEffect(() => {

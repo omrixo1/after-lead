@@ -218,7 +218,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                 ) : null}
 
                 {panelPath === 'vue-ensemble' ? (
-                  <OverviewPanel overview={overview} loading={overviewQ.isPending} t={t} />
+                  <OverviewPanel overview={overview} loading={overviewQ.isPending && !overview} t={t} />
                 ) : null}
                 {panelPath === 'encaissements' && token ? (
                   <RemittancesPanel token={token} canManage={canManage} t={t} />

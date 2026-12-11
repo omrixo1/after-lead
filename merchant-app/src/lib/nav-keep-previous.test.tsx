@@ -23,6 +23,7 @@ const SlowPage = lazy(
     }),
 )
 
+/** Mirrors AppShell: Suspense keyed on location.key → new skeleton on first nav frame. */
 function Shell() {
   const location = useLocation()
   const outlet = useOutlet()
@@ -38,17 +39,18 @@ function Shell() {
         <nav data-testid="active">{navLocation.pathname}</nav>
         <Link to="/slow">slow</Link>
       </UNSAFE_LocationContext.Provider>
-      <Suspense fallback={null}>
-        <div key={location.pathname} data-testid="page">
-          {outlet}
-        </div>
+      <Suspense
+        key={location.key}
+        fallback={<p data-testid="skeleton">route skeleton</p>}
+      >
+        <div data-testid="page">{outlet}</div>
       </Suspense>
     </div>
   )
 }
 
-describe('navigation keeps the previous page', () => {
-  it('old page stays while the next chunk loads; sidebar switches at once', async () => {
+describe('navigation shows the new skeleton on the first frame', () => {
+  it('sidebar switches at once and Suspense shows the skeleton while the chunk loads', async () => {
     const router = createMemoryRouter(
       [
         {
@@ -75,14 +77,16 @@ describe('navigation keeps the previous page', () => {
       void router.navigate('/slow')
     })
     expect(host.querySelector('[data-testid="active"]')?.textContent).toBe('/slow')
-    expect(host.textContent).toContain('home page')
+    expect(host.querySelector('[data-testid="skeleton"]')?.textContent).toBe('route skeleton')
+    expect(host.textContent).not.toContain('home page')
 
     await act(async () => resolveSlow({ default: () => <p>slow page</p> }))
     expect(host.textContent).toContain('slow page')
-    expect(host.textContent).not.toContain('home page')
+    expect(host.querySelector('[data-testid="skeleton"]')).toBeNull()
     act(() => root.unmount())
     host.remove()
   })
+
   it('cold boot: the first lazy page appears once its chunk resolves', async () => {
     let resolveHome: (m: { default: () => ReactElement }) => void = () => {}
     const LazyHome = lazy(

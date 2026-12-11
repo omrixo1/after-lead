@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ChevronDown,
@@ -108,6 +108,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [sort, setSort] = useState<SortKey>('name')
   const [loading, setLoading] = useState(true)
+  /** Once we have painted rows, refetches keep them (no skeleton flash). */
+  const hasPaintedRowsRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [stockOpen, setStockOpen] = useState<'receive' | 'adjust' | 'csv' | 'transfer' | null>(null)
@@ -165,7 +167,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
 
   const reload = useCallback(async () => {
     if (!token || waitingWarehouse) return
-    setLoading(true)
+    // Keep previous rows on filter/refetch — skeleton only before the first paint.
+    if (!hasPaintedRowsRef.current) setLoading(true)
     setError(null)
     try {
       const [list, st, settings, whs] = await Promise.all([
@@ -188,12 +191,13 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       setStats(st)
       setInvSettings(settings)
       setWarehouses(whs.filter((w) => !w.archivedAt))
+      hasPaintedRowsRef.current = true
     } catch (err) {
       setError(err instanceof Error ? err.message : t('productsUi.error'))
     } finally {
       setLoading(false)
     }
-  }, [token, waitingWarehouse, q, stockFilter, connectionId, warehouseId, sort, page, includeNonPhysical])
+  }, [token, waitingWarehouse, q, stockFilter, connectionId, warehouseId, sort, page, includeNonPhysical, t])
 
   useEffect(() => {
     void reload()

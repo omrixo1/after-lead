@@ -142,10 +142,11 @@ function MetricSparklineView({
   const anim = phase === 'draw' && motion
 
   if (!hasValues) {
+    // No baseline hairline — MetricCard omits the spark entirely when value is « — ».
+    if (!emptyLabel) return <div className={cn('h-12 w-full', className)} aria-hidden />
     return (
       <div className={cn('flex h-12 w-full flex-col justify-end gap-1 px-4', className)}>
-        <div className="h-px w-full bg-surface-border" aria-hidden />
-        {emptyLabel ? <p className="text-details text-content-secondary">{emptyLabel}</p> : null}
+        <p className="text-details text-content-secondary">{emptyLabel}</p>
       </div>
     )
   }

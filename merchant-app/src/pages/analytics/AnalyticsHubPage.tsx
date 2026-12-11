@@ -456,7 +456,7 @@ export function AnalyticsHubPage({
 
   const body = (
     <div className="flex flex-col gap-4">
-      <LoadingCrossfade loading={loading || !loaded} skeleton={<AnalyticsHubSkeleton />}>
+      <LoadingCrossfade loading={loading} skeleton={<AnalyticsHubSkeleton />}>
         {!canReports ? (
           <p className="text-body-md py-12 text-center text-content-secondary">{t('analyticsHub.empty')}</p>
         ) : hubQ.isError ? (
@@ -548,8 +548,8 @@ export function AnalyticsHubPage({
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}>
         {body}
       </div>
     </div>

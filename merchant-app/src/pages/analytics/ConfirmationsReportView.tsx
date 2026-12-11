@@ -482,9 +482,12 @@ export function ConfirmationsReportView({
         </div>
       </section>
 
-      {/* 2. Rates */}
-      <AnalyticsSection title={t('analytics.conf.section.rates')}>
-        <div className={cn(KPI_GRID, 'p-3 pt-0')}>
+      {/* 2. Rates — section title + MetricCards directly (no nested card chrome). */}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
+          {t('analytics.conf.section.rates')}
+        </h2>
+        <div className={KPI_GRID}>
           {rateCards.map((r, i) => (
             <AnalyticsKpi
               key={r.key}
@@ -499,7 +502,7 @@ export function ConfirmationsReportView({
             />
           ))}
         </div>
-      </AnalyticsSection>
+      </section>
 
       {/* 3. Speed */}
       <AnalyticsSection title={t('analytics.conf.section.speed')}>

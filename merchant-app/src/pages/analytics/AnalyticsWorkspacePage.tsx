@@ -126,7 +126,7 @@ export function AnalyticsWorkspacePage() {
   const shops = boutiques.map((b) => ({ id: b.id, name: b.name }))
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-1">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1">
       <div className={cn('mx-auto w-full shrink-0', REPORT_PAGE_MAX_W, ANALYTICS_PAGE_PAD, 'pt-4')}>
         <AnalyticsPageHeader
           title={t('analyticsHub.title')}

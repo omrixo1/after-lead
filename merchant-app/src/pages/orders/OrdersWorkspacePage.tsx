@@ -60,7 +60,7 @@ export function OrdersWorkspacePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div ref={scrollRef} data-orders-scroll className="min-h-0 flex-1 overflow-auto">
+      <div ref={scrollRef} data-orders-scroll className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
         <header
           ref={headerRef}
           data-orders-page-header

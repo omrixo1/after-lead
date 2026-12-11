@@ -198,7 +198,7 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <div className={cn('shrink-0', ANALYTICS_PAGE_PAD)}>
         <AnalyticsFilterBar
           filters={filters}
@@ -214,14 +214,20 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
         />
       </div>
 
-      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
+      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}>
         <div className="flex flex-col gap-4">
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <LoadingCrossfade
-            loading={loading && !data}
+            loading={loading}
             skeleton={
               reportId === 'confirmations' ? (
                 <ConfirmationsReportSkeleton />
+              ) : reportId === 'teams' ? (
+                <AnalyticsReportSkeleton kpiCount={6} chartCount={1} chartHeight={280} tableCols={7} />
+              ) : reportId === 'agents' ? (
+                <AnalyticsReportSkeleton kpiCount={6} chartCount={2} chartHeight={220} tableCols={7} />
+              ) : reportId === 'presence' ? (
+                <AnalyticsReportSkeleton kpiCount={6} chartCount={1} chartHeight={280} tableCols={6} />
               ) : (
                 <AnalyticsReportSkeleton />
               )

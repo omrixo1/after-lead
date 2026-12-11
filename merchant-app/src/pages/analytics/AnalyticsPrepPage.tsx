@@ -304,7 +304,7 @@ export function AnalyticsPrepPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="secondary" size="sm" disabled={!data} onClick={() => data && downloadPrepCsv(`prep-${data.range.from}.csv`, data)}>
           <Download className="size-4" />
@@ -360,7 +360,7 @@ export function AnalyticsPrepPage() {
         </FilterSelect>
       </div>
 
-      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
+      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}>
         {q.isError && !data ? (
           <div role="alert" className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
             {t('analyticsPrep.error')}

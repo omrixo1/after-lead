@@ -417,37 +417,53 @@ export function EmptyHint({ messages }: { messages: string[] }) {
   )
 }
 
-/** Report tab: header chips stay live; body = 3×2 MetricCards + 2 ChartCards + table. */
-export function AnalyticsReportSkeleton() {
+/** Shopify MetricCard rail — 3 equal columns, full rows (6 = 2×3). */
+export const KPI_GRID = 'grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3'
+
+/** Report tab: header chips stay live; body = MetricCards + charts + table (counts match final layout). */
+export function AnalyticsReportSkeleton({
+  kpiCount = 6,
+  chartCount = 2,
+  chartHeight = 240,
+  tableCols = 6,
+}: {
+  kpiCount?: number
+  chartCount?: number
+  chartHeight?: number
+  tableCols?: number
+} = {}) {
   return (
     <div aria-busy="true" className={cn(skeletonRootClass, 'flex flex-col gap-4')}>
-      <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, i) => (
+      <div className={KPI_GRID}>
+        {Array.from({ length: kpiCount }).map((_, i) => (
           <div
             key={i}
             className="flex h-[150px] flex-col overflow-hidden rounded-[20px] border border-surface-border bg-surface-2 shadow-card"
           >
-            <div className="flex flex-col gap-1 px-4 pb-1 pt-3">
+            <div className="flex min-h-0 flex-1 flex-col px-4 pb-1 pt-3">
               <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
-              <span className="flex h-7 items-center">
+              <span className="mt-1 flex h-7 items-center">
                 <SkeletonBar value width={72} />
               </span>
-              <SkeletonBar width={56} className="h-4 rounded-full" />
+              <SkeletonBar width={56} className="mt-1 h-4 rounded-full" />
             </div>
             <div className="mt-auto h-12 w-full bg-surface-secondary/40" aria-hidden />
           </div>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <SkeletonChartCard height={240} />
-        <SkeletonChartCard height={240} />
-      </div>
-      <SkeletonTable rows={8} columns={6} />
+      {chartCount > 0 ? (
+        <div className={cn('grid gap-4', chartCount > 1 && 'lg:grid-cols-2')}>
+          {Array.from({ length: chartCount }).map((_, i) => (
+            <SkeletonChartCard key={i} height={chartHeight} />
+          ))}
+        </div>
+      ) : null}
+      <SkeletonTable rows={8} columns={tableCols} />
     </div>
   )
 }
 
-/** Confirmations tab — funnel 2×4 + rates 5 + sections shaped like the live page. */
+/** Confirmations tab — funnel 2×4 + rates section title + 5 MetricCards + speed + table. */
 export function ConfirmationsReportSkeleton() {
   return (
     <div aria-busy="true" className={cn(skeletonRootClass, 'flex flex-col gap-4')}>
@@ -462,32 +478,48 @@ export function ConfirmationsReportSkeleton() {
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div
-            key={i}
-            className="flex h-[150px] flex-col overflow-hidden rounded-[20px] border border-surface-border bg-surface-2 shadow-card"
-          >
-            <div className="flex flex-col gap-1 px-4 pb-1 pt-3">
-              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
-              <span className="flex h-7 items-center">
-                <SkeletonBar value width={72} />
-              </span>
-              <SkeletonBar width={56} className="h-4 rounded-full" />
-              <div className="mt-1 h-1.5 w-full rounded-full bg-surface-secondary/50" />
+      <div className="flex flex-col gap-3">
+        <SkeletonBar width={96} className="h-5 max-w-[140px]" />
+        <div className={KPI_GRID}>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div
+              key={i}
+              className="flex h-[150px] flex-col overflow-hidden rounded-[20px] border border-surface-border bg-surface-2 shadow-card"
+            >
+              <div className="flex min-h-0 flex-1 flex-col px-4 pb-1 pt-3">
+                <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
+                <span className="mt-1 flex h-7 items-center">
+                  <SkeletonBar value width={72} />
+                </span>
+                <div className="mt-1.5 h-1.5 w-full rounded-full bg-surface-secondary/50" />
+                <SkeletonBar width={56} className="mt-1 h-4 rounded-full" />
+              </div>
+              <div className="mt-auto h-12 w-full bg-surface-secondary/40" aria-hidden />
             </div>
-            <div className="mt-auto h-12 w-full bg-surface-secondary/40" aria-hidden />
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <SkeletonChartCard height={160} />
-        <SkeletonChartCard height={160} />
+        <div className="flex h-[150px] flex-col overflow-hidden rounded-[20px] border border-surface-border bg-surface-2 shadow-card">
+          <div className="flex flex-col gap-1 px-4 pb-1 pt-3">
+            <SkeletonBar width={120} className="max-w-[160px]" />
+            <span className="flex h-7 items-center">
+              <SkeletonBar value width={96} />
+            </span>
+          </div>
+          <div className="mt-auto h-12 w-full bg-surface-secondary/40" aria-hidden />
+        </div>
+        <div className="flex min-h-[150px] flex-col gap-3 rounded-[20px] border border-surface-border bg-surface-2 p-4 shadow-card">
+          <SkeletonBar width={140} className="max-w-[180px]" />
+          <div className="h-8 w-full rounded-lg bg-surface-secondary/50" aria-hidden />
+          <div className="flex flex-wrap gap-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonBar key={i} width={64} className="h-4" />
+            ))}
+          </div>
+        </div>
       </div>
       <SkeletonTable rows={8} columns={7} />
     </div>
   )
 }
-
-/** Shopify MetricCard rail — 3 equal columns, full rows (6 = 2×3). */
-export const KPI_GRID = 'grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3'

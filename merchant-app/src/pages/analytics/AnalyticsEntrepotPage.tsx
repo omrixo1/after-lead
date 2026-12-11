@@ -315,7 +315,7 @@ export function AnalyticsEntrepotPage() {
   const lateN = data?.slim.late.count ?? 0
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           variant="secondary"
@@ -369,7 +369,7 @@ export function AnalyticsEntrepotPage() {
         </FilterSelect>
       </div>
 
-      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
+      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}>
         {q.isError && !data ? (
           <div
             role="alert"

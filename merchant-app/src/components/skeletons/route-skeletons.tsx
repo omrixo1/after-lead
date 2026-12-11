@@ -176,7 +176,7 @@ function AnalyticsRouteSkeleton() {
         <div className="px-6">
           <SkeletonTabs count={10} />
         </div>
-        <div className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
+        <div className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}>
           <AnalyticsReportSkeleton />
         </div>
       </div>

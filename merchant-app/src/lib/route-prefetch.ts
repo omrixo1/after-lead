@@ -3,6 +3,8 @@ import type { QueryClient } from '@tanstack/react-query'
 import { fetchAnalyticsHub } from '@/lib/analytics-api'
 import { prefetchHomeDashboard } from '@/lib/dashboard-queries'
 import { fetchExpeditionPage } from '@/lib/expedition-api'
+import { fetchFinanceOverview } from '@/lib/finance-api'
+import { fetchProductsPage } from '@/lib/inventory-api'
 import { prefetchLastOrdersList } from '@/lib/orders-queries'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import {
@@ -75,10 +77,49 @@ const ROUTES: RouteEntry[] = [
         staleTime: 60_000,
       }),
   },
-  { match: under('/app/finance'), chunk: loadFinancePage },
-  { match: under('/app/products/catalog'), chunk: loadCatalogWorkspacePage },
-  { match: under('/app/products/stock'), chunk: loadStockWorkspacePage },
-  { match: under('/app/products/purchasing'), chunk: loadPurchasingWorkspacePage },
+  {
+    match: under('/app/finance'),
+    chunk: loadFinancePage,
+    data: ({ queryClient, token, scope, boutiqueId }) =>
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.finance.overview(scope, { boutiqueId: boutiqueId ?? null }),
+        queryFn: () => fetchFinanceOverview(token, { boutiqueId: boutiqueId ?? undefined }),
+        staleTime: 30_000,
+      }),
+  },
+  // Real paths: /app/products, /app/products/inventory, /app/products/achats (not …/catalog|/stock|/purchasing).
+  { match: under('/app/products/inventory'), chunk: loadStockWorkspacePage },
+  { match: under('/app/products/achats'), chunk: loadPurchasingWorkspacePage },
+  {
+    match: (path) => path === '/app/products',
+    chunk: loadCatalogWorkspacePage,
+    data: ({ queryClient, token, scope }) => {
+      const filters = {
+        area: 'products-catalog-page' as const,
+        status: 'ACTIVE' as const,
+        page: 1,
+        pageSize: 25,
+        lowStock: false,
+        outOfStock: false,
+        unmapped: undefined as undefined,
+        q: undefined as undefined,
+        connectionId: undefined as undefined,
+        categoryId: undefined as undefined,
+      }
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.stock.list(scope, filters),
+        queryFn: () =>
+          fetchProductsPage(token, {
+            status: 'ACTIVE',
+            page: 1,
+            pageSize: 25,
+            lowStock: false,
+            outOfStock: false,
+          }),
+        staleTime: 30_000,
+      })
+    },
+  },
   { match: under('/app/wms/preparation'), chunk: loadWmsPreparationPage },
   { match: under('/app/wms/reception'), chunk: loadWmsReceptionPage },
   { match: under('/app/settings'), chunk: loadSettingsLayout },

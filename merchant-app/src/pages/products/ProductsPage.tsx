@@ -339,7 +339,9 @@ export function ProductsPage() {
     return list
   }, [rawItems, priceMin, priceMax])
   const total = priceMin || priceMax ? items.length : (productsQ.data?.total ?? 0)
-  const loading = productsQ.isPending && !productsQ.data
+  // Scope can lag one frame behind auth — keep the skeleton until the query is enabled
+  // and resolved so we never paint empty chrome then swap back to a skeleton.
+  const loading = Boolean(token) && (!queryScope || (productsQ.isPending && !productsQ.data))
   const reloading = productsQ.isFetching && Boolean(productsQ.data)
 
   const visibleIds = useMemo(() => items.map((p) => p.id), [items])

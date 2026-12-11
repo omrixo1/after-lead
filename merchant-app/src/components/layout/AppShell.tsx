@@ -742,7 +742,9 @@ export function AppShell() {
                 : ''
             }
             className={cn(
-              'relative min-h-0 min-w-0 flex-1',
+              // Flex column so page roots with flex-1/min-h-0 actually constrain
+              // (otherwise nested overflow-auto scrollers grow with content and never scroll).
+              'relative flex min-h-0 min-w-0 flex-1 flex-col',
               location.pathname === '/app/orders' ||
                 location.pathname.startsWith('/app/products') ||
                 location.pathname.startsWith('/app/orders/returns') ||
@@ -755,16 +757,23 @@ export function AppShell() {
                 : cn('overflow-auto', PAGE_SCROLL_PAD),
             )}
           >
+            {/*
+              Key Suspense on location.key so navigations show the new RouteSkeleton on the
+              first frame (startTransition would otherwise keep the previous page until the
+              chunk resolves). Cached chunks skip the fallback and paint content / in-page skeleton.
+            */}
             <Suspense
+              key={location.key}
               fallback={
-                <div className="h-full min-h-0">
-                  <RouteSkeleton pathname={location.pathname} search={location.search} />
+                <div className="flex h-full min-h-0 flex-1 flex-col">
+                  <RouteSkeleton
+                    pathname={pendingLocation?.pathname ?? location.pathname}
+                    search={pendingLocation?.search ?? location.search}
+                  />
                 </div>
               }
             >
-              <div key={location.pathname} className="h-full min-h-0">
-                {outlet}
-              </div>
+              <div className="flex h-full min-h-0 flex-1 flex-col">{outlet}</div>
             </Suspense>
           </main>
           <AskAiPanel />
