@@ -134,9 +134,10 @@
 
 @utility text-badge {
   font-size: calc(var(--type-body-rem) * 12 / 13);
-  line-height: calc(var(--type-body-rem) * 18 / 13);
+  line-height: calc(var(--type-body-rem) * 16 / 13);
   font-weight: 500;
   letter-spacing: var(--type-denser);
+  font-variant-numeric: tabular-nums;
 }
 
 @utility text-th {

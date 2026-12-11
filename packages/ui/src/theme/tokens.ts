@@ -154,29 +154,40 @@ export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
   },
 }
 
-/** Map registre lifecycle → soft tone (source unique, §4 table). */
+/**
+ * Map registre lifecycle → soft tone (Shopify §4).
+ * Progress glyph: {@link LIFECYCLE_PROGRESS}.
+ */
 export const LIFECYCLE_SOFT_TONE: Record<string, SoftTone> = {
   PENDING: 'warning',
-  POSTPONED: 'info',
-  CONFIRMED: 'success',
+  POSTPONED: 'warning',
+  CONFIRMED: 'info',
   AWAITING_STOCK: 'caution',
   AWAITING_PARCEL: 'caution',
   PACKING: 'info',
   PREPARING: 'info',
-  READY: 'caution',
-  READY_TO_SHIP: 'caution',
+  READY: 'info',
+  READY_TO_SHIP: 'info',
   SHIPPED: 'info',
   OUT_FOR_DELIVERY: 'info',
-  DELIVERY_FAILED: 'critical',
-  DELIVERED: 'neutral',
-  PAID: 'success',
-  CANCELLED: 'critical',
-  RETURN_IN_TRANSIT: 'critical',
-  RETURNED: 'critical',
-  UNREACHABLE: 'caution',
+  DELIVERY_FAILED: 'caution',
+  DELIVERED: 'success',
+  PAID: 'neutral',
+  CANCELLED: 'neutral',
+  RETURN_IN_TRANSIT: 'warning',
+  RETURNED: 'neutral',
+  UNREACHABLE: 'neutral',
   AT_FULFILLMENT: 'info',
-  ON_HOLD: 'neutral',
+  ON_HOLD: 'info',
+  PARTIALLY_DELIVERED: 'info',
+  LOST: 'neutral',
+  STORE_PICKUP: 'info',
+  RETURN_REQUESTED: 'warning',
+  EXCHANGE_REQUESTED: 'warning',
+  RETURN_QC: 'caution',
   ACTIVE: 'success',
+  DRAFT: 'info',
+  ARCHIVED: 'neutral',
   DISABLED: 'neutral',
   CONNECTED: 'success',
   ERROR: 'critical',
@@ -185,3 +196,48 @@ export const LIFECYCLE_SOFT_TONE: Record<string, SoftTone> = {
   HANDED_OVER: 'info',
   DONE: 'success',
 }
+
+/** Lifecycle progress for StatusPill (incomplete ring / partial stripe / filled). */
+export type LifecycleProgress = 'incomplete' | 'partial' | 'complete'
+
+export const LIFECYCLE_PROGRESS: Record<string, LifecycleProgress> = {
+  PENDING: 'incomplete',
+  POSTPONED: 'incomplete',
+  AWAITING_STOCK: 'incomplete',
+  AWAITING_PARCEL: 'incomplete',
+  ON_HOLD: 'incomplete',
+  CONFIRMED: 'partial',
+  PACKING: 'partial',
+  PREPARING: 'partial',
+  AT_FULFILLMENT: 'partial',
+  READY: 'partial',
+  READY_TO_SHIP: 'partial',
+  SHIPPED: 'partial',
+  OUT_FOR_DELIVERY: 'partial',
+  DELIVERY_FAILED: 'partial',
+  RETURN_IN_TRANSIT: 'partial',
+  RETURN_REQUESTED: 'partial',
+  EXCHANGE_REQUESTED: 'partial',
+  RETURN_QC: 'partial',
+  PARTIALLY_DELIVERED: 'partial',
+  STORE_PICKUP: 'partial',
+  DELIVERED: 'complete',
+  PAID: 'complete',
+  RETURNED: 'complete',
+  CANCELLED: 'complete',
+  UNREACHABLE: 'complete',
+  LOST: 'complete',
+  ACTIVE: 'complete',
+  DRAFT: 'incomplete',
+  ARCHIVED: 'complete',
+  DISABLED: 'complete',
+  CONNECTED: 'complete',
+  ERROR: 'complete',
+  OPEN: 'incomplete',
+  CLOSED: 'complete',
+  HANDED_OVER: 'partial',
+  DONE: 'complete',
+}
+
+/** Statuses whose label uses secondary text on a neutral pill. */
+export const LIFECYCLE_MUTED = new Set<string>(['CANCELLED', 'UNREACHABLE', 'LOST', 'ARCHIVED', 'DISABLED'])

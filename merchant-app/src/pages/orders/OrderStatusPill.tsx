@@ -1,6 +1,10 @@
-import { StatusPill } from '@afterlead/ui'
+import {
+  LIFECYCLE_MUTED,
+  LIFECYCLE_PROGRESS,
+  StatusPill,
+  type SoftTone,
+} from '@afterlead/ui'
 
-import { type StatusTone } from '@/components/data-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,12 +15,12 @@ import {
 import { useI18n } from '@/lib/i18n'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import type { NextStatusEntry } from '@/pages/orders/order-status-menu'
-import { OrderStatusIcon, StatusDot } from '@/pages/orders/order-status-visuals'
+import { OrderStatusIcon, statusTone, StatusDot } from '@/pages/orders/order-status-visuals'
 import { cn } from '@/lib/utils'
 
 type Props = {
   label: string
-  tone: StatusTone
+  tone?: SoftTone
   status: OrderStatusApi
   /** Allowed next statuses (see buildNextStatuses). Empty = read-only pill. */
   next: NextStatusEntry[]
@@ -26,17 +30,21 @@ type Props = {
   color?: string | null
 }
 
-/** Status pill with its lifecycle icon; the menu lists allowed next statuses only. */
+/** Status badge with Shopify progress glyph; menu lists allowed next statuses. */
 export function OrderStatusPill({ label, tone, status, next, onSelect, disabled, title, color }: Props) {
   const { t } = useI18n()
   const readonly = next.length === 0 || disabled
+  const resolvedTone = tone ?? statusTone(status)
+  const progress = LIFECYCLE_PROGRESS[status] ?? 'incomplete'
+  const muted = LIFECYCLE_MUTED.has(status)
 
   const pill = (
     <StatusPill
       label={label}
-      tone={tone}
+      tone={resolvedTone}
       color={color}
-      icon={<OrderStatusIcon status={status} />}
+      progress={progress}
+      muted={muted}
       interactive={!readonly}
       title={title}
     />
@@ -47,7 +55,10 @@ export function OrderStatusPill({ label, tone, status, next, onSelect, disabled,
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="inline-flex rounded-full border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none">
+        <button
+          type="button"
+          className="group/trigger inline-flex rounded-lg border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+        >
           {pill}
         </button>
       </DropdownMenuTrigger>
@@ -69,7 +80,7 @@ export function OrderStatusPill({ label, tone, status, next, onSelect, disabled,
               <span className="block truncate text-label">{entry.label}</span>
               <span
                 className={cn(
-                  'block text-[11.5px] leading-4',
+                  'block text-body-xs leading-4',
                   entry.destructive ? 'text-critical-strong' : 'text-content-secondary',
                 )}
               >

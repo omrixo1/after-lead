@@ -494,28 +494,28 @@ const STATUS_KEY: Record<Status, MessageKey> = ORDER_UI_STATUS_LABEL_KEY
 
 const STATUS_TONE: Record<Status, StatusTone> = {
   pending: 'warning',
-  confirmed: 'success',
+  confirmed: 'info',
   fulfillment: 'info',
   stock: 'caution',
   parcel: 'caution',
   packing: 'info',
-  ready: 'caution',
+  ready: 'info',
   rescheduled: 'warning',
   shipped: 'info',
   delivering: 'info',
-  deliveryFailed: 'critical',
-  delivered: 'neutral',
-  returnPending: 'critical',
-  cancelled: 'critical',
-  returnReceived: 'critical',
-  paid: 'success',
-  unreachable: 'caution',
+  deliveryFailed: 'caution',
+  delivered: 'success',
+  returnPending: 'warning',
+  cancelled: 'neutral',
+  returnReceived: 'neutral',
+  paid: 'neutral',
+  unreachable: 'neutral',
   storePickup: 'info',
-  returnRequested: 'critical',
-  exchangeRequested: 'critical',
-  returnQc: 'critical',
-  onHold: 'warning',
-  partiallyDelivered: 'neutral',
+  returnRequested: 'warning',
+  exchangeRequested: 'warning',
+  returnQc: 'caution',
+  onHold: 'info',
+  partiallyDelivered: 'info',
   lost: 'neutral',
 }
 
@@ -524,8 +524,6 @@ function orderRowStatusTone(order: {
   stageStatus?: string | null
   stageName?: string | null
 }): StatusTone {
-  if (order.stageStatus === 'READY_TO_SHIP' || order.status === 'ready') return 'caution'
-  if (order.status === 'confirmed' && order.stageName) return 'caution'
   return STATUS_TONE[order.status]
 }
 

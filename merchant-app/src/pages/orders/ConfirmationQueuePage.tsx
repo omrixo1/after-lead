@@ -39,7 +39,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { SkeletonBar, Spinner, TweenNumber, toast, useMotionEnabled } from '@afterlead/ui'
+import { SkeletonBar, Spinner, StatusPill, TweenNumber, toast, useMotionEnabled } from '@afterlead/ui'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 
 import { canManageApps } from '@/auth/access'
@@ -183,6 +183,12 @@ import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
 import { dt, dtFont, statusTone } from '@/components/data-table'
+import type { OrderStatusApi } from '@/lib/orders-api'
+import {
+  statusMuted,
+  statusProgress,
+  statusTone as lifecycleStatusTone,
+} from '@/pages/orders/order-status-visuals'
 
 function tr(key: MessageKey, vars?: Record<string, string | number>): string {
   return translate(getAppLocale(), key, vars)
@@ -485,41 +491,6 @@ function orderStatusLabel(status: string): string {
   return (tr(`workflow.status.${status}` as MessageKey) as string | undefined) ?? status
 }
 
-function orderStatusTone(status: string): string {
-  if (status === 'CONFIRMED' || status === 'PAID') {
-    return 'bg-success-soft text-success-strong'
-  }
-  if (status === 'DELIVERED') {
-    return 'bg-neutral-soft text-neutral-strong'
-  }
-  if (
-    status === 'CANCELLED' ||
-    status === 'RETURNED' ||
-    status === 'RETURN_IN_TRANSIT' ||
-    status === 'DELIVERY_FAILED'
-  ) {
-    return 'bg-critical-soft text-critical-strong'
-  }
-  if (status === 'POSTPONED') {
-    return 'bg-info-soft text-info-strong'
-  }
-  if (status === 'PENDING') {
-    return 'bg-warning-soft text-warning-strong'
-  }
-  if (
-    status === 'AWAITING_STOCK' ||
-    status === 'AWAITING_PARCEL' ||
-    status === 'UNREACHABLE' ||
-    status === 'READY_TO_SHIP'
-  ) {
-    return 'bg-caution-soft text-caution-strong'
-  }
-  if (status === 'SHIPPED' || status === 'OUT_FOR_DELIVERY' || status === 'PACKING') {
-    return 'bg-info-soft text-info-strong'
-  }
-  return 'bg-fill text-content'
-}
-
 type ChipPanel = 'none' | 'cancel' | 'schedule'
 
 /** Last call attempts of this order, then previous orders of the same number; fills the rest of the column. */
@@ -570,9 +541,12 @@ export function CallHistoryCard({ order }: { order: ConfirmationOrderCard }) {
               </Badge>
               <span className="flex min-w-0 items-center gap-1.5 truncate">
                 <span className="font-medium tabular-nums">{formatOrderRef(h.externalNumber, h.id)}</span>
-                <span className={cn('inline-flex shrink-0 items-center rounded-lg px-1.5 py-0.5 text-badge', orderStatusTone(h.status))}>
-                  {orderStatusLabel(h.status)}
-                </span>
+                <StatusPill
+                  label={orderStatusLabel(h.status)}
+                  tone={lifecycleStatusTone(h.status as OrderStatusApi)}
+                  progress={statusProgress(h.status as OrderStatusApi)}
+                  muted={statusMuted(h.status as OrderStatusApi)}
+                />
                 <span className="truncate tabular-nums text-muted-foreground">{formatMoney(h.total, h.currency)}</span>
               </span>
               <span className={when}>{formatHistoryDay(h.createdAt)}</span>
@@ -3517,7 +3491,7 @@ export function ConfirmationQueuePage() {
                 carrierAccountId={carrierPreview?.carrierId ?? null}
                 focusAddressSearch={addressSearchRequest}
                 statusLabel={orderStatusLabel(order.status)}
-                statusToneClass={orderStatusTone(order.status)}
+                statusApi={order.status}
                 createdAgo={timeAgo(order.createdAt)}
                 attemptLine={`${order.attemptCount}/${order.maxAttempts ?? 5} ${t('confirmationQueue.meta.noAnswer')}`}
                 parcelBadge={parcelBadge}

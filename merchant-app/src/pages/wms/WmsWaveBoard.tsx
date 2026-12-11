@@ -33,6 +33,7 @@ import {
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
+import { StatusPill as UiStatusPill } from '@afterlead/ui'
 
 /** Tableau de bord Préparation : KPIs + suggestions + liste de vagues (pas de liste de commandes). */
 export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
@@ -245,7 +246,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
                         {w.assignedName || t('wmsWave.unassigned')}
                       </td>
                       <td className="px-3 py-2.5">
-                        <StatusPill status={w.status} t={t} />
+                        <WaveStatusPill status={w.status} t={t} />
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
@@ -388,25 +389,33 @@ function KpiCard({
   )
 }
 
-function StatusPill({
+function WaveStatusPill({
   status,
   t,
 }: {
   status: WaveRow['status']
   t: (key: MessageKey, vars?: Record<string, string | number>) => string
 }) {
+  const tone =
+    status === 'DONE'
+      ? ('success' as const)
+      : status === 'PICKING' || status === 'SORTING'
+        ? ('info' as const)
+        : status === 'CANCELLED'
+          ? ('neutral' as const)
+          : ('caution' as const)
+  const progress =
+    status === 'DONE' || status === 'CANCELLED'
+      ? ('complete' as const)
+      : status === 'OPEN'
+        ? ('incomplete' as const)
+        : ('partial' as const)
   return (
-    <span
-      className={cn(
-        'rounded-full px-2 py-0.5 text-body-xs',
-        status === 'DONE' && 'bg-green-50 text-green-700',
-        status === 'PICKING' && 'bg-sky-50 text-sky-700',
-        status === 'SORTING' && 'bg-amber-50 text-amber-800',
-        status === 'OPEN' && 'bg-neutral-100 text-neutral-600',
-        status === 'CANCELLED' && 'bg-neutral-100 text-neutral-400',
-      )}
-    >
-      {t(`wmsWave.status.${status}` as MessageKey)}
-    </span>
+    <UiStatusPill
+      label={t(`wmsWave.status.${status}` as MessageKey)}
+      tone={tone}
+      progress={progress}
+      muted={status === 'CANCELLED'}
+    />
   )
 }

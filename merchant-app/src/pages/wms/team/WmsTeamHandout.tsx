@@ -163,7 +163,10 @@ export function WmsTeamHandout({
                       {r.date} · {t(`wmsTeam.handout.shift.${r.shift}`)}
                     </td>
                     <td className="px-3 py-2">
-                      <StatusBadge tone={r.overdue ? 'amber' : r.status === 'OPEN' ? 'blue' : 'green'}>
+                      <StatusBadge
+                        tone={r.overdue ? 'warning' : r.status === 'OPEN' ? 'info' : 'success'}
+                        progress={r.status === 'OPEN' || r.overdue ? 'partial' : 'complete'}
+                      >
                         {r.overdue ? t('wmsTeam.handout.status.overdue') : t(`wmsTeam.handout.status.${r.status}`)}
                       </StatusBadge>
                     </td>

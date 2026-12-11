@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { LIFECYCLE_SOFT_TONE, softTone, type SoftTone } from '../theme/tokens'
-import { StatusPill } from './status-pill'
+import { StatusPill, type StatusProgress } from './status-pill'
 
 export type StatusToneName = SoftTone
 
@@ -14,10 +14,17 @@ export const ORDER_STATUS_TONE: Record<string, StatusToneName> = LIFECYCLE_SOFT_
 /** Pastille de statut universelle — délègue à StatusPill soft. */
 function StatusBadge({
   tone = 'neutral',
+  progress,
+  muted = false,
+  icon,
   children,
   className,
 }: {
   tone?: StatusToneName
+  progress?: StatusProgress | null
+  muted?: boolean
+  /** Alert / non-lifecycle chips keep a Lucide icon (no progress). */
+  icon?: ReactNode
   children: ReactNode
   className?: string
 }) {
@@ -25,6 +32,9 @@ function StatusBadge({
     <StatusPill
       label={children}
       tone={tone}
+      progress={progress}
+      muted={muted}
+      icon={icon}
       className={className}
     />
   )

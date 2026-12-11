@@ -77,6 +77,7 @@ export function CellStatus({
   value,
   onChange,
   icon,
+  progress,
 }: {
   label: string
   tone: StatusTone
@@ -84,10 +85,11 @@ export function CellStatus({
   options: { value: string; label: string }[]
   onChange: (value: string) => void
   icon?: 'check'
+  progress?: 'incomplete' | 'partial' | 'complete' | null
 }) {
   return (
-    <label className="group/status relative inline-flex max-w-full cursor-pointer">
-      <StatusPill label={label} tone={tone as SoftTone} icon={icon} interactive />
+    <label className="group/trigger relative inline-flex max-w-full cursor-pointer">
+      <StatusPill label={label} tone={tone as SoftTone} icon={icon} progress={progress} interactive />
       <select
         aria-label={label}
         className="absolute inset-0 cursor-pointer opacity-0"

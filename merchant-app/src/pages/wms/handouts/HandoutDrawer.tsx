@@ -85,7 +85,12 @@ export function HandoutDrawer({
               {h ? <Avatar name={h.worker.name} size="sm" /> : null}
               <span className="truncate">{h?.worker.name ?? t('common.loading')}</span>
               {h ? (
-                <StatusBadge tone={isOpen ? 'blue' : 'green'}>{t(`wmsHandout.status.${h.status}`)}</StatusBadge>
+                <StatusBadge
+                  tone={isOpen ? 'info' : 'success'}
+                  progress={isOpen ? 'partial' : 'complete'}
+                >
+                  {t(`wmsHandout.status.${h.status}`)}
+                </StatusBadge>
               ) : null}
             </span>
           }

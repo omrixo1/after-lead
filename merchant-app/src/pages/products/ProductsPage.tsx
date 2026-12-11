@@ -129,6 +129,13 @@ function statusTone(status: string) {
   return 'neutral' as const
 }
 
+function productStatusProgress(status: string) {
+  const n = normalizeProductStatus(status)
+  if (n === 'ACTIVE') return 'complete' as const
+  if (n === 'DRAFT') return 'incomplete' as const
+  return 'complete' as const
+}
+
 function statusLabel(status: string, t: (key: MessageKey, vars?: Record<string, string | number>) => string) {
   const n = normalizeProductStatus(status)
   if (n === 'ACTIVE') return t('productsUi.status.active')
@@ -803,7 +810,13 @@ export function ProductsPage() {
               </div>
             </DataTableCell>
             <DataTableCell>
-              <StatusBadge tone={statusTone(p.status)}>{statusLabel(p.status, t)}</StatusBadge>
+              <StatusBadge
+                tone={statusTone(p.status)}
+                progress={productStatusProgress(p.status)}
+                muted={normalizeProductStatus(p.status) === 'ARCHIVED'}
+              >
+                {statusLabel(p.status, t)}
+              </StatusBadge>
             </DataTableCell>
             <DataTableCell>
               <motion.div layout={false} className="flex flex-col gap-0.5">

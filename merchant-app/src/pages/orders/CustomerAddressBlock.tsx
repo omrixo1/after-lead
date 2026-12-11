@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { History, Phone } from 'lucide-react'
 
+import { StatusPill } from '@afterlead/ui'
+
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { statusTone } from '@/components/data-table'
@@ -8,8 +10,10 @@ import { AddressCard } from '@/components/address/AddressCard'
 import { ConfirmationAddressCard } from '@/components/address/ConfirmationAddressCard'
 import { toAddressValue, type AddressValue } from '@/components/address/address-model'
 import { formatOrderRef } from '@/lib/format-order-ref'
+import type { OrderStatusApi } from '@/lib/orders-api'
 import { shortDate } from '@/lib/tunis-day'
 import { useI18n } from '@/lib/i18n'
+import { statusMuted, statusProgress, statusTone as lifecycleTone } from '@/pages/orders/order-status-visuals'
 import { cn } from '@/lib/utils'
 
 /** Patch sent to the API (same keys as the card). */
@@ -25,6 +29,7 @@ export function CustomerAddressBlock({
   onDraftChange,
   layout = 'default',
   statusLabel,
+  statusApi,
   statusToneClass,
   createdAgo,
   attemptLine,
@@ -59,6 +64,9 @@ export function CustomerAddressBlock({
   onDraftChange?: (orderId: string, draft: AddressValue) => void
   layout?: 'default' | 'confirmation'
   statusLabel?: string
+  /** Prefer API status so the shared StatusPill (tone + progress) is used. */
+  statusApi?: OrderStatusApi | string
+  /** @deprecated Prefer statusApi — raw soft classes for legacy callers. */
   statusToneClass?: string
   createdAgo?: string
   attemptLine?: string
@@ -87,6 +95,7 @@ export function CustomerAddressBlock({
         <MotionlessCustomerCard
           order={order}
           statusLabel={statusLabel}
+          statusApi={statusApi}
           statusToneClass={statusToneClass}
           createdAgo={createdAgo}
           attemptLine={attemptLine}
@@ -167,6 +176,7 @@ export function CustomerAddressBlock({
 function MotionlessCustomerCard({
   order,
   statusLabel,
+  statusApi,
   statusToneClass,
   createdAgo,
   attemptLine,
@@ -186,6 +196,7 @@ function MotionlessCustomerCard({
     deliveryNotBefore?: string | null
   }
   statusLabel?: string
+  statusApi?: OrderStatusApi | string
   statusToneClass?: string
   createdAgo?: string
   attemptLine?: string
@@ -194,6 +205,7 @@ function MotionlessCustomerCard({
   parcelBadge?: { ready: boolean; label: string; title?: string } | null
 }) {
   const { t } = useI18n()
+  const api = (statusApi ?? '') as OrderStatusApi
   return (
     <MotionlessCard>
       <div className="flex items-start gap-3">
@@ -205,7 +217,14 @@ function MotionlessCustomerCard({
             <span className="font-semibold text-foreground tabular-nums">
               {formatOrderRef(order.externalNumber, order.id)}
             </span>
-            {statusLabel ? (
+            {statusLabel && api ? (
+              <StatusPill
+                label={statusLabel}
+                tone={lifecycleTone(api)}
+                progress={statusProgress(api)}
+                muted={statusMuted(api)}
+              />
+            ) : statusLabel ? (
               <span className={cn('inline-flex items-center rounded-lg px-1.5 py-0.5 text-badge', statusToneClass)}>
                 {statusLabel}
               </span>

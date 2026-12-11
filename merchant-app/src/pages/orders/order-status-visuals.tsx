@@ -25,12 +25,21 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { LIFECYCLE_SOFT_TONE, softTone, type SoftTone } from '@afterlead/ui'
+import {
+  LIFECYCLE_MUTED,
+  LIFECYCLE_PROGRESS,
+  LIFECYCLE_SOFT_TONE,
+  softTone,
+  type LifecycleProgress,
+  type SoftTone,
+} from '@afterlead/ui'
 
 import type { MessageKey } from '@/lib/i18n'
 import { API_TO_UI_STATUS, type OrderStatusApi } from '@/lib/orders-api'
 import type { OrderUiStatus } from '@/pages/orders/order-actions'
 import { cn } from '@/lib/utils'
+
+export type { LifecycleProgress }
 
 export const ORDER_STATUS_ICON: Record<OrderStatusApi, LucideIcon> = {
   PENDING: Clock,
@@ -68,9 +77,17 @@ export function statusTone(status: OrderStatusApi): SoftTone {
   return (LIFECYCLE_SOFT_TONE[status] as SoftTone | undefined) ?? 'neutral'
 }
 
-/** 8px dot in the stage colour (workflow) or the lifecycle tone. Livrée uses a green dot on a neutral pill. */
+export function statusProgress(status: OrderStatusApi): LifecycleProgress {
+  return LIFECYCLE_PROGRESS[status] ?? 'incomplete'
+}
+
+export function statusMuted(status: OrderStatusApi): boolean {
+  return LIFECYCLE_MUTED.has(status)
+}
+
+/** 8px dot in the stage colour (workflow) or the lifecycle tone. */
 export function StatusDot({ status, color, className }: { status: OrderStatusApi; color?: string | null; className?: string }) {
-  const tone = status === 'DELIVERED' ? softTone.success.dot : softTone[statusTone(status)].dot
+  const tone = softTone[statusTone(status)].dot
   return (
     <span
       aria-hidden

@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Download } from 'lucide-react'
 import {
   InfoTip,
+  LIFECYCLE_MUTED,
+  LIFECYCLE_PROGRESS,
   ORDER_STATUS_TONE,
   StatusBadge,
   SkeletonBar,
@@ -179,6 +181,8 @@ export function AnalyticsSection({
 export function StatusDot({ status }: { status: string }) {
   const { t } = useI18n()
   const tone = ORDER_STATUS_TONE[status] ?? 'neutral'
+  const progress = LIFECYCLE_PROGRESS[status] ?? null
+  const muted = LIFECYCLE_MUTED.has(status)
   const key = statusMessageKey(status)
   let label: string
   try {
@@ -187,19 +191,7 @@ export function StatusDot({ status }: { status: string }) {
     label = status
   }
   return (
-    <StatusBadge tone={tone}>
-      <span
-        className={cn(
-          'size-1.5 rounded-full',
-          tone === 'green' && 'bg-emerald-600',
-          tone === 'red' && 'bg-red-600',
-          tone === 'amber' && 'bg-amber-500',
-          tone === 'blue' && 'bg-blue-600',
-          tone === 'orange' && 'bg-orange-500',
-          tone === 'violet' && 'bg-violet-600',
-          tone === 'neutral' && 'bg-neutral-400',
-        )}
-      />
+    <StatusBadge tone={tone} progress={progress} muted={muted}>
       {label.startsWith('workflow.') ? status : label}
     </StatusBadge>
   )

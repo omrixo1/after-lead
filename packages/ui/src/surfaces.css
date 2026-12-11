@@ -35,26 +35,26 @@
   /* Inverse surfaces (active pills, dark chips on light) — flip in .dark */
   --inverse: #101010;
   --on-inverse: #ffffff;
-  /* Soft status pairs (§4) — always use bg-* + text-* from the SAME tone */
-  --success-soft: #b3f782;
-  --success-strong: #214b03;
-  --info-soft: #8ce1f8;
-  --info-strong: #01596f;
-  --warning-soft: #ffbf80;
-  --warning-strong: #6f2e01;
-  --critical-soft: #ffd0cc;
-  --critical-strong: #7e100c;
-  --caution-soft: #ffe45c;
-  --caution-strong: #574100;
+  /* Soft status pairs (§4 Shopify) — always use bg-* + text-* from the SAME tone (≥4.5:1) */
+  --success-soft: #cdfee1;
+  --success-strong: #0c5132;
+  --info-soft: #a4e8f2;
+  --info-strong: #00527c;
+  --warning-soft: #ffd6a4;
+  --warning-strong: #5e2c00;
+  --critical-soft: #fedad9;
+  --critical-strong: #8e0b21;
+  --caution-soft: #ffeb78;
+  --caution-strong: #4f4700;
   --neutral-soft: rgba(0, 0, 0, 0.08);
-  --neutral-strong: #4a4a4a;
+  --neutral-strong: #303030;
   --ai-soft: #e7dcff;
   --ai-strong: #3b1a8f;
   /* One step stronger than *-soft: hover of tone-filled buttons */
-  --info-soft-hover: #6fd3f2;
-  --warning-soft-hover: #ffad66;
-  --caution-soft-hover: #ffd92e;
-  --critical-soft-hover: #ffbab4;
+  --info-soft-hover: #8adceb;
+  --warning-soft-hover: #ffc98a;
+  --caution-soft-hover: #ffe45c;
+  --critical-soft-hover: #fec4c2;
   --ai-soft-hover: #d8c8ff;
   --neutral-soft-hover: rgba(0, 0, 0, 0.14);
   /* Card §5 — inset 1px ring (never clipped by overflow) + optional soft outer shadow */
@@ -94,18 +94,18 @@
   --content-disabled: #6b6b6b;
   --inverse: #f2f2f2;
   --on-inverse: #101010;
-  --success-soft: #24470b;
+  --success-soft: rgba(179, 247, 130, 0.16);
   --success-strong: #b3f782;
-  --info-soft: #0b4a5c;
+  --info-soft: rgba(140, 225, 248, 0.18);
   --info-strong: #8ce1f8;
-  --warning-soft: #5c2d08;
+  --warning-soft: rgba(255, 191, 128, 0.18);
   --warning-strong: #ffbf80;
-  --critical-soft: #5c1512;
+  --critical-soft: rgba(255, 208, 204, 0.16);
   --critical-strong: #ffd0cc;
-  --caution-soft: #4d3d00;
+  --caution-soft: rgba(255, 228, 92, 0.18);
   --caution-strong: #ffe45c;
   --neutral-soft: rgba(255, 255, 255, 0.1);
-  --neutral-strong: #d4d4d4;
+  --neutral-strong: #e3e3e3;
   --ai-soft: #33206b;
   --ai-strong: #d8c8ff;
   --info-soft-hover: #0e5c72;

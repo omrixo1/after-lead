@@ -476,9 +476,9 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
     <StatusPill
       label={text}
       tone={tone}
-      icon={<Icon className="size-3" strokeWidth={2.25} />}
+      icon={<Icon className="size-3.5" strokeWidth={2} />}
       className={cn(
-        'max-w-[10.5rem] px-1.5 font-medium',
+        'max-w-[10.5rem]',
         flag.ghost && 'border-surface-border bg-transparent text-muted-foreground shadow-[inset_0_0_0_1px] shadow-surface-border',
       )}
     />

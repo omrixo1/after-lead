@@ -39,7 +39,6 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { parcelStatusChip } from '@/lib/expedition-parcel-status'
 import { bagsFormat, cleanRef } from '@/pages/orders/label-scan-view'
-import { OrderStatusIcon } from '@/pages/orders/order-status-visuals'
 import { printManifestPdf } from '@/pages/expedition/print-manifest'
 
 const FILTERS: Array<{ id: NonNullable<LotParcelsFilter> | 'all'; key: MessageKey }> = [
@@ -568,7 +567,8 @@ export function ExpeditionLotParcelsPage() {
                   <StatusPill
                     label={t(chip.key)}
                     tone={chip.tone}
-                    icon={chip.key === 'exp.parcels.status.delivered' ? <OrderStatusIcon status="DELIVERED" /> : undefined}
+                    progress={chip.progress}
+                    muted={chip.muted}
                   />
                 </span>
               </div>

@@ -11,7 +11,10 @@ export {
   initialsOf,
   softTone,
   LIFECYCLE_SOFT_TONE,
+  LIFECYCLE_PROGRESS,
+  LIFECYCLE_MUTED,
   type SoftTone,
+  type LifecycleProgress,
   type AvatarHue,
 } from './theme/tokens'
 
@@ -40,7 +43,8 @@ export {
 export { Dropzone, type DropzoneValue } from './components/dropzone'
 export { PageShell, SurfaceCard } from './components/surface'
 export { Card, cardVariants, type CardProps } from './components/card'
-export { StatusPill } from './components/status-pill'
+export { StatusPill, type StatusProgress } from './components/status-pill'
+export { StatusProgressIcon } from './components/status-progress-icon'
 export { Spinner, RefreshIcon } from './components/spinner'
 export { FilterSelect, FilterSelectItem, type FilterSelectProps } from './components/filter-select'
 export { FilterBar } from './components/filter-bar'

@@ -11,7 +11,6 @@ import {
   DataTable,
   DataTableCell,
   DataTableRow,
-  type StatusTone,
 } from '@/components/data-table'
 import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { Button } from '@/components/ui/button'
@@ -24,30 +23,14 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { Card, FilterSelect, FilterSelectItem, Pagination, StatusPill } from '@afterlead/ui'
-import { OrderStatusIcon, orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
+import {
+  orderStatusLabelKey,
+  statusMuted,
+  statusProgress,
+  statusTone,
+} from '@/pages/orders/order-status-visuals'
 
 const PAGE_SIZE = 50
-
-const STATUS_TONE: Record<string, StatusTone> = {
-  PENDING: 'warning',
-  CONFIRMED: 'success',
-  AWAITING_STOCK: 'caution',
-  AWAITING_PARCEL: 'caution',
-  PACKING: 'info',
-  READY_TO_SHIP: 'caution',
-  POSTPONED: 'info',
-  SHIPPED: 'info',
-  OUT_FOR_DELIVERY: 'info',
-  DELIVERY_FAILED: 'critical',
-  DELIVERED: 'neutral',
-  CANCELLED: 'critical',
-  RETURN_IN_TRANSIT: 'critical',
-  RETURNED: 'critical',
-  RETURN_QC: 'critical',
-  LOST: 'neutral',
-  PAID: 'success',
-  UNREACHABLE: 'caution',
-}
 
 type EmptyKey =
   | 'orders.empty'
@@ -228,7 +211,6 @@ export function OrdersListView({ emptyKey, label, status, header, summary, tabs,
           empty={empty ?? t(emptyKey)}
         >
           {items.map((row) => {
-            const tone = STATUS_TONE[row.status] ?? 'neutral'
             const location = govLabel(row.governorate) || row.city || '—'
             return (
               <DataTableRow key={row.id}>
@@ -254,8 +236,9 @@ export function OrdersListView({ emptyKey, label, status, header, summary, tabs,
                 <DataTableCell>
                   <StatusPill
                     label={t(orderStatusLabelKey(row.status))}
-                    tone={tone}
-                    icon={<OrderStatusIcon status={row.status} />}
+                    tone={statusTone(row.status)}
+                    progress={statusProgress(row.status)}
+                    muted={statusMuted(row.status)}
                   />
                 </DataTableCell>
                 <DataTableCell align="end">
