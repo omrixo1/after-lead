@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { Pagination, surface } from '@afterlead/ui'
 
+import { useBelow900 } from '@/components/layout/use-breakpoint'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -16,6 +17,11 @@ export type ReportColumn<T> = {
   className?: string
   /** Highlight column with an inline bar / % chip. */
   primary?: boolean
+  /**
+   * Below 900 px this column leaves the table and appears in the row drawer.
+   * Defaults to true for columns after the first three when unset.
+   */
+  secondary?: boolean
 }
 
 export type ReportTableProps<T> = {
@@ -38,6 +44,8 @@ type SortState = { id: string; dir: 'asc' | 'desc' } | null
 /**
  * Analytics report table: sticky header, sortable, right-aligned numbers,
  * Shopify « 1–20 sur 134 ‹ › » pagination. Keep ≤ ~8 columns; rest in a drawer.
+ * Below 900 px secondary columns move into the drawer; horizontal scroll stays
+ * inside the card only.
  */
 export function ReportTable<T>({
   rows,
@@ -56,6 +64,24 @@ export function ReportTable<T>({
   const [sort, setSort] = useState<SortState>(null)
   const [page, setPage] = useState(0)
   const [openRow, setOpenRow] = useState<T | null>(null)
+  const narrow = useBelow900()
+
+  const resolved = useMemo(
+    () =>
+      columns.map((col, i) => ({
+        ...col,
+        secondary: col.secondary ?? i >= 3,
+      })),
+    [columns],
+  )
+  const visibleCols = useMemo(
+    () => (narrow ? resolved.filter((c) => !c.secondary) : resolved),
+    [narrow, resolved],
+  )
+  const drawerCols = useMemo(
+    () => (narrow ? resolved.filter((c) => c.secondary) : []),
+    [narrow, resolved],
+  )
 
   const sorted = useMemo(() => {
     if (!sort) return rows
@@ -80,7 +106,7 @@ export function ReportTable<T>({
 
   const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize))
   const safePage = Math.min(page, pageCount - 1)
-  const slice = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize)
+  const slice = sorted.slice(safePage * pageSize, (safePage + 1) * pageSize)
   const from = sorted.length === 0 ? 0 : safePage * pageSize + 1
   const to = Math.min(sorted.length, (safePage + 1) * pageSize)
 
@@ -93,9 +119,11 @@ export function ReportTable<T>({
     setPage(0)
   }
 
+  const canOpenDrawer = Boolean(drawerFields?.length || drawerCols.length)
+
   function handleRow(row: T) {
     onRowClick?.(row)
-    if (drawerFields?.length) setOpenRow(row)
+    if (canOpenDrawer) setOpenRow(row)
   }
 
   if (rows.length === 0) {
@@ -111,12 +139,12 @@ export function ReportTable<T>({
 
   return (
     <>
-      <div className={cn(surface.card, 'overflow-hidden', className)}>
-        <div className="max-h-[min(60vh,520px)] overflow-auto p-2">
-          <table className="text-body-md w-full border-collapse" aria-label={ariaLabel}>
+      <div className={cn(surface.card, 'w-full min-w-0 overflow-hidden', className)}>
+        <div className="max-h-[min(60vh,520px)] overflow-x-auto overflow-y-auto p-2">
+          <table className="text-body-md w-full min-w-full border-collapse" aria-label={ariaLabel}>
             <thead className="sticky top-0 z-10 bg-[#f7f7f7] dark:bg-surface-secondary">
               <tr className="h-[31px]">
-                {columns.map((col) => {
+                {visibleCols.map((col) => {
                   const sortable = Boolean(col.sortValue)
                   const active = sort?.id === col.id
                   const Icon = !active ? ArrowUpDown : sort!.dir === 'asc' ? ArrowUp : ArrowDown
@@ -125,7 +153,7 @@ export function ReportTable<T>({
                       key={col.id}
                       scope="col"
                       className={cn(
-                        'text-th px-3 py-1.5 text-content-secondary',
+                        'text-th whitespace-nowrap px-3 py-1.5 text-content-secondary',
                         col.align === 'end' ? 'text-end' : 'text-start',
                         col.className,
                       )}
@@ -151,17 +179,17 @@ export function ReportTable<T>({
               {slice.map((row) => (
                 <tr
                   key={rowKey(row)}
-                  onClick={onRowClick || drawerFields?.length ? () => handleRow(row) : undefined}
+                  onClick={onRowClick || canOpenDrawer ? () => handleRow(row) : undefined}
                   className={cn(
                     'h-[33px] border-0 hover:bg-[#f7f7f7] dark:hover:bg-surface-secondary',
-                    (onRowClick || drawerFields?.length) && 'cursor-pointer',
+                    (onRowClick || canOpenDrawer) && 'cursor-pointer',
                   )}
                 >
-                  {columns.map((col) => (
+                  {visibleCols.map((col) => (
                     <td
                       key={col.id}
                       className={cn(
-                        'px-3 py-1.5 tabular-nums',
+                        'whitespace-nowrap px-3 py-1.5 tabular-nums',
                         col.align === 'end' ? 'text-end' : 'text-start',
                         col.primary && 'font-medium',
                         col.className,
@@ -189,7 +217,7 @@ export function ReportTable<T>({
         />
       </div>
 
-      {drawerFields?.length ? (
+      {canOpenDrawer ? (
         <Sheet open={openRow != null} onOpenChange={(o) => !o && setOpenRow(null)}>
           <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
             <SheetHeader className="border-b border-surface-border px-4 py-3">
@@ -199,7 +227,13 @@ export function ReportTable<T>({
             </SheetHeader>
             {openRow ? (
               <dl className="flex flex-col gap-3 overflow-auto px-4 py-4">
-                {drawerFields.map((f) => (
+                {drawerCols.map((col) => (
+                  <div key={col.id} className="flex flex-col gap-0.5">
+                    <dt className="text-label-sm text-content-secondary">{col.header}</dt>
+                    <dd className="text-body-md tabular-nums text-content">{col.cell(openRow)}</dd>
+                  </div>
+                ))}
+                {drawerFields?.map((f) => (
                   <div key={f.label} className="flex flex-col gap-0.5">
                     <dt className="text-label-sm text-content-secondary">{f.label}</dt>
                     <dd className="text-body-md tabular-nums text-content">{f.value(openRow)}</dd>

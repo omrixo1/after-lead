@@ -25,7 +25,7 @@ import {
   formatPct,
 } from '@/lib/analytics-format-kpi'
 import { useI18n } from '@/lib/i18n'
-import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
+import { CARD_AUTO_GRID, PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -465,7 +465,7 @@ export function AnalyticsHubPage({
           <AnalyticsEmpty />
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={CARD_AUTO_GRID}>
               {metrics.map((m, i) => (
                 <MetricCard
                   key={m.key}
@@ -504,11 +504,11 @@ export function AnalyticsHubPage({
                 />
               }
             >
-              {({ hiddenKeys }) => (
+              {({ hiddenKeys, plotWidth }) => (
                 <ChartLine
                   data={salesData}
                   series={salesSeries}
-                  hiddenKeys={hiddenKeys}
+                  hiddenKeys={hiddenKeys} plotWidth={plotWidth}
                   height={280}
                   money={salesMode === 'revenue'}
                   lightTooltip
@@ -517,8 +517,9 @@ export function AnalyticsHubPage({
               )}
             </AnalyticsChartCard>
 
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div className="flex flex-col gap-2">
+            <div className="@container w-full min-w-0">
+            <div className="grid grid-cols-1 items-stretch gap-4 @min-[1160px]:grid-cols-2 min-[1920px]:gap-5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <h2 className="text-label px-1 text-content">{t('analyticsOverview.topProducts')}</h2>
                 <ReportTable
                   rows={(data?.topProducts ?? []).slice(0, 20)}
@@ -528,7 +529,7 @@ export function AnalyticsHubPage({
                   aria-label={t('analyticsOverview.topProducts')}
                 />
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-2">
                 <h2 className="text-label px-1 text-content">{t('analyticsOverview.topAgents')}</h2>
                 <ReportTable
                   rows={[...(data?.agents ?? [])]
@@ -540,6 +541,7 @@ export function AnalyticsHubPage({
                   aria-label={t('analyticsOverview.topAgents')}
                 />
               </div>
+            </div>
             </div>
           </div>
         )}

@@ -20,7 +20,7 @@ import {
   WmsStationSkeleton,
   withPagePad,
 } from '@/components/skeletons/page-skeletons'
-import { PAGE_SCROLL_PAD, REPORT_PAGE_MAX_W } from '@/lib/page-layout'
+import { PAGE_GUTTER_X, PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { cn } from '@/lib/utils'
 import { AnalyticsReportSkeleton } from '@/pages/analytics/analytics-ui'
 import { FinanceSkeleton } from '@/pages/finance/finance-ui'
@@ -195,7 +195,7 @@ function TabbedFrame({ tabs, children }: { tabs: number; children: ReactNode }) 
 function AnalyticsRouteSkeleton() {
   return (
     <div className={cn(skeletonRootClass, 'flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1')}>
-      <div className={cn('mx-auto w-full shrink-0 px-6 pt-4', REPORT_PAGE_MAX_W)}>
+      <div className={cn('w-full shrink-0 pt-4', PAGE_GUTTER_X)}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SkeletonBar width={140} className="h-7" />
           <div className="flex gap-1.5">
@@ -206,8 +206,8 @@ function AnalyticsRouteSkeleton() {
           </div>
         </div>
       </div>
-      <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col pt-3', REPORT_PAGE_MAX_W)}>
-        <div className="px-6">
+      <div className="flex min-h-0 w-full flex-1 flex-col pt-3">
+        <div className={PAGE_GUTTER_X}>
           <SkeletonTabs count={10} />
         </div>
         <div className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}>
@@ -222,7 +222,7 @@ function FinanceRouteSkeleton() {
   return (
     <TabbedFrame tabs={6}>
       <div className="shrink-0 border-b border-neutral-200 px-1 pb-3 dark:border-neutral-800 sm:px-2">
-        <div className={cn('mx-auto flex items-center justify-between gap-4', REPORT_PAGE_MAX_W)}>
+        <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <span className="size-9 rounded-xl bg-neutral-100 dark:bg-neutral-800" />
             <SkeletonBar value width={160} />
@@ -230,7 +230,7 @@ function FinanceRouteSkeleton() {
           <Control className="w-28" />
         </div>
       </div>
-      <div className={cn('mx-auto w-full pt-3', REPORT_PAGE_MAX_W)}>
+      <div className="w-full pt-3">
         <FinanceSkeleton />
       </div>
     </TabbedFrame>

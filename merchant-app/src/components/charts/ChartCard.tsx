@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Maximize2, MoreHorizontal, Table2 } from 'lucide-react'
 import {
   Button,
@@ -54,8 +54,8 @@ export type ChartCardProps = {
   data: Array<Record<string, unknown>>
   xKey?: string
   money?: boolean
-  /** Chart body (ChartLine / ChartStackedBar). Receives hiddenKeys. */
-  children: (ctx: { hiddenKeys: Set<string> }) => ReactNode
+  /** Chart body (ChartLine / ChartStackedBar). Receives hiddenKeys + measured plot width. */
+  children: (ctx: { hiddenKeys: Set<string>; plotWidth: number }) => ReactNode
   loading?: boolean
   error?: string | null
   onRetry?: () => void
@@ -102,9 +102,28 @@ export function ChartCard({
   const loading = useBatchedReveal(Boolean(loadingProp))
   const { t, locale } = useI18n()
   const cardRef = useRef<HTMLDivElement>(null)
+  const plotRef = useRef<HTMLDivElement>(null)
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   const [showTable, setShowTable] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  const [plotWidth, setPlotWidth] = useState(0)
+
+  useEffect(() => {
+    const el = plotRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0
+      clearTimeout(timer)
+      timer = setTimeout(() => setPlotWidth(w), 100)
+    })
+    ro.observe(el)
+    setPlotWidth(el.clientWidth)
+    return () => {
+      clearTimeout(timer)
+      ro.disconnect()
+    }
+  }, [])
 
   const totals = useMemo(() => {
     const map = new Map<string, number>()
@@ -288,10 +307,12 @@ export function ChartCard({
         </ul>
       ) : null}
 
-      <div className="mt-3 min-h-0 flex-1">
+      <div ref={plotRef} className="mt-3 min-h-0 min-w-0 flex-1">
         {loading || showsChart ? (
           <LoadingCrossfade batch={false} loading={loading} skeleton={<ChartSkeleton height={height} />}>
-            <RevealOnMountProvider value={forceReveal}>{children({ hiddenKeys: hidden })}</RevealOnMountProvider>
+            <RevealOnMountProvider value={forceReveal}>
+              {children({ hiddenKeys: hidden, plotWidth })}
+            </RevealOnMountProvider>
           </LoadingCrossfade>
         ) : error ? (
           <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 text-center">
@@ -370,11 +391,13 @@ function ChartSkeleton({ height = 240 }: { height?: number }) {
   return <SkeletonChartPlot height={height} className="skeleton-root" />
 }
 
-/** 2-col ≥1280px grid for equal-height chart cards. */
+/** Chart pair grid — 2 cols only when each card can be ≥560 px (container query). */
 export function ChartGrid({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid grid-cols-1 gap-4 xl:grid-cols-2 xl:items-stretch', className)}>
-      {children}
+    <div className="@container w-full min-w-0">
+      <div className={cn('grid grid-cols-1 items-stretch gap-4 @min-[1160px]:grid-cols-2 min-[1920px]:gap-5', className)}>
+        {children}
+      </div>
     </div>
   )
 }

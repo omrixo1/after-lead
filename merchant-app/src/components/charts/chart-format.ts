@@ -78,18 +78,29 @@ export function sparseTickIndices(length: number, maxLabels = 7): number[] {
 
 /**
  * X-axis ticks for Analytique line charts: weekly (~7d step) when the range is
- * ≥ 14 days, else sparse evenly spaced labels.
+ * ≥ 14 days, else sparse evenly spaced labels. Pass `plotWidth` to drop labels
+ * on narrow cards (~1 label per 72 px, min 3 / max 9).
  */
-export function chartXTickIndices(length: number, rangeDays?: number): number[] {
+export function chartXTickIndices(
+  length: number,
+  rangeDays?: number,
+  plotWidth?: number,
+): number[] {
   if (length <= 0) return []
+  const maxFromWidth =
+    plotWidth != null && plotWidth > 0
+      ? Math.max(3, Math.min(9, Math.floor(plotWidth / 72)))
+      : 7
   const days = rangeDays ?? length
   if (days >= 14 && length >= 14) {
+    const step = maxFromWidth <= 4 ? 14 : 7
     const out: number[] = [0]
-    for (let i = 7; i < length - 1; i += 7) out.push(i)
+    for (let i = step; i < length - 1; i += step) out.push(i)
     if (out[out.length - 1] !== length - 1) out.push(length - 1)
+    if (out.length > maxFromWidth) return sparseTickIndices(length, maxFromWidth)
     return out
   }
-  return sparseTickIndices(length, Math.min(7, length))
+  return sparseTickIndices(length, Math.min(maxFromWidth, length))
 }
 
 /** Short date for spark tooltips (« 1 déc. »); caller wraps week/month with i18n. */

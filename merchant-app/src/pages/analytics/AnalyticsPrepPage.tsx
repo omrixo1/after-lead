@@ -430,23 +430,23 @@ export function AnalyticsPrepPage() {
                   series={yieldOnlySeries}
                   data={data.series.yieldDamage as unknown as Array<Record<string, unknown>>}
                 >
-                  {({ hiddenKeys }) => (
+                  {({ hiddenKeys, plotWidth }) => (
                     <ChartLine
                       data={data.series.yieldDamage as unknown as Array<Record<string, unknown>>}
                       series={yieldOnlySeries}
                       locale={locale}
-                      hiddenKeys={hiddenKeys}
+                      hiddenKeys={hiddenKeys} plotWidth={plotWidth}
                       lightTooltip
                     />
                   )}
                 </ChartCard>
                 <ChartCard title={t('analyticsPrep.chart.backlog')} series={backlogSeries} data={data.series.backlog}>
-                  {({ hiddenKeys }) => (
+                  {({ hiddenKeys, plotWidth }) => (
                     <ChartLine
                       data={data.series.backlog}
                       series={backlogSeries}
                       locale={locale}
-                      hiddenKeys={hiddenKeys}
+                      hiddenKeys={hiddenKeys} plotWidth={plotWidth}
                       lightTooltip
                     />
                   )}
@@ -624,7 +624,7 @@ export function AnalyticsPrepPage() {
                       .reverse()
                       .map((h) => ({ day: h.date, parcels: h.parcels }))}
                   >
-                    {({ hiddenKeys }) => (
+                    {({ hiddenKeys, plotWidth }) => (
                       <ChartLine
                         data={selected.handoutsDetail
                           .slice()
@@ -632,7 +632,7 @@ export function AnalyticsPrepPage() {
                           .map((h) => ({ day: h.date, parcels: h.parcels }))}
                         series={[{ key: 'parcels', label: t('analyticsPrep.kpi.parcels'), color: 'var(--chart-blue)' }]}
                         locale={locale}
-                        hiddenKeys={hiddenKeys}
+                        hiddenKeys={hiddenKeys} plotWidth={plotWidth}
                         height={180}
                         lightTooltip
                       />

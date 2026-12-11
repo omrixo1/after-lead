@@ -41,7 +41,6 @@ import {
   type FinanceOverview,
 } from '@/lib/finance-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { REPORT_PAGE_MAX_W } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
@@ -167,7 +166,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
           return (
             <div className="flex h-full min-h-0 flex-1 flex-col">
               <div className="shrink-0 border-b border-neutral-200 px-1 pb-3 dark:border-neutral-800 sm:px-2">
-                <div className={cn('mx-auto flex flex-wrap items-start justify-between gap-4', REPORT_PAGE_MAX_W)}>
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex items-center gap-2.5">
                     <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
                       <PanelIcon className="size-4" aria-hidden />
@@ -209,7 +208,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
 
               <StickyTableShell
                 className="min-h-0 flex-1"
-                contentClassName={cn('mx-auto flex w-full flex-col gap-4 pt-3', REPORT_PAGE_MAX_W)}
+                contentClassName="flex w-full flex-col gap-4 pt-3"
               >
                 {error ? (
                   <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-body-md text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
@@ -262,8 +261,8 @@ function FinanceMonthlyChart({
       exportName="finance-monthly"
       className="border-0 bg-transparent p-0 shadow-none"
     >
-      {({ hiddenKeys }) => (
-        <ChartLine data={rows} series={series} money locale={locale} hiddenKeys={hiddenKeys} height={220} />
+      {({ hiddenKeys, plotWidth }) => (
+        <ChartLine data={rows} series={series} money locale={locale} hiddenKeys={hiddenKeys} plotWidth={plotWidth} height={220} />
       )}
     </ChartCard>
   )

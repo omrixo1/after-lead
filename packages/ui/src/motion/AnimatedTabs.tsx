@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { useCallback, useId, useRef, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 
 import { cn } from '../cn'
 import { useMotionEnabled } from './motion-env'
@@ -14,7 +14,8 @@ export type AnimatedTabItem = {
 /**
  * Onglets / contrôle segmenté partagés : la pastille (ou le soulignement)
  * glisse entre les onglets via un `layoutId` commun.
- * Variante `underline` = sélecteur de page (bordure basse + indicateur).
+ * Variante `underline` = sélecteur de page (bordure basse + indicateur),
+ * horizontal scroller with edge fades; active tab scrolls into view.
  */
 export function AnimatedTabs({
   items,
@@ -41,6 +42,7 @@ export function AnimatedTabs({
   const layoutId = useId()
   const listRef = useRef<HTMLDivElement>(null)
   const underline = variant === 'underline'
+  const [fade, setFade] = useState({ start: false, end: false })
 
   const focusTab = useCallback((id: string) => {
     const root = listRef.current
@@ -48,6 +50,37 @@ export function AnimatedTabs({
     const el = root.querySelector<HTMLButtonElement>(`[data-tab-id="${CSS.escape(id)}"]`)
     el?.focus()
   }, [])
+
+  const updateFades = useCallback(() => {
+    const root = listRef.current
+    if (!root || !underline) return
+    const { scrollLeft, scrollWidth, clientWidth } = root
+    const max = scrollWidth - clientWidth
+    setFade({
+      start: scrollLeft > 2,
+      end: max > 2 && scrollLeft < max - 2,
+    })
+  }, [underline])
+
+  useEffect(() => {
+    const root = listRef.current
+    if (!root || !underline) return
+    updateFades()
+    root.addEventListener('scroll', updateFades, { passive: true })
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateFades) : null
+    ro?.observe(root)
+    return () => {
+      root.removeEventListener('scroll', updateFades)
+      ro?.disconnect()
+    }
+  }, [underline, items.length, updateFades])
+
+  useEffect(() => {
+    const root = listRef.current
+    if (!root) return
+    const el = root.querySelector<HTMLButtonElement>(`[data-tab-id="${CSS.escape(value)}"]`)
+    el?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' })
+  }, [value, items])
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
@@ -69,7 +102,7 @@ export function AnimatedTabs({
     [items, value, onChange, focusTab],
   )
 
-  return (
+  const list = (
     <div
       ref={listRef}
       role="tablist"
@@ -77,9 +110,9 @@ export function AnimatedTabs({
       onKeyDown={onKeyDown}
       className={cn(
         underline
-          ? 'flex w-full items-center gap-0.5 overflow-x-auto border-b border-neutral-200/90 dark:border-white/[0.08] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+          ? 'flex w-full min-w-0 items-center gap-0.5 overflow-x-auto border-b border-neutral-200/90 dark:border-white/[0.08] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
           : 'inline-flex items-center gap-0.5 rounded-full bg-neutral-100 p-0.5 dark:bg-white/10',
-        className,
+        !underline && className,
       )}
     >
       {items.map((item) => {
@@ -150,6 +183,23 @@ export function AnimatedTabs({
           </button>
         )
       })}
+    </div>
+  )
+
+  if (!underline) return list
+
+  return (
+    <div
+      className={cn(
+        'relative min-w-0 flex-1',
+        fade.start &&
+          'before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:z-10 before:w-8 before:bg-gradient-to-r before:from-surface-1 before:to-transparent dark:before:from-surface-1',
+        fade.end &&
+          'after:pointer-events-none after:absolute after:inset-y-0 after:end-0 after:z-10 after:w-8 after:bg-gradient-to-l after:from-surface-1 after:to-transparent dark:after:from-surface-1',
+        className,
+      )}
+    >
+      {list}
     </div>
   )
 }

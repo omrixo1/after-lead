@@ -415,13 +415,13 @@ export function AnalyticsEntrepotPage() {
                   emptyMessage={t('analyticsEntrepot.empty')}
                   exportName="analytics-entrepot-volume"
                 >
-                  {({ hiddenKeys }) => (
+                  {({ hiddenKeys, plotWidth }) => (
                     <ChartLine
                       data={volume as unknown as Array<Record<string, unknown>>}
                       series={volumeDefs}
                       locale={locale}
                       rangeDays={volume.length}
-                      hiddenKeys={hiddenKeys}
+                      hiddenKeys={hiddenKeys} plotWidth={plotWidth}
                       lightTooltip
                     />
                   )}

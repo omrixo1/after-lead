@@ -5,6 +5,7 @@ export const ANALYTICS_UI_I18N = {
   fr: {
     'analyticsUi.seeReport': 'Voir le rapport',
     'analyticsUi.export': 'Exporter',
+    'analyticsUi.filters': 'Filtres',
     'analyticsUi.compare': 'Comparer à',
     'analyticsUi.compare.previous': 'vs période précédente',
     'analyticsUi.compare.year': 'vs année précédente',
@@ -111,6 +112,7 @@ export const ANALYTICS_UI_I18N = {
   en: {
     'analyticsUi.seeReport': 'View report',
     'analyticsUi.export': 'Export',
+    'analyticsUi.filters': 'Filters',
     'analyticsUi.compare': 'Compare to',
     'analyticsUi.compare.previous': 'vs previous period',
     'analyticsUi.compare.year': 'vs previous year',
@@ -217,6 +219,7 @@ export const ANALYTICS_UI_I18N = {
   ar: {
     'analyticsUi.seeReport': 'عرض التقرير',
     'analyticsUi.export': 'تصدير',
+    'analyticsUi.filters': 'عوامل التصفية',
     'analyticsUi.compare': 'مقارنة مع',
     'analyticsUi.compare.previous': 'مقابل الفترة السابقة',
     'analyticsUi.compare.year': 'مقابل السنة السابقة',

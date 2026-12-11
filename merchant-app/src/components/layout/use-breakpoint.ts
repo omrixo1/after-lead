@@ -25,6 +25,11 @@ export function useBelowMd() {
   return useMatchMedia('(max-width: 767px)')
 }
 
+/** Below 900 px: analytics table secondary columns → drawer. */
+export function useBelow900() {
+  return useMatchMedia('(max-width: 899px)')
+}
+
 export type ShellLayoutMode = 'desktop' | 'tablet' | 'phone'
 
 export function useShellLayoutMode(): ShellLayoutMode {

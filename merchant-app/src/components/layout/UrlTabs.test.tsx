@@ -41,7 +41,7 @@ describe('TabBarActions', () => {
       )
     })
     const tablist = host.querySelector('[role="tablist"]')!
-    const barRow = tablist.parentElement!
+    const barRow = tablist.closest('.flex.shrink-0')!
     expect(barRow.textContent).toContain('Create')
     expect(host.querySelector('[role="tabpanel"]')!.textContent).not.toContain('Create')
     expect(host.querySelector('.fallback-row')).toBeNull()
@@ -68,7 +68,7 @@ describe('TabBarActions', () => {
         </MemoryRouter>,
       )
     })
-    const barRow = host.querySelector('[role="tablist"]')!.parentElement!
+    const barRow = host.querySelector('[role="tablist"]')!.closest('.flex.shrink-0')!
     expect(barRow.textContent).toContain('Settings')
     expect(host.querySelector('[role="tabpanel"]')!.textContent).toBe('other')
   })

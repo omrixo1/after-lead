@@ -737,7 +737,7 @@ export function ConfirmationsReportView({
           emptyMessage={t('analyticsUi.empty.period')}
           exportName="analytics-conf-rate"
         >
-          {({ hiddenKeys }) => (
+          {({ hiddenKeys, plotWidth }) => (
             <ChartLine
               data={series.map((p) => ({
                 day: p.day,
@@ -752,7 +752,7 @@ export function ConfirmationsReportView({
               ]}
               locale={locale}
               rangeDays={rangeDays}
-              hiddenKeys={hiddenKeys}
+              hiddenKeys={hiddenKeys} plotWidth={plotWidth}
               lightTooltip
             />
           )}
@@ -770,7 +770,7 @@ export function ConfirmationsReportView({
           emptyMessage={t('analyticsUi.empty.period')}
           exportName="analytics-conf-first-call"
         >
-          {({ hiddenKeys }) => (
+          {({ hiddenKeys, plotWidth }) => (
             <ChartLine
               data={series.map((p) => ({ day: p.day, firstCallHours: p.firstCallHours ?? null }))}
               series={[
@@ -782,7 +782,7 @@ export function ConfirmationsReportView({
               ]}
               locale={locale}
               rangeDays={rangeDays}
-              hiddenKeys={hiddenKeys}
+              hiddenKeys={hiddenKeys} plotWidth={plotWidth}
               lightTooltip
             />
           )}

@@ -6,7 +6,7 @@ import { useAnalyticsUrlFilters } from '@/components/analytics/use-analytics-fil
 import { useAuth } from '@/auth/auth-context'
 import { fetchAnalyticsHub, fetchAnalyticsReport } from '@/lib/analytics-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { ANALYTICS_PAGE_PAD, REPORT_PAGE_MAX_W } from '@/lib/page-layout'
+import { PAGE_GUTTER_X } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -46,7 +46,7 @@ const REPORT_LABEL: Record<(typeof REPORT_TABS)[number], MessageKey> = {
   produits: 'nav.analytics.products',
 }
 
-/** Analytique — title + filters above underline tabs; content max 1280 centred. */
+/** Analytique — title + filters above underline tabs; full panel width. */
 export function AnalyticsWorkspacePage() {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -127,7 +127,7 @@ export function AnalyticsWorkspacePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1">
-      <div className={cn('mx-auto w-full shrink-0', REPORT_PAGE_MAX_W, ANALYTICS_PAGE_PAD, 'pt-4')}>
+      <div className={cn('w-full shrink-0', PAGE_GUTTER_X, 'pt-4')}>
         <AnalyticsPageHeader
           title={t('analyticsHub.title')}
           filters={filters}
@@ -136,12 +136,12 @@ export function AnalyticsWorkspacePage() {
           onExport={() => exportRef.current?.()}
         />
       </div>
-      <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col', REPORT_PAGE_MAX_W, 'pt-3')}>
+      <div className="flex min-h-0 w-full flex-1 flex-col pt-3">
         <UrlTabs
           tabs={tabs}
           extraTabIds={EXTRA_TAB_IDS}
           className="min-h-0 flex-1 gap-3"
-          barClassName={ANALYTICS_PAGE_PAD}
+          barClassName={PAGE_GUTTER_X}
         >
           {(tab) => {
             if (tab === 'overview') {

@@ -293,7 +293,7 @@ export function HomePage() {
 
   return (
     <section className="flex w-full max-w-none flex-col gap-4 overflow-x-hidden">
-      <div className="sticky top-0 z-20 -mx-6 border-b border-surface-border bg-surface-1/95 px-6 py-2 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur min-[768px]:-mx-5 min-[768px]:px-5 min-[1280px]:-mx-6 min-[1280px]:px-6 min-[1920px]:-mx-8 min-[1920px]:px-8">
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] max-md:rtl:[mask-image:linear-gradient(to_left,black_calc(100%-1.25rem),transparent)]">
             <div
@@ -714,7 +714,7 @@ export function HomePage() {
                 onGroupByChange={setOrdersGroupBy}
                 exportName="home-orders"
               >
-                {({ hiddenKeys }) =>
+                {({ hiddenKeys, plotWidth }) =>
                   ordersByStatus ? (
                     <ChartStackedBar
                       data={seriesRows}
@@ -729,7 +729,7 @@ export function HomePage() {
                       series={ordersFlatSeries}
                       locale={locale}
                       rangeDays={chartRangeDays}
-                      hiddenKeys={hiddenKeys}
+                      hiddenKeys={hiddenKeys} plotWidth={plotWidth}
                     />
                   )
                 }
@@ -755,14 +755,14 @@ export function HomePage() {
             emptyMessage={t('home.chart.revenueEmpty')}
             exportName="home-revenue"
           >
-            {({ hiddenKeys }) => (
+            {({ hiddenKeys, plotWidth }) => (
               <ChartLine
                 data={seriesRows}
                 series={revenueSeriesDefs}
                 money
                 locale={locale}
                 rangeDays={chartRangeDays}
-                hiddenKeys={hiddenKeys}
+                hiddenKeys={hiddenKeys} plotWidth={plotWidth}
               />
             )}
           </ChartCard>
@@ -784,14 +784,14 @@ export function HomePage() {
             exportName="home-cod"
             className="xl:col-span-2"
           >
-            {({ hiddenKeys }) => (
+            {({ hiddenKeys, plotWidth }) => (
               <ChartLine
                 data={seriesRows}
                 series={codSeriesDefs}
                 money
                 locale={locale}
                 rangeDays={chartRangeDays}
-                hiddenKeys={hiddenKeys}
+                hiddenKeys={hiddenKeys} plotWidth={plotWidth}
               />
             )}
           </ChartCard>

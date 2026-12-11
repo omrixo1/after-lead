@@ -48,6 +48,7 @@ function ChartLineView({
   rangeDays,
   height = 240,
   hiddenKeys,
+  plotWidth,
   lightTooltip = false,
   showArea = true,
 }: {
@@ -59,6 +60,8 @@ function ChartLineView({
   rangeDays?: number
   height?: number
   hiddenKeys?: Set<string>
+  /** Measured plot width — fewer x ticks when narrow. */
+  plotWidth?: number
   /** Analytique light white card tooltip (default stays Accueil dark). */
   lightTooltip?: boolean
   /** Soft gradient under the first non-comparison series. */
@@ -93,7 +96,9 @@ function ChartLineView({
     [aggregated.data, aggregated.preferBars, xKey, series],
   )
   const rows = split?.data ?? aggregated.data
-  const ticks = chartXTickIndices(rows.length, rangeDays).map((i) => String(rows[i]?.[xKey] ?? ''))
+  const ticks = chartXTickIndices(rows.length, rangeDays, plotWidth).map(
+    (i) => String(rows[i]?.[xKey] ?? ''),
+  )
   const yWidth = yAxisWidth(rows, valueKeys, money, locale)
   const barSeries = visible.filter((s) => !s.comparison)
   const lines = [...visible]

@@ -34,8 +34,8 @@ export { SettingsPageSkeleton } from './settings-page-skeleton'
  * Neutral scale chosen for WCAG AA on both light cards and dark surfaces.
  */
 export const sx = {
-  // Largeur gérée par le layout Réglages (max-w-[1600px] centré).
-  // Checkpoint pages can wrap content in max-w-[720px] themselves.
+  // Settings forms keep a readable measure (FORM_CONTENT_MAX_W = 720).
+  // Checkpoint pages wrap content in max-w-[720px] themselves.
   page: 'w-full pb-8',
   title: 'text-chart-value leading-7 text-neutral-900 dark:text-neutral-50',
   pageDesc: 'mt-1 text-heading-md text-neutral-600 dark:text-neutral-300',

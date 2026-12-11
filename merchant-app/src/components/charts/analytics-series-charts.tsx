@@ -133,7 +133,7 @@ export function AnalyticsSeriesCharts({
         emptyMessage={t('analyticsUi.empty.period')}
         exportName="analytics-orders"
       >
-        {({ hiddenKeys }) =>
+        {({ hiddenKeys, plotWidth }) =>
           byStatus ? (
             <ChartStackedBar
               data={series as unknown as Array<Record<string, unknown>>}
@@ -148,7 +148,7 @@ export function AnalyticsSeriesCharts({
               series={ordersFlatSeries}
               locale={locale}
               rangeDays={rangeDays}
-              hiddenKeys={hiddenKeys}
+              hiddenKeys={hiddenKeys} plotWidth={plotWidth}
               lightTooltip
             />
           )
@@ -184,14 +184,14 @@ export function AnalyticsSeriesCharts({
             : t('home.chart.revenueSubtitle')
         }
       >
-        {({ hiddenKeys }) => (
+        {({ hiddenKeys, plotWidth }) => (
           <ChartLine
             data={revenueData as unknown as Array<Record<string, unknown>>}
             series={revenueSeriesDefs}
             money
             locale={locale}
             rangeDays={rangeDays}
-            hiddenKeys={hiddenKeys}
+            hiddenKeys={hiddenKeys} plotWidth={plotWidth}
             lightTooltip
           />
         )}

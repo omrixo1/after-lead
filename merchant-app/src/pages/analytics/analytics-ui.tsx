@@ -17,6 +17,7 @@ import { MetricCard, type MetricSparkPoint } from '@/components/analytics'
 import { Button } from '@/components/ui/button'
 import { formatMoneyKpi } from '@/lib/analytics-format-kpi'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { CARD_AUTO_GRID } from '@/lib/page-layout'
 import { cn } from '@/lib/utils'
 import {
   formatCount,
@@ -417,8 +418,8 @@ export function EmptyHint({ messages }: { messages: string[] }) {
   )
 }
 
-/** Shopify MetricCard rail — 3 equal columns, full rows (6 = 2×3). */
-export const KPI_GRID = 'grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3'
+/** Auto-fit MetricCard rail — columns follow panel width (see CARD_AUTO_GRID). */
+export const KPI_GRID = CARD_AUTO_GRID
 
 /** Report tab: header chips stay live; body = MetricCards + charts + table (counts match final layout). */
 export function AnalyticsReportSkeleton({

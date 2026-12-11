@@ -681,14 +681,14 @@ function ProductsReport({
           emptyMessage={t('analyticsUi.empty.period')}
           exportName="analytics-products-revenue"
         >
-          {({ hiddenKeys }) => (
+          {({ hiddenKeys, plotWidth }) => (
             <ChartLine
               data={dailySeries}
               series={revDefs}
               locale={locale}
               rangeDays={dailySeries.length}
               money
-              hiddenKeys={hiddenKeys}
+              hiddenKeys={hiddenKeys} plotWidth={plotWidth}
               lightTooltip
             />
           )}
@@ -700,13 +700,13 @@ function ProductsReport({
           emptyMessage={t('analyticsUi.empty.period')}
           exportName="analytics-products-units"
         >
-          {({ hiddenKeys }) => (
+          {({ hiddenKeys, plotWidth }) => (
             <ChartLine
               data={dailySeries}
               series={unitDefs}
               locale={locale}
               rangeDays={dailySeries.length}
-              hiddenKeys={hiddenKeys}
+              hiddenKeys={hiddenKeys} plotWidth={plotWidth}
               lightTooltip
             />
           )}
@@ -936,13 +936,13 @@ function AgentsReport({
           />
         }
       >
-        {({ hiddenKeys }) => (
+        {({ hiddenKeys, plotWidth }) => (
           <ChartLine
             data={agentDaily}
             series={lineDefs}
             locale={locale}
             rangeDays={agentDaily.length}
-            hiddenKeys={hiddenKeys}
+            hiddenKeys={hiddenKeys} plotWidth={plotWidth}
             lightTooltip
           />
         )}
@@ -1691,13 +1691,13 @@ function DeliveryReport({
           emptyMessage={t('analyticsUi.empty.period')}
           exportName="analytics-delivery-rates"
         >
-          {({ hiddenKeys }) => (
+          {({ hiddenKeys, plotWidth }) => (
             <ChartLine
               data={rateData as unknown as Array<Record<string, unknown>>}
               series={rateDefs}
               locale={locale}
               rangeDays={rateData.length}
-              hiddenKeys={hiddenKeys}
+              hiddenKeys={hiddenKeys} plotWidth={plotWidth}
               lightTooltip
             />
           )}
