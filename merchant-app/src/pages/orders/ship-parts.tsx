@@ -6,6 +6,7 @@ import { Button, Input, Spinner, toast } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
+import { BrandChip } from '@/components/BrandChip'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
 import { addressIssues, EMPTY_ADDRESS, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
 import { useI18n } from '@/lib/i18n'
@@ -130,7 +131,10 @@ export function ScanLineRow({
         )}
         <span className="w-16 shrink-0 font-mono font-medium">#{cleanRef(item.ref)}</span>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-medium">{item.customerName}</div>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-medium">{item.customerName}</span>
+            <BrandChip boutique={item.boutique} className="shrink-0" />
+          </div>
           <div className="truncate text-body-sm opacity-70">
             {item.governorate ?? '—'}
             {sendingNow ? ` · ${t('scanDispatch.line.sending', { carrier: carrierName })}` : ''}

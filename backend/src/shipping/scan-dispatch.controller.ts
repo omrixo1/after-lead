@@ -47,9 +47,10 @@ export class ScanDispatchController {
     private readonly stores: StoreAccessService,
   ) {}
 
+  /** Company-wide ops: ignore Membership store restrictions; optional boutique chip only. */
   private async ctx(req: AuthedRequest, boutiqueId?: string | null) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const storeIds = this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId ?? undefined)
+    const storeIds = this.stores.resolveOpsFilter(boutiqueId)
     return { tenantId, userId: req.user.sub, storeIds }
   }
 
@@ -99,7 +100,6 @@ export class ScanDispatchController {
   @Delete('items/:orderId')
   async remove(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const { tenantId, userId } = await this.ctx(req)
-    await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, orderId)
     return this.dispatch.removeItem(tenantId, userId, orderId)
   }
 
@@ -111,7 +111,6 @@ export class ScanDispatchController {
     @Body() body: { customerPhone?: string; shippingAddress?: string; shippingGov?: string; shippingCity?: string },
   ) {
     const { tenantId, userId } = await this.ctx(req)
-    await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, orderId)
     return this.dispatch.correctItem(tenantId, userId, orderId, {
       ...(typeof body?.customerPhone === 'string' ? { customerPhone: body.customerPhone } : {}),
       ...(typeof body?.shippingAddress === 'string' ? { shippingAddress: body.shippingAddress } : {}),
@@ -155,9 +154,6 @@ export class ScanDispatchController {
   @Post('retry')
   async retry(@Req() req: AuthedRequest, @Body() body: { orderId?: string }) {
     const { tenantId, userId } = await this.ctx(req)
-    if (body?.orderId) {
-      await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, body.orderId)
-    }
     return this.dispatch.retry(tenantId, userId, { ...(body?.orderId ? { orderId: body.orderId } : {}) })
   }
 

@@ -30,9 +30,22 @@ const STORE_SCOPED_ROOTS = [
   'reports',
   'dashboard',
   'confirmation',
-  'manifests',
   'pos',
 ] as const
+
+/** Routes where the global store selector is locked (ops are company-wide). */
+export const OPS_COMPANY_WIDE_PREFIXES = [
+  '/app/wms',
+  '/app/orders/expedition',
+  '/app/orders/returns',
+  '/app/pos',
+] as const
+
+export function isOpsCompanyWidePath(pathname: string): boolean {
+  return OPS_COMPANY_WIDE_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  )
+}
 
 /** The store selector lives in the sidebar account block: open that one. */
 export function requestOpenStoreSwitcher() {

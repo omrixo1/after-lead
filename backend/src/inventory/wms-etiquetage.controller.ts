@@ -71,7 +71,8 @@ export class WmsEtiquetageController {
     @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId, warehouseIds } = await this.scopeIds(req, warehouseId)
-    const boutiqueIds = this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId)
+    // Soft Boutique chip only — Membership Accès boutiques never narrows étiquetage.
+    const boutiqueIds = this.stores.resolveOpsFilter(boutiqueId)
     return this.etiquetage.queue(tenantId, warehouseIds, { carrierAccountId, boutiqueIds })
   }
 
@@ -83,7 +84,6 @@ export class WmsEtiquetageController {
   @Post('batch-print')
   async batchPrint(@Req() req: AuthedRequest, @Body() body: { orderIds?: string[] }) {
     const { tenantId } = await this.ctx(req)
-    await this.stores.assertOrders(await this.stores.scopeForRequest(req.user, tenantId), tenantId, body?.orderIds ?? [])
     return this.etiquetage.batchPrintOrderIds(tenantId, body?.orderIds ?? [])
   }
 

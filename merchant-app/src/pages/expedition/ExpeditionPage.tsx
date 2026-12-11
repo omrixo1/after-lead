@@ -23,6 +23,7 @@ import { formatMoney } from '@afterlead/shared'
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
 import { useAuth } from '@/auth/auth-context'
 import { formatRequestRef, toUserFacingError } from '@/lib/user-error'
+import { BrandChip } from '@/components/BrandChip'
 import { AssignLivreurDialog } from '@/components/livreur/AssignLivreurDialog'
 import { PageHeaderRow, SegmentTabs } from '@/components/layout/PageHeaderRow'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
@@ -208,7 +209,9 @@ export function ExpeditionPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams] = useSearchParams()
-  const { boutiqueId } = useStoreScope()
+  const { boutiques } = useStoreScope()
+  /** Soft Boutique chip on this page only — ops are company-wide (global selector is locked). */
+  const [opsBoutiqueId, setOpsBoutiqueId] = useState<string | null>(null)
   const { can, loaded: accessLoaded } = useMyAccess(token)
   const inventoryQ = useInventorySettingsQuery(token, scope)
   const canStation = can('delivery.manage') || can('orders.manage') || can('wms.pack')
@@ -217,12 +220,12 @@ export function ExpeditionPage() {
   const highlightManifestId = searchParams.get('manifest')
 
   const printedKey = useMemo(
-    () => (scope ? [...queryKeys.orders.scanPrinted(scope), boutiqueId ?? 'all'] : null),
-    [scope, boutiqueId],
+    () => (scope ? [...queryKeys.orders.scanPrinted(scope), opsBoutiqueId ?? 'all'] : null),
+    [scope, opsBoutiqueId],
   )
   const pageKey = useMemo(
-    () => (scope ? [...queryKeys.orders.expeditionPage(scope), boutiqueId ?? 'all'] : null),
-    [scope, boutiqueId],
+    () => (scope ? [...queryKeys.orders.expeditionPage(scope), opsBoutiqueId ?? 'all'] : null),
+    [scope, opsBoutiqueId],
   )
 
   /** Parcels added on screen whose server confirmation is still on its way (a refetch must not make them vanish). */
@@ -239,7 +242,7 @@ export function ExpeditionPage() {
 
   const pageQ = useQuery({
     queryKey: pageKey ?? ['orders', 'expeditionPage', 'idle'],
-    queryFn: () => fetchExpeditionPage(token!, boutiqueId),
+    queryFn: () => fetchExpeditionPage(token!, opsBoutiqueId),
     // Parallel with inventory — do not wait for settings before painting the frame.
     enabled: Boolean(token && scope),
     staleTime: 15_000,
@@ -251,21 +254,21 @@ export function ExpeditionPage() {
   const stationOn = Boolean(parcelOnly && canStation)
 
   const stateKey = useMemo(
-    () => (scope ? [...queryKeys.orders.scanDispatch(scope), boutiqueId ?? 'all'] : null),
-    [scope, boutiqueId],
+    () => (scope ? [...queryKeys.orders.scanDispatch(scope), opsBoutiqueId ?? 'all'] : null),
+    [scope, opsBoutiqueId],
   )
   const toPrintKey = useMemo(
-    () => (scope ? [...queryKeys.orders.scanToPrint(scope), boutiqueId ?? 'all'] : null),
-    [scope, boutiqueId],
+    () => (scope ? [...queryKeys.orders.scanToPrint(scope), opsBoutiqueId ?? 'all'] : null),
+    [scope, opsBoutiqueId],
   )
   const missingKey = useMemo(
-    () => (scope ? [...queryKeys.orders.scanMissing(scope), boutiqueId ?? 'all'] : null),
-    [scope, boutiqueId],
+    () => (scope ? [...queryKeys.orders.scanMissing(scope), opsBoutiqueId ?? 'all'] : null),
+    [scope, opsBoutiqueId],
   )
 
   const stateQ = useQuery({
     queryKey: stateKey ?? ['orders', 'scanDispatch', 'idle'],
-    queryFn: () => fetchScanState(token!),
+    queryFn: () => fetchScanState(token!, opsBoutiqueId),
     enabled: Boolean(token && scope && stationOn && stateKey),
     staleTime: 10_000,
     placeholderData: keepPreviousData,
@@ -273,14 +276,14 @@ export function ExpeditionPage() {
   })
   const toPrintQ = useQuery({
     queryKey: toPrintKey ?? ['orders', 'scanToPrint', 'idle'],
-    queryFn: () => fetchScanToPrint(token!),
+    queryFn: () => fetchScanToPrint(token!, opsBoutiqueId),
     enabled: Boolean(token && scope && stationOn && toPrintKey),
     staleTime: 10_000,
     placeholderData: keepPreviousData,
   })
   const missingQ = useQuery({
     queryKey: missingKey ?? ['orders', 'scanMissing', 'idle'],
-    queryFn: () => fetchScanMissing(token!),
+    queryFn: () => fetchScanMissing(token!, opsBoutiqueId),
     enabled: Boolean(token && scope && stationOn && missingKey),
     staleTime: 10_000,
     placeholderData: keepPreviousData,
@@ -656,7 +659,7 @@ export function ExpeditionPage() {
       chain.current = chain.current.then(async () => {
         stateBeforeScan.current = localState
         try {
-          const res = await postScan(token, { barcode, boutiqueId })
+          const res = await postScan(token, { barcode, boutiqueId: opsBoutiqueId })
           // Confirm/roll local list from the response only — never refetch the whole page per scan.
           if (res.result === 'ok') {
             optimistic.current.set(res.item.orderId, res.item)
@@ -687,7 +690,7 @@ export function ExpeditionPage() {
         }
       })
     },
-    [token, boutiqueId, t, setState, fire, present, dropMissingOrder, persistSession, localState],
+    [token, opsBoutiqueId, t, setState, fire, present, dropMissingOrder, persistSession, localState],
   )
 
   function onSubmitScan(e: React.FormEvent) {
@@ -1328,6 +1331,24 @@ export function ExpeditionPage() {
                 }),
               })}
             </span>
+            {boutiques.length > 1 ? (
+              <label className="inline-flex items-center gap-1.5 text-body-sm text-content-secondary">
+                <span className="sr-only">{t('brandFilter.opsFilter')}</span>
+                <select
+                  className="h-7 max-w-[10rem] rounded-full border-0 bg-fill px-2.5 text-body-sm text-content"
+                  aria-label={t('brandFilter.opsFilter')}
+                  value={opsBoutiqueId ?? ''}
+                  onChange={(e) => setOpsBoutiqueId(e.target.value || null)}
+                >
+                  <option value="">{t('brandFilter.opsFilterAll')}</option>
+                  {boutiques.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             {testMode ? (
               <span className="rounded-full bg-warning-soft px-2 py-0.5 text-badge text-warning-strong">
                 {t('scanDispatch.testMode')}
@@ -1656,7 +1677,10 @@ export function ExpeditionPage() {
                       <span className="font-mono font-medium" dir="ltr">
                         #{cleanRef(item.ref)}
                       </span>
-                      <span className="min-w-0 truncate text-content-secondary">{item.customerName}</span>
+                      <span className="flex min-w-0 items-center gap-1.5 truncate text-content-secondary">
+                        <span className="truncate">{item.customerName}</span>
+                        <BrandChip boutique={item.boutique} />
+                      </span>
                       <span className="max-w-[6.5rem] truncate text-content-secondary">
                         {item.carrierName || '—'}
                       </span>

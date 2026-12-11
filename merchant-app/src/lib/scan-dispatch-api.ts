@@ -49,6 +49,8 @@ export type ScanIssue = {
   product?: string
 }
 
+export type ScanBoutiqueChip = { id: string; name: string; color: string | null }
+
 export type ScanItem = {
   orderId: string
   ref: string
@@ -67,6 +69,7 @@ export type ScanItem = {
   /** Carrier the parcel goes to (assigned before printing). Null = none: the line is red. */
   carrier: { id: string; name: string; carrierKey: string } | null
   issue: ScanIssue | null
+  boutique?: ScanBoutiqueChip | null
 }
 
 export type ScanCarrier = {
@@ -148,20 +151,25 @@ export type ScanToPrint = {
     currency: string
     /** Printed before for an older version of the label. */
     reprint: boolean
+    boutique?: ScanBoutiqueChip | null
   }>
 }
 
-export function fetchScanToPrint(token: string) {
-  return apiFetch<ScanToPrint>(`${BASE}/to-print`, { token })
+function boutiqueQs(boutiqueId?: string | null) {
+  return boutiqueId ? `?boutiqueId=${encodeURIComponent(boutiqueId)}` : ''
+}
+
+export function fetchScanToPrint(token: string, boutiqueId?: string | null) {
+  return apiFetch<ScanToPrint>(`${BASE}/to-print${boutiqueQs(boutiqueId)}`, { token })
 }
 
 /** « Réimprimer… »: labels already printed, to pick the ones to print again. */
-export function fetchScanPrinted(token: string) {
-  return apiFetch<{ items: ScanMissingItem[]; total: number }>(`${BASE}/printed`, { token })
+export function fetchScanPrinted(token: string, boutiqueId?: string | null) {
+  return apiFetch<{ items: ScanMissingItem[]; total: number }>(`${BASE}/printed${boutiqueQs(boutiqueId)}`, { token })
 }
 
-export function fetchScanState(token: string) {
-  return apiFetch<ScanState>(BASE, { token })
+export function fetchScanState(token: string, boutiqueId?: string | null) {
+  return apiFetch<ScanState>(`${BASE}${boutiqueQs(boutiqueId)}`, { token })
 }
 
 /** A printed label the screen can answer for at once (the line that would be added + what identifies the label). */
@@ -176,12 +184,16 @@ export type ScanIndexEntry = {
   item: ScanItem
 }
 
-export function fetchScanIndex(token: string) {
-  return apiFetch<{ truncated: boolean; entries: ScanIndexEntry[] }>(`${BASE}/index`, { token })
+export function fetchScanIndex(token: string, boutiqueId?: string | null) {
+  return apiFetch<{ truncated: boolean; entries: ScanIndexEntry[] }>(`${BASE}/index${boutiqueQs(boutiqueId)}`, {
+    token,
+  })
 }
 
-export function fetchScanMissing(token: string) {
-  return apiFetch<{ items: ScanMissingItem[]; total: number }>(`${BASE}/missing`, { token })
+export function fetchScanMissing(token: string, boutiqueId?: string | null) {
+  return apiFetch<{ items: ScanMissingItem[]; total: number }>(`${BASE}/missing${boutiqueQs(boutiqueId)}`, {
+    token,
+  })
 }
 
 export function postScan(token: string, body: { barcode: string; boutiqueId?: string | null }) {

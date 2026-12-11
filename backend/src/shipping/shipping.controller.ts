@@ -109,8 +109,14 @@ export class ShippingController {
     @Optional() private readonly intigo?: IntigoService,
   ) {}
 
+  /** Sales surfaces (order list / confirmation): Membership Accès boutiques applies. */
   private async storeIds(req: AuthedRequest, tenantId: string, requested?: string) {
     return this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), requested)
+  }
+
+  /** Warehouse / Expédition floors: optional Boutique chip only — never Membership-restricted. */
+  private opsStoreIds(requested?: string) {
+    return this.stores.resolveOpsFilter(requested)
   }
 
   private async assertOrdersStore(req: AuthedRequest, tenantId: string, ids: string[]) {
@@ -657,7 +663,6 @@ export class ShippingController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? [...new Set(body.orderIds.filter(Boolean))] : []
-    await this.assertOrdersStore(req, tenantId, ids)
 
     if (body.action === 'add_to_manifest') {
       assertLegacyManifestEditingOn()
@@ -775,7 +780,7 @@ export class ShippingController {
     if (!ids.length || !body.carrierAccountId) {
       throw new BadRequestException(apiMessage('common.requiredFields', { fields: 'orderIds, carrierAccountId' }))
     }
-    await this.assertOrdersStore(req, tenantId, ids)
+    // Expédition is company-wide: Membership Accès boutiques does not block carrier changes.
     return this.orderCarriers.change(tenantId, req.user.sub, ids, body.carrierAccountId)
   }
 
@@ -988,7 +993,7 @@ export class ShippingController {
   @Get('manifests')
   async listManifests(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return { items: await this.manifests.list(tenantId, { boutiqueIds: await this.storeIds(req, tenantId, boutiqueId) }) }
+    return { items: await this.manifests.list(tenantId, { boutiqueIds: this.opsStoreIds(boutiqueId) }) }
   }
 
   @RequirePermission('manifests.view')
@@ -997,7 +1002,7 @@ export class ShippingController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return {
       items: await this.manifests.listUnmanifested(tenantId, {
-        boutiqueIds: await this.storeIds(req, tenantId, boutiqueId),
+        boutiqueIds: this.opsStoreIds(boutiqueId),
       }),
     }
   }
@@ -1019,7 +1024,6 @@ export class ShippingController {
     assertLegacyManifestEditingOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const { expectedStatus, ...input } = body
-    await this.assertOrdersStore(req, tenantId, input.orderIds ?? [])
     if (!Array.isArray(input.orderIds) || !input.orderIds.length) {
       return this.manifests.create(tenantId, input)
     }
@@ -1044,7 +1048,7 @@ export class ShippingController {
   @Get('manifests/:id')
   async getManifest(@Req() req: AuthedRequest, @Param('id') id: string, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.manifests.get(tenantId, id, { boutiqueIds: await this.storeIds(req, tenantId, boutiqueId) })
+    return this.manifests.get(tenantId, id, { boutiqueIds: this.opsStoreIds(boutiqueId) })
   }
 
   @RequirePermission('manifests.manage')
@@ -1067,7 +1071,6 @@ export class ShippingController {
     if (!body.orderId) {
       throw new BadRequestException(apiMessage('common.requiredFields', { fields: 'orderId, lotId' }))
     }
-    await this.assertOrdersStore(req, tenantId, [body.orderId])
     return this.manifests.addOrder({
       tenantId,
       manifestId: id,

@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Lock, Store } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -10,8 +11,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Tooltip as UiTooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
-import { OPEN_STORE_SWITCHER_EVENT, useStoreScope } from '@/lib/use-store-scope'
+import { isOpsCompanyWidePath, OPEN_STORE_SWITCHER_EVENT, useStoreScope } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 
 type StoreMark = {
@@ -63,6 +65,8 @@ export function StoreSwitcher({
   compact?: boolean
 }) {
   const { t } = useI18n()
+  const { pathname } = useLocation()
+  const opsLocked = isOpsCompanyWidePath(pathname)
   const {
     boutiqueId,
     boutique,
@@ -76,13 +80,13 @@ export function StoreSwitcher({
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
-    if (!showSwitcher) return
+    if (!showSwitcher || opsLocked) return
     function onOpen() {
       setOpen(true)
     }
     window.addEventListener(OPEN_STORE_SWITCHER_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_STORE_SWITCHER_EVENT, onOpen)
-  }, [showSwitcher])
+  }, [showSwitcher, opsLocked])
 
   if (loading) return null
   if (boutiques.length === 0) return null
@@ -102,19 +106,29 @@ export function StoreSwitcher({
           : isMenu
             ? 'w-full gap-2 px-0 text-body-md'
             : 'h-8 max-w-64 rounded-lg bg-neutral-100 px-2.5 text-sm dark:bg-white/10',
+        opsLocked && 'cursor-not-allowed opacity-50',
         className,
       )}
-      title={t('brandFilter.locked', { name: label })}
+      title={opsLocked ? t('brandFilter.opsLocked') : t('brandFilter.locked', { name: label })}
     >
       <StoreMarkIcon name={boutique?.name} logo={boutique?.logo} color={boutique?.color} size={isSidebar ? 'size-5' : 'size-3.5'} />
       {compact ? null : (
         <>
           <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-          {showSingleLabel ? <Lock className="size-3 shrink-0 opacity-50" aria-hidden /> : null}
+          {showSingleLabel || opsLocked ? <Lock className="size-3 shrink-0 opacity-50" aria-hidden /> : null}
         </>
       )}
     </span>
   )
+
+  if (opsLocked) {
+    return (
+      <UiTooltip>
+        <TooltipTrigger asChild>{single}</TooltipTrigger>
+        <TooltipContent side="bottom">{t('brandFilter.opsLocked')}</TooltipContent>
+      </UiTooltip>
+    )
+  }
 
   if (!showSwitcher) return single
 

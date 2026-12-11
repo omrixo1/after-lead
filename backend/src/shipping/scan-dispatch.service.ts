@@ -81,6 +81,8 @@ export type ScanRejectReason =
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 
+export type ScanBoutiqueChip = { id: string; name: string; color: string | null }
+
 export type ScanDispatchItem = {
   orderId: string
   ref: string
@@ -100,6 +102,8 @@ export type ScanDispatchItem = {
   carrier: { id: string; name: string; carrierKey: string } | null
   /** What blocks (error) or deserves a look (warn) before sending to the chosen carrier; null = ready. */
   issue: ScanIssue | null
+  /** Brand chip (company-wide ops still show which boutique owns the order). */
+  boutique: ScanBoutiqueChip | null
 }
 
 export type ScanResult =
@@ -154,6 +158,7 @@ const ORDER_SELECT = {
   isCod: true,
   currency: true,
   lines: true,
+  boutique: { select: { id: true, name: true, color: true } },
 } satisfies Prisma.OrderSelect
 
 type ScanOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>
@@ -561,6 +566,9 @@ export class ScanDispatchService implements OnModuleInit {
       scannedAt: row.scannedAt.toISOString(),
       carrier: carrier ? { id: carrier.id, name: carrier.name, carrierKey: carrier.carrierKey } : null,
       issue: this.issueOf(order, { status: row.status, snapshot: row.snapshot ?? null }, bags, carrier, coveredGovs, missing),
+      boutique: order.boutique
+        ? { id: order.boutique.id, name: order.boutique.name, color: order.boutique.color }
+        : null,
     }
   }
 
@@ -824,6 +832,7 @@ export class ScanDispatchService implements OnModuleInit {
         shippingGov: true,
         shippingCity: true,
         boutiqueId: true,
+        boutique: { select: { id: true, name: true, color: true } },
         customerName: true,
         total: true,
         shippingFee: true,
@@ -855,6 +864,9 @@ export class ScanDispatchService implements OnModuleInit {
         currency: r.currency,
         /** Printed before, for an older version of the label (carrier changed since). */
         reprint: Boolean(r.labelPrintedAt),
+        boutique: r.boutique
+          ? { id: r.boutique.id, name: r.boutique.name, color: r.boutique.color }
+          : null,
       }
     })
     return { orderIds: [...fresh, ...stale], newCount: fresh.length, reprintCount: stale.length, missingCarrier, items }

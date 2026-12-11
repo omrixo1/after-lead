@@ -114,6 +114,7 @@ export class WmsEtiquetageService {
             status: true,
             warehouseId: true,
             boutiqueId: true,
+            boutique: { select: { id: true, name: true, color: true } },
             carrierAccountId: true,
             customerName: true,
             carrierAccount: { select: { id: true, name: true, carrierKey: true } },
@@ -132,6 +133,7 @@ export class WmsEtiquetageService {
         status: OrderStatus
         warehouseId: string | null
         boutiqueId: string | null
+        boutique: { id: string; name: string; color: string | null } | null
         customerName: string | null
         carrier: { id: string; name: string; carrierKey: string } | null
         bags: Array<{ templateId: string; code: string; name: string; qty: number; packQty: number | null }>
@@ -152,6 +154,9 @@ export class WmsEtiquetageService {
           status: o.status,
           warehouseId: o.warehouseId,
           boutiqueId: o.boutiqueId,
+          boutique: o.boutique
+            ? { id: o.boutique.id, name: o.boutique.name, color: o.boutique.color }
+            : null,
           customerName: o.customerName,
           carrier: o.carrierAccount
             ? {

@@ -86,6 +86,17 @@ export class StoreAccessService {
     return scope.all ? undefined : scope.boutiqueIds
   }
 
+  /**
+   * Warehouse / shipping / returns / POS-stock floors are company-wide:
+   * Membership « Accès boutiques » never narrows them. An optional UI `boutiqueId`
+   * chip (default « Toutes ») is a soft filter only — never a 403.
+   */
+  resolveOpsFilter(requested?: string | null): string[] | undefined {
+    const wanted = requested?.trim()
+    if (wanted && wanted !== 'all') return [wanted]
+    return undefined
+  }
+
   /** Prisma `boutiqueId` where-fragment for `resolve()`. */
   prismaFilter(ids: string[] | undefined): { boutiqueId: { in: string[] } } | Record<string, never> {
     return ids ? { boutiqueId: { in: ids } } : {}

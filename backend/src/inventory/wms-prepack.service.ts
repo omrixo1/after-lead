@@ -738,6 +738,8 @@ export class WmsPrepackService implements OnModuleInit {
         createdAt: true,
         warehouseId: true,
         parcelWaitJson: true,
+        boutiqueId: true,
+        boutique: { select: { id: true, name: true, color: true } },
       },
       orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
       take: 200,
@@ -753,6 +755,7 @@ export class WmsPrepackService implements OnModuleInit {
     const keyOf = (m: Missing) => m.templateId ?? `name:${m.name}`
     // One row per bag format (a template = product + units per bag); an order counts once per format even when
     // several of its lines wait for the same format (« ×2 » + « ×1 » of one product resolved to ×1 bags).
+    // Formats are company-wide (all brands of the same variant share one bag demand).
     const formats = new Map<
       string,
       { templateId: string | null; name: string; bags: number; orderIds: Set<string>; oldestConfirmedAt: string | null }
@@ -785,6 +788,9 @@ export class WmsPrepackService implements OnModuleInit {
         warehouseId: o.warehouseId,
         confirmedAt: at,
         missing,
+        boutique: o.boutique
+          ? { id: o.boutique.id, name: o.boutique.name, color: o.boutique.color }
+          : null,
       }
     })
 

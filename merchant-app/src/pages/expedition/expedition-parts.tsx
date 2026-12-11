@@ -4,6 +4,7 @@ import { ArrowRight, Printer, ScanLine } from 'lucide-react'
 import { Button, Checkbox, RollingNumber, Skeleton, useMotionEnabled } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
+import { BrandChip } from '@/components/BrandChip'
 import { CompactEmpty } from '@/components/layout/CompactEmpty'
 import { DataTable, DataTableCell, DataTableRow } from '@/components/data-table'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
@@ -279,7 +280,10 @@ export function ToPrintSheet({
                 className="flex items-center gap-3 rounded-[10px] border border-surface-border px-3 py-2 text-body-md"
               >
                 <span className="font-mono font-medium">#{cleanRef(i.ref)}</span>
-                <span className="min-w-0 flex-1 truncate">{i.customerName}</span>
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
+                  <span className="truncate">{i.customerName}</span>
+                  <BrandChip boutique={i.boutique} />
+                </span>
                 <span className="text-content-secondary">{i.governorate ?? '—'}</span>
                 {i.reprint ? (
                   <span className="rounded-full bg-caution-soft px-2 py-0.5 text-body-xs text-caution-strong">

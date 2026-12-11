@@ -317,9 +317,23 @@ describe('Store (boutique) access inside a workspace', () => {
     expect(senderA.name).toBe('Label A')
     expect(senderB.name).toBe('Label B')
 
-    // Restricted member cannot add a foreign order to the shared manifest.
-    const add = await call('POST', `/shipping/manifests/${first.id}/items`, { orderId: ob.id }, restrictedToken)
-    expect(add.status).toBe(403)
+    // Expédition is company-wide: a store-restricted member sees every brand on the shared manifest.
+    const seen = await call('GET', `/shipping/manifests/${first.id}`, undefined, restrictedToken)
+    expect(seen.status).toBe(200)
+    const seenIds = ((seen.body.items ?? []) as Array<{ order?: { id: string }; orderId?: string }>).map(
+      (i) => i.order?.id ?? i.orderId,
+    )
+    expect(seenIds).toEqual(expect.arrayContaining([oa.id, ob.id]))
+  })
+
+  it('ops lists ignore Membership Accès boutiques (company-wide Expédition)', async () => {
+    // Soft boutique chip still filters; without it both brands appear — never a Membership 403.
+    expect((await call('GET', '/shipping/manifests', undefined, restrictedToken)).status).toBe(200)
+    expect((await call('GET', `/shipping/manifests?boutiqueId=${storeA}`, undefined, restrictedToken)).status).toBe(200)
+    expect((await call('GET', `/shipping/manifests?boutiqueId=${storeB}`, undefined, restrictedToken)).status).toBe(200)
+
+    // Sales surfaces stay restricted.
+    expect((await call('GET', `/orders?boutiqueId=${storeB}`, undefined, restrictedToken)).status).toBe(403)
   })
 
   it('per-store settings: validated, and used by manual orders and carrier resolution', async () => {
