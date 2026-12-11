@@ -1,5 +1,5 @@
-/** Main-thread tasks longer than this are logged (dev only). */
-export const LONG_TASK_WARN_MS = 100
+/** Main-thread tasks longer than this are logged (dev only). Target: 0 over 50 ms on Analytique load. */
+export const LONG_TASK_WARN_MS = 50
 
 /**
  * Dev-only regression guard: logs every main-thread task over {@link LONG_TASK_WARN_MS} with the route

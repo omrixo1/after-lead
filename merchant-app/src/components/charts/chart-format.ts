@@ -74,3 +74,34 @@ export function sparseTickIndices(length: number, maxLabels = 7): number[] {
   for (let i = 1; i < maxLabels - 1; i++) out.add(Math.round(i * step))
   return [...out].sort((a, b) => a - b)
 }
+
+/**
+ * X-axis ticks for Analytique line charts: weekly (~7d step) when the range is
+ * ≥ 14 days, else sparse evenly spaced labels.
+ */
+export function chartXTickIndices(length: number, rangeDays?: number): number[] {
+  if (length <= 0) return []
+  const days = rangeDays ?? length
+  if (days >= 14 && length >= 14) {
+    const out: number[] = [0]
+    for (let i = 7; i < length - 1; i += 7) out.push(i)
+    if (out[out.length - 1] !== length - 1) out.push(length - 1)
+    return out
+  }
+  return sparseTickIndices(length, Math.min(7, length))
+}
+
+/** Short date for spark tooltips (« 1 déc. »); caller wraps week/month with i18n. */
+export function formatSparkBucketDate(
+  day: string,
+  aggregate: 'day' | 'week' | 'month',
+  locale = 'fr-TN',
+): string {
+  const raw = day.includes('T') ? day : `${day}T12:00:00`
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return day
+  if (aggregate === 'month') {
+    return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(d)
+  }
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(d)
+}

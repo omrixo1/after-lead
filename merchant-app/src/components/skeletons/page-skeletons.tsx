@@ -667,16 +667,18 @@ export function AnalyticsHubSkeleton() {
     <Root className="flex flex-col gap-4">
       <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 9 }).map((_, i) => (
-          <Card key={i} className="flex h-full flex-col gap-2 rounded-[20px] p-4 shadow-card">
-            <span className="flex h-5 items-center justify-between gap-2">
-              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
-              <SkeletonBar width={20} className="size-7 rounded-full" />
-            </span>
-            <span className="flex h-7 items-center gap-2">
-              <SkeletonBar value width={72} />
-              <SkeletonBar width={48} />
-            </span>
-            <SkeletonChartPlot className="mt-auto h-[72px] w-full" />
+          <Card key={i} className="flex h-full flex-col overflow-hidden rounded-[20px] shadow-card">
+            <div className="flex flex-col gap-1 p-4 pb-2">
+              <span className="flex h-5 items-center justify-between gap-2">
+                <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
+                <SkeletonBar width={20} className="size-7 rounded-full" />
+              </span>
+              <span className="flex h-7 items-center">
+                <SkeletonBar value width={72} />
+              </span>
+              <SkeletonBar width={48} className="h-3" />
+            </div>
+            <SkeletonChartPlot className="mt-auto h-14 w-full rounded-none" />
           </Card>
         ))}
       </div>

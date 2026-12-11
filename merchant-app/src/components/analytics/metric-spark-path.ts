@@ -1,0 +1,234 @@
+// i18n-ignore-file — pure path math, no UI copy.
+import { area as d3Area, line as d3Line, curveMonotoneX } from 'd3-shape'
+
+export type MetricSparkPoint = {
+  day: string
+  value: number | null
+  compare?: number | null
+}
+
+export type MetricSparkKind = 'line' | 'bars' | 'ratio'
+
+export type MetricSparkBucket = {
+  /** First day of the bucket (ISO). */
+  day: string
+  /** Tooltip label stem — caller i18n-ifies (« Semaine du … »). */
+  labelDay: string
+  value: number | null
+  compare: number | null
+  /** How many source days rolled into this bucket. */
+  span: number
+}
+
+export type MetricSparkAggregate = 'day' | 'week' | 'month'
+
+export type MetricSparkLayout = {
+  aggregate: MetricSparkAggregate
+  buckets: MetricSparkBucket[]
+  linePath: string | null
+  areaPath: string | null
+  comparePath: string | null
+  bars: Array<{ x: number; y: number; w: number; h: number; value: number }>
+  /** viewBox width / height used for the paths. */
+  vb: { w: number; h: number }
+}
+
+const VB_W = 320
+const VB_H = 56
+const PAD_Y = 4
+
+function isoWeekStart(day: string): string {
+  const d = new Date(`${day}T12:00:00Z`)
+  if (Number.isNaN(d.getTime())) return day
+  const dow = d.getUTCDay() || 7 // Mon=1 … Sun=7
+  d.setUTCDate(d.getUTCDate() - (dow - 1))
+  return d.toISOString().slice(0, 10)
+}
+
+function monthStart(day: string): string {
+  return `${day.slice(0, 7)}-01`
+}
+
+/** > half the buckets are 0 / empty → roll up. */
+export function pickSparkAggregate(points: MetricSparkPoint[]): MetricSparkAggregate {
+  if (points.length < 8) return 'day'
+  const empty = points.filter((p) => p.value == null || p.value === 0).length
+  if (empty / points.length <= 0.5) return 'day'
+  if (points.length > 60) return 'month'
+  return 'week'
+}
+
+function rollup(
+  points: MetricSparkPoint[],
+  keyOf: (day: string) => string,
+): MetricSparkBucket[] {
+  const map = new Map<
+    string,
+    { day: string; sum: number; n: number; cSum: number; cN: number; span: number }
+  >()
+  for (const p of points) {
+    const key = keyOf(p.day)
+    const cur = map.get(key) ?? { day: key, sum: 0, n: 0, cSum: 0, cN: 0, span: 0 }
+    cur.span += 1
+    if (p.value != null && Number.isFinite(p.value)) {
+      cur.sum += p.value
+      cur.n += 1
+    }
+    if (p.compare != null && Number.isFinite(p.compare)) {
+      cur.cSum += p.compare
+      cur.cN += 1
+    }
+    map.set(key, cur)
+  }
+  return [...map.values()].map((b) => ({
+    day: b.day,
+    labelDay: b.day,
+    value: b.n ? b.sum : null,
+    compare: b.cN ? b.cSum : null,
+    span: b.span,
+  }))
+}
+
+/**
+ * Build buckets (day / week / month). Count metrics sum; ratio metrics average
+ * only days with a value (empty days stay gaps when aggregate=day).
+ */
+export function buildSparkBuckets(
+  points: MetricSparkPoint[],
+  kind: MetricSparkKind,
+  forceAggregate?: MetricSparkAggregate,
+): { aggregate: MetricSparkAggregate; buckets: MetricSparkBucket[] } {
+  const aggregate = forceAggregate ?? pickSparkAggregate(points)
+  if (aggregate === 'day') {
+    return {
+      aggregate,
+      buckets: points.map((p) => ({
+        day: p.day,
+        labelDay: p.day,
+        value: p.value,
+        compare: p.compare ?? null,
+        span: 1,
+      })),
+    }
+  }
+  const keyOf = aggregate === 'week' ? isoWeekStart : monthStart
+  // Ratios: average of non-null days in the bucket (never invent zeros).
+  if (kind === 'ratio') {
+    const map = new Map<
+      string,
+      { day: string; vals: number[]; compares: number[]; span: number }
+    >()
+    for (const p of points) {
+      const key = keyOf(p.day)
+      const cur = map.get(key) ?? { day: key, vals: [], compares: [], span: 0 }
+      cur.span += 1
+      if (p.value != null && Number.isFinite(p.value)) cur.vals.push(p.value)
+      if (p.compare != null && Number.isFinite(p.compare)) cur.compares.push(p.compare)
+      map.set(key, cur)
+    }
+    return {
+      aggregate,
+      buckets: [...map.values()].map((b) => ({
+        day: b.day,
+        labelDay: b.day,
+        value: b.vals.length
+          ? Math.round((b.vals.reduce((a, c) => a + c, 0) / b.vals.length) * 10) / 10
+          : null,
+        compare: b.compares.length
+          ? Math.round((b.compares.reduce((a, c) => a + c, 0) / b.compares.length) * 10) / 10
+          : null,
+        span: b.span,
+      })),
+    }
+  }
+  return { aggregate, buckets: rollup(points, keyOf) }
+}
+
+function yScale(values: number[], h: number): (v: number) => number {
+  const min = Math.min(0, ...values)
+  const max = Math.max(...values, 0)
+  const span = max - min || 1
+  const inner = h - PAD_Y * 2
+  return (v: number) => PAD_Y + inner - ((v - min) / span) * inner
+}
+
+function finiteSeries(
+  buckets: MetricSparkBucket[],
+  key: 'value' | 'compare',
+): Array<{ x: number; y: number; v: number } | null> {
+  const n = buckets.length
+  if (n === 0) return []
+  const nums = buckets
+    .map((b) => b[key])
+    .filter((v): v is number => v != null && Number.isFinite(v))
+  if (!nums.length) return buckets.map(() => null)
+  const yOf = yScale(nums, VB_H)
+  const step = n <= 1 ? 0 : VB_W / (n - 1)
+  return buckets.map((b, i) => {
+    const v = b[key]
+    if (v == null || !Number.isFinite(v)) return null
+    return { x: n <= 1 ? VB_W / 2 : i * step, y: yOf(v), v }
+  })
+}
+
+/** Build SVG paths for a sparkline — computed once, fixed viewBox. */
+export function layoutMetricSpark(
+  points: MetricSparkPoint[],
+  kind: MetricSparkKind = 'line',
+): MetricSparkLayout {
+  const { aggregate, buckets } = buildSparkBuckets(points, kind)
+  const primary = finiteSeries(buckets, 'value')
+  const compare = finiteSeries(buckets, 'compare')
+
+  const lineGen = d3Line<{ x: number; y: number; v: number } | null>()
+    .defined((d) => d != null)
+    .x((d) => d!.x)
+    .y((d) => d!.y)
+    .curve(curveMonotoneX)
+
+  const areaGen = d3Area<{ x: number; y: number; v: number } | null>()
+    .defined((d) => d != null)
+    .x((d) => d!.x)
+    .y0(VB_H - PAD_Y)
+    .y1((d) => d!.y)
+    .curve(curveMonotoneX)
+
+  // Count metrics with sparse (rolled-up) data → thin rounded bars; ratios always line with gaps.
+  const preferBars = kind === 'bars' && aggregate !== 'day'
+
+  let bars: MetricSparkLayout['bars'] = []
+  if (preferBars) {
+    const nums = buckets.map((b) => b.value).filter((v): v is number => v != null && Number.isFinite(v))
+    const yOf = nums.length ? yScale(nums, VB_H) : () => VB_H / 2
+    const slot = VB_W / Math.max(buckets.length, 1)
+    const barW = Math.max(2, Math.min(10, slot * 0.45))
+    bars = buckets
+      .map((b, i) => {
+        if (b.value == null || !Number.isFinite(b.value)) return null
+        const y = yOf(b.value)
+        const base = VB_H - PAD_Y
+        return {
+          x: i * slot + (slot - barW) / 2,
+          y,
+          w: barW,
+          h: Math.max(1, base - y),
+          value: b.value,
+        }
+      })
+      .filter((b): b is NonNullable<typeof b> => b != null)
+  }
+
+  const drawLine = !preferBars || bars.length === 0
+
+  return {
+    aggregate,
+    buckets,
+    linePath: drawLine ? lineGen(primary) : null,
+    areaPath: drawLine ? areaGen(primary) : null,
+    comparePath: lineGen(compare),
+    bars: drawLine ? [] : bars,
+    vb: { w: VB_W, h: VB_H },
+  }
+}
+
+export const METRIC_SPARK_VB = { w: VB_W, h: VB_H } as const

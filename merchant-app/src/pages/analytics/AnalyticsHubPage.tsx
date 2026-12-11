@@ -24,7 +24,6 @@ import {
   formatMoneyTable,
   formatPct,
 } from '@/lib/analytics-format-kpi'
-import { formatAppDateShort } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -109,17 +108,6 @@ function basketSpark(
   })
 }
 
-function compareRangeLabel(
-  compareSeries: AnalyticsHub['compareSeries'] | undefined,
-  fallback: string,
-  t: (k: 'analyticsUi.compare.vsRange', v: { range: string }) => string,
-): string {
-  if (!compareSeries?.length) return fallback
-  const a = formatAppDateShort(compareSeries[0]!.day)
-  const b = formatAppDateShort(compareSeries[compareSeries.length - 1]!.day)
-  return t('analyticsUi.compare.vsRange', { range: a === b ? a : `${a}–${b}` })
-}
-
 /** Analytique › Vue d’ensemble — Shopify-style dashboard (embedded under workspace chrome). */
 export function AnalyticsHubPage({
   embedded = false,
@@ -167,15 +155,6 @@ export function AnalyticsHubPage({
   const data = hubQ.data
   const loading = hubQ.isPending && !data
   const showCompare = filters.compare !== 'none'
-
-  const compareLabel = useMemo(() => {
-    if (!showCompare || !data) return null
-    return compareRangeLabel(
-      data.compareSeries,
-      t('analyticsUi.compare.previous'),
-      t as (k: 'analyticsUi.compare.vsRange', v: { range: string }) => string,
-    )
-  }, [data, showCompare, t])
 
   const metrics = useMemo(() => {
     if (!data) return []
@@ -230,6 +209,7 @@ export function AnalyticsHubPage({
         display: k.orders?.value == null ? null : formatCount(k.orders.value),
         delta: showCompare ? k.orders?.delta : null,
         series: sparkFromSeries(series, compareSeries, 'orders'),
+        sparkKind: 'bars' as const,
         href: '/app/analytics?tab=commandes',
       },
       {
@@ -240,6 +220,7 @@ export function AnalyticsHubPage({
         display: rates.confirmation?.value == null ? null : formatPct(rates.confirmation.value),
         delta: null,
         series: rateSpark(series, compareSeries, 'confirmed', 'orders'),
+        sparkKind: 'ratio' as const,
         href: '/app/analytics?tab=confirmations',
       },
       {
@@ -250,6 +231,7 @@ export function AnalyticsHubPage({
         display: k.revenue?.value == null ? null : formatMoneyKpi(k.revenue.value),
         delta: showCompare ? k.revenue?.delta : null,
         series: sparkFromSeries(series, compareSeries, 'revenue'),
+        sparkKind: 'line' as const,
         href: '/app/analytics?tab=livraison',
       },
       {
@@ -260,6 +242,7 @@ export function AnalyticsHubPage({
         display: rates.delivery?.value == null ? null : formatPct(rates.delivery.value),
         delta: null,
         series: rateSpark(series, compareSeries, 'delivered', 'confirmed'),
+        sparkKind: 'ratio' as const,
         href: '/app/analytics?tab=livraison',
       },
       {
@@ -270,6 +253,7 @@ export function AnalyticsHubPage({
         display: k.avgBasket?.value == null ? null : formatMoneyKpi(k.avgBasket.value),
         delta: showCompare ? k.avgBasket?.delta : null,
         series: basketSpark(series, compareSeries),
+        sparkKind: 'line' as const,
         href: '/app/analytics?tab=produits',
       },
       {
@@ -281,6 +265,7 @@ export function AnalyticsHubPage({
         delta: null,
         deltaInvert: true,
         series: confirmSpark,
+        sparkKind: 'ratio' as const,
         href: '/app/analytics?tab=entrepot',
       },
       {
@@ -291,6 +276,7 @@ export function AnalyticsHubPage({
         display: data.prep ? formatCount(data.prep.parcels) : null,
         delta: null,
         series: parcelsSpark,
+        sparkKind: 'bars' as const,
         href: '/app/analytics?tab=preparation',
       },
       {
@@ -306,6 +292,7 @@ export function AnalyticsHubPage({
         delta: null,
         deltaInvert: true,
         series: gapSpark,
+        sparkKind: 'bars' as const,
         href: '/app/analytics?tab=preparation',
       },
       {
@@ -316,6 +303,7 @@ export function AnalyticsHubPage({
         display: callsPerAgent == null ? null : formatCount(callsPerAgent),
         delta: null,
         series: callsSpark,
+        sparkKind: 'bars' as const,
         href: '/app/analytics?tab=agents',
       },
     ] as const
@@ -477,7 +465,7 @@ export function AnalyticsHubPage({
         ) : (
           <div className="flex flex-col gap-4">
             <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {metrics.map((m) => (
+              {metrics.map((m, i) => (
                 <MetricCard
                   key={m.key}
                   title={m.title}
@@ -486,8 +474,9 @@ export function AnalyticsHubPage({
                   delta={'delta' in m ? m.delta : null}
                   deltaBase={typeof m.value === 'number' ? m.value : null}
                   deltaInvert={'deltaInvert' in m ? Boolean(m.deltaInvert) : false}
-                  compareLabel={showCompare ? compareLabel : null}
                   series={[...m.series]}
+                  sparkKind={m.sparkKind}
+                  staggerIndex={i}
                   href={m.href}
                   loading={false}
                 />
@@ -522,6 +511,7 @@ export function AnalyticsHubPage({
                   height={280}
                   money={salesMode === 'revenue'}
                   lightTooltip
+                  rangeDays={salesData.length}
                 />
               )}
             </AnalyticsChartCard>

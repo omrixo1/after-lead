@@ -1,0 +1,85 @@
+/* MetricCard pure-SVG sparkline — GPU-cheap pathLength draw + area/compare fades. */
+
+.metric-spark-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: metric-spark-draw 900ms cubic-bezier(0.2, 0.8, 0, 1) both;
+  animation-delay: var(--metric-spark-delay, 0ms);
+}
+.metric-spark-area {
+  opacity: 0;
+  animation: metric-spark-fade 320ms ease-out 300ms both;
+  animation-delay: calc(var(--metric-spark-delay, 0ms) + 300ms);
+}
+.metric-spark-compare {
+  opacity: 0;
+  animation: metric-spark-fade 280ms ease-out both;
+  animation-delay: calc(var(--metric-spark-delay, 0ms) + 720ms);
+}
+.metric-spark-bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: metric-spark-bar 400ms cubic-bezier(0.2, 0.8, 0, 1) both;
+}
+.metric-spark-crossfade {
+  animation: metric-spark-crossfade 250ms ease both;
+}
+
+@keyframes metric-spark-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes metric-spark-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes metric-spark-bar {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes metric-spark-crossfade {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-motion='reduced'] .metric-spark-line,
+[data-motion='reduced'] .metric-spark-area,
+[data-motion='reduced'] .metric-spark-compare,
+[data-motion='reduced'] .metric-spark-bar,
+[data-motion='reduced'] .metric-spark-crossfade {
+  animation: none !important;
+  opacity: 1 !important;
+  stroke-dashoffset: 0 !important;
+  transform: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='normal']) .metric-spark-line,
+  :root:not([data-motion='normal']) .metric-spark-area,
+  :root:not([data-motion='normal']) .metric-spark-compare,
+  :root:not([data-motion='normal']) .metric-spark-bar,
+  :root:not([data-motion='normal']) .metric-spark-crossfade {
+    animation: none !important;
+    opacity: 1 !important;
+    stroke-dashoffset: 0 !important;
+    transform: none !important;
+  }
+}
+
+/* Dark MetricCard sparklines only — brighter cyan (don’t retint Accueil charts). */
+.dark .metric-spark {
+  --chart-blue: #7cc4ff;
+  --metric-spark-area-opacity: 0.16;
+}

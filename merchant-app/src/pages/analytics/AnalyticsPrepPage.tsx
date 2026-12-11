@@ -209,13 +209,6 @@ export function AnalyticsPrepPage() {
   const k = data?.kpis
   const slim = data?.slim
 
-  const compareLabel = useMemo(() => {
-    if (!data?.range.previous) return null
-    const a = formatAppDateShort(data.range.previous.from)
-    const b = formatAppDateShort(data.range.previous.to)
-    return t('analyticsUi.compare.vsRange', { range: a === b ? a : `${a}–${b}` })
-  }, [data?.range.previous, t])
-
   const metricCards = useMemo(() => {
     if (!data || !k) return []
     const yd = data.series.yieldDamage
@@ -239,6 +232,7 @@ export function AnalyticsPrepPage() {
         delta: k.parcels.delta,
         deltaBase: k.parcels.value,
         series: spark('parcels', 'parcelsCompare'),
+        sparkKind: 'bars' as const,
       },
       {
         key: 'taken',
@@ -247,6 +241,7 @@ export function AnalyticsPrepPage() {
         delta: k.taken.delta,
         deltaBase: k.taken.value,
         series: spark('taken', 'takenCompare'),
+        sparkKind: 'bars' as const,
       },
       {
         key: 'yield',
@@ -255,6 +250,7 @@ export function AnalyticsPrepPage() {
         delta: k.yieldPct.delta,
         deltaBase: k.yieldPct.value,
         series: spark('yieldPct', 'yieldPctCompare'),
+        sparkKind: 'ratio' as const,
       },
       {
         key: 'gap',
@@ -264,6 +260,7 @@ export function AnalyticsPrepPage() {
         deltaBase: k.gap.value,
         deltaInvert: true,
         series: spark('gap', 'gapCompare'),
+        sparkKind: 'bars' as const,
       },
       {
         key: 'damaged',
@@ -273,6 +270,7 @@ export function AnalyticsPrepPage() {
         deltaBase: k.damaged.value,
         deltaInvert: true,
         series: spark('damaged', 'damagedCompare'),
+        sparkKind: 'bars' as const,
       },
       {
         key: 'latency',
@@ -282,6 +280,7 @@ export function AnalyticsPrepPage() {
         deltaBase: k.avgConfirmToReadyHours.value,
         deltaInvert: true,
         series: [] as MetricSparkPoint[],
+        sparkKind: 'ratio' as const,
       },
     ]
   }, [data, k, locale, t])
@@ -374,7 +373,7 @@ export function AnalyticsPrepPage() {
           {data && k ? (
             <div className="flex flex-col gap-4">
               <div className={KPI_GRID}>
-                {metricCards.map((m) => (
+                {metricCards.map((m, i) => (
                   <MetricCard
                     key={m.key}
                     title={m.title}
@@ -382,8 +381,9 @@ export function AnalyticsPrepPage() {
                     delta={m.delta}
                     deltaBase={m.deltaBase}
                     deltaInvert={'deltaInvert' in m ? Boolean(m.deltaInvert) : false}
-                    compareLabel={compareLabel}
                     series={m.series}
+                    sparkKind={m.sparkKind}
+                    staggerIndex={i}
                   />
                 ))}
               </div>

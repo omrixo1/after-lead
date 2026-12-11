@@ -1,0 +1,15 @@
+{
+  "tenant": "vea",
+  "route": "/app/analytics?tab=overview&preset=30d",
+  "thresholdMs": 50,
+  "note": "After pure-SVG MetricCard sparks (no Recharts per card). Remaining tasks are mainly the single big ChartLine ResponsiveContainer + React mount.",
+  "longTasksMs": [
+    62,
+    62
+  ],
+  "beforeApproxMs": [
+    104,
+    228
+  ],
+  "beforeCount": 5
+}

@@ -12,9 +12,9 @@ import {
 import { memo, useId, useMemo, type CSSProperties } from 'react'
 import type { ChartSeriesDef } from '@/components/charts/chart-export'
 import {
+  chartXTickIndices,
   formatChartCompact,
   formatChartXLabel,
-  sparseTickIndices,
 } from '@/components/charts/chart-format'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
 import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
@@ -65,7 +65,7 @@ function ChartLineView({
     [data, xKey, series],
   )
   const rows = split?.data ?? data
-  const ticks = sparseTickIndices(rows.length).map((i) => String(rows[i]?.[xKey] ?? ''))
+  const ticks = chartXTickIndices(rows.length, rangeDays).map((i) => String(rows[i]?.[xKey] ?? ''))
   const lines = [...visible]
     .sort((a, b) => Number(Boolean(b.comparison)) - Number(Boolean(a.comparison)))
     .flatMap((s): Array<{ def: ChartSeriesDef; dataKey: string; dash?: string }> =>
@@ -87,7 +87,7 @@ function ChartLineView({
           <defs>
             {showArea && primary ? (
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={primary.color} stopOpacity={0.08} />
+                <stop offset="0%" stopColor={primary.color} stopOpacity={0.14} />
                 <stop offset="100%" stopColor={primary.color} stopOpacity={0} />
               </linearGradient>
             ) : null}
@@ -111,7 +111,7 @@ function ChartLineView({
             axisLine={false}
             width={48}
             allowDecimals={!money}
-            tickCount={5}
+            tickCount={4}
           />
           {revealing ? null : (
             <Tooltip

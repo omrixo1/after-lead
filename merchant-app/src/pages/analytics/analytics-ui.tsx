@@ -78,8 +78,8 @@ export function AnalyticsKpi({
   hint: _hint,
   invert,
   series,
-  compareLabel,
   definition,
+  staggerIndex = 0,
 }: {
   label: string
   value: number | null | undefined
@@ -88,8 +88,10 @@ export function AnalyticsKpi({
   hint?: ReactNode
   invert?: boolean
   series?: MetricSparkPoint[]
+  /** @deprecated Shown once in the page header / spark tooltip — not on every card. */
   compareLabel?: string | null
   definition?: string
+  staggerIndex?: number
 }) {
   const n = value ?? 0
   const format =
@@ -101,6 +103,8 @@ export function AnalyticsKpi({
           ? (x: number) => formatDurationHours(x)
           : (x: number) => formatCount(x)
   const display = value == null ? null : format(n)
+  const sparkKind =
+    kind === 'pct' || kind === 'duration' ? 'ratio' : kind === 'count' ? 'bars' : 'line'
   return (
     <MetricCard
       title={label}
@@ -109,8 +113,9 @@ export function AnalyticsKpi({
       delta={delta}
       deltaBase={value ?? null}
       deltaInvert={invert}
-      compareLabel={compareLabel}
       series={series}
+      sparkKind={sparkKind}
+      staggerIndex={staggerIndex}
     />
   )
 }
