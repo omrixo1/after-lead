@@ -19,8 +19,13 @@ import {
   sparseTickIndices,
 } from '@/components/charts/chart-format'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
-import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
-import { chartDatasetKey, useChartReveal } from '@/components/charts/use-chart-reveal'
+import {
+  CHART_CSS_VARS,
+  CHART_MOTION,
+  CHART_THEME,
+  chartBarStaggerMs,
+} from '@/components/charts/chart-tokens'
+import { chartDatasetKey, clearWillChangeOnEnd, useChartReveal } from '@/components/charts/use-chart-reveal'
 
 function yAxisWidth(data: Array<Record<string, unknown>>, keys: string[], money: boolean, locale: string): number {
   let maxLen = 2
@@ -35,15 +40,13 @@ function yAxisWidth(data: Array<Record<string, unknown>>, keys: string[], money:
   return Math.min(72, Math.max(36, Math.ceil(maxLen * 7.2) + 8))
 }
 
-/** Long ranges: the stagger stops growing so the whole reveal stays under a second. */
-const MAX_STAGGER_MS = 600
-
-function staggerMs(index: number): number {
-  return Math.min(index * CHART_THEME.revealBarStaggerMs, MAX_STAGGER_MS)
-}
-
-/** Bar segment that grows from the plot baseline (so a whole stack rises from the axis) while revealing. */
-function RevealBar({ revealing, run, ...props }: BarShapeProps & { revealing: boolean; run: number }) {
+/** Bar segment that grows from the plot baseline while revealing. */
+function RevealBar({
+  revealing,
+  run,
+  barCount,
+  ...props
+}: BarShapeProps & { revealing: boolean; run: number; barCount: number }) {
   const plot = usePlotArea()
   const rect = (
     <Rectangle x={props.x} y={props.y} width={props.width} height={props.height} fill={props.fill} radius={0} />
@@ -56,10 +59,10 @@ function RevealBar({ revealing, run, ...props }: BarShapeProps & { revealing: bo
       style={
         {
           transformOrigin: `0px ${plot.y + plot.height}px`,
-          animationDelay: `${staggerMs(props.index ?? 0)}ms`,
-          animationDuration: `${CHART_THEME.revealBarMs}ms`,
+          animationDelay: `${chartBarStaggerMs(props.index ?? 0, barCount)}ms`,
         } as CSSProperties
       }
+      onAnimationEnd={(e) => clearWillChangeOnEnd(e.currentTarget)}
     >
       {rect}
     </g>
@@ -96,15 +99,19 @@ function ChartStackedBarView({
     [series, hiddenKeys],
   )
   const valueKeys = useMemo(() => visible.map((s) => s.key), [visible])
-  const { run, revealing } = useChartReveal(
+  const barCount = Math.max(1, data.length)
+  const revealMs =
+    chartBarStaggerMs(Math.max(0, barCount - 1), barCount) + CHART_MOTION.barMs
+  const { run, revealing, hostRef } = useChartReveal(
     chartDatasetKey(data, xKey, series.map((s) => s.key)),
-    staggerMs(Math.max(0, data.length - 1)) + CHART_THEME.revealBarMs,
+    revealMs,
+    CHART_MOTION.morphMs,
   )
   const ticks = sparseTickIndices(data.length).map((i) => String(data[i]?.[xKey] ?? ''))
   const yWidth = yAxisWidth(data, valueKeys, money, locale)
 
   return (
-    <div className="w-full" style={{ height }}>
+    <div ref={hostRef} className="w-full" style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
@@ -163,7 +170,9 @@ function ChartStackedBarView({
               fill={s.color}
               radius={0}
               maxBarSize={grouped ? 18 : 28}
-              shape={(props: BarShapeProps) => <RevealBar {...props} revealing={revealing} run={run} />}
+              shape={(props: BarShapeProps) => (
+                <RevealBar {...props} revealing={revealing} run={run} barCount={barCount} />
+              )}
               isAnimationActive={false}
             />
           ))}

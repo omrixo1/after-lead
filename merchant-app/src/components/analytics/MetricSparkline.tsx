@@ -17,15 +17,21 @@ import {
   type MetricSparkPoint,
 } from '@/components/analytics/metric-spark-path'
 import { formatSparkBucketDate } from '@/components/charts/chart-format'
-import { CHART_COMPARE, CHART_THEME } from '@/components/charts/chart-tokens'
-import { svgSafeId } from '@/components/charts/use-chart-reveal'
+import {
+  CHART_COMPARE,
+  CHART_MOTION,
+  CHART_THEME,
+  chartBarStaggerMs,
+  chartCardCascadeMs,
+} from '@/components/charts/chart-tokens'
+import { clearWillChangeOnEnd, svgSafeId } from '@/components/charts/use-chart-reveal'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export type MetricSparklineProps = {
   series: MetricSparkPoint[]
   kind?: MetricSparkKind
-  /** Stagger index for card cascade (40 ms steps). */
+  /** Stagger index for card cascade (+60 ms / card, max 360 ms). */
   staggerIndex?: number
   /** Defer mount until idle so the big chart paints first. */
   defer?: boolean
@@ -61,7 +67,7 @@ function useDeferredReady(defer: boolean): boolean {
 
 /**
  * MetricCard sparkline — pure SVG (d3-shape curveMonotoneX), 2× viewBox, non-scaling stroke.
- * Draw: pathLength dash 900 ms; area fade 300 ms; compare last. Crossfade on dataset change.
+ * Draw / fades: CHART_MOTION CSS vars only. Crossfade on dataset change (morph).
  */
 function MetricSparklineView({
   series,
@@ -120,7 +126,7 @@ function MetricSparklineView({
     if (shownKey) {
       setShownKey(datasetKey)
       setPhase('crossfade')
-      const t = window.setTimeout(() => setPhase('idle'), 250)
+      const t = window.setTimeout(() => setPhase('idle'), CHART_MOTION.morphMs + 50)
       return () => window.clearTimeout(t)
     }
     setShownKey(datasetKey)
@@ -130,9 +136,22 @@ function MetricSparklineView({
   useEffect(() => {
     // Draw once per mount (cached or not); skip only reduced-motion.
     if (!ready || !motion) return
-    setPhase('draw')
-    const t = window.setTimeout(() => setPhase('idle'), 950)
-    return () => window.clearTimeout(t)
+    let cancel = false
+    let id1 = 0
+    let id2 = 0
+    id1 = requestAnimationFrame(() => {
+      id2 = requestAnimationFrame(() => {
+        if (cancel) return
+        setPhase('draw')
+      })
+    })
+    const t = window.setTimeout(() => setPhase('idle'), CHART_MOTION.sparkMs + chartCardCascadeMs(staggerIndex) + 80)
+    return () => {
+      cancel = true
+      cancelAnimationFrame(id1)
+      cancelAnimationFrame(id2)
+      window.clearTimeout(t)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
 
@@ -141,7 +160,7 @@ function MetricSparklineView({
   }
 
   const hasValues = layout.buckets.some((b) => b.value != null && Number.isFinite(b.value))
-  const delay = `${Math.max(0, staggerIndex) * 40}ms`
+  const delay = `${chartCardCascadeMs(staggerIndex)}ms`
   const anim = phase === 'draw' && motion
   const stroke = layout.strokeFadeFromX != null ? `url(#${strokeGradId})` : 'var(--chart-blue)'
 
@@ -218,6 +237,7 @@ function MetricSparklineView({
             d={layout.areaPath}
             fill={`url(#${areaGradId})`}
             className={cn(anim && 'metric-spark-area')}
+            onAnimationEnd={(e) => clearWillChangeOnEnd(e.currentTarget)}
           />
         ) : null}
         {layout.bars.map((b, i) => (
@@ -230,7 +250,10 @@ function MetricSparklineView({
             rx={Math.min(4, b.w / 2)}
             fill="var(--chart-blue)"
             className={cn(anim && 'metric-spark-bar')}
-            style={{ animationDelay: `calc(var(--metric-spark-delay, 0ms) + ${i * 12}ms)` }}
+            style={{
+              animationDelay: `calc(var(--metric-spark-delay, 0ms) + ${chartBarStaggerMs(i, layout.bars.length)}ms)`,
+            }}
+            onAnimationEnd={(e) => clearWillChangeOnEnd(e.currentTarget)}
           />
         ))}
       </svg>
@@ -263,6 +286,7 @@ function MetricSparklineView({
             strokeDasharray="2 6"
             {...lineStrokeProps}
             className={cn(anim && 'metric-spark-compare')}
+            onAnimationEnd={(e) => clearWillChangeOnEnd(e.currentTarget)}
           />
         ) : null}
         {layout.linePath ? (
@@ -272,6 +296,7 @@ function MetricSparklineView({
             opacity={layout.singleDot ? 0.45 : 1}
             {...lineStrokeProps}
             className={cn(anim && 'metric-spark-line')}
+            onAnimationEnd={(e) => clearWillChangeOnEnd(e.currentTarget)}
           />
         ) : null}
         {layout.singleDot ? (

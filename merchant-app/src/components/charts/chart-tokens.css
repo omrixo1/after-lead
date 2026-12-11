@@ -36,6 +36,26 @@
   --chart-delta-up: #078d4e;
   --chart-delta-down: #c70a24;
   --chart-link: #005bd3;
+
+  /* Motion — mirrored from CHART_MOTION in chart-tokens.ts (JS also writes these). */
+  --chart-ease: cubic-bezier(0.45,0,0.15,1);
+  --chart-ease-fade: cubic-bezier(0.4,0,0.2,1);
+  --chart-line-ms: 1400ms;
+  --chart-area-ms: 600ms;
+  --chart-area-delay-ms: 560ms;
+  --chart-compare-ms: 500ms;
+  --chart-compare-delay-ms: 900ms;
+  --chart-axis-ms: 300ms;
+  --chart-spark-ms: 1200ms;
+  --chart-spark-area-ms: 500ms;
+  --chart-spark-area-delay-ms: 400ms;
+  --chart-bar-ms: 700ms;
+  --chart-bar-stagger-ms: 40ms;
+  --chart-donut-ms: 1100ms;
+  --chart-morph-ms: 650ms;
+  --chart-card-cascade-ms: 60ms;
+  --chart-tooltip-ms: 150ms;
+  --chart-reveal-ms: var(--chart-line-ms);
 }
 
 .dark {
@@ -85,26 +105,27 @@
   initial-value: 360deg;
 }
 
-/* Lines and sparklines: a clipPath rect wiping left → right. */
+/* Lines and sparklines: a clipPath rect wiping left → right (transform only). */
 .chart-reveal-rect {
   transform-box: view-box;
-  animation: chart-reveal-wipe var(--chart-reveal-ms, 800ms) cubic-bezier(0.2, 0.8, 0, 1) both;
+  will-change: transform;
+  animation: chart-reveal-wipe var(--chart-reveal-ms) var(--chart-ease) both;
 }
 .chart-revealing .recharts-line,
 .chart-revealing .recharts-area,
 .chart-revealing .recharts-bar-rectangle {
   clip-path: var(--chart-reveal-clip);
 }
-/* Axes first (150 ms) → line wipe → area fade → comparison dashed last. */
+/* Axes → line wipe → area fade → comparison dashed last. */
 .chart-revealing .recharts-cartesian-axis,
 .chart-revealing .recharts-cartesian-grid {
-  animation: chart-axis-fade 150ms ease-out both;
+  animation: chart-axis-fade var(--chart-axis-ms) var(--chart-ease-fade) both;
 }
 .chart-revealing .recharts-area {
-  animation: chart-area-fade 320ms ease-out 420ms both;
+  animation: chart-area-fade var(--chart-area-ms) var(--chart-ease-fade) var(--chart-area-delay-ms) both;
 }
 .chart-revealing .recharts-line[stroke-dasharray] {
-  animation: chart-compare-fade 280ms ease-out 720ms both;
+  animation: chart-compare-fade var(--chart-compare-ms) var(--chart-ease-fade) var(--chart-compare-delay-ms) both;
 }
 @keyframes chart-reveal-wipe {
   from {
@@ -142,7 +163,8 @@
 /* Bars grow from the plot baseline, staggered per bar (delay set inline). */
 .chart-bar-grow {
   transform-box: view-box;
-  animation: chart-bar-grow 300ms cubic-bezier(0.2, 0.8, 0, 1) both;
+  will-change: transform;
+  animation: chart-bar-grow var(--chart-bar-ms) var(--chart-ease) both;
 }
 @keyframes chart-bar-grow {
   from {
@@ -155,8 +177,9 @@
 
 /* Donut: clockwise sweep from 12 o'clock. */
 .chart-donut-sweep {
+  will-change: mask-image;
   mask-image: conic-gradient(#000 var(--chart-sweep), transparent 0);
-  animation: chart-donut-sweep 600ms cubic-bezier(0.2, 0.8, 0, 1) both;
+  animation: chart-donut-sweep var(--chart-donut-ms) var(--chart-ease) both;
 }
 @keyframes chart-donut-sweep {
   from {
@@ -167,6 +190,12 @@
   }
 }
 
+/* Hover / tooltip transitions stay snappy. */
+.recharts-tooltip-wrapper,
+.recharts-active-dot {
+  transition: opacity var(--chart-tooltip-ms) var(--chart-ease-fade);
+}
+
 [data-motion='reduced'] .chart-reveal-rect,
 [data-motion='reduced'] .chart-bar-grow,
 [data-motion='reduced'] .chart-donut-sweep,
@@ -175,6 +204,7 @@
 [data-motion='reduced'] .recharts-area,
 [data-motion='reduced'] .recharts-line[stroke-dasharray] {
   animation: none !important;
+  will-change: auto !important;
 }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion='normal']) .chart-reveal-rect,
@@ -185,5 +215,6 @@
   :root:not([data-motion='normal']) .recharts-area,
   :root:not([data-motion='normal']) .recharts-line[stroke-dasharray] {
     animation: none !important;
+    will-change: auto !important;
   }
 }

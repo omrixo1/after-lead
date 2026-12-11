@@ -1,28 +1,33 @@
-/* MetricCard pure-SVG sparkline — GPU-cheap pathLength draw + area/compare fades. */
+/* MetricCard pure-SVG sparkline — GPU-cheap pathLength draw + area/compare fades.
+ * Durations / easing: only CSS vars from CHART_MOTION (chart-tokens.ts). */
 
 .metric-spark-line {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: metric-spark-draw 900ms cubic-bezier(0.2, 0.8, 0, 1) both;
+  will-change: stroke-dashoffset;
+  animation: metric-spark-draw var(--chart-spark-ms) var(--chart-ease) both;
   animation-delay: var(--metric-spark-delay, 0ms);
 }
 .metric-spark-area {
   opacity: 0;
-  animation: metric-spark-fade 320ms ease-out 300ms both;
-  animation-delay: calc(var(--metric-spark-delay, 0ms) + 300ms);
+  will-change: opacity;
+  animation: metric-spark-fade var(--chart-spark-area-ms) var(--chart-ease-fade) both;
+  animation-delay: calc(var(--metric-spark-delay, 0ms) + var(--chart-spark-area-delay-ms));
 }
 .metric-spark-compare {
   opacity: 0;
-  animation: metric-spark-fade 280ms ease-out both;
-  animation-delay: calc(var(--metric-spark-delay, 0ms) + 720ms);
+  will-change: opacity;
+  animation: metric-spark-fade var(--chart-compare-ms) var(--chart-ease-fade) both;
+  animation-delay: calc(var(--metric-spark-delay, 0ms) + var(--chart-compare-delay-ms));
 }
 .metric-spark-bar {
   transform-box: fill-box;
   transform-origin: bottom;
-  animation: metric-spark-bar 400ms cubic-bezier(0.2, 0.8, 0, 1) both;
+  will-change: transform;
+  animation: metric-spark-bar var(--chart-bar-ms) var(--chart-ease) both;
 }
 .metric-spark-crossfade {
-  animation: metric-spark-crossfade 250ms ease both;
+  animation: metric-spark-crossfade var(--chart-morph-ms) var(--chart-ease-fade) both;
 }
 
 @keyframes metric-spark-draw {
@@ -64,6 +69,7 @@
   opacity: 1 !important;
   stroke-dashoffset: 0 !important;
   transform: none !important;
+  will-change: auto !important;
 }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion='normal']) .metric-spark-line,
@@ -75,6 +81,7 @@
     opacity: 1 !important;
     stroke-dashoffset: 0 !important;
     transform: none !important;
+    will-change: auto !important;
   }
 }
 

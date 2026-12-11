@@ -3,6 +3,8 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 const motion = vi.hoisted(() => ({ enabled: true }))
 vi.mock('../../../../packages/ui/src/motion/motion-env', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../packages/ui/src/motion/motion-env')>()
@@ -11,6 +13,7 @@ vi.mock('../../../../packages/ui/src/motion/motion-env', async (importOriginal) 
 
 import { LoadingCrossfade, RevealOnMountProvider } from '@afterlead/ui'
 import { Sparkline } from '@/components/charts/Sparkline'
+import { CHART_MOTION } from '@/components/charts/chart-tokens'
 import { chartDatasetKey, useChartReveal } from '@/components/charts/use-chart-reveal'
 
 let host: HTMLDivElement
@@ -22,8 +25,18 @@ function render(node: React.ReactNode) {
   })
 }
 
+/** Flush double-rAF gate (rAF is stubbed to setTimeout under fake timers). */
+function flushPaintGate() {
+  act(() => {
+    vi.advanceTimersByTime(1)
+  })
+  act(() => {
+    vi.advanceTimersByTime(1)
+  })
+}
+
 function Probe({ datasetKey }: { datasetKey: string }) {
-  const { run, revealing, morphing } = useChartReveal(datasetKey, 800)
+  const { run, revealing, morphing } = useChartReveal(datasetKey, CHART_MOTION.lineMs, CHART_MOTION.morphMs)
   return (
     <span data-run={run}>{revealing ? 'revealing' : morphing ? 'morphing' : 'final'}</span>
   )
@@ -32,6 +45,33 @@ function Probe({ datasetKey }: { datasetKey: string }) {
 beforeEach(() => {
   vi.useFakeTimers()
   motion.enabled = true
+  // Map rAF → timers so flushPaintGate can open the reveal gate under fake timers.
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
+    setTimeout(() => cb(performance.now()), 0) as unknown as number,
+  )
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
+  // happy-dom: fire IO immediately so viewport-gated reveals still run in tests.
+  class ImmediateIO {
+    readonly cb: IntersectionObserverCallback
+    constructor(cb: IntersectionObserverCallback) {
+      this.cb = cb
+    }
+    observe(el: Element) {
+      this.cb(
+        [{ isIntersecting: true, target: el, intersectionRatio: 1 } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      )
+    }
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
+    root = null
+    rootMargin = ''
+    thresholds = [0.2]
+  }
+  vi.stubGlobal('IntersectionObserver', ImmediateIO)
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -40,14 +80,16 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
 describe('useChartReveal', () => {
   it('clips on mount even when painted from cache', () => {
     render(<Probe datasetKey="a" />)
+    flushPaintGate()
     expect(host.textContent).toBe('revealing')
-    act(() => vi.advanceTimersByTime(900))
+    act(() => vi.advanceTimersByTime(CHART_MOTION.lineMs + 60))
     expect(host.textContent).toBe('final')
   })
 
@@ -57,18 +99,20 @@ describe('useChartReveal', () => {
         <Probe datasetKey="a" />
       </RevealOnMountProvider>,
     )
+    flushPaintGate()
     expect(host.textContent).toBe('revealing')
-    act(() => vi.advanceTimersByTime(900))
+    act(() => vi.advanceTimersByTime(CHART_MOTION.lineMs + 60))
     expect(host.textContent).toBe('final')
   })
 
   it('morphs when a new dataset arrives after the mount clip', () => {
     render(<Probe datasetKey="a" />)
-    act(() => vi.advanceTimersByTime(900))
+    flushPaintGate()
+    act(() => vi.advanceTimersByTime(CHART_MOTION.lineMs + 60))
     expect(host.textContent).toBe('final')
     render(<Probe datasetKey="b" />)
     expect(host.textContent).toBe('morphing')
-    act(() => vi.advanceTimersByTime(500))
+    act(() => vi.advanceTimersByTime(CHART_MOTION.morphMs + 60))
     expect(host.textContent).toBe('final')
   })
 
@@ -97,12 +141,14 @@ describe('useChartReveal', () => {
       )
     }
     render(<Section loading={false} />)
+    flushPaintGate()
     expect(host.textContent).toBe('revealing')
 
     act(() => root.unmount())
     root = createRoot(host)
     render(<Section loading />)
     render(<Section loading={false} />)
+    flushPaintGate()
     expect(host.textContent).toContain('revealing')
   })
 })
@@ -129,16 +175,18 @@ describe('Sparkline', () => {
       )
     }
     render(<Strip />)
+    flushPaintGate()
     expect(host.querySelector('.chart-reveal-rect')).not.toBeNull()
     const stroked = [...host.querySelectorAll('path')].filter((p) => p.getAttribute('stroke'))
     const dashes = stroked.map((p) => p.getAttribute('stroke-dasharray'))
     expect(dashes).toEqual([null, '0.1 5'])
-    act(() => vi.advanceTimersByTime(600))
+    act(() => vi.advanceTimersByTime(CHART_MOTION.sparkMs + 60))
     expect(host.querySelector('.chart-reveal-rect')).toBeNull()
   })
 
   it('also wipes in when mounted without a prior skeleton (cache paint)', () => {
     render(<Sparkline values={[1, 2, 3]} />)
+    flushPaintGate()
     expect(host.querySelector('.chart-reveal-rect')).not.toBeNull()
     // Area fill + monotone stroke.
     expect(host.querySelectorAll('path').length).toBeGreaterThanOrEqual(1)

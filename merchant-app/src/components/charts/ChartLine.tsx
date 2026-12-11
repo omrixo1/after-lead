@@ -21,7 +21,7 @@ import {
 } from '@/components/charts/chart-format'
 import { aggregateChartSeries } from '@/components/charts/chart-series-aggregate'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
-import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
+import { CHART_CSS_VARS, CHART_MOTION, CHART_THEME } from '@/components/charts/chart-tokens'
 import { foldOpenPayload, splitUnfinishedPeriod, OPEN_SUFFIX } from '@/components/charts/chart-unfinished'
 import { ChartRevealClip } from '@/components/charts/ChartRevealClip'
 import { chartDatasetKey, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
@@ -80,9 +80,10 @@ function ChartLineView({
   const clipId = `chart-reveal-${svgSafeId(useId())}`
   const gradientId = `chart-fill-${svgSafeId(useId())}`
   const uidBase = svgSafeId(useId())
-  const { run, revealing, morphing } = useChartReveal(
+  const { run, revealing, morphing, hostRef } = useChartReveal(
     chartDatasetKey(aggregated.data, xKey, series.map((s) => s.key)),
-    CHART_THEME.revealLineMs,
+    CHART_MOTION.lineMs,
+    CHART_MOTION.morphMs,
   )
   const split = useMemo(
     () =>
@@ -172,15 +173,17 @@ function ChartLineView({
   const frameStyle = {
     height,
     '--chart-reveal-clip': `url(#${clipId})`,
-    '--chart-reveal-ms': `${CHART_THEME.revealLineMs}ms`,
   } as CSSProperties
+  const morphDuration = CHART_MOTION.morphMs
+  /** Recharts types only list named easings; runtime accepts cubic-bezier (see recharts easing.js). */
+  const morphEase = CHART_MOTION.ease as 'ease-out'
 
   if (aggregated.preferBars) {
     return (
-      <div className={revealing ? 'chart-revealing w-full' : 'w-full'} style={frameStyle}>
+      <div ref={hostRef} className={revealing ? 'chart-revealing w-full' : 'w-full'} style={frameStyle}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="18%">
-            <ChartRevealClip id={clipId} run={run} durationMs={CHART_THEME.revealLineMs} />
+            <ChartRevealClip id={clipId} run={run} />
             <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
             <XAxis
               dataKey={xKey}
@@ -211,7 +214,8 @@ function ChartLineView({
                 radius={0}
                 maxBarSize={28}
                 isAnimationActive={morphing}
-                animationDuration={400}
+                animationDuration={morphDuration}
+                animationEasing={morphEase}
               />
             ))}
           </BarChart>
@@ -221,7 +225,7 @@ function ChartLineView({
   }
 
   return (
-    <div className={revealing ? 'chart-revealing w-full' : 'w-full'} style={frameStyle}>
+    <div ref={hostRef} className={revealing ? 'chart-revealing w-full' : 'w-full'} style={frameStyle}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart
           data={rows}
@@ -247,7 +251,7 @@ function ChartLineView({
               )
             })}
           </defs>
-          <ChartRevealClip id={clipId} run={run} durationMs={CHART_THEME.revealLineMs} />
+          <ChartRevealClip id={clipId} run={run} />
           <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
           <XAxis
             dataKey={xKey}
@@ -276,7 +280,8 @@ function ChartLineView({
               stroke="none"
               fill={`url(#${gradientId})`}
               isAnimationActive={morphing}
-              animationDuration={400}
+              animationDuration={morphDuration}
+              animationEasing={morphEase}
               connectNulls={false}
             />
           ) : null}
@@ -323,7 +328,8 @@ function ChartLineView({
                       }
                 }
                 isAnimationActive={morphing}
-                animationDuration={400}
+                animationDuration={morphDuration}
+                animationEasing={morphEase}
                 connectNulls={false}
               />
             )

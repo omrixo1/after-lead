@@ -1,12 +1,12 @@
 import { area as d3Area, line as d3Line, curveMonotoneX } from 'd3-shape'
 import { memo, useId, useMemo, type CSSProperties } from 'react'
-import { CHART_COMPARE, CHART_THEME } from '@/components/charts/chart-tokens'
-import { svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
+import { CHART_COMPARE, CHART_MOTION, CHART_THEME } from '@/components/charts/chart-tokens'
+import { clearWillChangeOnEnd, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 
 /**
  * Mini sparkline §8: display 80×24, viewBox 2×, curveMonotoneX, 1.75 px non-scaling stroke.
  * `openEnd`: the last bucket is still in progress, so its segment is drawn dotted.
- * Load reveal: left → right wipe (500 ms) when a new series arrives.
+ * Load reveal: left → right wipe (CHART_MOTION.sparkMs) when a new series arrives.
  */
 function SparklineView({
   values,
@@ -29,9 +29,10 @@ function SparklineView({
   className?: string
 }) {
   const clipId = `spark-reveal-${svgSafeId(useId())}`
-  const { run, revealing } = useChartReveal(
+  const { run, revealing, hostRef } = useChartReveal(
     `${revealKey}|${values.length}|${compare?.length ?? 0}`,
-    CHART_THEME.revealSparklineMs,
+    CHART_MOTION.sparkMs,
+    CHART_MOTION.morphMs,
   )
   const vb = CHART_THEME.sparklineViewBox
   const layout = useMemo(() => buildSparkPaths(values, compare, vb.w, vb.h, openEnd), [
@@ -46,14 +47,15 @@ function SparklineView({
   }
 
   return (
+    <div ref={hostRef} className={className} style={{ width, height, display: 'inline-block' }}>
     <svg
       width={width}
       height={height}
       viewBox={`0 0 ${vb.w} ${vb.h}`}
       preserveAspectRatio="none"
-      className={className}
       shapeRendering="geometricPrecision"
       aria-hidden
+      style={{ '--chart-reveal-ms': 'var(--chart-spark-ms)' } as CSSProperties}
     >
       {revealing ? (
         <defs>
@@ -65,9 +67,8 @@ function SparklineView({
               y={0}
               width={vb.w}
               height={vb.h}
-              style={
-                { transformOrigin: '0px 0px', '--chart-reveal-ms': `${CHART_THEME.revealSparklineMs}ms` } as CSSProperties
-              }
+              style={{ transformOrigin: '0px 0px' } as CSSProperties}
+              onAnimationEnd={(e) => clearWillChangeOnEnd(e.currentTarget)}
             />
           </clipPath>
         </defs>
@@ -117,6 +118,7 @@ function SparklineView({
         ) : null}
       </g>
     </svg>
+    </div>
   )
 }
 

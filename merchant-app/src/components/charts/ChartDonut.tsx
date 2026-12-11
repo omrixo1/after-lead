@@ -2,9 +2,9 @@ import { memo } from 'react'
 import { RollingNumber } from '@afterlead/ui'
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 
-import { CHART_CATEGORICAL, CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
+import { CHART_CATEGORICAL, CHART_CSS_VARS, CHART_MOTION, CHART_THEME } from '@/components/charts/chart-tokens'
 import { formatChartCount } from '@/components/charts/chart-format'
-import { useChartReveal } from '@/components/charts/use-chart-reveal'
+import { clearWillChangeOnEnd, useChartReveal } from '@/components/charts/use-chart-reveal'
 import { cn } from '@/lib/utils'
 
 export type DonutSlice = {
@@ -34,11 +34,23 @@ function ChartDonutView({
   const total = data.reduce((sum, s) => sum + s.value, 0)
   const inner = Math.max(0, size / 2 - CHART_THEME.donutThickness)
   const outer = size / 2
-  const { run, revealing } = useChartReveal(data.map((s) => s.key).join(','), CHART_THEME.revealDonutMs)
+  const { run, revealing, hostRef } = useChartReveal(
+    data.map((s) => s.key).join(','),
+    CHART_MOTION.donutMs,
+    CHART_MOTION.morphMs,
+  )
 
   return (
-    <div className={cn('relative inline-flex items-center justify-center', className)} style={{ width: size, height: size }}>
-      <div key={run} className={cn('absolute inset-0', revealing && 'chart-donut-sweep')}>
+    <div
+      ref={hostRef}
+      className={cn('relative inline-flex items-center justify-center', className)}
+      style={{ width: size, height: size }}
+    >
+      <div
+        key={run}
+        className={cn('absolute inset-0', revealing && 'chart-donut-sweep')}
+        onAnimationEnd={(e) => clearWillChangeOnEnd(e.currentTarget)}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
