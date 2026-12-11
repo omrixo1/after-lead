@@ -1335,6 +1335,17 @@ function ConfirmationsReport({
   )
 }
 
+type PresenceMemberRow = {
+  id: string
+  name: string
+  status: string
+  onlineMinutes: number
+  pauseMinutes: number
+  daysActive: number
+  avgDailyMinutes: number
+  lastSeen: string | null
+}
+
 function PresenceReport({
   data,
   onExport,
@@ -1344,55 +1355,248 @@ function PresenceReport({
   onExport: (t: string) => void
   t: TFn
 }) {
-  const heatmap = asRows(data.heatmap)
-  const members = asRows(data.members)
-  const nameOf = (id: string) => String(members.find((m) => m.id === id)?.name ?? id)
-  const days = [...new Set(heatmap.map((h) => String(h.day)))].sort()
-  const userIds = [...new Set(heatmap.map((h) => String(h.userId)))]
-  const maxMin = Math.max(1, ...heatmap.map((h) => Number(h.minutes ?? 0)))
+  const weekdays = [0, 1, 2, 3, 4, 5, 6].map((i) =>
+    t(`analytics.presence.wd.${i}` as MessageKey),
+  )
+  const onlineNow = kpiVal(data, 'onlineNow')
+  const activeAgents = kpiVal(data, 'activeAgents')
+  const totalOnline = kpiVal(data, 'totalOnlineMinutes')
+  const avgOnline = kpiVal(data, 'avgOnlineMinutes')
+  const pauseShare = kpiVal(data, 'pauseShare')
+  const peakHour = kpiVal(data, 'peakHour')
+  const series = (Array.isArray(data.series) ? data.series : []) as Array<{
+    day: string
+    onlineMinutes?: number
+    activeAgents?: number
+  }>
+  const heatmap = asRows(data.heatmap) as Array<{ weekday: number; hour: number; minutes: number }>
+  const online = asRows(data.online) as Array<{
+    userId: string
+    name: string
+    status: string
+    since: string
+  }>
+  const heatMap = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const c of heatmap) m.set(`${c.weekday}|${c.hour}`, Number(c.minutes ?? 0))
+    return m
+  }, [heatmap])
+  const maxMin = Math.max(1, ...heatmap.map((h) => Number(h.minutes ?? 0)), 1)
+
+  const members: PresenceMemberRow[] = useMemo(
+    () =>
+      asRows(data.members).map((m) => ({
+        id: String(m.id ?? ''),
+        name: String(m.name ?? '—'),
+        status: String(m.status ?? 'OFFLINE'),
+        onlineMinutes: Number(m.onlineMinutes ?? 0),
+        pauseMinutes: Number(m.pauseMinutes ?? 0),
+        daysActive: Number(m.daysActive ?? 0),
+        avgDailyMinutes: Number(m.avgDailyMinutes ?? 0),
+        lastSeen: m.lastSeen != null ? String(m.lastSeen) : null,
+      })),
+    [data.members],
+  )
+
+  const cols: Array<ReportColumn<PresenceMemberRow>> = useMemo(
+    () => [
+      {
+        id: 'name',
+        header: t('analytics.col.agent'),
+        cell: (r) => r.name,
+        sortValue: (r) => r.name,
+      },
+      {
+        id: 'status',
+        header: t('analytics.presence.col.status'),
+        cell: (r) => r.status,
+        sortValue: (r) => r.status,
+      },
+      {
+        id: 'onlineMinutes',
+        header: t('analytics.presence.col.online'),
+        align: 'end',
+        primary: true,
+        cell: (r) => formatCount(r.onlineMinutes),
+        sortValue: (r) => r.onlineMinutes,
+      },
+      {
+        id: 'pauseMinutes',
+        header: t('analytics.presence.col.pause'),
+        align: 'end',
+        cell: (r) => formatCount(r.pauseMinutes),
+        sortValue: (r) => r.pauseMinutes,
+      },
+      {
+        id: 'daysActive',
+        header: t('analytics.presence.col.days'),
+        align: 'end',
+        cell: (r) => formatCount(r.daysActive),
+        sortValue: (r) => r.daysActive,
+      },
+      {
+        id: 'avgDaily',
+        header: t('analytics.presence.col.avgDaily'),
+        align: 'end',
+        cell: (r) => formatCount(r.avgDailyMinutes),
+        sortValue: (r) => r.avgDailyMinutes,
+      },
+    ],
+    [t],
+  )
+
+  const onlineSpark = series.map((p) => ({
+    day: p.day,
+    value: p.onlineMinutes ?? null,
+    compare: null as number | null,
+  }))
+  const agentsSpark = series.map((p) => ({
+    day: p.day,
+    value: p.activeAgents ?? null,
+    compare: null as number | null,
+  }))
 
   return (
-    <AnalyticsSection title={t('analytics.section.presenceHeatmap')} onExport={() => onExport('heatmap')}>
-      {heatmap.length === 0 ? (
-        <p className="py-8 text-center text-body-md text-neutral-500">{t('analytics.empty.presence')}</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-body-xs">
-            <thead>
-              <tr>
-                <th className="px-2 py-1 text-start font-medium text-neutral-500">{t('analytics.col.agent')}</th>
-                {days.map((d) => (
-                  <th key={d} className="px-1 py-1 font-medium text-neutral-400">
-                    {d.slice(5)}
-                  </th>
+    <>
+      <div className={KPI_GRID}>
+        <AnalyticsKpi
+          label={t('analytics.presence.kpi.onlineNow')}
+          value={onlineNow.value}
+          delta={onlineNow.delta}
+          kind="count"
+          staggerIndex={0}
+        />
+        <AnalyticsKpi
+          label={t('analytics.presence.kpi.active')}
+          value={activeAgents.value}
+          delta={activeAgents.delta}
+          kind="count"
+          series={agentsSpark}
+          staggerIndex={1}
+        />
+        <AnalyticsKpi
+          label={t('analytics.presence.kpi.totalOnline')}
+          value={totalOnline.value}
+          delta={totalOnline.delta}
+          kind="count"
+          series={onlineSpark}
+          staggerIndex={2}
+        />
+        <AnalyticsKpi
+          label={t('analytics.presence.kpi.avgOnline')}
+          value={avgOnline.value}
+          delta={avgOnline.delta}
+          kind="count"
+          staggerIndex={3}
+        />
+        <AnalyticsKpi
+          label={t('analytics.presence.kpi.pauseShare')}
+          value={pauseShare.value}
+          delta={pauseShare.delta}
+          kind="pct"
+          invert
+          staggerIndex={4}
+        />
+        <AnalyticsKpi
+          label={t('analytics.presence.kpi.peakHour')}
+          value={peakHour.value}
+          delta={peakHour.delta}
+          kind="count"
+          staggerIndex={5}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+        <AnalyticsSection
+          title={t('analytics.section.presenceHeatmap')}
+          tip={t('analytics.presence.heatmap.tip')}
+          onExport={() => onExport('heatmap')}
+        >
+          {heatmap.length === 0 ? (
+            <p className="text-body-md text-content-secondary">{t('analyticsUi.empty.period')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <div
+                className="inline-grid gap-0.5"
+                style={{ gridTemplateColumns: `40px repeat(24, minmax(24px, 1fr))` }}
+              >
+                <div />
+                {Array.from({ length: 24 }, (_, h) => (
+                  <div
+                    key={`h${h}`}
+                    className="flex h-6 min-w-6 items-center justify-center text-details text-content-secondary"
+                  >
+                    {h % 3 === 0 ? h : ''}
+                  </div>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {userIds.map((uid) => (
-                <tr key={uid}>
-                  <td className="truncate px-2 py-1 font-medium">{nameOf(uid)}</td>
-                  {days.map((d) => {
-                    const cell = heatmap.find((h) => h.userId === uid && h.day === d)
-                    const m = Number(cell?.minutes ?? 0)
-                    const opacity = m / maxMin
-                    return (
-                      <td key={d} className="px-0.5 py-0.5">
+                {weekdays.map((label, wd) => (
+                  <div key={label} className="contents">
+                    <div className="flex h-6 items-center text-details text-content-secondary">{label}</div>
+                    {Array.from({ length: 24 }, (_, hour) => {
+                      const minutes = heatMap.get(`${wd}|${hour}`) ?? 0
+                      const opacity = minutes / maxMin
+                      return (
                         <div
-                          className="size-5 rounded-sm"
-                          style={{ background: `color-mix(in oklab, #fc5a31 ${Math.round(opacity * 100)}%, transparent)` }}
-                          title={`${formatCount(m)} min`}
+                          key={`${wd}-${hour}`}
+                          className="min-h-6 min-w-6 rounded-sm"
+                          style={{
+                            background:
+                              minutes > 0
+                                ? `color-mix(in oklab, var(--chart-blue) ${Math.max(12, Math.round(opacity * 100))}%, transparent)`
+                                : 'var(--surface-secondary)',
+                          }}
+                          title={`${label} ${hour}h — ${formatCount(minutes)} min`}
                         />
-                      </td>
-                    )
-                  })}
-                </tr>
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </AnalyticsSection>
+
+        <AnalyticsSection title={t('analytics.presence.onlineNow')}>
+          {online.length === 0 ? (
+            <p className="text-body-md text-content-secondary">{t('analyticsUi.empty.period')}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {online.map((o) => (
+                <li
+                  key={o.userId}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-surface-border px-3 py-2"
+                >
+                  <span className="truncate text-body-md text-content">{o.name}</span>
+                  <span className="shrink-0 text-details text-content-secondary">{o.status}</span>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </AnalyticsSection>
+            </ul>
+          )}
+        </AnalyticsSection>
+      </div>
+
+      <AnalyticsSection title={t('analytics.presence.members')} onExport={() => onExport('members')}>
+        <ReportTable
+          rows={members}
+          columns={cols}
+          rowKey={(r) => r.id}
+          emptyTitle={t('analyticsUi.empty.period')}
+          aria-label={t('analytics.presence.members')}
+          drawerTitle={(r) => r.name}
+          drawerFields={[
+            { label: t('analytics.presence.col.status'), value: (r) => r.status },
+            { label: t('analytics.presence.col.online'), value: (r) => formatCount(r.onlineMinutes) },
+            { label: t('analytics.presence.col.pause'), value: (r) => formatCount(r.pauseMinutes) },
+            { label: t('analytics.presence.col.days'), value: (r) => formatCount(r.daysActive) },
+            { label: t('analytics.presence.col.avgDaily'), value: (r) => formatCount(r.avgDailyMinutes) },
+            {
+              label: t('analytics.presence.col.lastSeen'),
+              value: (r) => (r.lastSeen ? r.lastSeen.slice(0, 16).replace('T', ' ') : '—'),
+            },
+          ]}
+        />
+      </AnalyticsSection>
+    </>
   )
 }
 

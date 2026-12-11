@@ -965,52 +965,164 @@ export class AnalyticsService {
   }
 
   private async presenceReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
-    const members = await this.prisma.membership.findMany({
-      where: { tenantId },
-      select: { user: { select: { id: true, fullName: true, email: true } } },
-    })
-    const logs = await this.prisma.agentStatusLog.findMany({
-      where: {
-        tenantId,
-        startedAt: { gte: filters.from, lt: filters.to },
-        ...(filters.memberIds.length ? { userId: { in: filters.memberIds } } : {}),
-      },
-      orderBy: { startedAt: 'asc' },
-      take: 20_000,
-    })
-    const presence = await this.prisma.agentPresence.findMany({
-      where: { tenantId },
-    })
-    const heatmap: Array<{ userId: string; day: string; minutes: number }> = []
-    const byUserDay = new Map<string, number>()
+    const t0 = Date.now()
+    const [members, logs, presence] = await Promise.all([
+      this.prisma.membership.findMany({
+        where: { tenantId },
+        select: { user: { select: { id: true, fullName: true, email: true } } },
+      }),
+      this.prisma.agentStatusLog.findMany({
+        where: {
+          tenantId,
+          startedAt: { gte: filters.from, lt: filters.to },
+          ...(filters.memberIds.length ? { userId: { in: filters.memberIds } } : {}),
+        },
+        select: { userId: true, status: true, startedAt: true, endedAt: true },
+        orderBy: { startedAt: 'asc' },
+        take: 20_000,
+      }),
+      this.prisma.agentPresence.findMany({
+        where: { tenantId },
+        select: { userId: true, status: true, since: true },
+      }),
+    ])
+
+    const nameById = new Map(
+      members.map((m) => [m.user.id, m.user.fullName ?? m.user.email] as const),
+    )
+    const presenceById = new Map(presence.map((p) => [p.userId, p] as const))
+
+    // Hour × weekday heatmap (0=Mon … 6=Sun in Africa/Tunis).
+    const heat = new Map<string, number>()
+    const byUser = new Map<
+      string,
+      { online: number; pause: number; days: Set<string>; lastSeen: Date | null }
+    >()
+    const byDayOnline = new Map<string, number>()
+
     for (const log of logs) {
       const end = log.endedAt ?? new Date()
-      const minutes = Math.max(1, Math.round((end.getTime() - log.startedAt.getTime()) / 60_000))
-      const day = log.startedAt.toISOString().slice(0, 10)
-      const key = `${log.userId}|${day}`
-      byUserDay.set(key, (byUserDay.get(key) ?? 0) + minutes)
+      const minutes = Math.max(0, Math.round((end.getTime() - log.startedAt.getTime()) / 60_000))
+      if (minutes <= 0) continue
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Tunis',
+        weekday: 'short',
+        hour: '2-digit',
+        hour12: false,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(log.startedAt)
+      const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
+      const wdMap: Record<string, number> = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }
+      const weekday = wdMap[get('weekday')] ?? 0
+      const hour = Number(get('hour')) % 24
+      const day = `${get('year')}-${get('month')}-${get('day')}`
+      const isOnline = log.status === 'ONLINE'
+      const isPause = log.status === 'PAUSE'
+      if (isOnline || isPause) {
+        const hk = `${weekday}|${hour}`
+        heat.set(hk, (heat.get(hk) ?? 0) + minutes)
+      }
+      let u = byUser.get(log.userId)
+      if (!u) {
+        u = { online: 0, pause: 0, days: new Set(), lastSeen: null }
+        byUser.set(log.userId, u)
+      }
+      if (isOnline) {
+        u.online += minutes
+        byDayOnline.set(day, (byDayOnline.get(day) ?? 0) + minutes)
+        u.days.add(day)
+      } else if (isPause) {
+        u.pause += minutes
+      }
+      if (!u.lastSeen || log.startedAt > u.lastSeen) u.lastSeen = log.startedAt
     }
-    for (const [key, minutes] of byUserDay) {
-      const [userId, day] = key.split('|')
-      heatmap.push({ userId: userId!, day: day!, minutes })
-    }
+
+    const heatmap = [...heat.entries()].map(([k, minutes]) => {
+      const [weekday, hour] = k.split('|').map(Number)
+      return { weekday: weekday!, hour: hour!, minutes }
+    })
+
+    const memberRows = members.map((m) => {
+      const id = m.user.id
+      const roll = byUser.get(id)
+      const cur = presenceById.get(id)
+      const onlineMinutes = roll?.online ?? 0
+      const daysActive = roll?.days.size ?? 0
+      return {
+        id,
+        name: nameById.get(id) ?? '—',
+        status: cur?.status ?? 'OFFLINE',
+        onlineMinutes,
+        pauseMinutes: roll?.pause ?? 0,
+        daysActive,
+        avgDailyMinutes: daysActive ? Math.round(onlineMinutes / daysActive) : 0,
+        lastSeen: roll?.lastSeen?.toISOString() ?? cur?.since.toISOString() ?? null,
+      }
+    })
+
+    const onlineNow = presence.filter((p) => p.status !== 'OFFLINE').length
+    const totalOnline = memberRows.reduce((s, m) => s + m.onlineMinutes, 0)
+    const activeAgents = memberRows.filter((m) => m.onlineMinutes > 0).length
+    const totalPause = memberRows.reduce((s, m) => s + m.pauseMinutes, 0)
+    const peak = heatmap.reduce(
+      (best, c) => (c.minutes > (best?.minutes ?? 0) ? c : best),
+      null as { weekday: number; hour: number; minutes: number } | null,
+    )
+
+    const seriesDays = [...byDayOnline.keys()].sort()
+    const series = seriesDays.map((day) => ({
+      day,
+      onlineMinutes: byDayOnline.get(day) ?? 0,
+      activeAgents: [...byUser.values()].filter((u) => u.days.has(day)).length,
+    }))
+
+    const timingMs = Date.now() - t0
+    this.logger.log(`[presenceReport] tenant=${tenantId} timingMs=${timingMs}`)
 
     return {
       report: 'presence',
       generatedAt: new Date().toISOString(),
       period: { from: filters.from.toISOString(), to: filters.to.toISOString() },
       restricted,
-      members: members.map((m) => ({
-        id: m.user.id,
-        name: m.user.fullName ?? m.user.email,
-      })),
-      current: presence.map((p) => ({
-        userId: p.userId,
-        status: p.status,
-        since: p.since.toISOString(),
-      })),
+      timingMs,
+      filtersData: {
+        members: members.map((m) => ({
+          id: m.user.id,
+          name: m.user.fullName ?? m.user.email,
+        })),
+      },
+      kpis: {
+        onlineNow: { value: onlineNow, delta: null },
+        activeAgents: { value: activeAgents, delta: null },
+        totalOnlineMinutes: { value: totalOnline, delta: null },
+        avgOnlineMinutes: {
+          value: activeAgents ? Math.round(totalOnline / activeAgents) : null,
+          delta: null,
+        },
+        pauseShare: {
+          value:
+            totalOnline + totalPause > 0
+              ? Math.round((totalPause / (totalOnline + totalPause)) * 1000) / 10
+              : null,
+          delta: null,
+        },
+        peakHour: { value: peak?.hour ?? null, delta: null },
+      },
+      series,
       heatmap,
-      ...apiHints(heatmap.length ? [] : ['analytics.noPresence']),
+      peak,
+      online: presence
+        .filter((p) => p.status !== 'OFFLINE')
+        .map((p) => ({
+          userId: p.userId,
+          name: nameById.get(p.userId) ?? '—',
+          status: p.status,
+          since: p.since.toISOString(),
+        })),
+      members: memberRows,
+      ...apiHints(heatmap.length || onlineNow ? [] : ['analytics.noPresence']),
     }
   }
 
