@@ -700,6 +700,26 @@ export class AnalyticsService {
         ),
       }
     })
+    // Agents with upsell/cross-sell but no confirmation calls still belong on the agents report.
+    const seen = new Set(agentRows.map((a) => String(a.userId)))
+    for (const [uid, sum] of addedBy) {
+      if (seen.has(uid)) continue
+      const upsellAmount = num(sum?.upsellAmount)
+      const crossSellAmount = num(sum?.crossSellAmount)
+      const addedRevenue = upsellAmount + crossSellAmount + num(sum?.upgradeAmount)
+      agentRows.push({
+        userId: uid,
+        name: '—',
+        calls: 0,
+        confirmed: 0,
+        delivered: 0,
+        confirmationRate: null,
+        upsellAmount,
+        crossSellAmount,
+        addedRevenue,
+        score: Math.round(addedRevenue * 0.01),
+      })
+    }
     const top5 = [...agentRows].sort((a, b) => Number(b.calls ?? 0) - Number(a.calls ?? 0)).slice(0, 5)
     const topIds = top5.map((a) => String(a.userId))
     const agentDaily = topIds.length
