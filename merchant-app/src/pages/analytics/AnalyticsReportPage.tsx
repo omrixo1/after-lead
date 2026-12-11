@@ -21,7 +21,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { LoadingCrossfade, ORDER_STATUS_TONE } from '@afterlead/ui'
+import { LoadingCrossfade } from '@afterlead/ui'
 import {
   AnalyticsSegmented,
   ReportTable,
@@ -33,6 +33,7 @@ import {
   ChartGrid,
   ChartLine,
   ChartStackedBar,
+  chartColorForId,
   chartStatusColor,
   ORDER_SERIES_STATUS,
 } from '@/components/charts'
@@ -48,7 +49,6 @@ import {
   AnalyticsSection,
   EmptyHint,
   FunnelChart,
-  HorizontalBarList,
   KPI_GRID,
   SortableTable,
 } from '@/pages/analytics/analytics-ui'
@@ -56,16 +56,6 @@ import {
 const PATH_TO_ID: Record<string, AnalyticsReportId> = Object.fromEntries(
   ANALYTICS_REPORTS.map((r) => [r.path, r.id]),
 ) as Record<string, AnalyticsReportId>
-
-const STATUS_BAR_COLOR: Record<string, string> = {
-  green: 'var(--chart-status-delivered)',
-  red: 'var(--chart-status-return)',
-  amber: 'var(--chart-status-pending)',
-  blue: 'var(--chart-status-inDelivery)',
-  orange: 'var(--chart-orange)',
-  violet: 'var(--chart-status-confirmed)',
-  neutral: 'var(--chart-muted)',
-}
 
 function asRows(v: unknown): Array<Record<string, unknown>> {
   return Array.isArray(v) ? (v as Array<Record<string, unknown>>) : []
@@ -569,6 +559,19 @@ function ProductsReport({
   )
 }
 
+type AgentRow = {
+  userId: string
+  name: string
+  calls: number
+  confirmed: number
+  confirmationRate: number | null
+  delivered: number
+  deliveryRateOfConfirmed: number | null
+  upsellAmount: number
+  addedRevenue: number
+  score: number
+}
+
 function AgentsReport({
   data,
   onExport,
@@ -578,137 +581,220 @@ function AgentsReport({
   onExport: (t: string) => void
   t: TFn
 }) {
-  const sell = data.sell as {
-    count?: number
-    upsell?: { count?: number; pct?: number | null; amount?: number }
-    crossSell?: { count?: number; pct?: number | null; amount?: number }
-    upgrade?: { count?: number; pct?: number | null; amount?: number }
-    downSell?: { count?: number; pct?: number | null; amount?: number }
-    addedRevenue?: number
-    upsoldReturnRate?: number | null
-  } | null
-  const timing = data.timing as {
-    avgHoursToFirstCall?: number | null
-    avgHoursToConfirm?: number | null
-  } | null
-  const queueDepth = typeof data.queueDepth === 'number' ? data.queueDepth : null
-  const hasAgentDetail = Boolean(data.agentId)
+  const { locale } = useI18n()
+  const [metric, setMetric] = useState<'calls' | 'confirmed'>('calls')
+  const calls = kpiVal(data, 'calls')
+  const confirmed = kpiVal(data, 'confirmed')
+  const confirmation = kpiVal(data, 'confirmationRate')
+  const delivered = kpiVal(data, 'delivered')
+  const agentsN = kpiVal(data, 'agents')
+  const queueDepth = kpiVal(data, 'queueDepth')
+  const series = (Array.isArray(data.series) ? data.series : []) as DashboardSeriesPoint[]
+  const compareSeries = (Array.isArray(data.compareSeries) ? data.compareSeries : undefined) as
+    | DashboardSeriesPoint[]
+    | undefined
+  const topAgents = asRows(data.topAgents) as Array<{ id: string; name: string }>
+  const agentDaily = (data.agentDaily as { series?: Array<Record<string, unknown>> } | undefined)
+    ?.series ?? []
+
+  const agents: AgentRow[] = useMemo(
+    () =>
+      asRows(data.agents).map((a) => ({
+        userId: String(a.userId ?? ''),
+        name: String(a.name ?? '—'),
+        calls: Number(a.calls ?? 0),
+        confirmed: Number(a.confirmed ?? 0),
+        confirmationRate: a.confirmationRate != null ? Number(a.confirmationRate) : null,
+        delivered: Number(a.delivered ?? 0),
+        deliveryRateOfConfirmed:
+          a.deliveryRateOfConfirmed != null ? Number(a.deliveryRateOfConfirmed) : null,
+        upsellAmount: Number(a.upsellAmount ?? 0),
+        addedRevenue: Number(a.addedRevenue ?? 0),
+        score: Number(a.score ?? 0),
+      })),
+    [data.agents],
+  )
+
+  const agentCols: Array<ReportColumn<AgentRow>> = useMemo(
+    () => [
+      {
+        id: 'name',
+        header: t('analytics.col.agent'),
+        cell: (r) => r.name,
+        sortValue: (r) => r.name,
+      },
+      {
+        id: 'calls',
+        header: t('analytics.col.calls'),
+        align: 'end',
+        cell: (r) => formatCount(r.calls),
+        sortValue: (r) => r.calls,
+      },
+      {
+        id: 'confirmed',
+        header: t('analytics.col.confirmed'),
+        align: 'end',
+        cell: (r) => formatCount(r.confirmed),
+        sortValue: (r) => r.confirmed,
+      },
+      {
+        id: 'confirmationRate',
+        header: t('analytics.kpi.confirmationRate'),
+        align: 'end',
+        primary: true,
+        cell: (r) => (r.confirmationRate == null ? '—' : formatPct(r.confirmationRate)),
+        sortValue: (r) => r.confirmationRate,
+      },
+      {
+        id: 'delivered',
+        header: t('analytics.col.delivered'),
+        align: 'end',
+        cell: (r) => formatCount(r.delivered),
+        sortValue: (r) => r.delivered,
+      },
+      {
+        id: 'score',
+        header: t('analyticsUi.col.score'),
+        align: 'end',
+        cell: (r) => formatCount(r.score),
+        sortValue: (r) => r.score,
+      },
+    ],
+    [t],
+  )
+
+  const lineDefs = useMemo(
+    () =>
+      topAgents.map((a) => ({
+        key: `${metric}_${a.id}`,
+        label: a.name || String(a.id),
+        color: chartColorForId(String(a.id || a.name)),
+      })),
+    [topAgents, metric],
+  )
 
   return (
     <>
+      <div className={KPI_GRID}>
+        <AnalyticsKpi
+          label={t('analytics.col.calls')}
+          value={calls.value}
+          delta={calls.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'orders')}
+          staggerIndex={0}
+        />
+        <AnalyticsKpi
+          label={t('analytics.col.confirmed')}
+          value={confirmed.value}
+          delta={confirmed.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'confirmed')}
+          staggerIndex={1}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.confirmationRate')}
+          value={confirmation.value}
+          delta={confirmation.delta}
+          kind="pct"
+          series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
+          staggerIndex={2}
+        />
+        <AnalyticsKpi
+          label={t('analytics.col.delivered')}
+          value={delivered.value}
+          delta={delivered.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'delivered')}
+          staggerIndex={3}
+        />
+        <AnalyticsKpi
+          label={t('analyticsUi.agents.count')}
+          value={agentsN.value}
+          delta={agentsN.delta}
+          kind="count"
+          staggerIndex={4}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.queueDepthAgent')}
+          value={queueDepth.value}
+          delta={queueDepth.delta}
+          kind="count"
+          invert
+          staggerIndex={5}
+        />
+      </div>
+
+      <ChartCard
+        title={t('analytics.agents.chartTitle')}
+        series={lineDefs}
+        data={agentDaily}
+        emptyMessage={t('analyticsUi.empty.period')}
+        exportName="analytics-agents-daily"
+        toolbar={
+          <AnalyticsSegmented
+            value={metric}
+            onChange={setMetric}
+            aria-label={t('analytics.agents.chartTitle')}
+            options={[
+              { id: 'calls' as const, label: t('analytics.col.calls') },
+              { id: 'confirmed' as const, label: t('analytics.col.confirmed') },
+            ]}
+          />
+        }
+      >
+        {({ hiddenKeys }) => (
+          <ChartLine
+            data={agentDaily}
+            series={lineDefs}
+            locale={locale}
+            rangeDays={agentDaily.length}
+            hiddenKeys={hiddenKeys}
+            lightTooltip
+          />
+        )}
+      </ChartCard>
+
       <AnalyticsSection title={t('analytics.section.agents')} onExport={() => onExport('agents')}>
-        <SortableTable
-          columns={[
-            { key: 'name', label: t('analytics.col.agent'), format: 'text' },
-            { key: 'calls', label: t('analytics.col.calls'), align: 'end', format: 'count' },
-            { key: 'confirmed', label: t('analytics.col.confirmed'), align: 'end', format: 'count' },
-            { key: 'delivered', label: t('analytics.col.delivered'), align: 'end', format: 'count' },
-            { key: 'deliveryRateOfConfirmed', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
-            { key: 'upsellAmount', label: t('analytics.sell.upsell'), align: 'end', format: 'money' },
-            { key: 'crossSellAmount', label: t('analytics.sell.crossSell'), align: 'end', format: 'money' },
-            { key: 'addedRevenue', label: t('analytics.sell.addedRevenue'), align: 'end', format: 'money' },
+        <ReportTable
+          rows={agents}
+          columns={agentCols}
+          rowKey={(r) => r.userId}
+          emptyTitle={t('analyticsUi.empty.period')}
+          aria-label={t('analytics.section.agents')}
+          drawerTitle={(r) => r.name}
+          drawerFields={[
+            { label: t('analytics.col.calls'), value: (r) => formatCount(r.calls) },
+            { label: t('analytics.col.confirmed'), value: (r) => formatCount(r.confirmed) },
+            {
+              label: t('analytics.kpi.confirmationRate'),
+              value: (r) => (r.confirmationRate == null ? '—' : formatPct(r.confirmationRate)),
+            },
+            { label: t('analytics.col.delivered'), value: (r) => formatCount(r.delivered) },
+            {
+              label: t('analytics.col.deliveryRate'),
+              value: (r) =>
+                r.deliveryRateOfConfirmed == null ? '—' : formatPct(r.deliveryRateOfConfirmed),
+            },
+            { label: t('analytics.sell.upsell'), value: (r) => formatMoneyTable(r.upsellAmount) },
+            { label: t('analytics.sell.addedRevenue'), value: (r) => formatMoneyTable(r.addedRevenue) },
+            { label: t('analyticsUi.col.score'), value: (r) => formatCount(r.score) },
           ]}
-          rows={asRows(data.agents).map((a) => ({
-            ...a,
-            name: a.name ?? a.userId,
-          }))}
         />
       </AnalyticsSection>
-
-      {!hasAgentDetail ? (
-        <EmptyHint messages={[t('analytics.empty.selectAgent')]} />
-      ) : (
-        <>
-          <div className={KPI_GRID}>
-            <AnalyticsKpi
-              label={t('analytics.timing.firstCall')}
-              value={timing?.avgHoursToFirstCall ?? null}
-              kind="duration"
-            />
-            <AnalyticsKpi
-              label={t('analytics.timing.confirm')}
-              value={timing?.avgHoursToConfirm ?? null}
-              kind="duration"
-            />
-            <AnalyticsKpi label={t('analytics.kpi.queueDepthAgent')} value={queueDepth} kind="count" />
-            <AnalyticsKpi label={t('analytics.sell.orders')} value={sell?.count ?? null} kind="count" />
-          </div>
-
-          <AnalyticsSection title={t('analytics.section.sellDelta')}>
-            <div className={KPI_GRID}>
-              <AnalyticsKpi
-                label={t('analytics.sell.upsell')}
-                value={sell?.upsell?.amount ?? null}
-                kind="money"
-                hint={
-                  <span className="text-body-xs text-neutral-500">
-                    {formatCount(sell?.upsell?.count ?? 0)} · {formatPct(sell?.upsell?.pct ?? null)}
-                  </span>
-                }
-              />
-              <AnalyticsKpi
-                label={t('analytics.sell.crossSell')}
-                value={sell?.crossSell?.amount ?? null}
-                kind="money"
-                hint={
-                  <span className="text-body-xs text-neutral-500">
-                    {formatCount(sell?.crossSell?.count ?? 0)} · {formatPct(sell?.crossSell?.pct ?? null)}
-                  </span>
-                }
-              />
-              <AnalyticsKpi
-                label={t('analytics.sell.upgrade')}
-                value={sell?.upgrade?.amount ?? null}
-                kind="money"
-                hint={
-                  <span className="text-body-xs text-neutral-500">
-                    {formatCount(sell?.upgrade?.count ?? 0)} · {formatPct(sell?.upgrade?.pct ?? null)}
-                  </span>
-                }
-              />
-              <AnalyticsKpi
-                label={t('analytics.sell.downSell')}
-                value={sell?.downSell?.amount ?? null}
-                kind="money"
-                invert
-                hint={
-                  <span className="text-body-xs text-neutral-500">
-                    {formatCount(sell?.downSell?.count ?? 0)} · {formatPct(sell?.downSell?.pct ?? null)}
-                  </span>
-                }
-              />
-              <AnalyticsKpi
-                label={t('analytics.sell.addedRevenue')}
-                value={sell?.addedRevenue ?? null}
-                kind="money"
-              />
-              <AnalyticsKpi
-                label={t('analytics.sell.upsoldReturnRate')}
-                value={sell?.upsoldReturnRate ?? null}
-                kind="pct"
-                invert
-              />
-            </div>
-          </AnalyticsSection>
-
-          <AnalyticsSection title={t('analytics.section.statuses')} onExport={() => onExport('statusBreakdown')}>
-            <HorizontalBarList
-              items={asRows(data.statusBreakdown).map((r) => {
-                const status = String(r.status ?? '')
-                const tone = ORDER_STATUS_TONE[status] ?? 'neutral'
-                return {
-                  ...r,
-                  status,
-                  label: status,
-                  color: chartStatusColor(status) || STATUS_BAR_COLOR[tone],
-                }
-              })}
-            />
-          </AnalyticsSection>
-        </>
-      )}
     </>
   )
+}
+
+type TeamMemberRow = {
+  userId: string
+  name: string
+  calls: number
+  confirmed: number
+  confirmationRate: number | null
+  delivered: number
+  upsellAmount: number
+  deliveryRateOfConfirmed: number | null
 }
 
 function TeamsReport({
@@ -720,19 +806,218 @@ function TeamsReport({
   onExport: (t: string) => void
   t: TFn
 }) {
+  const { locale } = useI18n()
+  const [barMetric, setBarMetric] = useState<'confirmationRate' | 'calls' | 'upsell'>('confirmationRate')
+  const membersKpi = kpiVal(data, 'members')
+  const calls = kpiVal(data, 'calls')
+  const confirmed = kpiVal(data, 'confirmed')
+  const confirmation = kpiVal(data, 'confirmationRate')
+  const upsell = kpiVal(data, 'upsell')
+  const delivered = kpiVal(data, 'delivered')
+  const series = (Array.isArray(data.series) ? data.series : []) as DashboardSeriesPoint[]
+  const compareSeries = (Array.isArray(data.compareSeries) ? data.compareSeries : undefined) as
+    | DashboardSeriesPoint[]
+    | undefined
+
+  const members: TeamMemberRow[] = useMemo(
+    () =>
+      asRows(data.members).map((a) => ({
+        userId: String(a.userId ?? a.name ?? ''),
+        name: String(a.name ?? '—'),
+        calls: Number(a.calls ?? 0),
+        confirmed: Number(a.confirmed ?? 0),
+        confirmationRate: a.confirmationRate != null ? Number(a.confirmationRate) : null,
+        delivered: Number(a.delivered ?? 0),
+        upsellAmount: Number(a.upsellAmount ?? a.upsell ?? 0),
+        deliveryRateOfConfirmed:
+          a.deliveryRateOfConfirmed != null ? Number(a.deliveryRateOfConfirmed) : null,
+      })),
+    [data.members],
+  )
+
+  const barData = useMemo(
+    () =>
+      members.map((m) => ({
+        name: m.name,
+        confirmationRate: m.confirmationRate ?? 0,
+        calls: m.calls,
+        upsell: m.upsellAmount,
+      })),
+    [members],
+  )
+
+  const barDefs = useMemo(() => {
+    const map = {
+      confirmationRate: {
+        key: 'confirmationRate',
+        label: t('analytics.kpi.confirmationRate'),
+        color: 'var(--chart-blue)',
+      },
+      calls: { key: 'calls', label: t('analytics.col.calls'), color: 'var(--chart-indigo)' },
+      upsell: { key: 'upsell', label: t('analytics.sell.upsell'), color: 'var(--chart-green)' },
+    } as const
+    return [map[barMetric]]
+  }, [barMetric, t])
+
+  const cols: Array<ReportColumn<TeamMemberRow>> = useMemo(
+    () => [
+      {
+        id: 'name',
+        header: t('analytics.col.agent'),
+        cell: (r) => r.name,
+        sortValue: (r) => r.name,
+      },
+      {
+        id: 'calls',
+        header: t('analytics.col.calls'),
+        align: 'end',
+        cell: (r) => formatCount(r.calls),
+        sortValue: (r) => r.calls,
+      },
+      {
+        id: 'confirmed',
+        header: t('analytics.col.confirmed'),
+        align: 'end',
+        cell: (r) => formatCount(r.confirmed),
+        sortValue: (r) => r.confirmed,
+      },
+      {
+        id: 'confirmationRate',
+        header: t('analytics.kpi.confirmationRate'),
+        align: 'end',
+        primary: true,
+        cell: (r) => (r.confirmationRate == null ? '—' : formatPct(r.confirmationRate)),
+        sortValue: (r) => r.confirmationRate,
+      },
+      {
+        id: 'upsell',
+        header: t('analytics.sell.upsell'),
+        align: 'end',
+        cell: (r) => formatMoneyTable(r.upsellAmount),
+        sortValue: (r) => r.upsellAmount,
+      },
+      {
+        id: 'delivered',
+        header: t('analytics.col.delivered'),
+        align: 'end',
+        cell: (r) => formatCount(r.delivered),
+        sortValue: (r) => r.delivered,
+      },
+    ],
+    [t],
+  )
+
   return (
-    <AnalyticsSection title={t('analytics.section.teams')} onExport={() => onExport('members')}>
-      <SortableTable
-        columns={[
-          { key: 'name', label: t('analytics.col.agent'), format: 'text' },
-          { key: 'calls', label: t('analytics.col.calls'), align: 'end', format: 'count' },
-          { key: 'confirmed', label: t('analytics.col.confirmed'), align: 'end', format: 'count' },
-          { key: 'delivered', label: t('analytics.col.delivered'), align: 'end', format: 'count' },
-          { key: 'deliveryRateOfConfirmed', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
-        ]}
-        rows={asRows(data.members).map((a) => ({ ...a, name: a.name ?? a.userId }))}
-      />
-    </AnalyticsSection>
+    <>
+      <div className={KPI_GRID}>
+        <AnalyticsKpi
+          label={t('analyticsUi.agents.count')}
+          value={membersKpi.value}
+          delta={membersKpi.delta}
+          kind="count"
+          staggerIndex={0}
+        />
+        <AnalyticsKpi
+          label={t('analytics.col.calls')}
+          value={calls.value}
+          delta={calls.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'orders')}
+          staggerIndex={1}
+        />
+        <AnalyticsKpi
+          label={t('analytics.col.confirmed')}
+          value={confirmed.value}
+          delta={confirmed.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'confirmed')}
+          staggerIndex={2}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.confirmationRate')}
+          value={confirmation.value}
+          delta={confirmation.delta}
+          kind="pct"
+          series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
+          staggerIndex={3}
+        />
+        <AnalyticsKpi
+          label={t('analytics.sell.upsell')}
+          value={upsell.value}
+          delta={upsell.delta}
+          kind="money"
+          staggerIndex={4}
+        />
+        <AnalyticsKpi
+          label={t('analytics.col.delivered')}
+          value={delivered.value}
+          delta={delivered.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'delivered')}
+          staggerIndex={5}
+        />
+      </div>
+
+      <ChartCard
+        title={t('analytics.teams.chartTitle')}
+        series={barDefs}
+        data={barData}
+        money={barMetric === 'upsell'}
+        emptyMessage={t('analyticsUi.empty.period')}
+        exportName="analytics-teams-bars"
+        toolbar={
+          <AnalyticsSegmented
+            value={barMetric}
+            onChange={setBarMetric}
+            aria-label={t('analytics.teams.chartTitle')}
+            options={[
+              { id: 'confirmationRate' as const, label: t('analytics.kpi.confirmationRate') },
+              { id: 'calls' as const, label: t('analytics.col.calls') },
+              { id: 'upsell' as const, label: t('analytics.sell.upsell') },
+            ]}
+          />
+        }
+      >
+        {({ hiddenKeys }) => (
+          <ChartStackedBar
+            data={barData}
+            xKey="name"
+            series={barDefs}
+            locale={locale}
+            rangeDays={barData.length}
+            hiddenKeys={hiddenKeys}
+            money={barMetric === 'upsell'}
+            grouped
+          />
+        )}
+      </ChartCard>
+
+      <AnalyticsSection title={t('analytics.section.teams')} onExport={() => onExport('members')}>
+        <ReportTable
+          rows={members}
+          columns={cols}
+          rowKey={(r) => r.userId}
+          emptyTitle={t('analyticsUi.empty.period')}
+          aria-label={t('analytics.section.teams')}
+          drawerTitle={(r) => r.name}
+          drawerFields={[
+            { label: t('analytics.col.calls'), value: (r) => formatCount(r.calls) },
+            { label: t('analytics.col.confirmed'), value: (r) => formatCount(r.confirmed) },
+            {
+              label: t('analytics.kpi.confirmationRate'),
+              value: (r) => (r.confirmationRate == null ? '—' : formatPct(r.confirmationRate)),
+            },
+            { label: t('analytics.sell.upsell'), value: (r) => formatMoneyTable(r.upsellAmount) },
+            { label: t('analytics.col.delivered'), value: (r) => formatCount(r.delivered) },
+            {
+              label: t('analytics.col.deliveryRate'),
+              value: (r) =>
+                r.deliveryRateOfConfirmed == null ? '—' : formatPct(r.deliveryRateOfConfirmed),
+            },
+          ]}
+        />
+      </AnalyticsSection>
+    </>
   )
 }
 

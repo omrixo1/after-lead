@@ -63,6 +63,8 @@ function ChartStackedBarView({
   height = 240,
   hiddenKeys,
   stackId = 'stack',
+  /** Side-by-side bars (Équipes) instead of stacked. */
+  grouped = false,
 }: {
   data: Array<Record<string, unknown>>
   xKey?: string
@@ -74,6 +76,7 @@ function ChartStackedBarView({
   hiddenKeys?: Set<string>
   /** Fixed stack order = `series` array order. */
   stackId?: string
+  grouped?: boolean
 }) {
   const visible = series.filter((s) => !hiddenKeys?.has(s.key))
   const { run, revealing } = useChartReveal(
@@ -133,15 +136,15 @@ function ChartStackedBarView({
               )}
             />
           )}
-          {visible.map((s) => (
+          {visible.map((s, i) => (
             <Bar
               key={s.key}
               dataKey={s.key}
               name={s.label}
-              stackId={stackId}
+              stackId={grouped ? `g${i}` : stackId}
               fill={s.color}
               radius={0}
-              maxBarSize={28}
+              maxBarSize={grouped ? 18 : 28}
               shape={(props: BarShapeProps) => <RevealBar {...props} revealing={revealing} run={run} />}
               isAnimationActive={false}
             />

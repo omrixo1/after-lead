@@ -622,121 +622,202 @@ export class AnalyticsService {
     agentId: string | null,
     restricted: boolean,
   ) {
-    const overview = await this.overviewBase(
-      tenantId,
-      filters,
-      agentId ?? filters.memberIds[0] ?? 'system',
-      restricted ? 'AGENT' : 'OWNER',
-    )
-    const agents = (overview.agents as Array<Record<string, unknown>>) ?? []
-    const resolvedId =
-      agentId ??
-      filters.memberIds[0] ??
-      (agents[0] as { userId?: string } | undefined)?.userId ??
-      null
-    const picked = resolvedId
-      ? agents.find((a) => a.userId === resolvedId) ?? agents[0] ?? null
-      : agents[0] ?? null
-    // Added revenue per agent (lines added in « + Ajouter »: upsell / cross-sell / upgrade), cancelled orders left out.
-    const added = await this.prisma.order.groupBy({
-      by: ['sellChangeAgentId'],
-      where: {
+    const t0 = Date.now()
+    const [overview, added, queueDepth] = await Promise.all([
+      this.overviewBase(
         tenantId,
-        ...this.storeWhere(filters),
-        sellChangeAgentId: { not: null },
-        status: { not: OrderStatus.CANCELLED },
-        createdAt: { gte: filters.from, lt: filters.to },
-      },
-      _sum: { upsellAmount: true, crossSellAmount: true, upgradeAmount: true },
-    })
+        filters,
+        agentId ?? filters.memberIds[0] ?? 'system',
+        restricted ? 'AGENT' : 'OWNER',
+      ),
+      this.prisma.order.groupBy({
+        by: ['sellChangeAgentId'],
+        where: {
+          tenantId,
+          ...this.storeWhere(filters),
+          sellChangeAgentId: { not: null },
+          status: { not: OrderStatus.CANCELLED },
+          createdAt: { gte: filters.from, lt: filters.to },
+        },
+        _sum: { upsellAmount: true, crossSellAmount: true, upgradeAmount: true },
+      }),
+      this.queueDepth(tenantId, null, filters),
+    ])
+    const agents = (overview.agents as Array<Record<string, unknown>>) ?? []
     const addedBy = new Map(added.map((r) => [r.sellChangeAgentId as string, r._sum] as const))
-    // An agent who added lines but logged no call in the period still shows up with his added revenue.
-    const known = new Set(agents.map((a) => String(a.userId)))
-    const extraIds = [...addedBy.keys()].filter((id) => !known.has(id))
-    const extraNames = extraIds.length
-      ? await this.prisma.user.findMany({
-          where: { id: { in: extraIds }, memberships: { some: { tenantId } } },
-          select: { id: true, fullName: true, email: true },
-        })
-      : []
-    const withExtra: Array<Record<string, unknown>> = [
-      ...agents,
-      ...extraNames.map((u) => ({
-        userId: u.id,
-        name: u.fullName ?? u.email,
-        calls: 0,
-        confirmed: 0,
-        delivered: 0,
-        confirmedOrders: 0,
-        deliveryRateOfConfirmed: null,
-      })),
-    ]
-    const agentRows = withExtra.map((a) => {
+    const agentRows: Array<Record<string, unknown>> = agents.map((a) => {
+      const calls = Number(a.calls ?? 0)
+      const confirmed = Number(a.confirmed ?? 0)
       const sum = addedBy.get(String(a.userId))
       const upsellAmount = num(sum?.upsellAmount)
       const crossSellAmount = num(sum?.crossSellAmount)
+      const addedRevenue = upsellAmount + crossSellAmount + num(sum?.upgradeAmount)
       return {
         ...a,
+        name: String(a.name ?? '—'),
+        confirmationRate: calls ? Math.round((confirmed / calls) * 1000) / 10 : null,
         upsellAmount,
         crossSellAmount,
-        addedRevenue: upsellAmount + crossSellAmount + num(sum?.upgradeAmount),
+        addedRevenue,
+        score: Math.round(
+          (calls ? (confirmed / calls) * 100 : 0) + Number(a.delivered ?? 0) * 0.1 + addedRevenue * 0.01,
+        ),
       }
     })
-    const sell = resolvedId ? await this.agentSellStats(tenantId, filters, resolvedId) : null
-    const timing = resolvedId ? await this.agentTiming(tenantId, filters, resolvedId) : null
-    const queueDepth = await this.queueDepth(tenantId, resolvedId, filters)
+    const top5 = [...agentRows].sort((a, b) => Number(b.calls ?? 0) - Number(a.calls ?? 0)).slice(0, 5)
+    const topIds = top5.map((a) => String(a.userId))
+    const agentDaily = topIds.length
+      ? await this.agentDailySeries(tenantId, filters, topIds)
+      : { days: [] as string[], series: [] as Array<Record<string, unknown>> }
+
+    const totalCalls = agentRows.reduce((s, a) => s + Number(a.calls ?? 0), 0)
+    const totalConfirmed = agentRows.reduce((s, a) => s + Number(a.confirmed ?? 0), 0)
+    const totalDelivered = agentRows.reduce((s, a) => s + Number(a.delivered ?? 0), 0)
+    const timingMs = Date.now() - t0
+    this.logger.log(`[agentsReport] tenant=${tenantId} timingMs=${timingMs}`)
 
     return {
       report: 'agents',
       generatedAt: new Date().toISOString(),
       period: overview.period,
       filtersData: overview.filtersData,
+      timingMs,
+      kpis: {
+        calls: { value: totalCalls, delta: null },
+        confirmed: { value: totalConfirmed, delta: null },
+        confirmationRate: {
+          value: totalCalls ? Math.round((totalConfirmed / totalCalls) * 1000) / 10 : null,
+          delta: null,
+        },
+        delivered: { value: totalDelivered, delta: null },
+        agents: { value: agentRows.length, delta: null },
+        queueDepth: { value: queueDepth, delta: null },
+      },
+      series: overview.series,
+      compareSeries: (overview as { compareSeries?: unknown }).compareSeries ?? null,
       agents: agentRows,
-      agent: picked,
-      agentId: resolvedId,
-      sell,
-      timing,
-      queueDepth,
-      statusBreakdown: resolvedId
-        ? await this.statusBreakdown(tenantId, { ...filters, memberIds: [resolvedId] })
-        : [],
+      topAgents: top5.map((a) => ({ id: a.userId, name: a.name })),
+      agentDaily,
       ...apiHints([]),
     }
   }
 
-  private async teamsReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
-    const overview = await this.overviewBase(
-      tenantId,
-      filters,
-      filters.memberIds[0] ?? 'system',
-      restricted ? 'AGENT' : 'OWNER',
-    )
-    const agents = ((overview.agents as Array<Record<string, unknown>>) ?? []).map((a) => ({
-      ...a,
-      sparkline: [] as number[],
-    }))
-    // Sparkline : confirmations / jour sur 7 jours via compteurs quotidiens
-    const days = await this.prisma.orderDailyCounter.findMany({
-      where: {
-        tenantId,
-        day: { gte: filters.from, lt: filters.to },
-        metric: { startsWith: 'confirmed' },
-      },
-      orderBy: { day: 'asc' },
+  /** Daily calls + confirmed for a small set of agents (top 5 charts). */
+  private async agentDailySeries(tenantId: string, filters: DashboardFilters, agentIds: string[]) {
+    const callRows = await this.prisma.$queryRaw<
+      Array<{ day: Date; agentId: string; calls: bigint; confirmed: bigint }>
+    >`
+      SELECT date_trunc('day', ca."createdAt" AT TIME ZONE 'Africa/Tunis') AS day,
+             ca."agentUserId" AS "agentId",
+             COUNT(*)::bigint AS calls,
+             COUNT(*) FILTER (WHERE ca."outcome" = 'confirmed')::bigint AS confirmed
+      FROM "ConfirmationAttempt" ca
+      JOIN "Order" o ON o."id" = ca."orderId"
+      WHERE o."tenantId" = ${tenantId}
+        AND ca."undoneAt" IS NULL
+        AND ca."agentUserId" IN (${Prisma.join(agentIds)})
+        AND ca."createdAt" >= ${filters.from}
+        AND ca."createdAt" < ${filters.to}
+        ${this.storeSql(filters)}
+      GROUP BY 1, 2
+      ORDER BY 1
+    `
+    const days = [
+      ...new Set(
+        callRows.map((r) =>
+          r.day instanceof Date ? r.day.toISOString().slice(0, 10) : String(r.day).slice(0, 10),
+        ),
+      ),
+    ].sort()
+    const series = days.map((day) => {
+      const row: Record<string, unknown> = { day }
+      for (const id of agentIds) {
+        const hit = callRows.find(
+          (r) =>
+            r.agentId === id &&
+            (r.day instanceof Date ? r.day.toISOString().slice(0, 10) : String(r.day).slice(0, 10)) ===
+              day,
+        )
+        row[`calls_${id}`] = hit ? Number(hit.calls) : 0
+        row[`confirmed_${id}`] = hit ? Number(hit.confirmed) : 0
+      }
+      return row
     })
-    const byDay = new Map<string, number>()
-    for (const d of days) {
-      const k = d.day.toISOString().slice(0, 10)
-      byDay.set(k, (byDay.get(k) ?? 0) + d.value)
-    }
-    const sparkline = [...byDay.values()].slice(-14)
+    return { days, series }
+  }
+
+  private async teamsReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
+    const t0 = Date.now()
+    const [overview, added] = await Promise.all([
+      this.overviewBase(
+        tenantId,
+        filters,
+        filters.memberIds[0] ?? 'system',
+        restricted ? 'AGENT' : 'OWNER',
+      ),
+      this.prisma.order.groupBy({
+        by: ['sellChangeAgentId'],
+        where: {
+          tenantId,
+          ...this.storeWhere(filters),
+          sellChangeAgentId: { not: null },
+          status: { not: OrderStatus.CANCELLED },
+          createdAt: { gte: filters.from, lt: filters.to },
+        },
+        _sum: { upsellAmount: true, crossSellAmount: true, upgradeAmount: true },
+      }),
+    ])
+    const addedBy = new Map(added.map((r) => [r.sellChangeAgentId as string, r._sum] as const))
+    const members: Array<Record<string, unknown>> = (
+      (overview.agents as Array<Record<string, unknown>>) ?? []
+    ).map((a) => {
+      const calls = Number(a.calls ?? 0)
+      const confirmed = Number(a.confirmed ?? 0)
+      const sum = addedBy.get(String(a.userId))
+      const upsellAmount = num(sum?.upsellAmount)
+      return {
+        ...a,
+        name: String(a.name ?? '—'),
+        confirmationRate: calls ? Math.round((confirmed / calls) * 1000) / 10 : null,
+        upsellAmount,
+        upsell: upsellAmount,
+      }
+    })
+    const totalCalls = members.reduce((s, m) => s + Number(m.calls ?? 0), 0)
+    const totalConfirmed = members.reduce((s, m) => s + Number(m.confirmed ?? 0), 0)
+    const totalUpsell = members.reduce((s, m) => s + Number(m.upsellAmount ?? 0), 0)
+    const timingMs = Date.now() - t0
+    this.logger.log(`[teamsReport] tenant=${tenantId} timingMs=${timingMs}`)
 
     return {
       report: 'teams',
       generatedAt: new Date().toISOString(),
       period: overview.period,
       filtersData: overview.filtersData,
-      members: agents.map((a) => ({ ...a, sparkline })),
+      timingMs,
+      kpis: {
+        members: { value: members.length, delta: null },
+        calls: { value: totalCalls, delta: null },
+        confirmed: { value: totalConfirmed, delta: null },
+        confirmationRate: {
+          value: totalCalls ? Math.round((totalConfirmed / totalCalls) * 1000) / 10 : null,
+          delta: null,
+        },
+        upsell: { value: totalUpsell, delta: null },
+        delivered: {
+          value: members.reduce((s, m) => s + Number(m.delivered ?? 0), 0),
+          delta: null,
+        },
+      },
+      series: overview.series,
+      compareSeries: (overview as { compareSeries?: unknown }).compareSeries ?? null,
+      members,
+      comparison: members.map((m) => ({
+        name: m.name,
+        confirmationRate: m.confirmationRate ?? 0,
+        calls: Number(m.calls ?? 0),
+        upsell: Number(m.upsellAmount ?? 0),
+      })),
       ...apiHints([]),
     }
   }
