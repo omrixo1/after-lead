@@ -390,7 +390,12 @@ export function AnalyticsPrepPage() {
 
               {slim ? (
                 <p className="text-body-sm text-content-secondary">
-                  {t('analyticsPrep.slim.toPack', { bags: slim.toPack.bags })}
+                  {t('analyticsPrep.slim.toPack', {
+                    bags: formatBagsCount(slim.toPack.bags, locale, {
+                      one: t('analyticsPrep.bags.one'),
+                      other: t('analyticsPrep.bags.other'),
+                    }),
+                  })}
                   {slim.toPack.oldestConfirmedAt
                     ? ` · ${t('analyticsPrep.slim.oldest', { date: formatAppDateShort(slim.toPack.oldestConfirmedAt) })}`
                     : ''}
@@ -495,7 +500,13 @@ export function AnalyticsPrepPage() {
                             <td className="px-3 py-2 text-end tabular-nums">{p.handouts}</td>
                             <td className="px-3 py-2 text-end tabular-nums">{p.taken}</td>
                             <td className="px-3 py-2 text-end tabular-nums">
-                              {t('analyticsPrep.packers.col.packedFmt', { parcels: p.parcels, u: p.prepacked })}
+                              {t('analyticsPrep.packers.col.packedFmt', {
+                                parcels: formatBagsCount(p.parcels, locale, {
+                                  one: t('analyticsPrep.bags.one'),
+                                  other: t('analyticsPrep.bags.other'),
+                                }),
+                                u: p.prepacked,
+                              })}
                             </td>
                             <td className="px-3 py-2 text-end tabular-nums">{p.returned}</td>
                             <td className={cn('px-3 py-2 text-end tabular-nums', p.damaged > 0 && 'text-red-600 dark:text-red-400')}>
