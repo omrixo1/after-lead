@@ -3,6 +3,7 @@ import { MembershipRole, Prisma } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
 import { displayProductTitle } from '../confirmation/confirmation.types'
+import { deltaPct } from '../dashboard/dashboard.service'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type WmsTeamShift = 'all' | 'morning' | 'afternoon'
@@ -757,9 +758,10 @@ export class WmsTeamService {
     }
     const gapOf = (t: Tot) => t.heldOpen + t.lost
     const yieldOf = (t: Tot) => (t.taken > 0 ? Math.round((t.prepacked / t.taken) * 1000) / 10 : null)
+    /** Relative % only — absolute diffs must never be shown with a % sign. */
     const kpiPair = (cur: number, prevN: number) => ({
       value: cur,
-      delta: prevN === 0 && cur === 0 ? null : cur - prevN,
+      delta: deltaPct(cur, prevN),
     })
 
     const overdueClosedExpr = Prisma.sql`
@@ -830,6 +832,7 @@ export class WmsTeamService {
       prevRows,
       dailyWorkerBags,
       dailyMetrics,
+      prevDailyMetrics,
       backlogRows,
       waitingLive,
       overdueOpen,
@@ -863,6 +866,42 @@ export class WmsTeamService {
           SELECT h.id, h."shiftDate", h.status
           FROM "WmsHandout" h
           WHERE h."tenantId" = ${r.tenantId} AND ${handoutWindow(r.from, r.to)}
+            ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
+        ),
+        ls AS (
+          SELECT l."handoutId" AS id,
+            SUM(l."qtyTaken")::int AS taken, SUM(l."qtyPrepacked")::int AS prepacked,
+            SUM(l."qtyReturnedDamaged")::int AS damaged, SUM(l."qtyLost")::int AS lost,
+            SUM(l."qtyReturnedGood")::int AS returned_good
+          FROM "WmsHandoutLine" l JOIN hs ON hs.id = l."handoutId"
+          WHERE TRUE${variantLine}
+          GROUP BY l."handoutId"
+        ),
+        bs AS (
+          SELECT b."handoutId" AS id, SUM(b.parcels)::int AS parcels
+          FROM "WmsPrepackBatch" b JOIN hs ON hs.id = b."handoutId" WHERE b.kind = 'PACK'
+          GROUP BY b."handoutId"
+        )
+        SELECT to_char(h."shiftDate", 'YYYY-MM-DD') AS day,
+          COALESCE(SUM(bs.parcels), 0)::int AS parcels,
+          COALESCE(SUM(ls.taken), 0)::int AS taken,
+          COALESCE(SUM(ls.prepacked), 0)::int AS prepacked,
+          COALESCE(SUM(ls.damaged), 0)::int AS damaged,
+          COALESCE(SUM(ls.lost), 0)::int AS lost,
+          COALESCE(SUM(CASE WHEN h.status = 'OPEN'
+            THEN GREATEST(COALESCE(ls.taken,0) - COALESCE(ls.prepacked,0) - COALESCE(ls.returned_good,0) - COALESCE(ls.damaged,0) - COALESCE(ls.lost,0), 0)
+            ELSE 0 END), 0)::int AS held_open
+        FROM hs h
+        LEFT JOIN ls ON ls.id = h.id
+        LEFT JOIN bs ON bs.id = h.id
+        GROUP BY day
+        ORDER BY day ASC`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+        WITH hs AS (
+          SELECT h.id, h."shiftDate", h.status
+          FROM "WmsHandout" h
+          WHERE h."tenantId" = ${r.tenantId}
+            AND h."shiftDate" BETWEEN ${rPrev.from}::date AND ${rPrev.to}::date
             ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
         ),
         ls AS (
@@ -1103,17 +1142,38 @@ export class WmsTeamService {
     })
 
     const metricsByDay = new Map(dailyMetrics.map((row) => [String(row.day), row]))
-    const yieldDamageSeries = days.map((day) => {
-      const row = metricsByDay.get(day)
+    const prevDays: string[] = []
+    for (let d = rPrev.from; d <= rPrev.to; d = addDays(d, 1)) prevDays.push(d)
+    const prevMetricsByDay = new Map(prevDailyMetrics.map((row) => [String(row.day), row]))
+    const prevAligned = days.map((_, i) => {
+      const prevDay = prevDays[i]
+      return prevDay ? prevMetricsByDay.get(prevDay) : undefined
+    })
+    const dayMetric = (row: Record<string, unknown> | undefined) => {
       const taken = toInt(row?.taken)
       const prepacked = toInt(row?.prepacked)
       const heldOpen = toInt(row?.held_open)
       const lost = toInt(row?.lost)
       return {
-        day,
         gap: heldOpen + lost,
         damaged: toInt(row?.damaged),
-        yieldPct: taken > 0 ? Math.round((prepacked / taken) * 1000) / 10 : 0,
+        yieldPct: taken > 0 ? Math.round((prepacked / taken) * 1000) / 10 : null,
+        taken,
+        parcels: toInt(row?.parcels),
+        prepacked,
+      }
+    }
+    const yieldDamageSeries = days.map((day, i) => {
+      const cur = dayMetric(metricsByDay.get(day))
+      const prev = dayMetric(prevAligned[i])
+      return {
+        day,
+        ...cur,
+        gapCompare: prev.gap,
+        damagedCompare: prev.damaged,
+        yieldPctCompare: prev.yieldPct,
+        takenCompare: prev.taken,
+        parcelsCompare: prev.parcels,
       }
     })
 
@@ -1215,14 +1275,24 @@ export class WmsTeamService {
       kpis: {
         parcels: kpiPair(cur.parcels, prv.parcels),
         taken: kpiPair(cur.taken, prv.taken),
-        yieldPct: { value: yld, delta: yld != null && yldPrev != null ? Math.round((yld - yldPrev) * 10) / 10 : null },
-        gap: { value: gap, delta: gap - gapPrev, pctOfTaken: cur.taken > 0 ? Math.round((gap / cur.taken) * 1000) / 10 : null },
+        yieldPct: {
+          value: yld,
+          delta: yld != null && yldPrev != null ? deltaPct(yld, yldPrev) : null,
+        },
+        gap: {
+          value: gap,
+          delta: deltaPct(gap, gapPrev),
+          pctOfTaken: cur.taken > 0 ? Math.round((gap / cur.taken) * 1000) / 10 : null,
+        },
         damaged: {
           value: cur.damaged,
-          delta: cur.damaged - prv.damaged,
+          delta: deltaPct(cur.damaged, prv.damaged),
           pctOfTaken: cur.taken > 0 ? Math.round((cur.damaged / cur.taken) * 1000) / 10 : null,
         },
-        avgConfirmToReadyHours: { value: avgHours != null ? Math.round(avgHours * 10) / 10 : null, delta: avgHoursPrev },
+        avgConfirmToReadyHours: {
+          value: avgHours != null ? Math.round(avgHours * 10) / 10 : null,
+          delta: avgHours != null && avgHoursPrev != null ? deltaPct(avgHours, avgHoursPrev) : null,
+        },
       },
       slim: {
         toPack: toPackNow,

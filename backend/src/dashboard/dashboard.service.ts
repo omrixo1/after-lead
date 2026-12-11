@@ -3,6 +3,7 @@ import { OrderStatus, Prisma } from '@prisma/client'
 
 import { zonedDateTime, zonedParts } from '../confirmation/confirmation-schedule'
 import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-sla'
+import { displayProductTitle } from '../confirmation/confirmation.types'
 import { addDays, scheduleToday } from '../orders/scheduled-delivery'
 import { PrismaService } from '../prisma/prisma.service'
 import { orderToCollectMillimes, TO_COLLECT_STATUSES } from '../finance/finance-math'
@@ -41,6 +42,8 @@ export type DashboardAttention = {
 export type DashboardSeriesPoint = {
   day: string
   orders: number
+  /** Sum of order totals created that day (for panier moyen sparklines). */
+  ordersAmount: number
   confirmed: number
   pending: number
   cancelled: number
@@ -265,7 +268,17 @@ type PeriodBundle = {
   history: Array<{ orderId: string; toStatus: string; enteredAt: string; actorUserId: string | null }>
   flags: Array<{ id: string; kind: string }>
   attempts: Array<{ outcome: string; agentUserId: string; orderId: string }>
-  products: Array<{ title: string | null; sku: string | null; qty: number; revenue: number; orders: number; returnedOrders: number }>
+  products: Array<{
+    groupKey?: string | null
+    title: string | null
+    variantTitle?: string | null
+    sku: string | null
+    variantId?: string | null
+    qty: number
+    revenue: number
+    orders: number
+    returnedOrders: number
+  }>
   customers: { total: number; returning: number }
   confirmedStatus: Array<{ id: string; status: string }>
   extra: OrderJson[]
@@ -285,6 +298,7 @@ function emptySeriesPoint(day: string): DashboardSeriesPoint {
   return {
     day,
     orders: 0,
+    ordersAmount: 0,
     confirmed: 0,
     pending: 0,
     cancelled: 0,
@@ -626,7 +640,11 @@ export class DashboardService {
         LIMIT 50000
       ),
       prod AS (
-        SELECT elem->>'title' AS "title", elem->>'sku' AS "sku",
+        SELECT COALESCE(NULLIF(elem->>'variantId', ''), elem->>'sku', elem->>'title') AS "groupKey",
+               (array_agg(elem->>'title' ORDER BY (elem->>'quantity')::numeric DESC NULLS LAST))[1] AS "title",
+               (array_agg(elem->>'variantTitle') FILTER (WHERE NULLIF(elem->>'variantTitle', '') IS NOT NULL))[1] AS "variantTitle",
+               (array_agg(elem->>'sku') FILTER (WHERE NULLIF(elem->>'sku', '') IS NOT NULL))[1] AS "sku",
+               (array_agg(elem->>'variantId') FILTER (WHERE NULLIF(elem->>'variantId', '') IS NOT NULL))[1] AS "variantId",
                COALESCE(SUM((elem->>'quantity')::numeric), 0)::float8 AS "qty",
                COALESCE(SUM((elem->>'quantity')::numeric * COALESCE((elem->>'unitPrice')::numeric, 0)), 0)::float8 AS "revenue",
                COUNT(DISTINCT o."id")::int AS "orders",
@@ -637,7 +655,7 @@ export class DashboardService {
           AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
           AND o."status" <> 'CANCELLED'
           ${filter}
-        GROUP BY 1, 2
+        GROUP BY 1
         ORDER BY "qty" DESC
         LIMIT 8
       ),
@@ -1038,11 +1056,11 @@ export class DashboardService {
     f: DashboardFilters,
     from: Date,
     to: Date,
-  ): Promise<Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null }>> {
+  ): Promise<Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null; total: number }>> {
     const rows = await this.prisma.$queryRaw<
-      Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null }>
+      Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null; total: number }>
     >(Prisma.sql`
-      SELECT o."createdAt", o."status", o."confirmedAt"
+      SELECT o."createdAt", o."status", o."confirmedAt", o."total"::float8 AS total
       FROM "Order" o
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
@@ -1053,7 +1071,7 @@ export class DashboardService {
   }
 
   private buildSparkSeries(
-    orders: Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null }>,
+    orders: Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null; total?: number }>,
     from: Date,
     to: Date,
     f: DashboardFilters,
@@ -1071,6 +1089,7 @@ export class DashboardService {
       const row = days.get(seriesBucketKey(o.createdAt, tz, mode))
       if (!row) continue
       row.orders += 1
+      row.ordersAmount += Number(o.total ?? 0)
       if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
       else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
       else if (isConfirmedStatus(o)) row.confirmed += 1
@@ -1242,6 +1261,7 @@ export class DashboardService {
       const row = days.get(seriesBucketKey(o.createdAt, tz, seriesMode))
       if (!row) continue
       row.orders += 1
+      row.ordersAmount += num(o.total)
       row.toCollect += orderToCollectMillimes(o) / 1000
       if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
       else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
@@ -1392,17 +1412,30 @@ export class DashboardService {
       }
     })
 
-    // Top produits : agrégat jsonb côté Postgres (évite de rapatrier les lignes des 50k commandes).
+    // Top produits : group by variantId (not raw title/sku) so « Ski Wax — Ski Wax » collapses once.
     const productRows = b.products
-    const topProducts = productRows.map((p) => ({
-      title: p.title ?? '—',
-      sku: p.sku,
-      qty: Number(p.qty),
-      revenue: Math.round(Number(p.revenue) * 100) / 100,
-      orders: Number(p.orders),
-      returnedOrders: Number(p.returnedOrders),
-      returnRate: rate(Number(p.returnedOrders), Number(p.orders)),
-    }))
+    const topProducts = productRows.map((p) => {
+      const rawTitle = (p.title ?? '').trim()
+      const variantTitle = (p.variantTitle ?? '').trim() || null
+      // Strip a trailing « — variant » from the catalog title to recover the product name.
+      const productTitle = rawTitle
+        .replace(/\s*[—–-]\s*.+$/, '')
+        .trim() || rawTitle || null
+      const primary = displayProductTitle(productTitle, variantTitle)
+      return {
+        title: primary,
+        productTitle: productTitle || null,
+        variantTitle,
+        variantId: p.variantId ?? null,
+        sku: p.sku,
+        qty: Number(p.qty),
+        // unitPrice is TND; keep 3 decimals for tables (qty × unitPrice).
+        revenue: Math.round(Number(p.revenue) * 1000) / 1000,
+        orders: Number(p.orders),
+        returnedOrders: Number(p.returnedOrders),
+        returnRate: rate(Number(p.returnedOrders), Number(p.orders)),
+      }
+    })
 
     const govMap = new Map<string, number>()
     for (const o of orders) if (o.shippingGov) govMap.set(o.shippingGov, (govMap.get(o.shippingGov) ?? 0) + 1)

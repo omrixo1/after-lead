@@ -26,6 +26,7 @@ export type DeltaDisplay =
  * - sinon ↑/↓ avec %
  */
 export function resolveDelta(delta: number | null, currentValue: number): DeltaDisplay {
+  // `delta` must already be relative % ((cur − prev) ÷ prev). Absolute diffs must never reach here.
   if (delta == null) return currentValue > 0 ? { kind: 'new' } : { kind: 'none' }
   if (delta === 0) return { kind: 'zero' }
   return { kind: delta > 0 ? 'up' : 'down', pct: delta }

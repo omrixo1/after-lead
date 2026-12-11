@@ -27,6 +27,7 @@ import { CHART_COMPARE, CHART_CSS_VARS, CHART_THEME } from '@/components/charts/
 import { ChartRevealClip } from '@/components/charts/ChartRevealClip'
 import { chartDatasetKey, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 import { Tooltip as UiTooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { formatAnalyticsDeltaChip, resolveAnalyticsDelta } from '@/lib/analytics-delta'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -40,8 +41,11 @@ export type MetricCardProps = {
   title: string
   definition?: string
   value: string | number | null | undefined
+  /** Relative delta % from (current − previous) ÷ previous; null → Nouveau / — */
   delta?: number | null
   deltaInvert?: boolean
+  /** Numeric current used only for Nouveau vs — when delta is null. */
+  deltaBase?: number | null
   /** e.g. « vs 1–30 nov. » */
   compareLabel?: string | null
   series?: MetricSparkPoint[]
@@ -55,15 +59,17 @@ export type MetricCardProps = {
 
 const CHART_H = 72
 
-function deltaTone(delta: number | null | undefined, invert: boolean): { text: string; className: string } {
-  if (delta == null || !Number.isFinite(delta)) {
-    return { text: '—', className: 'text-content-secondary' }
-  }
-  if (delta === 0) return { text: '0 %', className: 'text-content-secondary' }
-  const up = delta > 0
-  const good = invert ? !up : up
+function deltaTone(
+  delta: number | null | undefined,
+  current: number,
+  invert: boolean,
+  newLabel: string,
+): { text: string; className: string } {
+  const chip = formatAnalyticsDeltaChip(resolveAnalyticsDelta(delta, current), newLabel)
+  if (chip.tone === 'neutral') return { text: chip.text, className: 'text-content-secondary' }
+  const good = invert ? chip.tone === 'down' : chip.tone === 'up'
   return {
-    text: `${up ? '↑' : '↓'} ${Math.abs(delta)} %`,
+    text: chip.text,
     className: good ? 'text-[color:var(--chart-delta-up)]' : 'text-[color:var(--chart-delta-down)]',
   }
 }
@@ -78,6 +84,7 @@ export function MetricCard({
   value,
   delta,
   deltaInvert = false,
+  deltaBase,
   compareLabel,
   series,
   href,
@@ -89,7 +96,15 @@ export function MetricCard({
 }: MetricCardProps) {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const tone = deltaTone(delta, deltaInvert)
+  const base =
+    deltaBase != null && Number.isFinite(deltaBase)
+      ? deltaBase
+      : typeof value === 'number' && Number.isFinite(value)
+        ? value
+        : value != null && value !== '' && value !== '—'
+          ? 1
+          : 0
+  const tone = deltaTone(delta, base, deltaInvert, t('home.delta.new'))
   const empty = value == null || value === ''
   const [hidden, setHidden] = useState(false)
   const clipId = `metric-reveal-${svgSafeId(useId())}`

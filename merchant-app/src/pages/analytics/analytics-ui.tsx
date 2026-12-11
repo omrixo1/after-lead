@@ -2,7 +2,6 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Download } from 'lucide-react'
 import {
   InfoTip,
-  KpiCard,
   ORDER_STATUS_TONE,
   StatusBadge,
   SkeletonChartCard,
@@ -11,7 +10,9 @@ import {
   skeletonRootClass,
 } from '@afterlead/ui'
 
+import { MetricCard, type MetricSparkPoint } from '@/components/analytics'
 import { Button } from '@/components/ui/button'
+import { formatMoneyKpi } from '@/lib/analytics-format-kpi'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
@@ -68,13 +69,17 @@ export function AnalyticsDeltaPill({
   )
 }
 
+/** Same MetricCard chrome as Vue d’ensemble (optional spark series). */
 export function AnalyticsKpi({
   label,
   value,
   delta,
   kind = 'count',
-  hint,
+  hint: _hint,
   invert,
+  series,
+  compareLabel,
+  definition,
 }: {
   label: string
   value: number | null | undefined
@@ -82,28 +87,30 @@ export function AnalyticsKpi({
   kind?: 'count' | 'money' | 'pct' | 'duration'
   hint?: ReactNode
   invert?: boolean
+  series?: MetricSparkPoint[]
+  compareLabel?: string | null
+  definition?: string
 }) {
   const n = value ?? 0
   const format =
     kind === 'money'
-      ? (x: number) => formatMoneyTn(x)
+      ? (x: number) => formatMoneyKpi(x)
       : kind === 'pct'
         ? (x: number) => formatPct(x)
         : kind === 'duration'
           ? (x: number) => formatDurationHours(x)
           : (x: number) => formatCount(x)
-  const display = value == null ? '—' : format(n)
+  const display = value == null ? null : format(n)
   return (
-    <KpiCard
-      className="h-full"
-      label={label}
+    <MetricCard
+      title={label}
+      definition={definition}
       value={display}
-      hint={
-        <span className="flex min-w-0 items-center gap-1.5">
-          {hint}
-          <AnalyticsDeltaPill delta={delta} value={typeof value === 'number' ? value : 0} invert={invert} />
-        </span>
-      }
+      delta={delta}
+      deltaBase={value ?? null}
+      deltaInvert={invert}
+      compareLabel={compareLabel}
+      series={series}
     />
   )
 }
@@ -412,4 +419,5 @@ export function AnalyticsReportSkeleton() {
   )
 }
 
-export const KPI_GRID = 'grid grid-cols-2 gap-3 xl:grid-cols-4'
+/** Shopify MetricCard rail — 3 equal columns, full rows (6 = 2×3). */
+export const KPI_GRID = 'grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3'

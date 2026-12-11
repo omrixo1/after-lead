@@ -45,7 +45,19 @@ export type PrepAnalytics = {
   series: {
     bagsByWorker: Array<Record<string, string | number>>
     workerKeys: { key: string; name: string }[]
-    yieldDamage: { day: string; gap: number; damaged: number; yieldPct: number }[]
+    yieldDamage: Array<{
+      day: string
+      gap: number
+      damaged: number
+      yieldPct: number | null
+      taken?: number
+      parcels?: number
+      gapCompare?: number
+      damagedCompare?: number
+      yieldPctCompare?: number | null
+      takenCompare?: number
+      parcelsCompare?: number
+    }>
     backlog: { day: string; backlog: number }[]
   }
   packers: {

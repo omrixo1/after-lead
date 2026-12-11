@@ -95,15 +95,16 @@ function basketSpark(
 ): MetricSparkPoint[] {
   if (!series?.length) return []
   return series.map((p, i) => {
-    const delivered = Number(p.delivered ?? 0)
-    const revenue = Number(p.revenue ?? 0)
+    const orders = Number(p.orders ?? 0)
+    const amount = Number(p.ordersAmount ?? 0)
     const c = compare?.[i]
-    const cDel = c ? Number(c.delivered ?? 0) : 0
-    const cRev = c ? Number(c.revenue ?? 0) : 0
+    const cOrders = c ? Number(c.orders ?? 0) : 0
+    const cAmount = c ? Number(c.ordersAmount ?? 0) : 0
+    // Same definition as KPI avgBasket (ordersAmount ÷ real orders). No denominator → gap.
     return {
       day: p.day,
-      value: delivered ? Math.round((revenue / delivered) * 1000) / 1000 : null,
-      compare: cDel ? Math.round((cRev / cDel) * 1000) / 1000 : null,
+      value: orders > 0 ? Math.round((amount / orders) * 1000) / 1000 : null,
+      compare: cOrders > 0 ? Math.round((cAmount / cOrders) * 1000) / 1000 : null,
     }
   })
 }
@@ -357,8 +358,25 @@ export function AnalyticsHubPage({
       {
         id: 'title',
         header: t('analyticsOverview.col.product'),
-        cell: (r) => r.title || r.sku || '—',
-        sortValue: (r) => r.title || r.sku || '',
+        cell: (r) => {
+          const primary = r.variantTitle?.trim() || r.title || '—'
+          const product = (r.productTitle ?? '').trim()
+          const sku = (r.sku ?? '').trim()
+          const secondaryParts = [
+            product && product.toLowerCase() !== primary.toLowerCase() ? product : null,
+            sku || null,
+          ].filter(Boolean)
+          const secondary = secondaryParts.join(' · ')
+          return (
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-content">{primary}</span>
+              {secondary ? (
+                <span className="text-details truncate text-content-secondary">{secondary}</span>
+              ) : null}
+            </span>
+          )
+        },
+        sortValue: (r) => r.variantTitle || r.title || r.sku || '',
       },
       {
         id: 'qty',
@@ -466,6 +484,7 @@ export function AnalyticsHubPage({
                   definition={m.definition}
                   value={m.display}
                   delta={'delta' in m ? m.delta : null}
+                  deltaBase={typeof m.value === 'number' ? m.value : null}
                   deltaInvert={'deltaInvert' in m ? Boolean(m.deltaInvert) : false}
                   compareLabel={showCompare ? compareLabel : null}
                   series={[...m.series]}

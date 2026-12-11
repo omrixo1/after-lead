@@ -44,6 +44,8 @@ export type DashboardAttention = {
 export type DashboardSeriesPoint = {
   day: string
   orders: number
+  /** Sum of order totals that day — panier moyen = ordersAmount / orders when orders > 0. */
+  ordersAmount?: number
   confirmed: number
   pending: number
   cancelled: number
@@ -123,6 +125,10 @@ export type DashboardOverview = {
   }>
   topProducts: Array<{
     title: string
+    /** Product name for the secondary line (« Ski Wax · SKU »). */
+    productTitle?: string | null
+    variantTitle?: string | null
+    variantId?: string | null
     sku: string | null
     qty: number
     revenue: number

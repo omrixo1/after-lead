@@ -14,6 +14,7 @@ import {
 } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { MetricCard, type MetricSparkPoint } from '@/components/analytics'
 import {
   ChartCard,
   ChartGrid,
@@ -22,6 +23,12 @@ import {
   chartColorForId,
   type ChartSeriesDef,
 } from '@/components/charts'
+import {
+  formatBagsCount,
+  formatCount,
+  formatDurationHours,
+  formatPct,
+} from '@/lib/analytics-format-kpi'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { formatAppDateShort } from '@/lib/date-format'
@@ -37,7 +44,6 @@ import {
   type PrepPeriod,
 } from '@/lib/wms-prep-analytics-api'
 import {
-  AnalyticsKpi,
   AnalyticsReportSkeleton,
   AnalyticsSection,
   KPI_GRID,
@@ -188,14 +194,97 @@ export function AnalyticsPrepPage() {
     [data?.series.workerKeys],
   )
 
-  const yieldSeries: ChartSeriesDef[] = useMemo(
+  const gapDamagedSeries: ChartSeriesDef[] = useMemo(
     () => [
       { key: 'gap', label: t('analyticsPrep.chart.gap'), color: 'var(--chart-status-return)' },
       { key: 'damaged', label: t('analyticsPrep.chart.damaged'), color: 'var(--chart-status-pending)' },
-      { key: 'yieldPct', label: t('analyticsPrep.chart.yield'), color: 'var(--chart-status-delivered)' },
     ],
     [t],
   )
+  const yieldOnlySeries: ChartSeriesDef[] = useMemo(
+    () => [{ key: 'yieldPct', label: t('analyticsPrep.chart.yield'), color: 'var(--chart-status-delivered)' }],
+    [t],
+  )
+
+  const k = data?.kpis
+  const slim = data?.slim
+
+  const compareLabel = useMemo(() => {
+    if (!data?.range.previous) return null
+    const a = formatAppDateShort(data.range.previous.from)
+    const b = formatAppDateShort(data.range.previous.to)
+    return t('analyticsUi.compare.vsRange', { range: a === b ? a : `${a}–${b}` })
+  }, [data?.range.previous, t])
+
+  const metricCards = useMemo(() => {
+    if (!data || !k) return []
+    const yd = data.series.yieldDamage
+    const spark = (
+      valueKey: 'parcels' | 'taken' | 'gap' | 'damaged' | 'yieldPct',
+      compareKey: 'parcelsCompare' | 'takenCompare' | 'gapCompare' | 'damagedCompare' | 'yieldPctCompare',
+    ): MetricSparkPoint[] =>
+      yd.map((p) => ({
+        day: p.day,
+        value: (p[valueKey] as number | null | undefined) ?? null,
+        compare: (p[compareKey] as number | null | undefined) ?? null,
+      }))
+    return [
+      {
+        key: 'parcels',
+        title: t('analyticsPrep.kpi.parcels'),
+        display: formatBagsCount(k.parcels.value, locale, {
+          one: t('analyticsPrep.bags.one'),
+          other: t('analyticsPrep.bags.other'),
+        }),
+        delta: k.parcels.delta,
+        deltaBase: k.parcels.value,
+        series: spark('parcels', 'parcelsCompare'),
+      },
+      {
+        key: 'taken',
+        title: t('analyticsPrep.kpi.taken'),
+        display: k.taken.value == null ? null : formatCount(k.taken.value),
+        delta: k.taken.delta,
+        deltaBase: k.taken.value,
+        series: spark('taken', 'takenCompare'),
+      },
+      {
+        key: 'yield',
+        title: t('analyticsPrep.kpi.yield'),
+        display: k.yieldPct.value == null ? null : formatPct(k.yieldPct.value),
+        delta: k.yieldPct.delta,
+        deltaBase: k.yieldPct.value,
+        series: spark('yieldPct', 'yieldPctCompare'),
+      },
+      {
+        key: 'gap',
+        title: t('analyticsPrep.kpi.gap'),
+        display: k.gap.value == null ? null : formatCount(k.gap.value),
+        delta: k.gap.delta,
+        deltaBase: k.gap.value,
+        deltaInvert: true,
+        series: spark('gap', 'gapCompare'),
+      },
+      {
+        key: 'damaged',
+        title: t('analyticsPrep.kpi.damaged'),
+        display: k.damaged.value == null ? null : formatCount(k.damaged.value),
+        delta: k.damaged.delta,
+        deltaBase: k.damaged.value,
+        deltaInvert: true,
+        series: spark('damaged', 'damagedCompare'),
+      },
+      {
+        key: 'latency',
+        title: t('analyticsPrep.kpi.latency'),
+        display: formatDurationHours(k.avgConfirmToReadyHours.value),
+        delta: k.avgConfirmToReadyHours.delta,
+        deltaBase: k.avgConfirmToReadyHours.value,
+        deltaInvert: true,
+        series: [] as MetricSparkPoint[],
+      },
+    ]
+  }, [data, k, locale, t])
 
   const backlogSeries: ChartSeriesDef[] = useMemo(
     () => [{ key: 'backlog', label: t('analyticsPrep.chart.backlogSeries'), color: 'var(--chart-blue)' }],
@@ -214,23 +303,17 @@ export function AnalyticsPrepPage() {
     if (!res.printed && !res.openedPreview && res.error) toast.error(t('analyticsPrep.print.failed'))
   }
 
-  const k = data?.kpis
-  const slim = data?.slim
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-body-sm text-content-secondary">{t('analyticsPrep.subtitle')}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" disabled={!data} onClick={() => data && downloadPrepCsv(`prep-${data.range.from}.csv`, data)}>
-            <Download className="size-4" />
-            {t('analyticsPrep.export.csv')}
-          </Button>
-          <Button variant="secondary" size="sm" disabled={!data} onClick={() => void printSummary()}>
-            <Printer className="size-4" />
-            <span className="hidden sm:inline">{t('analyticsPrep.print')}</span>
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="secondary" size="sm" disabled={!data} onClick={() => data && downloadPrepCsv(`prep-${data.range.from}.csv`, data)}>
+          <Download className="size-4" />
+          {t('analyticsPrep.export.csv')}
+        </Button>
+        <Button variant="secondary" size="sm" disabled={!data} onClick={() => void printSummary()}>
+          <Printer className="size-4" />
+          <span className="hidden sm:inline">{t('analyticsPrep.print')}</span>
+        </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -289,31 +372,20 @@ export function AnalyticsPrepPage() {
 
         <LoadingCrossfade loading={q.isPending && !data} skeleton={<AnalyticsReportSkeleton />}>
           {data && k ? (
-            <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
+            <div className="flex flex-col gap-4">
               <div className={KPI_GRID}>
-                <AnalyticsKpi label={t('analyticsPrep.kpi.parcels')} value={k.parcels.value} delta={k.parcels.delta} />
-                <AnalyticsKpi label={t('analyticsPrep.kpi.taken')} value={k.taken.value} delta={k.taken.delta} />
-                <AnalyticsKpi label={t('analyticsPrep.kpi.yield')} value={k.yieldPct.value} delta={k.yieldPct.delta} kind="pct" />
-                <AnalyticsKpi
-                  label={t('analyticsPrep.kpi.gap')}
-                  value={k.gap.value}
-                  delta={k.gap.delta}
-                  invert
-                  hint={k.gap.pctOfTaken != null ? t('analyticsPrep.kpi.ofTaken', { pct: k.gap.pctOfTaken }) : undefined}
-                />
-                <AnalyticsKpi
-                  label={t('analyticsPrep.kpi.damaged')}
-                  value={k.damaged.value}
-                  delta={k.damaged.delta}
-                  invert
-                  hint={k.damaged.pctOfTaken != null ? t('analyticsPrep.kpi.ofTaken', { pct: k.damaged.pctOfTaken }) : undefined}
-                />
-                <AnalyticsKpi
-                  label={t('analyticsPrep.kpi.latency')}
-                  value={k.avgConfirmToReadyHours.value}
-                  delta={k.avgConfirmToReadyHours.delta}
-                  kind="duration"
-                />
+                {metricCards.map((m) => (
+                  <MetricCard
+                    key={m.key}
+                    title={m.title}
+                    value={m.display}
+                    delta={m.delta}
+                    deltaBase={m.deltaBase}
+                    deltaInvert={'deltaInvert' in m ? Boolean(m.deltaInvert) : false}
+                    compareLabel={compareLabel}
+                    series={m.series}
+                  />
+                ))}
               </div>
 
               {slim ? (
@@ -333,11 +405,29 @@ export function AnalyticsPrepPage() {
                     <ChartStackedBar data={data.series.bagsByWorker} series={bagSeries} locale={locale} hiddenKeys={hiddenKeys} />
                   )}
                 </ChartCard>
-                <ChartCard title={t('analyticsPrep.chart.yieldDamage')} series={yieldSeries} data={data.series.yieldDamage}>
+                <ChartCard
+                  title={t('analyticsPrep.chart.gapDamaged')}
+                  series={gapDamagedSeries}
+                  data={data.series.yieldDamage as unknown as Array<Record<string, unknown>>}
+                >
+                  {({ hiddenKeys }) => (
+                    <ChartStackedBar
+                      data={data.series.yieldDamage as unknown as Array<Record<string, unknown>>}
+                      series={gapDamagedSeries}
+                      locale={locale}
+                      hiddenKeys={hiddenKeys}
+                    />
+                  )}
+                </ChartCard>
+                <ChartCard
+                  title={t('analyticsPrep.chart.yieldOnly')}
+                  series={yieldOnlySeries}
+                  data={data.series.yieldDamage as unknown as Array<Record<string, unknown>>}
+                >
                   {({ hiddenKeys }) => (
                     <ChartLine
-                      data={data.series.yieldDamage}
-                      series={yieldSeries}
+                      data={data.series.yieldDamage as unknown as Array<Record<string, unknown>>}
+                      series={yieldOnlySeries}
                       locale={locale}
                       hiddenKeys={hiddenKeys}
                       lightTooltip
