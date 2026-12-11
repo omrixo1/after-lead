@@ -15,7 +15,6 @@ import {
 } from '../dashboard/dashboard.service'
 import { apiHints } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
-import { buildConfirmationsReport } from './confirmations-report'
 
 export type AnalyticsCompareMode = 'previous' | 'year' | 'none'
 
@@ -747,7 +746,141 @@ export class AnalyticsService {
     filters: DashboardFilters,
     restricted: boolean,
   ) {
-    return buildConfirmationsReport(this.prisma, tenantId, filters, restricted)
+    const t0 = Date.now()
+    // Fast path: overview SQL (KPIs + series + agents) + first-call delay series.
+    // Heavy buildConfirmationsReport (20k row hydrate) kept for export-only extras if needed later.
+    const [overview, firstCall, products] = await Promise.all([
+      this.overviewBase(
+        tenantId,
+        filters,
+        filters.memberIds[0] ?? 'system',
+        restricted ? 'AGENT' : 'OWNER',
+      ),
+      this.firstCallDelaySeries(tenantId, filters),
+      this.prisma.product.findMany({
+        where: { tenantId, status: 'ACTIVE' },
+        select: { id: true, title: true },
+        orderBy: { title: 'asc' },
+        take: 500,
+      }),
+    ])
+    const kpis = overview.kpis as Record<string, { value: number; delta: number | null }>
+    const rates = overview.rates as {
+      confirmation?: { value: number | null }
+      delivery?: { value: number | null }
+      returns?: { value: number | null }
+    }
+    const series = (overview.series as Array<Record<string, unknown>>) ?? []
+    const compareSeries = (overview as { compareSeries?: unknown }).compareSeries ?? null
+    const agents = ((overview.agents as Array<Record<string, unknown>>) ?? []).map((a) => {
+      const calls = Number(a.calls ?? 0)
+      const confirmed = Number(a.confirmed ?? 0)
+      return {
+        ...a,
+        name: String(a.name ?? '—'),
+        confirmationRate: calls ? Math.round((confirmed / calls) * 1000) / 10 : null,
+        score: calls
+          ? Math.round((confirmed / calls) * 100 + Number(a.delivered ?? 0) * 0.1)
+          : 0,
+      }
+    })
+    const filtersData = {
+      ...((overview.filtersData as Record<string, unknown>) ?? {}),
+      products: products.map((p) => ({ id: p.id, name: p.title })),
+    }
+    const timingMs = Date.now() - t0
+    this.logger.log(`[confirmationsReport] tenant=${tenantId} timingMs=${timingMs}`)
+
+    return {
+      report: 'confirmations',
+      generatedAt: new Date().toISOString(),
+      period: overview.period,
+      restricted: overview.restricted,
+      filtersData,
+      timingMs,
+      kpis: {
+        prospects: kpis.orders,
+        confirmationRate: {
+          value: rates.confirmation?.value ?? null,
+          delta: null,
+        },
+        confirmed: kpis.confirmed,
+        deliveryRate: { value: rates.delivery?.value ?? null, delta: null },
+        firstCallHours: {
+          value: firstCall.avgHours,
+          delta: null,
+        },
+        conversionRate: {
+          value:
+            Number(kpis.orders?.value ?? 0) > 0 && kpis.delivered?.value != null
+              ? Math.round((Number(kpis.delivered.value) / Number(kpis.orders.value)) * 1000) / 10
+              : null,
+          delta: null,
+        },
+      },
+      series: series.map((p, i) => ({
+        ...p,
+        firstCallHours: firstCall.byDay.get(String(p.day)) ?? null,
+        confirmationRate:
+          Number(p.orders ?? 0) > 0
+            ? Math.round((Number(p.confirmed ?? 0) / Number(p.orders)) * 1000) / 10
+            : null,
+      })),
+      compareSeries,
+      agents,
+      firstCallHoursByDay: [...firstCall.byDay.entries()].map(([day, value]) => ({ day, value })),
+      ...apiHints([]),
+    }
+  }
+
+  /** Avg hours to first confirmation attempt, overall + per calendar day (Africa/Tunis). */
+  private async firstCallDelaySeries(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ day: Date; avg_h: number | null; n: bigint }>
+    >`
+      SELECT date_trunc('day', o."createdAt" AT TIME ZONE 'Africa/Tunis') AS day,
+             AVG(EXTRACT(EPOCH FROM (a."createdAt" - o."createdAt")) / 3600.0) AS avg_h,
+             COUNT(*)::bigint AS n
+      FROM "Order" o
+      INNER JOIN LATERAL (
+        SELECT ca."createdAt"
+        FROM "ConfirmationAttempt" ca
+        WHERE ca."orderId" = o.id AND ca."undoneAt" IS NULL
+        ORDER BY ca."createdAt" ASC
+        LIMIT 1
+      ) a ON true
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+        ${this.storeSql(filters)}
+        ${
+          filters.memberIds.length
+            ? Prisma.sql`AND o."assignedUserId" IN (${Prisma.join(filters.memberIds)})`
+            : Prisma.empty
+        }
+      GROUP BY 1
+      ORDER BY 1
+    `
+    const byDay = new Map<string, number>()
+    let sumH = 0
+    let n = 0
+    for (const r of rows) {
+      const day =
+        r.day instanceof Date
+          ? r.day.toISOString().slice(0, 10)
+          : String(r.day).slice(0, 10)
+      if (r.avg_h != null) {
+        const v = Math.round(Number(r.avg_h) * 10) / 10
+        byDay.set(day, v)
+        const count = Number(r.n)
+        sumH += v * count
+        n += count
+      }
+    }
+    return {
+      byDay,
+      avgHours: n ? Math.round((sumH / n) * 10) / 10 : null,
+    }
   }
 
   private async presenceReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {

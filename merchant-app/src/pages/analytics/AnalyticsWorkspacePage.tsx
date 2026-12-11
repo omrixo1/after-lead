@@ -112,6 +112,11 @@ export function AnalyticsWorkspacePage() {
       queryFn: () => fetchAnalyticsReport(token, 'orders', requestFilters),
       staleTime: 60_000,
     })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.reports.report(scope, 'confirmations', filterKey),
+      queryFn: () => fetchAnalyticsReport(token, 'confirmations', requestFilters),
+      staleTime: 60_000,
+    })
   }, [token, scope, canReports, filters, storeId, queryClient])
 
   const tabs = REPORT_TABS.filter((id) => {
