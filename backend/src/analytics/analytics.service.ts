@@ -577,40 +577,75 @@ export class AnalyticsService {
   }
 
   private async productsReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
-    const overview = await this.overviewBase(
-      tenantId,
-      filters,
-      filters.memberIds[0] ?? 'system',
-      restricted ? 'AGENT' : 'OWNER',
-    )
-    const funnel = await this.productFunnel(tenantId, filters)
-    const profitability = await this.productProfitability(tenantId, filters)
+    const t0 = Date.now()
+    const [overview, profitability] = await Promise.all([
+      this.overviewBase(
+        tenantId,
+        filters,
+        filters.memberIds[0] ?? 'system',
+        restricted ? 'AGENT' : 'OWNER',
+      ),
+      this.productProfitability(tenantId, filters),
+    ])
+    const topIds = profitability
+      .map((p) => p.variantId)
+      .filter((id): id is string => Boolean(id))
+      .slice(0, 5)
+    const emptyProductDaily: { series: Array<Record<string, unknown>>; keys: Array<{ id: string; name: string }> } = {
+      series: [],
+      keys: [],
+    }
+    const productDaily = topIds.length
+      ? await this.productDailySeries(tenantId, filters, topIds)
+      : emptyProductDaily
     const missingCost = profitability.filter((p) => p.costKnown === false).length
     const revenue = profitability.reduce((s, p) => s + p.revenue, 0)
     const profit = profitability.reduce((s, p) => s + (p.profit ?? 0), 0)
     const units = profitability.reduce((s, p) => s + p.units, 0)
+    const returnedUnits = profitability.reduce((s, p) => s + (p.returnedUnits ?? 0), 0)
+    const deliveredUnits = profitability.reduce((s, p) => s + (p.deliveredUnits ?? 0), 0)
     const delivered = Number(
       (overview.kpis as { delivered?: { value: number } })?.delivered?.value ?? 0,
     )
+    const rates = overview.rates as {
+      delivery?: { value: number | null }
+      returns?: { value: number | null }
+    }
+    const series = ((overview.series as Array<Record<string, unknown>>) ?? []).map((p) => ({
+      ...p,
+      units: Number(p.delivered ?? 0) + Number(p.returned ?? 0) || Number(p.orders ?? 0),
+    }))
+    const timingMs = Date.now() - t0
+    this.logger.log(`[productsReport] tenant=${tenantId} timingMs=${timingMs}`)
 
     return {
       report: 'products',
       generatedAt: new Date().toISOString(),
       period: overview.period,
       filtersData: overview.filtersData,
+      timingMs,
       kpis: {
         revenue: { value: revenue, delta: null },
         profit: { value: profit, delta: null },
+        margin: {
+          value: revenue ? Math.round((profit / revenue) * 1000) / 10 : null,
+          delta: null,
+        },
         units: { value: units, delta: null },
+        returnRate: {
+          value: rate(returnedUnits, deliveredUnits + returnedUnits),
+          delta: null,
+        },
+        deliveryRate: { value: rates.delivery?.value ?? null, delta: null },
         avgBasket: {
           value: delivered ? Math.round((revenue / delivered) * 1000) / 1000 : null,
           delta: null,
         },
       },
-      series: overview.series,
+      series,
+      compareSeries: (overview as { compareSeries?: unknown }).compareSeries ?? null,
       topProducts: overview.topProducts,
-      funnel,
-      governorates: overview.topGovernorates,
+      productDaily,
       profitability,
       ...apiHints(missingCost ? ['analytics.costPriceMissing'] : []),
     }
@@ -1443,6 +1478,9 @@ export class AnalyticsService {
       Array<{
         variant_id: string | null
         title: string | null
+        variant_title: string | null
+        sku: string | null
+        product_title: string | null
         units: number
         revenue: number
         delivered_units: number
@@ -1454,6 +1492,9 @@ export class AnalyticsService {
       SELECT
         elem->>'variantId' AS variant_id,
         MAX(elem->>'title') AS title,
+        MAX(NULLIF(elem->>'variantTitle', '')) AS variant_title,
+        MAX(NULLIF(elem->>'sku', '')) AS sku,
+        MAX(NULLIF(p.title, '')) AS product_title,
         COALESCE(SUM((elem->>'quantity')::numeric), 0)::float8 AS units,
         COALESCE(SUM((elem->>'quantity')::numeric * COALESCE((elem->>'unitPrice')::numeric, 0)), 0)::float8 AS revenue,
         COALESCE(SUM((elem->>'quantity')::numeric) FILTER (WHERE o."status" IN (${Prisma.raw(deliveredIn)})), 0)::float8 AS delivered_units,
@@ -1466,6 +1507,7 @@ export class AnalyticsService {
       ) AS elem
       LEFT JOIN "Variant" v
         ON v.id = NULLIF(elem->>'variantId', '') AND v."tenantId" = ${tenantId}
+      LEFT JOIN "Product" p ON p.id = v."productId"
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${filters.from}
         AND o."createdAt" < ${filters.to}
@@ -1473,6 +1515,7 @@ export class AnalyticsService {
         AND o."status" <> 'CANCELLED'
         ${filters.connectionId ? Prisma.sql`AND o."connectionId" = ${filters.connectionId}` : Prisma.empty}
         ${filters.memberIds.length ? Prisma.sql`AND o."assignedUserId" IN (${Prisma.join(filters.memberIds)})` : Prisma.empty}
+        ${filters.productId ? Prisma.sql`AND elem->>'variantId' = ${filters.productId}` : Prisma.empty}
       GROUP BY elem->>'variantId'
       ORDER BY revenue DESC
       LIMIT 50
@@ -1482,16 +1525,93 @@ export class AnalyticsService {
       const revenue = Math.round(Number(p.revenue) * 1000) / 1000
       const costKnown = Boolean(p.cost_known)
       const cost = p.cost != null ? Number(p.cost) : 0
+      const rawTitle = (p.title ?? '').trim()
+      const productTitle =
+        (p.product_title ?? '').trim() ||
+        rawTitle.replace(/\s*[—–-]\s*.+$/, '').trim() ||
+        rawTitle
+      const variantTitle = (p.variant_title ?? '').trim() || null
+      const sku = (p.sku ?? '').trim() || null
+      const productLabel = [productTitle, sku].filter(Boolean).join(' · ') || productTitle || '—'
       return {
-        title: p.title ?? p.variant_id ?? 'unknown',
+        variantId: p.variant_id,
+        title: rawTitle || p.variant_id || 'unknown',
+        variantTitle: variantTitle || '—',
+        productTitle: productLabel,
+        sku,
+        name: variantTitle && variantTitle !== '—' ? variantTitle : productLabel,
         units,
         revenue,
         profit: costKnown ? Math.round((revenue - cost) * 1000) / 1000 : null,
+        margin: costKnown && revenue ? Math.round(((revenue - cost) / revenue) * 1000) / 10 : null,
         costKnown,
+        deliveredUnits: Number(p.delivered_units),
+        returnedUnits: Number(p.returned_units),
         deliveryRate: rate(Number(p.delivered_units), units),
         returnRate: rate(Number(p.returned_units), units),
       }
     })
+  }
+
+  private async productDailySeries(
+    tenantId: string,
+    filters: DashboardFilters,
+    variantIds: string[],
+  ) {
+    if (!variantIds.length) {
+      return { series: [], keys: [] }
+    }
+    const rows = await this.prisma.$queryRaw<
+      Array<{ day: string; variant_id: string; units: number; revenue: number; title: string | null }>
+    >`
+      SELECT to_char((o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Tunis')::date, 'YYYY-MM-DD') AS day,
+             elem->>'variantId' AS variant_id,
+             MAX(elem->>'title') AS title,
+             COALESCE(SUM((elem->>'quantity')::numeric), 0)::float8 AS units,
+             COALESCE(SUM((elem->>'quantity')::numeric * COALESCE((elem->>'unitPrice')::numeric, 0)), 0)::float8 AS revenue
+      FROM "Order" o
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(o."lines") = 'array' THEN o."lines" ELSE '[]'::jsonb END
+      ) AS elem
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+        AND o."status" <> 'CANCELLED'
+        AND elem->>'variantId' IN (${Prisma.join(variantIds)})
+        ${this.storeSql(filters)}
+      GROUP BY 1, 2
+      ORDER BY 1 ASC
+    `
+    const days = new Set<string>()
+    const byKey = new Map<string, { units: number; revenue: number; title: string }>()
+    for (const r of rows) {
+      days.add(r.day)
+      byKey.set(`${r.day}|${r.variant_id}`, {
+        units: Number(r.units),
+        revenue: Number(r.revenue),
+        title: r.title ?? r.variant_id,
+      })
+    }
+    const nameById = new Map<string, string>()
+    for (const id of variantIds) {
+      const hit = rows.find((r) => r.variant_id === id)
+      nameById.set(id, hit?.title ?? id)
+    }
+    const dayList = [...days].sort()
+    // Fill empty days between from/to if needed — dayList from data is enough for charts.
+    const series = dayList.map((day) => {
+      const point: Record<string, string | number | null> = { day }
+      for (const id of variantIds) {
+        const cell = byKey.get(`${day}|${id}`)
+        point[`rev_${id}`] = cell?.revenue ?? 0
+        point[`u_${id}`] = cell?.units ?? 0
+      }
+      return point
+    })
+    return {
+      series,
+      keys: variantIds.map((id) => ({ id, name: nameById.get(id) || id })),
+    }
   }
 
   private async agentSellStats(tenantId: string, filters: DashboardFilters, agentId: string) {

@@ -226,8 +226,8 @@ export function MetricCard({
             kind={sparkKind}
             staggerIndex={staggerIndex}
             defer
-            /* Never « Pas de données » when the KPI value itself exists (incl. 0). */
-            emptyLabel={empty ? t('analyticsUi.noSpark') : undefined}
+            /* Empty KPI → muted « — » only; never « Pas de données » on the spark. */
+            emptyLabel={undefined}
           />
         )}
       </div>

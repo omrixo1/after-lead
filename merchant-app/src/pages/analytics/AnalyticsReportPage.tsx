@@ -48,9 +48,7 @@ import {
   AnalyticsReportSkeleton,
   AnalyticsSection,
   EmptyHint,
-  FunnelChart,
   KPI_GRID,
-  SortableTable,
 } from '@/pages/analytics/analytics-ui'
 
 const PATH_TO_ID: Record<string, AnalyticsReportId> = Object.fromEntries(
@@ -207,6 +205,7 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
         loading={loading || reportQ.isFetching}
         onRefresh={() => void reportQ.refetch()}
         showConfirmationsExtras={reportId === 'confirmations'}
+        showProductFilter={reportId === 'products'}
         hidePeriod
         hideShop
       />
@@ -480,6 +479,18 @@ function OrdersReport({
   )
 }
 
+type ProductRow = {
+  id: string
+  variantTitle: string
+  productTitle: string
+  units: number
+  revenue: number
+  profit: number | null
+  margin: number | null
+  returnRate: number | null
+  deliveryRate: number | null
+}
+
 function ProductsReport({
   data,
   onExport,
@@ -489,70 +500,232 @@ function ProductsReport({
   onExport: (t: string) => void
   t: TFn
 }) {
+  const { locale } = useI18n()
   const revenue = kpiVal(data, 'revenue')
   const profit = kpiVal(data, 'profit')
+  const margin = kpiVal(data, 'margin')
   const units = kpiVal(data, 'units')
+  const returns = kpiVal(data, 'returnRate')
   const basket = kpiVal(data, 'avgBasket')
-  const funnel = data.funnel as {
-    created?: number
-    confirmed?: number
-    shipped?: number
-    delivered?: number
-    dropoffs?: { createdToConfirmed?: number | null; confirmedToShipped?: number | null; shippedToDelivered?: number | null }
-  } | undefined
+  const series = (Array.isArray(data.series) ? data.series : []) as DashboardSeriesPoint[]
+  const compareSeries = (Array.isArray(data.compareSeries) ? data.compareSeries : undefined) as
+    | DashboardSeriesPoint[]
+    | undefined
+  const productDaily = (data.productDaily as {
+    series?: Array<Record<string, unknown>>
+    keys?: Array<{ id: string; name: string }>
+  } | undefined) ?? { series: [], keys: [] }
+  const dailySeries = productDaily.series ?? []
+  const dailyKeys = productDaily.keys ?? []
+
+  const rows: ProductRow[] = useMemo(
+    () =>
+      asRows(data.profitability).map((r, i) => ({
+        id: String(r.variantId ?? r.title ?? i),
+        variantTitle: String(r.variantTitle ?? r.name ?? '—'),
+        productTitle: String(r.productTitle ?? r.title ?? '—'),
+        units: Number(r.units ?? 0),
+        revenue: Number(r.revenue ?? 0),
+        profit: r.profit != null ? Number(r.profit) : null,
+        margin: r.margin != null ? Number(r.margin) : null,
+        returnRate: r.returnRate != null ? Number(r.returnRate) : null,
+        deliveryRate: r.deliveryRate != null ? Number(r.deliveryRate) : null,
+      })),
+    [data.profitability],
+  )
+
+  const cols: Array<ReportColumn<ProductRow>> = useMemo(
+    () => [
+      {
+        id: 'variant',
+        header: t('analytics.products.col.variant'),
+        cell: (r) => r.variantTitle,
+        sortValue: (r) => r.variantTitle,
+      },
+      {
+        id: 'product',
+        header: t('analytics.products.col.product'),
+        cell: (r) => r.productTitle,
+        sortValue: (r) => r.productTitle,
+      },
+      {
+        id: 'units',
+        header: t('analytics.col.units'),
+        align: 'end',
+        cell: (r) => formatCount(r.units),
+        sortValue: (r) => r.units,
+      },
+      {
+        id: 'revenue',
+        header: t('analytics.col.revenue'),
+        align: 'end',
+        primary: true,
+        cell: (r) => formatMoneyTable(r.revenue),
+        sortValue: (r) => r.revenue,
+      },
+      {
+        id: 'margin',
+        header: t('analytics.products.kpi.margin'),
+        align: 'end',
+        cell: (r) => (r.margin == null ? '—' : formatPct(r.margin)),
+        sortValue: (r) => r.margin,
+      },
+      {
+        id: 'returnRate',
+        header: t('analytics.col.returnRate'),
+        align: 'end',
+        cell: (r) => (r.returnRate == null ? '—' : formatPct(r.returnRate)),
+        sortValue: (r) => r.returnRate,
+      },
+    ],
+    [t],
+  )
+
+  const revDefs = useMemo(
+    () =>
+      dailyKeys.map((k) => ({
+        key: `rev_${k.id}`,
+        label: k.name,
+        color: chartColorForId(k.id),
+      })),
+    [dailyKeys],
+  )
+  const unitDefs = useMemo(
+    () =>
+      dailyKeys.map((k) => ({
+        key: `u_${k.id}`,
+        label: k.name,
+        color: chartColorForId(k.id),
+      })),
+    [dailyKeys],
+  )
 
   return (
     <>
       <div className={KPI_GRID}>
-        <AnalyticsKpi label={t('analytics.kpi.revenue')} value={revenue.value} delta={revenue.delta} kind="money" />
-        <AnalyticsKpi label={t('analytics.kpi.profit')} value={profit.value} delta={profit.delta} kind="money" />
-        <AnalyticsKpi label={t('analytics.kpi.units')} value={units.value} delta={units.delta} kind="count" />
-        <AnalyticsKpi label={t('analytics.kpi.avgBasket')} value={basket.value} delta={basket.delta} kind="money" />
+        <AnalyticsKpi
+          label={t('analytics.kpi.revenue')}
+          value={revenue.value}
+          delta={revenue.delta}
+          kind="money"
+          series={sparkFromSeries(series, compareSeries, 'ordersAmount')}
+          staggerIndex={0}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.units')}
+          value={units.value}
+          delta={units.delta}
+          kind="count"
+          series={sparkFromSeries(series, compareSeries, 'orders')}
+          staggerIndex={1}
+        />
+        <AnalyticsKpi
+          label={t('analytics.products.kpi.margin')}
+          value={margin.value}
+          delta={margin.delta}
+          kind="pct"
+          staggerIndex={2}
+        />
+        <AnalyticsKpi
+          label={t('analytics.products.kpi.profit')}
+          value={profit.value}
+          delta={profit.delta}
+          kind="money"
+          staggerIndex={3}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.returnRate')}
+          value={returns.value}
+          delta={returns.delta}
+          kind="pct"
+          invert
+          series={returns.value == null ? undefined : returnRateSpark(series, compareSeries)}
+          staggerIndex={4}
+        />
+        <AnalyticsKpi
+          label={t('analytics.kpi.avgBasket')}
+          value={basket.value}
+          delta={basket.delta}
+          kind="money"
+          series={sparkFromSeries(series, compareSeries, 'ordersAmount')}
+          staggerIndex={5}
+        />
       </div>
 
-      <AnalyticsSeriesCharts series={data.series} />
-
-      <AnalyticsSection title={t('analytics.section.funnel')} tip={t('analytics.section.funnel.desc')}>
-        <FunnelChart
-          steps={[
-            { label: t('analytics.funnel.created'), value: funnel?.created ?? 0 },
-            {
-              label: t('analytics.funnel.confirmed'),
-              value: funnel?.confirmed ?? 0,
-              dropOff: funnel?.dropoffs?.createdToConfirmed,
-            },
-            {
-              label: t('analytics.funnel.shipped'),
-              value: funnel?.shipped ?? 0,
-              dropOff: funnel?.dropoffs?.confirmedToShipped,
-            },
-            {
-              label: t('analytics.funnel.delivered'),
-              value: funnel?.delivered ?? 0,
-              dropOff: funnel?.dropoffs?.shippedToDelivered,
-            },
-          ]}
-        />
-      </AnalyticsSection>
+      <ChartGrid>
+        <ChartCard
+          title={t('analytics.products.chart.revenue')}
+          series={revDefs}
+          data={dailySeries}
+          money
+          emptyMessage={t('analyticsUi.empty.period')}
+          exportName="analytics-products-revenue"
+        >
+          {({ hiddenKeys }) => (
+            <ChartLine
+              data={dailySeries}
+              series={revDefs}
+              locale={locale}
+              rangeDays={dailySeries.length}
+              money
+              hiddenKeys={hiddenKeys}
+              lightTooltip
+            />
+          )}
+        </ChartCard>
+        <ChartCard
+          title={t('analytics.products.chart.units')}
+          series={unitDefs}
+          data={dailySeries}
+          emptyMessage={t('analyticsUi.empty.period')}
+          exportName="analytics-products-units"
+        >
+          {({ hiddenKeys }) => (
+            <ChartLine
+              data={dailySeries}
+              series={unitDefs}
+              locale={locale}
+              rangeDays={dailySeries.length}
+              hiddenKeys={hiddenKeys}
+              lightTooltip
+            />
+          )}
+        </ChartCard>
+      </ChartGrid>
 
       <AnalyticsSection
-        title={t('analytics.section.profitability')}
+        title={t('analytics.products.variants')}
         tip={t('analytics.section.profitability.desc')}
         onExport={() => onExport('profitability')}
       >
-        <SortableTable
-          columns={[
-            { key: 'title', label: t('analytics.col.product'), format: 'text' },
-            { key: 'units', label: t('analytics.col.units'), align: 'end', format: 'count' },
-            { key: 'revenue', label: t('analytics.col.revenue'), align: 'end', format: 'money' },
-            { key: 'profit', label: t('analytics.col.profit'), align: 'end', format: 'money' },
-            { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
-            { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
+        <ReportTable
+          rows={rows}
+          columns={cols}
+          rowKey={(r) => r.id}
+          emptyTitle={t('analyticsUi.empty.period')}
+          aria-label={t('analytics.products.variants')}
+          drawerTitle={(r) => r.variantTitle}
+          drawerFields={[
+            { label: t('analytics.products.col.product'), value: (r) => r.productTitle },
+            { label: t('analytics.col.units'), value: (r) => formatCount(r.units) },
+            { label: t('analytics.col.revenue'), value: (r) => formatMoneyTable(r.revenue) },
+            {
+              label: t('analytics.col.profit'),
+              value: (r) => (r.profit == null ? '—' : formatMoneyTable(r.profit)),
+            },
+            {
+              label: t('analytics.products.kpi.margin'),
+              value: (r) => (r.margin == null ? '—' : formatPct(r.margin)),
+            },
+            {
+              label: t('analytics.col.deliveryRate'),
+              value: (r) => (r.deliveryRate == null ? '—' : formatPct(r.deliveryRate)),
+            },
+            {
+              label: t('analytics.col.returnRate'),
+              value: (r) => (r.returnRate == null ? '—' : formatPct(r.returnRate)),
+            },
           ]}
-          rows={asRows(data.profitability).map((r) => ({
-            ...r,
-            profit: r.profit ?? null,
-          }))}
         />
       </AnalyticsSection>
     </>

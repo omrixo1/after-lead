@@ -57,6 +57,7 @@ export function AnalyticsFilterBar({
   onRefresh,
   updatedLabel,
   showConfirmationsExtras = false,
+  showProductFilter = false,
   /** Period / compare live in the workspace header — hide the duplicate picker. */
   hidePeriod = false,
   /** Boutique lives in the workspace header — never a second shop select. */
@@ -71,6 +72,8 @@ export function AnalyticsFilterBar({
   updatedLabel?: string
   /** Produit + switch doublons (rapport Confirmations). */
   showConfirmationsExtras?: boolean
+  /** Produit chip only (rapport Produits). */
+  showProductFilter?: boolean
   hidePeriod?: boolean
   hideShop?: boolean
 }) {
@@ -239,36 +242,37 @@ export function AnalyticsFilterBar({
           ))}
         </FilterSelect>
 
+        {showProductFilter || showConfirmationsExtras ? (
+          <FilterSelect
+            className={CHIP}
+            value={filters.productId ?? ''}
+            onValueChange={(next) => onChange({ ...filters, productId: next || null })}
+            aria-label={t('analytics.conf.filter.product')}
+          >
+            <FilterSelectItem value="">{t('analytics.conf.filter.productAll')}</FilterSelectItem>
+            {products.map((p) => (
+              <FilterSelectItem key={p.id} value={p.id}>
+                {p.name}
+              </FilterSelectItem>
+            ))}
+          </FilterSelect>
+        ) : null}
+
         {showConfirmationsExtras ? (
-          <>
-            <FilterSelect
-              className={CHIP}
-              value={filters.productId ?? ''}
-              onValueChange={(next) => onChange({ ...filters, productId: next || null })}
-              aria-label={t('analytics.conf.filter.product')}
-            >
-              <FilterSelectItem value="">{t('analytics.conf.filter.productAll')}</FilterSelectItem>
-              {products.map((p) => (
-                <FilterSelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </FilterSelectItem>
-              ))}
-            </FilterSelect>
-            <label
-              className={cn(
-                CHIP,
-                'inline-flex cursor-pointer items-center gap-2 text-content',
-              )}
-            >
-              <input
-                type="checkbox"
-                className="size-3.5 accent-[var(--primary,#fc5a31)]"
-                checked={Boolean(filters.excludeDupFake)}
-                onChange={(e) => onChange({ ...filters, excludeDupFake: e.target.checked })}
-              />
-              {t('analytics.conf.filter.excludeDupFake')}
-            </label>
-          </>
+          <label
+            className={cn(
+              CHIP,
+              'inline-flex cursor-pointer items-center gap-2 text-content',
+            )}
+          >
+            <input
+              type="checkbox"
+              className="size-3.5 accent-[var(--primary,#fc5a31)]"
+              checked={Boolean(filters.excludeDupFake)}
+              onChange={(e) => onChange({ ...filters, excludeDupFake: e.target.checked })}
+            />
+            {t('analytics.conf.filter.excludeDupFake')}
+          </label>
         ) : null}
 
         {onRefresh ? (
