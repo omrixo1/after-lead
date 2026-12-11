@@ -72,6 +72,14 @@ export class WmsTeamController {
     return this.team.prep(await this.scope(req, q.warehouseId), q)
   }
 
+  /** Analytique › Entrepôt — pick/pack KPIs + daily series (one round-trip). */
+  @RequirePermission('wms.team.view', 'wms.all_warehouses')
+  @Get('fulfillment')
+  @TenantRoles(...WMS_OPS)
+  async fulfillment(@Req() req: AuthedRequest, @Query() q: TeamQuery) {
+    return this.team.fulfillment(await this.scope(req, q.warehouseId), q)
+  }
+
   @RequirePermission('wms.team.view', 'wms.all_warehouses')
   @Get('workers/:userId')
   @TenantRoles(...WMS_OPS)

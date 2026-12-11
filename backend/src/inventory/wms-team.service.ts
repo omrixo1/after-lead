@@ -315,6 +315,205 @@ export class WmsTeamService {
     }
   }
 
+  /** Analytique › Entrepôt — board KPIs + daily series (prep-shaped payload). */
+  async fulfillment(scope: WmsTeamScope, q: WmsTeamQuery) {
+    const t0 = Date.now()
+    const r = await this.resolve(scope, q)
+    const prev = this.previousRange(r.from, r.to)
+    const rPrev: Resolved = {
+      ...r,
+      from: prev.from,
+      to: prev.to,
+      fromUtc: new Date(Date.parse(`${prev.from}T00:00:00Z`) - TZ_MARGIN_MS).toISOString(),
+      toUtc: new Date(Date.parse(`${prev.to}T00:00:00Z`) + DAY_MS + TZ_MARGIN_MS).toISOString(),
+    }
+    const kpiPair = (cur: number, prevN: number) => ({
+      value: cur,
+      delta: deltaPct(cur, prevN),
+    })
+    const kpiMs = (cur: Num, prevN: Num) => ({
+      value: cur == null ? null : Math.round(cur),
+      delta: cur != null && prevN != null ? deltaPct(cur, prevN) : null,
+    })
+
+    const dailySql = (range: Resolved) => Prisma.sql`
+      WITH ${this.ctes(range)},
+      days AS (
+        SELECT generate_series(${range.from}::date, ${range.to}::date, '1 day'::interval)::date AS day
+      ),
+      pick_d AS (
+        SELECT ${this.local(range, raw('at'))}::date AS day,
+          COUNT(DISTINCT oid)::int AS orders_picked,
+          COALESCE(SUM(qty), 0)::int AS items_picked
+        FROM picks GROUP BY 1
+      ),
+      pack_d AS (
+        SELECT ${this.local(range, raw('at'))}::date AS day,
+          COUNT(*)::int AS orders_packed,
+          COALESCE(SUM(items), 0)::int AS items_packed,
+          COALESCE(SUM(damaged), 0)::int AS damaged,
+          COALESCE(SUM(missing), 0)::int AS missing,
+          COALESCE(SUM(not_found), 0)::int AS not_found,
+          AVG(EXTRACT(EPOCH FROM at - started) * 1000) FILTER (WHERE at > started)::float8 AS avg_pack_ms
+        FROM packs GROUP BY 1
+      ),
+      pick_t AS (
+        SELECT ${this.local(range, raw('last_at'))}::date AS day,
+          AVG(NULLIF(ms, 0))::float8 AS avg_pick_ms
+        FROM pick_dur GROUP BY 1
+      ),
+      short_d AS (
+        SELECT ${this.local(range, raw('at'))}::date AS day, COALESCE(SUM(qty), 0)::int AS short_qty
+        FROM shorts GROUP BY 1
+      )
+      SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+        COALESCE(pk.orders_picked, 0)::int AS orders_picked,
+        COALESCE(pk.items_picked, 0)::int AS items_picked,
+        COALESCE(pa.orders_packed, 0)::int AS orders_packed,
+        COALESCE(pa.items_packed, 0)::int AS items_packed,
+        COALESCE(pa.damaged, 0)::int AS damaged,
+        (COALESCE(pa.missing, 0) + COALESCE(sh.short_qty, 0))::int AS missing,
+        COALESCE(pa.not_found, 0)::int AS not_found,
+        pt.avg_pick_ms, pa.avg_pack_ms
+      FROM days d
+      LEFT JOIN pick_d pk ON pk.day = d.day
+      LEFT JOIN pack_d pa ON pa.day = d.day
+      LEFT JOIN pick_t pt ON pt.day = d.day
+      LEFT JOIN short_d sh ON sh.day = d.day
+      ORDER BY d.day ASC`
+
+    const workerDailySql = Prisma.sql`
+      WITH ${this.ctes(r)}
+      SELECT to_char(${this.local(r, raw('at'))}::date, 'YYYY-MM-DD') AS day,
+        uid,
+        COUNT(*)::int AS orders_packed
+      FROM packs
+      GROUP BY 1, 2
+      ORDER BY 1 ASC`
+
+    const [
+      summaryCur,
+      summaryPrev,
+      baseWorkers,
+      late,
+      staff,
+      prepack,
+      dailyCur,
+      dailyPrev,
+      workerDaily,
+    ] = await Promise.all([
+      this.summaryQuery(r),
+      this.summaryQuery(rPrev),
+      this.workersQuery(r),
+      this.lateOrders(r),
+      this.staff(r.tenantId),
+      this.prepackStats(r),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(dailySql(r)),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(dailySql(rPrev)),
+      this.prisma.$queryRaw<Array<{ day: string; uid: string; orders_packed: number }>>(workerDailySql),
+    ])
+    const workers = await this.withPrepack(baseWorkers, prepack, staff)
+    const sc = summaryCur[0] ?? {}
+    const sp = summaryPrev[0] ?? {}
+    const curPacked = toInt(sc.orders_packed)
+    const prevPacked = toInt(sp.orders_packed)
+    const curPicked = toInt(sc.orders_picked)
+    const prevPicked = toInt(sp.orders_picked)
+    const curGap = toInt(sc.gap)
+    const prevGap = toInt(sp.gap)
+    const curDamaged = toInt(sc.damaged)
+    const prevDamaged = toInt(sp.damaged)
+    const curMissing = toInt(sc.missing) + toInt(sc.short_qty)
+    const prevMissing = toInt(sp.missing) + toInt(sp.short_qty)
+    const teamSpanMs = toInt(sc.team_span_ms)
+
+    const prevByDay = new Map(dailyPrev.map((row) => [String(row.day), row]))
+    const volume = dailyCur.map((row) => {
+      const day = String(row.day)
+      const p = prevByDay.get(day)
+      return {
+        day,
+        ordersPicked: toInt(row.orders_picked),
+        ordersPacked: toInt(row.orders_packed),
+        ordersPickedCompare: p ? toInt(p.orders_picked) : null,
+        ordersPackedCompare: p ? toInt(p.orders_packed) : null,
+        damaged: toInt(row.damaged),
+        missing: toInt(row.missing),
+        avgPickMs: toNum(row.avg_pick_ms),
+        avgPackMs: toNum(row.avg_pack_ms),
+        avgPickMsCompare: p ? toNum(p.avg_pick_ms) : null,
+        avgPackMsCompare: p ? toNum(p.avg_pack_ms) : null,
+      }
+    })
+
+    const packedByWorker = new Map<string, number>()
+    for (const row of workerDaily) {
+      packedByWorker.set(row.uid, (packedByWorker.get(row.uid) ?? 0) + toInt(row.orders_packed))
+    }
+    const topWorkerIds = [...packedByWorker.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([id]) => id)
+    const nameById = new Map(workers.map((w) => [w.userId, w.name]))
+    for (const id of topWorkerIds) {
+      if (!nameById.has(id)) nameById.set(id, id)
+    }
+    const workerKeys = topWorkerIds.map((id) => ({
+      key: `w_${id}`,
+      name: nameById.get(id) || id,
+    }))
+    const dayKeys = volume.map((v) => v.day)
+    const packedByDayWorker = new Map<string, number>()
+    for (const row of workerDaily) {
+      if (!topWorkerIds.includes(row.uid)) continue
+      packedByDayWorker.set(`${row.day}|${row.uid}`, toInt(row.orders_packed))
+    }
+    const packedByWorkerSeries = dayKeys.map((day) => {
+      const point: Record<string, string | number> = { day }
+      for (const id of topWorkerIds) {
+        point[`w_${id}`] = packedByDayWorker.get(`${day}|${id}`) ?? 0
+      }
+      return point
+    })
+
+    const timingMs = Date.now() - t0
+    this.logger.log(`[fulfillment] tenant=${r.tenantId} timingMs=${timingMs}`)
+
+    return {
+      range: { from: r.from, to: r.to, shift: r.shift, timezone: r.tz },
+      previous: { from: prev.from, to: prev.to },
+      timingMs,
+      settings: WMS_TEAM_DEFAULTS,
+      kpis: {
+        ordersPicked: kpiPair(curPicked, prevPicked),
+        ordersPacked: kpiPair(curPacked, prevPacked),
+        gap: kpiPair(curGap, prevGap),
+        damaged: kpiPair(curDamaged + curMissing, prevDamaged + prevMissing),
+        avgPickMs: kpiMs(toNum(sc.avg_pick_ms), toNum(sp.avg_pick_ms)),
+        avgPackMs: kpiMs(toNum(sc.avg_pack_ms), toNum(sp.avg_pack_ms)),
+        lateOrders: { value: late.count, delta: null },
+        ordersPerHour: {
+          value: perHour(curPacked || curPicked, teamSpanMs),
+          delta: null,
+        },
+      },
+      slim: {
+        late: { count: late.count, more: late.more, orders: late.orders },
+      },
+      series: {
+        volume,
+        packedByWorker: packedByWorkerSeries,
+        workerKeys,
+      },
+      workers,
+      filters: {
+        workers: staff.length
+          ? staff
+          : workers.map((w) => ({ userId: w.userId, name: w.name })),
+      },
+    }
+  }
+
   private async withPrepack(
     rows: Omit<WmsTeamWorkerRow, 'parcelsPrepacked' | 'handoutReturned' | 'handoutDamaged' | 'handoutMissing' | 'ordersFromParcels' | 'ordersPackedNormal'>[],
     prepack: Awaited<ReturnType<WmsTeamService['prepackStats']>>,

@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { AnalyticsHubPage } from '@/pages/analytics/AnalyticsHubPage'
 import { AnalyticsPrepPage } from '@/pages/analytics/AnalyticsPrepPage'
 import { AnalyticsReportPage } from '@/pages/analytics/AnalyticsReportPage'
-import { WmsTeamPage } from '@/pages/wms/team/WmsTeamPage'
+import { AnalyticsEntrepotPage } from '@/pages/analytics/AnalyticsEntrepotPage'
 
 const REPORT_TABS = [
   'overview',
@@ -144,7 +144,7 @@ export function AnalyticsWorkspacePage() {
             if (tab === 'overview') {
               return <AnalyticsHubPage embedded registerExport={registerExport} filters={filters} />
             }
-            if (tab === 'entrepot') return <WmsTeamPage />
+            if (tab === 'entrepot') return <AnalyticsEntrepotPage />
             if (tab === 'preparation' || tab === 'handout') return <AnalyticsPrepPage />
             return <AnalyticsReportPage reportPath={tab} />
           }}
