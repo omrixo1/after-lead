@@ -1,7 +1,6 @@
 import { cn } from '@/lib/utils'
 import type { CalendarEventDto } from '@/lib/calendar-api'
-import { formatTimeHm } from '@/lib/calendar-time'
-import { TONE_STYLE } from '@/components/calendar/calendar-tones'
+import { toneBarClass, toneBgClass } from '@/components/calendar/calendar-tones'
 import { useI18n } from '@/lib/i18n'
 
 export function CalendarEventBlock({
@@ -9,53 +8,84 @@ export function CalendarEventBlock({
   compact,
   style,
   staggerIndex = 0,
+  className,
+  selected,
+  column,
+  showSubtitle = true,
+  fill = false,
+  inline = false,
   onClick,
 }: {
   event: CalendarEventDto
   compact?: boolean
   style?: React.CSSProperties
   staggerIndex?: number
-  onClick?: () => void
+  className?: string
+  selected?: boolean
+  /** 0 = full / left half, 1 = right half when overlapping. */
+  column?: 0 | 1 | null
+  showSubtitle?: boolean
+  /** Parent handles top/height; event fills the box. */
+  fill?: boolean
+  /** Flow layout (list view) instead of absolute grid cell. */
+  inline?: boolean
+  onClick?: (ev: React.MouseEvent) => void
 }) {
-  const { locale } = useI18n()
-  const tone = TONE_STYLE[event.tone] ?? TONE_STYLE.info
-  const time =
-    event.allDay || !event.start
-      ? null
-      : formatTimeHm(new Date(event.start), locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN')
+  const { t } = useI18n()
+  const overdue = Boolean(event.meta?.overdue)
+  const subtitle =
+    typeof event.meta?.subtitle === 'string'
+      ? event.meta.subtitle
+      : null
 
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        'calendar-event-enter group flex w-full min-w-0 overflow-hidden rounded-lg text-start',
-        tone.bg,
-        compact ? 'gap-1.5 px-1.5 py-0.5' : 'gap-2 px-2 py-1',
+        'cal-ev calendar-event-enter',
+        toneBgClass(event.tone),
+        fill && 'is-fill',
+        (compact || inline) && 'is-inline',
+        compact && 'is-compact',
+        column === 0 && 'half',
+        column === 1 && 'half2',
+        selected && 'sel',
+        className,
       )}
       style={{
         ...style,
         animationDelay: `${Math.min(staggerIndex, 40) * 20}ms`,
-        borderInlineStartWidth: 3,
-        borderInlineStartStyle: 'solid',
-        borderInlineStartColor: 'transparent',
       }}
       data-tone={event.tone}
     >
-      <span className={cn('w-0.5 shrink-0 self-stretch rounded-full', tone.bar)} aria-hidden />
-      <span className="min-w-0 flex-1">
-        {/* typography-ignore — calendar event title 12/500 */}
-        <span className={cn('block truncate text-[12px] font-medium leading-4', tone.title)}>
-          {event.kind === 'task' ? (
-            <span className="me-1 inline-block size-3 rounded border border-content-secondary align-middle" />
-          ) : null}
-          {event.title}
-        </span>
-        {time && !compact ? (
-          // typography-ignore — calendar time 11 px secondary
-          <span className="block truncate text-[11px] leading-4 text-content-secondary">{time}</span>
-        ) : null}
-      </span>
+      {/* typography-ignore — calendar event title 11.5/600 */}
+      <b>{event.title}</b>
+      {showSubtitle && !compact && subtitle ? <small>{subtitle}</small> : null}
+      {overdue ? <span className="tag">{t('calendar.tag.overdue')}</span> : null}
+    </button>
+  )
+}
+
+/** All-day chip (single line + ellipsis). */
+export function CalendarAllDayChip({
+  event,
+  staggerIndex = 0,
+  onClick,
+}: {
+  event: CalendarEventDto
+  staggerIndex?: number
+  onClick?: (ev: React.MouseEvent) => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn('cal-chip calendar-event-enter', toneBgClass(event.tone))}
+      style={{ animationDelay: `${Math.min(staggerIndex, 40) * 20}ms` }}
+    >
+      <i className={toneBarClass(event.tone)} />
+      {event.title}
     </button>
   )
 }

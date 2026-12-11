@@ -67,18 +67,40 @@ export function daysInTunisMonth(d: Date): number {
 export function formatRangeLabel(from: Date, to: Date, locale: string): string {
   const a = tunisParts(from)
   const b = tunisParts(to)
-  const monthFmt = new Intl.DateTimeFormat(locale, { timeZone: CALENDAR_TZ, month: 'short' })
+  const monthFmt = new Intl.DateTimeFormat(locale, { timeZone: CALENDAR_TZ, month: 'long' })
+  if (a.y === b.y && a.m === b.m && a.day === b.day) {
+    return new Intl.DateTimeFormat(locale, {
+      timeZone: CALENDAR_TZ,
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(from)
+  }
   if (a.y === b.y && a.m === b.m) {
     return `${a.day} – ${b.day} ${monthFmt.format(from)} ${a.y}`
   }
   const full = new Intl.DateTimeFormat(locale, {
     timeZone: CALENDAR_TZ,
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric',
   })
   return `${full.format(from)} – ${full.format(to)}`
 }
+
+/** ISO week number (Mon-first) for a Tunis instant. */
+export function isoWeekNumber(d: Date): number {
+  const { y, m, day } = tunisParts(d)
+  const utc = Date.UTC(y, m - 1, day)
+  const date = new Date(utc)
+  const dayNum = date.getUTCDay() || 7
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum)
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
+  return Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
+}
+
+export const GRID_ROW_PX = 58
 
 export function formatTimeHm(d: Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, {

@@ -21,10 +21,11 @@ export type CalendarTone =
   | 'neutral'
   | 'violet'
 
+/** Mockup tones: rappels=warn, livraisons=info, ramassages=ok, dotations=vio… */
 export const SOURCE_TONE: Record<CalendarSource, CalendarTone> = {
-  callbacks: 'info',
-  deliveries: 'success',
-  pickups: 'warning',
+  callbacks: 'warning',
+  deliveries: 'info',
+  pickups: 'success',
   handouts: 'violet',
   purchases: 'caution',
   expenses: 'critical',

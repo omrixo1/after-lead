@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>After Lead — Calendrier (mockup)</title>
+<style>
+@import url('https://rsms.me/inter/inter.css');
+:root{
+  --shell:#0a0a0a; --panel:#f6f6f7; --card:#fff; --ink:#303030; --ink2:#616161; --ink3:#8a8a8a;
+  --line:rgba(0,0,0,.07); --line2:rgba(0,0,0,.045); --ring:0 0 0 1px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06);
+  --hover:rgba(0,0,0,.04); --accent:#f0582b;
+  --info-bg:#e3f6fb; --info-bar:#2bb3d6; --info-ink:#01596f;
+  --warn-bg:#fff1e3; --warn-bar:#f08c35; --warn-ink:#6f2e01;
+  --ok-bg:#e9f9df; --ok-bar:#46a31c; --ok-ink:#214b03;
+  --cau-bg:#fff8cf; --cau-bar:#d9b400; --cau-ink:#574100;
+  --cri-bg:#ffe9e7; --cri-bar:#e0453a; --cri-ink:#7e100c;
+  --vio-bg:#f1ecff; --vio-bar:#8a63f2; --vio-ink:#4a2a9e;
+  --neu-bg:#f1f1f1; --neu-bar:#9a9a9a; --neu-ink:#4a4a4a;
+}
+[data-theme=dark]{
+  --panel:#141414; --card:#1c1c1c; --ink:#e8e8e8; --ink2:#a6a6a6; --ink3:#7a7a7a;
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.05); --ring:0 0 0 1px rgba(255,255,255,.08);
+  --hover:rgba(255,255,255,.05);
+  --info-bg:rgba(140,225,248,.12); --info-bar:#8ce1f8; --info-ink:#bdeefb;
+  --warn-bg:rgba(255,191,128,.12); --warn-bar:#ffbf80; --warn-ink:#ffd9b3;
+  --ok-bg:rgba(179,247,130,.10); --ok-bar:#9be36a; --ok-ink:#cdf7ae;
+  --cau-bg:rgba(255,228,92,.11); --cau-bar:#ffe45c; --cau-ink:#fff0a3;
+  --cri-bg:rgba(255,160,150,.12); --cri-bar:#ff8a7e; --cri-ink:#ffc9c3;
+  --vio-bg:rgba(170,140,255,.13); --vio-bar:#a98cff; --vio-ink:#d8cbff;
+  --neu-bg:rgba(255,255,255,.07); --neu-bar:#8a8a8a; --neu-ink:#cfcfcf;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter var',Inter,system-ui,sans-serif;font-size:13px;line-height:20px;letter-spacing:-.01em;color:var(--ink);background:var(--shell);font-feature-settings:'calt' 0;height:900px;width:1440px;overflow:hidden;display:flex}
+/* sidebar */
+.side{width:220px;padding:10px 8px;color:#e3e3e3;display:flex;flex-direction:column;gap:2px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px;padding:4px 8px 12px;color:#fff}
+.brand i{width:20px;height:14px;background:var(--accent);clip-path:polygon(0 100%,45% 0,62% 0,100% 100%,75% 100%,53% 45%,28% 100%)}
+.search{height:32px;border-radius:10px;background:rgba(255,255,255,.08);color:#9a9a9a;display:flex;align-items:center;padding:0 10px;margin-bottom:10px;font-size:12px}
+.nav{height:30px;border-radius:10px;display:flex;align-items:center;padding:0 10px;gap:10px;color:#d4d4d4;font-size:13px}
+.nav.on{background:rgba(255,255,255,.11);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.nav .ic{width:14px;height:14px;border:1.5px solid #8f8f8f;border-radius:4px}
+.nav.sub{padding-left:30px;color:#b5b5b5}
+/* panel */
+.panel{flex:1;margin:4px 4px 4px 0;border-radius:16px;background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
+.top{height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line)}
+.crumb{display:flex;gap:8px;align-items:center;font-weight:500}
+.pill{white-space:nowrap;height:28px;border-radius:999px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;background:var(--card);box-shadow:var(--ring);color:var(--ink)}
+.pill.primary{background:#101010;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.3)}
+[data-theme=dark] .pill.primary{background:#f2f2f2;color:#101010}
+.body{flex:1;display:flex;gap:16px;padding:16px 20px 20px;min-height:0}
+/* left column */
+.left{width:252px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border-radius:16px;box-shadow:var(--ring)}
+.mini{padding:12px}
+.mini-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:600}
+.mini-h .arr{display:flex;gap:2px}
+.mini-h .arr span{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;color:var(--ink2)}
+.grid7{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11.5px}
+.grid7 .dow{color:var(--ink3);font-size:11px;height:22px;line-height:22px}
+.grid7 .d{height:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9px;position:relative;font-variant-numeric:tabular-nums}
+.grid7 .d.out{color:var(--ink3);opacity:.6}
+.grid7 .wk{background:var(--hover)}
+.grid7 .wk.first{border-radius:9px 0 0 9px}.grid7 .wk.last{border-radius:0 9px 9px 0}.grid7 .wk.mid{border-radius:0}
+.grid7 .d.today span{background:var(--accent);color:#fff;border-radius:999px;width:22px;height:22px;display:grid;place-items:center;font-weight:600}
+.grid7 .d i{position:absolute;bottom:3px;width:4px;height:4px;border-radius:9px;background:var(--ink3)}
+.sect{padding:12px}
+.sect h4{font-size:12px;font-weight:600;color:var(--ink2);margin:0 4px 6px;display:flex;justify-content:space-between}
+.cal{height:30px;display:flex;align-items:center;gap:9px;padding:0 6px;border-radius:9px;font-size:12.5px}
+.cal:hover{background:var(--hover)}
+.chk{width:16px;height:16px;border-radius:5px;display:grid;place-items:center;flex:none}
+.chk svg{width:10px;height:10px}
+.cal .n{margin-left:auto;color:var(--ink3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.cal.off{color:var(--ink3)}.cal.off .chk{background:transparent!important;box-shadow:inset 0 0 0 1.5px var(--ink3)}
+.today-item{display:flex;gap:10px;padding:7px 6px;border-radius:10px}
+.today-item .t{width:40px;color:var(--ink2);font-size:11.5px;font-variant-numeric:tabular-nums}
+.today-item b{font-weight:500;display:block;font-size:12.5px;line-height:17px}
+.today-item small{color:var(--ink3);font-size:11.5px}
+.today-item .bar{width:3px;border-radius:3px}
+.act{margin-top:4px;height:24px;border-radius:999px;padding:0 10px;font-size:11.5px;font-weight:500;display:inline-flex;align-items:center;background:var(--card);box-shadow:var(--ring)}
+/* main */
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.mhead{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.mhead h2{white-space:nowrap;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.mhead .sub{white-space:nowrap;color:var(--ink3);font-size:12px;font-weight:500}
+.iconbtn{width:28px;height:28px;border-radius:999px;display:grid;place-items:center;background:var(--card);box-shadow:var(--ring);color:var(--ink2)}
+.seg{display:inline-flex;background:var(--hover);border-radius:999px;padding:2px;gap:2px}
+.seg span{height:24px;padding:0 12px;border-radius:999px;display:flex;align-items:center;font-size:12px;font-weight:500;color:var(--ink2)}
+.seg span.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 1px rgba(0,0,0,.04)}
+.sbox{white-space:nowrap;overflow:hidden;height:28px;width:180px;border-radius:999px;background:var(--card);box-shadow:var(--ring);display:flex;align-items:center;padding:0 10px;color:var(--ink3);font-size:12px;gap:6px}
+.spacer{flex:1}
+/* week grid */
+.week{flex:1;display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr));grid-template-rows:auto auto 1fr;min-height:0}
+.dh{padding:10px 8px 8px;border-left:1px solid var(--line2);display:flex;align-items:baseline;gap:6px}
+.dh .dn{font-size:11.5px;color:var(--ink3);font-weight:500;text-transform:uppercase;letter-spacing:.02em}
+.dh .dd{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.dh.today .dd{background:var(--accent);color:#fff;border-radius:999px;min-width:28px;height:28px;display:inline-grid;place-items:center;font-size:14px}
+.dh.today .dn{color:var(--accent)}
+.dh.closed .dd,.dh.closed .dn{color:var(--ink3)}
+.allday-l{font-size:10.5px;color:var(--ink3);padding:6px 6px 0 0;text-align:right;line-height:13px;border-top:1px solid var(--line)}
+.allday{min-width:0;border-left:1px solid var(--line2);border-top:1px solid var(--line);padding:4px;display:flex;flex-direction:column;gap:3px;min-height:34px}
+.chip{height:22px;border-radius:7px;padding:0 8px;display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip i{width:6px;height:6px;border-radius:9px;flex:none}
+.hours{grid-column:1/-1;display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr));padding-top:8px;position:relative;overflow:hidden;border-top:1px solid var(--line)}
+.tcol{position:relative}
+.tcol div{height:58px;font-size:10.5px;color:var(--ink3);text-align:right;padding-right:8px;transform:translateY(-7px);font-variant-numeric:tabular-nums}
+.dcol{position:relative;border-left:1px solid var(--line2);background-image:repeating-linear-gradient(to bottom,var(--line) 0,var(--line) 1px,transparent 1px,transparent 58px),repeating-linear-gradient(to bottom,transparent 0,transparent 29px,var(--line2) 29px,var(--line2) 30px,transparent 30px,transparent 58px)}
+.dcol.closedcol{background-color:rgba(0,0,0,.018)}
+[data-theme=dark] .dcol.closedcol{background-color:rgba(255,255,255,.02)}
+.shade{position:absolute;left:0;right:0;background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line2) 6px 7px)}
+.ev{position:absolute;left:4px;right:4px;border-radius:9px;padding:5px 8px 5px 10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.ev::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
+.ev b{display:block;font-size:11.5px;font-weight:600;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev small{display:block;font-size:10.5px;line-height:14px;opacity:.8;font-variant-numeric:tabular-nums}
+.ev .tag{display:inline-flex;margin-top:3px;height:16px;padding:0 6px;border-radius:5px;font-size:10px;font-weight:600;align-items:center;background:rgba(255,255,255,.6)}
+[data-theme=dark] .ev .tag{background:rgba(0,0,0,.25)}
+.ev.half{right:calc(50% + 2px)}.ev.half2{left:calc(50% + 2px)}
+.now{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--accent);z-index:3}
+.now::before{content:'';position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:9px;background:var(--accent)}
+.nowlbl{position:absolute;right:4px;transform:translateY(-50%);background:var(--accent);color:#fff;font-size:10px;font-weight:600;padding:1px 5px;border-radius:6px;z-index:4;font-variant-numeric:tabular-nums}
+.t-info{background:var(--info-bg);color:var(--info-ink)}.t-info::before,.b-info{background:var(--info-bar)}
+.t-warn{background:var(--warn-bg);color:var(--warn-ink)}.t-warn::before,.b-warn{background:var(--warn-bar)}
+.t-ok{background:var(--ok-bg);color:var(--ok-ink)}.t-ok::before,.b-ok{background:var(--ok-bar)}
+.t-cau{background:var(--cau-bg);color:var(--cau-ink)}.t-cau::before,.b-cau{background:var(--cau-bar)}
+.t-cri{background:var(--cri-bg);color:var(--cri-ink)}.t-cri::before,.b-cri{background:var(--cri-bar)}
+.t-vio{background:var(--vio-bg);color:var(--vio-ink)}.t-vio::before,.b-vio{background:var(--vio-bar)}
+.t-neu{background:var(--neu-bg);color:var(--neu-ink)}.t-neu::before,.b-neu{background:var(--neu-bar)}
+.sel{outline:2px solid var(--info-bar);outline-offset:1px}
+.pop{position:absolute;width:340px;background:var(--card);border-radius:14px;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 12px 32px -8px rgba(0,0,0,.25);padding:14px;z-index:6}
+[data-theme=dark] .pop{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 16px 40px -8px rgba(0,0,0,.7)}
+.pop h5{font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center}
+.pop .row{display:flex;justify-content:space-between;color:var(--ink2);font-size:12px;margin-top:6px}
+.pop .row b{color:var(--ink);font-weight:500}
+.pop .acts{display:flex;gap:6px;margin-top:12px}
+</style>
+</head>
+<body>
+<aside class="side">
+  <div class="brand"><i></i>After Lead</div>
+  <div class="search">Rechercher<span style="margin-left:auto">⌘K</span></div>
+  <div class="nav"><span class="ic"></span>Accueil</div>
+  <div class="nav on"><span class="ic" style="border-color:#fff"></span>Calendrier</div>
+  <div class="nav"><span class="ic"></span>Commandes</div>
+  <div class="nav sub">Appels à confirmer</div>
+  <div class="nav sub">Commandes</div>
+  <div class="nav"><span class="ic"></span>Entrepôt</div>
+  <div class="nav sub">Préparation</div>
+  <div class="nav sub">Réception</div>
+  <div class="nav"><span class="ic"></span>Expédition</div>
+  <div class="nav"><span class="ic"></span>Produits</div>
+  <div class="nav"><span class="ic"></span>Finance</div>
+  <div class="nav"><span class="ic"></span>Analytique</div>
+</aside>
+<section class="panel">
+  <div class="top">
+    <div class="crumb">▦ Calendrier</div>
+    <div style="display:flex;gap:8px"><span class="pill">✦ Demander à l'IA</span><span class="pill">Scanner</span></div>
+  </div>
+  <div class="body">
+    <div class="left">
+      <span class="pill primary" style="height:34px;justify-content:center;font-size:13px">＋ Nouvel événement</span>
+      <div class="card mini">
+        <div class="mini-h">Décembre 2026<div class="arr"><span>‹</span><span>›</span></div></div>
+        <div class="grid7" id="mini"></div>
+      </div>
+      <div class="card sect">
+        <h4>Calendriers <span style="font-weight:500;color:var(--ink3)">Tout masquer</span></h4>
+        <div id="cals"></div>
+      </div>
+      <div class="card sect" style="flex:1">
+        <h4>Aujourd'hui · ven. 11 déc.</h4>
+        <div class="today-item"><span class="bar b-warn"></span><span class="t">09:30</span><div><b>Rappeler #1063 · Mohamed</b><small>À rappeler · 2ᵉ tentative</small><br><span class="act">Appeler</span></div></div>
+        <div class="today-item"><span class="bar b-ok"></span><span class="t">14:00</span><div><b>Ramassage Intigo</b><small>12 colis · MAN-20261211-001</small></div></div>
+        <div class="today-item"><span class="bar b-vio"></span><span class="t">16:00</span><div><b>Point équipe confirmation</b><small>Dali, Agent Boutique</small></div></div>
+      </div>
+    </div>
+    <div class="card main">
+      <div class="mhead">
+        <span class="iconbtn">‹</span><span class="iconbtn">›</span>
+        <span class="pill">Aujourd'hui</span>
+        <div style="margin-left:6px"><h2>7 – 13 décembre 2026</h2></div>
+        <span class="sub">Semaine 50</span>
+        <span class="spacer"></span>
+        <span class="sbox">⌕ Rechercher…</span>
+        <span class="iconbtn">⚲</span>
+        <div class="seg"><span>Jour</span><span class="on">Semaine</span><span>Mois</span><span>Liste</span></div>
+      </div>
+      <div class="week" id="week"></div>
+    </div>
+  </div>
+</section>
+<script>
+const days=[['lun.',7],['mar.',8],['mer.',9],['jeu.',10],['ven.',11],['sam.',12],['dim.',13]];
+const TODAY=4, START=7, ROW=58;
+// mini month
+const mini=document.getElementById('mini');
+['L','M','M','J','V','S','D'].forEach(d=>mini.insertAdjacentHTML('beforeend',`<div class="dow">${d}</div>`));
+const cells=[30,...Array.from({length:31},(_,i)=>i+1),1,2,3];
+const dots=new Set([1,2,3,7,8,9,10,11,14,15,17]);
+cells.forEach((n,i)=>{const out=(i===0)||(i>31);const inWk=!out&&n>=7&&n<=13;const cls=['d',out?'out':'',inWk?'wk':'',n===7&&inWk?'first':'',n===13&&inWk?'last':'',inWk&&n>7&&n<13?'mid':'',n===11&&!out?'today':''].join(' ');
+mini.insertAdjacentHTML('beforeend',`<div class="${cls}">${n===11&&!out?'<span>11</span>':n}${dots.has(n)&&!out&&n!==11?'<i></i>':''}</div>`)});
+// calendars
+const cals=[['Rappels clients','warn',6],['Livraisons programmées','info',2],['Ramassages','ok',4],['Dotations','vio',3],['Réceptions fournisseurs','cau',1],['Dépenses récurrentes','cri',1],['Jours fermés & fériés','neu',1],['Mes événements','info',2,true],['Équipe','vio',1,true]];
+const cs=document.getElementById('cals');
+cals.forEach(([n,t,c,alt],i)=>cs.insertAdjacentHTML('beforeend',`<div class="cal ${i===6?'':''}"><span class="chk b-${t}" style="${alt?'opacity:.75':''}"><svg viewBox="0 0 10 10"><path d="M2 5.2 4.2 7.3 8 2.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>${n}<span class="n">${c}</span></div>`));
+// week grid
+const w=document.getElementById('week');
+w.insertAdjacentHTML('beforeend','<div></div>');
+days.forEach(([d,n],i)=>w.insertAdjacentHTML('beforeend',`<div class="dh ${i===TODAY?'today':''} ${i===6?'closed':''}"><span class="dn">${d}</span><span class="dd">${n}</span></div>`));
+w.insertAdjacentHTML('beforeend','<div class="allday-l">Journée</div>');
+const allday={0:[['info','#1062 · livrer à partir du 7'] ],2:[['cau','Achat PO-0012 · Atlas Wax']],3:[['info','#1065 · livraison programmée']],6:[['neu','Fermé · dimanche']]};
+days.forEach((_,i)=>{w.insertAdjacentHTML('beforeend',`<div class="allday">${(allday[i]||[]).map(([t,l])=>`<div class="chip t-${t}"><i class="b-${t}"></i>${l}</div>`).join('')}</div>`)});
+let hours='<div class="hours"><div class="tcol">';
+for(let h=START;h<=20;h++)hours+=`<div>${String(h).padStart(2,'0')}:00</div>`;
+hours+='</div>';
+const ev={
+ 0:[[9,0,9.5,'warn','Rappel · #1058 · dali','09:00 – 09:30'],[11,0,12,'vio','Dotation · Ahmed','Matin · 5 u'],[14,0,15,'ok','Ramassage Intigo','14:00 · 8 colis']],
+ 1:[[9.5,0,10,'warn','Rappel · #1061 · Manel','09:30'],[10.5,0,11.5,'info','Onboarding agent','Mes événements'],[14,0,15,'ok','Ramassage Shipper','14:30 · 3 colis'],[17,0,18,'cri','Loyer entrepôt','1 200 TND']],
+ 2:[[9,0,10,'vio','Dotation · Agent Boutique','Matin · 5 u'],[11,0,11.5,'warn','Rappel · #1063 · Mohamed','11:00'],[14,0,15,'ok','Ramassage Intigo','14:00 · 12 colis']],
+ 3:[[8.5,0,9,'warn','Rappel · #1064 · Testing D','08:30'],[10,0,12,'info','Réunion fournisseur','La Soukra · Dali'],[15,0,16,'ok','Ramassage Intigo','15:00 · 6 colis']],
+ 4:[[9.5,0,10,'warn','Rappel · #1063 · Mohamed','09:30 · 2ᵉ tentative','sel'],[11,0,12.5,'vio','Dotation · Ahmed','depuis 8 déc. · à clôturer'],[14,0,15,'ok','Ramassage Intigo','14:00 · 12 colis'],[16,0,17,'vio','Point équipe confirmation','Dali, Agent Boutique']],
+ 5:[[10,0,11,'warn','Rappel · #1066 · dali','10:00'],[12,0,13,'info','Inventaire tournant','Rayon A']],
+ 6:[]
+};
+days.forEach((_,i)=>{
+  let col=`<div class="dcol ${i===6?'closedcol':''}" style="height:${(20-START+1)*ROW}px">`;
+  col+=`<div class="shade" style="top:0;height:${(9-START)*ROW}px;opacity:.6"></div><div class="shade" style="top:${(18-START)*ROW}px;height:${3*ROW}px;opacity:.6"></div>`;
+  (ev[i]||[]).forEach(([s,_,e,t,title,sub,x])=>{const top=(s-START)*ROW+1,h=Math.max(26,(e-s)*ROW-3);
+    col+=`<div class="ev t-${t} ${x||''}" style="top:${top}px;height:${h}px"><b>${title}</b>${h>34?`<small>${sub}</small>`:''}${t==='vio'&&title.includes('Ahmed')&&i===TODAY?'<span class="tag">À clôturer</span>':''}</div>`});
+  if(i===TODAY){const y=(18.57-START)*ROW;col+=`<div class="now" style="top:${y}px"></div><div class="nowlbl" style="top:${y}px">18:34</div>`;
+    col+=`<div class="pop" style="top:${(9.5-START)*ROW+40}px;left:-150px"><h5><span class="chk b-warn" style="width:10px;height:10px;border-radius:9px"></span>Rappeler #1063 · Mohamed</h5>
+    <div class="row"><span>Quand</span><b>ven. 11 déc. · 09:30</b></div><div class="row"><span>Tentative</span><b>2 / 5 · Plan de relance</b></div><div class="row"><span>Téléphone</span><b>58 768 576</b></div><div class="row"><span>Montant</span><b>49,950 TND</b></div>
+    <div class="acts"><span class="pill primary">Appeler</span><span class="pill">Ouvrir la commande</span><span class="pill">Reporter</span></div></div>`}
+  col+='</div>';hours+=col;});
+hours+='</div>';
+w.insertAdjacentHTML('beforeend',hours);
+</script>
+</body>
+</html>

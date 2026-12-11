@@ -1,16 +1,18 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, IconButton, SegmentedControl, surface, toast } from '@afterlead/ui'
+import { AnimatedTabs, SkeletonBar, toast } from '@afterlead/ui'
 import { ChevronLeft, ChevronRight, Filter, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
-import { CalendarEventBlock } from '@/components/calendar/CalendarEventBlock'
+import { CalendarAllDayChip, CalendarEventBlock } from '@/components/calendar/CalendarEventBlock'
 import { CalendarEventModal, type EventDraft } from '@/components/calendar/CalendarEventModal'
-import { TONE_DOT } from '@/components/calendar/calendar-tones'
+import { CalendarPopover } from '@/components/calendar/CalendarPopover'
+import '@/components/calendar/calendar.css'
+import { TONE_CLASS, toneBarClass } from '@/components/calendar/calendar-tones'
 import { useShellLayoutMode } from '@/components/layout/use-breakpoint'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { SkeletonBar } from '@afterlead/ui'
 import {
   ALL_CALENDAR_SOURCES,
   createCalendarEvent,
@@ -21,16 +23,19 @@ import {
   updateCalendarEvent,
   type CalendarEventDto,
   type CalendarSource,
+  type CalendarTone,
 } from '@/lib/calendar-api'
 import {
   CALENDAR_TZ,
   GRID_END_H,
+  GRID_ROW_PX,
   GRID_START_H,
   SLOT_MIN,
   addTunisDays,
   daysInTunisMonth,
   formatRangeLabel,
   formatTimeHm,
+  isoWeekNumber,
   minutesFromGridStart,
   startOfTunisDay,
   startOfTunisMonth,
@@ -38,8 +43,8 @@ import {
   tunisDateKey,
   tunisParts,
 } from '@/lib/calendar-time'
+import { weekdayKey } from '@/lib/confirmation-schedule'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
@@ -59,11 +64,28 @@ const SOURCE_LABEL: Record<CalendarSource, MessageKey> = {
   team: 'calendar.source.team',
 }
 
+const SOURCE_TONE: Record<CalendarSource, CalendarTone> = {
+  callbacks: 'warning',
+  deliveries: 'info',
+  pickups: 'success',
+  handouts: 'violet',
+  purchases: 'caution',
+  expenses: 'critical',
+  closed: 'neutral',
+  personal: 'info',
+  team: 'violet',
+}
+
+function sourceChkClass(s: CalendarSource): string {
+  return toneBarClass(SOURCE_TONE[s])
+}
+
 function readSources(): CalendarSource[] {
   try {
     const raw = localStorage.getItem('calendarSources')
     if (!raw) return [...ALL_CALENDAR_SOURCES]
     const parsed = JSON.parse(raw) as CalendarSource[]
+    if (!parsed.length) return []
     return parsed.filter((s) => ALL_CALENDAR_SOURCES.includes(s))
   } catch {
     return [...ALL_CALENDAR_SOURCES]
@@ -72,6 +94,47 @@ function readSources(): CalendarSource[] {
 
 function eventRawId(id: string) {
   return id.startsWith('ev:') ? id.slice(3).split(':')[0]! : id
+}
+
+function isClosedDay(d: Date, workDays?: string[]): boolean {
+  if (!workDays?.length) return false
+  return !workDays.includes(weekdayKey(d, CALENDAR_TZ))
+}
+
+function overlapColumns(events: CalendarEventDto[]): Map<string, 0 | 1> {
+  const sorted = [...events].sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())
+  const out = new Map<string, 0 | 1>()
+  const active: { id: string; end: number; col: 0 | 1 }[] = []
+
+  for (const e of sorted) {
+    const start = minutesFromGridStart(new Date(e.start))
+    const endMin = e.end
+      ? minutesFromGridStart(new Date(e.end))
+      : start + (e.kind === 'task' ? 30 : 60)
+    const ongoing = active.filter((a) => a.end > start)
+    const used = new Set(ongoing.map((a) => a.col))
+    let col: 0 | 1 = 0
+    if (used.has(0) && !used.has(1)) col = 1
+    out.set(e.id, col)
+    active.length = 0
+    active.push(...ongoing, { id: e.id, end: endMin, col })
+  }
+  return out
+}
+
+function CalCheckSvg() {
+  return (
+    <svg viewBox="0 0 10 10" aria-hidden>
+      <path
+        d="M2 5.2 4.2 7.3 8 2.8"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
 }
 
 export function CalendarPage() {
@@ -93,7 +156,11 @@ export function CalendarPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [modalStart, setModalStart] = useState<string | undefined>()
   const [editing, setEditing] = useState<CalendarEventDto | null>(null)
+  const [popover, setPopover] = useState<{ event: CalendarEventDto; x: number; y: number } | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLDivElement>(null)
+
+  const fetchSources = sources.length ? sources : ALL_CALENDAR_SOURCES
 
   useEffect(() => {
     if (phone && (view === 'week' || view === 'month')) setView('day')
@@ -118,7 +185,7 @@ export function CalendarPage() {
       ? queryKeys.calendar.range(scope, {
           from: range.from.toISOString(),
           to: range.to.toISOString(),
-          sources: sources.join(','),
+          sources: fetchSources.join(','),
           boutiqueId: boutiqueId ?? null,
         })
       : ['calendar', 'idle'],
@@ -129,7 +196,7 @@ export function CalendarPage() {
       fetchCalendarRange(token!, {
         from: range.from.toISOString(),
         to: range.to.toISOString(),
-        sources,
+        sources: fetchSources,
         boutiqueId,
       }),
   })
@@ -144,20 +211,20 @@ export function CalendarPage() {
         queryKey: queryKeys.calendar.range(scope, {
           from: from.toISOString(),
           to: to.toISOString(),
-          sources: sources.join(','),
+          sources: fetchSources.join(','),
           boutiqueId: boutiqueId ?? null,
         }),
         queryFn: () =>
           fetchCalendarRange(token, {
             from: from.toISOString(),
             to: to.toISOString(),
-            sources,
+            sources: fetchSources,
             boutiqueId,
           }),
         staleTime: 60_000,
       })
     }
-  }, [token, scope, q.data, range, sources, boutiqueId, qc])
+  }, [token, scope, q.data, range, fetchSources, boutiqueId, qc])
 
   useEffect(() => {
     if (!token) return
@@ -189,8 +256,10 @@ export function CalendarPage() {
       if ((e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')) return
       const k = e.key.toLowerCase()
       if (k === 't') setCursor(new Date())
-      else if (k === 'j' || k === 'arrowleft') setCursor((c) => addTunisDays(c, view === 'month' ? -30 : view === 'day' ? -1 : -7))
-      else if (k === 'k' || k === 'arrowright') setCursor((c) => addTunisDays(c, view === 'month' ? 30 : view === 'day' ? 1 : 7))
+      else if (k === 'j' || k === 'arrowleft')
+        setCursor((c) => addTunisDays(c, view === 'month' ? -30 : view === 'day' ? -1 : -7))
+      else if (k === 'k' || k === 'arrowright')
+        setCursor((c) => addTunisDays(c, view === 'month' ? 30 : view === 'day' ? 1 : 7))
       else if (k === 'd' && !phone) setView('day')
       else if (k === 'w' && !phone) setView('week')
       else if (k === 'm' && !phone) setView('month')
@@ -199,7 +268,7 @@ export function CalendarPage() {
         setEditing(null)
         setModalStart(new Date().toISOString())
         setModalOpen(true)
-      }
+      } else if (k === 'escape') setPopover(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -209,18 +278,56 @@ export function CalendarPage() {
     if (!gridRef.current || (view !== 'week' && view !== 'day')) return
     const now = minutesFromGridStart(new Date())
     if (now < 0) return
-    gridRef.current.scrollTop = Math.max(0, (now / SLOT_MIN) * 28 - 80)
+    const slotPx = GRID_ROW_PX / 2
+    gridRef.current.scrollTop = Math.max(0, (now / SLOT_MIN) * slotPx - 80)
   }, [view, range.from])
 
+  useEffect(() => {
+    if (!popover) return
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest('.cal-pop')) return
+      setPopover(null)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [popover])
+
+  const rawEvents = q.data?.events ?? []
+
+  const sourceCounts = useMemo(() => {
+    const counts = Object.fromEntries(ALL_CALENDAR_SOURCES.map((s) => [s, 0])) as Record<
+      CalendarSource,
+      number
+    >
+    for (const e of rawEvents) counts[e.source] = (counts[e.source] ?? 0) + 1
+    return counts
+  }, [rawEvents])
+
   const events = useMemo(() => {
-    const list = q.data?.events ?? []
+    let list =
+      sources.length === 0
+        ? []
+        : sources.length === ALL_CALENDAR_SOURCES.length
+          ? rawEvents
+          : rawEvents.filter((e) => sources.includes(e.source))
     const s = search.trim().toLowerCase()
-    if (!s) return list
-    return list.filter((e) => e.title.toLowerCase().includes(s))
-  }, [q.data?.events, search])
+    if (s) list = list.filter((e) => e.title.toLowerCase().includes(s))
+    return list
+  }, [rawEvents, sources, search])
 
   const todayKey = tunisDateKey(new Date())
   const todayEvents = events.filter((e) => tunisDateKey(new Date(e.start)) === todayKey)
+
+  const todayAsideLabel = useMemo(() => {
+    const datePart = new Intl.DateTimeFormat(dateLocale, {
+      timeZone: CALENDAR_TZ,
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    }).format(new Date())
+    return `${t('calendar.today')} · ${datePart}`
+  }, [t, dateLocale])
 
   const saveMut = useMutation({
     mutationFn: async (draft: EventDraft) => {
@@ -284,21 +391,30 @@ export function CalendarPage() {
     onError: (err: Error) => toast.error(err.message),
   })
 
+  function persistSources(next: CalendarSource[]) {
+    localStorage.setItem('calendarSources', JSON.stringify(next))
+    setSources(next)
+  }
+
   function toggleSource(s: CalendarSource) {
     setSources((prev) => {
       const next = prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]
-      const final = next.length ? next : [...ALL_CALENDAR_SOURCES]
-      localStorage.setItem('calendarSources', JSON.stringify(final))
-      return final
+      localStorage.setItem('calendarSources', JSON.stringify(next))
+      return next
     })
   }
 
-  function openEvent(ev: CalendarEventDto) {
-    if (ev.editable || ev.source === 'personal' || ev.source === 'team') {
-      setEditing(ev)
-      setModalOpen(true)
-      return
-    }
+  function openPopover(ev: CalendarEventDto, clientX: number, clientY: number) {
+    const pad = 12
+    const w = 340
+    const maxX = (typeof window !== 'undefined' ? window.innerWidth : 1440) - w - pad
+    const x = Math.min(Math.max(pad, clientX), maxX)
+    const y = Math.min(clientY, (typeof window !== 'undefined' ? window.innerHeight : 900) - 280)
+    setPopover({ event: ev, x, y })
+  }
+
+  function popoverNav(ev: CalendarEventDto) {
+    setPopover(null)
     if (ev.href?.kind === 'order') navigate(`/app/orders?orderId=${ev.href.id}`)
     else if (ev.href?.kind === 'handout') navigate('/app/wms/dotations')
     else if (ev.href?.kind === 'manifest') navigate('/app/orders/expedition')
@@ -307,24 +423,37 @@ export function CalendarPage() {
 
   function step(dir: -1 | 1) {
     if (view === 'day') setCursor((c) => addTunisDays(c, dir))
-    else if (view === 'month') setCursor((c) => addTunisDays(startOfTunisMonth(c), dir * daysInTunisMonth(c)))
+    else if (view === 'month')
+      setCursor((c) => addTunisDays(startOfTunisMonth(c), dir * daysInTunisMonth(c)))
     else setCursor((c) => addTunisDays(c, dir * 7))
   }
 
   const loading = q.isPending && !q.data
   const callHours = q.data?.callHours
+  const allSourcesVisible = sources.length === ALL_CALENDAR_SOURCES.length
+  const rangeEndIncl = addTunisDays(range.to, -1)
+  const weekNum = view === 'week' || view === 'list' ? isoWeekNumber(range.from) : null
+
+  const viewItems = (phone ? (['day', 'list'] as View[]) : (['day', 'week', 'month', 'list'] as View[])).map(
+    (id) => ({
+      id,
+      label: t(
+        id === 'day'
+          ? 'calendar.view.day'
+          : id === 'week'
+            ? 'calendar.view.week'
+            : id === 'month'
+              ? 'calendar.view.month'
+              : 'calendar.view.list',
+      ),
+    }),
+  )
 
   const leftCol = (
-    <aside
-      className={cn(
-        'flex shrink-0 flex-col gap-4 border-e border-surface-border bg-surface-1 p-4',
-        phone ? 'w-full border-e-0' : 'w-[260px]',
-      )}
-    >
-      <Button
+    <aside className={cn('flex w-full shrink-0 flex-col gap-3', phone ? '' : 'w-[252px]')}>
+      <button
         type="button"
-        variant="primary"
-        className="w-full"
+        className="cal-pill primary flex h-[34px] w-full items-center justify-center text-[13px] font-medium" // typography-ignore — calendar mockup
         onClick={() => {
           setEditing(null)
           setModalStart(new Date().toISOString())
@@ -332,156 +461,221 @@ export function CalendarPage() {
         }}
       >
         {t('calendar.create')}
-      </Button>
+      </button>
       <MiniMonth
         cursor={cursor}
         selectedWeekStart={startOfTunisWeek(cursor)}
-        eventDays={new Set(events.map((e) => tunisDateKey(new Date(e.start))))}
+        eventDays={new Set(rawEvents.map((e) => tunisDateKey(new Date(e.start))))}
         onSelect={(d) => setCursor(d)}
+        onMonthStep={(dir) => {
+          const ms = startOfTunisMonth(cursor)
+          setCursor(addTunisDays(ms, dir === -1 ? -1 : daysInTunisMonth(cursor)))
+        }}
         locale={dateLocale}
+        prevLabel={t('calendar.prev')}
+        nextLabel={t('calendar.next')}
       />
-      <div>
-        <p className="mb-2 text-label text-content-secondary">{t('calendar.calendars')}</p>
-        <ul className="flex flex-col gap-1.5">
-          {ALL_CALENDAR_SOURCES.map((s) => (
-            <li key={s}>
-              <label className="flex cursor-pointer items-center gap-2 text-body-sm text-content">
-                <input
-                  type="checkbox"
-                  checked={sources.includes(s)}
-                  onChange={() => toggleSource(s)}
-                  className="size-3.5 accent-neutral-900"
-                />
-                <span className={cn('size-2.5 rounded-full', TONE_DOT[s === 'team' ? 'violet' : s === 'personal' ? 'info' : sourceTone(s)])} />
+      <div className="cal-card sect p-3">
+        <h4 className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-semibold text-[color:var(--cal-ink2)]"> // typography-ignore — calendar mockup
+          {t('calendar.calendars')}
+          <button
+            type="button"
+            className="font-medium text-[color:var(--cal-ink3)]"
+            onClick={() =>
+              allSourcesVisible ? persistSources([]) : persistSources([...ALL_CALENDAR_SOURCES])
+            }
+          >
+            {allSourcesVisible ? t('calendar.hideAll') : t('calendar.showAll')}
+          </button>
+        </h4>
+        <div className="flex flex-col">
+          {ALL_CALENDAR_SOURCES.map((s) => {
+            const on = sources.includes(s)
+            const dim = s === 'personal' || s === 'team'
+            return (
+              <button
+                key={s}
+                type="button"
+                className={cn('cal-src', !on && 'is-off')}
+                onClick={() => toggleSource(s)}
+              >
+                <span
+                  className={cn('cal-chk', sourceChkClass(s), !on && 'off')}
+                  style={dim && on ? { opacity: 0.75 } : undefined}
+                >
+                  {on ? <CalCheckSvg /> : null}
+                </span>
                 {t(SOURCE_LABEL[s])}
-              </label>
-            </li>
-          ))}
-        </ul>
+                <span className="cal-src-n">{sourceCounts[s]}</span>
+              </button>
+            )
+          })}
+        </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <p className="mb-2 text-label text-content-secondary">{t('calendar.today')}</p>
+      <div className="cal-card sect flex min-h-0 flex-1 flex-col overflow-auto p-3">
+        <h4 className="mb-1 px-1 text-[12px] font-semibold text-[color:var(--cal-ink2)]">{todayAsideLabel}</h4> // typography-ignore — calendar mockup
         {todayEvents.length === 0 ? (
-          <p className="text-body-sm text-content-secondary">{t('calendar.empty.today')}</p>
+          <p className="px-1 text-[12px] text-[color:var(--cal-ink3)]">{t('calendar.empty.today')}</p> // typography-ignore — calendar mockup
         ) : (
-          <ul className="flex flex-col gap-1.5">
-            {todayEvents.slice(0, 12).map((e) => (
-              <li key={e.id} className="flex items-start gap-2">
-                <button type="button" className="min-w-0 flex-1 text-start" onClick={() => openEvent(e)}>
-                  <span className="text-details text-content-secondary">
-                    {e.allDay ? t('calendar.allDay') : formatTimeHm(new Date(e.start), dateLocale)}
-                  </span>
-                  <span className="ms-1 inline-block size-1.5 rounded-full align-middle" style={{}} />
-                  <span className={cn('ms-1 inline-block size-1.5 rounded-full align-middle', TONE_DOT[e.tone])} />
-                  <span className="ms-1 text-body-sm text-content">{e.title}</span>
-                </button>
-                {e.source === 'callbacks' && e.href?.id ? (
-                  <Link
-                    to={`/app/orders/confirmation?orderId=${e.href.id}`}
-                    className="shrink-0 text-details text-brand-orange"
+          <ul className="flex flex-col">
+            {todayEvents.slice(0, 12).map((e) => {
+              const subtitle =
+                typeof e.meta?.subtitle === 'string' ? e.meta.subtitle : null
+              const toneKey = TONE_CLASS[e.tone] ?? 'info'
+              return (
+                <li key={e.id}>
+                  <button
+                    type="button"
+                    className="today-item flex w-full gap-2.5 rounded-[10px] p-1.5 text-start hover:bg-[var(--cal-hover)]"
+                    onClick={(ev) => openPopover(e, ev.clientX, ev.clientY)}
                   >
-                    {t('calendar.call')}
-                  </Link>
-                ) : null}
-              </li>
-            ))}
+                    <span className={cn('bar mt-0.5 w-[3px] shrink-0 rounded-[3px]', `b-${toneKey}`)} />
+                    <span className="t w-10 shrink-0 text-[11.5px] tabular-nums text-[color:var(--cal-ink2)]">
+                      {e.allDay ? t('calendar.allDay') : formatTimeHm(new Date(e.start), dateLocale)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <b className="block text-[12.5px] font-medium leading-[17px] text-[color:var(--cal-ink)]">
+                        {e.title}
+                      </b>
+                      {subtitle ? (
+                        <small className="block text-[11.5px] text-[color:var(--cal-ink3)]">{subtitle}</small>
+                      ) : null}
+                      {e.source === 'callbacks' && e.href?.id ? (
+                        <Link
+                          to={`/app/orders/confirmation?orderId=${e.href.id}`}
+                          className="act mt-1 inline-flex h-6 items-center rounded-full px-2.5 text-[11.5px] font-medium shadow-[var(--cal-ring)]"
+                          onClick={(ev) => ev.stopPropagation()}
+                        >
+                          {t('calendar.call')}
+                        </Link>
+                      ) : null}
+                    </div>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
     </aside>
   )
 
+  const selectedId = popover?.event.id ?? null
+
   return (
-    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-surface-1">
-      {!phone ? leftCol : null}
-      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', surface.card, 'm-3 overflow-hidden rounded-[20px] shadow-card')}>
-        <header className="flex flex-wrap items-center gap-2 border-b border-surface-border px-4 py-3">
-          {phone ? (
-            <Button type="button" size="sm" variant="secondary" onClick={() => setSheetOpen(true)}>
-              {t('calendar.sheet.calendars')}
-            </Button>
-          ) : null}
-          <div className="flex items-center gap-1">
-            <IconButton type="button" size="icon-sm" variant="tertiary" label={t('calendar.prev')} onClick={() => step(-1)} icon={<ChevronLeft className="size-4" />} />
-            <IconButton type="button" size="icon-sm" variant="tertiary" label={t('calendar.next')} onClick={() => step(1)} icon={<ChevronRight className="size-4" />} />
-          </div>
-          <p className="text-body-md font-medium text-content">
-            {formatRangeLabel(range.from, addTunisDays(range.to, -1), dateLocale)}
-          </p>
-          <Button type="button" size="sm" variant="secondary" onClick={() => setCursor(new Date())}>
-            {t('calendar.today')}
-          </Button>
-          <div className="ms-auto flex flex-wrap items-center gap-2">
-            <SegmentedControl
-              variant="pill"
-              value={view}
-              onChange={(v) => setView(v as View)}
-              items={(phone ? (['day', 'list'] as View[]) : (['day', 'week', 'month', 'list'] as View[])).map(
-                (id) => ({
-                  id,
-                  label: t(
-                    id === 'day'
-                      ? 'calendar.view.day'
-                      : id === 'week'
-                        ? 'calendar.view.week'
-                        : id === 'month'
-                          ? 'calendar.view.month'
-                          : 'calendar.view.list',
-                  ),
-                }),
-              )}
+    <div className="calendar-page flex h-full min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 gap-4 p-4 px-5 pb-5">
+        {!phone ? leftCol : null}
+        <div ref={mainRef} className="cal-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <header className="mhead flex flex-wrap items-center gap-2.5 border-b border-[color:var(--cal-line)] px-4 py-3.5">
+            {phone ? (
+              <button
+                type="button"
+                className="cal-pill"
+                onClick={() => setSheetOpen(true)}
+              >
+                {t('calendar.sheet.calendars')}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="cal-iconbtn"
+              aria-label={t('calendar.prev')}
+              onClick={() => step(-1)}
+            >
+              <ChevronLeft className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className="cal-iconbtn"
+              aria-label={t('calendar.next')}
+              onClick={() => step(1)}
+            >
+              <ChevronRight className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className="cal-pill ms-0"
+              onClick={() => setCursor(new Date())}
+            >
+              {t('calendar.today')}
+            </button>
+            <MotionTitle
+              title={formatRangeLabel(range.from, rangeEndIncl, dateLocale)}
+              weekNum={weekNum}
+              weekLabel={weekNum != null ? t('calendar.weekOf', { n: weekNum }) : null}
             />
-            <Filter className="size-4 text-content-secondary" aria-hidden />
-            <div className="relative">
-              <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-content-secondary" />
+            <span className="spacer min-w-2 flex-1" />
+            <label className="cal-pill relative flex h-7 w-[180px] items-center gap-1.5 px-2.5 text-[12px] text-[color:var(--cal-ink3)]"> // typography-ignore — calendar mockup
+              <Search className="size-3.5 shrink-0" aria-hidden />
               <input
-                className="h-8 w-40 rounded-full border border-surface-border bg-surface-1 pe-3 ps-7 text-body-sm"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[12px] text-[color:var(--cal-ink)] outline-none placeholder:text-[color:var(--cal-ink3)]" // typography-ignore — calendar mockup
                 placeholder={t('calendar.search.placeholder')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label={t('calendar.search')}
               />
-            </div>
-          </div>
-        </header>
+            </label>
+            <button type="button" className="cal-iconbtn" aria-label={t('calendar.filter')}>
+              <Filter className="size-3.5" />
+            </button>
+            <AnimatedTabs
+              className="cal-seg"
+              // typography-ignore — calendar mockup
+              itemClassName="h-6 px-3 py-0 text-[12px] font-medium text-[color:var(--cal-ink2)] aria-selected:text-[color:var(--cal-ink)]"
+              indicatorClassName="bg-[var(--cal-card)] shadow-[0_1px_2px_rgba(0,0,0,0.12),0_0_0_1px_rgba(0,0,0,0.04)] dark:bg-[var(--cal-card)]"
+              ariaLabel={t('calendar.title')}
+              items={viewItems}
+              value={view}
+              onChange={(id) => setView(id as View)}
+            />
+          </header>
 
-        <div className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
-          {loading ? (
-            <CalendarSkeleton view={view} />
-          ) : view === 'month' ? (
-            <MonthView
-              cursor={cursor}
-              events={events}
-              onOpen={openEvent}
-              locale={dateLocale}
-              moreLabel={(n) => t('calendar.more', { n })}
-            />
-          ) : view === 'list' ? (
-            <ListView events={events} onOpen={openEvent} locale={dateLocale} empty={t('calendar.empty.range')} />
-          ) : (
-            <TimeGrid
-              ref={gridRef}
-              days={
-                view === 'day'
-                  ? [startOfTunisDay(cursor)]
-                  : Array.from({ length: 7 }, (_, i) => addTunisDays(startOfTunisWeek(cursor), i))
-              }
-              events={events}
-              callHours={callHours}
-              onOpen={openEvent}
-              onSlotClick={(iso) => {
-                setEditing(null)
-                setModalStart(iso)
-                setModalOpen(true)
-              }}
-              onMoveResize={(ev, startAt, endAt) => {
-                if (!ev.editable) return
-                moveMut.mutate({ id: eventRawId(ev.href?.id || ev.id), startAt, endAt })
-              }}
-              locale={dateLocale}
-              allDayLabel={t('calendar.allDay')}
-            />
-          )}
+          <div ref={gridRef} className="flex min-h-0 flex-1 flex-col overflow-auto">
+            {loading ? (
+              <CalendarSkeleton view={view} />
+            ) : view === 'month' ? (
+              <MonthView
+                cursor={cursor}
+                events={events}
+                onOpen={(e, ev) => openPopover(e, ev.clientX, ev.clientY)}
+                locale={dateLocale}
+                moreLabel={(n) => t('calendar.more', { n })}
+              />
+            ) : view === 'list' ? (
+              <ListView
+                events={events}
+                onOpen={(e, ev) => openPopover(e, ev.clientX, ev.clientY)}
+                locale={dateLocale}
+                empty={t('calendar.empty.range')}
+              />
+            ) : (
+              <TimeGrid
+                key={range.from.toISOString()}
+                days={
+                  view === 'day'
+                    ? [startOfTunisDay(cursor)]
+                    : Array.from({ length: 7 }, (_, i) => addTunisDays(startOfTunisWeek(cursor), i))
+                }
+                events={events}
+                callHours={callHours}
+                selectedId={selectedId}
+                onOpen={(e, pe) => openPopover(e, pe.clientX, pe.clientY)}
+                onSlotClick={(iso) => {
+                  setPopover(null)
+                  setEditing(null)
+                  setModalStart(iso)
+                  setModalOpen(true)
+                }}
+                onMoveResize={(ev, startAt, endAt) => {
+                  if (!ev.editable) return
+                  moveMut.mutate({ id: eventRawId(ev.href?.id || ev.id), startAt, endAt })
+                }}
+                locale={dateLocale}
+                allDayLabel={t('calendar.allDay')}
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -490,12 +684,95 @@ export function CalendarPage() {
           <SheetContent
             side="top"
             showCloseButton={false}
-            className="max-h-[80vh] overflow-auto rounded-b-[20px] p-0"
+            className="calendar-page max-h-[80vh] overflow-auto rounded-b-[20px] bg-[var(--cal-panel)] p-4"
           >
             {leftCol}
           </SheetContent>
         </Sheet>
       ) : null}
+
+      <Popover open={Boolean(popover)} onOpenChange={(open) => !open && setPopover(null)}>
+        <PopoverAnchor asChild>
+          <span
+            className="pointer-events-none fixed size-px"
+            style={{ left: popover?.x ?? 0, top: popover?.y ?? 0 }}
+            aria-hidden
+          />
+        </PopoverAnchor>
+        <PopoverContent
+          align="start"
+          side="bottom"
+          sideOffset={8}
+          className="cal-pop-shell w-[340px] border-0 bg-transparent p-0 shadow-none"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
+          {popover ? (
+            <CalendarPopover
+              event={popover.event}
+              onClose={() => setPopover(null)}
+              onCall={
+                popover.event.source === 'callbacks' && popover.event.href?.id
+                  ? () => {
+                      setPopover(null)
+                      navigate(`/app/orders/confirmation?orderId=${popover.event.href!.id}`)
+                    }
+                  : undefined
+              }
+              onOpenOrder={
+                popover.event.href?.kind === 'order'
+                  ? () => popoverNav(popover.event)
+                  : undefined
+              }
+              onReschedule={
+                popover.event.source === 'callbacks'
+                  ? () => {
+                      setPopover(null)
+                      setEditing(popover.event)
+                      setModalOpen(true)
+                    }
+                  : undefined
+              }
+              onOpenManifest={
+                popover.event.source === 'pickups'
+                  ? () => popoverNav(popover.event)
+                  : undefined
+              }
+              onOpenHandout={
+                popover.event.source === 'handouts'
+                  ? () => popoverNav(popover.event)
+                  : undefined
+              }
+              onCloseHandout={
+                popover.event.source === 'handouts'
+                  ? () => popoverNav(popover.event)
+                  : undefined
+              }
+              onOpenPurchase={
+                popover.event.source === 'purchases'
+                  ? () => popoverNav(popover.event)
+                  : undefined
+              }
+              onEdit={
+                popover.event.editable
+                  ? () => {
+                      setPopover(null)
+                      setEditing(popover.event)
+                      setModalOpen(true)
+                    }
+                  : undefined
+              }
+              onDelete={
+                popover.event.editable
+                  ? async () => {
+                      setPopover(null)
+                      await deleteMut.mutateAsync(popover.event)
+                    }
+                  : undefined
+              }
+            />
+          ) : null}
+        </PopoverContent>
+      </Popover>
 
       <CalendarEventModal
         open={modalOpen}
@@ -519,19 +796,24 @@ export function CalendarPage() {
   )
 }
 
-function sourceTone(s: CalendarSource): keyof typeof TONE_DOT {
-  const map: Record<CalendarSource, keyof typeof TONE_DOT> = {
-    callbacks: 'info',
-    deliveries: 'success',
-    pickups: 'warning',
-    handouts: 'violet',
-    purchases: 'caution',
-    expenses: 'critical',
-    closed: 'neutral',
-    personal: 'info',
-    team: 'violet',
-  }
-  return map[s]
+function MotionTitle({
+  title,
+  weekLabel,
+}: {
+  title: string
+  weekNum?: number | null
+  weekLabel: string | null
+}) {
+  return (
+    <div className="ms-1.5 flex min-w-0 items-baseline gap-2">
+      <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[color:var(--cal-ink)]"> // typography-ignore — calendar mockup
+        {title}
+      </h2>
+      {weekLabel ? (
+        <span className="sub shrink-0 text-[12px] font-medium text-[color:var(--cal-ink3)]">{weekLabel}</span> // typography-ignore — calendar mockup
+      ) : null}
+    </div>
+  )
 }
 
 function MiniMonth({
@@ -539,63 +821,87 @@ function MiniMonth({
   selectedWeekStart,
   eventDays,
   onSelect,
+  onMonthStep,
   locale,
+  prevLabel,
+  nextLabel,
 }: {
   cursor: Date
   selectedWeekStart: Date
   eventDays: Set<string>
   onSelect: (d: Date) => void
+  onMonthStep: (dir: -1 | 1) => void
   locale: string
+  prevLabel: string
+  nextLabel: string
 }) {
   const monthStart = startOfTunisMonth(cursor)
-  const start = startOfTunisWeek(monthStart)
-  const days = Array.from({ length: 42 }, (_, i) => addTunisDays(start, i))
+  const gridStart = startOfTunisWeek(monthStart)
+  const days = Array.from({ length: 42 }, (_, i) => addTunisDays(gridStart, i))
   const weekStartKey = tunisDateKey(selectedWeekStart)
+  const weekEndKey = tunisDateKey(addTunisDays(selectedWeekStart, 6))
   const today = tunisDateKey(new Date())
   const title = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: CALENDAR_TZ }).format(
     cursor,
   )
   const wd = Array.from({ length: 7 }, (_, i) =>
     new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
-      new Date(Date.UTC(2024, 0, 1 + i)), // Mon-first: 2024-01-01 was Monday
+      new Date(Date.UTC(2024, 0, 1 + i)),
     ),
   )
 
   return (
-    <div>
-      <p className="mb-2 text-body-sm font-medium capitalize text-content">{title}</p>
-      {/* typography-ignore — mini-month weekday labels */}
-      <div className="grid grid-cols-7 gap-0.5 text-center text-[10px] text-content-secondary">
-        {wd.map((d) => (
-          <span key={d}>{d}</span>
-        ))}
+    <div className="cal-card mini p-3">
+      <div className="mini-h mb-1.5 flex items-center justify-between font-semibold text-[color:var(--cal-ink)]">
+        <span className="capitalize">{title}</span>
+        <div className="arr flex gap-0.5">
+          <button
+            type="button"
+            className="grid size-6 place-items-center rounded-lg text-[color:var(--cal-ink2)] hover:bg-[var(--cal-hover)]"
+            aria-label={prevLabel}
+            onClick={() => onMonthStep(-1)}
+          >
+            <ChevronLeft className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className="grid size-6 place-items-center rounded-lg text-[color:var(--cal-ink2)] hover:bg-[var(--cal-hover)]"
+            aria-label={nextLabel}
+            onClick={() => onMonthStep(1)}
+          >
+            <ChevronRight className="size-3.5" />
+          </button>
+        </div>
       </div>
-      <div className="mt-1 grid grid-cols-7 gap-0.5">
+      <div className="cal-mini-grid">
+        {wd.map((d) => (
+          <span key={d} className="cal-mini-dow">
+            {d}
+          </span>
+        ))}
         {days.map((d) => {
           const key = tunisDateKey(d)
           const inMonth = tunisParts(d).m === tunisParts(cursor).m
-          const inWeek = (() => {
-            const ws = startOfTunisWeek(d)
-            return tunisDateKey(ws) === weekStartKey
-          })()
+          const inWeek = key >= weekStartKey && key <= weekEndKey
+          const isToday = key === today
+          const n = tunisParts(d).day
           return (
             <button
               key={key}
               type="button"
               onClick={() => onSelect(d)}
               className={cn(
-                // typography-ignore — mini-month day numbers
-                'relative flex h-7 flex-col items-center justify-center rounded-md text-[11px]',
-                inWeek && 'bg-surface-secondary',
-                key === today && 'ring-1 ring-brand-orange',
-                !inMonth && 'text-content-secondary/50',
-                inMonth && 'text-content',
+                'cal-mini-d',
+                !inMonth && 'is-out',
+                inWeek && 'is-wk',
+                inWeek && key === weekStartKey && 'is-wk-first',
+                inWeek && key === weekEndKey && 'is-wk-last',
+                inWeek && key !== weekStartKey && key !== weekEndKey && 'is-wk-mid',
+                isToday && 'is-today',
               )}
             >
-              {tunisParts(d).day}
-              {eventDays.has(key) ? (
-                <span className="absolute bottom-0.5 size-1 rounded-full bg-brand-orange" />
-              ) : null}
+              {isToday ? <span>{n}</span> : n}
+              {eventDays.has(key) && !isToday ? <i className="cal-mini-dot" /> : null}
             </button>
           )
         })}
@@ -613,31 +919,44 @@ function tunisIsoAt(day: Date, gridMinutes: number): string {
 }
 
 function TimeGrid({
-  ref,
   days,
   events,
   callHours,
+  selectedId,
   onOpen,
   onSlotClick,
   onMoveResize,
   locale,
   allDayLabel,
 }: {
-  ref?: React.Ref<HTMLDivElement>
   days: Date[]
   events: CalendarEventDto[]
   callHours?: { start: string; end: string; workDays: string[] }
-  onOpen: (e: CalendarEventDto) => void
+  selectedId: string | null
+  onOpen: (e: CalendarEventDto, pe: React.MouseEvent) => void
   onSlotClick: (iso: string) => void
   onMoveResize?: (e: CalendarEventDto, startAt: string, endAt: string | null) => void
   locale: string
   allDayLabel: string
 }) {
   const slots = ((GRID_END_H - GRID_START_H) * 60) / SLOT_MIN
+  const slotPx = GRID_ROW_PX / 2
+  const gridHeight = (GRID_END_H - GRID_START_H + 1) * GRID_ROW_PX
   const now = new Date()
   const nowMin = minutesFromGridStart(now)
   const nowKey = tunisDateKey(now)
-  const px = 28
+
+  const parseHm = (hm: string) => {
+    const [h, m] = hm.split(':').map(Number)
+    return (h! - GRID_START_H) * 60 + (m || 0)
+  }
+  const openMin = callHours ? parseHm(callHours.start) : 0
+  const closeMin = callHours ? parseHm(callHours.end) : slots * SLOT_MIN
+
+  const shadeTopPx = (openMin / 60) * GRID_ROW_PX
+  const shadeBottomTopPx = (closeMin / 60) * GRID_ROW_PX
+  const shadeBottomHeightPx = gridHeight - shadeBottomTopPx
+
   const dragRef = useRef<{
     mode: 'move' | 'resize'
     event: CalendarEventDto
@@ -655,19 +974,12 @@ function TimeGrid({
   onMoveResizeRef.current = onMoveResize
   onOpenRef.current = onOpen
 
-  const parseHm = (hm: string) => {
-    const [h, m] = hm.split(':').map(Number)
-    return (h! - GRID_START_H) * 60 + (m || 0)
-  }
-  const openMin = callHours ? parseHm(callHours.start) : 0
-  const closeMin = callHours ? parseHm(callHours.end) : slots * SLOT_MIN
-
   useEffect(() => {
     const onMove = (ev: PointerEvent) => {
       const d = dragRef.current
       if (!d) return
       const dy = ev.clientY - d.startY
-      const slotDelta = Math.round(dy / px) * SLOT_MIN
+      const slotDelta = Math.round(dy / slotPx) * SLOT_MIN
       d.moved = d.moved || Math.abs(dy) > 4
       if (d.mode === 'move') {
         d.top = Math.max(0, Math.min((slots - 1) * SLOT_MIN, d.origTop + slotDelta))
@@ -678,13 +990,16 @@ function TimeGrid({
       }
       setDraft({ id: d.event.id, top: d.top, height: d.height })
     }
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
       const d = dragRef.current
       dragRef.current = null
       if (!d) return
       setDraft(null)
       if (!d.moved) {
-        onOpenRef.current(d.event)
+        onOpenRef.current(d.event, {
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+        } as React.MouseEvent)
         return
       }
       const startAt = tunisIsoAt(d.day, d.top)
@@ -697,7 +1012,7 @@ function TimeGrid({
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
     }
-  }, [px, slots])
+  }, [slotPx, slots])
 
   function beginDrag(
     mode: 'move' | 'resize',
@@ -709,7 +1024,7 @@ function TimeGrid({
     pe: React.PointerEvent,
   ) {
     if (!e.editable || !onMoveResize) {
-      onOpen(e)
+      onOpen(e, pe as unknown as React.MouseEvent)
       return
     }
     pe.preventDefault()
@@ -728,41 +1043,62 @@ function TimeGrid({
     setDraft({ id: e.id, top, height })
   }
 
+  const cols =
+    days.length === 7 ? undefined : `56px repeat(${days.length}, minmax(0, 1fr))`
+
   return (
-    <div ref={ref} className="relative max-h-full overflow-auto">
-      <div className="sticky top-0 z-10 grid border-b border-surface-border bg-surface-1" style={{ gridTemplateColumns: `56px repeat(${days.length}, 1fr)` }}>
-        <div />
-        {days.map((d) => (
-          <div key={tunisDateKey(d)} className="px-2 py-2 text-center text-body-sm text-content">
-            {new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', timeZone: CALENDAR_TZ }).format(d)}
+    <div
+      className={cn('calendar-week-slide cal-week-grid', days.length !== 7 && 'grid min-h-0 flex-1')}
+      style={cols ? { gridTemplateColumns: cols } : undefined}
+    >
+      <div />
+      {days.map((d) => {
+        const key = tunisDateKey(d)
+        const closed = isClosedDay(d, callHours?.workDays)
+        const isToday = key === nowKey
+        const dn = new Intl.DateTimeFormat(locale, {
+          weekday: 'short',
+          timeZone: CALENDAR_TZ,
+        }).format(d)
+        const dd = new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: CALENDAR_TZ }).format(d)
+        return (
+          <div
+            key={key}
+            className={cn('cal-dh', isToday && 'is-today', closed && 'is-closed')}
+          >
+            <span className="cal-dn">{dn}</span>
+            <span className="cal-dd">{dd}</span>
           </div>
-        ))}
+        )
+      })}
+      {/* typography-ignore — all-day row label */}
+      <div className="allday-l border-t border-[color:var(--cal-line)] pe-1.5 ps-0 pt-1.5 text-end text-[10.5px] leading-[13px] text-[color:var(--cal-ink3)]">
+        {allDayLabel}
       </div>
-      <div className="grid border-b border-surface-border" style={{ gridTemplateColumns: `56px repeat(${days.length}, 1fr)` }}>
-        {/* typography-ignore — all-day row label */}
-        <div className="px-1 py-1 text-[10px] text-content-secondary">{allDayLabel}</div>
-        {days.map((d) => {
-          const key = tunisDateKey(d)
-          const allDay = events.filter((e) => e.allDay && tunisDateKey(new Date(e.start)) === key)
-          return (
-            <div key={key} className="flex flex-col gap-0.5 border-s border-surface-border-subtle p-1">
-              {allDay.map((e, i) => (
-                <CalendarEventBlock key={e.id} event={e} compact staggerIndex={i} onClick={() => onOpen(e)} />
-              ))}
-            </div>
-          )
-        })}
-      </div>
-      <div className="relative grid" style={{ gridTemplateColumns: `56px repeat(${days.length}, 1fr)`, height: slots * px }}>
-        <div className="relative">
+      {days.map((d) => {
+        const key = tunisDateKey(d)
+        const allDay = events.filter((e) => e.allDay && tunisDateKey(new Date(e.start)) === key)
+        return (
+          <div
+            key={`ad-${key}`}
+            className="allday flex min-h-[34px] min-w-0 flex-col gap-0.5 border-s border-t border-[color:var(--cal-line2)] p-1"
+          >
+            {allDay.map((e, i) => (
+              <CalendarAllDayChip key={e.id} event={e} staggerIndex={i} onClick={(ev) => onOpen(e, ev)} />
+            ))}
+          </div>
+        )
+      })}
+      <div
+        className="hours relative col-span-full grid min-h-0 overflow-hidden border-t border-[color:var(--cal-line)] pt-2"
+        style={{ gridColumn: '1 / -1', gridTemplateColumns: cols }}
+      >
+        <div className="tcol relative">
           {Array.from({ length: GRID_END_H - GRID_START_H + 1 }, (_, i) => (
             <div
               key={i}
-              className={
-                // typography-ignore — time-gutter hour labels
-                'absolute end-1 text-[10px] text-content-secondary'
-              }
-              style={{ top: i * 2 * px - 6 }}
+              className="text-end text-[10.5px] tabular-nums text-[color:var(--cal-ink3)]"
+              style={{ height: GRID_ROW_PX, transform: 'translateY(-7px)', paddingRight: 8 }}
             >
               {String(GRID_START_H + i).padStart(2, '0')}:00
             </div>
@@ -770,29 +1106,41 @@ function TimeGrid({
         </div>
         {days.map((d) => {
           const key = tunisDateKey(d)
+          const closed = isClosedDay(d, callHours?.workDays)
           const dayEvents = events.filter((e) => !e.allDay && tunisDateKey(new Date(e.start)) === key)
+          const columns = overlapColumns(dayEvents)
+          const showNow = key === nowKey && nowMin >= 0 && nowMin <= (GRID_END_H - GRID_START_H) * 60
+          const nowTop = (nowMin / 60) * GRID_ROW_PX + 1
+
           return (
-            <div key={key} className="relative border-s border-surface-border-subtle">
+            <div
+              key={key}
+              className={cn('cal-dcol relative', closed && 'closedcol')}
+              style={{ height: gridHeight }}
+            >
               {Array.from({ length: slots }, (_, i) => (
                 <button
                   key={i}
                   type="button"
-                  className="absolute inset-x-0 border-b border-surface-border-subtle/60"
-                  style={{ top: i * px, height: px }}
+                  className="absolute inset-x-0 z-0"
+                  style={{ top: i * slotPx, height: slotPx }}
                   onClick={() => onSlotClick(tunisIsoAt(d, i * SLOT_MIN))}
+                  aria-label=""
                 />
               ))}
-              <div
-                className="pointer-events-none absolute inset-x-0 bg-surface-secondary/40"
-                style={{ top: 0, height: Math.max(0, openMin) * (px / SLOT_MIN) }}
-              />
-              <div
-                className="pointer-events-none absolute inset-x-0 bg-surface-secondary/40"
-                style={{
-                  top: closeMin * (px / SLOT_MIN),
-                  bottom: 0,
-                }}
-              />
+              {callHours ? (
+                <>
+                  <div className="cal-shade" style={{ top: 0, height: Math.max(0, shadeTopPx), opacity: 0.6 }} />
+                  <div
+                    className="cal-shade"
+                    style={{
+                      top: shadeBottomTopPx,
+                      height: Math.max(0, shadeBottomHeightPx),
+                      opacity: 0.6,
+                    }}
+                  />
+                </>
+              ) : null}
               {dayEvents.map((e, i) => {
                 const baseTop = Math.max(0, minutesFromGridStart(new Date(e.start)))
                 const baseDur = e.end
@@ -801,35 +1149,65 @@ function TimeGrid({
                 const live = draft?.id === e.id ? draft : null
                 const topMin = live?.top ?? baseTop
                 const dur = live?.height ?? baseDur
+                const topPx = (topMin / 60) * GRID_ROW_PX + 1
+                const hPx = Math.max(26, (dur / 60) * GRID_ROW_PX - 3)
+                const col = columns.get(e.id) ?? 0
+                const overlapCol = dayEvents.some((other) => {
+                  if (other.id === e.id) return false
+                  const os = minutesFromGridStart(new Date(other.start))
+                  const oe = other.end
+                    ? minutesFromGridStart(new Date(other.end))
+                    : os + 60
+                  const es = topMin
+                  const ee = topMin + dur
+                  return os < ee && oe > es
+                })
+                  ? col
+                  : null
+
                 return (
                   <div
                     key={e.id}
                     className={cn('absolute inset-x-1 z-[1]', e.editable && 'cursor-grab active:cursor-grabbing')}
-                    style={{ top: topMin * (px / SLOT_MIN), height: dur * (px / SLOT_MIN) }}
+                    style={{ top: topPx, height: hPx }}
                     onPointerDown={(pe) => beginDrag('move', e, d, baseTop, baseDur, pe.clientY, pe)}
                   >
-                    <CalendarEventBlock event={e} staggerIndex={i} />
+                    <CalendarEventBlock
+                      event={e}
+                      fill
+                      staggerIndex={i}
+                      selected={selectedId === e.id}
+                      column={overlapCol}
+                      showSubtitle={hPx > 34}
+                      onClick={(ev) => onOpen(e, ev)}
+                    />
                     {e.editable && e.kind !== 'task' ? (
                       <span
-                        className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
+                        className="absolute inset-x-0 bottom-0 z-[2] h-2 cursor-ns-resize"
                         onPointerDown={(pe) => beginDrag('resize', e, d, baseTop, baseDur, pe.clientY, pe)}
                       />
                     ) : null}
                   </div>
                 )
               })}
-              {key === nowKey && nowMin >= 0 && nowMin <= (GRID_END_H - GRID_START_H) * 60 ? (
-                <div
-                  className="pointer-events-none absolute inset-x-0 z-[2] border-t-2 border-red-500"
-                  style={{ top: nowMin * (px / SLOT_MIN) }}
-                >
-                  <span className="absolute -start-1 -top-1.5 size-2.5 rounded-full bg-red-500" />
-                </div>
+              {showNow ? (
+                <>
+                  <div className="cal-now" style={{ top: nowTop }} />
+                  <MotionNowLabel top={nowTop} locale={locale} />
+                </>
               ) : null}
             </div>
           )
         })}
       </div>
+    </div>
+  )
+}
+
+function MotionNowLabel({ top, locale }: { top: number; locale: string }) {
+  return (
+    <div className="cal-nowlbl" style={{ top }}>
+      {formatTimeHm(new Date(), locale)}
     </div>
   )
 }
@@ -843,29 +1221,46 @@ function MonthView({
 }: {
   cursor: Date
   events: CalendarEventDto[]
-  onOpen: (e: CalendarEventDto) => void
+  onOpen: (e: CalendarEventDto, ev: React.MouseEvent) => void
   locale: string
   moreLabel: (n: number) => string
 }) {
   const start = startOfTunisWeek(startOfTunisMonth(cursor))
   const days = Array.from({ length: 42 }, (_, i) => addTunisDays(start, i))
   return (
-    <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-surface-border bg-surface-border">
+    <div className="grid grid-cols-7 gap-px overflow-hidden border border-[color:var(--cal-line)] bg-[color:var(--cal-line)] p-1">
       {days.map((d) => {
         const key = tunisDateKey(d)
         const dayEv = events.filter((e) => tunisDateKey(new Date(e.start)) === key)
         const shown = dayEv.slice(0, 3)
         const more = dayEv.length - shown.length
         return (
-          <div key={key} className="min-h-[100px] bg-surface-1 p-1.5">
-            <p className="mb-1 text-details text-content-secondary">
+          <div key={key} className="min-h-[100px] bg-[color:var(--cal-card)] p-1.5">
+            <p className="mb-1 text-[11px] text-[color:var(--cal-ink3)]"> // typography-ignore — calendar mockup
               {new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: CALENDAR_TZ }).format(d)}
             </p>
             <div className="flex flex-col gap-0.5">
-              {shown.map((e, i) => (
-                <CalendarEventBlock key={e.id} event={e} compact staggerIndex={i} onClick={() => onOpen(e)} />
-              ))}
-              {more > 0 ? <span className="text-details text-content-secondary">{moreLabel(more)}</span> : null}
+              {shown.map((e, i) =>
+                e.allDay ? (
+                  <CalendarAllDayChip
+                    key={e.id}
+                    event={e}
+                    staggerIndex={i}
+                    onClick={(ev) => onOpen(e, ev)}
+                  />
+                ) : (
+                  <CalendarEventBlock
+                    key={e.id}
+                    event={e}
+                    compact
+                    staggerIndex={i}
+                    onClick={(ev) => onOpen(e, ev)}
+                  />
+                ),
+              )}
+              {more > 0 ? (
+                <span className="text-[11px] text-[color:var(--cal-ink3)]">{moreLabel(more)}</span> // typography-ignore — calendar mockup
+              ) : null}
             </div>
           </div>
         )
@@ -881,7 +1276,7 @@ function ListView({
   empty,
 }: {
   events: CalendarEventDto[]
-  onOpen: (e: CalendarEventDto) => void
+  onOpen: (e: CalendarEventDto, ev: React.MouseEvent) => void
   locale: string
   empty: string
 }) {
@@ -892,12 +1287,13 @@ function ListView({
     arr.push(e)
     groups.set(k, arr)
   }
-  if (!groups.size) return <p className="py-12 text-center text-body-md text-content-secondary">{empty}</p>
+  if (!groups.size)
+    return <p className="py-12 text-center text-[13px] text-[color:var(--cal-ink3)]">{empty}</p> // typography-ignore — calendar mockup
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 p-2">
       {[...groups.entries()].map(([k, list]) => (
         <section key={k}>
-          <h3 className="mb-2 text-body-md font-medium text-content">
+          <h3 className="mb-2 text-[14px] font-medium text-[color:var(--cal-ink)]"> // typography-ignore — calendar mockup
             {new Intl.DateTimeFormat(locale, {
               weekday: 'long',
               day: 'numeric',
@@ -907,7 +1303,13 @@ function ListView({
           </h3>
           <div className="flex flex-col gap-1">
             {list.map((e, i) => (
-              <CalendarEventBlock key={e.id} event={e} staggerIndex={i} onClick={() => onOpen(e)} />
+              <CalendarEventBlock
+                key={e.id}
+                event={e}
+                inline
+                staggerIndex={i}
+                onClick={(ev) => onOpen(e, ev)}
+              />
             ))}
           </div>
         </section>
@@ -918,7 +1320,7 @@ function ListView({
 
 function CalendarSkeleton({ view }: { view: View }) {
   return (
-    <div aria-busy="true" className="flex flex-col gap-3">
+    <div aria-busy="true" className="flex flex-col gap-3 p-3">
       {view === 'list' ? (
         Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="flex flex-col gap-2">
@@ -929,7 +1331,7 @@ function CalendarSkeleton({ view }: { view: View }) {
       ) : (
         <div className="grid gap-1" style={{ gridTemplateColumns: '56px repeat(7, 1fr)' }}>
           {Array.from({ length: 8 * 12 }).map((_, i) => (
-            <div key={i} className="h-7 rounded bg-surface-secondary/50" />
+            <div key={i} className="h-7 rounded bg-[var(--cal-hover)]" />
           ))}
         </div>
       )}

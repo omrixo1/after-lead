@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  CalendarDays,
   CircleCheck,
   House,
   MapPin,
@@ -35,6 +36,12 @@ type Crumb = {
 /** Plus spécifique en premier — jamais Accueil hors de `/app` exact. */
 export function buildShellCrumbs(): Crumb[] {
   return [
+    {
+      prefix: '/app/calendar',
+      moduleKey: 'nav.calendar',
+      pageKey: 'nav.calendar',
+      icon: CalendarDays,
+    },
     {
       prefix: '/app/orders/confirmation',
       moduleKey: 'nav.orders',

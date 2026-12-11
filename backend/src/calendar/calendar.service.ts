@@ -16,6 +16,11 @@ import {
 
 const TZ = 'Africa/Tunis'
 
+function orderNum(externalNumber: string | null | undefined, fallbackId: string): string {
+  const raw = (externalNumber ?? '').replace(/^#/, '').trim()
+  return raw ? `#${raw}` : fallbackId.slice(0, 8)
+}
+
 /** Fixed Gregorian Tunisian public holidays (month-day). Lunar ones are NOT hardcoded. */
 const GREGORIAN_HOLIDAYS: Array<{ md: string; title: string }> = [
   { md: '01-01', title: 'Nouvel An' },
@@ -83,24 +88,34 @@ export class CalendarService {
           ? { boutiqueId: { in: [] as string[] } }
           : { OR: [{ boutiqueId: { in: input.boutiqueIds } }, { boutiqueId: null }] }
 
-    await Promise.all([
-      sources.includes('callbacks')
-        ? this.pushCallbacks(events, input, boutiqueFilter, isAdmin)
-        : Promise.resolve(),
-      sources.includes('deliveries')
-        ? this.pushDeliveries(events, input, boutiqueFilter)
-        : Promise.resolve(),
-      sources.includes('pickups') ? this.pushPickups(events, input) : Promise.resolve(),
-      sources.includes('handouts') ? this.pushHandouts(events, input, isAdmin) : Promise.resolve(),
-      sources.includes('purchases') ? this.pushPurchases(events, input) : Promise.resolve(),
-      sources.includes('expenses') ? this.pushExpenses(events, input) : Promise.resolve(),
-      sources.includes('closed')
-        ? this.pushClosed(events, input, settings?.closedDates ?? [])
-        : Promise.resolve(),
-      sources.includes('personal') || sources.includes('team')
-        ? this.pushManual(events, input, sources, isAdmin)
-        : Promise.resolve(),
-    ])
+    // Soft-fail per source so a missing CalendarHoliday table (or one bad query)
+    // never empties the whole calendar.
+    const jobs: Array<Promise<void>> = []
+    if (sources.includes('callbacks')) {
+      jobs.push(this.pushCallbacks(events, input, boutiqueFilter, isAdmin).catch(() => undefined))
+    }
+    if (sources.includes('deliveries')) {
+      jobs.push(this.pushDeliveries(events, input, boutiqueFilter).catch(() => undefined))
+    }
+    if (sources.includes('pickups')) {
+      jobs.push(this.pushPickups(events, input).catch(() => undefined))
+    }
+    if (sources.includes('handouts')) {
+      jobs.push(this.pushHandouts(events, input, isAdmin).catch(() => undefined))
+    }
+    if (sources.includes('purchases')) {
+      jobs.push(this.pushPurchases(events, input).catch(() => undefined))
+    }
+    if (sources.includes('expenses')) {
+      jobs.push(this.pushExpenses(events, input).catch(() => undefined))
+    }
+    if (sources.includes('closed')) {
+      jobs.push(this.pushClosed(events, input, settings?.closedDates ?? []).catch(() => undefined))
+    }
+    if (sources.includes('personal') || sources.includes('team')) {
+      jobs.push(this.pushManual(events, input, sources, isAdmin).catch(() => undefined))
+    }
+    await Promise.all(jobs)
 
     events.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title))
 
@@ -130,19 +145,31 @@ export class CalendarService {
     boutiqueFilter: Prisma.OrderWhereInput | undefined,
     isAdmin: boolean,
   ) {
+    const agentScope: Prisma.OrderWhereInput | undefined =
+      !isAdmin && input.actorRole === MembershipRole.AGENT
+        ? {
+            OR: [
+              { assignedUserId: input.actorUserId },
+              { confirmationAttempts: { some: { agentUserId: input.actorUserId } } },
+            ],
+          }
+        : undefined
     const where: Prisma.OrderWhereInput = {
       tenantId: input.tenantId,
       isCod: true,
       unreachableAt: null,
-      callbackAt: { gte: input.from, lte: input.to },
       status: { in: ['PENDING', 'POSTPONED'] },
-      ...boutiqueFilter,
-    }
-    if (!isAdmin && input.actorRole === MembershipRole.AGENT) {
-      where.OR = [
-        { assignedUserId: input.actorUserId },
-        { confirmationAttempts: { some: { agentUserId: input.actorUserId } } },
-      ]
+      AND: [
+        ...(boutiqueFilter ? [boutiqueFilter] : []),
+        ...(agentScope ? [agentScope] : []),
+        {
+          OR: [
+            { callbackAt: { gte: input.from, lte: input.to } },
+            // POSTPONED / due without a clock still belong on the calendar (place today).
+            { callbackAt: null, status: 'POSTPONED' },
+          ],
+        },
+      ],
     }
     const rows = await this.prisma.order.findMany({
       where,
@@ -150,25 +177,49 @@ export class CalendarService {
         id: true,
         externalNumber: true,
         customerName: true,
+        customerPhone: true,
+        total: true,
+        currency: true,
         callbackAt: true,
+        updatedAt: true,
+        _count: { select: { confirmationAttempts: true } },
       },
       take: 500,
-      orderBy: { callbackAt: 'asc' },
+      orderBy: [{ callbackAt: 'asc' }, { updatedAt: 'desc' }],
     })
+    const todayParts = new Date().toLocaleDateString('en-CA', { timeZone: TZ }).split('-').map(Number)
+    const [ty, tm, td] = todayParts as [number, number, number]
+    const todayStart = new Date(Date.UTC(ty, tm - 1, td, 8, 30, 0)) // 09:30 Tunis
+    const todayInRange = todayStart >= input.from && todayStart <= input.to
     for (const r of rows) {
-      if (!r.callbackAt) continue
-      const end = new Date(r.callbackAt.getTime() + 15 * 60_000)
-      const num = r.externalNumber ? `#${r.externalNumber}` : r.id.slice(0, 8)
+      let start = r.callbackAt
+      if (!start) {
+        if (!todayInRange) continue
+        start = todayStart
+      } else if (start < input.from || start > input.to) {
+        continue
+      }
+      const end = new Date(start.getTime() + 30 * 60_000)
+      const num = orderNum(r.externalNumber, r.id)
+      const attempts = r._count.confirmationAttempts
       events.push({
         id: `cb:${r.id}`,
         source: 'callbacks',
         tone: SOURCE_TONE.callbacks,
         title: `Rappeler ${num} · ${r.customerName || '—'}`,
-        start: r.callbackAt.toISOString(),
+        start: start.toISOString(),
         end: end.toISOString(),
         allDay: false,
         href: { kind: 'order', id: r.id },
-        meta: { orderId: r.id, action: 'call' },
+        meta: {
+          orderId: r.id,
+          action: 'call',
+          phone: r.customerPhone,
+          attempts,
+          total: r.total != null ? Number(r.total) : null,
+          currency: r.currency ?? 'TND',
+          subtitle: attempts > 0 ? `${attempts}ᵉ tentative` : 'À rappeler',
+        },
       })
     }
   }
@@ -190,16 +241,19 @@ export class CalendarService {
     })
     for (const r of rows) {
       if (!r.deliveryNotBefore) continue
-      const num = r.externalNumber ? `#${r.externalNumber}` : r.id.slice(0, 8)
+      const num = orderNum(r.externalNumber, r.id)
+      const day = r.deliveryNotBefore.toISOString().slice(0, 10)
+      const [, mm, dd] = day.split('-')
       events.push({
         id: `del:${r.id}`,
         source: 'deliveries',
         tone: SOURCE_TONE.deliveries,
-        title: `${num} · livrer à partir du`,
+        title: `${num} · livrer à partir du ${Number(dd)}/${Number(mm)}`,
         start: r.deliveryNotBefore.toISOString(),
         end: null,
         allDay: true,
         href: { kind: 'order', id: r.id },
+        meta: { customerName: r.customerName },
       })
     }
   }
@@ -211,11 +265,21 @@ export class CalendarService {
     const rows = await this.prisma.shippingManifest.findMany({
       where: {
         tenantId: input.tenantId,
-        pickupDate: { gte: input.from, lte: input.to },
+        OR: [
+          { pickupDate: { gte: input.from, lte: input.to } },
+          // Open manifests without pickupDate still show on createdAt day.
+          {
+            pickupDate: null,
+            status: 'OPEN',
+            createdAt: { gte: input.from, lte: input.to },
+          },
+        ],
       },
       select: {
         id: true,
+        code: true,
         pickupDate: true,
+        createdAt: true,
         courierLabel: true,
         carrierAccount: { select: { name: true, carrierKey: true } },
         _count: { select: { items: true } },
@@ -223,19 +287,35 @@ export class CalendarService {
       take: 200,
     })
     for (const r of rows) {
-      if (!r.pickupDate) continue
+      const when = r.pickupDate ?? r.createdAt
       const carrier =
         r.carrierAccount?.name || r.carrierAccount?.carrierKey || r.courierLabel || 'Transporteur'
       const n = r._count.items
+      // Date-only midnight UTC → all-day; timed pickup → 1 h block.
+      const hasClock =
+        r.pickupDate != null &&
+        (r.pickupDate.getUTCHours() !== 0 ||
+          r.pickupDate.getUTCMinutes() !== 0 ||
+          r.pickupDate.getUTCSeconds() !== 0)
+      const start = hasClock
+        ? when
+        : // Default afternoon pickup slot when only a date is known.
+          new Date(Date.UTC(when.getUTCFullYear(), when.getUTCMonth(), when.getUTCDate(), 13, 0, 0))
+      const end = new Date(start.getTime() + 60 * 60_000)
       events.push({
         id: `pk:${r.id}`,
         source: 'pickups',
         tone: SOURCE_TONE.pickups,
-        title: `${carrier} · ${n} colis`,
-        start: r.pickupDate.toISOString(),
-        end: null,
-        allDay: true,
+        title: `Ramassage ${carrier}`,
+        start: start.toISOString(),
+        end: end.toISOString(),
+        allDay: false,
         href: { kind: 'manifest', id: r.id },
+        meta: {
+          parcels: n,
+          code: r.code,
+          subtitle: `${n} colis · ${r.code}`,
+        },
       })
     }
   }
@@ -251,10 +331,13 @@ export class CalendarService {
     },
     isAdmin: boolean,
   ) {
+    // In-range handouts (OPEN or CLOSED) + OPEN overdue before the window.
     const where: Prisma.WmsHandoutWhereInput = {
       tenantId: input.tenantId,
-      shiftDate: { gte: input.from, lte: input.to },
-      status: 'OPEN',
+      OR: [
+        { shiftDate: { gte: input.from, lte: input.to } },
+        { status: 'OPEN', shiftDate: { lt: input.from } },
+      ],
     }
     if (!isAdmin && input.actorRole === MembershipRole.PREPARATEUR) {
       where.workerUserId = input.actorUserId
@@ -265,7 +348,9 @@ export class CalendarService {
         id: true,
         shiftDate: true,
         shift: true,
+        status: true,
         workerUserId: true,
+        _count: { select: { lines: true } },
       },
       take: 300,
     })
@@ -280,18 +365,67 @@ export class CalendarService {
         })
       : []
     const nameById = new Map(workers.map((w) => [w.id, w.fullName || '—']))
+    const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: TZ })
+    const monthsFr = [
+      'janv.',
+      'févr.',
+      'mars',
+      'avr.',
+      'mai',
+      'juin',
+      'juil.',
+      'août',
+      'sept.',
+      'oct.',
+      'nov.',
+      'déc.',
+    ]
     for (const r of rows) {
       const name = nameById.get(r.workerUserId) || '—'
       const shiftLabel = r.shift === 'afternoon' ? 'Après-midi' : 'Matin'
+      const y = r.shiftDate.getUTCFullYear()
+      const m = r.shiftDate.getUTCMonth()
+      const d = r.shiftDate.getUTCDate()
+      const startH = r.shift === 'afternoon' ? 14 : 9
+      const endH = r.shift === 'afternoon' ? 17 : 12
+      const start = new Date(Date.UTC(y, m, d, startH - 1, 0, 0))
+      const end = new Date(Date.UTC(y, m, d, endH - 1, 0, 0))
+      const shiftKey = r.shiftDate.toISOString().slice(0, 10)
+      const placeStart =
+        start < input.from
+          ? new Date(
+              Date.UTC(
+                input.from.getUTCFullYear(),
+                input.from.getUTCMonth(),
+                input.from.getUTCDate(),
+                startH - 1,
+                0,
+                0,
+              ),
+            )
+          : start
+      const placeEnd = new Date(placeStart.getTime() + (end.getTime() - start.getTime()))
+      const overdue = r.status === 'OPEN' && shiftKey < todayKey
+      const sinceLabel = overdue
+        ? `depuis ${Number(shiftKey.slice(8, 10))} ${monthsFr[Number(shiftKey.slice(5, 7)) - 1]} · à clôturer`
+        : `${shiftLabel} · ${r._count.lines} u`
       events.push({
         id: `ho:${r.id}`,
         source: 'handouts',
         tone: SOURCE_TONE.handouts,
-        title: `${name} · ${shiftLabel}`,
-        start: r.shiftDate.toISOString(),
-        end: null,
-        allDay: true,
+        title: `Dotation · ${name}`,
+        start: placeStart.toISOString(),
+        end: placeEnd.toISOString(),
+        allDay: false,
         href: { kind: 'handout', id: r.id },
+        meta: {
+          overdue,
+          shift: r.shift,
+          workerName: name,
+          subtitle: sinceLabel,
+          units: r._count.lines,
+          status: r.status,
+        },
       })
     }
   }
@@ -369,25 +503,51 @@ export class CalendarService {
     input: { tenantId: string; from: Date; to: Date },
     closedDatesJson: unknown,
   ) {
-    await this.ensureGregorianHolidays(input.tenantId, input.from, input.to)
+    const seen = new Set<string>()
 
-    const holidays = await this.prisma.calendarHoliday.findMany({
-      where: {
-        tenantId: input.tenantId,
-        date: { gte: input.from, lte: input.to },
-      },
-      select: { id: true, date: true, title: true },
-    })
-    for (const h of holidays) {
-      events.push({
-        id: `hol:${h.id}`,
-        source: 'closed',
-        tone: SOURCE_TONE.closed,
-        title: h.title,
-        start: h.date.toISOString(),
-        end: null,
-        allDay: true,
+    // Prefer DB holidays when the migration is applied; otherwise in-memory Gregorian list.
+    try {
+      await this.ensureGregorianHolidays(input.tenantId, input.from, input.to)
+      const holidays = await this.prisma.calendarHoliday.findMany({
+        where: {
+          tenantId: input.tenantId,
+          date: { gte: input.from, lte: input.to },
+        },
+        select: { id: true, date: true, title: true },
       })
+      for (const h of holidays) {
+        const key = h.date.toISOString().slice(0, 10)
+        seen.add(key)
+        events.push({
+          id: `hol:${h.id}`,
+          source: 'closed',
+          tone: SOURCE_TONE.closed,
+          title: h.title,
+          start: h.date.toISOString(),
+          end: null,
+          allDay: true,
+        })
+      }
+    } catch {
+      const y0 = input.from.getUTCFullYear()
+      const y1 = input.to.getUTCFullYear()
+      for (let y = y0; y <= y1; y++) {
+        for (const h of GREGORIAN_HOLIDAYS) {
+          const dt = new Date(`${y}-${h.md}T00:00:00.000Z`)
+          if (dt < input.from || dt > input.to) continue
+          const key = `${y}-${h.md}`
+          seen.add(key)
+          events.push({
+            id: `hol-mem:${key}`,
+            source: 'closed',
+            tone: SOURCE_TONE.closed,
+            title: h.title,
+            start: dt.toISOString(),
+            end: null,
+            allDay: true,
+          })
+        }
+      }
     }
 
     const closed = Array.isArray(closedDatesJson)
@@ -396,7 +556,7 @@ export class CalendarService {
     for (const d of closed) {
       const dt = new Date(`${d}T00:00:00.000Z`)
       if (Number.isNaN(dt.getTime()) || dt < input.from || dt > input.to) continue
-      if (holidays.some((h) => h.date.toISOString().slice(0, 10) === d)) continue
+      if (seen.has(d)) continue
       events.push({
         id: `cd:${d}`,
         source: 'closed',
