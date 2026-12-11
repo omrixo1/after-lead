@@ -81,11 +81,13 @@ export function AnalyticsKpi({
   series,
   definition,
   staggerIndex = 0,
+  composition,
+  displayOverride,
 }: {
   label: string
   value: number | null | undefined
   delta?: number | null
-  kind?: 'count' | 'money' | 'pct' | 'duration'
+  kind?: 'count' | 'money' | 'pct' | 'duration' | 'pct2' | 'multiplier'
   hint?: ReactNode
   invert?: boolean
   series?: MetricSparkPoint[]
@@ -93,19 +95,30 @@ export function AnalyticsKpi({
   compareLabel?: string | null
   definition?: string
   staggerIndex?: number
+  composition?: Array<{ key: string; color: string; value: number }>
+  /** Pre-formatted value (e.g. « 1,2 × »). */
+  displayOverride?: string | null
 }) {
   const n = value ?? 0
   const format =
     kind === 'money'
       ? (x: number) => formatMoneyKpi(x)
-      : kind === 'pct'
+      : kind === 'pct' || kind === 'pct2'
         ? (x: number) => formatPct(x)
         : kind === 'duration'
           ? (x: number) => formatDurationHours(x)
-          : (x: number) => formatCount(x)
-  const display = value == null ? null : format(n)
+          : kind === 'multiplier'
+            ? (x: number) =>
+                `${new Intl.NumberFormat('fr-TN', { maximumFractionDigits: 2 }).format(x)} ×`
+            : (x: number) => formatCount(x)
+  const display =
+    displayOverride !== undefined ? displayOverride : value == null ? null : format(n)
   const sparkKind =
-    kind === 'pct' || kind === 'duration' ? 'ratio' : kind === 'count' ? 'bars' : 'line'
+    kind === 'pct' || kind === 'pct2' || kind === 'duration' || kind === 'multiplier'
+      ? 'ratio'
+      : kind === 'count'
+        ? 'bars'
+        : 'line'
   return (
     <MetricCard
       title={label}
@@ -117,6 +130,7 @@ export function AnalyticsKpi({
       series={series}
       sparkKind={sparkKind}
       staggerIndex={staggerIndex}
+      composition={composition}
     />
   )
 }
@@ -437,6 +451,48 @@ export function AnalyticsReportSkeleton() {
         <SkeletonChartCard height={240} />
       </div>
       <SkeletonTable rows={8} columns={6} />
+    </div>
+  )
+}
+
+/** Confirmations tab — funnel 2×4 + rates 5 + sections shaped like the live page. */
+export function ConfirmationsReportSkeleton() {
+  return (
+    <div aria-busy="true" className={cn(skeletonRootClass, 'flex flex-col gap-4')}>
+      <div className="rounded-[20px] border border-surface-border bg-surface-2 p-3 shadow-card">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="flex flex-col gap-1.5 rounded-xl border border-surface-border px-3 py-2.5">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[100px]" />
+              <SkeletonBar value width={48} />
+              <SkeletonBar width={40} className="h-4 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex h-[150px] flex-col overflow-hidden rounded-[20px] border border-surface-border bg-surface-2 shadow-card"
+          >
+            <div className="flex flex-col gap-1 px-4 pb-1 pt-3">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
+              <span className="flex h-7 items-center">
+                <SkeletonBar value width={72} />
+              </span>
+              <SkeletonBar width={56} className="h-4 rounded-full" />
+              <div className="mt-1 h-1.5 w-full rounded-full bg-surface-secondary/50" />
+            </div>
+            <div className="mt-auto h-12 w-full bg-surface-secondary/40" aria-hidden />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SkeletonChartCard height={160} />
+        <SkeletonChartCard height={160} />
+      </div>
+      <SkeletonTable rows={8} columns={7} />
     </div>
   )
 }

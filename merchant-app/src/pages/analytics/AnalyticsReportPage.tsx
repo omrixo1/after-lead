@@ -38,6 +38,7 @@ import {
   ORDER_SERIES_STATUS,
 } from '@/components/charts'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
+import { ConfirmationsReportView } from '@/pages/analytics/ConfirmationsReportView'
 import {
   formatCount,
   formatPct,
@@ -47,6 +48,7 @@ import {
   AnalyticsKpi,
   AnalyticsReportSkeleton,
   AnalyticsSection,
+  ConfirmationsReportSkeleton,
   EmptyHint,
   KPI_GRID,
 } from '@/pages/analytics/analytics-ui'
@@ -213,7 +215,16 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="flex flex-col gap-4">
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
-          <LoadingCrossfade loading={loading && !data} skeleton={<AnalyticsReportSkeleton />}>
+          <LoadingCrossfade
+            loading={loading && !data}
+            skeleton={
+              reportId === 'confirmations' ? (
+                <ConfirmationsReportSkeleton />
+              ) : (
+                <AnalyticsReportSkeleton />
+              )
+            }
+          >
             {data ? (
               <div className="flex flex-col gap-4">
                 <EmptyHint messages={emptyHintTexts(data, locale, t)} />
@@ -242,7 +253,8 @@ function ReportBody({
   if (reportId === 'products') return <ProductsReport data={data} onExport={onExport} t={t} />
   if (reportId === 'agents') return <AgentsReport data={data} onExport={onExport} t={t} />
   if (reportId === 'teams') return <TeamsReport data={data} onExport={onExport} t={t} />
-  if (reportId === 'confirmations') return <ConfirmationsReport data={data} onExport={onExport} t={t} />
+  if (reportId === 'confirmations')
+    return <ConfirmationsReportView data={data} onExport={onExport} t={t} />
   if (reportId === 'presence') return <PresenceReport data={data} onExport={onExport} t={t} />
   return <DeliveryReport data={data} onExport={onExport} t={t} />
 }
@@ -1187,320 +1199,6 @@ function TeamsReport({
               value: (r) =>
                 r.deliveryRateOfConfirmed == null ? '—' : formatPct(r.deliveryRateOfConfirmed),
             },
-          ]}
-        />
-      </AnalyticsSection>
-    </>
-  )
-}
-
-type ConfAgentRow = {
-  userId: string
-  name: string
-  calls: number
-  confirmed: number
-  confirmationRate: number | null
-  cancelled: number
-  unreachable: number
-  delivered: number
-  score: number
-  recall: number
-  deliveryRateOfConfirmed: number | null
-}
-
-function ConfirmationsReport({
-  data,
-  onExport,
-  t,
-}: {
-  data: Record<string, unknown>
-  onExport: (t: string) => void
-  t: TFn
-}) {
-  const { locale } = useI18n()
-  const prospects = kpiVal(data, 'prospects')
-  const confirmation = kpiVal(data, 'confirmationRate')
-  const confirmed = kpiVal(data, 'confirmed')
-  const delivery = kpiVal(data, 'deliveryRate')
-  const firstCall = kpiVal(data, 'firstCallHours')
-  const conversion = kpiVal(data, 'conversionRate')
-  const series = (Array.isArray(data.series) ? data.series : []) as DashboardSeriesPoint[] &
-    Array<{ confirmationRate?: number | null; firstCallHours?: number | null }>
-  const compareSeries = (Array.isArray(data.compareSeries) ? data.compareSeries : undefined) as
-    | DashboardSeriesPoint[]
-    | undefined
-
-  const agents: ConfAgentRow[] = useMemo(
-    () =>
-      asRows(data.agents).map((a) => ({
-        userId: String(a.userId ?? a.id ?? a.name ?? ''),
-        name: String(a.name ?? '—'),
-        calls: Number(a.calls ?? 0),
-        confirmed: Number(a.confirmed ?? 0),
-        confirmationRate: a.confirmationRate != null ? Number(a.confirmationRate) : null,
-        cancelled: Number(a.cancelled ?? 0),
-        unreachable: Number(a.unreachable ?? 0),
-        delivered: Number(a.delivered ?? 0),
-        score: Number(a.score ?? 0),
-        recall: Number(a.recall ?? 0),
-        deliveryRateOfConfirmed:
-          a.deliveryRateOfConfirmed != null ? Number(a.deliveryRateOfConfirmed) : null,
-      })),
-    [data.agents],
-  )
-
-  const agentCols: Array<ReportColumn<ConfAgentRow>> = useMemo(
-    () => [
-      {
-        id: 'name',
-        header: t('analytics.col.agent'),
-        cell: (r) => r.name || '—',
-        sortValue: (r) => r.name,
-      },
-      {
-        id: 'calls',
-        header: t('analytics.col.calls'),
-        align: 'end',
-        cell: (r) => formatCount(r.calls),
-        sortValue: (r) => r.calls,
-      },
-      {
-        id: 'confirmed',
-        header: t('analytics.col.confirmed'),
-        align: 'end',
-        cell: (r) => formatCount(r.confirmed),
-        sortValue: (r) => r.confirmed,
-      },
-      {
-        id: 'confirmationRate',
-        header: t('analytics.kpi.confirmationRate'),
-        align: 'end',
-        primary: true,
-        cell: (r) => (r.confirmationRate == null ? '—' : formatPct(r.confirmationRate)),
-        sortValue: (r) => r.confirmationRate,
-      },
-      {
-        id: 'delivered',
-        header: t('analytics.col.delivered'),
-        align: 'end',
-        cell: (r) => formatCount(r.delivered),
-        sortValue: (r) => r.delivered,
-      },
-      {
-        id: 'score',
-        header: t('analyticsUi.col.score'),
-        align: 'end',
-        cell: (r) => formatCount(r.score),
-        sortValue: (r) => r.score,
-      },
-    ],
-    [t],
-  )
-
-  const rangeDays = series.length
-  const rateSeriesDefs = useMemo(
-    () => [
-      {
-        key: 'confirmationRate',
-        label: t('analytics.kpi.confirmationRate'),
-        color: 'var(--chart-blue)',
-      },
-    ],
-    [t],
-  )
-  const outcomeDefs = useMemo(
-    () =>
-      (['confirmed', 'cancelled', 'pending', 'delivered'] as const).map((key) => ({
-        key,
-        label: t(
-          key === 'confirmed'
-            ? 'home.chart.confirmed'
-            : key === 'delivered'
-              ? 'home.chart.delivered'
-              : key === 'pending'
-                ? 'home.chart.pending'
-                : 'home.chart.cancelled',
-        ),
-        color: chartStatusColor(ORDER_SERIES_STATUS[key]),
-      })),
-    [t],
-  )
-  const delayDefs = useMemo(
-    () => [
-      {
-        key: 'firstCallHours',
-        label: t('analytics.conf.kpi.firstCall'),
-        color: 'var(--chart-orange)',
-      },
-    ],
-    [t],
-  )
-
-  const rateData = useMemo(
-    () =>
-      series.map((p) => ({
-        day: p.day,
-        confirmationRate:
-          (p as { confirmationRate?: number | null }).confirmationRate ??
-          (Number(p.orders ?? 0)
-            ? Math.round((Number(p.confirmed ?? 0) / Number(p.orders)) * 1000) / 10
-            : null),
-      })),
-    [series],
-  )
-  const delayData = useMemo(
-    () =>
-      series.map((p) => ({
-        day: p.day,
-        firstCallHours: (p as { firstCallHours?: number | null }).firstCallHours ?? null,
-      })),
-    [series],
-  )
-
-  return (
-    <>
-      <div className={KPI_GRID}>
-        <AnalyticsKpi
-          label={t('analytics.conf.count.prospects')}
-          value={prospects.value}
-          delta={prospects.delta}
-          kind="count"
-          series={sparkFromSeries(series, compareSeries, 'orders')}
-          staggerIndex={0}
-        />
-        <AnalyticsKpi
-          label={t('analytics.kpi.confirmationRate')}
-          value={confirmation.value}
-          delta={confirmation.delta}
-          kind="pct"
-          series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
-          staggerIndex={1}
-        />
-        <AnalyticsKpi
-          label={t('analytics.col.confirmed')}
-          value={confirmed.value}
-          delta={confirmed.delta}
-          kind="count"
-          series={sparkFromSeries(series, compareSeries, 'confirmed')}
-          staggerIndex={2}
-        />
-        <AnalyticsKpi
-          label={t('analytics.kpi.deliveryRate')}
-          value={delivery.value}
-          delta={delivery.delta}
-          kind="pct"
-          series={rateSpark(series, compareSeries, 'delivered', 'confirmed')}
-          staggerIndex={3}
-        />
-        <AnalyticsKpi
-          label={t('analytics.conf.kpi.firstCall')}
-          value={firstCall.value}
-          delta={firstCall.delta}
-          kind="duration"
-          invert
-          series={series.map((p) => ({
-            day: p.day,
-            value: (p as { firstCallHours?: number | null }).firstCallHours ?? null,
-            compare: null,
-          }))}
-          staggerIndex={4}
-        />
-        <AnalyticsKpi
-          label={t('analytics.conf.kpi.conversion')}
-          value={conversion.value}
-          delta={conversion.delta}
-          kind="pct"
-          series={rateSpark(series, compareSeries, 'delivered', 'orders')}
-          staggerIndex={5}
-        />
-      </div>
-
-      <ChartGrid>
-        <ChartCard
-          title={t('analytics.conf.chart.rateTitle')}
-          series={rateSeriesDefs}
-          data={rateData as unknown as Array<Record<string, unknown>>}
-          emptyMessage={t('analyticsUi.empty.period')}
-          exportName="analytics-conf-rate"
-        >
-          {({ hiddenKeys }) => (
-            <ChartLine
-              data={rateData as unknown as Array<Record<string, unknown>>}
-              series={rateSeriesDefs}
-              locale={locale}
-              rangeDays={rangeDays}
-              hiddenKeys={hiddenKeys}
-              lightTooltip
-            />
-          )}
-        </ChartCard>
-        <ChartCard
-          title={t('analytics.conf.chart.outcomesTitle')}
-          series={outcomeDefs}
-          data={series as unknown as Array<Record<string, unknown>>}
-          emptyMessage={t('analyticsUi.empty.period')}
-          exportName="analytics-conf-outcomes"
-        >
-          {({ hiddenKeys }) => (
-            <ChartStackedBar
-              data={series as unknown as Array<Record<string, unknown>>}
-              series={outcomeDefs}
-              locale={locale}
-              rangeDays={rangeDays}
-              hiddenKeys={hiddenKeys}
-            />
-          )}
-        </ChartCard>
-      </ChartGrid>
-
-      <ChartCard
-        title={t('analytics.conf.chart.firstCallTitle')}
-        series={delayDefs}
-        data={delayData as unknown as Array<Record<string, unknown>>}
-        emptyMessage={t('analyticsUi.empty.period')}
-        exportName="analytics-conf-first-call"
-      >
-        {({ hiddenKeys }) => (
-          <ChartLine
-            data={delayData as unknown as Array<Record<string, unknown>>}
-            series={delayDefs}
-            locale={locale}
-            rangeDays={rangeDays}
-            hiddenKeys={hiddenKeys}
-            lightTooltip
-          />
-        )}
-      </ChartCard>
-
-      <AnalyticsSection
-        title={t('analytics.section.agents')}
-        onExport={() => onExport('agents')}
-      >
-        <ReportTable
-          rows={agents}
-          columns={agentCols}
-          rowKey={(r) => r.userId}
-          pageSize={20}
-          emptyTitle={t('analyticsUi.empty.period')}
-          aria-label={t('analytics.section.agents')}
-          drawerTitle={(r) => r.name}
-          drawerFields={[
-            { label: t('analytics.col.calls'), value: (r) => formatCount(r.calls) },
-            { label: t('analytics.col.confirmed'), value: (r) => formatCount(r.confirmed) },
-            {
-              label: t('analytics.kpi.confirmationRate'),
-              value: (r) => (r.confirmationRate == null ? '—' : formatPct(r.confirmationRate)),
-            },
-            { label: t('analytics.conf.count.cancelled'), value: (r) => formatCount(r.cancelled) },
-            { label: t('analytics.conf.col.unreachable'), value: (r) => formatCount(r.unreachable) },
-            { label: t('analytics.conf.col.recall'), value: (r) => formatCount(r.recall) },
-            { label: t('analytics.col.delivered'), value: (r) => formatCount(r.delivered) },
-            {
-              label: t('analytics.col.deliveryRate'),
-              value: (r) =>
-                r.deliveryRateOfConfirmed == null ? '—' : formatPct(r.deliveryRateOfConfirmed),
-            },
-            { label: t('analyticsUi.col.score'), value: (r) => formatCount(r.score) },
           ]}
         />
       </AnalyticsSection>

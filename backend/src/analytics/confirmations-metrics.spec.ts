@@ -36,10 +36,10 @@ describe('confirmations-metrics (docs/METRICS.md)', () => {
       pointsOrCommissionsPaid: 50,
     })
     expect(m.upsellRate).toBe(25)
-    expect(m.basketLift).toBe(20)
+    expect(m.basketLift).toBe(20) // (120−100)/100 = 20 %
     expect(m.contributionToCa).toBe(20)
     expect(m.upsellDeliveryRate).toBe(50)
-    expect(m.upsellRoi).toBe(400)
+    expect(m.upsellRoi).toBe(4) // 200 ÷ 50 = 4×
   })
 
   it('speed buckets bornes 15m / 60m / 3h', () => {

@@ -15,6 +15,7 @@ import {
 } from '../dashboard/dashboard.service'
 import { apiHints } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
+import { buildConfirmationsReport } from './confirmations-report'
 
 export type AnalyticsCompareMode = 'previous' | 'year' | 'none'
 
@@ -863,9 +864,8 @@ export class AnalyticsService {
     restricted: boolean,
   ) {
     const t0 = Date.now()
-    // Fast path: overview SQL (KPIs + series + agents) + first-call delay series.
-    // Heavy buildConfirmationsReport (20k row hydrate) kept for export-only extras if needed later.
-    const [overview, firstCall, products] = await Promise.all([
+    // Full METRICS builder (counts/rates/upsell/speed/motifs/stages/costs) + overview series/agents.
+    const [overview, firstCall, rich] = await Promise.all([
       this.overviewBase(
         tenantId,
         filters,
@@ -873,79 +873,151 @@ export class AnalyticsService {
         restricted ? 'AGENT' : 'OWNER',
       ),
       this.firstCallDelaySeries(tenantId, filters),
-      this.prisma.product.findMany({
-        where: { tenantId, status: 'ACTIVE' },
-        select: { id: true, title: true },
-        orderBy: { title: 'asc' },
-        take: 500,
-      }),
+      buildConfirmationsReport(this.prisma, tenantId, filters, restricted),
     ])
     const kpis = overview.kpis as Record<string, { value: number; delta: number | null }>
-    const rates = overview.rates as {
-      confirmation?: { value: number | null }
-      delivery?: { value: number | null }
-      returns?: { value: number | null }
-    }
     const series = (overview.series as Array<Record<string, unknown>>) ?? []
     const compareSeries = (overview as { compareSeries?: unknown }).compareSeries ?? null
-    const agents = ((overview.agents as Array<Record<string, unknown>>) ?? []).map((a) => {
-      const calls = Number(a.calls ?? 0)
-      const confirmed = Number(a.confirmed ?? 0)
+    const counts = (rich.counts ?? {}) as Record<string, number>
+    const richRates = (rich.rates ?? {}) as Record<string, number | null>
+    const agentsExtra = new Map(
+      ((rich.agentsExtra as Array<Record<string, unknown>>) ?? []).map((a) => [
+        String(a.userId),
+        a,
+      ]),
+    )
+    const agents: Array<Record<string, unknown>> = (
+      (overview.agents as Array<Record<string, unknown>>) ?? []
+    ).map((a) => {
+      const userId = String(a.userId ?? a.id ?? '')
+      const extra = agentsExtra.get(userId)
+      const calls = Number(a.calls ?? extra?.leads ?? 0)
+      const confirmed = Number(a.confirmed ?? extra?.confirmed ?? 0)
       return {
         ...a,
+        userId,
         name: String(a.name ?? '—'),
+        leads: Number(extra?.leads ?? calls),
+        confirmed,
+        absoluteRate:
+          extra?.absoluteRate != null
+            ? Number(extra.absoluteRate)
+            : calls
+              ? Math.round((confirmed / calls) * 10_000) / 100
+              : null,
+        firstCallMs: extra?.firstCallMs != null ? Number(extra.firstCallMs) : null,
+        upsellsDone: Number(extra?.upsellsDone ?? 0),
+        deliveryRateOfConfirmed:
+          extra?.deliveryRateOfConfirmed != null
+            ? Number(extra.deliveryRateOfConfirmed)
+            : Number(a.deliveryRateOfConfirmed ?? 0) || null,
         confirmationRate: calls ? Math.round((confirmed / calls) * 1000) / 10 : null,
         score: calls
           ? Math.round((confirmed / calls) * 100 + Number(a.delivered ?? 0) * 0.1)
           : 0,
       }
     })
-    const filtersData = {
-      ...((overview.filtersData as Record<string, unknown>) ?? {}),
-      products: products.map((p) => ({ id: p.id, name: p.title })),
+    // Agents that only appear in rich aggregates (no overview row).
+    for (const [userId, extra] of agentsExtra) {
+      if (agents.some((a) => String(a.userId) === userId)) continue
+      const member = (
+        (rich.filtersData as { members?: Array<{ id: string; name: string }> })?.members ?? []
+      ).find((m) => m.id === userId)
+      agents.push({
+        userId,
+        name: member?.name ?? '—',
+        leads: Number(extra.leads ?? 0),
+        confirmed: Number(extra.confirmed ?? 0),
+        absoluteRate: extra.absoluteRate != null ? Number(extra.absoluteRate) : null,
+        firstCallMs: extra.firstCallMs != null ? Number(extra.firstCallMs) : null,
+        upsellsDone: Number(extra.upsellsDone ?? 0),
+        deliveryRateOfConfirmed:
+          extra.deliveryRateOfConfirmed != null ? Number(extra.deliveryRateOfConfirmed) : null,
+        confirmationRate: null,
+        score: 0,
+        calls: Number(extra.leads ?? 0),
+        delivered: 0,
+        cancelled: 0,
+        unreachable: 0,
+        recall: 0,
+      })
     }
     const timingMs = Date.now() - t0
     this.logger.log(`[confirmationsReport] tenant=${tenantId} timingMs=${timingMs}`)
 
     return {
+      ...rich,
       report: 'confirmations',
       generatedAt: new Date().toISOString(),
       period: overview.period,
       restricted: overview.restricted,
-      filtersData,
+      filtersData: {
+        ...((overview.filtersData as Record<string, unknown>) ?? {}),
+        ...((rich.filtersData as Record<string, unknown>) ?? {}),
+      },
       timingMs,
       kpis: {
-        prospects: kpis.orders,
-        confirmationRate: {
-          value: rates.confirmation?.value ?? null,
-          delta: null,
+        prospects: {
+          value: counts.prospects ?? kpis.orders?.value ?? null,
+          delta: kpis.orders?.delta ?? null,
         },
-        confirmed: kpis.confirmed,
-        deliveryRate: { value: rates.delivery?.value ?? null, delta: null },
+        inProgress: { value: counts.inProgress ?? null, delta: null },
+        cancelled: {
+          value: counts.cancelled ?? kpis.cancelled?.value ?? null,
+          delta: kpis.cancelled?.delta ?? null,
+        },
+        confirmed: {
+          value: counts.confirmed ?? kpis.confirmed?.value ?? null,
+          delta: kpis.confirmed?.delta ?? null,
+        },
+        shipped: {
+          value: counts.shipped ?? kpis.shipped?.value ?? null,
+          delta: kpis.shipped?.delta ?? null,
+        },
+        outForDelivery: { value: counts.outForDelivery ?? null, delta: null },
+        failedOrReturned: { value: counts.failedOrReturned ?? null, delta: null },
+        delivered: {
+          value: counts.delivered ?? kpis.delivered?.value ?? null,
+          delta: kpis.delivered?.delta ?? null,
+        },
+        confirmationGlobal: { value: richRates.confirmationGlobal ?? null, delta: null },
+        confirmationAbsolute: { value: richRates.confirmationAbsolute ?? null, delta: null },
+        deliveryGlobal: { value: richRates.deliveryGlobal ?? null, delta: null },
+        deliveryAbsolute: { value: richRates.deliveryAbsolute ?? null, delta: null },
+        conversionGlobal: { value: richRates.conversionGlobal ?? null, delta: null },
         firstCallHours: {
-          value: firstCall.avgHours,
-          delta: null,
-        },
-        conversionRate: {
           value:
-            Number(kpis.orders?.value ?? 0) > 0 && kpis.delivered?.value != null
-              ? Math.round((Number(kpis.delivered.value) / Number(kpis.orders.value)) * 1000) / 10
-              : null,
+            (rich.speed as { avgBeforeFirstCallMs?: number | null } | undefined)
+              ?.avgBeforeFirstCallMs != null
+              ? Math.round(
+                  ((rich.speed as { avgBeforeFirstCallMs: number }).avgBeforeFirstCallMs /
+                    3_600_000) *
+                    100,
+                ) / 100
+              : firstCall.avgHours,
           delta: null,
         },
       },
-      series: series.map((p, i) => ({
+      series: series.map((p) => ({
         ...p,
         firstCallHours: firstCall.byDay.get(String(p.day)) ?? null,
         confirmationRate:
           Number(p.orders ?? 0) > 0
-            ? Math.round((Number(p.confirmed ?? 0) / Number(p.orders)) * 1000) / 10
+            ? Math.round((Number(p.confirmed ?? 0) / Number(p.orders)) * 10_000) / 100
+            : null,
+        deliveryRate:
+          Number(p.confirmed ?? 0) > 0
+            ? Math.round((Number(p.delivered ?? 0) / Number(p.confirmed)) * 10_000) / 100
+            : null,
+        conversionRate:
+          Number(p.orders ?? 0) > 0
+            ? Math.round((Number(p.delivered ?? 0) / Number(p.orders)) * 10_000) / 100
             : null,
       })),
       compareSeries,
       agents,
       firstCallHoursByDay: [...firstCall.byDay.entries()].map(([day, value]) => ({ day, value })),
-      ...apiHints([]),
+      ...(counts.prospects === 0 ? apiHints(['analytics.noOrders']) : { emptyHints: [], emptyHintCodes: [] }),
     }
   }
 

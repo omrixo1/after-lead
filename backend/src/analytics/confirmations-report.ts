@@ -129,6 +129,8 @@ export async function buildConfirmationsReport(
       upgradeAmount: true,
       downSellAmount: true,
       upsellOfferProposedAt: true,
+      sellChangeAgentId: true,
+      assignedUserId: true,
       deliveryFee: true,
       returnFee: true,
       otherFees: true,
@@ -154,7 +156,7 @@ export async function buildConfirmationsReport(
   type LedgerRow = { orderId: string; points: Prisma.Decimal; addedValueTnd: Prisma.Decimal }
   type CatRow = { id: string; nameFr: string; nameEn: string | null }
 
-  const [attempts, history, pointLedgers, expenseCats] = await Promise.all([
+  const [attempts, history, pointLedgers, expenseCats, periodExpenses] = await Promise.all([
     orderIds.length
       ? prisma.confirmationAttempt.findMany({
           where: { tenantId, orderId: { in: orderIds }, undoneAt: null },
@@ -192,15 +194,30 @@ export async function buildConfirmationsReport(
       where: { tenantId, deletedAt: null },
       select: { id: true, nameFr: true, nameEn: true },
     }),
+    prisma.financeExpense.aggregate({
+      where: {
+        tenantId,
+        deletedAt: null,
+        date: { gte: filters.from, lt: filters.to },
+        ...(filters.boutiqueIds?.length
+          ? { boutiqueId: { in: filters.boutiqueIds } }
+          : {}),
+      },
+      _sum: { amountMillimes: true },
+    }),
   ])
 
   const outcomesByOrder = new Map<string, string[]>()
   const firstCallAt = new Map<string, Date>()
+  const firstAgentByOrder = new Map<string, string>()
   for (const a of attempts) {
     const list = outcomesByOrder.get(a.orderId) ?? []
     list.push(a.outcome)
     outcomesByOrder.set(a.orderId, list)
-    if (!firstCallAt.has(a.orderId)) firstCallAt.set(a.orderId, a.createdAt)
+    if (!firstCallAt.has(a.orderId)) {
+      firstCallAt.set(a.orderId, a.createdAt)
+      firstAgentByOrder.set(a.orderId, a.agentUserId)
+    }
   }
 
   if (filters.excludeDupFake) {
@@ -243,11 +260,37 @@ export async function buildConfirmationsReport(
   let shipperConfirmed = 0
   let afterLeadProspects = 0
   let afterLeadConfirmed = 0
+  let unreachable = 0
+  let otherClosed = 0
   const speedCounts: Record<SpeedBucketId, number> = {
     lt15m: 0,
     lt60m: 0,
     lt3h: 0,
     gte3h: 0,
+  }
+  type AgentAgg = {
+    leads: number
+    confirmed: number
+    cancelled: number
+    unreachable: number
+    delivered: number
+    upsellsDone: number
+    firstCallMs: number[]
+  }
+  const agentAgg = new Map<string, AgentAgg>()
+  const bumpAgent = (id: string | null | undefined, fn: (a: AgentAgg) => void) => {
+    if (!id) return
+    const cur = agentAgg.get(id) ?? {
+      leads: 0,
+      confirmed: 0,
+      cancelled: 0,
+      unreachable: 0,
+      delivered: 0,
+      upsellsDone: 0,
+      firstCallMs: [],
+    }
+    fn(cur)
+    agentAgg.set(id, cur)
   }
 
   const stageSums = {
@@ -273,11 +316,17 @@ export async function buildConfirmationsReport(
     else afterLeadProspects += 1
     if (IN_PROGRESS_STATUSES.has(st)) counts.inProgress += 1
     if (st === OrderStatus.CANCELLED) counts.cancelled += 1
+    if (st === OrderStatus.UNREACHABLE) unreachable += 1
     const confirmed = isConfirmedStatus(st, o.confirmedAt)
     if (confirmed) {
       counts.confirmed += 1
       if (isShipperConfirm) shipperConfirmed += 1
       else afterLeadConfirmed += 1
+    } else if (
+      !IN_PROGRESS_STATUSES.has(st) &&
+      st !== OrderStatus.CANCELLED
+    ) {
+      otherClosed += 1
     }
     if (SHIPPED_STATUSES.has(st)) counts.shipped += 1
     if (st === OrderStatus.OUT_FOR_DELIVERY) counts.outForDelivery += 1
@@ -290,11 +339,23 @@ export async function buildConfirmationsReport(
       counts.returned += 1
     }
 
+    const agentId = firstAgentByOrder.get(o.id) ?? o.assignedUserId ?? null
+    bumpAgent(agentId, (a) => {
+      a.leads += 1
+      if (confirmed) a.confirmed += 1
+      if (st === OrderStatus.CANCELLED) a.cancelled += 1
+      if (st === OrderStatus.UNREACHABLE) a.unreachable += 1
+      if (DELIVERED_STATUSES.has(st)) a.delivered += 1
+    })
+
     if (o.upsellOfferProposedAt) offersProposed += 1
     const upsellAmt = num(o.upsellAmount) + num(o.crossSellAmount) + num(o.upgradeAmount)
     const isUpsold = upsellAmt > 0
     if (isUpsold) {
       upsellsDone += 1
+      bumpAgent(o.sellChangeAgentId ?? agentId, (a) => {
+        a.upsellsDone += 1
+      })
       const orig =
         originalTotalFromLines(o.originalLines) ??
         Math.max(0, num(o.total) - upsellAmt + num(o.downSellAmount))
@@ -313,6 +374,9 @@ export async function buildConfirmationsReport(
       const ms = workingMsBetween(o.createdAt, first, { workdayStart, workdayEnd, timezone })
       workingDelays.push(ms)
       speedCounts[speedBucket(ms)] += 1
+      bumpAgent(agentId, (a) => {
+        a.firstCallMs.push(ms)
+      })
       if (isShipperConfirm) shipperWorkingDelays.push(ms)
       else afterLeadWorkingDelays.push(ms)
     } else if (isShipperConfirm && o.confirmedAt) {
@@ -363,6 +427,15 @@ export async function buildConfirmationsReport(
 
   counts.closed = counts.prospects - counts.inProgress
   const rates = computeConfirmationsRates(counts)
+  const notAttempted = Math.max(
+    0,
+    counts.prospects -
+      counts.confirmed -
+      counts.cancelled -
+      unreachable -
+      counts.inProgress -
+      otherClosed,
+  )
 
   const pointsPaid = pointLedgers.reduce((s, l) => s + num(l.points), 0)
   const upsell = computeUpsellMetrics({
@@ -408,6 +481,14 @@ export async function buildConfirmationsReport(
   const avgBeforeFirstCallMs = workingDelays.length
     ? workingDelays.reduce((a, b) => a + b, 0) / workingDelays.length
     : null
+  const medianBeforeFirstCallMs = (() => {
+    if (!workingDelays.length) return null
+    const sorted = [...workingDelays].sort((a, b) => a - b)
+    const mid = Math.floor(sorted.length / 2)
+    return sorted.length % 2
+      ? sorted[mid]!
+      : (sorted[mid - 1]! + sorted[mid]!) / 2
+  })()
   const speedTotal = Object.values(speedCounts).reduce((a, b) => a + b, 0)
   const speedBuckets = (['lt15m', 'lt60m', 'lt3h', 'gte3h'] as SpeedBucketId[]).map((id) => ({
     bucket: id,
@@ -441,22 +522,20 @@ export async function buildConfirmationsReport(
     },
   ]
 
-  // Confirmation cost share: points paid converted loosely; salaries if payroll linked — use points as proxy.
-  const confirmationCostTotal = pointsPaid // already TND-ish points; treat as cost units when paid
-  const packCatIds = new Set(
-    (expenseCats as CatRow[])
-      .filter((c) => /emball|pack/i.test(`${c.nameFr} ${c.nameEn ?? ''}`))
-      .map((c) => c.id),
-  )
-  void packCatIds
-  const otherAllocated =
-    deliveredCostN > 0 ? otherFeesSum / deliveredCostN : 0
+  // Confirmation cost: UpsellPointLedger PAID as proxy (payroll share not allocated per order yet).
+  const confirmationCostTotal = pointsPaid
+  const financeOtherTnd = Math.round((periodExpenses._sum.amountMillimes ?? 0) / 1000 * 1000) / 1000
+  const otherPerDelivered =
+    deliveredCostN > 0 && financeOtherTnd > 0
+      ? Math.round((financeOtherTnd / deliveredCostN) * 1000) / 1000
+      : null
 
   const costs = {
     avgPerDelivered:
       deliveredCostN > 0
         ? Math.round(
-            ((deliveryFees + returnFees + packingFees + confirmationCostTotal) / deliveredCostN) *
+            ((deliveryFees + returnFees + packingFees + confirmationCostTotal + financeOtherTnd) /
+              deliveredCostN) *
               1000,
           ) / 1000
         : null,
@@ -467,9 +546,33 @@ export async function buildConfirmationsReport(
         ? Math.round((confirmationCostTotal / deliveredCostN) * 1000) / 1000
         : null,
     packing: deliveredCostN ? Math.round((packingFees / deliveredCostN) * 1000) / 1000 : null,
-    other: otherAllocated || null,
+    other: otherPerDelivered,
     estimated: estimatedAny,
+    /** What we can compute today vs missing data. */
+    availability: {
+      delivery: 'ready' as const, // Order.deliveryFee / carrier tariffs
+      confirmation: pointsPaid > 0 ? ('partial' as const) : ('missing' as const), // points only; payroll share not allocated
+      packing: packingFees > 0 ? ('partial' as const) : ('missing' as const), // Order.otherFees; pack templates have no cost field
+      other: financeOtherTnd > 0 ? ('partial' as const) : ('missing' as const), // Finance expenses in period (not order-tagged)
+    },
   }
+
+  const avgMs = (xs: number[]) =>
+    xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null
+  const agentsExtra = [...agentAgg.entries()].map(([userId, a]) => {
+    const closed = a.confirmed + a.cancelled + a.unreachable
+    return {
+      userId,
+      leads: a.leads,
+      confirmed: a.confirmed,
+      absoluteRate: closed ? Math.round((a.confirmed / closed) * 10_000) / 100 : null,
+      firstCallMs: avgMs(a.firstCallMs),
+      upsellsDone: a.upsellsDone,
+      deliveryRateOfConfirmed: a.confirmed
+        ? Math.round((a.delivered / a.confirmed) * 10_000) / 100
+        : null,
+    }
+  })
 
   const ratesExport = [
     { metric: 'confirmationGlobal', value: rates.confirmationGlobal },
@@ -513,10 +616,40 @@ export async function buildConfirmationsReport(
     },
     counts,
     rates,
+    /** Parts of each rate denominator (for composition bars under MetricCards). */
+    rateComposition: {
+      confirmationGlobal: {
+        confirmed: counts.confirmed,
+        cancelled: counts.cancelled,
+        unreachable,
+        inProgress: counts.inProgress,
+        notAttempted,
+        other: otherClosed,
+      },
+      confirmationAbsolute: {
+        confirmed: counts.confirmed,
+        cancelled: counts.cancelled,
+        unreachable,
+        other: Math.max(0, counts.closed - counts.confirmed - counts.cancelled - unreachable),
+      },
+      deliveryGlobal: {
+        delivered: counts.delivered,
+        remaining: Math.max(0, counts.confirmed - counts.delivered),
+      },
+      deliveryAbsolute: {
+        delivered: counts.delivered,
+        returned: counts.returned,
+      },
+      conversionGlobal: {
+        delivered: counts.delivered,
+        remaining: Math.max(0, counts.prospects - counts.delivered),
+      },
+    },
     confirmationSources,
     upsell,
     speed: {
       avgBeforeFirstCallMs,
+      medianBeforeFirstCallMs,
       buckets: speedBuckets,
     },
     // legacy key for CSV / older UI
@@ -529,6 +662,7 @@ export async function buildConfirmationsReport(
       stages,
     },
     costs,
+    agentsExtra,
     ratesExport,
     ...apiHints(counts.prospects === 0 ? ['analytics.noOrders'] : []),
   }

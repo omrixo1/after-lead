@@ -65,9 +65,17 @@ export type UpsellMetrics = {
 }
 
 export function computeUpsellMetrics(u: UpsellCounts): UpsellMetrics {
+  // ((PM upsell − PM normal) ÷ PM normal) as %
   const basketLift =
-    u.avgConfirmedTotal != null && u.avgOriginalTotal != null
-      ? Math.round((u.avgConfirmedTotal - u.avgOriginalTotal) * 1000) / 1000
+    u.avgConfirmedTotal != null &&
+    u.avgOriginalTotal != null &&
+    u.avgOriginalTotal > 0
+      ? ratePct(u.avgConfirmedTotal - u.avgOriginalTotal, u.avgOriginalTotal)
+      : null
+  // Multiplier (revenu ÷ points) — > 1 = rentable. Not a %.
+  const upsellRoi =
+    u.pointsOrCommissionsPaid > 0
+      ? Math.round((u.upsellRevenueDelivered / u.pointsOrCommissionsPaid) * 100) / 100
       : null
   return {
     offersProposed: u.offersProposed,
@@ -77,7 +85,7 @@ export function computeUpsellMetrics(u: UpsellCounts): UpsellMetrics {
     upsellRevenue: u.upsellRevenueDelivered,
     contributionToCa: ratePct(u.upsellRevenueDelivered, u.deliveredCa),
     upsellDeliveryRate: ratePct(u.upsoldDelivered, u.upsoldShipped),
-    upsellRoi: ratePct(u.upsellRevenueDelivered, u.pointsOrCommissionsPaid),
+    upsellRoi,
   }
 }
 

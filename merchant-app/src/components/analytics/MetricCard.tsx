@@ -47,6 +47,8 @@ export type MetricCardProps = {
   loading?: boolean
   className?: string
   rolling?: boolean
+  /** Thin stacked bar under the delta (rate denominator parts). */
+  composition?: Array<{ key: string; color: string; value: number }>
 }
 
 function deltaPill(
@@ -90,6 +92,7 @@ export function MetricCard({
   loading,
   className,
   rolling = true,
+  composition,
 }: MetricCardProps) {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -227,6 +230,25 @@ export function MetricCard({
         ) : (
           <span className="skeleton-bar inline-block h-4 w-14 rounded-full" aria-hidden />
         )}
+        {composition && composition.some((p) => p.value > 0) ? (
+          <div
+            className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-surface-secondary"
+            aria-hidden
+          >
+            {composition
+              .filter((p) => p.value > 0)
+              .map((p) => {
+                const total = composition.reduce((s, x) => s + Math.max(0, x.value), 0) || 1
+                return (
+                  <span
+                    key={p.key}
+                    className="h-full"
+                    style={{ width: `${(p.value / total) * 100}%`, background: p.color }}
+                  />
+                )
+              })}
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-auto">
