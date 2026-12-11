@@ -945,7 +945,7 @@ export function ProductsPage() {
 
       <StickyTableShell
         className={cn('relative min-h-0 flex-1 bg-surface-1 antialiased', dt.primary)}
-        contentClassName="gap-3 pb-3"
+        contentClassName="gap-3"
         style={dtFont}
       >
         <SurfaceCard className="shrink-0 overflow-hidden p-0 shadow-card">

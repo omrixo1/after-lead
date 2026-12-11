@@ -10,6 +10,7 @@ import {
 } from 'react'
 
 import { useStickyGapDevCheck, useStickyStack } from '@/hooks/use-sticky-stack'
+import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { cn } from '@/lib/utils'
 
 export const STICKY_SCROLL_ATTR = 'data-sticky-scroll'
@@ -74,7 +75,10 @@ export function StickyTableShell({
             {header}
           </header>
         ) : null}
-        <div className={cn('flex min-h-0 flex-col', contentClassName)}>{children}</div>
+        {/* Pad INSIDE the overflow scroller so card soft shadows never clip at edges. */}
+        <div data-page-scroll="" className={cn('flex min-h-0 flex-col', PAGE_SCROLL_PAD, contentClassName)}>
+          {children}
+        </div>
       </div>
     </div>
   )

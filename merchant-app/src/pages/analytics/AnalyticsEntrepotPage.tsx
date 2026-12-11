@@ -22,7 +22,9 @@ import {
 import { ReportTable, type ReportColumn } from '@/components/analytics'
 import { formatCount } from '@/lib/analytics-format-kpi'
 import { useI18n } from '@/lib/i18n'
+import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
+import { cn } from '@/lib/utils'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import {
@@ -367,7 +369,7 @@ export function AnalyticsEntrepotPage() {
         </FilterSelect>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
+      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
         {q.isError && !data ? (
           <div
             role="alert"

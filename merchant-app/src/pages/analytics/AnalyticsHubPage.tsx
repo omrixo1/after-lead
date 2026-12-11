@@ -25,6 +25,7 @@ import {
   formatPct,
 } from '@/lib/analytics-format-kpi'
 import { useI18n } from '@/lib/i18n'
+import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -110,7 +111,7 @@ function basketSpark(
 
 /** Analytique › Vue d’ensemble — Shopify-style dashboard (embedded under workspace chrome). */
 export function AnalyticsHubPage({
-  embedded = false,
+  embedded: _embedded = false,
   filters: filtersProp,
   registerExport,
 }: {
@@ -454,7 +455,7 @@ export function AnalyticsHubPage({
   )
 
   const body = (
-    <div className={cn('flex flex-col gap-4', !embedded && 'p-4 md:p-6')}>
+    <div className="flex flex-col gap-4">
       <LoadingCrossfade loading={loading || !loaded} skeleton={<AnalyticsHubSkeleton />}>
         {!canReports ? (
           <p className="text-body-md py-12 text-center text-content-secondary">{t('analyticsHub.empty')}</p>
@@ -546,11 +547,11 @@ export function AnalyticsHubPage({
     </div>
   )
 
-  if (embedded) return body
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto">{body}</div>
+      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
+        {body}
+      </div>
     </div>
   )
 }

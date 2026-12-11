@@ -630,7 +630,7 @@ export function ExpeditionLotParcelsPage() {
       className="h-full min-h-0"
       scrollRef={scrollRef}
       header={<PageHeaderRow actions={lotActions}>{crumb}</PageHeaderRow>}
-      contentClassName="gap-4 px-5 pb-5 pt-4"
+      contentClassName="gap-4"
     >
       {isLot && lotMeta ? (
         <KpiStrip

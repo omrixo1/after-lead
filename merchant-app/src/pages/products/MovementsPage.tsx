@@ -172,7 +172,7 @@ export function MovementsPage() {
   return (
     <StickyTableShell
       className={cn('relative min-h-0 flex-1 bg-surface-1 antialiased', dt.primary)}
-      contentClassName="gap-0 px-4 py-3"
+      contentClassName="gap-0"
       style={dtFont}
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">

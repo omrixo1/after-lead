@@ -57,9 +57,9 @@
   --critical-soft-hover: #ffbab4;
   --ai-soft-hover: #d8c8ff;
   --neutral-soft-hover: rgba(0, 0, 0, 0.14);
-  /* Card §5 — no border line; glow stack */
+  /* Card §5 — inset 1px ring (never clipped by overflow) + optional soft outer shadow */
   --elevation-card:
-    0 0 0 1px rgba(0, 0, 0, 0.08),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.08),
     0 1px 2px rgba(0, 0, 0, 0.06),
     0 4px 16px rgba(0, 0, 0, 0.03);
   /* Popover / menu §5 */
@@ -114,7 +114,9 @@
   --critical-soft-hover: #731b17;
   --ai-soft-hover: #3f2a82;
   --neutral-soft-hover: rgba(255, 255, 255, 0.16);
-  --elevation-card: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --elevation-card:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.35);
   --elevation-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.45);
   --elevation-modal: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.55);
 }

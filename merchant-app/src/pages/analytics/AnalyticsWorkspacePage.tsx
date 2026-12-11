@@ -136,8 +136,13 @@ export function AnalyticsWorkspacePage() {
           onExport={() => exportRef.current?.()}
         />
       </div>
-      <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col', REPORT_PAGE_MAX_W, ANALYTICS_PAGE_PAD, 'pb-4 pt-3')}>
-        <UrlTabs tabs={tabs} extraTabIds={EXTRA_TAB_IDS} className="min-h-0 flex-1 gap-3">
+      <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col', REPORT_PAGE_MAX_W, 'pt-3')}>
+        <UrlTabs
+          tabs={tabs}
+          extraTabIds={EXTRA_TAB_IDS}
+          className="min-h-0 flex-1 gap-3"
+          barClassName={ANALYTICS_PAGE_PAD}
+        >
           {(tab) => {
             if (tab === 'overview') {
               return <AnalyticsHubPage embedded registerExport={registerExport} filters={filters} />

@@ -30,6 +30,8 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ensureClientPrefsHydrated } from '@/lib/client-prefs-sync'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
+import { useCardClipDevCheck } from '@/lib/card-clip-dev-check'
+import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog'
 import { OfflineDrainDialog } from '@/components/offline/OfflineDrainDialog'
 import {
@@ -200,6 +202,7 @@ export function AppShell() {
   const { user, token } = useAuth()
   const { collapsed: collapsedPref, toggle } = useSidebarCollapsedState(user?.id)
   const layoutMode = useShellLayoutMode()
+  useCardClipDevCheck()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement | null>(null)
   const brandToggleRef = useRef<HTMLButtonElement | null>(null)
@@ -726,6 +729,18 @@ export function AppShell() {
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main
             ref={mainRef}
+            data-page-scroll={
+              location.pathname === '/app/orders' ||
+              location.pathname.startsWith('/app/products') ||
+              location.pathname.startsWith('/app/orders/returns') ||
+              location.pathname.startsWith('/app/orders/expedition') ||
+              location.pathname.startsWith('/app/finance') ||
+              location.pathname.startsWith('/app/wms') ||
+              location.pathname.startsWith('/app/analytics') ||
+              location.pathname.startsWith('/app/settings')
+                ? undefined
+                : ''
+            }
             className={cn(
               'relative min-h-0 min-w-0 flex-1',
               location.pathname === '/app/orders' ||
@@ -733,9 +748,11 @@ export function AppShell() {
                 location.pathname.startsWith('/app/orders/returns') ||
                 location.pathname.startsWith('/app/orders/expedition') ||
                 location.pathname.startsWith('/app/finance') ||
-                location.pathname.startsWith('/app/wms')
+                location.pathname.startsWith('/app/wms') ||
+                location.pathname.startsWith('/app/analytics') ||
+                location.pathname.startsWith('/app/settings')
                 ? 'overflow-hidden'
-                : 'overflow-auto',
+                : cn('overflow-auto', PAGE_SCROLL_PAD),
             )}
           >
             <Suspense

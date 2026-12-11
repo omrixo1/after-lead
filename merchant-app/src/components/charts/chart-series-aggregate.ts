@@ -83,7 +83,7 @@ export function aggregateChartSeries(
   })
   const n = rolled.length
   // Count metrics (non-money) on rolled sparse data → bars preferred by caller.
-  const preferBars = !opts.money && aggregate !== 'day'
+  const preferBars = !opts.money
   return {
     data: rolled,
     aggregate,

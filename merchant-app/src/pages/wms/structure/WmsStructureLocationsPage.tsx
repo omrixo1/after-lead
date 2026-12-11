@@ -238,7 +238,7 @@ export function WmsStructureLocationsPage() {
   const filterCount = [areaId !== ALL, aisle !== ALL, Boolean(fill)].filter(Boolean).length
 
   return (
-    <StickyTableShell className="h-full min-h-0" contentClassName="flex flex-col gap-4 p-4 md:p-5">
+    <StickyTableShell className="h-full min-h-0" contentClassName="flex flex-col gap-4">
       {header}
 
       <div className="min-w-0 overflow-visible rounded-xl border border-surface-border bg-surface-2 shadow-card">

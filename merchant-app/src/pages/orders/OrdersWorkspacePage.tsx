@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { useStickyStack } from '@/hooks/use-sticky-stack'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import { ConfirmationSupervisorPage } from '@/pages/orders/ConfirmationSupervisorPage'
@@ -94,7 +95,7 @@ export function OrdersWorkspacePage() {
           <div ref={setActionsSlot} className="ms-auto flex shrink-0 items-center gap-1.5 empty:hidden" />
         </header>
         <OrdersHeaderActionsSlot.Provider value={actionsSlot}>
-          <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
+          <div data-page-scroll="" className={cn('flex flex-col gap-4', PAGE_SCROLL_PAD)}>
             {activeTab === 'supervision' ? <ConfirmationSupervisorPage /> : <OrdersPage />}
           </div>
         </OrdersHeaderActionsSlot.Provider>

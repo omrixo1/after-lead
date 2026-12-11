@@ -154,7 +154,7 @@ export function OrdersListView({ emptyKey, label, status, header, summary, tabs,
   ]
 
   return (
-    <StickyTableShell header={header} contentClassName="gap-4 px-5 pb-5 pt-4">
+    <StickyTableShell header={header} contentClassName="gap-4">
       {summary}
 
       {error ? (

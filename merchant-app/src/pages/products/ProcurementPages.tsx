@@ -915,7 +915,7 @@ export function PurchaseOrdersPage() {
   if (loading) return <FinanceSkeleton />
 
   return (
-    <StickyTableShell className="min-h-0 flex-1" contentClassName="flex flex-col gap-4 p-4 md:p-6">
+    <StickyTableShell className="min-h-0 flex-1" contentClassName="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-page-title tracking-tight">{poListTitle}</h1>

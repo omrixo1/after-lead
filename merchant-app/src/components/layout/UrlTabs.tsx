@@ -39,6 +39,8 @@ export function UrlTabs({
   param = 'tab',
   className,
   listClassName,
+  /** Padding / alignment on the tab bar row only (panel scroll pads live on the scroller). */
+  barClassName,
   ariaLabel,
   /** Always-visible actions at the end of the tab bar row (every tab). */
   actions,
@@ -49,6 +51,7 @@ export function UrlTabs({
   param?: string
   className?: string
   listClassName?: string
+  barClassName?: string
   ariaLabel?: string
   actions?: ReactNode
   children: (tab: string) => ReactNode
@@ -77,7 +80,7 @@ export function UrlTabs({
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col gap-4', className)}>
-      <div className="flex shrink-0 items-stretch">
+      <div className={cn('flex shrink-0 items-stretch', barClassName)}>
         <AnimatedTabs
           variant="underline"
           ariaLabel={ariaLabel}

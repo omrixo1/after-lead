@@ -20,7 +20,7 @@ import {
   WmsStationSkeleton,
   withPagePad,
 } from '@/components/skeletons/page-skeletons'
-import { REPORT_PAGE_MAX_W } from '@/lib/page-layout'
+import { PAGE_SCROLL_PAD, REPORT_PAGE_MAX_W } from '@/lib/page-layout'
 import { cn } from '@/lib/utils'
 import { AnalyticsReportSkeleton } from '@/pages/analytics/analytics-ui'
 import { FinanceSkeleton } from '@/pages/finance/finance-ui'
@@ -172,9 +172,11 @@ function AnalyticsRouteSkeleton() {
           </div>
         </div>
       </div>
-      <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col px-6 pb-4 pt-3', REPORT_PAGE_MAX_W)}>
-        <SkeletonTabs count={10} />
-        <div className="min-h-0 flex-1 overflow-auto pt-3">
+      <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col pt-3', REPORT_PAGE_MAX_W)}>
+        <div className="px-6">
+          <SkeletonTabs count={10} />
+        </div>
+        <div className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
           <AnalyticsReportSkeleton />
         </div>
       </div>

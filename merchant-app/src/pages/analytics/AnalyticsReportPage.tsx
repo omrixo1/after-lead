@@ -19,8 +19,10 @@ import { apiTextLabel } from '@/lib/api-text'
 import type { DashboardSeriesPoint } from '@/lib/dashboard-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
+import { ANALYTICS_PAGE_PAD, PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { cn } from '@/lib/utils'
 import { LoadingCrossfade } from '@afterlead/ui'
 import {
   AnalyticsSegmented,
@@ -34,8 +36,6 @@ import {
   ChartLine,
   ChartStackedBar,
   chartColorForId,
-  chartStatusColor,
-  ORDER_SERIES_STATUS,
 } from '@/components/charts'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
 import { ConfirmationsReportView } from '@/pages/analytics/ConfirmationsReportView'
@@ -199,20 +199,22 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <AnalyticsFilterBar
-        filters={filters}
-        onChange={setFilters}
-        filtersData={filtersData}
-        restricted={Boolean(data?.restricted)}
-        loading={loading || reportQ.isFetching}
-        onRefresh={() => void reportQ.refetch()}
-        showConfirmationsExtras={reportId === 'confirmations'}
-        showProductFilter={reportId === 'products'}
-        hidePeriod
-        hideShop
-      />
+      <div className={cn('shrink-0', ANALYTICS_PAGE_PAD)}>
+        <AnalyticsFilterBar
+          filters={filters}
+          onChange={setFilters}
+          filtersData={filtersData}
+          restricted={Boolean(data?.restricted)}
+          loading={loading || reportQ.isFetching}
+          onRefresh={() => void reportQ.refetch()}
+          showConfirmationsExtras={reportId === 'confirmations'}
+          showProductFilter={reportId === 'products'}
+          hidePeriod
+          hideShop
+        />
+      </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
         <div className="flex flex-col gap-4">
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <LoadingCrossfade

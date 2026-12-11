@@ -33,6 +33,7 @@ import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { formatAppDateShort } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
@@ -359,7 +360,7 @@ export function AnalyticsPrepPage() {
         </FilterSelect>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
+      <div data-page-scroll="" className={cn('min-h-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
         {q.isError && !data ? (
           <div role="alert" className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
             {t('analyticsPrep.error')}

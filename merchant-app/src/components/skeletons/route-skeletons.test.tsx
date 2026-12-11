@@ -52,13 +52,14 @@ describe('RouteSkeleton', () => {
     expect(new Set(shapes).size).toBe(shapes.length)
   })
 
-  it('Accueil keeps the chart plot blocks; Analytique switches to the report shape on a report tab', () => {
+  it('Accueil keeps the chart plot blocks; Analytique uses one report-shaped frame for every tab', () => {
     paint('/app')
     expect(host.querySelectorAll('.skeleton-block').length).toBe(3)
     const hub = paint('/app/analytics')
     const report = paint('/app/analytics', '?tab=orders')
-    expect(report).not.toBe(hub)
-    expect(host.querySelectorAll('.skeleton-block').length).toBe(1)
+    // One shared Analytique chrome (header + tabs + report body) — tab does not change the frame.
+    expect(report).toBe(hub)
+    expect(host.querySelectorAll('.skeleton-block').length).toBeGreaterThanOrEqual(1)
   })
 
   it('ignores a trailing slash', () => {

@@ -1356,7 +1356,7 @@ export function ExpeditionPage() {
             ) : null}
           </PageHeaderRow>
         }
-        contentClassName="gap-4 px-5 pb-5 pt-4"
+        contentClassName="gap-4"
       >
       {offline ? (
         <Banner tone="warning" icon={WifiOff} title={t('scanDispatch.offline')} />

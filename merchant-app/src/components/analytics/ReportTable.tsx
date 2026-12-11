@@ -112,7 +112,7 @@ export function ReportTable<T>({
   return (
     <>
       <div className={cn(surface.card, 'overflow-hidden', className)}>
-        <div className="max-h-[min(60vh,520px)] overflow-auto">
+        <div className="max-h-[min(60vh,520px)] overflow-auto p-2">
           <table className="text-body-md w-full border-collapse" aria-label={ariaLabel}>
             <thead className="sticky top-0 z-10 bg-[#f7f7f7] dark:bg-surface-secondary">
               <tr className="h-[31px]">

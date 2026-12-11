@@ -16,6 +16,7 @@ import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import { SettingsDirtyProvider } from '@/pages/settings/settings-ui'
@@ -200,11 +201,9 @@ export function SettingsLayout() {
             ) : null}
           </nav>
         </aside>
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-          <div className="px-4 py-5 md:px-6 md:py-6 lg:px-8">
-            <div className="mx-auto w-full max-w-[1600px]">
-              <Outlet />
-            </div>
+        <div data-page-scroll="" className={cn('min-h-0 min-w-0 flex-1 overflow-auto', PAGE_SCROLL_PAD)}>
+          <div className="mx-auto w-full max-w-[1600px]">
+            <Outlet />
           </div>
         </div>
       </div>

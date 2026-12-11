@@ -465,12 +465,12 @@ export function ConfirmationsReportView({
                 className="flex flex-col gap-1 rounded-xl border border-surface-border bg-surface-1 px-3 py-2.5 transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
               >
                 <span className="text-label text-content">{t(f.labelKey)}</span>
-                <span className="text-[20px] font-medium leading-6 tabular-nums text-content">
+                <span className="text-kpi-value leading-6 text-content">
                   {k.value == null ? '—' : formatCount(k.value)}
                 </span>
                 <span
                   className={cn(
-                    'inline-flex w-fit rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums',
+                    'inline-flex w-fit rounded-full px-2 py-0.5 text-body-xs font-medium tabular-nums',
                     chipTone,
                   )}
                 >
@@ -529,7 +529,7 @@ export function ConfirmationsReportView({
                     return (
                       <span
                         key={s.key}
-                        className="flex h-full items-center justify-center text-[11px] font-medium text-white"
+                        className="flex h-full items-center justify-center text-body-xs font-medium text-white"
                         style={{ width: `${pct}%`, background: s.color }}
                         title={`${s.label}: ${formatPct2(pct)}`}
                       >
@@ -611,7 +611,7 @@ export function ConfirmationsReportView({
       {/* 6. Lead → delivered */}
       <AnalyticsSection title={t('analytics.conf.leadToDelivered')}>
         <div className="flex flex-col gap-3 p-3 pt-0">
-          <p className="text-[24px] font-medium tabular-nums text-content">
+          <p className="text-kpi-value text-content">
             {formatDurationMs(lead.avgMs ?? null)}
           </p>
           <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-secondary">
@@ -660,7 +660,7 @@ export function ConfirmationsReportView({
         <div className="grid gap-4 p-3 pt-0 lg:grid-cols-2">
           <div>
             <p className="text-label text-content-secondary">{t('analytics.conf.costs.avg')}</p>
-            <p className="text-[24px] font-medium tabular-nums text-content">
+            <p className="text-kpi-value text-content">
               {costTotal > 0 ? formatMoneyTn(costTotal) : '—'}
               {costs.estimated ? (
                 <span className="ms-2 text-details text-content-secondary">

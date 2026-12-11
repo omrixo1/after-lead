@@ -221,7 +221,7 @@ export function MetricCard({
         {!loading ? (
           <span
             className={cn(
-              'inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-4 tabular-nums',
+              'inline-flex w-fit items-center rounded-full px-2 py-0.5 text-body-xs font-medium leading-4 tabular-nums',
               pill.className,
             )}
           >
