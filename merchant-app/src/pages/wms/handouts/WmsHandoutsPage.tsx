@@ -14,6 +14,7 @@ import {
   RollingNumber,
   SkeletonBar,
   SkeletonTable,
+  Spinner,
   TweenNumber,
   skeletonRootClass,
 } from '@afterlead/ui'
@@ -43,7 +44,7 @@ import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { HandoutOpenDialog, type HandoutSeedLine } from './HandoutOpenDialog'
 import { usePrefetchHandout, usePrepackWaiting } from './handout-queries'
 import { ToPackPanel } from './ToPackPanel'
-import { HandoutFinishDialog } from './HandoutFinishDialog'
+import { HandoutFinishDialog, type FinishDraftSnapshot } from './HandoutFinishDialog'
 import { printHandoutSlip } from './handout-print'
 import { timedPrepFetch } from './prep-timing'
 
@@ -63,6 +64,8 @@ type Dialogs =
       }
       initial?: HandoutDetail | null
       overdue?: boolean
+      draftSeed?: FinishDraftSnapshot | null
+      reopenError?: string | null
     }
   | null
 
@@ -90,6 +93,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   const { warehouseId, warehouses, loading: whLoading, select } = useWmsWarehouse()
   const [dialog, setDialog] = useState<Dialogs>(null)
   const [closedOpen, setClosedOpen] = useState(false)
+  const [pendingFinish, setPendingFinish] = useState<{ id: string; mode: 'close' | 'save' } | null>(null)
   const packersRef = useRef<HTMLElement | null>(null)
   const prefetchHandout = usePrefetchHandout()
   useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
@@ -399,6 +403,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
                         key={h.id}
                         h={h}
                         overdue={overdueById.get(h.id)}
+                        pendingMode={pendingFinish?.id === h.id ? pendingFinish.mode : null}
                         onOpen={(id) => set({ h: id })}
                         onPrefetch={() => prefetchHandout(h.id)}
                         onRetour={() =>
@@ -507,9 +512,33 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         handoutId={dialog?.kind === 'finish' ? dialog.handoutId : null}
         seed={dialog?.kind === 'finish' ? dialog.seed : null}
         initial={dialog?.kind === 'finish' ? dialog.initial ?? null : null}
+        draftSeed={dialog?.kind === 'finish' ? dialog.draftSeed ?? null : null}
+        reopenError={dialog?.kind === 'finish' ? dialog.reopenError ?? null : null}
         overdue={dialog?.kind === 'finish' ? Boolean(dialog.overdue) : false}
         onClose={() => setDialog(null)}
-        onDone={refreshed}
+        onPending={(id, mode) => setPendingFinish({ id, mode })}
+        onFail={(id, error, draft) => {
+          setPendingFinish(null)
+          const row = items.find((h) => h.id === id)
+          if (!row) return
+          setDialog({
+            kind: 'finish',
+            handoutId: id,
+            seed: {
+              worker: row.worker,
+              warehouse: row.warehouse,
+              openedAt: row.openedAt,
+              totals: { taken: row.totals.taken },
+            },
+            overdue: Boolean(overdueById.get(id)),
+            draftSeed: draft,
+            reopenError: error,
+          })
+        }}
+        onDone={(h) => {
+          setPendingFinish(null)
+          refreshed(h)
+        }}
       />
     </section>
   )
@@ -579,12 +608,14 @@ function KpiStrip({
 function HandoutRow({
   h,
   overdue,
+  pendingMode,
   onOpen,
   onRetour,
   onPrefetch,
 }: {
   h: HandoutListItem
   overdue?: OverdueHandout
+  pendingMode?: 'close' | 'save' | null
   onOpen: (id: string) => void
   onRetour?: () => void
   onPrefetch?: () => void
@@ -595,6 +626,7 @@ function HandoutRow({
   const pct = taken > 0 ? Math.min(100, Math.round((packed / taken) * 100)) : 0
   const gap = h.status === 'OPEN' ? h.totals.held : h.totals.held + h.totals.lost
   const isOpen = h.status === 'OPEN'
+  const pending = Boolean(pendingMode)
 
   return (
     <motion.tr
@@ -663,7 +695,12 @@ function HandoutRow({
         <GapCell n={gap} open={isOpen} name={h.worker.name} />
       </td>
       <td className="px-3 py-2.5 text-end" onClick={(e) => e.stopPropagation()}>
-        {isOpen && onRetour ? (
+        {pending ? (
+          <span className="inline-flex items-center gap-1.5 text-body-sm text-muted-foreground">
+            <Spinner className="size-3.5 text-muted-foreground" />
+            {pendingMode === 'save' ? t('wmsHandout.packers.saving') : t('wmsHandout.packers.closing')}
+          </span>
+        ) : isOpen && onRetour ? (
           <Button type="button" size="sm" variant={overdue ? 'primary' : 'secondary'} onClick={onRetour}>
             {t('wmsHandout.packers.retour')}
           </Button>

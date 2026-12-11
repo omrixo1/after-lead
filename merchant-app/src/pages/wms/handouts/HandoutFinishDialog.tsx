@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { ClipboardCheck, Printer } from 'lucide-react'
+import { ClipboardCheck } from 'lucide-react'
 import { HelpTooltip, ImageThumb, RollingNumber, SkeletonBar, toast } from '@afterlead/ui'
 import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
 
@@ -47,7 +47,6 @@ import {
   type FinishRow,
 } from './handout-finish'
 import { useHandoutDetail } from './handout-queries'
-import { printHandoutSlip } from './handout-print'
 import { Stepper } from './handout-ui'
 import { errText, templateContents } from './handout-utils'
 import { timedFinishSave } from './prep-timing'
@@ -60,6 +59,16 @@ export type RetourSeed = {
   totals: { taken: number }
 }
 
+export type FinishDraftSnapshot = {
+  rows: Record<string, FinishRow>
+  mixed: Record<string, number>
+  toLocationId: string
+  gapReason: HandoutGapReason | ''
+  gapNote: string
+  chargeGap: boolean
+  damageNote: string
+}
+
 type Props = {
   open: boolean
   onClose: () => void
@@ -69,7 +78,15 @@ type Props = {
   seed?: RetourSeed | null
   /** Already-fetched detail (drawer / close-first) — seeds the query cache. */
   initial?: HandoutDetail | null
+  /** Restore typed values after a failed optimistic close/save. */
+  draftSeed?: FinishDraftSnapshot | null
+  /** Prefill error when reopening after a failed optimistic submit. */
+  reopenError?: string | null
   onDone: (h: HandoutDetail) => void
+  /** Row shows « Clôture… » / « Enregistrement… » while the request runs. */
+  onPending?: (handoutId: string, mode: 'close' | 'save') => void
+  /** Request failed after the modal closed — reopen with the typed draft. */
+  onFail?: (handoutId: string, error: string, draft: FinishDraftSnapshot) => void
   /** Shift over / previous day → Clôturer is primary. */
   overdue?: boolean
 }
@@ -108,8 +125,12 @@ function RetourShell({
   handoutId,
   seed,
   initial,
+  draftSeed,
+  reopenError,
   onClose,
   onDone,
+  onPending,
+  onFail,
   overdue = false,
   busy,
   setBusy,
@@ -173,8 +194,12 @@ function RetourShell({
   return (
     <RetourBody
       handout={handout}
+      draftSeed={draftSeed}
+      reopenError={reopenError}
       onClose={onClose}
       onDone={onDone}
+      onPending={onPending}
+      onFail={onFail}
       overdue={overdue}
       busy={busy}
       setBusy={setBusy}
@@ -222,45 +247,52 @@ function RetourTableSkeleton() {
 
 function RetourBody({
   handout,
+  draftSeed,
+  reopenError,
   onClose,
   onDone,
+  onPending,
+  onFail,
   overdue = false,
   busy,
   setBusy,
 }: {
   handout: HandoutDetail
+  draftSeed?: FinishDraftSnapshot | null
+  reopenError?: string | null
   onClose: () => void
   onDone: (h: HandoutDetail) => void
+  onPending?: (handoutId: string, mode: 'close' | 'save') => void
+  onFail?: (handoutId: string, error: string, draft: FinishDraftSnapshot) => void
   overdue?: boolean
   busy: boolean
   setBusy: (b: boolean) => void
 }) {
   const { token } = useAuth()
   const scope = useQueryScope()
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const locationsOff = useLocationsOff()
   const { locations } = useReturnLocations(handout.warehouse.id, !locationsOff)
-  const [rows, setRows] = useState<Record<string, FinishRow>>({})
-  const [mixed, setMixed] = useState<Record<string, number>>({})
-  const [toLocationId, setToLocationId] = useState('')
-  const [gapReason, setGapReason] = useState<HandoutGapReason | ''>('')
-  const [gapNote, setGapNote] = useState('')
-  const [chargeGap, setChargeGap] = useState(false)
-  const [damageNote, setDamageNote] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [closed, setClosed] = useState<HandoutDetail | null>(null)
+  const [rows, setRows] = useState<Record<string, FinishRow>>(() => draftSeed?.rows ?? {})
+  const [mixed, setMixed] = useState<Record<string, number>>(() => draftSeed?.mixed ?? {})
+  const [toLocationId, setToLocationId] = useState(() => draftSeed?.toLocationId ?? '')
+  const [gapReason, setGapReason] = useState<HandoutGapReason | ''>(() => draftSeed?.gapReason ?? '')
+  const [gapNote, setGapNote] = useState(() => draftSeed?.gapNote ?? '')
+  const [chargeGap, setChargeGap] = useState(() => draftSeed?.chargeGap ?? false)
+  const [damageNote, setDamageNote] = useState(() => draftSeed?.damageNote ?? '')
+  const [error, setError] = useState<string | null>(() => reopenError ?? null)
   const mutationId = useRef(newHandoutMutationId())
   const focusedStepper = useRef(false)
 
   // First stepper once the table is painted (shared Modal skips header « ? »).
   useEffect(() => {
-    if (focusedStepper.current || closed) return
+    if (focusedStepper.current) return
     const input = document.querySelector<HTMLInputElement>('input[data-autofocus="stepper"]:not([disabled])')
     if (!input) return
     focusedStepper.current = true
     input.focus()
     input.select()
-  }, [closed, handout.id])
+  }, [handout.id])
 
   const templatesQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'templates', 'active') : ['orders', 'handouts', 'templates', 'off'],
@@ -338,34 +370,40 @@ function RetourBody({
     }
   }
 
-  function succeed(h: HandoutDetail, didClose: boolean) {
-    toast.success(didClose ? t('wmsHandout.finish.done') : t('wmsHandout.retour.saved'))
-    onDone(h)
-    if (didClose) setClosed(h)
-    else onClose()
-  }
-
   async function submit(doClose: boolean) {
     if (!token) return
     if (doClose ? closeBlocked : saveBlocked) return
+    const draft: FinishDraftSnapshot = {
+      rows,
+      mixed,
+      toLocationId,
+      gapReason,
+      gapNote,
+      chargeGap,
+      damageNote,
+    }
+    const lines = view.map(({ l, r }) => ({
+      variantId: l.variantId,
+      bags: Object.entries(r.bags)
+        .map(([size, count]) => ({ size: Number(size), count }))
+        .filter((b) => b.count > 0),
+      good: r.good,
+      damaged: r.damaged,
+      damageReason: r.damaged > 0 ? ('OTHER' as const) : null,
+      note: r.damaged > 0 ? damageNote.trim() || r.note.trim() || null : null,
+      photoKey: null,
+      photoMimeType: null,
+    }))
     setBusy(true)
     setError(null)
+    onPending?.(handout.id, doClose ? 'close' : 'save')
+    // Optimistic: close the modal immediately; the row shows Clôture… / Enregistrement…
+    onClose()
     try {
       const h = await timedFinishSave(
         () =>
           finishHandout(token, handout.id, {
-            lines: view.map(({ l, r }) => ({
-              variantId: l.variantId,
-              bags: Object.entries(r.bags)
-                .map(([size, count]) => ({ size: Number(size), count }))
-                .filter((b) => b.count > 0),
-              good: r.good,
-              damaged: r.damaged,
-              damageReason: r.damaged > 0 ? 'OTHER' : null,
-              note: r.damaged > 0 ? damageNote.trim() || r.note.trim() || null : null,
-              photoKey: null,
-              photoMimeType: null,
-            })),
+            lines,
             mixedBags: mixedOptions
               .map((tpl) => ({ templateId: tpl.id, parcels: mixed[tpl.id] ?? 0 }))
               .filter((m) => m.parcels > 0),
@@ -379,26 +417,33 @@ function RetourBody({
         doClose ? 'close' : 'save',
       )
       mutationId.current = newHandoutMutationId()
-      succeed(h, doClose)
+      toast.success(doClose ? t('wmsHandout.finish.done') : t('wmsHandout.retour.saved'))
+      onDone(h)
     } catch (e) {
       if (e instanceof ApiError && (e.code === 'TIMEOUT' || e.code === 'NETWORK')) {
         try {
           const fresh = await fetchHandout(token, handout.id)
           if (doClose && fresh.status === 'CLOSED') {
-            succeed(fresh, true)
+            toast.success(t('wmsHandout.finish.done'))
+            onDone(fresh)
             return
           }
-          if (!doClose && (fresh.totals.prepacked > handout.totals.prepacked || fresh.totals.returnedGood > handout.totals.returnedGood)) {
-            succeed(fresh, false)
+          if (
+            !doClose &&
+            (fresh.totals.prepacked > handout.totals.prepacked ||
+              fresh.totals.returnedGood > handout.totals.returnedGood)
+          ) {
+            toast.success(t('wmsHandout.retour.saved'))
+            onDone(fresh)
             return
           }
-          setError(t('wmsHandout.mutate.unconfirmed'))
+          onFail?.(handout.id, t('wmsHandout.mutate.unconfirmed'), draft)
           return
         } catch {
           /* fall through */
         }
       }
-      setError(errText(e, t('common.error')))
+      onFail?.(handout.id, errText(e, t('common.error')), draft)
     } finally {
       setBusy(false)
     }
@@ -413,38 +458,6 @@ function RetourBody({
     name: titleName,
     ofName: frenchDe(titleName),
   })
-
-  if (closed) {
-    return (
-      <>
-        <ModalHeader
-          icon={<Printer className="size-4" strokeWidth={2} />}
-          title={t('wmsHandout.finish.doneTitle', {
-            name: handout.worker.name,
-            ofName: frenchDe(handout.worker.name),
-          })}
-          description={handout.warehouse.name}
-          onClose={onClose}
-        />
-        <ModalBody>
-          <p>
-            {t('wmsHandout.finish.doneBody', {
-              bags: closed.totals.prepacked,
-              good: closed.totals.returnedGood,
-              damaged: closed.totals.returnedDamaged,
-              missing: closed.totals.lost,
-            })}
-          </p>
-        </ModalBody>
-        <ModalFooter
-          cancelLabel={t('common.close')}
-          onCancel={onClose}
-          confirmLabel={t('wmsHandout.finish.print')}
-          onConfirm={() => void printHandoutSlip(t, closed, locale, !locationsOff)}
-        />
-      </>
-    )
-  }
 
   return (
     <>

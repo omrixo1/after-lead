@@ -472,6 +472,118 @@ export class StockService {
   }
 
   /**
+   * Several location moves in a fixed number of round-trips (lock → ensure → update).
+   * Moves are applied in order; same (variant, from, to) should be pre-aggregated by the caller.
+   */
+  async applyLocationMovesBatch(
+    tx: Tx,
+    moves: Array<{
+      variantId: string
+      warehouseId: string
+      fromLocationId: string
+      toLocationId: string
+      qty: number
+      check?: 'available' | 'physical'
+      onShort?: (available: number) => Error
+    }>,
+  ): Promise<void> {
+    const list = moves.filter((m) => Math.trunc(m.qty) > 0)
+    if (!list.length) return
+    const pairs = new Map<string, { variantId: string; locationId: string; warehouseId: string }>()
+    for (const m of list) {
+      pairs.set(`${m.variantId}|${m.fromLocationId}`, {
+        variantId: m.variantId,
+        locationId: m.fromLocationId,
+        warehouseId: m.warehouseId,
+      })
+      pairs.set(`${m.variantId}|${m.toLocationId}`, {
+        variantId: m.variantId,
+        locationId: m.toLocationId,
+        warehouseId: m.warehouseId,
+      })
+    }
+    const pairList = [...pairs.values()].sort((a, b) =>
+      a.variantId === b.variantId
+        ? a.locationId.localeCompare(b.locationId)
+        : a.variantId.localeCompare(b.variantId),
+    )
+    const pairRows = Prisma.join(
+      pairList.map((p) => Prisma.sql`(${p.variantId}::text, ${p.locationId}::text)`),
+    )
+    let levels = await tx.$queryRaw<InventoryLevel[]>`
+      SELECT * FROM "InventoryLevel"
+      WHERE ("variantId", "locationId") IN (VALUES ${pairRows})
+      ORDER BY id
+      FOR UPDATE
+    `
+    const byKey = new Map(levels.map((l) => [`${l.variantId}|${l.locationId}`, l]))
+    const missing = pairList.filter((p) => !byKey.has(`${p.variantId}|${p.locationId}`))
+    if (missing.length) {
+      const inserts = Prisma.join(
+        missing.map((p) => {
+          const id = `il_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+          return Prisma.sql`(
+            ${id}, ${p.variantId}, ${p.warehouseId}, ${p.locationId},
+            0, 0, 0, 0, 0, 0, 0, CURRENT_TIMESTAMP
+          )`
+        }),
+      )
+      await tx.$executeRaw`
+        INSERT INTO "InventoryLevel" (
+          id, "variantId", "warehouseId", "locationId",
+          "onHand", "reserved", "qualityControl", "damaged", "safetyStock", "incoming",
+          "reorderPoint", "updatedAt"
+        ) VALUES ${inserts}
+        ON CONFLICT ("variantId", "locationId") DO NOTHING
+      `
+      levels = await tx.$queryRaw<InventoryLevel[]>`
+        SELECT * FROM "InventoryLevel"
+        WHERE ("variantId", "locationId") IN (VALUES ${pairRows})
+        ORDER BY id
+        FOR UPDATE
+      `
+      byKey.clear()
+      for (const l of levels) byKey.set(`${l.variantId}|${l.locationId}`, l)
+    }
+
+    const deltas = new Map<string, number>()
+    const bump = (id: string, d: number) => deltas.set(id, (deltas.get(id) ?? 0) + d)
+    for (const m of list) {
+      const qty = Math.trunc(m.qty)
+      const from = byKey.get(`${m.variantId}|${m.fromLocationId}`)
+      const to = byKey.get(`${m.variantId}|${m.toLocationId}`)
+      if (!from?.id || !to?.id) {
+        throw new BadRequestException(apiMessage('inventory.stockShort', { available: 0 }))
+      }
+      const available =
+        m.check === 'physical'
+          ? from.onHand - from.qualityControl - from.damaged
+          : from.onHand - from.reserved - from.qualityControl - from.damaged - from.safetyStock
+      if (available < qty) {
+        throw m.onShort?.(Math.max(0, available)) ??
+          new BadRequestException(apiMessage('inventory.stockShort', { available }))
+      }
+      from.onHand -= qty
+      to.onHand += qty
+      if (from.id !== to.id) {
+        bump(from.id, -qty)
+        bump(to.id, qty)
+      }
+    }
+    if (deltas.size) {
+      const rows = Prisma.join(
+        [...deltas.entries()].map(([id, d]) => Prisma.sql`(${id}::text, ${d}::int)`),
+      )
+      await tx.$executeRaw`
+        UPDATE "InventoryLevel" AS il
+        SET "onHand" = il."onHand" + v.d, "updatedAt" = CURRENT_TIMESTAMP
+        FROM (VALUES ${rows}) AS v(id, d)
+        WHERE il.id = v.id
+      `
+    }
+  }
+
+  /**
    * Déplacement interne entre emplacements (même WH) — seul chemin onHand hors
    * receive/adjust/ship pour le WMS (garde-fou lint).
    */

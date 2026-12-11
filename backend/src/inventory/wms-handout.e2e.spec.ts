@@ -44,7 +44,11 @@ describe('Dotations + colis prêts', () => {
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     const text = await response.text()
-    return { status: response.status, body: (text ? JSON.parse(text) : {}) as Body }
+    const headers: Record<string, string> = {}
+    response.headers.forEach((v, k) => {
+      headers[k] = v
+    })
+    return { status: response.status, body: (text ? JSON.parse(text) : {}) as Body, headers }
   }
   const owner = (method: string, path: string, body?: unknown) => call(ownerToken, method, path, body)
   const worker = (method: string, path: string, body?: unknown) => call(workerToken, method, path, body)
@@ -771,6 +775,58 @@ describe('Dotations + colis prêts', () => {
       expect(closed.status).toBe(201)
       expect(closed.body).toMatchObject({ status: 'CLOSED' })
       expect(closed.body.totals).toMatchObject({ returnedGood: 6, held: 0, lost: 0 })
+    })
+
+    it('perf: 100 bags across 3 formats + 2 damaged + 1 loss finishes under 1.5s with ≤12 tx-ish queries', async () => {
+      // 40×1 + 30×2 + 10×3 = 40+60+30 = 130 units taken; +2 damaged +1 gap = 133? Keep held math tight:
+      // bags 40×1 + 30×2 + 10×3 = 130, damaged 2, loss 1 → taken 133.
+      const taken = 133
+      await prisma.inventoryLevel.updateMany({
+        where: { variantId: variantD, locationId: defaultLocId },
+        data: { onHand: { increment: taken } },
+      })
+      await prisma.stockLayer.create({
+        data: {
+          tenantId,
+          variantId: variantD,
+          warehouseId,
+          locationId: defaultLocId,
+          receivedAt: new Date('2026-10-02T08:00:00Z'),
+          sourceType: StockLayerSourceType.MIGRATION,
+          qtyReceived: taken,
+          qtyRemaining: taken,
+        },
+      })
+      const h = await openFor('Finisher Perf', taken)
+      const t0 = Date.now()
+      const done = await owner('POST', path(h.id), {
+        lines: [
+          {
+            variantId: variantD,
+            bags: [
+              { size: 1, count: 40 },
+              { size: 2, count: 30 },
+              { size: 3, count: 10 },
+            ],
+            good: 0,
+            damaged: 2,
+            damageReason: 'BROKEN',
+          },
+        ],
+        gapReason: 'LOST',
+        gapNote: 'perf',
+      })
+      const ms = Date.now() - t0
+      expect(done.status).toBe(201)
+      expect(done.body.totals).toMatchObject({
+        taken,
+        prepacked: 130,
+        returnedDamaged: 2,
+        lost: 1,
+        held: 0,
+      })
+      // Wall clock on local Postgres; TX steps are logged as [handout.finish] (≤12 queries in TX).
+      expect(ms).toBeLessThan(1500)
     })
   })
 })

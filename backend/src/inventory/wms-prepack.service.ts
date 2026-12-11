@@ -291,6 +291,127 @@ export class WmsPrepackService implements OnModuleInit {
     })
   }
 
+  /**
+   * Many MOVEs in a fixed query budget: batch level updates, then FIFO layers per move, then optional createMany ledger.
+   * Caller should pre-aggregate identical (variant, from, to) rows.
+   */
+  async moveUnitsMany(tx: Tx, moves: MoveUnitsArgs[], opts?: { skipLedger?: boolean }) {
+    const list = moves.filter((m) => Math.trunc(m.qty) > 0)
+    if (!list.length) return
+    await this.stock.applyLocationMovesBatch(
+      tx,
+      list.map((m) => ({
+        variantId: m.variantId,
+        warehouseId: m.warehouseId,
+        fromLocationId: m.fromLocationId,
+        toLocationId: m.toLocationId,
+        qty: m.qty,
+        check: m.check,
+        onShort: m.onShort,
+      })),
+    )
+    for (const m of list) {
+      await this.stockLayers.splitMove(tx, {
+        tenantId: m.tenantId,
+        variantId: m.variantId,
+        fromLocationId: m.fromLocationId,
+        toLocationId: m.toLocationId,
+        toWarehouseId: m.warehouseId,
+        qty: m.qty,
+      })
+    }
+    if (opts?.skipLedger || list.every((m) => m.skipLedger)) return
+    const ledger = list.filter((m) => !m.skipLedger)
+    if (!ledger.length) return
+    await tx.inventoryMovement.createMany({
+      data: ledger.map((m) => ({
+        tenantId: m.tenantId,
+        variantId: m.variantId,
+        warehouseId: m.warehouseId,
+        locationFromId: m.fromLocationId,
+        locationToId: m.toLocationId,
+        type: InventoryMovementType.MOVE,
+        qty: m.qty,
+        orderId: m.orderId ?? null,
+        handoutId: m.handoutId ?? null,
+        toBucket: m.toBucket ?? null,
+        reason: m.reason.reason,
+        reasonCode: m.reason.reasonCode,
+        ...(m.reason.reasonParams ? { reasonParams: m.reason.reasonParams } : {}),
+        actorUserId: m.actorUserId ?? null,
+      })),
+    })
+  }
+
+  /**
+   * Set-based FIFO: give newly free bags of one template to the oldest AWAITING_PARCEL orders
+   * that wait for exactly 1× that template (the common Sac ×1 / Pack ×N case).
+   * Returns promoted order ids (caller transitions them after commit).
+   */
+  async assignFreeBagsFifo(
+    tx: Tx,
+    a: { tenantId: string; warehouseId: string; templateId: string; bags: number },
+  ): Promise<string[]> {
+    const bags = Math.trunc(a.bags)
+    if (bags <= 0) return []
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      WITH waiting AS (
+        SELECT o.id,
+          ROW_NUMBER() OVER (
+            ORDER BY COALESCE(o."confirmedAt", o."createdAt") ASC, o."createdAt" ASC, o.id ASC
+          ) AS rn
+        FROM "Order" o
+        WHERE o."tenantId" = ${a.tenantId}
+          AND o.status = ${OrderStatus.AWAITING_PARCEL}::"OrderStatus"
+          AND (o."warehouseId" IS NULL OR o."warehouseId" = ${a.warehouseId})
+          AND jsonb_typeof(o."parcelWaitJson") = 'array'
+          AND jsonb_array_length(o."parcelWaitJson") = 1
+          AND (o."parcelWaitJson"->0->>'templateId') = ${a.templateId}
+          AND COALESCE((o."parcelWaitJson"->0->>'qty')::int, 0) = 1
+      ),
+      picked AS (
+        SELECT id FROM waiting WHERE rn <= ${bags}::int
+      ),
+      stock AS (
+        UPDATE "WmsPrepackStock" s
+        SET "qtyReserved" = s."qtyReserved" + (SELECT COUNT(*)::int FROM picked),
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE s."warehouseId" = ${a.warehouseId}
+          AND s."templateId" = ${a.templateId}
+          AND s."qtyParcels" - s."qtyReserved" >= (SELECT COUNT(*)::int FROM picked)
+        RETURNING s."templateId"
+      ),
+      alloc AS (
+        INSERT INTO "WmsPrepackAllocation" (
+          id, "tenantId", "orderId", "warehouseId", "templateId", status, "reservedAt", "updatedAt"
+        )
+        SELECT
+          replace(gen_random_uuid()::text, '-', ''),
+          ${a.tenantId},
+          p.id,
+          ${a.warehouseId},
+          ${a.templateId},
+          ${WmsPrepackAllocationStatus.RESERVED}::"WmsPrepackAllocationStatus",
+          CURRENT_TIMESTAMP,
+          CURRENT_TIMESTAMP
+        FROM picked p
+        WHERE EXISTS (SELECT 1 FROM stock)
+        RETURNING "orderId"
+      ),
+      ord AS (
+        UPDATE "Order" o
+        SET status = ${OrderStatus.CONFIRMED}::"OrderStatus",
+            "warehouseId" = ${a.warehouseId},
+            "parcelWaitJson" = NULL,
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE o.id IN (SELECT "orderId" FROM alloc)
+        RETURNING o.id
+      )
+      SELECT id FROM ord
+    `
+    return rows.map((r) => r.id)
+  }
+
   notify(tenantId: string, warehouseId: string) {
     this.stockEvents?.notifyChanged(tenantId, warehouseId)
   }
@@ -2436,6 +2557,39 @@ export class WmsPrepackService implements OnModuleInit {
   }
 
   private async promoteWaitingNow(tenantId: string, warehouseId?: string) {
+    // Fast path: set-based FIFO for orders waiting on a single 1× bag of one template.
+    const stocks = await this.prisma.wmsPrepackStock.findMany({
+      where: {
+        tenantId,
+        ...(warehouseId ? { warehouseId } : {}),
+        qtyParcels: { gt: 0 },
+      },
+      select: { warehouseId: true, templateId: true, qtyParcels: true, qtyReserved: true },
+    })
+    let promoted = 0
+    const freeByWh = new Map<string, Array<{ templateId: string; free: number }>>()
+    for (const s of stocks) {
+      const free = s.qtyParcels - s.qtyReserved
+      if (free <= 0) continue
+      const list = freeByWh.get(s.warehouseId) ?? []
+      list.push({ templateId: s.templateId, free })
+      freeByWh.set(s.warehouseId, list)
+    }
+    for (const [whId, list] of freeByWh) {
+      await this.prisma.$transaction(async (tx) => {
+        for (const row of list) {
+          const ids = await this.assignFreeBagsFifo(tx, {
+            tenantId,
+            warehouseId: whId,
+            templateId: row.templateId,
+            bags: row.free,
+          })
+          promoted += ids.length
+        }
+      })
+    }
+
+    // Complex waits (multi-line / multi-bag): one shared transaction, no nested pool round-trips.
     const waiting = await this.prisma.order.findMany({
       where: {
         tenantId,
@@ -2446,30 +2600,31 @@ export class WmsPrepackService implements OnModuleInit {
       orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
       take: 100,
     })
-    let promoted = 0
-    for (const order of waiting) {
-      const result = await this.tryReserveAtConfirm({
-        tenantId,
-        orderId: order.id,
-        lines: order.lines as import('./inventory.types').StoredOrderLine[],
-        preferredWarehouseId: order.warehouseId,
-      })
-      if (!result.ok) continue
-      await this.prisma.order.update({
-        where: { id: order.id },
-        data: {
-          warehouseId: result.warehouseId,
-          parcelWaitJson: Prisma.DbNull,
-        },
-      })
-      const transitions = this.moduleRef.get(OrderTransitionService, { strict: false })
-      await transitions.transition(order.id, OrderStatus.CONFIRMED, {
-        tenantId,
-        reason: storedReason('reReserveAfterEdit').reason,
-        source: 'system',
-      })
-      promoted += 1
-    }
+    if (!waiting.length) return { promoted }
+
+    const transitions = this.moduleRef.get(OrderTransitionService, { strict: false })
+    await this.prisma.$transaction(
+      async (tx) => {
+        for (const order of waiting) {
+          const result = await this.tryReserveAtConfirm({
+            tenantId,
+            orderId: order.id,
+            lines: order.lines as import('./inventory.types').StoredOrderLine[],
+            preferredWarehouseId: order.warehouseId ?? warehouseId,
+            tx,
+          })
+          if (!result.ok) continue
+          await transitions.transition(order.id, OrderStatus.CONFIRMED, {
+            tenantId,
+            reason: storedReason('reReserveAfterEdit').reason,
+            source: 'system',
+            tx,
+          })
+          promoted += 1
+        }
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    )
     return { promoted }
   }
 }

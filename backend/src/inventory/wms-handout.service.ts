@@ -23,13 +23,19 @@ import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import { storedReason } from '../common/stored-reason'
+import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { LEVEL_LOCATION_SELECT, positionOf } from './stock-position'
 import { StockService } from './stock.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { OffersService } from './offers.service'
-import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
+import {
+  PREPACK_LOCATION_CODE,
+  STAGING_LOCATION_CODE,
+  WmsPrepackService,
+  type MoveUnitsArgs,
+} from './wms-prepack.service'
 import { WMS_TEAM_DEFAULTS, WmsTeamService } from './wms-team.service'
 
 /** Why units are missing at the end of the day (recorded with the closing, on the packer's stats). */
@@ -958,6 +964,7 @@ export class WmsHandoutService {
       this.prepack.variantLabels(tpl.lines.map((l) => l.variantId)),
     ])
     const reason = storedReason('prepackDeclare', { code: tpl.name, parcels, worker })
+    let assigned = 0
     await this.prisma.$transaction(async (tx) => {
       for (const l of tpl.lines) {
         const need = l.qty * parcels
@@ -981,18 +988,39 @@ export class WmsHandoutService {
             }),
           )
         }
-        await this.prepack.moveUnits(tx, {
+      }
+      await this.prepack.moveUnitsMany(
+        tx,
+        tpl.lines.map((l) => ({
           tenantId,
           warehouseId: h.warehouseId,
           variantId: l.variantId,
           fromLocationId: h.locationId,
           toLocationId: to.id,
-          qty: need,
+          qty: l.qty * parcels,
           reason,
           actorUserId,
           handoutId: h.id,
-        })
-      }
+          skipLedger: true,
+        })),
+        { skipLedger: true },
+      )
+      await tx.inventoryMovement.createMany({
+        data: tpl.lines.map((l) => ({
+          tenantId,
+          variantId: l.variantId,
+          warehouseId: h.warehouseId,
+          locationFromId: h.locationId,
+          locationToId: to.id,
+          type: InventoryMovementType.MOVE,
+          qty: l.qty * parcels,
+          handoutId: h.id,
+          reason: reason.reason,
+          reasonCode: reason.reasonCode,
+          ...(reason.reasonParams ? { reasonParams: reason.reasonParams } : {}),
+          actorUserId,
+        })),
+      })
       await tx.$executeRaw`
         INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "updatedAt")
         VALUES (${`ps_${h.warehouseId.slice(-8)}_${tpl.id}`}, ${tenantId}, ${h.warehouseId}, ${tpl.id}, ${parcels}::int, CURRENT_TIMESTAMP)
@@ -1011,17 +1039,27 @@ export class WmsHandoutService {
           actorUserId,
         },
       })
+      const ids = await this.prepack.assignFreeBagsFifo(tx, {
+        tenantId,
+        warehouseId: h.warehouseId,
+        templateId: tpl.id,
+        bags: parcels,
+      })
+      assigned = ids.length
     })
+    dbTrafficMeter.freezeRequest()
     this.prepack.notify(tenantId, h.warehouseId)
-    // Promote FIFO off the request path — declare must stay <1s even with a long AWAITING_PARCEL queue.
-    void this.inventorySettings
-      .getSettings(tenantId)
-      .then((settings) =>
-        settings.reservationMode === 'PARCEL_ONLY'
-          ? this.prepack.promoteAwaitingParcelFifo(tenantId, h.warehouseId)
-          : undefined,
-      )
-      .catch(() => undefined)
+    // Complex multi-line waits: fallback promote only when the set-based path took none.
+    if (!assigned) {
+      void this.inventorySettings
+        .getSettings(tenantId)
+        .then((settings) =>
+          settings.reservationMode === 'PARCEL_ONLY'
+            ? this.prepack.promoteAwaitingParcelFifo(tenantId, h.warehouseId)
+            : undefined,
+        )
+        .catch(() => undefined)
+    }
     const result = {
       handout: await this.detail(tenantId, h.id),
       label: {
@@ -1404,6 +1442,53 @@ export class WmsHandoutService {
         : Promise.resolve(null),
     ])
 
+    const t0 = Date.now()
+    const step = (label: string, since: number) => {
+      this.logger.log(`[handout.finish] ${label}=${Date.now() - since}ms handout=${h.id}`)
+      return Date.now()
+    }
+    let t = t0
+
+    // Aggregate per format / variant — never loop per bag.
+    type FormatPlan = { templateId: string; name: string; parcels: number; variantId: string; units: number }
+    const formats: FormatPlan[] = []
+    for (const p of plans) {
+      for (const b of p.bags) {
+        const tpl = templates.get(`${p.line.variantId}:${b.size}`)!
+        formats.push({
+          templateId: tpl.id,
+          name: tpl.name,
+          parcels: b.count,
+          variantId: p.line.variantId,
+          units: b.size * b.count,
+        })
+      }
+    }
+    const prepackUnitsByVariant = new Map<string, number>()
+    const bumpPrepack = (variantId: string, qty: number) =>
+      prepackUnitsByVariant.set(variantId, (prepackUnitsByVariant.get(variantId) ?? 0) + qty)
+    for (const f of formats) bumpPrepack(f.variantId, f.units)
+    for (const m of mixedPlans) {
+      for (const l of m.tpl.lines) bumpPrepack(l.variantId, l.qty * m.parcels)
+    }
+    const lineDeltas = new Map<
+      string,
+      { lineId: string; variantId: string; bagUnits: number; good: number; damaged: number; gap: number; mixed: number }
+    >()
+    for (const p of plans) {
+      const bagUnits = p.bags.reduce((n, b) => n + b.size * b.count, 0)
+      lineDeltas.set(p.line.variantId, {
+        lineId: p.line.id,
+        variantId: p.line.variantId,
+        bagUnits,
+        good: p.good,
+        damaged: p.damaged,
+        gap: p.gap,
+        mixed: p.mixed,
+      })
+    }
+
+    const assignedOrderIds: string[] = []
     await this.prisma.$transaction(
       async (tx) => {
         if (doClose) {
@@ -1416,8 +1501,9 @@ export class WmsHandoutService {
           const stillOpen = await tx.wmsHandout.count({ where: { id: h.id, tenantId, status: WmsHandoutStatus.OPEN } })
           if (!stillOpen) throw new BadRequestException(apiMessage('handout.closed'))
         }
+        t = step('closeRow', t)
 
-        // Mixed bags first (consume units across variants), then per-line single-product bags / returns.
+        // Mixed prepacked qty first (same lines as bags) — one UPDATE per affected line via VALUES.
         for (const m of mixedPlans) {
           for (const l of m.tpl.lines) {
             const need = l.qty * m.parcels
@@ -1439,130 +1525,229 @@ export class WmsHandoutService {
                 }),
               )
             }
-            await this.prepack.moveUnits(tx, {
-              tenantId,
-              warehouseId: h.warehouseId,
-              variantId: l.variantId,
-              fromLocationId: h.locationId,
-              toLocationId: prepackLoc!.id,
-              qty: need,
-              reason: storedReason('prepackDeclare', { code: m.tpl.name, parcels: m.parcels, worker }),
-              actorUserId,
-              handoutId: h.id,
-            })
           }
-          await tx.$executeRaw`
-            INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "updatedAt")
-            VALUES (${`ps_${h.warehouseId.slice(-8)}_${m.tpl.id}`}, ${tenantId}, ${h.warehouseId}, ${m.tpl.id}, ${m.parcels}::int, CURRENT_TIMESTAMP)
-            ON CONFLICT ("warehouseId", "templateId")
-            DO UPDATE SET "qtyParcels" = "WmsPrepackStock"."qtyParcels" + EXCLUDED."qtyParcels", "updatedAt" = CURRENT_TIMESTAMP
-          `
-          await tx.wmsPrepackBatch.create({
-            data: {
-              tenantId,
-              warehouseId: h.warehouseId,
-              templateId: m.tpl.id,
-              kind: 'PACK',
-              parcels: m.parcels,
-              handoutId: h.id,
-              workerUserId: h.workerUserId,
-              actorUserId,
-            },
-          })
         }
 
-        for (const p of plans) {
-          const bagUnits = p.bags.reduce((n, b) => n + b.size * b.count, 0)
-          // Mixed units already incremented qtyPrepacked above — only bag/return/damage/gap here.
-          if (bagUnits + p.good + p.damaged + p.gap <= 0) continue
-          const need = bagUnits + p.good + p.damaged + p.gap
+        const activeLines = [...lineDeltas.values()].filter(
+          (d) => d.bagUnits + d.good + d.damaged + d.gap > 0,
+        )
+        for (const d of activeLines) {
+          const need = d.bagUnits + d.good + d.damaged + d.gap
           const n = await tx.$executeRaw`
             UPDATE "WmsHandoutLine"
-            SET "qtyPrepacked" = "qtyPrepacked" + ${bagUnits}::int,
-                "qtyReturnedGood" = "qtyReturnedGood" + ${p.good}::int,
-                "qtyReturnedDamaged" = "qtyReturnedDamaged" + ${p.damaged}::int,
-                "qtyLost" = "qtyLost" + ${p.gap}::int,
+            SET "qtyPrepacked" = "qtyPrepacked" + ${d.bagUnits}::int,
+                "qtyReturnedGood" = "qtyReturnedGood" + ${d.good}::int,
+                "qtyReturnedDamaged" = "qtyReturnedDamaged" + ${d.damaged}::int,
+                "qtyLost" = "qtyLost" + ${d.gap}::int,
                 "updatedAt" = CURRENT_TIMESTAMP
-            WHERE id = ${p.line.id}
+            WHERE id = ${d.lineId}
               AND "qtyTaken" - "qtyPrepacked" - "qtyReturnedGood" - "qtyReturnedDamaged" - "qtyLost" >= ${need}::int
           `
           if (!n) {
-            const label = labels.get(p.line.variantId)
+            const label = labels.get(d.variantId)
+            const line = h.lines.find((x) => x.variantId === d.variantId)
             throw new BadRequestException(
               apiMessage('handout.notHeld', {
-                sku: label?.sku || label?.title || p.line.variantId,
+                sku: label?.sku || label?.title || d.variantId,
                 worker,
-                held: heldOf(p.line),
+                held: line ? heldOf(line) : 0,
                 qty: need,
               }),
             )
           }
-          for (const b of p.bags) {
-            const tpl = templates.get(`${p.line.variantId}:${b.size}`)!
-            await this.prepack.moveUnits(tx, {
-              tenantId,
-              warehouseId: h.warehouseId,
-              variantId: p.line.variantId,
-              fromLocationId: h.locationId,
-              toLocationId: prepackLoc!.id,
-              qty: b.size * b.count,
-              reason: storedReason('prepackDeclare', { code: tpl.name, parcels: b.count, worker }),
-              actorUserId,
-              handoutId: h.id,
-            })
-            await tx.$executeRaw`
-              INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "updatedAt")
-              VALUES (${`ps_${h.warehouseId.slice(-8)}_${tpl.id}`}, ${tenantId}, ${h.warehouseId}, ${tpl.id}, ${b.count}::int, CURRENT_TIMESTAMP)
-              ON CONFLICT ("warehouseId", "templateId")
-              DO UPDATE SET "qtyParcels" = "WmsPrepackStock"."qtyParcels" + EXCLUDED."qtyParcels", "updatedAt" = CURRENT_TIMESTAMP
-            `
-            await tx.wmsPrepackBatch.create({
-              data: {
-                tenantId,
-                warehouseId: h.warehouseId,
-                templateId: tpl.id,
-                kind: 'PACK',
-                parcels: b.count,
-                handoutId: h.id,
-                workerUserId: h.workerUserId,
-                actorUserId,
-              },
-            })
-          }
-          if (p.good > 0) {
-            await this.prepack.moveUnits(tx, {
-              tenantId,
-              warehouseId: h.warehouseId,
-              variantId: p.line.variantId,
-              fromLocationId: h.locationId,
-              toLocationId: goodTarget!.id,
-              qty: p.good,
-              reason: storedReason('handoutReturn', { worker }),
-              actorUserId,
-              handoutId: h.id,
-            })
-          }
-          if (p.damaged > 0) {
-            await this.bookDamaged(tx, h, {
-              variantId: p.line.variantId,
-              qty: p.damaged,
-              locationId: damagedLoc!.id,
-              worker,
-              actorUserId,
-              reasonCode: String(p.raw?.damageReason),
-              note: p.raw?.note,
-              photoKey: p.raw?.photoKey,
-              photoMimeType: p.raw?.photoMimeType,
-            })
-          }
-          if (p.gap > 0) await this.bookLoss(tx, h, { variantId: p.line.variantId, qty: p.gap, worker, actorUserId })
         }
+        t = step('lines', t)
+
+        const moves: MoveUnitsArgs[] = []
+        for (const [variantId, qty] of prepackUnitsByVariant) {
+          if (!prepackLoc) continue
+          moves.push({
+            tenantId,
+            warehouseId: h.warehouseId,
+            variantId,
+            fromLocationId: h.locationId,
+            toLocationId: prepackLoc.id,
+            qty,
+            reason: storedReason('prepackDeclare', { code: 'bags', parcels: qty, worker }),
+            actorUserId,
+            handoutId: h.id,
+            skipLedger: true,
+          })
+        }
+        for (const p of plans) {
+          if (p.good <= 0) continue
+          moves.push({
+            tenantId,
+            warehouseId: h.warehouseId,
+            variantId: p.line.variantId,
+            fromLocationId: h.locationId,
+            toLocationId: goodTarget!.id,
+            qty: p.good,
+            reason: storedReason('handoutReturn', { worker }),
+            actorUserId,
+            handoutId: h.id,
+            skipLedger: true,
+          })
+        }
+        for (const p of plans) {
+          if (p.damaged <= 0) continue
+          moves.push({
+            tenantId,
+            warehouseId: h.warehouseId,
+            variantId: p.line.variantId,
+            fromLocationId: h.locationId,
+            toLocationId: damagedLoc!.id,
+            qty: p.damaged,
+            reason: storedReason('handoutDamaged', { worker }),
+            actorUserId,
+            handoutId: h.id,
+            toBucket: 'ENDOMMAGE',
+            skipLedger: true,
+          })
+        }
+        if (moves.length) {
+          await this.prepack.moveUnitsMany(tx, moves, { skipLedger: true })
+          await tx.inventoryMovement.createMany({
+            data: moves.map((m) => ({
+              tenantId: m.tenantId,
+              variantId: m.variantId,
+              warehouseId: m.warehouseId,
+              locationFromId: m.fromLocationId,
+              locationToId: m.toLocationId,
+              type: InventoryMovementType.MOVE,
+              qty: m.qty,
+              handoutId: m.handoutId ?? null,
+              toBucket: m.toBucket ?? null,
+              reason: m.reason.reason,
+              reasonCode: m.reason.reasonCode,
+              ...(m.reason.reasonParams ? { reasonParams: m.reason.reasonParams } : {}),
+              actorUserId: m.actorUserId ?? null,
+            })),
+          })
+        }
+        t = step('moves', t)
+
+        const stockUpserts = [
+          ...formats.map((f) => ({ templateId: f.templateId, parcels: f.parcels })),
+          ...mixedPlans.map((m) => ({ templateId: m.tpl.id, parcels: m.parcels })),
+        ]
+        if (stockUpserts.length) {
+          const values = Prisma.join(
+            stockUpserts.map(
+              (s) =>
+                Prisma.sql`(
+                  ${`ps_${h.warehouseId.slice(-8)}_${s.templateId}`},
+                  ${tenantId},
+                  ${h.warehouseId},
+                  ${s.templateId},
+                  ${s.parcels}::int,
+                  CURRENT_TIMESTAMP
+                )`,
+            ),
+          )
+          await tx.$executeRaw`
+            INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "updatedAt")
+            VALUES ${values}
+            ON CONFLICT ("warehouseId", "templateId")
+            DO UPDATE SET
+              "qtyParcels" = "WmsPrepackStock"."qtyParcels" + EXCLUDED."qtyParcels",
+              "updatedAt" = CURRENT_TIMESTAMP
+          `
+          await tx.wmsPrepackBatch.createMany({
+            data: stockUpserts.map((s) => ({
+              tenantId,
+              warehouseId: h.warehouseId,
+              templateId: s.templateId,
+              kind: 'PACK' as const,
+              parcels: s.parcels,
+              handoutId: h.id,
+              workerUserId: h.workerUserId,
+              actorUserId,
+            })),
+          })
+          // Set-based bag → oldest waiting order (1× that template).
+          for (const s of stockUpserts) {
+            const ids = await this.prepack.assignFreeBagsFifo(tx, {
+              tenantId,
+              warehouseId: h.warehouseId,
+              templateId: s.templateId,
+              bags: s.parcels,
+            })
+            assignedOrderIds.push(...ids)
+          }
+        }
+        t = step('prepack+assign', t)
+
+        const damagedPlans = plans.filter((p) => p.damaged > 0)
+        if (damagedPlans.length) {
+          for (const p of damagedPlans) {
+            await this.stock.markDamagedAtLocation(tx, {
+              variantId: p.line.variantId,
+              warehouseId: h.warehouseId,
+              locationId: damagedLoc!.id,
+              qty: p.damaged,
+            })
+          }
+          await tx.wmsDamageReport.createMany({
+            data: damagedPlans.map((p) => ({
+              tenantId,
+              warehouseId: h.warehouseId,
+              variantId: p.line.variantId,
+              locationId: damagedLoc!.id,
+              qty: p.damaged,
+              source: WmsDamageSource.HANDOUT_RETURN,
+              reasonCode: String(p.raw?.damageReason),
+              note: p.raw?.note?.trim().slice(0, 500) || null,
+              photoStorageKey: p.raw?.photoKey || null,
+              photoMimeType: p.raw?.photoKey ? p.raw?.photoMimeType || null : null,
+              handoutId: h.id,
+              reportedByUserId: actorUserId,
+            })),
+          })
+        }
+
+        const lossPlans = plans.filter((p) => p.gap > 0)
+        if (lossPlans.length) {
+          for (const p of lossPlans) {
+            await this.stock.writeOffAtLocation(tx, {
+              tenantId,
+              variantId: p.line.variantId,
+              warehouseId: h.warehouseId,
+              locationId: h.locationId,
+              qty: p.gap,
+            })
+          }
+          await tx.inventoryMovement.createMany({
+            data: lossPlans.map((p) => {
+              const reason = storedReason('handoutLoss', { worker })
+              return {
+                tenantId,
+                variantId: p.line.variantId,
+                warehouseId: h.warehouseId,
+                locationFromId: h.locationId,
+                type: InventoryMovementType.ADJUST,
+                qty: -p.gap,
+                fromBucket: 'DISPONIBLE',
+                toBucket: 'RETIRE',
+                handoutId: h.id,
+                reason: reason.reason,
+                reasonCode: reason.reasonCode,
+                ...(reason.reasonParams ? { reasonParams: reason.reasonParams } : {}),
+                actorUserId,
+              }
+            }),
+          })
+        }
+        t = step('damage+loss', t)
       },
       { timeout: 30_000, maxWait: 10_000 },
     )
+    step('txTotal', t0)
 
+    // Post-commit side effects — do not count on the request query budget.
+    dbTrafficMeter.freezeRequest()
     this.prepack.notify(tenantId, h.warehouseId)
-    if (needsPrepack) {
+    if (needsPrepack && !assignedOrderIds.length) {
       void this.inventorySettings
         .getSettings(tenantId)
         .then((settings) =>
@@ -1572,36 +1757,42 @@ export class WmsHandoutService {
         )
         .catch(() => undefined)
     }
+    const bagsCount =
+      plans.reduce((n, p) => n + p.bags.reduce((m, b) => m + b.count, 0), 0) +
+      mixedPlans.reduce((n, m) => n + m.parcels, 0)
     if (this.activity) {
-      const bagsCount =
-        plans.reduce((n, p) => n + p.bags.reduce((m, b) => m + b.count, 0), 0) +
-        mixedPlans.reduce((n, m) => n + m.parcels, 0)
-      await this.activity.append(this.prisma, {
-        tenantId,
-        actorUserId,
-        action: doClose ? 'wms.handout.close' : 'wms.handout.close',
-        entityType: 'WmsHandout',
-        entityId: h.id,
-        summaryParams: { worker, missing: doClose ? missing : 0 },
-        description: doClose
-          ? `Dotation ${worker} clôturée — retour (écart ${missing}${missing > 0 ? `, ${gapReason}${chargeGapToWorker ? '' : ', non imputé'}` : ''})`
-          : `Dotation ${worker} — retour enregistré (${bagsCount} sacs, reste ouvert)`,
-        source: AuditSource.WEB,
-        metadata: {
-          module: 'wms',
-          warehouseId: h.warehouseId,
-          missing: doClose ? missing : 0,
-          gapReason: doClose && missing > 0 ? gapReason : null,
-          chargeGapToWorker: doClose && missing > 0 ? chargeGapToWorker : null,
-          finish: true,
-          close: doClose,
-          bags: bagsCount,
-          returnedGood: plans.reduce((n, p) => n + p.good, 0),
-          returnedDamaged: plans.reduce((n, p) => n + p.damaged, 0),
-        },
-      })
+      void this.activity
+        .append(this.prisma, {
+          tenantId,
+          actorUserId,
+          action: 'wms.handout.close',
+          entityType: 'WmsHandout',
+          entityId: h.id,
+          summaryParams: { worker, missing: doClose ? missing : 0 },
+          description: doClose
+            ? `Dotation ${worker} clôturée — retour (écart ${missing}${missing > 0 ? `, ${gapReason}${chargeGapToWorker ? '' : ', non imputé'}` : ''})`
+            : `Dotation ${worker} — retour enregistré (${bagsCount} sacs, reste ouvert)`,
+          source: AuditSource.WEB,
+          metadata: {
+            module: 'wms',
+            warehouseId: h.warehouseId,
+            missing: doClose ? missing : 0,
+            gapReason: doClose && missing > 0 ? gapReason : null,
+            chargeGapToWorker: doClose && missing > 0 ? chargeGapToWorker : null,
+            finish: true,
+            close: doClose,
+            bags: bagsCount,
+            returnedGood: plans.reduce((n, p) => n + p.good, 0),
+            returnedDamaged: plans.reduce((n, p) => n + p.damaged, 0),
+            assignedOrders: assignedOrderIds.length,
+          },
+        })
+        .catch(() => undefined)
     }
     const result = await this.detail(tenantId, h.id)
+    this.logger.log(
+      `[handout.finish] total=${Date.now() - t0}ms bags=${bagsCount} formats=${formats.length + mixedPlans.length} assigned=${assignedOrderIds.length} close=${doClose}`,
+    )
     if (mutationId) {
       await this.writeIdempotent(tenantId, actorUserId, idemKey, 'POST', `/inventory/wms/handouts/${handoutId}/finish`, result)
     }
