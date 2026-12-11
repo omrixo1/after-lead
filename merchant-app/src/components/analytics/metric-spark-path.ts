@@ -1,5 +1,5 @@
 // i18n-ignore-file — pure path math, no UI copy.
-import { area as d3Area, line as d3Line, curveLinear, curveMonotoneX } from 'd3-shape'
+import { area as d3Area, line as d3Line, curveMonotoneX } from 'd3-shape'
 
 export type MetricSparkPoint = {
   day: string
@@ -29,14 +29,23 @@ export type MetricSparkLayout = {
   areaPath: string | null
   comparePath: string | null
   bars: Array<{ x: number; y: number; w: number; h: number; value: number }>
-  /** viewBox width / height used for the paths. */
+  /** Single real point → soft flat baseline + this dot (never a triangle). */
+  singleDot: { x: number; y: number } | null
+  /**
+   * When the series starts mid-period, x of the first real point in viewBox units.
+   * Caller fades the stroke from this x over ~8 % of the width.
+   */
+  strokeFadeFromX: number | null
+  /** viewBox width / height used for the paths (2× displayed MetricCard slot). */
   vb: { w: number; h: number }
 }
 
-const VB_W = 320
-/** 48 px spark slot (MetricCard). */
-const VB_H = 48
-const PAD_Y = 3
+/** Display slot ≈ 320×48; viewBox is 2× so strokes stay crisp. */
+const VB_W = 640
+const VB_H = 96
+const PAD_Y = 6
+/** Soft fade length when a series starts mid-card (~8 % of width). */
+const STROKE_FADE_W = VB_W * 0.08
 
 function isoWeekStart(day: string): string {
   const d = new Date(`${day}T12:00:00Z`)
@@ -172,7 +181,16 @@ function finiteSeries(
   })
 }
 
-/** Build SVG paths for a sparkline — computed once, fixed viewBox. */
+function firstDefinedX(
+  series: Array<{ x: number; y: number; v: number } | null>,
+): number | null {
+  for (const p of series) {
+    if (p) return p.x
+  }
+  return null
+}
+
+/** Build SVG paths for a sparkline — always curveMonotoneX, fixed 2× viewBox. */
 export function layoutMetricSpark(
   points: MetricSparkPoint[],
   kind: MetricSparkKind = 'line',
@@ -180,22 +198,20 @@ export function layoutMetricSpark(
   const { aggregate, buckets } = buildSparkBuckets(points, kind)
   const primary = finiteSeries(buckets, 'value')
   const compare = finiteSeries(buckets, 'compare')
-
-  // Few points after rollup → straight segments (no fake monotone hump).
-  const curve = buckets.length < 6 ? curveLinear : curveMonotoneX
+  const definedPrimary = primary.filter((p): p is { x: number; y: number; v: number } => p != null)
 
   const lineGen = d3Line<{ x: number; y: number; v: number } | null>()
     .defined((d) => d != null)
     .x((d) => d!.x)
     .y((d) => d!.y)
-    .curve(curve)
+    .curve(curveMonotoneX)
 
   const areaGen = d3Area<{ x: number; y: number; v: number } | null>()
     .defined((d) => d != null)
     .x((d) => d!.x)
     .y0(VB_H - PAD_Y)
     .y1((d) => d!.y)
-    .curve(curve)
+    .curve(curveMonotoneX)
 
   // Count metrics with sparse (rolled-up) data → thin rounded bars; ratios always line with gaps.
   const preferBars = kind === 'bars' && aggregate !== 'day'
@@ -205,7 +221,7 @@ export function layoutMetricSpark(
     const nums = buckets.map((b) => b.value).filter((v): v is number => v != null && Number.isFinite(v))
     const yOf = nums.length ? yScale(nums, VB_H) : () => VB_H / 2
     const slot = VB_W / Math.max(buckets.length, 1)
-    const barW = Math.max(2, Math.min(10, slot * 0.45))
+    const barW = Math.max(4, Math.min(20, slot * 0.45))
     bars = buckets
       .map((b, i) => {
         if (b.value == null || !Number.isFinite(b.value)) return null
@@ -215,7 +231,7 @@ export function layoutMetricSpark(
           x: i * slot + (slot - barW) / 2,
           y,
           w: barW,
-          h: Math.max(1, base - y),
+          h: Math.max(2, base - y),
           value: b.value,
         }
       })
@@ -223,16 +239,39 @@ export function layoutMetricSpark(
   }
 
   const drawLine = !preferBars || bars.length === 0
+  let linePath: string | null = null
+  let areaPath: string | null = null
+  let singleDot: MetricSparkLayout['singleDot'] = null
+
+  if (drawLine) {
+    if (definedPrimary.length === 1) {
+      const p = definedPrimary[0]!
+      singleDot = { x: p.x, y: p.y }
+      // Soft flat line across the card — never a triangle / single-segment spike.
+      linePath = `M0,${p.y.toFixed(2)} L${VB_W},${p.y.toFixed(2)}`
+      areaPath = `M0,${(VB_H - PAD_Y).toFixed(2)} L0,${p.y.toFixed(2)} L${VB_W},${p.y.toFixed(2)} L${VB_W},${(VB_H - PAD_Y).toFixed(2)} Z`
+    } else if (definedPrimary.length > 1) {
+      linePath = lineGen(primary)
+      areaPath = areaGen(primary)
+    }
+  }
+
+  const firstX = firstDefinedX(primary)
+  const strokeFadeFromX =
+    firstX != null && firstX > VB_W * 0.02 && definedPrimary.length >= 1 ? firstX : null
 
   return {
     aggregate,
     buckets,
-    linePath: drawLine ? lineGen(primary) : null,
-    areaPath: drawLine ? areaGen(primary) : null,
-    comparePath: lineGen(compare),
+    linePath,
+    areaPath,
+    comparePath: definedPrimary.length === 1 ? null : lineGen(compare),
     bars: drawLine ? [] : bars,
+    singleDot,
+    strokeFadeFromX,
     vb: { w: VB_W, h: VB_H },
   }
 }
 
 export const METRIC_SPARK_VB = { w: VB_W, h: VB_H } as const
+export const METRIC_SPARK_STROKE_FADE_W = STROKE_FADE_W

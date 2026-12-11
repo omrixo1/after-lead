@@ -5,6 +5,7 @@ import {
   CartesianGrid,
   ComposedChart,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -75,6 +76,7 @@ function ChartLineView({
   )
   const clipId = `chart-reveal-${svgSafeId(useId())}`
   const gradientId = `chart-fill-${svgSafeId(useId())}`
+  const uidBase = svgSafeId(useId())
   const { run, revealing, morphing } = useChartReveal(
     chartDatasetKey(aggregated.data, xKey, series.map((s) => s.key)),
     CHART_THEME.revealLineMs,
@@ -92,8 +94,6 @@ function ChartLineView({
   )
   const rows = split?.data ?? aggregated.data
   const ticks = chartXTickIndices(rows.length, rangeDays).map((i) => String(rows[i]?.[xKey] ?? ''))
-  const curveType = aggregated.curve
-  const showDots = aggregated.curve === 'linear' && rows.length > 0 && rows.length < 6
   const yWidth = yAxisWidth(rows, valueKeys, money, locale)
   const barSeries = visible.filter((s) => !s.comparison)
   const lines = [...visible]
@@ -106,6 +106,34 @@ function ChartLineView({
           ]
         : [{ def: s, dataKey: s.key, dash: s.comparison ? CHART_THEME.compareDash : undefined }],
     )
+
+  const singlePointValue =
+    aggregated.singlePoint && primary
+      ? Number(aggregated.data.find((r) => Number.isFinite(Number(r[primary.key])))?.[primary.key])
+      : null
+  /** Per-series mid-period fade: first finite index → soft stroke opacity ramp. */
+  const seriesFade = useMemo(() => {
+    if (aggregated.preferBars || rows.length < 2) return new Map<string, { start: number; end: number }>()
+    const map = new Map<string, { start: number; end: number }>()
+    for (const s of visible) {
+      if (s.comparison) continue
+      let first = -1
+      for (let i = 0; i < rows.length; i++) {
+        const raw = rows[i]?.[s.key]
+        // null/undefined = gap (mid-period start), not a real 0.
+        if (raw == null || raw === '') continue
+        if (Number.isFinite(Number(raw))) {
+          first = i
+          break
+        }
+      }
+      if (first <= 0) continue
+      const start = (first / (rows.length - 1)) * 100
+      const end = Math.min(100, start + Math.max(6, (100 - start) * 0.12))
+      map.set(s.key, { start, end })
+    }
+    return map
+  }, [aggregated.preferBars, rows, visible])
 
   const tooltipEl = revealing ? null : (
     <Tooltip
@@ -190,7 +218,11 @@ function ChartLineView({
   return (
     <div className={revealing ? 'chart-revealing w-full' : 'w-full'} style={frameStyle}>
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <ComposedChart
+          data={rows}
+          margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+          style={{ shapeRendering: 'geometricPrecision' }}
+        >
           <defs>
             {showArea && primary ? (
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -198,6 +230,17 @@ function ChartLineView({
                 <stop offset="100%" stopColor={primary.color} stopOpacity={0} />
               </linearGradient>
             ) : null}
+            {[...seriesFade.entries()].map(([key, fade]) => {
+              const s = visible.find((v) => v.key === key)
+              if (!s) return null
+              return (
+                <linearGradient key={key} id={`chart-stroke-fade-${uidBase}-${key}`} x1="0%" y1="0" x2="100%" y2="0">
+                  <stop offset={`${fade.start}%`} stopColor={s.color} stopOpacity={0} />
+                  <stop offset={`${fade.end}%`} stopColor={s.color} stopOpacity={1} />
+                  <stop offset="100%" stopColor={s.color} stopOpacity={1} />
+                </linearGradient>
+              )
+            })}
           </defs>
           <ChartRevealClip id={clipId} run={run} durationMs={CHART_THEME.revealLineMs} />
           <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
@@ -221,48 +264,65 @@ function ChartLineView({
             tickCount={4}
           />
           {tooltipEl}
-          {showArea && primary ? (
+          {showArea && primary && !aggregated.singlePoint ? (
             <Area
-              type={curveType}
+              type="monotoneX"
               dataKey={primary.key}
               stroke="none"
               fill={`url(#${gradientId})`}
               isAnimationActive={morphing}
               animationDuration={400}
-              connectNulls
+              connectNulls={false}
             />
           ) : null}
-          {lines.map(({ def: s, dataKey, dash }) => (
-            <Line
-              key={dataKey}
-              type={curveType}
-              dataKey={dataKey}
-              name={s.label}
-              stroke={s.color}
-              strokeWidth={s.comparison ? 1.5 : CHART_THEME.strokeWidth}
-              strokeDasharray={dash}
+          {aggregated.singlePoint &&
+          primary &&
+          singlePointValue != null &&
+          Number.isFinite(singlePointValue) ? (
+            <ReferenceLine
+              y={singlePointValue}
+              stroke={primary.color}
+              strokeWidth={CHART_THEME.strokeWidth}
+              strokeOpacity={0.4}
               strokeLinecap="round"
-              strokeLinejoin="round"
-              dot={
-                showDots && !s.comparison
-                  ? { r: 3, strokeWidth: 0, fill: s.color }
-                  : false
-              }
-              activeDot={
-                s.comparison || revealing
-                  ? false
-                  : {
-                      r: CHART_THEME.activeDotR,
-                      strokeWidth: CHART_THEME.activeDotStrokeWidth,
-                      stroke: CHART_THEME.activeDotStroke,
-                      fill: s.color,
-                    }
-              }
-              isAnimationActive={morphing}
-              animationDuration={400}
-              connectNulls
+              ifOverflow="extendDomain"
             />
-          ))}
+          ) : null}
+          {lines.map(({ def: s, dataKey, dash }) => {
+            const fade = !dash ? seriesFade.get(s.key) : undefined
+            const stroke = fade ? `url(#chart-stroke-fade-${uidBase}-${s.key})` : s.color
+            return (
+              <Line
+                key={dataKey}
+                type="monotoneX"
+                dataKey={dataKey}
+                name={s.label}
+                stroke={stroke}
+                strokeWidth={s.comparison ? 1.5 : CHART_THEME.strokeWidth}
+                strokeDasharray={dash}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                dot={
+                  aggregated.singlePoint && !s.comparison
+                    ? { r: 4, strokeWidth: 0, fill: s.color }
+                    : false
+                }
+                activeDot={
+                  s.comparison || revealing
+                    ? false
+                    : {
+                        r: CHART_THEME.activeDotR,
+                        strokeWidth: CHART_THEME.activeDotStrokeWidth,
+                        stroke: CHART_THEME.activeDotStroke,
+                        fill: s.color,
+                      }
+                }
+                isAnimationActive={morphing}
+                animationDuration={400}
+                connectNulls={false}
+              />
+            )
+          })}
         </ComposedChart>
       </ResponsiveContainer>
     </div>

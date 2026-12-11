@@ -97,8 +97,11 @@ export const CHART_THEME = {
   activeDotStrokeWidth: 2,
   tickFontSize: 11,
   tooltipOffset: 12,
-  sparklineStroke: 1.5,
+  /** MetricCard / KPI strip sparklines — slightly thinner than big ChartLine (2). */
+  sparklineStroke: 1.75,
+  /** Display size; SVG viewBox is 2× for crisp strokes. */
   sparklineSize: { w: 80, h: 24 },
+  sparklineViewBox: { w: 160, h: 48 },
   donutThickness: 14,
 } as const
 

@@ -12,11 +12,12 @@ import { useMotionEnabled } from '@afterlead/ui'
 
 import {
   layoutMetricSpark,
+  METRIC_SPARK_STROKE_FADE_W,
   type MetricSparkKind,
   type MetricSparkPoint,
 } from '@/components/analytics/metric-spark-path'
 import { formatSparkBucketDate } from '@/components/charts/chart-format'
-import { CHART_COMPARE } from '@/components/charts/chart-tokens'
+import { CHART_COMPARE, CHART_THEME } from '@/components/charts/chart-tokens'
 import { svgSafeId } from '@/components/charts/use-chart-reveal'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -59,7 +60,7 @@ function useDeferredReady(defer: boolean): boolean {
 }
 
 /**
- * MetricCard sparkline — pure SVG (d3-shape monotoneX), fixed viewBox, no ResizeObserver.
+ * MetricCard sparkline — pure SVG (d3-shape curveMonotoneX), 2× viewBox, non-scaling stroke.
  * Draw: pathLength dash 900 ms; area fade 300 ms; compare last. Crossfade on dataset change.
  */
 function MetricSparklineView({
@@ -73,7 +74,9 @@ function MetricSparklineView({
   const ready = useDeferredReady(defer)
   const motion = useMotionEnabled()
   const { t, locale } = useI18n()
-  const gradId = `mspark-${svgSafeId(useId())}`
+  const uid = svgSafeId(useId())
+  const areaGradId = `mspark-area-${uid}`
+  const strokeGradId = `mspark-stroke-${uid}`
   const layout = useMemo(() => layoutMetricSpark(series, kind), [series, kind])
   const datasetKey = `${layout.aggregate}|${layout.buckets.map((b) => `${b.day}:${b.value}`).join(',')}`
   const [shownKey, setShownKey] = useState(datasetKey)
@@ -140,6 +143,7 @@ function MetricSparklineView({
   const hasValues = layout.buckets.some((b) => b.value != null && Number.isFinite(b.value))
   const delay = `${Math.max(0, staggerIndex) * 40}ms`
   const anim = phase === 'draw' && motion
+  const stroke = layout.strokeFadeFromX != null ? `url(#${strokeGradId})` : 'var(--chart-blue)'
 
   if (!hasValues) {
     // No baseline hairline — MetricCard omits the spark entirely when value is « — ».
@@ -149,6 +153,15 @@ function MetricSparklineView({
         <p className="text-details text-content-secondary">{emptyLabel}</p>
       </div>
     )
+  }
+
+  const lineStrokeProps = {
+    fill: 'none' as const,
+    strokeWidth: CHART_THEME.sparklineStroke,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    vectorEffect: 'non-scaling-stroke' as const,
+    pathLength: 1,
   }
 
   return (
@@ -173,14 +186,16 @@ function MetricSparklineView({
           <p className="tabular-nums text-content-secondary">{tip.value}</p>
         </div>
       ) : null}
+      {/* Area fill may stretch to the card; line layer keeps stroke via non-scaling-stroke. */}
       <svg
         viewBox={`0 0 ${layout.vb.w} ${layout.vb.h}`}
         preserveAspectRatio="none"
-        className="block h-full w-full"
+        className="pointer-events-none absolute inset-0 block h-full w-full"
+        shapeRendering="geometricPrecision"
         aria-hidden
       >
         <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={areaGradId} x1="0" y1="0" x2="0" y2="1">
             <stop
               offset="0%"
               stopColor="var(--chart-blue)"
@@ -189,12 +204,11 @@ function MetricSparklineView({
             <stop offset="100%" stopColor="var(--chart-blue)" stopOpacity={0} />
           </linearGradient>
         </defs>
-        {/* Baseline at 0 */}
         <line
           x1={0}
           x2={layout.vb.w}
-          y1={layout.vb.h - 4}
-          y2={layout.vb.h - 4}
+          y1={layout.vb.h - 8}
+          y2={layout.vb.h - 8}
           stroke="var(--chart-grid)"
           strokeWidth={1}
           vectorEffect="non-scaling-stroke"
@@ -202,35 +216,8 @@ function MetricSparklineView({
         {layout.areaPath ? (
           <path
             d={layout.areaPath}
-            fill={`url(#${gradId})`}
+            fill={`url(#${areaGradId})`}
             className={cn(anim && 'metric-spark-area')}
-          />
-        ) : null}
-        {layout.comparePath ? (
-          <path
-            d={layout.comparePath}
-            fill="none"
-            stroke={CHART_COMPARE}
-            strokeWidth={1.5}
-            strokeDasharray="2 6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-            className={cn(anim && 'metric-spark-compare')}
-            pathLength={1}
-          />
-        ) : null}
-        {layout.linePath ? (
-          <path
-            d={layout.linePath}
-            fill="none"
-            stroke="var(--chart-blue)"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-            pathLength={1}
-            className={cn(anim && 'metric-spark-line')}
           />
         ) : null}
         {layout.bars.map((b, i) => (
@@ -240,12 +227,63 @@ function MetricSparklineView({
             y={b.y}
             width={b.w}
             height={b.h}
-            rx={Math.min(2, b.w / 2)}
+            rx={Math.min(4, b.w / 2)}
             fill="var(--chart-blue)"
             className={cn(anim && 'metric-spark-bar')}
             style={{ animationDelay: `calc(var(--metric-spark-delay, 0ms) + ${i * 12}ms)` }}
           />
         ))}
+      </svg>
+      <svg
+        viewBox={`0 0 ${layout.vb.w} ${layout.vb.h}`}
+        preserveAspectRatio="none"
+        className="absolute inset-0 block h-full w-full"
+        shapeRendering="geometricPrecision"
+        aria-hidden
+      >
+        <defs>
+          {layout.strokeFadeFromX != null ? (
+            <linearGradient
+              id={strokeGradId}
+              gradientUnits="userSpaceOnUse"
+              x1={layout.strokeFadeFromX}
+              y1={0}
+              x2={layout.strokeFadeFromX + METRIC_SPARK_STROKE_FADE_W}
+              y2={0}
+            >
+              <stop offset="0%" stopColor="var(--chart-blue)" stopOpacity={0} />
+              <stop offset="100%" stopColor="var(--chart-blue)" stopOpacity={1} />
+            </linearGradient>
+          ) : null}
+        </defs>
+        {layout.comparePath ? (
+          <path
+            d={layout.comparePath}
+            stroke={CHART_COMPARE}
+            strokeDasharray="2 6"
+            {...lineStrokeProps}
+            className={cn(anim && 'metric-spark-compare')}
+          />
+        ) : null}
+        {layout.linePath ? (
+          <path
+            d={layout.linePath}
+            stroke={stroke}
+            opacity={layout.singleDot ? 0.45 : 1}
+            {...lineStrokeProps}
+            className={cn(anim && 'metric-spark-line')}
+          />
+        ) : null}
+        {layout.singleDot ? (
+          <circle
+            cx={layout.singleDot.x}
+            cy={layout.singleDot.y}
+            r={3.5}
+            fill="var(--chart-blue)"
+            vectorEffect="non-scaling-stroke"
+            className={cn(anim && 'metric-spark-area')}
+          />
+        ) : null}
       </svg>
     </div>
   )

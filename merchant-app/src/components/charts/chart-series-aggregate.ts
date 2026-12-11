@@ -16,7 +16,7 @@ function monthStart(day: string): string {
 /**
  * Sparse-data rollup for multi-series chart rows (same rule as MetricSparklines):
  * when more than half the days are 0/empty across primary keys → week (or month).
- * Returns rolled rows + curve mode (`linear` + dots when &lt; 6 points after agg).
+ * Curve is always monotoneX (smooth through 2–5 points; never sharp corners).
  */
 export function aggregateChartSeries(
   data: Array<Record<string, unknown>>,
@@ -26,12 +26,23 @@ export function aggregateChartSeries(
 ): {
   data: Array<Record<string, unknown>>
   aggregate: MetricSparkAggregate
-  /** `linear` + dots when few points; otherwise monotone. */
-  curve: 'linear' | 'monotoneX'
+  /** Always d3 curveMonotoneX via Recharts `monotoneX`. */
+  curve: 'monotoneX'
   preferBars: boolean
+  /** First index with a finite primary value — for mid-period stroke fade-in. */
+  firstValueIndex: number
+  /** True when the primary series has exactly one finite point. */
+  singlePoint: boolean
 } {
   if (!data.length || !valueKeys.length) {
-    return { data, aggregate: 'day', curve: 'linear', preferBars: false }
+    return {
+      data,
+      aggregate: 'day',
+      curve: 'monotoneX',
+      preferBars: false,
+      firstValueIndex: -1,
+      singlePoint: false,
+    }
   }
   const primaryKey = valueKeys[0]!
   const sparkPts = data.map((row) => ({
@@ -43,12 +54,21 @@ export function aggregateChartSeries(
   }))
   const aggregate = opts.forceAggregate ?? pickSparkAggregate(sparkPts)
   if (aggregate === 'day') {
-    const n = data.length
+    const finiteIdx = data
+      .map((row, i) => {
+        const raw = row[primaryKey]
+        if (raw == null || raw === '') return -1
+        const v = Number(raw)
+        return Number.isFinite(v) ? i : -1
+      })
+      .filter((i) => i >= 0)
     return {
       data,
       aggregate,
-      curve: n < 6 ? 'linear' : 'monotoneX',
+      curve: 'monotoneX',
       preferBars: false,
+      firstValueIndex: finiteIdx[0] ?? -1,
+      singlePoint: finiteIdx.length === 1,
     }
   }
   const keyOf = aggregate === 'week' ? isoWeekStart : monthStart
@@ -81,13 +101,22 @@ export function aggregateChartSeries(
     }
     return out
   })
-  const n = rolled.length
+  const finiteIdx = rolled
+    .map((row, i) => {
+      const raw = row[primaryKey]
+      if (raw == null || raw === '') return -1
+      const v = Number(raw)
+      return Number.isFinite(v) ? i : -1
+    })
+    .filter((i) => i >= 0)
   // Count metrics (non-money) on rolled sparse data → bars preferred by caller.
   const preferBars = !opts.money
   return {
     data: rolled,
     aggregate,
-    curve: n < 6 ? 'linear' : 'monotoneX',
+    curve: 'monotoneX',
     preferBars,
+    firstValueIndex: finiteIdx[0] ?? -1,
+    singlePoint: finiteIdx.length === 1,
   }
 }

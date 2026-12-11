@@ -75,4 +75,31 @@ describe('layoutMetricSpark', () => {
     expect(layout.bars).toEqual([])
     expect(layout.linePath).toBeTruthy()
   })
+
+  it('always smooths few points (no linear segments) and flats a single point', () => {
+    const few = days(4, (i) => i + 1)
+    const fewLayout = layoutMetricSpark(few, 'line')
+    expect(fewLayout.linePath).toBeTruthy()
+    expect(fewLayout.singleDot).toBeNull()
+    // monotoneX uses cubic Beziers (C), never only L segments between the 4 points.
+    expect(fewLayout.linePath).toMatch(/C/)
+
+    const one = days(1, () => 12)
+    const oneLayout = layoutMetricSpark(one, 'line')
+    expect(oneLayout.singleDot).not.toBeNull()
+    expect(oneLayout.linePath).toMatch(/^M0,/)
+    expect(oneLayout.linePath).toContain(`L${oneLayout.vb.w},`)
+  })
+
+  it('fades the stroke when the series starts mid-period', () => {
+    const pts: MetricSparkPoint[] = [
+      { day: '2026-01-01', value: null, compare: null },
+      { day: '2026-01-02', value: null, compare: null },
+      { day: '2026-01-03', value: 10, compare: null },
+      { day: '2026-01-04', value: 20, compare: null },
+    ]
+    const layout = layoutMetricSpark(pts, 'line')
+    expect(layout.strokeFadeFromX).not.toBeNull()
+    expect(layout.strokeFadeFromX!).toBeGreaterThan(0)
+  })
 })

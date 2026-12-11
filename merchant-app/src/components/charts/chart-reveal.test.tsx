@@ -130,7 +130,8 @@ describe('Sparkline', () => {
     }
     render(<Strip />)
     expect(host.querySelector('.chart-reveal-rect')).not.toBeNull()
-    const dashes = [...host.querySelectorAll('path')].map((p) => p.getAttribute('stroke-dasharray'))
+    const stroked = [...host.querySelectorAll('path')].filter((p) => p.getAttribute('stroke'))
+    const dashes = stroked.map((p) => p.getAttribute('stroke-dasharray'))
     expect(dashes).toEqual([null, '0.1 5'])
     act(() => vi.advanceTimersByTime(600))
     expect(host.querySelector('.chart-reveal-rect')).toBeNull()
@@ -139,6 +140,7 @@ describe('Sparkline', () => {
   it('also wipes in when mounted without a prior skeleton (cache paint)', () => {
     render(<Sparkline values={[1, 2, 3]} />)
     expect(host.querySelector('.chart-reveal-rect')).not.toBeNull()
-    expect(host.querySelectorAll('path')).toHaveLength(1)
+    // Area fill + monotone stroke.
+    expect(host.querySelectorAll('path').length).toBeGreaterThanOrEqual(1)
   })
 })

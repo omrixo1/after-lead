@@ -463,7 +463,7 @@ export function AnalyticsReportSkeleton({
   )
 }
 
-/** Confirmations tab — funnel 2×4 + rates section title + 5 MetricCards + speed + table. */
+/** Confirmations tab — funnel 2×4 + rates/speed/upsell section titles + MetricCards + table. */
 export function ConfirmationsReportSkeleton() {
   return (
     <div aria-busy="true" className={cn(skeletonRootClass, 'flex flex-col gap-4')}>

@@ -1,9 +1,10 @@
-import { memo, useId, type CSSProperties } from 'react'
+import { area as d3Area, line as d3Line, curveMonotoneX } from 'd3-shape'
+import { memo, useId, useMemo, type CSSProperties } from 'react'
 import { CHART_COMPARE, CHART_THEME } from '@/components/charts/chart-tokens'
 import { svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 
 /**
- * Mini sparkline §8: 80×24, 1.5px primary, optional dotted comparison, no axes/tooltip.
+ * Mini sparkline §8: display 80×24, viewBox 2×, curveMonotoneX, 1.75 px non-scaling stroke.
  * `openEnd`: the last bucket is still in progress, so its segment is drawn dotted.
  * Load reveal: left → right wipe (500 ms) when a new series arrives.
  */
@@ -32,21 +33,26 @@ function SparklineView({
     `${revealKey}|${values.length}|${compare?.length ?? 0}`,
     CHART_THEME.revealSparklineMs,
   )
-  const points = toPoints(values, width, height)
-  if (!points) {
+  const vb = CHART_THEME.sparklineViewBox
+  const layout = useMemo(() => buildSparkPaths(values, compare, vb.w, vb.h, openEnd), [
+    values,
+    compare,
+    vb.w,
+    vb.h,
+    openEnd,
+  ])
+  if (!layout) {
     return <span className={className} style={{ width, height, display: 'inline-block' }} aria-hidden />
   }
-  const comparePoints = compare?.length ? toPoints(compare, width, height) : null
-  const split = openEnd && points.length > 2
-  const solid = split ? points.slice(0, -1) : points
-  const open = split ? points.slice(-2) : null
 
   return (
     <svg
       width={width}
       height={height}
-      viewBox={`0 0 ${width} ${height}`}
+      viewBox={`0 0 ${vb.w} ${vb.h}`}
+      preserveAspectRatio="none"
       className={className}
+      shapeRendering="geometricPrecision"
       aria-hidden
     >
       {revealing ? (
@@ -57,8 +63,8 @@ function SparklineView({
               className="chart-reveal-rect"
               x={0}
               y={0}
-              width={width}
-              height={height}
+              width={vb.w}
+              height={vb.h}
               style={
                 { transformOrigin: '0px 0px', '--chart-reveal-ms': `${CHART_THEME.revealSparklineMs}ms` } as CSSProperties
               }
@@ -67,53 +73,120 @@ function SparklineView({
         </defs>
       ) : null}
       <g clipPath={revealing ? `url(#${clipId})` : undefined}>
-        {comparePoints ? (
+        {layout.areaPath ? (
+          <path d={layout.areaPath} fill={color} fillOpacity={0.12} />
+        ) : null}
+        {layout.comparePath ? (
           <path
-            d={toPath(comparePoints)}
+            d={layout.comparePath}
             fill="none"
             stroke={CHART_COMPARE}
             strokeWidth={CHART_THEME.sparklineStroke}
             strokeDasharray={CHART_THEME.compareDash}
             strokeLinecap="round"
             strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
           />
         ) : null}
-        <path
-          d={toPath(solid)}
-          fill="none"
-          stroke={color}
-          strokeWidth={CHART_THEME.sparklineStroke}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {open ? (
+        {layout.solidPath ? (
           <path
-            d={toPath(open)}
+            d={layout.solidPath}
+            fill="none"
+            stroke={color}
+            strokeWidth={CHART_THEME.sparklineStroke}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            opacity={layout.singleDot ? 0.45 : 1}
+          />
+        ) : null}
+        {layout.openPath ? (
+          <path
+            d={layout.openPath}
             fill="none"
             stroke={color}
             strokeWidth={CHART_THEME.sparklineStroke}
             strokeDasharray={CHART_THEME.unfinishedDash}
             strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
           />
+        ) : null}
+        {layout.singleDot ? (
+          <circle cx={layout.singleDot.x} cy={layout.singleDot.y} r={3} fill={color} />
         ) : null}
       </g>
     </svg>
   )
 }
 
-function toPoints(values: number[], width: number, height: number): Array<[number, number]> | null {
-  if (values.length < 2) return null
+type SparkLayout = {
+  solidPath: string | null
+  openPath: string | null
+  comparePath: string | null
+  areaPath: string | null
+  singleDot: { x: number; y: number } | null
+}
+
+function buildSparkPaths(
+  values: number[],
+  compare: number[] | undefined,
+  width: number,
+  height: number,
+  openEnd: boolean,
+): SparkLayout | null {
+  if (!values.length) return null
+  const pts = toPoints(values, width, height)
+  if (!pts.length) return null
+
+  const lineGen = d3Line<[number, number]>()
+    .x((d) => d[0])
+    .y((d) => d[1])
+    .curve(curveMonotoneX)
+  const areaGen = d3Area<[number, number]>()
+    .x((d) => d[0])
+    .y0(height - 1)
+    .y1((d) => d[1])
+    .curve(curveMonotoneX)
+
+  if (pts.length === 1) {
+    const [x, y] = pts[0]!
+    return {
+      solidPath: `M0,${y.toFixed(2)} L${width},${y.toFixed(2)}`,
+      openPath: null,
+      comparePath: null,
+      areaPath: `M0,${(height - 1).toFixed(2)} L0,${y.toFixed(2)} L${width},${y.toFixed(2)} L${width},${(height - 1).toFixed(2)} Z`,
+      singleDot: { x, y },
+    }
+  }
+
+  const split = openEnd && pts.length > 2
+  const solid = split ? pts.slice(0, -1) : pts
+  const open = split ? pts.slice(-2) : null
+  const comparePts = compare?.length ? toPoints(compare, width, height) : null
+
+  return {
+    solidPath: lineGen(solid),
+    openPath: open ? lineGen(open) : null,
+    comparePath: comparePts && comparePts.length >= 2 ? lineGen(comparePts) : null,
+    areaPath: areaGen(solid),
+    singleDot: null,
+  }
+}
+
+function toPoints(values: number[], width: number, height: number): Array<[number, number]> {
+  if (!values.length) return []
   const min = Math.min(...values)
   const max = Math.max(...values)
   const span = max - min || 1
-  const pad = 1
+  const pad = 2
   const innerH = height - pad * 2
+  if (values.length === 1) {
+    const y = pad + innerH - ((values[0]! - min) / span) * innerH
+    return [[width / 2, y]]
+  }
   const step = (width - pad * 2) / (values.length - 1)
   return values.map((v, i) => [pad + i * step, pad + innerH - ((v - min) / span) * innerH])
-}
-
-function toPath(points: Array<[number, number]>): string {
-  return points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ')
 }
 
 /** Memoised: a parent re-render with the same data does not re-render Recharts. */

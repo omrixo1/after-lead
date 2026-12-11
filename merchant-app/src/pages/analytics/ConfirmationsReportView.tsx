@@ -504,9 +504,12 @@ export function ConfirmationsReportView({
         </div>
       </section>
 
-      {/* 3. Speed */}
-      <AnalyticsSection title={t('analytics.conf.section.speed')}>
-        <div className="grid gap-4 p-3 pt-0 lg:grid-cols-2">
+      {/* 3. Speed — section title + cards directly (no nested section card). */}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
+          {t('analytics.conf.section.speed')}
+        </h2>
+        <div className="grid gap-3 lg:grid-cols-2">
           <MetricCard
             title={t('analytics.conf.speed.delayTitle')}
             definition={t('analytics.conf.speed.avgFirst.tip')}
@@ -559,11 +562,14 @@ export function ConfirmationsReportView({
             )}
           </div>
         </div>
-      </AnalyticsSection>
+      </section>
 
-      {/* 4. Upsell */}
-      <AnalyticsSection title={t('analytics.conf.section.upsell')}>
-        <div className="grid grid-cols-2 gap-2 p-3 pt-0 sm:grid-cols-4">
+      {/* 4. Upsell — section title + MetricCards directly (no nested section card). */}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
+          {t('analytics.conf.section.upsell')}
+        </h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {upsellTiles.map((u) => (
             <MetricCard
               key={u.labelKey}
@@ -576,7 +582,7 @@ export function ConfirmationsReportView({
             />
           ))}
         </div>
-      </AnalyticsSection>
+      </section>
 
       {/* 5. Cancel reasons */}
       <AnalyticsSection
