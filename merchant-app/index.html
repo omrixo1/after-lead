@@ -96,8 +96,9 @@
       .erp-boot .b-ws{display:flex;align-items:center;gap:10px;height:48px;margin-top:auto;padding:0 8px;color:#e3e3e3;font:500 13px/1.2 system-ui,sans-serif}
       .erp-boot .b-ws .b-av{flex-shrink:0;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;overflow:hidden;color:#fff;background:#b07a2e;font:600 12px/1 system-ui,sans-serif}
       .erp-boot .b-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-      .erp-boot .b-search,.erp-boot .b-row,.erp-boot .b-ws{opacity:0;animation:erpBootIn 150ms ease-out forwards;animation-delay:calc(var(--row,0) * 40ms)}
-      .erp-boot .b-ico,.erp-boot .b-bar{animation:erpBootPulse 1.6s ease-in-out infinite}
+      /* Sidebar is static chrome — never pulse / fade like a page skeleton. */
+      .erp-boot .b-search,.erp-boot .b-row,.erp-boot .b-ws{opacity:1}
+      .erp-boot .b-ico,.erp-boot .b-bar{animation:none}
       .erp-boot main{display:flex;flex:1;min-width:0;padding:4px;padding-inline-start:0}
       .erp-boot main>div{display:flex;flex-direction:column;flex:1;min-width:0;overflow:hidden;border-radius:16px;background:#fff}
       html.dark .erp-boot main>div{background:#141414}
@@ -227,8 +228,11 @@
                 '<i class="p-plot" style="height:' + h + 'px;margin-top:16px"></i>')
             }
             var kpi = function (i) {
-              return div('p-card', 'display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:84px;padding:16px',
-                bar(W[i % 8], '', 'max-width:140px') + bar(W[(i + 3) % 8], 'p-v', 'max-width:96px'))
+              return div('p-card', 'display:flex;flex-direction:column;gap:4px;height:150px;overflow:hidden;padding:12px 16px 0',
+                bar(W[i % 8], '', 'max-width:140px') +
+                bar(W[(i + 3) % 8], 'p-v', 'max-width:96px;margin-top:4px') +
+                '<i class="p-l" style="width:56px;height:16px;border-radius:999px;margin-top:4px"></i>' +
+                '<i class="p-plot" style="height:48px;margin-top:auto;border-radius:0"></i>')
             }
             var table = function (rows, cols, rowH) {
               var tpl = 'display:grid;align-items:center;gap:12px;padding:0 12px;grid-template-columns:' + cols.join(' ')
@@ -293,17 +297,17 @@
                             '<div style="flex:1;min-width:0">' + bar(W[i], '', 'max-width:220px') + bar(W[(i + 3) % 8], '', 'max-width:160px;margin-top:8px') + '</div>' + bar('48px') + bar('64px'))
                         }))))
             } else if (path === '/app/analytics') {
-              var report = tab && tab !== 'overview'
-              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:16px', tabs(9) +
-                div('', 'width:100%;max-width:1400px;margin:0 auto', report
-                  ? div('p-g4', '', rep(4, kpi)) + chart(256, 'margin-top:16px')
-                  : div('p-g3', '', rep(8, function (i) {
-                      return div('p-card', 'border-radius:12px;padding:16px;box-shadow:0 0 0 1px #ddd',
-                        div('', flex + 'height:36px', bar(W[i], '', 'max-width:160px')) +
-                        div('', flex + 'height:20px;margin-top:8px', bar(W[(i + 2) % 8], '', 'max-width:220px')) +
-                        div('', flex + 'height:32px;margin-top:16px', bar('72px', 'p-v')) +
-                        div('', flex + 'height:18px;margin-top:4px', bar('96px')))
-                    }))))
+              // Analytics-shaped: header pills + 10 tabs + 3×2 MetricCards + 2 charts + table.
+              // Sidebar stays the static boot aside (no greyed / pulsing nav).
+              var metricGrid = div('p-g3', '', rep(6, kpi))
+              var charts = div('p-g2', 'margin-top:16px', chart(240) + chart(240))
+              var tableCard = div('p-card', 'margin-top:16px;overflow:hidden',
+                table(8, ['1fr', '80px', '80px', '80px', '80px', '80px'], 33))
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:16px',
+                div('', flex + 'justify-content:space-between;gap:12px;max-width:1400px;margin:0 auto;width:100%',
+                  bar('140px', 'p-v') + div('', flex + 'gap:8px', pill(128) + pill(148) + pill(96) + pill(28))) +
+                tabs(10) +
+                div('', 'width:100%;max-width:1400px;margin:0 auto', metricGrid + charts + tableCard))
             } else if (path === '/app/finance') {
               body = div('', 'display:flex;flex-direction:column;gap:12px;padding:16px', tabs(6) +
                 div('p-bb', 'padding:0 8px 12px', div('', flex + 'justify-content:space-between;gap:16px;max-width:1400px;margin:0 auto',

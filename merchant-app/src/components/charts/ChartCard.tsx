@@ -118,10 +118,9 @@ export function ChartCard({
 
   const isEmpty = empty ?? (data.length === 0 || series.every((s) => (totals.get(s.key) ?? 0) === 0))
   const showsChart = !loading && !error && !isEmpty
-  // A chart that appears after a skeleton / empty / error state plays its reveal; one shown from
-  // the first render (cache) does not.
-  const [sawNoChart, setSawNoChart] = useState(!showsChart)
-  if (!showsChart && !sawNoChart) setSawNoChart(true)
+  // Always allow mount reveal (cached or not); useChartReveal skips only reduced-motion /
+  // same-domain refetch morph. Keep provider true so children always get a mount wipe once.
+  const [forceReveal] = useState(true)
 
   function toggleSeries(key: string) {
     setHidden((prev) => {
@@ -292,7 +291,7 @@ export function ChartCard({
       <div className="mt-3 min-h-0 flex-1">
         {loading || showsChart ? (
           <LoadingCrossfade batch={false} loading={loading} skeleton={<ChartSkeleton height={height} />}>
-            <RevealOnMountProvider value={sawNoChart}>{children({ hiddenKeys: hidden })}</RevealOnMountProvider>
+            <RevealOnMountProvider value={forceReveal}>{children({ hiddenKeys: hidden })}</RevealOnMountProvider>
           </LoadingCrossfade>
         ) : error ? (
           <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 text-center">

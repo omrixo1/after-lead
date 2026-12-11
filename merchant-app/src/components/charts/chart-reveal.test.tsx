@@ -44,8 +44,10 @@ afterEach(() => {
 })
 
 describe('useChartReveal', () => {
-  it('shows the final chart when it is painted from cache (no loading seen)', () => {
+  it('clips on mount even when painted from cache', () => {
     render(<Probe datasetKey="a" />)
+    expect(host.textContent).toBe('revealing')
+    act(() => vi.advanceTimersByTime(900))
     expect(host.textContent).toBe('final')
   })
 
@@ -60,9 +62,9 @@ describe('useChartReveal', () => {
     expect(host.textContent).toBe('final')
   })
 
-  it('morphs when a new dataset arrives after cache paint (no clip redraw)', () => {
+  it('morphs when a new dataset arrives after the mount clip', () => {
     render(<Probe datasetKey="a" />)
-    render(<Probe datasetKey="a" />)
+    act(() => vi.advanceTimersByTime(900))
     expect(host.textContent).toBe('final')
     render(<Probe datasetKey="b" />)
     expect(host.textContent).toBe('morphing')
@@ -86,7 +88,7 @@ describe('useChartReveal', () => {
     expect(host.textContent).toBe('final')
   })
 
-  it('reveals content that LoadingCrossfade mounts after its skeleton, not cached content', () => {
+  it('reveals content that LoadingCrossfade mounts after its skeleton', () => {
     function Section({ loading }: { loading: boolean }) {
       return (
         <LoadingCrossfade loading={loading} skeleton={<i>skeleton</i>}>
@@ -95,7 +97,7 @@ describe('useChartReveal', () => {
       )
     }
     render(<Section loading={false} />)
-    expect(host.textContent).toBe('final')
+    expect(host.textContent).toBe('revealing')
 
     act(() => root.unmount())
     root = createRoot(host)
@@ -117,7 +119,7 @@ describe('chartDatasetKey', () => {
 })
 
 describe('Sparkline', () => {
-  it('wipes in when a freshly loaded series mounts, and draws the in-progress bucket dotted', () => {
+  it('wipes in on mount (cached or not) and draws the in-progress bucket dotted', () => {
     function Strip() {
       const [values] = useState([1, 3, 2, 4])
       return (
@@ -134,9 +136,9 @@ describe('Sparkline', () => {
     expect(host.querySelector('.chart-reveal-rect')).toBeNull()
   })
 
-  it('shows the final line at once from cache', () => {
+  it('also wipes in when mounted without a prior skeleton (cache paint)', () => {
     render(<Sparkline values={[1, 2, 3]} />)
-    expect(host.querySelector('.chart-reveal-rect')).toBeNull()
+    expect(host.querySelector('.chart-reveal-rect')).not.toBeNull()
     expect(host.querySelectorAll('path')).toHaveLength(1)
   })
 })

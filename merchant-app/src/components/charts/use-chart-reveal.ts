@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { useMotionEnabled, useRevealOnMount } from '@afterlead/ui'
+import { useMotionEnabled } from '@afterlead/ui'
 
 /**
  * Drives a chart's load reveal (docs/design/loading-spec-shopify.md §4).
  *
- * - First paint after a skeleton (`useRevealOnMount`): clip wipe left → right.
+ * - First paint of this chart instance (tab/page mount): clip wipe left → right,
+ *   even when data came from cache.
  * - Later dataset changes (period / filter): morph paths (no clip redraw).
- * - Cache / reduced motion: neither.
+ * - Background refetch with the same domain: neither.
+ * - prefers-reduced-motion: neither.
  */
 export function useChartReveal(
   datasetKey: string,
@@ -14,13 +16,12 @@ export function useChartReveal(
   morphMs = 400,
 ): { run: number; revealing: boolean; morphing: boolean } {
   const motion = useMotionEnabled()
-  const revealOnMount = useRevealOnMount()
   const [state, setState] = useState(() => ({
     key: datasetKey,
-    clipRun: motion && revealOnMount ? 1 : 0,
+    clipRun: motion ? 1 : 0,
     morphRun: 0,
-    /** True once the chart has been shown (clip finished or painted from cache). */
-    shown: !(motion && revealOnMount),
+    /** True once the chart has been shown (clip finished or painted without motion). */
+    shown: !motion,
   }))
   const [doneClip, setDoneClip] = useState(0)
   const [doneMorph, setDoneMorph] = useState(0)

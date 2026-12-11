@@ -1,5 +1,7 @@
 import {
   Area,
+  Bar,
+  BarChart,
   CartesianGrid,
   ComposedChart,
   Line,
@@ -16,11 +18,25 @@ import {
   formatChartCompact,
   formatChartXLabel,
 } from '@/components/charts/chart-format'
+import { aggregateChartSeries } from '@/components/charts/chart-series-aggregate'
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
 import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
 import { foldOpenPayload, splitUnfinishedPeriod, OPEN_SUFFIX } from '@/components/charts/chart-unfinished'
 import { ChartRevealClip } from '@/components/charts/ChartRevealClip'
 import { chartDatasetKey, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
+
+function yAxisWidth(data: Array<Record<string, unknown>>, keys: string[], money: boolean, locale: string): number {
+  let maxLen = 2
+  for (const row of data) {
+    for (const k of keys) {
+      const v = Number(row[k])
+      if (!Number.isFinite(v)) continue
+      const s = formatChartCompact(v, { money, locale })
+      if (s.length > maxLen) maxLen = s.length
+    }
+  }
+  return Math.min(72, Math.max(36, Math.ceil(maxLen * 7.2) + 8))
+}
 
 function ChartLineView({
   data,
@@ -47,25 +63,39 @@ function ChartLineView({
   /** Soft gradient under the first non-comparison series. */
   showArea?: boolean
 }) {
-  const visible = series.filter((s) => !hiddenKeys?.has(s.key))
+  const visible = useMemo(
+    () => series.filter((s) => !hiddenKeys?.has(s.key)),
+    [series, hiddenKeys],
+  )
   const primary = visible.find((s) => !s.comparison)
+  const valueKeys = useMemo(() => visible.map((s) => s.key), [visible])
+  const aggregated = useMemo(
+    () => aggregateChartSeries(data, xKey, valueKeys, { money }),
+    [data, xKey, valueKeys, money],
+  )
   const clipId = `chart-reveal-${svgSafeId(useId())}`
   const gradientId = `chart-fill-${svgSafeId(useId())}`
   const { run, revealing, morphing } = useChartReveal(
-    chartDatasetKey(data, xKey, series.map((s) => s.key)),
+    chartDatasetKey(aggregated.data, xKey, series.map((s) => s.key)),
     CHART_THEME.revealLineMs,
   )
   const split = useMemo(
     () =>
-      splitUnfinishedPeriod(
-        data,
-        xKey,
-        series.filter((s) => !s.comparison).map((s) => s.key),
-      ),
-    [data, xKey, series],
+      aggregated.preferBars
+        ? null
+        : splitUnfinishedPeriod(
+            aggregated.data,
+            xKey,
+            series.filter((s) => !s.comparison).map((s) => s.key),
+          ),
+    [aggregated.data, aggregated.preferBars, xKey, series],
   )
-  const rows = split?.data ?? data
+  const rows = split?.data ?? aggregated.data
   const ticks = chartXTickIndices(rows.length, rangeDays).map((i) => String(rows[i]?.[xKey] ?? ''))
+  const curveType = aggregated.curve
+  const showDots = aggregated.curve === 'linear' && rows.length > 0 && rows.length < 6
+  const yWidth = yAxisWidth(rows, valueKeys, money, locale)
+  const barSeries = visible.filter((s) => !s.comparison)
   const lines = [...visible]
     .sort((a, b) => Number(Boolean(b.comparison)) - Number(Boolean(a.comparison)))
     .flatMap((s): Array<{ def: ChartSeriesDef; dataKey: string; dash?: string }> =>
@@ -77,11 +107,88 @@ function ChartLineView({
         : [{ def: s, dataKey: s.key, dash: s.comparison ? CHART_THEME.compareDash : undefined }],
     )
 
+  const tooltipEl = revealing ? null : (
+    <Tooltip
+      offset={CHART_THEME.tooltipOffset}
+      cursor={
+        aggregated.preferBars
+          ? { fill: CHART_CSS_VARS.crosshair, fillOpacity: 0.12 }
+          : { stroke: CHART_CSS_VARS.crosshair, strokeWidth: 1 }
+      }
+      content={({ active, label, payload }) => (
+        <ChartTooltipContent
+          active={active}
+          label={label as string}
+          payload={foldOpenPayload(
+            (payload ?? []) as unknown as Array<{
+              dataKey?: string | number
+              value?: number | string
+              color?: string
+            }>,
+          )}
+          series={visible}
+          money={money}
+          locale={locale}
+          light={lightTooltip}
+          showTotal={!visible.some((s) => s.comparison)}
+        />
+      )}
+    />
+  )
+
+  const frameStyle = {
+    height,
+    '--chart-reveal-clip': `url(#${clipId})`,
+    '--chart-reveal-ms': `${CHART_THEME.revealLineMs}ms`,
+  } as CSSProperties
+
+  if (aggregated.preferBars) {
+    return (
+      <div className={revealing ? 'chart-revealing w-full' : 'w-full'} style={frameStyle}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="18%">
+            <ChartRevealClip id={clipId} run={run} durationMs={CHART_THEME.revealLineMs} />
+            <CartesianGrid vertical={false} stroke={CHART_CSS_VARS.grid} strokeWidth={1} />
+            <XAxis
+              dataKey={xKey}
+              ticks={ticks}
+              tickFormatter={(v: string) => formatChartXLabel(v, { locale, rangeDays })}
+              tick={{ fontSize: CHART_THEME.tickFontSize, fill: CHART_CSS_VARS.tick }}
+              tickLine={false}
+              axisLine={false}
+              interval="preserveStartEnd"
+              minTickGap={28}
+            />
+            <YAxis
+              tickFormatter={(v: number) => formatChartCompact(v, { money, locale })}
+              tick={{ fontSize: CHART_THEME.tickFontSize, fill: CHART_CSS_VARS.tick }}
+              tickLine={false}
+              axisLine={false}
+              width={yWidth}
+              allowDecimals={!money}
+              tickCount={4}
+            />
+            {tooltipEl}
+            {barSeries.map((s) => (
+              <Bar
+                key={s.key}
+                dataKey={s.key}
+                name={s.label}
+                fill={s.color}
+                radius={0}
+                maxBarSize={28}
+                isAnimationActive={morphing}
+                animationDuration={400}
+              />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    )
+  }
+
   return (
-    <div
-      className={revealing ? 'chart-revealing w-full' : 'w-full'}
-      style={{ height, '--chart-reveal-clip': `url(#${clipId})` } as CSSProperties}
-    >
+    <div className={revealing ? 'chart-revealing w-full' : 'w-full'} style={frameStyle}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
@@ -109,37 +216,14 @@ function ChartLineView({
             tick={{ fontSize: CHART_THEME.tickFontSize, fill: CHART_CSS_VARS.tick }}
             tickLine={false}
             axisLine={false}
-            width={48}
+            width={yWidth}
             allowDecimals={!money}
             tickCount={4}
           />
-          {revealing ? null : (
-            <Tooltip
-              offset={CHART_THEME.tooltipOffset}
-              cursor={{ stroke: CHART_CSS_VARS.crosshair, strokeWidth: 1 }}
-              content={({ active, label, payload }) => (
-                <ChartTooltipContent
-                  active={active}
-                  label={label as string}
-                  payload={foldOpenPayload(
-                    (payload ?? []) as unknown as Array<{
-                      dataKey?: string | number
-                      value?: number | string
-                      color?: string
-                    }>,
-                  )}
-                  series={visible}
-                  money={money}
-                  locale={locale}
-                  light={lightTooltip}
-                  showTotal={!visible.some((s) => s.comparison)}
-                />
-              )}
-            />
-          )}
+          {tooltipEl}
           {showArea && primary ? (
             <Area
-              type="monotoneX"
+              type={curveType}
               dataKey={primary.key}
               stroke="none"
               fill={`url(#${gradientId})`}
@@ -151,7 +235,7 @@ function ChartLineView({
           {lines.map(({ def: s, dataKey, dash }) => (
             <Line
               key={dataKey}
-              type="monotoneX"
+              type={curveType}
               dataKey={dataKey}
               name={s.label}
               stroke={s.color}
@@ -159,7 +243,11 @@ function ChartLineView({
               strokeDasharray={dash}
               strokeLinecap="round"
               strokeLinejoin="round"
-              dot={false}
+              dot={
+                showDots && !s.comparison
+                  ? { r: 3, strokeWidth: 0, fill: s.color }
+                  : false
+              }
               activeDot={
                 s.comparison || revealing
                   ? false

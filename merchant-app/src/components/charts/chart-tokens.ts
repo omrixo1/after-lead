@@ -87,7 +87,7 @@ export const CHART_THEME = {
   compareDash: '2 6',
   /** Unfinished part of the current period (e.g. today after the current hour): round-capped dots. */
   unfinishedDash: '0.1 5',
-  revealLineMs: 800,
+  revealLineMs: 900,
   revealSparklineMs: 500,
   revealBarMs: 300,
   revealBarStaggerMs: 20,

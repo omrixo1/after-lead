@@ -1,8 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
-import { AnimatePresence, motion } from 'motion/react'
-import { AnimatedTabs, MOTION_TRANSITION, useMotionEnabled } from '@afterlead/ui'
+import { AnimatedTabs } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 
 export type UrlTabDef = {
@@ -55,7 +54,6 @@ export function UrlTabs({
   children: (tab: string) => ReactNode
 }) {
   const [params, setParams] = useSearchParams()
-  const motionEnabled = useMotionEnabled()
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const raw = params.get(param)
   const validIds = useMemo(
@@ -97,19 +95,10 @@ export function UrlTabs({
         </div>
       </div>
       <TabBarActionsSlot.Provider value={slot}>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={active}
-            role="tabpanel"
-            className="flex min-h-0 flex-1 flex-col outline-none"
-            initial={motionEnabled ? { opacity: 0, y: 4 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            exit={motionEnabled ? { opacity: 0, y: -2 } : undefined}
-            transition={motionEnabled ? MOTION_TRANSITION.fast : { duration: 0 }}
-          >
-            {children(active)}
-          </motion.div>
-        </AnimatePresence>
+        {/* Remount immediately on tab change — never linger on the old panel (old → skeleton → new). */}
+        <div key={active} role="tabpanel" className="flex min-h-0 flex-1 flex-col outline-none">
+          {children(active)}
+        </div>
       </TabBarActionsSlot.Provider>
     </div>
   )

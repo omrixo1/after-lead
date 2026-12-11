@@ -563,24 +563,18 @@
 .skeleton-root {
   animation: skeleton-hold var(--skeleton-delay) linear;
 }
-/* Sidebar skeleton on the dark shell: white 8–10 %, rows staggered top → bottom (40 ms each). */
+/* Dark-shell chrome: muted bars, never pulsing (sidebar is static, not a page skeleton). */
 .skeleton-on-dark {
   --skeleton-bar: rgb(255 255 255 / 0.09);
 }
-@keyframes boot-row-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.boot-shell .skeleton-bar,
+.boot-shell .boot-nav-chip {
+  animation: none !important;
+  opacity: 1;
 }
-.boot-row {
-  animation: boot-row-in 150ms ease-out both;
-  animation-delay: calc(var(--row, 0) * 40ms);
-}
-.boot-shell .skeleton-bar {
-  animation: skeleton-pulse 1.6s ease-in-out infinite;
+.boot-nav-chip {
+  background: rgb(255 255 255 / 0.09);
+  border-radius: 9999px;
 }
 
 /* Content reveal: opacity 0 → 1, 150 ms, no slide, no scale. */

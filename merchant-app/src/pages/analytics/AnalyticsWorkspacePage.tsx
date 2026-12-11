@@ -63,7 +63,7 @@ export function AnalyticsWorkspacePage() {
     exportRef.current = fn
   }, [])
 
-  // Prefetch hub (warms dashboard overview cache) + Commandes so tabs paint <1 s.
+  // Prefetch hub + every report tab so first switches paint from cache (<1 s).
   useEffect(() => {
     if (!token || !scope || !canReports) return
     const boutiqueId = filters.boutiqueId ?? storeId
@@ -107,16 +107,14 @@ export function AnalyticsWorkspacePage() {
         }),
       staleTime: 60_000,
     })
-    void queryClient.prefetchQuery({
-      queryKey: queryKeys.reports.report(scope, 'orders', filterKey),
-      queryFn: () => fetchAnalyticsReport(token, 'orders', requestFilters),
-      staleTime: 60_000,
-    })
-    void queryClient.prefetchQuery({
-      queryKey: queryKeys.reports.report(scope, 'confirmations', filterKey),
-      queryFn: () => fetchAnalyticsReport(token, 'confirmations', requestFilters),
-      staleTime: 60_000,
-    })
+    const reportIds = ['orders', 'confirmations', 'agents', 'teams', 'presence', 'delivery', 'products'] as const
+    for (const id of reportIds) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.reports.report(scope, id, filterKey),
+        queryFn: () => fetchAnalyticsReport(token, id, requestFilters),
+        staleTime: 60_000,
+      })
+    }
   }, [token, scope, canReports, filters, storeId, queryClient])
 
   const tabs = REPORT_TABS.filter((id) => {

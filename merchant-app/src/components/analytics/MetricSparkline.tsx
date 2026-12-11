@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { useMotionEnabled, useRevealOnMount } from '@afterlead/ui'
+import { useMotionEnabled } from '@afterlead/ui'
 
 import {
   layoutMetricSpark,
@@ -72,7 +72,6 @@ function MetricSparklineView({
 }: MetricSparklineProps) {
   const ready = useDeferredReady(defer)
   const motion = useMotionEnabled()
-  const revealOnMount = useRevealOnMount()
   const { t, locale } = useI18n()
   const gradId = `mspark-${svgSafeId(useId())}`
   const layout = useMemo(() => layoutMetricSpark(series, kind), [series, kind])
@@ -114,28 +113,28 @@ function MetricSparklineView({
       setPhase('idle')
       return
     }
-    // Period change after first show → crossfade new paths, never redraw from zero.
-    if (shownKey && !revealOnMount) {
+    // Period / filter change while already on screen → crossfade (no redraw from 0).
+    if (shownKey) {
       setShownKey(datasetKey)
       setPhase('crossfade')
       const t = window.setTimeout(() => setPhase('idle'), 250)
       return () => window.clearTimeout(t)
     }
     setShownKey(datasetKey)
-    setPhase(revealOnMount ? 'draw' : 'idle')
-  }, [datasetKey, shownKey, motion, ready, revealOnMount])
+    setPhase('draw')
+  }, [datasetKey, shownKey, motion, ready])
 
   useEffect(() => {
-    if (!ready || !motion || !revealOnMount) return
+    // Draw once per mount (cached or not); skip only reduced-motion.
+    if (!ready || !motion) return
     setPhase('draw')
     const t = window.setTimeout(() => setPhase('idle'), 950)
     return () => window.clearTimeout(t)
-    // Only on first ready after a skeleton reveal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
 
   if (!ready) {
-    return <div className={cn('h-14 w-full', className)} aria-hidden />
+    return <div className={cn('h-12 w-full', className)} aria-hidden />
   }
 
   const hasValues = layout.buckets.some((b) => b.value != null && Number.isFinite(b.value))
@@ -144,7 +143,7 @@ function MetricSparklineView({
 
   if (!hasValues) {
     return (
-      <div className={cn('flex h-14 w-full flex-col justify-end gap-1 px-4', className)}>
+      <div className={cn('flex h-12 w-full flex-col justify-end gap-1 px-4', className)}>
         <div className="h-px w-full bg-surface-border" aria-hidden />
         {emptyLabel ? <p className="text-details text-content-secondary">{emptyLabel}</p> : null}
       </div>
@@ -154,7 +153,7 @@ function MetricSparklineView({
   return (
     <div
       className={cn(
-        'metric-spark relative h-14 w-full',
+        'metric-spark relative h-12 w-full',
         phase === 'crossfade' && 'metric-spark-crossfade',
         className,
       )}

@@ -49,24 +49,30 @@ export type MetricCardProps = {
   rolling?: boolean
 }
 
-function deltaTone(
+function deltaPill(
   delta: number | null | undefined,
   current: number,
   invert: boolean,
   newLabel: string,
 ): { text: string; className: string } {
   const chip = formatAnalyticsDeltaChip(resolveAnalyticsDelta(delta, current), newLabel)
-  if (chip.tone === 'neutral') return { text: chip.text, className: 'text-content-secondary' }
+  if (chip.tone === 'neutral') {
+    return {
+      text: chip.text,
+      className: 'bg-surface-secondary text-content-secondary',
+    }
+  }
   const good = invert ? chip.tone === 'down' : chip.tone === 'up'
   return {
     text: chip.text,
-    className: good ? 'text-[color:var(--chart-delta-up)]' : 'text-[color:var(--chart-delta-down)]',
+    className: good
+      ? 'bg-[color-mix(in_srgb,var(--chart-delta-up)_12%,transparent)] text-[color:var(--chart-delta-up)]'
+      : 'bg-[color-mix(in_srgb,var(--chart-delta-down)_12%,transparent)] text-[color:var(--chart-delta-down)]',
   }
 }
 
 /**
- * Shopify MetricCard — clickable card, 24/500 value, delta chip only,
- * 56 px full-bleed pure-SVG sparkline (deferred after first paint).
+ * Shopify MetricCard — ~150 px: title, value, delta pill, 48 px full-bleed spark.
  */
 export function MetricCard({
   title,
@@ -95,7 +101,7 @@ export function MetricCard({
         : value != null && value !== '' && value !== '—'
           ? 1
           : 0
-  const tone = deltaTone(delta, base, deltaInvert, t('home.delta.new'))
+  const pill = deltaPill(delta, base, deltaInvert, t('home.delta.new'))
   const empty = value == null || value === ''
   const [hidden, setHidden] = useState(false)
 
@@ -114,7 +120,6 @@ export function MetricCard({
 
   function go(e?: MouseEvent) {
     if (!href) return
-    // Don’t navigate when the ⋯ menu was the target.
     const el = e?.target as HTMLElement | undefined
     if (el?.closest('[data-metric-menu]')) return
     navigate(href)
@@ -137,12 +142,12 @@ export function MetricCard({
       }
       className={cn(
         surface.card,
-        'group relative flex h-full flex-col overflow-hidden transition-colors',
+        'group relative flex h-[150px] flex-col overflow-hidden transition-colors',
         href && 'cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04]',
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-2 p-4 pb-2">
+      <div className="flex items-start justify-between gap-2 px-4 pb-1 pt-3">
         {definition ? (
           <UiTooltip>
             <TooltipTrigger asChild>
@@ -211,22 +216,28 @@ export function MetricCard({
           )}
         </div>
         {!loading ? (
-          <span className={cn('text-delta tabular-nums', tone.className)}>{tone.text}</span>
+          <span
+            className={cn(
+              'inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-4 tabular-nums',
+              pill.className,
+            )}
+          >
+            {pill.text}
+          </span>
         ) : (
-          <span className="skeleton-bar inline-block h-3 w-12" aria-hidden />
+          <span className="skeleton-bar inline-block h-4 w-14 rounded-full" aria-hidden />
         )}
       </div>
 
-      <div className="mt-auto pt-3">
+      <div className="mt-auto">
         {loading ? (
-          <div className="skeleton-bar h-14 w-full rounded-none" aria-hidden />
+          <div className="skeleton-bar h-12 w-full rounded-none" aria-hidden />
         ) : (
           <MetricSparkline
             series={series ?? []}
             kind={sparkKind}
             staggerIndex={staggerIndex}
             defer
-            /* Empty KPI → muted « — » only; never « Pas de données » on the spark. */
             emptyLabel={undefined}
           />
         )}

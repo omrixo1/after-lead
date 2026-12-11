@@ -1,5 +1,5 @@
 // i18n-ignore-file — pure path math, no UI copy.
-import { area as d3Area, line as d3Line, curveMonotoneX } from 'd3-shape'
+import { area as d3Area, line as d3Line, curveLinear, curveMonotoneX } from 'd3-shape'
 
 export type MetricSparkPoint = {
   day: string
@@ -34,8 +34,9 @@ export type MetricSparkLayout = {
 }
 
 const VB_W = 320
-const VB_H = 56
-const PAD_Y = 4
+/** 48 px spark slot (MetricCard). */
+const VB_H = 48
+const PAD_Y = 3
 
 function isoWeekStart(day: string): string {
   const d = new Date(`${day}T12:00:00Z`)
@@ -180,18 +181,21 @@ export function layoutMetricSpark(
   const primary = finiteSeries(buckets, 'value')
   const compare = finiteSeries(buckets, 'compare')
 
+  // Few points after rollup → straight segments (no fake monotone hump).
+  const curve = buckets.length < 6 ? curveLinear : curveMonotoneX
+
   const lineGen = d3Line<{ x: number; y: number; v: number } | null>()
     .defined((d) => d != null)
     .x((d) => d!.x)
     .y((d) => d!.y)
-    .curve(curveMonotoneX)
+    .curve(curve)
 
   const areaGen = d3Area<{ x: number; y: number; v: number } | null>()
     .defined((d) => d != null)
     .x((d) => d!.x)
     .y0(VB_H - PAD_Y)
     .y1((d) => d!.y)
-    .curve(curveMonotoneX)
+    .curve(curve)
 
   // Count metrics with sparse (rolled-up) data → thin rounded bars; ratios always line with gaps.
   const preferBars = kind === 'bars' && aggregate !== 'day'

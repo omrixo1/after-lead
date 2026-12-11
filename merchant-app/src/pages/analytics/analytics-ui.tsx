@@ -4,9 +4,10 @@ import {
   InfoTip,
   ORDER_STATUS_TONE,
   StatusBadge,
+  SkeletonBar,
   SkeletonChartCard,
-  SkeletonKpi,
   SkeletonTable,
+  skeletonBarWidth,
   skeletonRootClass,
 } from '@afterlead/ui'
 
@@ -410,16 +411,32 @@ export function EmptyHint({ messages }: { messages: string[] }) {
   )
 }
 
+/** Report tab: header chips stay live; body = 3×2 MetricCards + 2 ChartCards + table. */
 export function AnalyticsReportSkeleton() {
   return (
-    <div aria-busy="true" className={cn(skeletonRootClass, 'space-y-4')}>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <SkeletonKpi key={i} index={i} />
+    <div aria-busy="true" className={cn(skeletonRootClass, 'flex flex-col gap-4')}>
+      <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex h-[150px] flex-col overflow-hidden rounded-[20px] border border-surface-border bg-surface-2 shadow-card"
+          >
+            <div className="flex flex-col gap-1 px-4 pb-1 pt-3">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
+              <span className="flex h-7 items-center">
+                <SkeletonBar value width={72} />
+              </span>
+              <SkeletonBar width={56} className="h-4 rounded-full" />
+            </div>
+            <div className="mt-auto h-12 w-full bg-surface-secondary/40" aria-hidden />
+          </div>
         ))}
       </div>
-      <SkeletonChartCard height={256} />
-      <SkeletonTable rows={4} columns={4} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SkeletonChartCard height={240} />
+        <SkeletonChartCard height={240} />
+      </div>
+      <SkeletonTable rows={8} columns={6} />
     </div>
   )
 }

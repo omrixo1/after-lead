@@ -1,20 +1,21 @@
 import { formatMoney, formatMoneyCompact } from '@afterlead/shared'
 
-/** Compact axis number: 1,8k · 12,4 k TND · 420. */
+/** Compact axis number: « 300 k » · « 1,2 M » · « 420 » (unit in the axis title). */
 export function formatChartCompact(
   value: number,
   opts: { money?: boolean; locale?: string } = {},
 ): string {
   const n = Number.isFinite(value) ? value : 0
-  if (opts.money) return formatMoneyCompact(n, 'TND')
+  if (opts.money) {
+    // Drop the currency — ChartCard / YAxis title carries « TND ».
+    return formatMoneyCompact(n, 'TND').replace(/\s*TND\s*$/, '').trim()
+  }
   const abs = Math.abs(n)
   const locale = opts.locale ?? 'fr-TN'
-  if (abs >= 1_000_000) {
-    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_000_000)}M`
-  }
-  if (abs >= 1_000) {
-    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_000)}k`
-  }
+  const fmt = (v: number) =>
+    new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(v)
+  if (abs >= 1_000_000) return `${fmt(n / 1_000_000)} M`
+  if (abs >= 1_000) return `${fmt(n / 1_000)} k`
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n)
 }
 

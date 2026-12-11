@@ -10,7 +10,6 @@ import {
 } from '@afterlead/ui'
 
 import {
-  AnalyticsHubSkeleton,
   ExpeditionLotParcelsSkeleton,
   ExpeditionPageSkeleton,
   HomePageSkeleton,
@@ -19,7 +18,6 @@ import {
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
   WmsStationSkeleton,
-  WmsTeamSkeleton,
   withPagePad,
 } from '@/components/skeletons/page-skeletons'
 import { REPORT_PAGE_MAX_W } from '@/lib/page-layout'
@@ -33,16 +31,15 @@ import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
  * the page's own frame — header, tab bar, cards in their final positions — with skeleton bars
  * inside. Never an empty panel. In-app navigation never shows it (the previous page stays).
  */
-export function RouteSkeleton({ pathname, search }: { pathname: string; search: string }) {
+export function RouteSkeleton({ pathname, search: _search }: { pathname: string; search: string }) {
   const path = pathname.replace(/\/+$/, '') || '/app'
-  const tab = new URLSearchParams(search).get('tab')
 
   if (path === '/app') return <HomeRouteSkeleton />
   if (path === '/app/orders') return <OrdersRouteSkeleton />
   if (path === '/app/orders/expedition') return <ExpeditionPageSkeleton />
   if (path === '/app/orders/returns') return <ReturnsPageSkeleton />
   if (path.startsWith('/app/orders/expedition/')) return <ExpeditionLotParcelsSkeleton />
-  if (path === '/app/analytics') return <AnalyticsRouteSkeleton tab={tab} />
+  if (path === '/app/analytics') return <AnalyticsRouteSkeleton />
   if (path === '/app/finance') return <FinanceRouteSkeleton />
   if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)
   if (path === '/app/wms/preparation') {
@@ -161,7 +158,7 @@ function TabbedFrame({ tabs, children }: { tabs: number; children: ReactNode }) 
   )
 }
 
-function AnalyticsRouteSkeleton({ tab }: { tab: string | null }) {
+function AnalyticsRouteSkeleton() {
   return (
     <div className={cn(skeletonRootClass, 'flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1')}>
       <div className={cn('mx-auto w-full shrink-0 px-6 pt-4', REPORT_PAGE_MAX_W)}>
@@ -176,15 +173,9 @@ function AnalyticsRouteSkeleton({ tab }: { tab: string | null }) {
         </div>
       </div>
       <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col px-6 pb-4 pt-3', REPORT_PAGE_MAX_W)}>
-        <SkeletonTabs count={9} />
+        <SkeletonTabs count={10} />
         <div className="min-h-0 flex-1 overflow-auto pt-3">
-          {!tab || tab === 'overview' ? (
-            <AnalyticsHubSkeleton />
-          ) : tab === 'entrepot' ? (
-            <WmsTeamSkeleton />
-          ) : (
-            <AnalyticsReportSkeleton />
-          )}
+          <AnalyticsReportSkeleton />
         </div>
       </div>
     </div>

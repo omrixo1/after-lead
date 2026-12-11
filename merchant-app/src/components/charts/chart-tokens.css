@@ -91,7 +91,8 @@
   animation: chart-reveal-wipe var(--chart-reveal-ms, 800ms) cubic-bezier(0.2, 0.8, 0, 1) both;
 }
 .chart-revealing .recharts-line,
-.chart-revealing .recharts-area {
+.chart-revealing .recharts-area,
+.chart-revealing .recharts-bar-rectangle {
   clip-path: var(--chart-reveal-clip);
 }
 /* Axes first (150 ms) → line wipe → area fade → comparison dashed last. */

@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from 'react'
+import { memo, useMemo, type CSSProperties } from 'react'
 import {
   Bar,
   BarChart,
@@ -21,6 +21,19 @@ import {
 import { ChartTooltipContent } from '@/components/charts/ChartTooltip'
 import { CHART_CSS_VARS, CHART_THEME } from '@/components/charts/chart-tokens'
 import { chartDatasetKey, useChartReveal } from '@/components/charts/use-chart-reveal'
+
+function yAxisWidth(data: Array<Record<string, unknown>>, keys: string[], money: boolean, locale: string): number {
+  let maxLen = 2
+  for (const row of data) {
+    for (const k of keys) {
+      const v = Number(row[k])
+      if (!Number.isFinite(v)) continue
+      const s = formatChartCompact(v, { money, locale })
+      if (s.length > maxLen) maxLen = s.length
+    }
+  }
+  return Math.min(72, Math.max(36, Math.ceil(maxLen * 7.2) + 8))
+}
 
 /** Long ranges: the stagger stops growing so the whole reveal stays under a second. */
 const MAX_STAGGER_MS = 600
@@ -78,12 +91,17 @@ function ChartStackedBarView({
   stackId?: string
   grouped?: boolean
 }) {
-  const visible = series.filter((s) => !hiddenKeys?.has(s.key))
+  const visible = useMemo(
+    () => series.filter((s) => !hiddenKeys?.has(s.key)),
+    [series, hiddenKeys],
+  )
+  const valueKeys = useMemo(() => visible.map((s) => s.key), [visible])
   const { run, revealing } = useChartReveal(
     chartDatasetKey(data, xKey, series.map((s) => s.key)),
     staggerMs(Math.max(0, data.length - 1)) + CHART_THEME.revealBarMs,
   )
   const ticks = sparseTickIndices(data.length).map((i) => String(data[i]?.[xKey] ?? ''))
+  const yWidth = yAxisWidth(data, valueKeys, money, locale)
 
   return (
     <div className="w-full" style={{ height }}>
@@ -110,9 +128,9 @@ function ChartStackedBarView({
             tick={{ fontSize: CHART_THEME.tickFontSize, fill: CHART_CSS_VARS.tick }}
             tickLine={false}
             axisLine={false}
-            width={48}
+            width={yWidth}
             allowDecimals={false}
-            tickCount={5}
+            tickCount={4}
           />
           {revealing ? null : (
             <Tooltip
