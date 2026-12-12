@@ -42,7 +42,9 @@ import {
   toast,
   FilterSelect,
   FilterSelectItem,
+  IndexTable as CatalogCompareTable,
   useMotionEnabled,
+  type DataTableColumn as UiDataColumn,
 } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
@@ -80,7 +82,6 @@ import {
   ModalHeader,
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { DataTable as CatalogCompareTable, type DataTableColumn as UiDataColumn } from '@/components/ui/data-table'
 import { useInventorySettingsQuery, useOrderSourcesQuery } from '@/lib/config-queries'
 import { Switch } from '@/components/ui/switch'
 import {

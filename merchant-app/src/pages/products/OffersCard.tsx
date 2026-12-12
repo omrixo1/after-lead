@@ -12,7 +12,7 @@ import { fetchDetectedPacks, saveVariantOffers, type VariantOfferSpec } from '@/
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { invalidateVariantOffers, OFFERS_STALE_MS, useVariantOffers } from '@/lib/use-variant-offers'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import { unitsLabel } from '@/pages/orders/LineOfferControl'
 import { errText } from '@/pages/wms/handouts/handout-utils'

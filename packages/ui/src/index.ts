@@ -143,6 +143,16 @@ export {
   type DataColumn,
 } from './data-table/data-table'
 export {
+  IndexTable,
+  DataTableMoney,
+  DataTableIdentity,
+  dataTableChrome,
+  type DataTableAlign,
+  type DataTableColumn,
+  type DataTableSelection,
+  type DataTableProps,
+} from './data-table/index-table'
+export {
   CellAmount,
   CellDate,
   CellPrimarySecondary,

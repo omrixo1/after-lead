@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { Button } from '@/components/ui/button'
 import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'

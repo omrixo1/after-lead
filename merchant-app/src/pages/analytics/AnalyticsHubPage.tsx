@@ -15,12 +15,7 @@ import {
 import { AnalyticsSegmented } from '@/components/analytics/AnalyticsSegmented'
 import { ChartLine, type ChartSeriesDef } from '@/components/charts'
 import { AnalyticsHubSkeleton } from '@/components/skeletons/page-skeletons'
-import {
-  DataTable,
-  DataTableIdentity,
-  DataTableMoney,
-  type DataTableColumn,
-} from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableIdentity, DataTableMoney, type DataTableColumn } from '@afterlead/ui'
 import { fetchAnalyticsHub, type AnalyticsHub } from '@/lib/analytics-api'
 import {
   formatCount,

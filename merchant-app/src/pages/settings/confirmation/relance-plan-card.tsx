@@ -16,7 +16,7 @@ import {
   type RelanceReportsAfter,
   type RelanceWho,
 } from '@/lib/relance-plan'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { sx } from '@/pages/settings/settings-ui'
 
 const DELAYS: RelanceDelayPreset[] = ['15m', '30m', '1h', '2h', '3h', 'tomorrow_open', 'custom']

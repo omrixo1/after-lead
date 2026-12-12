@@ -38,7 +38,7 @@ import {
   SettingsToast,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 
 const USED_BY_LABEL: Record<string, MessageKey> = {
   sales_channel: 'settings.integrations.usedBy.sales_channel',

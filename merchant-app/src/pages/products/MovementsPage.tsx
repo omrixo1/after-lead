@@ -18,7 +18,7 @@ import {
 import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
-import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableIdentity, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
 import { formatAppDateTime } from '@/lib/date-format'

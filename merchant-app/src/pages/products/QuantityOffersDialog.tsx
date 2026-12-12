@@ -27,7 +27,7 @@ import {
   type QuantityOffersOverview,
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
-import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableIdentity, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 
 type Row = { offer: boolean; baseId: string; qty: string }

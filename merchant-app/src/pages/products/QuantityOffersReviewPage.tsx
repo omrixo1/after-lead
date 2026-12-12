@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableIdentity, type DataTableColumn } from '@afterlead/ui'
 import { dt } from '@/components/data-table'
 import { apiMessageText } from '@/lib/api-text'
 import {

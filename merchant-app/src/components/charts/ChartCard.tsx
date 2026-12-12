@@ -27,7 +27,7 @@ import {
 import { formatChartCompact, formatChartCount, formatChartMoneyFull } from '@/components/charts/chart-format'
 import { ChartLegend } from '@/components/charts/ChartLegend'
 import { CHART_CSS_VARS, type ChartGroupBy } from '@/components/charts/chart-tokens'
-import { DataTable, DataTableMoney, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableMoney, type DataTableColumn } from '@afterlead/ui'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 

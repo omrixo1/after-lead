@@ -1,22 +1,18 @@
 /**
- * Merchant-app IndexTable (`DataTable`). Prefer this over raw `<table>` for list UIs.
- *
- * Documented exceptions (keep raw tables or alternate primitives):
- * - `components/ask-ai/ask-ai-markdown.tsx` — markdown rendering
- * - `print/pos-receipt.ts` — print HTML
- * - `pages/analytics/AnalyticsPrepPage.tsx` — print / export HTML
- * - `pages/settings/WorkflowPage.tsx` — row drag-and-drop
- * - `components/ui/table.tsx` — low-level table primitives
- * - `components/layout/StickyTableShell.tsx` — scroll/sticky shell only (no table)
+ * Declarative IndexTable for list UIs (analytics, settings, finance, WMS…).
+ * Compositional row/cell tables for Orders/Products stay in `./data-table`.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { Button, Checkbox, SkeletonBar, surface } from '@afterlead/ui'
 
-import { useBelow900 } from '@/components/layout/use-breakpoint'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { useI18n } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
+import { cn } from '../cn'
+import { Button } from '../components/button'
+import { Checkbox } from '../components/checkbox'
+import { SkeletonBar } from '../components/skeleton'
+import { useUiStrings } from '../components/ui-strings'
+import { useBelow900 } from '../hooks/use-media-query'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../primitives/sheet'
+import { surface } from '../theme/tokens'
 
 /** IndexTable density — header 36 / row 44 / subtitle row 52. */
 export const dataTableChrome = {
@@ -28,6 +24,10 @@ export const dataTableChrome = {
   hover: 'hover:bg-surface-hover',
   headerBand: 'bg-surface-secondary',
 } as const
+
+function formatTemplate(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ''))
+}
 
 export type DataTableAlign = 'start' | 'end'
 
@@ -213,8 +213,9 @@ function DataTableSkeleton({
 /**
  * Shopify IndexTable-style card table: flush card, 36 px header band, 44/52 px rows,
  * hover sort icons, optional Top rank + share bar, footer pagination (hidden when one page).
+ * Sort arrows: visible on header hover and on the active sorted column only.
  */
-export function DataTable<T>({
+export function IndexTable<T>({
   rows,
   columns,
   rowKey,
@@ -239,7 +240,7 @@ export function DataTable<T>({
   onSortChange,
   rowClassName,
 }: DataTableProps<T>) {
-  const { t } = useI18n()
+  const strings = useUiStrings()
   const [sortLocal, setSortLocal] = useState<SortState>(null)
   const sort = sortControlled !== undefined ? sortControlled : sortLocal
   const setSort = (next: SortState) => {
@@ -373,9 +374,9 @@ export function DataTable<T>({
           </div>
         ) : null}
         <div className="flex flex-col items-center justify-center gap-1 px-6 py-10 text-center">
-          <p className="text-label text-content">{emptyTitle ?? t('dataTable.empty.title')}</p>
+          <p className="text-label text-content">{emptyTitle ?? strings.dataTableEmptyTitle}</p>
           <p className="text-body-md text-content-secondary">
-            {emptyHint ?? t('dataTable.empty.hint')}
+            {emptyHint ?? strings.dataTableEmptyHint}
           </p>
         </div>
       </div>
@@ -416,7 +417,7 @@ export function DataTable<T>({
                     <Checkbox
                       checked={allSelectedOnPage ? true : someSelectedOnPage ? 'indeterminate' : false}
                       onCheckedChange={() => toggleAllPage()}
-                      aria-label={t('dataTable.selectAll')}
+                      aria-label={strings.dataTableSelectAll}
                     />
                   </th>
                 ) : null}
@@ -515,7 +516,7 @@ export function DataTable<T>({
                         <Checkbox
                           checked={selected}
                           onCheckedChange={() => toggleRow(key)}
-                          aria-label={t('dataTable.selectRow')}
+                          aria-label={strings.dataTableSelectRow}
                         />
                       </td>
                     ) : null}
@@ -567,13 +568,17 @@ export function DataTable<T>({
         {showPagination ? (
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-surface-border-subtle px-3 py-2">
             <span className="tabular-nums text-body-sm text-content-secondary">
-              {t('dataTable.pagination', { from, to, total: sorted.length })}
+              {formatTemplate(strings.dataTablePagination, {
+                from,
+                to,
+                total: sorted.length,
+              })}
             </span>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={t('dataTable.prev')}
+              aria-label={strings.dataTablePrev}
               disabled={safePage <= 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               className="shadow-none"
@@ -584,7 +589,7 @@ export function DataTable<T>({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={t('dataTable.next')}
+              aria-label={strings.dataTableNext}
               disabled={safePage >= pageCount - 1}
               onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
               className="shadow-none"
@@ -600,7 +605,7 @@ export function DataTable<T>({
           <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
             <SheetHeader className="border-b border-surface-border px-4 py-3">
               <SheetTitle>
-                {openRow ? drawerTitle?.(openRow) ?? t('dataTable.drawer.title') : ''}
+                {openRow ? drawerTitle?.(openRow) ?? strings.dataTableDrawerTitle : ''}
               </SheetTitle>
             </SheetHeader>
             {openRow ? (

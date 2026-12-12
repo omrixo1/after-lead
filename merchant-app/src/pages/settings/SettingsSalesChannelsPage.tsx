@@ -52,7 +52,7 @@ import {
 } from '@/pages/settings/settings-ui'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { AnimatedTabs } from '@afterlead/ui'
 
 // Le canal « Manuel » est le canal système du tenant : il existe toujours

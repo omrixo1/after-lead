@@ -31,7 +31,7 @@ import {
 import { currentAppDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 
 type Draft = {
   id?: string

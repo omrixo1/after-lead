@@ -48,7 +48,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAppDateTime } from '@/lib/date-format'
 import { storageGet, storageSet } from '@/lib/storage'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 
 const PAGE_SIZES = [25, 50, 100] as const
 

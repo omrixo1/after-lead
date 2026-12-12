@@ -3,7 +3,7 @@ import { useMemo, type ComponentType } from 'react'
 
 import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 import { StoreBadge } from '@/components/layout/StoreSwitcher'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { Switch } from '@/components/ui/switch'
 import type { AiAccessConfig } from '@/lib/ask-ai-api'
 import { frenchDe } from '@/lib/french-elision'

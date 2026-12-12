@@ -29,7 +29,7 @@ import {
   updateCategory,
   type CategoryRow,
 } from '@/lib/inventory-api'
-import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableIdentity, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import {
   ProductsKpis,

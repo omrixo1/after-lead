@@ -20,7 +20,7 @@ import {
 } from '@/lib/inventory-api'
 import { fetchOrderSources } from '@/lib/orders-api'
 import { fetchShipperUnmapped, linkShipperProduct } from '@/lib/shipper-api'
-import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableIdentity, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import { CreateProductDialog } from '@/pages/products/CreateProductDialog'
 import {

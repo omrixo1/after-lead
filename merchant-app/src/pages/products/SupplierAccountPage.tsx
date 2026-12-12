@@ -38,7 +38,7 @@ import { formatAppDateShort, formatAppDateTime } from '@/lib/date-format'
 import { stableLogoColor } from '@/lib/workspace-logo-color'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import {
   FinanceEmpty,
   FinanceField,

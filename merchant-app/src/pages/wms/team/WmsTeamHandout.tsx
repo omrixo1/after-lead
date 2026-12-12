@@ -15,7 +15,7 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'

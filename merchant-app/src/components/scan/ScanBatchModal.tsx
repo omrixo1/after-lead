@@ -47,7 +47,7 @@ import {
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { useFreshIds, useRetainedValue } from '@afterlead/ui'

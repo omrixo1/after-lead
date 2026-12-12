@@ -5,7 +5,7 @@ import { Plus, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { StickyTableShell } from '@/components/layout/StickyTableShell'
 import { Button } from '@/components/ui/button'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {

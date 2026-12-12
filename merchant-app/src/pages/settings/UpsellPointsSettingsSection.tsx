@@ -19,7 +19,7 @@ import { useI18n } from '@/lib/i18n'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { type VariantSearchHit } from '@/lib/inventory-api'
 import { SearchResults } from '@/components/ui/search-results'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { useVariantSearch } from '@/lib/use-variant-search'
 import { fetchOfferDefaults } from '@/lib/offers-api'
 import {

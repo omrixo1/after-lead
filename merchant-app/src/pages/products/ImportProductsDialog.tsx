@@ -26,7 +26,7 @@ import {
   type ImportProductRow,
   type ImportProductsReport,
 } from '@/lib/inventory-api'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { IMPORT_COLUMN_ALIASES as ALIASES } from '@/pages/products/import-column-aliases'
 
 import type { ImportFieldKey as FieldKey } from '@/pages/products/import-column-aliases'

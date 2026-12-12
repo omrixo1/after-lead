@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Download } from 'lucide-react'
 import {
   InfoTip,
+  IndexTable as DataTable,
+  DataTableMoney,
   LIFECYCLE_MUTED,
   LIFECYCLE_PROGRESS,
   ORDER_STATUS_TONE,
@@ -15,7 +17,6 @@ import {
 
 import { MetricCard, type MetricSparkPoint } from '@/components/analytics'
 import { Button } from '@/components/ui/button'
-import { DataTable, DataTableMoney } from '@/components/ui/data-table'
 import { formatMoneyKpi } from '@/lib/analytics-format-kpi'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { CARD_AUTO_GRID } from '@/lib/page-layout'

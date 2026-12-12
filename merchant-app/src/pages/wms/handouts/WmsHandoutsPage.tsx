@@ -20,7 +20,7 @@ import {
 } from '@afterlead/ui'
 
 import { DatePicker } from '@/components/ui/date-picker'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsHandoutsSkeleton } from '@/components/skeletons/page-skeletons'

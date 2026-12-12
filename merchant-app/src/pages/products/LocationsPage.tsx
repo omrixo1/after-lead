@@ -56,7 +56,7 @@ import {
 } from '@/lib/inventory-api'
 import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import {
   ProductsEmpty,

@@ -30,7 +30,7 @@ import {
   SettingsSection,
   sx,
 } from '@/pages/settings/settings-ui'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 
 type RoleKey = 'OWNER' | 'TENANT_ADMIN' | 'AGENT'
 

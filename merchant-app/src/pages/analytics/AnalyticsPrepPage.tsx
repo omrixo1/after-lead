@@ -9,8 +9,10 @@ import {
   EmptyState,
   FilterSelect,
   FilterSelectItem,
+  IndexTable,
   LoadingCrossfade,
   toast,
+  type DataTableColumn,
 } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
@@ -153,7 +155,9 @@ function prepSummaryHtml(t: (k: MessageKey, v?: Record<string, string | number>)
 </body></html>`
 }
 
-type SortKey = 'name' | 'handouts' | 'taken' | 'parcels' | 'returned' | 'damaged' | 'gap' | 'yieldPct' | 'bagsPerHour'
+type PackerRow = PrepAnalytics['packers'][number]
+type ProductRow = PrepAnalytics['products'][number]
+type HandoutRow = PackerRow['handoutsDetail'][number]
 
 export function AnalyticsPrepPage() {
   const { token } = useAuth()
@@ -161,8 +165,11 @@ export function AnalyticsPrepPage() {
   const { t, locale } = useI18n()
   const { warehouses } = useWmsWarehouse()
   const { filters, set, ready } = usePrepFilters()
-  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'taken', dir: 'desc' })
   const [packerId, setPackerId] = useState<string | null>(null)
+  const [packerSort, setPackerSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>({
+    id: 'taken',
+    dir: 'desc',
+  })
 
   const q = useQuery({
     queryKey: scope ? queryKeys.orders.wmsTeam(scope, 'prep', filters) : ['orders', 'wmsTeam', 'prep', 'off'],
@@ -172,18 +179,7 @@ export function AnalyticsPrepPage() {
     staleTime: 30_000,
   })
   const data = q.data
-
-  const packers = useMemo(() => {
-    const rows = [...(data?.packers ?? [])]
-    const dir = sort.dir === 'asc' ? 1 : -1
-    rows.sort((a, b) => {
-      const av = a[sort.key]
-      const bv = b[sort.key]
-      if (typeof av === 'string' && typeof bv === 'string') return av.localeCompare(bv) * dir
-      return ((Number(av) || 0) - (Number(bv) || 0)) * dir
-    })
-    return rows
-  }, [data?.packers, sort])
+  const packers = data?.packers ?? []
 
   const bagSeries: ChartSeriesDef[] = useMemo(
     () =>
@@ -293,9 +289,196 @@ export function AnalyticsPrepPage() {
 
   const selected = data?.packers.find((p) => p.userId === packerId) ?? null
 
-  function toggleSort(key: SortKey) {
-    setSort((prev) => (prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' }))
-  }
+  const packerCols = useMemo<DataTableColumn<PackerRow>[]>(
+    () => [
+      {
+        id: 'name',
+        header: t('analyticsPrep.packers.col.name'),
+        sortValue: (p) => p.name,
+        cell: (p) => (
+          <span className="inline-flex items-center gap-2 font-medium">
+            <Avatar name={p.name} size="sm" />
+            {p.name}
+            {p.overdueClosed > 0 ? (
+              <Badge variant="warning">{t('analyticsPrep.packers.overdueBadge')}</Badge>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'handouts',
+        header: t('analyticsPrep.packers.col.handouts'),
+        align: 'end',
+        sortValue: (p) => p.handouts,
+        cell: (p) => p.handouts,
+      },
+      {
+        id: 'taken',
+        header: t('analyticsPrep.packers.col.taken'),
+        align: 'end',
+        primary: true,
+        sortValue: (p) => p.taken,
+        cell: (p) => p.taken,
+      },
+      {
+        id: 'parcels',
+        header: t('analyticsPrep.packers.col.packed'),
+        align: 'end',
+        sortValue: (p) => p.parcels,
+        cell: (p) =>
+          t('analyticsPrep.packers.col.packedFmt', {
+            parcels: formatBagsCount(p.parcels, locale, {
+              one: t('analyticsPrep.bags.one'),
+              other: t('analyticsPrep.bags.other'),
+            }),
+            u: p.prepacked,
+          }),
+      },
+      {
+        id: 'returned',
+        header: t('analyticsPrep.packers.col.returned'),
+        align: 'end',
+        sortValue: (p) => p.returned,
+        cell: (p) => p.returned,
+      },
+      {
+        id: 'damaged',
+        header: t('analyticsPrep.packers.col.damaged'),
+        align: 'end',
+        sortValue: (p) => p.damaged,
+        cell: (p) => (
+          <span className={cn(p.damaged > 0 && 'text-red-600 dark:text-red-400')}>{p.damaged}</span>
+        ),
+      },
+      {
+        id: 'gap',
+        header: t('analyticsPrep.packers.col.gap'),
+        align: 'end',
+        sortValue: (p) => p.gap,
+        cell: (p) => (
+          <span className={cn(p.gap > 0 && 'font-semibold text-red-600 dark:text-red-400')}>
+            {p.gap}
+            {p.chargedLost > 0 ? (
+              <span className="ms-1 text-body-xs font-normal text-muted-foreground">
+                {t('analyticsPrep.packers.col.charged', { n: p.chargedLost })}
+              </span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'yieldPct',
+        header: t('analyticsPrep.packers.col.yield'),
+        align: 'end',
+        sortValue: (p) => p.yieldPct,
+        cell: (p) => (p.yieldPct != null ? `${p.yieldPct}` : '—'),
+      },
+      {
+        id: 'bagsPerHour',
+        header: t('analyticsPrep.packers.col.rate'),
+        align: 'end',
+        sortValue: (p) => p.bagsPerHour,
+        cell: (p) => p.bagsPerHour ?? '—',
+      },
+    ],
+    [locale, t],
+  )
+
+  const productCols = useMemo<DataTableColumn<ProductRow>[]>(
+    () => [
+      {
+        id: 'product',
+        header: t('analyticsPrep.products.col.product'),
+        sortValue: (p) => p.title,
+        hasSubtitle: true,
+        cell: (p) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium">{p.title}</span>
+            {p.format || p.sku ? (
+              <span className="text-body-xs text-muted-foreground">
+                {[p.format, p.sku].filter(Boolean).join(' · ')}
+              </span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'toPack',
+        header: t('analyticsPrep.products.col.toPack'),
+        align: 'end',
+        sortValue: (p) => p.toPack,
+        cell: (p) => p.toPack,
+      },
+      {
+        id: 'packed',
+        header: t('analyticsPrep.products.col.packed'),
+        align: 'end',
+        primary: true,
+        sortValue: (p) => p.packed,
+        cell: (p) => p.packed,
+      },
+      {
+        id: 'damagedPct',
+        header: t('analyticsPrep.products.col.damagedPct'),
+        align: 'end',
+        sortValue: (p) => p.damagedPct,
+        cell: (p) => p.damagedPct,
+      },
+      {
+        id: 'gap',
+        header: t('analyticsPrep.products.col.gap'),
+        align: 'end',
+        sortValue: (p) => p.gap,
+        cell: (p) => (
+          <span className={cn(p.gap > 0 && 'text-red-600 dark:text-red-400')}>{p.gap}</span>
+        ),
+      },
+    ],
+    [t],
+  )
+
+  const handoutCols = useMemo<DataTableColumn<HandoutRow>[]>(
+    () => [
+      {
+        id: 'date',
+        header: t('analyticsPrep.drawer.col.date'),
+        sortValue: (h) => h.date,
+        cell: (h) => h.date,
+      },
+      {
+        id: 'taken',
+        header: t('analyticsPrep.drawer.col.taken'),
+        align: 'end',
+        sortValue: (h) => h.taken,
+        cell: (h) => h.taken,
+      },
+      {
+        id: 'packed',
+        header: t('analyticsPrep.drawer.col.packed'),
+        align: 'end',
+        sortValue: (h) => h.parcels,
+        cell: (h) => `${h.parcels}/${h.prepacked}`,
+      },
+      {
+        id: 'gap',
+        header: t('analyticsPrep.drawer.col.gap'),
+        align: 'end',
+        sortValue: (h) => h.gap,
+        cell: (h) => (
+          <span className={cn(h.gap > 0 && 'text-red-600')}>{h.gap}</span>
+        ),
+      },
+      {
+        id: 'note',
+        header: t('analyticsPrep.drawer.col.note'),
+        sortValue: (h) => h.closeNote,
+        cell: (h) => (
+          <span className="text-body-sm text-muted-foreground">{h.closeNote ?? '—'}</span>
+        ),
+      },
+    ],
+    [t],
+  )
 
   async function printSummary() {
     if (!data) return
@@ -457,112 +640,25 @@ export function AnalyticsPrepPage() {
                 {packers.length === 0 ? (
                   <EmptyState icon={Package} title={t('analyticsPrep.packers.empty')} />
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-surface-border">
-                    <table className="w-full min-w-[960px] text-body-md">
-                      <thead className="border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 dark:border-white/[0.08] dark:bg-neutral-900/85">
-                        <tr>
-                          {(
-                            [
-                              ['name', 'analyticsPrep.packers.col.name'],
-                              ['handouts', 'analyticsPrep.packers.col.handouts'],
-                              ['taken', 'analyticsPrep.packers.col.taken'],
-                              ['parcels', 'analyticsPrep.packers.col.packed'],
-                              ['returned', 'analyticsPrep.packers.col.returned'],
-                              ['damaged', 'analyticsPrep.packers.col.damaged'],
-                              ['gap', 'analyticsPrep.packers.col.gap'],
-                              ['yieldPct', 'analyticsPrep.packers.col.yield'],
-                              ['bagsPerHour', 'analyticsPrep.packers.col.rate'],
-                            ] as const
-                          ).map(([key, label]) => (
-                            <th key={key} className={cn('px-3 py-2', key === 'name' ? 'text-start' : 'text-end')}>
-                              <button type="button" className="font-medium hover:underline" onClick={() => toggleSort(key)}>
-                                {t(label)}
-                              </button>
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {packers.map((p) => (
-                          <tr
-                            key={p.userId}
-                            className="cursor-pointer border-t border-neutral-100 hover:bg-neutral-50 dark:border-white/[0.06] dark:hover:bg-white/[0.03]"
-                            onClick={() => setPackerId(p.userId)}
-                          >
-                            <td className="px-3 py-2">
-                              <span className="inline-flex items-center gap-2 font-medium">
-                                <Avatar name={p.name} size="sm" />
-                                {p.name}
-                                {p.overdueClosed > 0 ? (
-                                  <Badge variant="warning">{t('analyticsPrep.packers.overdueBadge')}</Badge>
-                                ) : null}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2 text-end tabular-nums">{p.handouts}</td>
-                            <td className="px-3 py-2 text-end tabular-nums">{p.taken}</td>
-                            <td className="px-3 py-2 text-end tabular-nums">
-                              {t('analyticsPrep.packers.col.packedFmt', {
-                                parcels: formatBagsCount(p.parcels, locale, {
-                                  one: t('analyticsPrep.bags.one'),
-                                  other: t('analyticsPrep.bags.other'),
-                                }),
-                                u: p.prepacked,
-                              })}
-                            </td>
-                            <td className="px-3 py-2 text-end tabular-nums">{p.returned}</td>
-                            <td className={cn('px-3 py-2 text-end tabular-nums', p.damaged > 0 && 'text-red-600 dark:text-red-400')}>
-                              {p.damaged}
-                            </td>
-                            <td className={cn('px-3 py-2 text-end tabular-nums', p.gap > 0 && 'font-semibold text-red-600 dark:text-red-400')}>
-                              {p.gap}
-                              {p.chargedLost > 0 ? (
-                                <span className="ms-1 text-body-xs font-normal text-muted-foreground">
-                                  {t('analyticsPrep.packers.col.charged', { n: p.chargedLost })}
-                                </span>
-                              ) : null}
-                            </td>
-                            <td className="px-3 py-2 text-end tabular-nums">{p.yieldPct != null ? `${p.yieldPct}` : '—'}</td>
-                            <td className="px-3 py-2 text-end tabular-nums">{p.bagsPerHour ?? '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <IndexTable
+                    rows={packers}
+                    columns={packerCols}
+                    rowKey={(p) => p.userId}
+                    onRowClick={(p) => setPackerId(p.userId)}
+                    sort={packerSort}
+                    onSortChange={setPackerSort}
+                    aria-label={t('analyticsPrep.packers.title')}
+                  />
                 )}
               </AnalyticsSection>
 
               <AnalyticsSection title={t('analyticsPrep.products.title')}>
-                <div className="overflow-x-auto rounded-xl border border-surface-border">
-                  <table className="w-full text-body-md">
-                    <thead className="border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 dark:border-white/[0.08] dark:bg-neutral-900/85">
-                      <tr>
-                        <th className="px-3 py-2 text-start">{t('analyticsPrep.products.col.product')}</th>
-                        <th className="px-3 py-2 text-end">{t('analyticsPrep.products.col.toPack')}</th>
-                        <th className="px-3 py-2 text-end">{t('analyticsPrep.products.col.packed')}</th>
-                        <th className="px-3 py-2 text-end">{t('analyticsPrep.products.col.damagedPct')}</th>
-                        <th className="px-3 py-2 text-end">{t('analyticsPrep.products.col.gap')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.products.map((p) => (
-                        <tr key={p.variantId} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                          <td className="px-3 py-2">
-                            <div className="font-medium">{p.title}</div>
-                            {p.format || p.sku ? (
-                              <div className="text-body-xs text-muted-foreground">
-                                {[p.format, p.sku].filter(Boolean).join(' · ')}
-                              </div>
-                            ) : null}
-                          </td>
-                          <td className="px-3 py-2 text-end tabular-nums">{p.toPack}</td>
-                          <td className="px-3 py-2 text-end tabular-nums">{p.packed}</td>
-                          <td className="px-3 py-2 text-end tabular-nums">{p.damagedPct}</td>
-                          <td className={cn('px-3 py-2 text-end tabular-nums', p.gap > 0 && 'text-red-600 dark:text-red-400')}>{p.gap}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <IndexTable
+                  rows={data.products}
+                  columns={productCols}
+                  rowKey={(p) => p.variantId}
+                  aria-label={t('analyticsPrep.products.title')}
+                />
               </AnalyticsSection>
             </div>
           ) : null}
@@ -589,30 +685,13 @@ export function AnalyticsPrepPage() {
               <>
                 <section className="border-t border-surface-border px-5 py-4">
                   <h3 className="mb-2 text-heading-md">{t('analyticsPrep.drawer.handouts')}</h3>
-                  <table className="w-full text-body-md">
-                    <thead className="text-body-xs uppercase text-neutral-500">
-                      <tr>
-                        <th className="py-1 text-start">{t('analyticsPrep.drawer.col.date')}</th>
-                        <th className="py-1 text-end">{t('analyticsPrep.drawer.col.taken')}</th>
-                        <th className="py-1 text-end">{t('analyticsPrep.drawer.col.packed')}</th>
-                        <th className="py-1 text-end">{t('analyticsPrep.drawer.col.gap')}</th>
-                        <th className="py-1 text-start">{t('analyticsPrep.drawer.col.note')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selected.handoutsDetail.map((h) => (
-                        <tr key={h.handoutId} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                          <td className="py-1.5">{h.date}</td>
-                          <td className="py-1.5 text-end tabular-nums">{h.taken}</td>
-                          <td className="py-1.5 text-end tabular-nums">
-                            {h.parcels}/{h.prepacked}
-                          </td>
-                          <td className={cn('py-1.5 text-end tabular-nums', h.gap > 0 && 'text-red-600')}>{h.gap}</td>
-                          <td className="py-1.5 text-body-sm text-muted-foreground">{h.closeNote ?? '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <IndexTable
+                    rows={selected.handoutsDetail}
+                    columns={handoutCols}
+                    rowKey={(h) => h.handoutId}
+                    pageSize={50}
+                    aria-label={t('analyticsPrep.drawer.handouts')}
+                  />
                 </section>
                 <section className="border-t border-surface-border px-5 py-4">
                   <h3 className="mb-2 text-heading-md">{t('analyticsPrep.drawer.trend')}</h3>

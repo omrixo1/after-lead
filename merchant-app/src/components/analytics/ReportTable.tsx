@@ -1,11 +1,7 @@
 // i18n-ignore-file — types-only Omit keys; copy goes through t() below.
 import type { ReactNode } from 'react'
 
-import {
-  DataTable,
-  type DataTableColumn,
-  type DataTableProps,
-} from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn, type DataTableProps } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 
 /** @deprecated Prefer DataTableColumn — kept for analytics call sites. */

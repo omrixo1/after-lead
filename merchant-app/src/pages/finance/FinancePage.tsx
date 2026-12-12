@@ -20,7 +20,7 @@ import { SupplierCombobox } from '@/components/finance/SupplierCombobox'
 import { SupplierPaymentModal } from '@/components/finance/SupplierPaymentModal'
 import { useAuth } from '@/auth/auth-context'
 import { StickyTableShell } from '@/components/layout/StickyTableShell'
-import { DataTable, DataTableMoney, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableMoney, type DataTableColumn } from '@afterlead/ui'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
   buildFinancePayroll,

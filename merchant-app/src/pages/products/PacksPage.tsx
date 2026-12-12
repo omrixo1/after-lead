@@ -32,7 +32,7 @@ import {
 } from '@/lib/packs-api'
 import { fetchBoutiques } from '@/lib/sales-channels-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 
 type DraftComponent = PackComponent & { componentVariantId: string }

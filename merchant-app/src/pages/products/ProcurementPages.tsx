@@ -46,7 +46,7 @@ import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
-import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableIdentity, type DataTableColumn } from '@afterlead/ui'
 import {
   FinanceEmpty,
   FinanceField,

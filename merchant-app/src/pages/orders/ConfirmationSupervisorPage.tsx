@@ -25,7 +25,7 @@ import { fetchUpsellLeaderboard } from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
 import { PriorityCriteriaDialog } from '@/pages/orders/confirmation-priority-criteria'
 import { formatAppTime } from '@/lib/date-format'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { Avatar, Button, KpiCard, PageHeader, StatusBadge } from '@afterlead/ui'
 
 function fmtMs(ms: number | null | undefined) {

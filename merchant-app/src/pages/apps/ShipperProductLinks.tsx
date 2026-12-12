@@ -5,7 +5,7 @@ import { Check, ChevronDown, RefreshCw } from 'lucide-react'
 
 import { APP_SEARCH_INPUT_PROPS, Button, Input, toast } from '@afterlead/ui'
 
-import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, DataTableIdentity, type DataTableColumn } from '@afterlead/ui'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SearchResults } from '@/components/ui/search-results'
 

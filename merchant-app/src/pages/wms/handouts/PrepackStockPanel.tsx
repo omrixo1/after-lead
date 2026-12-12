@@ -147,7 +147,7 @@ function PrepackStockTable({
   )
 }
 import { ToPackPanel } from './ToPackPanel'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
 /**

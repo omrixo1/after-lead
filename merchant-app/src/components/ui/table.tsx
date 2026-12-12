@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 /**
  * Table primitives — IndexTable chrome:
  * header 36px surface-secondary, body rows 44px, subtle dividers, hover, NO zebra.
- * Prefer `@/components/ui/data-table` DataTable for full card tables.
+ * Prefer `IndexTable` from `@afterlead/ui` for full card tables.
  */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (

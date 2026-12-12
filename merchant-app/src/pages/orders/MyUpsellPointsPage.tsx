@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/auth-context'
 import { KpiBoardSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { fetchMyUpsellHistory } from '@/lib/upsell-points-api'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { Card, PageHeader } from '@afterlead/ui'
 
 const KINDS = new Set([

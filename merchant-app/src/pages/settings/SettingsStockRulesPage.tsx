@@ -11,7 +11,7 @@ import {
   RowActions,
   ROW_ACTIONS_COLUMN_CLASS,
 } from '@/components/ui/dropdown-menu'
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { Switch } from '@/components/ui/switch'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
