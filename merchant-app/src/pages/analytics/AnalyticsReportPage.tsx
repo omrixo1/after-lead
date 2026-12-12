@@ -209,7 +209,6 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
           onRefresh={() => void reportQ.refetch()}
           showConfirmationsExtras={reportId === 'confirmations'}
           showProductFilter={reportId === 'products'}
-          hidePeriod
           hideShop
         />
       </div>

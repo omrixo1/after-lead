@@ -46,7 +46,7 @@ const REPORT_LABEL: Record<(typeof REPORT_TABS)[number], MessageKey> = {
   produits: 'nav.analytics.products',
 }
 
-/** Analytique — title + filters above underline tabs; full panel width. */
+/** Analytique — filters above underline tabs; full panel width. */
 export function AnalyticsWorkspacePage() {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -129,7 +129,6 @@ export function AnalyticsWorkspacePage() {
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1">
       <div className={cn('w-full shrink-0', PAGE_GUTTER_X, 'pt-4')}>
         <AnalyticsPageHeader
-          title={t('analyticsHub.title')}
           filters={filters}
           onChange={setFilters}
           shops={shops}

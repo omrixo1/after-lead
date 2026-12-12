@@ -304,8 +304,8 @@
               var tableCard = div('p-card', 'margin-top:16px;overflow:hidden',
                 table(8, ['1fr', '80px', '80px', '80px', '80px', '80px'], 33))
               body = div('', 'display:flex;flex-direction:column;gap:12px;padding:16px',
-                div('', flex + 'justify-content:space-between;gap:12px;max-width:1400px;margin:0 auto;width:100%',
-                  bar('140px', 'p-v') + div('', flex + 'gap:8px', pill(128) + pill(148) + pill(96) + pill(28))) +
+                div('', flex + 'justify-content:flex-end;gap:8px;max-width:1400px;margin:0 auto;width:100%',
+                  pill(128) + pill(148) + pill(96) + pill(28)) +
                 tabs(10) +
                 div('', 'width:100%;max-width:1400px;margin:0 auto', metricGrid + charts + tableCard))
             } else if (path === '/app/finance') {

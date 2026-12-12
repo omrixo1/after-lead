@@ -20,6 +20,8 @@ import {
   RollingNumber,
 } from '@afterlead/ui'
 
+import { PeriodPicker, type PeriodPresetKey, type PeriodValue } from '@/components/ui/period-picker'
+
 import {
   ChartCard,
   ChartGrid,
@@ -64,15 +66,7 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
-const PRESETS: DashboardPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
-const PRESET_KEY: Record<DashboardPreset, MessageKey> = {
-  today: 'home.preset.today',
-  '7d': 'home.preset.7d',
-  '30d': 'home.preset.30d',
-  month: 'home.preset.month',
-  lastMonth: 'home.preset.lastMonth',
-  custom: 'home.preset.custom',
-}
+const HOME_PERIOD_PRESETS: PeriodPresetKey[] = ['today', '7d', '30d', 'month', 'lastMonth']
 
 /** Inner KPI tile inside one Card — never a bordered card-in-card. */
 const TILE = 'rounded-xl border-0 bg-surface-secondary p-3 shadow-none'
@@ -296,27 +290,30 @@ export function HomePage() {
       <div className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur min-[768px]:-mx-5 min-[768px]:px-5 min-[1280px]:-mx-6 min-[1280px]:px-6 min-[1920px]:-mx-8 min-[1920px]:px-8">
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] max-md:rtl:[mask-image:linear-gradient(to_left,black_calc(100%-1.25rem),transparent)]">
-            <div
-              className="inline-flex shrink-0 snap-start rounded-full border-0 bg-transparent p-0.5"
-              role="group"
-              aria-label={t('home.period')}
-            >
-              {PRESETS.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPreset(p)}
-                  className={cn(
-                    'h-7 shrink-0 rounded-full px-3 text-button whitespace-nowrap transition-colors',
-                    preset === p
-                      ? 'bg-inverse text-on-inverse'
-                      : 'text-content-secondary hover:bg-fill-hover',
-                  )}
-                >
-                  {t(PRESET_KEY[p])}
-                </button>
-              ))}
-            </div>
+            <PeriodPicker
+              className="shrink-0 snap-start"
+              presets={HOME_PERIOD_PRESETS}
+              allowCustom
+              size="sm"
+              ariaLabel={t('home.period')}
+              value={
+                {
+                  preset,
+                  from: customFrom || undefined,
+                  to: customTo || undefined,
+                } satisfies PeriodValue
+              }
+              onChange={(next) => {
+                setPreset(next.preset as DashboardPreset)
+                if (next.preset === 'custom') {
+                  setCustomFrom(next.from ?? '')
+                  setCustomTo(next.to ?? '')
+                } else {
+                  setCustomFrom('')
+                  setCustomTo('')
+                }
+              }}
+            />
 
             {!belowMd ? (
               <>
@@ -355,24 +352,6 @@ export function HomePage() {
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-72 gap-3 p-3">
-                    {preset === 'custom' ? (
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-label-sm text-content-secondary">{t('home.customFrom')}</label>
-                        <input
-                          type="date"
-                          className={SELECT}
-                          value={customFrom}
-                          onChange={(e) => setCustomFrom(e.target.value)}
-                        />
-                        <label className="text-label-sm text-content-secondary">{t('home.customTo')}</label>
-                        <input
-                          type="date"
-                          className={SELECT}
-                          value={customTo}
-                          onChange={(e) => setCustomTo(e.target.value)}
-                        />
-                      </div>
-                    ) : null}
                     <div className="flex flex-col gap-1.5">
                       <label className="text-label-sm text-content-secondary">{t('home.shop')}</label>
                       <FilterSelect
@@ -487,24 +466,6 @@ export function HomePage() {
                 </div>
               </PopoverAnchor>
               <PopoverContent align="end" className="w-72 gap-3 p-3">
-                {preset === 'custom' ? (
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-label-sm text-content-secondary">{t('home.customFrom')}</label>
-                    <input
-                      type="date"
-                      className={SELECT}
-                      value={customFrom}
-                      onChange={(e) => setCustomFrom(e.target.value)}
-                    />
-                    <label className="text-label-sm text-content-secondary">{t('home.customTo')}</label>
-                    <input
-                      type="date"
-                      className={SELECT}
-                      value={customTo}
-                      onChange={(e) => setCustomTo(e.target.value)}
-                    />
-                  </div>
-                ) : null}
                 <div className="flex flex-col gap-1.5">
                   <label className="text-label-sm text-content-secondary">{t('home.shop')}</label>
                   <FilterSelect

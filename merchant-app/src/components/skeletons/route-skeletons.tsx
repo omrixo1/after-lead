@@ -196,14 +196,11 @@ function AnalyticsRouteSkeleton() {
   return (
     <div className={cn(skeletonRootClass, 'flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1')}>
       <div className={cn('w-full shrink-0 pt-4', PAGE_GUTTER_X)}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <SkeletonBar width={140} className="h-7" />
-          <div className="flex gap-1.5">
-            <SkeletonBar width={128} className="h-7 rounded-full" />
-            <SkeletonBar width={148} className="h-7 rounded-full" />
-            <SkeletonBar width={96} className="h-7 rounded-full" />
-            <SkeletonBar width={28} className="size-7 rounded-full" />
-          </div>
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <SkeletonBar width={128} className="h-7 rounded-full" />
+          <SkeletonBar width={148} className="h-7 rounded-full" />
+          <SkeletonBar width={96} className="h-7 rounded-full" />
+          <SkeletonBar width={28} className="size-7 rounded-full" />
         </div>
       </div>
       <div className="flex min-h-0 w-full flex-1 flex-col pt-3">

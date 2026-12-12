@@ -9,7 +9,12 @@ import { formatMoney } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
-import { DateRangePicker, type DateRangeValue } from '@/components/ui/date-picker'
+import {
+  PeriodPicker,
+  defaultPeriodRange,
+  type PeriodPresetKey,
+  type PeriodValue,
+} from '@/components/ui/period-picker'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -170,31 +175,33 @@ export function HistorySection({
   }
 
   const today = tunisToday()
-  const presets = useMemo(
-    () => [
-      {
-        id: 'yesterday',
-        label: t('exp.history.preset.yesterday'),
-        from: shiftTunisDay(today, -1),
-        to: shiftTunisDay(today, -1),
-      },
-      {
-        id: '7d',
-        label: t('exp.history.preset.7d'),
-        from: shiftTunisDay(today, -7),
-        to: shiftTunisDay(today, -1),
-      },
-      {
-        id: '30d',
-        label: t('exp.history.preset.30d'),
-        from: shiftTunisDay(today, -30),
-        to: shiftTunisDay(today, -1),
-      },
-    ],
-    [t, today],
-  )
+  /** Expédition windows end yesterday (no “today” manifests in history). */
+  const expGetRange = useMemo(() => {
+    return (preset: PeriodPresetKey) => {
+      if (preset === 'yesterday') {
+        const y = shiftTunisDay(today, -1)
+        return { from: y, to: y }
+      }
+      if (preset === '7d') {
+        return { from: shiftTunisDay(today, -7), to: shiftTunisDay(today, -1) }
+      }
+      if (preset === '30d') {
+        return { from: shiftTunisDay(today, -30), to: shiftTunisDay(today, -1) }
+      }
+      return defaultPeriodRange(preset, today)
+    }
+  }, [today])
 
-  const rangeValue: DateRangeValue = { from, to }
+  const periodValue: PeriodValue = useMemo(() => {
+    if (!from && !to) {
+      return { preset: '7d', from: '', to: '' }
+    }
+    for (const key of ['yesterday', '7d', '30d'] as const) {
+      const r = expGetRange(key)
+      if (r.from === from && r.to === to) return { preset: key, from, to }
+    }
+    return { preset: 'custom', from, to }
+  }, [from, to, expGetRange])
 
   const filtersKey = useMemo(
     () => ({
@@ -359,11 +366,26 @@ export function HistorySection({
                   className="w-full min-w-0 bg-transparent text-body-md outline-none placeholder:text-muted-foreground"
                 />
               </label>
-              <DateRangePicker
-                value={rangeValue}
-                presets={presets}
+              <PeriodPicker
+                presets={['yesterday', '7d', '30d']}
+                allowCustom
+                size="sm"
+                getRange={expGetRange}
+                ariaLabel={t('exp.history.dateRange')}
                 placeholder={t('exp.history.dateRange')}
-                onChange={(next) => patchUrl({ from: next.from || null, to: next.to || null, p: '1', hc: null })}
+                value={
+                  from || to
+                    ? periodValue
+                    : { preset: 'custom', from: undefined, to: undefined }
+                }
+                onChange={(next) =>
+                  patchUrl({
+                    from: next.from || null,
+                    to: next.to || null,
+                    p: '1',
+                    hc: null,
+                  })
+                }
               />
               {carriers.length > 0 ? (
                 <select
