@@ -19,6 +19,13 @@ import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { IndexTable as DataTable, DataTableIdentity, type DataTableColumn } from '@afterlead/ui'
+import {
+  PeriodPicker,
+  PERIOD_TRIGGER_SM,
+  defaultPeriodRange,
+  type PeriodPresetKey,
+  type PeriodValue,
+} from '@/components/ui/period-picker'
 import { cn } from '@/lib/utils'
 import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
 import { formatAppDateTime } from '@/lib/date-format'
@@ -401,21 +408,27 @@ export function MovementsPage() {
                       </button>
                     </span>
                   ) : null}
-                  <input
-                    type="date"
-                    className={filterSelect}
-                    value={from}
-                    onChange={(e) => {
-                      setFrom(e.target.value)
-                      setPage(1)
-                    }}
-                  />
-                  <input
-                    type="date"
-                    className={filterSelect}
-                    value={to}
-                    onChange={(e) => {
-                      setTo(e.target.value)
+                  <PeriodPicker
+                    presets={['7d', '30d', '90d']}
+                    allowCustom
+                    size="sm"
+                    className={cn(PERIOD_TRIGGER_SM, filterSelect)}
+                    ariaLabel={t('exp.history.dateRange')}
+                    placeholder={t('exp.history.dateRange')}
+                    value={
+                      from || to
+                        ? ({ preset: 'custom', from: from || undefined, to: to || undefined } satisfies PeriodValue)
+                        : { preset: 'custom' }
+                    }
+                    onChange={(next) => {
+                      if (next.preset === 'custom') {
+                        setFrom(next.from ?? '')
+                        setTo(next.to ?? '')
+                      } else {
+                        const range = defaultPeriodRange(next.preset as PeriodPresetKey)
+                        setFrom(range.from)
+                        setTo(range.to)
+                      }
                       setPage(1)
                     }}
                   />

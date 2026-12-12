@@ -43,6 +43,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  PeriodPicker,
+  defaultPeriodRange,
+  type PeriodPresetKey,
+  type PeriodValue,
+} from '@/components/ui/period-picker'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -460,28 +466,36 @@ export function SettingsActivityPage() {
           <PopoverContent align="start" className="w-[320px] space-y-3 p-3">
             <label className="block text-label-sm font-medium text-neutral-600">
               {t('activity.filter.period')}
-              <div className="mt-1 flex gap-2">
-                <input
-                  type="date"
-                  className={sx.control}
-                  value={filters.from.slice(0, 10)}
-                  onChange={(e) =>
+              <div className="mt-1">
+                <PeriodPicker
+                  presets={['7d', '30d', '90d']}
+                  allowCustom
+                  size="sm"
+                  className="w-full"
+                  ariaLabel={t('activity.filter.period')}
+                  value={
+                    filters.from || filters.to
+                      ? ({
+                          preset: 'custom',
+                          from: filters.from ? filters.from.slice(0, 10) : undefined,
+                          to: filters.to ? filters.to.slice(0, 10) : undefined,
+                        } satisfies PeriodValue)
+                      : { preset: 'custom' }
+                  }
+                  onChange={(next) => {
+                    let fromYmd = next.from ?? ''
+                    let toYmd = next.to ?? ''
+                    if (next.preset !== 'custom') {
+                      const range = defaultPeriodRange(next.preset as PeriodPresetKey)
+                      fromYmd = range.from
+                      toYmd = range.to
+                    }
                     setFilters((f) => ({
                       ...f,
-                      from: e.target.value ? `${e.target.value}T00:00:00.000Z` : '',
+                      from: fromYmd ? `${fromYmd}T00:00:00.000Z` : '',
+                      to: toYmd ? `${toYmd}T23:59:59.999Z` : '',
                     }))
-                  }
-                />
-                <input
-                  type="date"
-                  className={sx.control}
-                  value={filters.to.slice(0, 10)}
-                  onChange={(e) =>
-                    setFilters((f) => ({
-                      ...f,
-                      to: e.target.value ? `${e.target.value}T23:59:59.999Z` : '',
-                    }))
-                  }
+                  }}
                 />
               </div>
             </label>

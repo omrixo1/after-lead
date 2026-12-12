@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { Button } from '@afterlead/ui'
 
@@ -9,15 +9,34 @@ import { formatTimeHm } from '@/lib/calendar-time'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+export type QuickCreateGhostBounds = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
 export type QuickCreateState = {
   startIso: string
   endIso: string
   allDay: boolean
-  /** Anchor position in viewport. */
+  /** Fallback anchor when ghost bounds are unavailable. */
   x: number
   y: number
-  /** Grid geometry for the ghost block (optional). */
-  ghost?: { topPx: number; heightPx: number; dayKey: string }
+  /** Viewport rectangle of the temporary ghost block (keeps the popover beside it). */
+  ghost?: QuickCreateGhostBounds
+}
+
+const COLLISION_PADDING = 12
+const POPOVER_ESTIMATE_W = 288
+
+function pickPopoverSide(ghost: QuickCreateGhostBounds): 'left' | 'right' {
+  if (typeof window === 'undefined') return 'right'
+  const roomRight = window.innerWidth - COLLISION_PADDING - ghost.right
+  const roomLeft = ghost.left - COLLISION_PADDING
+  if (roomRight >= POPOVER_ESTIMATE_W) return 'right'
+  if (roomLeft >= POPOVER_ESTIMATE_W) return 'left'
+  return roomRight >= roomLeft ? 'right' : 'left'
 }
 
 export function CalendarQuickCreate({
@@ -58,6 +77,32 @@ export function CalendarQuickCreate({
     ? t('calendar.allDay')
     : `${formatTimeHm(start, dateLocale)} – ${formatTimeHm(end, dateLocale)}`
 
+  const placement = useMemo(() => {
+    if (!state.ghost) {
+      return {
+        side: 'bottom' as const,
+        align: 'start' as const,
+        style: { left: state.x, top: state.y, width: 1, height: 1 },
+      }
+    }
+    const side = pickPopoverSide(state.ghost)
+    const style =
+      side === 'right'
+        ? {
+            left: state.ghost.right,
+            top: state.ghost.top,
+            width: 1,
+            height: Math.max(1, state.ghost.bottom - state.ghost.top),
+          }
+        : {
+            left: state.ghost.left,
+            top: state.ghost.top,
+            width: 1,
+            height: Math.max(1, state.ghost.bottom - state.ghost.top),
+          }
+    return { side, align: 'start' as const, style }
+  }, [state.ghost, state.x, state.y])
+
   return (
     <Popover
       open
@@ -67,15 +112,17 @@ export function CalendarQuickCreate({
     >
       <PopoverAnchor asChild>
         <span
-          className="pointer-events-none fixed z-[60] size-px"
-          style={{ left: state.x, top: state.y }}
+          className="pointer-events-none fixed z-[60]"
+          style={placement.style}
+          aria-hidden
         />
       </PopoverAnchor>
       <PopoverContent
         className="ev-qc z-[70] border-0 p-0 shadow-none"
-        align="start"
-        side="bottom"
-        sideOffset={8}
+        align={placement.align}
+        side={placement.side}
+        sideOffset={COLLISION_PADDING}
+        collisionPadding={COLLISION_PADDING}
         onOpenAutoFocus={(e) => {
           e.preventDefault()
           inputRef.current?.focus()

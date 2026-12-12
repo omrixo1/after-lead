@@ -9,6 +9,7 @@ import { CalendarAllDayChip, CalendarEventBlock } from '@/components/calendar/Ca
 import { CalendarEventModal, type EventDraft } from '@/components/calendar/CalendarEventModal'
 import {
   CalendarQuickCreate,
+  type QuickCreateGhostBounds,
   type QuickCreateState,
 } from '@/components/calendar/CalendarQuickCreate'
 import { CalendarPopover } from '@/components/calendar/CalendarPopover'
@@ -669,6 +670,7 @@ export function CalendarPage() {
                     allDay: false,
                     x: anchor?.x ?? 160,
                     y: anchor?.y ?? 160,
+                    ghost: anchor?.ghost,
                   })
                 }}
                 ghost={
@@ -1011,7 +1013,7 @@ function TimeGrid({
   onSlotClick: (
     iso: string,
     endIso?: string,
-    anchor?: { x: number; y: number },
+    anchor?: { x: number; y: number; ghost?: QuickCreateGhostBounds },
   ) => void
   onMoveResize?: (e: CalendarEventDto, startAt: string, endAt: string | null) => void
   locale: string
@@ -1229,7 +1231,25 @@ function TimeGrid({
                       // Click → 1 h; drag → selected span (inclusive end slot).
                       const endExclusive = moved ? endSlot + 1 : startSlot + 60 / SLOT_MIN
                       const endIso = tunisIsoAt(d, Math.min(slots, endExclusive) * SLOT_MIN)
-                      onSlotClick(startIso, endIso, { x: ev.clientX, y: ev.clientY })
+                      let ghost: QuickCreateGhostBounds | undefined
+                      if (colEl) {
+                        const topMin = Math.max(0, minutesFromGridStart(new Date(startIso)))
+                        const dur = Math.max(
+                          SLOT_MIN,
+                          (new Date(endIso).getTime() - new Date(startIso).getTime()) / 60000,
+                        )
+                        const topPx = (topMin / 60) * GRID_ROW_PX + 1
+                        const hPx = Math.max(26, (dur / 60) * GRID_ROW_PX - 3)
+                        const colRect = colEl.getBoundingClientRect()
+                        const inset = 4
+                        ghost = {
+                          left: colRect.left + inset,
+                          top: colRect.top + topPx,
+                          right: colRect.right - inset,
+                          bottom: colRect.top + topPx + hPx,
+                        }
+                      }
+                      onSlotClick(startIso, endIso, { x: ev.clientX, y: ev.clientY, ghost })
                     }
                     window.addEventListener('pointermove', onMove)
                     window.addEventListener('pointerup', onUp)

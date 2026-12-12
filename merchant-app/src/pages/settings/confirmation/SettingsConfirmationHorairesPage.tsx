@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Time24Input } from '@/components/ui/time-24-input'
 import type { ExceptionOpening, WeekdayKey } from '@/lib/confirmation-api'
 import { cn } from '@/lib/utils'
@@ -274,12 +275,11 @@ export function SettingsConfirmationHorairesPage() {
         >
           <div className="flex flex-wrap items-end gap-2">
             <SettingsField label={t('settings.confirmation.horaires.closedDate')} className="py-0">
-              <input
-                type="date"
+              <DatePicker
                 value={closedDraft}
                 disabled={!canManage}
-                onChange={(e) => setClosedDraft(e.target.value)}
-                className={sx.control}
+                onChange={setClosedDraft}
+                className={cn(sx.control, 'h-10 w-full justify-start text-start')}
               />
             </SettingsField>
             <Button type="button" size="sm" disabled={!canManage || !closedDraft} onClick={addClosed}>
@@ -315,12 +315,11 @@ export function SettingsConfirmationHorairesPage() {
         >
           <div className="grid gap-2 sm:grid-cols-4 sm:items-end">
             <SettingsField label={t('settings.confirmation.horaires.closedDate')} className="py-0">
-              <input
-                type="date"
+              <DatePicker
                 value={excDraft.date}
                 disabled={!canManage}
-                onChange={(e) => setExcDraft((x) => ({ ...x, date: e.target.value }))}
-                className={sx.control}
+                onChange={(date) => setExcDraft((x) => ({ ...x, date }))}
+                className={cn(sx.control, 'h-10 w-full justify-start text-start')}
               />
             </SettingsField>
             <SettingsField label={t('settings.confirmation.horaires.start')} className="py-0">

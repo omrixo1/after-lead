@@ -12,7 +12,6 @@ import {
   FilterSelect,
   FilterSelectItem,
   HelpTooltip,
-  Input,
   KpiCard,
   PageHeader,
   toast,
@@ -20,6 +19,11 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsTeamSkeleton } from '@/components/skeletons/page-skeletons'
+import {
+  PeriodPicker,
+  type PeriodPresetKey,
+  type PeriodValue,
+} from '@/components/ui/period-picker'
 import { formatAppTime } from '@/lib/date-format'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
@@ -173,37 +177,35 @@ export function WmsTeamPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <FilterSelect
+        <PeriodPicker
+          presets={['today', 'yesterday', '7d']}
+          allowCustom
+          size="sm"
           className={FILTER_CLASS}
-          value={filters.period}
-          aria-label={t('wmsTeam.filter.period')}
-          onValueChange={(v) => set({ p: v === 'today' ? null : v })}
-        >
-          {PERIODS.map((p) => (
-            <FilterSelectItem key={p} value={p}>
-              {t(`wmsTeam.period.${p}`)}
-            </FilterSelectItem>
-          ))}
-        </FilterSelect>
-        {filters.period === 'custom' ? (
-          <>
-            <Input
-              type="date"
-              className="h-9 w-auto text-label"
-              aria-label={t('wmsTeam.filter.from')}
-              value={filters.from ?? ''}
-              onChange={(e) => set({ from: e.target.value || null })}
-            />
-            <Input
-              type="date"
-              className="h-9 w-auto text-label"
-              aria-label={t('wmsTeam.filter.to')}
-              value={filters.to ?? ''}
-              min={filters.from}
-              onChange={(e) => set({ to: e.target.value || null })}
-            />
-          </>
-        ) : null}
+          ariaLabel={t('wmsTeam.filter.period')}
+          value={
+            {
+              preset: filters.period as PeriodPresetKey,
+              from: filters.from,
+              to: filters.to,
+            } satisfies PeriodValue
+          }
+          onChange={(next) => {
+            if (next.preset === 'custom') {
+              set({
+                p: 'custom',
+                from: next.from ?? null,
+                to: next.to ?? null,
+              })
+              return
+            }
+            set({
+              p: next.preset === 'today' ? null : next.preset,
+              from: null,
+              to: null,
+            })
+          }}
+        />
         {warehouses.length > 1 ? (
           <FilterSelect
             className={FILTER_CLASS}
