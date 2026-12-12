@@ -372,6 +372,14 @@ export function fetchOrderDetail(token: string, id: string) {
   return apiFetch<OrderDetail>(`/orders/${id}`, { token })
 }
 
+export type OrderPhoneStats = { orders: number; delivered: number; returns: number }
+
+/** Aggregated counts for a customer phone (drawer Client card) — one query. */
+export function fetchOrderPhoneStats(token: string, phone: string) {
+  const q = new URLSearchParams({ phone })
+  return apiFetch<OrderPhoneStats>(`/orders/phone-stats?${q}`, { token })
+}
+
 export type OrderLookupGuidance = {
   tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
   title: string

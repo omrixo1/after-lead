@@ -1,35 +1,68 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { lineDiscountAmount, lineGross } from '@afterlead/shared'
-import { toast } from '@afterlead/ui'
+import { AnimatedTabs, toast } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
-import { Copy, MessageCircle, Phone, X } from 'lucide-react'
-
-import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
-import type { MembershipRole } from '@/auth/types'
-import { dt, type StatusTone } from '@/components/data-table'
 import {
-  ActionFooter,
-  partitionFooterActions,
-} from '@/components/ui/action-footer'
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  ExternalLink,
+  MapPin,
+  MessageCircle,
+  MoreHorizontal,
+  Package,
+  Phone,
+  StickyNote,
+  Truck,
+  User,
+  X,
+} from 'lucide-react'
+
+import type { MembershipRole } from '@/auth/types'
+import { useAuth } from '@/auth/auth-context'
+import { dt, type StatusTone } from '@/components/data-table'
+import { AddressCard } from '@/components/address/AddressCard'
+import type { AddressValue } from '@/components/address/address-model'
+import { Banner } from '@/components/ui/banner'
 import { Button, IconButton } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { SkeletonBar, SkeletonText, skeletonRootClass } from '@afterlead/ui'
+import { Switch } from '@/components/ui/switch'
+import { useBelow900 } from '@/components/layout/use-breakpoint'
 import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
+import { currentAppDateLocale } from '@/lib/date-format'
+import { translateDiscountLabel } from '@/lib/discount-label'
+import { useI18n } from '@/lib/i18n'
 import { localizeStoredReason } from '@/lib/movement-reasons'
-import type { OrderDetail } from '@/lib/orders-api'
-import { moneyLabel } from '@/lib/orders-api'
+import {
+  fetchOrderPhoneStats,
+  moneyLabel,
+  UI_TO_API_STATUS,
+  type OrderDetail,
+} from '@/lib/orders-api'
 import { carrierDisplay, orderCarrierName } from '@/lib/carrier-label'
-import { formatMoney } from '@/lib/money'
-import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
+import { queryKeys } from '@/lib/query-keys'
+import { formatRelativeAgoIso } from '@/lib/relative-ago'
+import { shipmentEventText } from '@/lib/shipment-events'
+import { useInventorySettingsQuery, useShippingSettingsQuery, useWorkflowQuery } from '@/lib/config-queries'
+import { orderStatusText, useStageLabel } from '@/lib/stage-label'
+import { movementTypeLabel } from '@/lib/stock-movement-types'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
+import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
 import {
   getOrderActions,
   ORDER_ACTIVITY_ENTITY,
   notesEditable,
   openManifestIdOf,
-  showLogisticsTab,
-  showPhoneCallActions,
   showStockIndicators,
   type OrderAction,
   type OrderUiStatus,
@@ -39,21 +72,10 @@ import { ScheduledDeliveryCard } from '@/pages/orders/ScheduledDeliveryCard'
 import { buildNextStatuses } from '@/pages/orders/order-status-menu'
 import { RECONNECT_APPS_HREF, isReconnectPrepareFailure } from '@/pages/orders/prepare-dialog-logic'
 import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
-import { useAuth } from '@/auth/auth-context'
-import { useInventorySettingsQuery, useShippingSettingsQuery, useWorkflowQuery } from '@/lib/config-queries'
-import { UI_TO_API_STATUS } from '@/lib/orders-api'
-import { useQueryScope } from '@/lib/use-query-scope'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { OrderPrepackChip } from '@/pages/wms/handouts/OrderPrepackChip'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
-import { appDateLocale } from '@/lib/date-format'
-import { translateDiscountLabel } from '@/lib/discount-label'
-import { useI18n } from '@/lib/i18n'
-import { AddressCard } from '@/components/address/AddressCard'
-import type { AddressValue } from '@/components/address/address-model'
-import { shipmentEventText } from '@/lib/shipment-events'
-import { orderStatusText, useStageLabel } from '@/lib/stage-label'
-import { movementTypeLabel } from '@/lib/stock-movement-types'
+import { partitionFooterActions } from '@/components/ui/action-footer'
 
 export type OrderDrawerRow = {
   internalId: string
@@ -71,6 +93,7 @@ export type OrderDrawerRow = {
   discount?: string | null
   discountLabel?: string | null
   date: string
+  createdAt?: string
   source: string
   sourceRaw?: string | null
   channelName?: string | null
@@ -99,6 +122,7 @@ export type OrderDrawerRow = {
   lotId?: string | null
   lotRef?: string | null
   fulfillmentProvider?: string | null
+  isCod?: boolean
 }
 
 type StockLine = {
@@ -109,9 +133,21 @@ type StockLine = {
   label?: string | null
 }
 
-type TabId = 'summary' | 'logistics' | 'history'
+type TabId = 'summary' | 'history'
 
 const PREPACK_STATUSES = new Set(['confirmed', 'stock', 'parcel', 'packing', 'ready'])
+
+/** Floating order sheet chrome (class tokens only — never user-facing copy). */
+/** Overrides Sheet’s inset-y-0 / h-full / right-0 via tailwind-merge (no inset-y-auto — it drops top/bottom). */
+const SHEET_POS = 'top-2 bottom-2 end-2 right-2 h-auto max-h-[calc(100%-1rem)]'
+const SHEET_SIZE =
+  'w-[clamp(640px,62vw,920px)] max-w-none sm:max-w-none max-[899px]:inset-x-2 max-[899px]:right-2 max-[899px]:left-2 max-[899px]:w-auto'
+const SHEET_LOOK =
+  'rounded-2xl border-0 bg-surface-secondary p-0 [animation-duration:220ms] dark:bg-surface-secondary'
+const SHEET_SHADOW =
+  'shadow-[0_0_0_1px_rgba(0,0,0,0.07),0_24px_60px_-12px_rgba(0,0,0,0.35)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.55)]'
+const OVERLAY_CLASS =
+  'bg-[rgba(20,20,20,0.28)] backdrop-blur-none supports-backdrop-filter:backdrop-blur-none dark:bg-black/50'
 
 type Props = {
   open: boolean
@@ -133,15 +169,15 @@ type Props = {
   stockLines?: StockLine[]
   shipBusy?: boolean
   onAction: (action: OrderAction, orderId: string) => void
-  /** Rechargement après une action transporteur externe (Intigo). */
   onCarrierActionDone?: () => void
-  /** Saves the delivery address (changed fields only). Absent = read-only. */
   onAddressSave?: (patch: Partial<AddressValue>) => Promise<unknown>
-  /** « Livrer plus tard »: moves the delivery day (null = as soon as possible). Absent = read-only. */
   onDeliveryDateChange?: (date: string | null) => Promise<unknown>
+  onNavigatePrev?: () => void
+  onNavigateNext?: () => void
+  canNavigatePrev?: boolean
+  canNavigateNext?: boolean
 }
 
-/** Local 8-digit number (« 92447177 »), whether the stored phone carries +216 or not. */
 function phoneDigits(phone: string) {
   const digits = phone.replace(/\D/g, '')
   return digits.length > 8 && digits.startsWith('216') ? digits.slice(3) : digits
@@ -151,27 +187,99 @@ function formatPct(pct: number) {
   return String(Math.round(pct * 10) / 10).replace('.', ',')
 }
 
-function fmtDate(iso?: string | null) {
-  if (!iso) return '—'
+function fmtShort(iso?: string | null) {
+  if (!iso) return ''
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString(appDateLocale('fr'), {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString(currentAppDateLocale(), {
+    day: 'numeric',
+    month: 'short',
     hour: '2-digit',
     minute: '2-digit',
   })
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Card({
+  title,
+  icon,
+  action,
+  children,
+  className,
+}: {
+  title: string
+  icon?: ReactNode
+  action?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
   return (
-    <section className="space-y-2">
-      <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
-        {title}
-      </h3>
+    <section
+      className={cn(
+        'rounded-xl bg-card p-3.5 shadow-[0_0_0_1px_rgba(0,0,0,0.07),0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]',
+        className,
+      )}
+    >
+      <div className="mb-2.5 flex items-center gap-2 text-label font-semibold text-content">
+        {icon}
+        <span>{title}</span>
+        {action}
+      </div>
       {children}
     </section>
+  )
+}
+
+function OrderDrawerSkeleton({ narrow }: { narrow: boolean }) {
+  return (
+    <div className={cn(skeletonRootClass, 'grid flex-1 gap-3 overflow-hidden p-4', narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px]')}>
+      <div className={cn('col-span-full rounded-xl bg-caution-soft/40 p-3', 'min-h-[64px]')}>
+        <SkeletonBar width="60%" className="mb-2" />
+        <SkeletonBar width="40%" />
+      </div>
+      <div className="flex flex-col gap-3">
+        <div className="rounded-xl bg-card p-3.5">
+          <SkeletonBar width={96} className="mb-3" />
+          <div className="flex gap-3 py-2">
+            <SkeletonBar width={44} className="!h-11 shrink-0 rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <SkeletonBar width="70%" />
+              <SkeletonBar width="40%" />
+            </div>
+            <SkeletonBar width={72} />
+          </div>
+          <div className="mt-3 space-y-2 border-t border-surface-border-subtle pt-3">
+            <SkeletonBar width="50%" />
+            <SkeletonBar width="45%" />
+            <SkeletonBar width="55%" />
+          </div>
+        </div>
+        <div className="rounded-xl bg-card p-3.5">
+          <SkeletonBar width={80} className="mb-3" />
+          <SkeletonText lines={3} />
+        </div>
+      </div>
+      {!narrow ? (
+        <div className="flex flex-col gap-3">
+          <div className="rounded-xl bg-card p-3.5">
+            <SkeletonBar width={64} className="mb-3" />
+            <SkeletonBar width="50%" className="mb-2" />
+            <SkeletonBar width="40%" className="mb-3" />
+            <div className="flex gap-2">
+              <SkeletonBar width="50%" className="!h-8" />
+              <SkeletonBar width="50%" className="!h-8" />
+            </div>
+          </div>
+          <div className="rounded-xl bg-card p-3.5">
+            <SkeletonBar width={80} className="mb-3" />
+            <SkeletonText lines={3} />
+          </div>
+          <div className="rounded-xl bg-card p-3.5">
+            <SkeletonBar width={56} className="mb-3" />
+            <SkeletonBar width="100%" className="!h-14" />
+          </div>
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -198,11 +306,16 @@ export function OrderDrawer({
   onCarrierActionDone,
   onAddressSave,
   onDeliveryDateChange,
+  onNavigatePrev,
+  onNavigateNext,
+  canNavigatePrev,
+  canNavigateNext,
 }: Props) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const stageLabel = useStageLabel()
   const { token } = useAuth()
   const queryScope = useQueryScope()
+  const narrow = useBelow900()
   const workflowQ = useWorkflowQuery(token, queryScope)
   const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
   const shippingSettingsQ = useShippingSettingsQuery(token, queryScope)
@@ -212,6 +325,14 @@ export function OrderDrawer({
     inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
   const parcelOnly = reservationMode === 'PARCEL_ONLY'
   const [tab, setTab] = useState<TabId>('summary')
+
+  const phoneKey = order?.phone ? phoneDigits(order.phone) : ''
+  const phoneStatsQ = useQuery({
+    queryKey: queryScope && phoneKey ? queryKeys.orders.phoneStats(queryScope, phoneKey) : ['orders', 'phoneStats', 'idle'],
+    queryFn: () => fetchOrderPhoneStats(token!, order!.phone),
+    enabled: Boolean(token && queryScope && phoneKey && open),
+    staleTime: 60_000,
+  })
 
   const actions = useMemo(() => {
     if (!order) return []
@@ -230,7 +351,7 @@ export function OrderDrawer({
       },
       role,
     )
-  }, [order, detail, role, packStation, reservationMode, t])
+  }, [order, detail, role, packStation, reservationMode])
 
   const footerActions = useMemo(
     () =>
@@ -243,11 +364,7 @@ export function OrderDrawer({
       ),
     [actions],
   )
-
-  const footerParts = useMemo(
-    () => partitionFooterActions(footerActions),
-    [footerActions],
-  )
+  const footerParts = useMemo(() => partitionFooterActions(footerActions), [footerActions])
 
   const packageOpenChecked =
     detail?.packageOpen != null
@@ -256,13 +373,10 @@ export function OrderDrawer({
         ? order.packageOpen
         : packageOpenDefault
 
-  const showPhone = order ? showPhoneCallActions(order.status) : false
-  const showLogistics = order ? showLogisticsTab(order.status) : false
+  /** Call / WhatsApp always when a phone exists (mockup); status gate kept for list row actions only. */
+  const showPhone = Boolean(order?.phone)
   const canEditNotes = order ? notesEditable(order.status) : false
   const showStock = order ? showStockIndicators(order.status) : false
-
-  const activeTab: TabId =
-    tab === 'logistics' && !showLogistics ? 'summary' : tab
 
   const addressValue: AddressValue | null = order
     ? {
@@ -275,67 +389,159 @@ export function OrderDrawer({
       }
     : null
   const canEditAddress = Boolean(onAddressSave && order && canEditNotes && !order.trackingNumber)
-  // Gouvernorat + délégation are mandatory on every editable order (confirming needs them, whatever the carrier).
   const requireDelegation = canEditAddress
 
+  const currency = detail?.currency ?? 'TND'
   const lines =
-    detail?.lines?.map((line, i) => ({
-      name: displayProductTitle(line.title, line.variantTitle, t('orders.productLine')),
-      variant: line.variantTitle && !isDefaultVariantTitle(line.variantTitle) ? line.variantTitle : null,
-      qty: line.quantity,
-      unitsHint:
-        line.unitsPerItem && line.unitsPerItem > 1
-          ? t('qcand.lineHint', {
-              items: line.channelQuantity ?? Math.round(line.quantity / line.unitsPerItem),
-              variant: line.variantTitle ?? '',
-              units: line.quantity,
-            })
-          : null,
-      price: moneyLabel(line.unitPrice, detail.currency),
-      discountPct: line.discountPct ?? 0,
-      netTotal: moneyLabel(
-        lineGross(line) - lineDiscountAmount(line, line.discountPct ?? 0),
-        detail.currency,
-      ),
-      imageUrl: line.imageUrl,
-      isBundle: Boolean(line.isBundle),
-      bundleComponents: line.bundleComponents ?? [],
-      stock: stockLines?.find((l) => l.index === i),
-    })) ?? []
+    detail?.lines?.map((line, i) => {
+      const gross = lineGross(line)
+      const disc = lineDiscountAmount(line, line.discountPct ?? 0)
+      const net = gross - disc
+      return {
+        name: displayProductTitle(line.title, line.variantTitle, t('orders.productLine')),
+        variant: line.variantTitle && !isDefaultVariantTitle(line.variantTitle) ? line.variantTitle : null,
+        qty: line.quantity,
+        unitsPerItem: line.unitsPerItem && line.unitsPerItem > 1 ? line.unitsPerItem : null,
+        channelQty: line.channelQuantity ?? null,
+        discountPct: line.discountPct ?? 0,
+        grossLabel: moneyLabel(gross, currency),
+        netLabel: moneyLabel(net, currency),
+        imageUrl: line.imageUrl,
+        isBundle: Boolean(line.isBundle),
+        bundleComponents: line.bundleComponents ?? [],
+        stock: stockLines?.find((l) => l.index === i),
+      }
+    }) ?? []
 
+  const lineCount = lines.length
+  const unitCount = lines.reduce((s, l) => s + l.qty, 0)
   const discountLabelText = translateDiscountLabel(order?.discountLabel, t)
-  // Same field as the list: the detail first, then the row; « Sans livreur » only when neither has a livreur
-  // (the label used to win as soon as the detail had none, hiding the livreur the list showed).
+
   const carrierName =
     (detail ? orderCarrierName(detail, '') : '') ||
-    (order && order.carrier !== '—' ? carrierDisplay(order.carrier, '') : '') ||
-    t('lots.noCarrier')
+    (order && order.carrier && order.carrier !== '—' ? carrierDisplay(order.carrier, '') : '') ||
+    ''
   const trackingNumber = detail?.trackingNumber || order?.trackingNumber || null
+  const shortages = order?.shortages ?? detail?.shortages ?? null
+  const parcelWait = order?.parcelWait ?? detail?.parcelWait ?? null
+  const deliveryDay = detail?.deliveryNotBefore ?? null
+
+  const historyCount =
+    (detail?.statusHistory?.length ?? 0) +
+    (detail?.confirmationAttempts?.length ?? 0) +
+    (detail?.stockMovements?.length ?? 0) +
+    (detail?.shipmentEvents?.length ?? 0)
+
+  const confirmedBy = useMemo(() => {
+    const conf = detail?.statusHistory?.find(
+      (h) => h.toStatus === 'CONFIRMED' && h.actorName,
+    )
+    if (conf?.actorName) return conf.actorName
+    const attempt = detail?.confirmationAttempts?.find((a) => a.agentName)
+    return attempt?.agentName ?? null
+  }, [detail])
+
+  const activityPreview = useMemo(() => {
+    const events: Array<{ at: string; label: ReactNode; detail?: string; color: string }> = []
+    for (const h of detail?.statusHistory ?? []) {
+      events.push({
+        at: h.createdAt,
+        label: (
+          <>
+            <span className="font-semibold">{orderStatusText(h.toStatus, t, h.toStatusLabel)}</span>
+            {h.actorName ? ` · ${h.actorName}` : ''}
+          </>
+        ),
+        detail: h.reason ? localizeStoredReason(h, t) : undefined,
+        color:
+          h.toStatus === 'CONFIRMED'
+            ? '#46a31c'
+            : h.toStatus === 'AWAITING_PARCEL' || h.toStatus === 'AWAITING_STOCK'
+              ? '#d9b400'
+              : 'var(--muted-foreground, #8a8a8a)',
+      })
+    }
+    for (const a of detail?.confirmationAttempts ?? []) {
+      events.push({
+        at: a.createdAt,
+        label: (
+          <>
+            <span className="font-semibold">
+              {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
+            </span>
+            {a.agentName ? ` · ${a.agentName}` : ''}
+          </>
+        ),
+        detail: a.reason || undefined,
+        color: '#46a31c',
+      })
+    }
+    return events
+      .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+      .slice(0, 3)
+  }, [detail, t])
+
+  const metaShop =
+    order?.boutiqueName ||
+    order?.channelName ||
+    (order?.source && order.source !== '—' ? order.source : null)
+
+  const createdIso = order?.createdAt || detail?.createdAt || null
+  const relative =
+    createdIso && Number.isFinite(new Date(createdIso).getTime())
+      ? formatRelativeAgoIso(createdIso, locale)
+      : null
+
+  const isCod = order?.isCod ?? detail?.isCod ?? detail?.paymentMethod === 'COD'
+  const paid =
+    detail?.status === 'DELIVERED' ||
+    detail?.status === 'PAID' ||
+    order?.status === 'delivered' ||
+    order?.status === 'paid'
+
+  const feeIsFree =
+    !order?.fee ||
+    order.fee === '0' ||
+    /^0([.,]0+)?\s/i.test(order.fee) ||
+    order.fee.includes('0,000') ||
+    order.fee.includes('0.000')
 
   function copyText(text: string) {
     void navigator.clipboard?.writeText(text).then(() => toast.success(t('orders.copied')))
   }
 
-  const deliveryDay = detail?.deliveryNotBefore ?? null
-  const shortages = order?.shortages ?? detail?.shortages ?? null
-  const parcelWait = order?.parcelWait ?? detail?.parcelWait ?? null
+  function openFullPage() {
+    if (!order) return
+    const url = new URL(window.location.href)
+    url.searchParams.set('order', order.internalId)
+    window.open(url.toString(), '_blank', 'noopener,noreferrer')
+  }
+
+  const showParcelBanner =
+    parcelOnly && (order?.status === 'parcel' || (parcelWait?.length ?? 0) > 0)
+  const showStockBanner =
+    !parcelOnly && order?.status === 'stock' && Boolean(shortages?.length || order.stockHoldReason)
+
+  const parcelNeed = parcelWait?.reduce((s, w) => s + w.qty, 0) ?? 0
+  const parcelReady = 0
+  const unitsAvail =
+    stockLines?.reduce((s, l) => s + (l.shelfAvailable ?? l.available ?? 0), 0) ??
+    shortages?.reduce((s, x) => s + x.available, 0) ??
+    0
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[480px] dark:text-content"
+        overlayClassName={OVERLAY_CLASS}
+        className={cn('flex flex-col gap-0 overflow-hidden', SHEET_POS, SHEET_SIZE, SHEET_LOOK, SHEET_SHADOW)}
       >
         {order ? (
           <>
-            <ModalHeader
-              title={order.customer}
-              description={order.date}
-              onClose={() => onOpenChange(false)}
-            >
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className={cn('font-mono text-badge', dt.secondary)}>#{order.id}</span>
+            <header className="shrink-0 border-b border-surface-border-subtle bg-card px-4 pb-0 pt-3.5 sm:px-6">
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-heading-sm font-semibold tracking-tight text-content">#{order.id}</h2>
                 <OrderStatusPill
                   label={statusLabel}
                   tone={tone}
@@ -353,321 +559,538 @@ export function OrderDrawer({
                     if (entry.kind === 'action') onAction(entry.action, order.internalId)
                   }}
                 />
-                {detailLoading ? <span className="text-body-xs text-content-secondary">…</span> : null}
+                {isCod ? (
+                  <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-secondary">
+                    {paid ? t('orderDrawer.codPaid') : t('orderDrawer.codUnpaid')}
+                  </span>
+                ) : null}
+                <div className="flex-1" />
+                <span className="hidden items-center gap-1 text-body-xs text-content-secondary sm:inline-flex">
+                  <kbd className="inline-grid h-5 min-w-5 place-items-center rounded bg-surface-secondary px-1 text-details font-semibold">
+                    K
+                  </kbd>
+                  <kbd className="inline-grid h-5 min-w-5 place-items-center rounded bg-surface-secondary px-1 text-details font-semibold">
+                    J
+                  </kbd>
+                </span>
+                <div className="inline-flex overflow-hidden rounded-lg shadow-[0_0_0_1px_rgba(0,0,0,0.07)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-[30px] rounded-none"
+                    icon={<ChevronUp className="size-4" />}
+                    label={t('orderDrawer.prev')}
+                    disabled={!canNavigatePrev}
+                    onClick={onNavigatePrev}
+                  />
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-[30px] rounded-none border-s border-surface-border-subtle"
+                    icon={<ChevronDown className="size-4" />}
+                    label={t('orderDrawer.next')}
+                    disabled={!canNavigateNext}
+                    onClick={onNavigateNext}
+                  />
+                </div>
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-[30px] rounded-lg"
+                  icon={<ExternalLink className="size-4" />}
+                  label={t('orderDrawer.openFull')}
+                  onClick={openFullPage}
+                />
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-[30px] rounded-lg"
+                  icon={<X className="size-4" />}
+                  label={t('common.close')}
+                  onClick={() => onOpenChange(false)}
+                />
               </div>
-            </ModalHeader>
-            <div className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle px-4 py-2 text-body-md dark:border-surface-border">
-              {order.externalChangedAt || detail?.externalChangedAt ? (
-                <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-body-xs text-warning-strong">
-                  {t('orderDrawer.changedOnShop')}
-                </span>
-              ) : null}
-              {detail?.probableDuplicate ? (
-                <span className="rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs text-caution-strong">
-                  {t('orderDrawer.probableDuplicate')}
-                </span>
-              ) : null}
-              {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
-                <span className="rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs text-info-strong">
-                  {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
-                </span>
-              ) : null}
-              {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
-                <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
-              ) : null}
-            </div>
 
-            {detailLoading && !detail ? <DrawerSkeleton /> : null}
-
-            {!parcelOnly && order.status === 'stock' && (shortages?.length || order.stockHoldReason) ? (
-              <div className="border-b border-transparent bg-warning-soft px-4 py-2.5 text-body-sm text-warning-strong">
-                {shortages?.length
-                  ? t('orderDrawer.waitingFor', {
-                      items: shortages
-                        .map((s) => t('orderDrawer.shortageItem', { title: s.title, count: s.available }))
-                        .join(', '),
-                    })
-                  : order.stockHoldReason || detail?.stockHoldReason || t('orderDrawer.awaitingStock')}
-              </div>
-            ) : null}
-
-            {parcelOnly && (order.status === 'parcel' || (parcelWait?.length ?? 0) > 0) ? (
-              <div className="border-b border-transparent bg-caution-soft px-4 py-2.5 text-body-sm text-caution-strong">
-                {parcelWait?.length
-                  ? t('orderDrawer.waitingForParcels', {
-                      items: parcelWait
-                        .map((w) => t('orderDrawer.parcelWaitItem', { title: w.name, count: w.qty }))
-                        .join(', '),
-                    })
-                  : t('orderDrawer.awaitingParcel')}
-              </div>
-            ) : null}
-
-            {order.shipmentLastError ? (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-critical-soft px-4 py-2 text-body-xs text-critical-strong">
-                <span>
-                  {t('orderDrawer.syncError', {
-                    error: localizeStoredReason({ reason: order.shipmentLastError }, t),
-                  })}
-                </span>
-                {isReconnectPrepareFailure(order.shipmentLastError) ? (
-                  <Link to={RECONNECT_APPS_HREF} className="font-medium underline underline-offset-2">
-                    {t('orders.prepare.reconnectShop')}
-                  </Link>
+              <div className="mt-1 mb-3 flex flex-wrap items-center gap-2 text-body-sm text-content-secondary">
+                <span className="inline-block size-2 rounded-full bg-[#46a31c]" aria-hidden />
+                {metaShop ? <span>{metaShop}</span> : null}
+                {order.date ? (
+                  <>
+                    <span className="size-0.5 rounded-full bg-content-secondary" aria-hidden />
+                    <span>{order.date}</span>
+                  </>
+                ) : null}
+                {relative ? (
+                  <>
+                    <span className="size-0.5 rounded-full bg-content-secondary" aria-hidden />
+                    <span>{relative}</span>
+                  </>
+                ) : null}
+                {confirmedBy ? (
+                  <>
+                    <span className="size-0.5 rounded-full bg-content-secondary" aria-hidden />
+                    <span>{t('orderDrawer.confirmedBy', { name: confirmedBy })}</span>
+                  </>
                 ) : null}
               </div>
-            ) : null}
 
-            <div className="flex shrink-0 gap-1 border-b border-surface-border-subtle px-3 pt-2 dark:border-surface-border">
-              {(
-                [
-                  { id: 'summary' as const, label: t('orderDrawer.tab.summary') },
-                  ...(showLogistics
-                    ? [{ id: 'logistics' as const, label: t('orderDrawer.tab.logistics') }]
-                    : []),
-                  { id: 'history' as const, label: t('orderDrawer.tab.history') },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setTab(tab.id)}
-                  className={cn(
-                    'rounded-t-lg px-3 py-2 text-button',
-                    activeTab === tab.id
-                      ? 'bg-fill text-content'
-                      : 'text-content-secondary hover:text-content',
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <ModalBody className="flex-1 space-y-5 px-4 py-4 text-button">
-              {activeTab === 'summary' ? (
-                <>
-                  {showPhone ? (
-                    <div className="rounded-xl border border-surface-border p-3 dark:border-white/10">
-                      <div className="flex items-center gap-1">
-                        <a
-                          href={`tel:+216${phoneDigits(order.phone)}`}
-                          className={cn('text-chart-value hover:underline', dt.nums, dt.primary)}
-                        >
-                          {order.phone}
-                        </a>
-                        <IconButton
-                          icon={<Copy />}
-                          label={t('ordersUi.list.copyPhone')}
-                          onClick={() => copyText(phoneDigits(order.phone))}
-                        />
-                      </div>
-                      <div className="mt-2 flex gap-2">
-                        <Button asChild size="lg" className="h-9 flex-1">
-                          <a href={`tel:+216${phoneDigits(order.phone)}`}>
-                            <Phone />
-                            {t('orderDrawer.call')}
-                          </a>
-                        </Button>
-                        <Button
-                          asChild
-                          size="lg"
-                          className="h-9 flex-1 border-transparent bg-success-strong text-on-inverse shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.12)] hover:opacity-90"
-                        >
-                          <a
-                            href={`https://wa.me/216${phoneDigits(order.phone)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <MessageCircle />
-                            WhatsApp
-                          </a>
-                        </Button>
-                      </div>
-                    </div>
+              {(order.externalChangedAt || detail?.externalChangedAt || detail?.probableDuplicate || (order.printCount ?? detail?.printCount ?? 0) > 1 || (parcelOnly && PREPACK_STATUSES.has(order.status))) && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {order.externalChangedAt || detail?.externalChangedAt ? (
+                    <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-body-xs text-warning-strong">
+                      {t('orderDrawer.changedOnShop')}
+                    </span>
                   ) : null}
+                  {detail?.probableDuplicate ? (
+                    <span className="rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs text-caution-strong">
+                      {t('orderDrawer.probableDuplicate')}
+                    </span>
+                  ) : null}
+                  {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
+                    <span className="rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs text-info-strong">
+                      {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
+                    </span>
+                  ) : null}
+                  {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
+                    <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
+                  ) : null}
+                </div>
+              )}
 
-                  <Section title={t('orderDrawer.customer')}>
-                    <p className="font-medium">{order.customer}</p>
-                    {!showPhone && order.phone ? (
-                      <p className="flex items-center gap-1">
+              {order.shipmentLastError ? (
+                <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-critical-strong">
+                  <span>
+                    {t('orderDrawer.syncError', {
+                      error: localizeStoredReason({ reason: order.shipmentLastError }, t),
+                    })}
+                  </span>
+                  {isReconnectPrepareFailure(order.shipmentLastError) ? (
+                    <Link to={RECONNECT_APPS_HREF} className="font-medium underline underline-offset-2">
+                      {t('orders.prepare.reconnectShop')}
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <AnimatedTabs
+                variant="underline"
+                ariaLabel={t('orderDrawer.tab.summary')}
+                value={tab}
+                onChange={(id) => setTab(id as TabId)}
+                className="gap-1"
+                itemClassName="h-[34px] px-2.5 text-button font-medium"
+                items={[
+                  { id: 'summary', label: t('orderDrawer.tab.summary') },
+                  {
+                    id: 'history',
+                    label: t('orderDrawer.tab.history'),
+                    count: historyCount > 0 ? historyCount : undefined,
+                  },
+                ]}
+              />
+            </header>
+
+            {detailLoading && !detail ? (
+              <OrderDrawerSkeleton narrow={narrow} />
+            ) : tab === 'summary' ? (
+              <div
+                className={cn(
+                  'min-h-0 flex-1 overflow-y-auto p-4',
+                  'grid gap-3',
+                  narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px] items-start',
+                )}
+              >
+                {showParcelBanner || showStockBanner ? (
+                  <div className="col-span-full">
+                    <Banner
+                      tone="warning"
+                      icon={Package}
+                      className="!rounded-xl bg-[#fff8cf] text-[#574100] shadow-none dark:bg-[rgba(255,228,92,0.11)] dark:text-[#fff0a3]"
+                      title={
+                        showParcelBanner
+                          ? parcelWait?.length
+                            ? (
+                                <>
+                                  {t('orderDrawer.awaitingParcelTitle')}
+                                  {' · '}
+                                  {parcelWait
+                                    .map((w) =>
+                                      w.qty > 1
+                                        ? t('orderDrawer.bannerProductPack', { title: w.name, n: w.qty })
+                                        : w.name,
+                                    )
+                                    .join(', ')}
+                                </>
+                              )
+                            : t('orderDrawer.awaitingParcelTitle')
+                          : shortages?.length
+                            ? t('orderDrawer.waitingFor', {
+                                items: shortages
+                                  .map((s) => t('orderDrawer.shortageItem', { title: s.title, count: s.available }))
+                                  .join(', '),
+                              })
+                            : order.stockHoldReason || detail?.stockHoldReason || t('orderDrawer.awaitingStock')
+                      }
+                      description={
+                        showParcelBanner ? (
+                          <div className="mt-1 flex flex-col gap-1.5">
+                            <span>
+                              {t('orderDrawer.parcelReadyLine', {
+                                ready: parcelReady,
+                                need: Math.max(1, parcelNeed || 1),
+                                units: unitsAvail,
+                              })}
+                            </span>
+                            <span className="block h-1 w-56 overflow-hidden rounded bg-black/10 dark:bg-white/10">
+                              <span
+                                className="block h-full bg-[#b28e00] dark:bg-[#ffe45c]"
+                                style={{
+                                  width: `${Math.min(100, (parcelReady / Math.max(1, parcelNeed || 1)) * 100)}%`,
+                                }}
+                              />
+                            </span>
+                          </div>
+                        ) : undefined
+                      }
+                    />
+                  </div>
+                ) : null}
+
+                <div className="flex min-w-0 flex-col gap-3">
+                  <Card
+                    title={t('orderDrawer.products')}
+                    action={
+                      <>
+                        {lineCount > 0 ? (
+                          <span className="ms-0.5 inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium text-content-secondary">
+                            {t(lineCount === 1 ? 'orderDrawer.linesUnits_one' : 'orderDrawer.linesUnits', {
+                              lines: lineCount,
+                              units: unitCount,
+                            })}
+                          </span>
+                        ) : null}
+                        <span className="ms-auto" />
+                      </>
+                    }
+                  >
+                    {lines.length === 0 ? (
+                      <p className="text-body-sm text-content-secondary">{t('chart.empty')}</p>
+                    ) : (
+                      <ul>
+                        {lines.map((p, i) => (
+                          <li
+                            key={`${p.name}-${i}`}
+                            className={cn(
+                              'grid grid-cols-[44px_1fr_auto_auto] items-center gap-3 py-2.5',
+                              i > 0 && 'border-t border-surface-border-subtle',
+                            )}
+                          >
+                            <div className="relative size-11 overflow-hidden rounded-lg bg-surface-secondary shadow-[0_0_0_1px_rgba(0,0,0,0.07)]">
+                              {p.imageUrl ? (
+                                <img src={p.imageUrl} alt="" className="size-full object-cover" />
+                              ) : (
+                                <span className="flex size-full items-center justify-center text-body-xs text-content-secondary">
+                                  {(p.name || '?').slice(0, 2).toUpperCase()}
+                                </span>
+                              )}
+                              <em className="absolute -end-1.5 -top-1.5 inline-grid min-w-[18px] place-items-center rounded-full bg-content px-1 text-details font-semibold not-italic text-card">
+                                {p.qty}
+                              </em>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-content">{p.name}</p>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body-xs text-content-secondary">
+                                {p.variant ? <span>{p.variant}</span> : null}
+                                {p.unitsPerItem ? (
+                                  <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium">
+                                    {t('orderDrawer.packQty', { n: p.unitsPerItem })}
+                                  </span>
+                                ) : null}
+                                {p.isBundle ? (
+                                  <span className="inline-flex h-5 items-center rounded-md bg-caution-soft px-1.5 text-label-sm font-medium text-caution-strong">
+                                    {t('packs.badge')}
+                                  </span>
+                                ) : null}
+                                {p.discountPct > 0 ? (
+                                  <span className="inline-flex h-5 items-center rounded-md bg-success-soft px-1.5 text-label-sm font-medium text-success-strong">
+                                    {t('orderDrawer.lineDiscount', { pct: formatPct(p.discountPct) })}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                            {showStock && (p.stock?.available != null || p.stock?.label) ? (
+                              <div className="text-end text-body-xs text-content-secondary">
+                                {parcelOnly && p.stock?.available != null ? (
+                                  <>
+                                    <b className="block font-semibold text-caution-strong">
+                                      {t('orderDrawer.parcelStockShort', {
+                                        ready: 0,
+                                        need: Math.max(1, p.channelQty ?? 1),
+                                      })}
+                                    </b>
+                                    {p.stock.shelfAvailable != null
+                                      ? t('orderDrawer.stockAvailShort', { count: p.stock.shelfAvailable })
+                                      : null}
+                                  </>
+                                ) : p.stock?.available != null ? (
+                                  t('orderDrawer.stockAvailShort', { count: p.stock.available })
+                                ) : (
+                                  p.stock?.label
+                                )}
+                              </div>
+                            ) : (
+                              <span />
+                            )}
+                            <div className={cn('min-w-[96px] text-end font-semibold tabular-nums', dt.nums)}>
+                              {p.netLabel}
+                              {p.discountPct > 0 ? (
+                                <s className="block text-body-xs font-normal text-content-secondary">{p.grossLabel}</s>
+                              ) : null}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="mt-1 grid grid-cols-[1fr_auto] gap-y-1.5 border-t border-surface-border-subtle pt-2.5 text-body-md tabular-nums">
+                      {order.subtotal ? (
+                        <>
+                          <span className="text-content-secondary">{t('orderDrawer.subtotal')}</span>
+                          <span className="text-end">{order.subtotal}</span>
+                        </>
+                      ) : null}
+                      {order.discount ? (
+                        <>
+                          <span className="text-content-secondary">
+                            {discountLabelText ?? t('orderDrawer.packDiscount')}
+                          </span>
+                          <span className="text-end font-medium text-success-strong">{order.discount}</span>
+                        </>
+                      ) : null}
+                      <span className="text-content-secondary">{t('orderDrawer.deliveryFee')}</span>
+                      <span className="text-end">
+                        {feeIsFree ? t('orderDrawer.shippingOffered') : order.fee}
+                      </span>
+                      <span className="border-t border-dashed border-surface-border-subtle pt-1.5 text-body-md font-semibold text-content">
+                        {t('orderDrawer.totalDue')}
+                      </span>
+                      <span className="border-t border-dashed border-surface-border-subtle pt-1.5 text-end text-body-md font-semibold">
+                        {order.total}
+                      </span>
+                    </div>
+                  </Card>
+
+                  {activityPreview.length > 0 ? (
+                    <Card
+                      title={t('orderDrawer.activity')}
+                      action={
+                        <button
+                          type="button"
+                          className="ms-auto text-body-sm font-medium text-content-secondary hover:text-content"
+                          onClick={() => setTab('history')}
+                        >
+                          {t('orderDrawer.seeAll')}
+                        </button>
+                      }
+                    >
+                      <ul className="flex flex-col">
+                        {activityPreview.map((ev, i) => (
+                          <li
+                            key={`${ev.at}-${i}`}
+                            className="relative grid grid-cols-[20px_1fr_auto] gap-2.5 py-1.5"
+                          >
+                            {i < activityPreview.length - 1 ? (
+                              <span className="absolute start-[9px] top-[18px] bottom-[-8px] w-px bg-surface-border-subtle" />
+                            ) : null}
+                            <span
+                              className="mt-1.5 ms-1 size-2.5 rounded-full shadow-[0_0_0_3px_var(--card,#fff)]"
+                              style={{ background: ev.color }}
+                            />
+                            <div className="min-w-0 text-body-md">
+                              <div>{ev.label}</div>
+                              {ev.detail ? (
+                                <div className="text-body-xs text-content-secondary">{ev.detail}</div>
+                              ) : null}
+                            </div>
+                            <span className="shrink-0 text-body-xs text-content-secondary">{fmtShort(ev.at)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </Card>
+                  ) : null}
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-3">
+                  <Card
+                    title={t('orderDrawer.customer')}
+                    icon={<User className="size-3.5 text-content-secondary" aria-hidden />}
+                  >
+                    {order.customer && order.customer !== '—' ? (
+                      <p className="text-body-md font-semibold text-content">{order.customer}</p>
+                    ) : null}
+                    {order.phone ? (
+                      <div className="mt-1.5 flex items-center gap-2 tabular-nums">
                         <a
-                          href={`tel:+216${phoneDigits(order.phone)}`}
-                          className={cn('hover:underline', dt.nums, dt.secondary)}
+                          href={showPhone ? `tel:+216${phoneDigits(order.phone)}` : undefined}
+                          className={cn(showPhone && 'hover:underline', dt.nums)}
                         >
                           {order.phone}
                         </a>
                         <IconButton
                           size="icon-sm"
-                          icon={<Copy />}
+                          icon={<Copy className="size-3.5" />}
                           label={t('ordersUi.list.copyPhone')}
                           onClick={() => copyText(phoneDigits(order.phone))}
                         />
-                      </p>
+                      </div>
                     ) : null}
-                  </Section>
-                  {addressValue ? (
-                    <AddressCard
-                      key={order.internalId}
-                      value={addressValue}
-                      requireDelegation={requireDelegation}
-                      readOnly={!canEditAddress}
-                      onSave={canEditAddress ? onAddressSave : undefined}
-                      customerRaw={detail?.customerAddressRaw}
-                    />
-                  ) : null}
-                  {deliveryDay ? (
-                    <Section title={t('scheduledDelivery.drawer.title')}>
-                      <ScheduledDeliveryCard
-                        key={`${order.internalId}:${deliveryDay}`}
-                        day={deliveryDay}
-                        held={detail?.scheduleHeld === true}
-                        recallBeforeShip={detail?.recallBeforeShip !== false}
-                        leadDays={shippingSettingsQ.data?.scheduledPrepLeadDays ?? 1}
-                        onChange={onDeliveryDateChange}
-                      />
-                    </Section>
-                  ) : null}
+                    {showPhone && order.phone ? (
+                      <div className="mt-2.5 flex gap-1.5">
+                        <Button asChild size="sm" variant="secondary" className="h-[30px] flex-1 rounded-lg">
+                          <a href={`tel:+216${phoneDigits(order.phone)}`}>
+                            <Phone className="size-3.5" />
+                            {t('orderDrawer.call')}
+                          </a>
+                        </Button>
+                        <Button asChild size="sm" variant="secondary" className="h-[30px] flex-1 rounded-lg">
+                          <a
+                            href={`https://wa.me/216${phoneDigits(order.phone)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle className="size-3.5" />
+                            {t('orderDrawer.whatsapp')}
+                          </a>
+                        </Button>
+                      </div>
+                    ) : null}
+                    {phoneStatsQ.data && phoneStatsQ.data.orders > 0 ? (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium text-content-secondary">
+                          {t(
+                            phoneStatsQ.data.orders === 1
+                              ? 'orderDrawer.ordersCount_one'
+                              : 'orderDrawer.ordersCount',
+                            { count: phoneStatsQ.data.orders },
+                          )}
+                        </span>
+                        <span className="inline-flex h-5 items-center rounded-md bg-success-soft px-1.5 text-label-sm font-medium text-success-strong">
+                          {t(
+                            phoneStatsQ.data.delivered === 1
+                              ? 'orderDrawer.deliveredCount_one'
+                              : 'orderDrawer.deliveredCount',
+                            { count: phoneStatsQ.data.delivered },
+                          )}
+                        </span>
+                        <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium text-content-secondary">
+                          {t(
+                            phoneStatsQ.data.returns === 0
+                              ? 'orders.returns.count.zero'
+                              : phoneStatsQ.data.returns === 1
+                                ? 'orders.returns.count.one'
+                                : 'orders.returns.count.other',
+                            { count: phoneStatsQ.data.returns },
+                          )}
+                        </span>
+                      </div>
+                    ) : null}
+                  </Card>
 
-                  {carrierName || trackingNumber || detail?.manifest ? (
-                    <Section title={t('orderDrawer.shipping')}>
-                      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-body-md">
-                        <dt className="text-content-secondary">{t('orderDrawer.carrier')}</dt>
-                        <dd className="min-w-0 truncate font-medium">{carrierName || '—'}</dd>
-                        <dt className="text-content-secondary">{t('orderDrawer.tracking')}</dt>
-                        <dd className="flex min-w-0 items-center gap-1">
-                          <span className={cn('truncate', dt.nums)}>{trackingNumber || '—'}</span>
-                          {trackingNumber ? (
-                            <IconButton
-                              size="icon-sm"
-                              icon={<Copy />}
-                              label={t('orderDrawer.copyTracking')}
-                              onClick={() => copyText(trackingNumber)}
-                            />
+                  {(addressValue || carrierName || trackingNumber || detail?.manifest) && (
+                    <Card
+                      title={t('orderDrawer.delivery')}
+                      icon={<MapPin className="size-3.5 text-content-secondary" aria-hidden />}
+                    >
+                      {addressValue ? (
+                        <AddressCard
+                          key={order.internalId}
+                          value={addressValue}
+                          requireDelegation={requireDelegation}
+                          readOnly={!canEditAddress}
+                          onSave={canEditAddress ? onAddressSave : undefined}
+                          customerRaw={detail?.customerAddressRaw}
+                          className="!mt-0 !rounded-none !border-0 !bg-transparent !p-0 [&_h3]:hidden [&_.size-3\\.5.shrink-0]:hidden"
+                        />
+                      ) : null}
+
+                      {(carrierName || trackingNumber || detail?.manifest) && (
+                        <dl className="mt-3 grid grid-cols-[78px_1fr] gap-y-1.5 border-t border-surface-border-subtle pt-3 text-body-sm">
+                          {carrierName ? (
+                            <>
+                              <dt className="text-content-secondary">{t('orderDrawer.carrier')}</dt>
+                              <dd className="flex items-center gap-1.5 font-semibold">
+                                <Truck className="size-3.5 text-content-secondary" aria-hidden />
+                                {carrierName}
+                              </dd>
+                            </>
                           ) : null}
-                        </dd>
-                        <dt className="text-content-secondary">{t('orderDrawer.manifest')}</dt>
-                        <dd className="min-w-0 truncate">
-                          {detail?.manifest
-                            ? `#${detail.manifest.code}`
-                            : '—'}
-                        </dd>
-                      </dl>
-                    </Section>
-                  ) : null}
-
-                  <Section title={t('orderDrawer.products')}>
-                    <ul className="space-y-2">
-                      {lines.length === 0 ? (
-                        <li className="text-content-secondary">—</li>
-                      ) : (
-                        lines.map((p, i) => {
-                          const toneCls =
-                            p.stock?.tone === 'green'
-                              ? 'bg-success-strong'
-                              : p.stock?.tone === 'orange'
-                                ? 'bg-warning-strong'
-                                : p.stock?.tone === 'red'
-                                  ? 'bg-critical-strong'
-                                  : 'bg-fill-active'
-                          return (
-                            <li
-                              key={`${p.name}-${i}`}
-                              className="flex items-center justify-between gap-2 rounded-lg bg-surface-secondary px-2.5 py-2"
-                            >
-                              <span className="flex min-w-0 items-center gap-2">
-                                {showStock ? (
-                                  <span
-                                    className={cn('size-2 shrink-0 rounded-full', toneCls)}
-                                  />
-                                ) : null}
-                                <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-fill">
-                                  {p.imageUrl ? (
-                                    <img
-                                      src={p.imageUrl}
-                                      alt=""
-                                      className="size-full object-cover"
-                                    />
-                                  ) : (
-                                    <span className="text-body-xs text-content-secondary">
-                                      {(p.name || '?').slice(0, 2).toUpperCase()}
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="min-w-0">
-                                  <span className="flex items-center gap-1.5">
-                                    <span className="block truncate font-medium">{p.name}</span>
-                                    {p.isBundle ? (
-                                      <span className="shrink-0 rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-caution-strong">
-                                        {t('packs.badge')}
-                                      </span>
-                                    ) : null}
-                                  </span>
-                                  <span className="text-body-sm text-content-secondary">
-                                    {p.variant ? `${p.variant} · ` : ''}
-                                    {t(p.qty > 1 ? 'offers.units' : 'offers.unit', { count: p.qty })}
-                                    {p.discountPct > 0 ? ` ${t('orderDrawer.lineDiscount', { pct: formatPct(p.discountPct) })}` : ''}
-                                    {` · ${p.netTotal}`}
-                                    {showStock && p.stock?.available != null
-                                      ? parcelOnly
-                                        ? p.stock.shelfAvailable != null
-                                          ? ` · ${t('orderDrawer.stockParcelShelf', {
-                                              parcels: p.stock.available,
-                                              stock: p.stock.shelfAvailable,
-                                            })}`
-                                          : ` · ${t('orderDrawer.available', { count: p.stock.available })}`
-                                        : ` · ${t('orderDrawer.available', { count: p.stock.available })}`
-                                      : showStock && p.stock?.label
-                                        ? ` · ${p.stock.label}`
-                                        : ''}
-                                  </span>
-                                  {p.unitsHint ? (
-                                    <span className="block text-body-xs text-info-strong">{p.unitsHint}</span>
-                                  ) : null}
-                                  {p.isBundle && p.bundleComponents.length ? (
-                                    <ul className="mt-1 space-y-0.5 text-body-xs text-content-secondary">
-                                      {p.bundleComponents.map((c) => (
-                                        <li key={c.variantId}>
-                                          ×{c.qty * p.qty} {c.title || c.variantId.slice(0, 8)}
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  ) : null}
-                                </span>
-                              </span>
-                            </li>
-                          )
-                        })
+                          <dt className="text-content-secondary">{t('orderDrawer.tracking')}</dt>
+                          <dd className="flex min-w-0 items-center gap-1">
+                            {trackingNumber ? (
+                              <>
+                                <span className={cn('truncate', dt.nums)}>{trackingNumber}</span>
+                                <IconButton
+                                  size="icon-sm"
+                                  icon={<Copy className="size-3.5" />}
+                                  label={t('orderDrawer.copyTracking')}
+                                  onClick={() => copyText(trackingNumber)}
+                                />
+                              </>
+                            ) : (
+                              <span className="text-content-secondary">{t('orderDrawer.trackingPending')}</span>
+                            )}
+                          </dd>
+                          {detail?.manifest ? (
+                            <>
+                              <dt className="text-content-secondary">{t('orderDrawer.manifest')}</dt>
+                              <dd>#{detail.manifest.code}</dd>
+                            </>
+                          ) : null}
+                        </dl>
                       )}
-                    </ul>
-                    {order.discount ? (
-                      <>
-                        <div className="mt-2 flex justify-between text-body-md">
-                          <span className="text-content-secondary">{t('orderDrawer.subtotal')}</span>
-                          <span className={dt.nums}>{order.subtotal}</span>
-                        </div>
-                        <div className="mt-1 flex justify-between text-body-md">
-                          <span className="text-content-secondary">
-                            {discountLabelText ?? t('orderDrawer.discount')}
-                          </span>
-                          <span className={cn('text-success-strong', dt.nums)}>{order.discount}</span>
-                        </div>
-                      </>
-                    ) : null}
-                    <div className="mt-2 flex justify-between text-body-md">
-                      <span className="text-content-secondary">{t('orderDrawer.deliveryFee')}</span>
-                      <span className={dt.nums}>{order.fee}</span>
-                    </div>
-                    <div className="mt-1 flex justify-between text-body-md">
-                      <span>{t('orderDrawer.total')}</span>
-                      <span className={dt.nums}>{order.total}</span>
-                    </div>
-                  </Section>
 
-                  <div>
-                    <label className="mb-1 block text-label-sm font-medium text-content-secondary">
+                      {deliveryDay ? (
+                        <div className="mt-3 border-t border-surface-border-subtle pt-3">
+                          <ScheduledDeliveryCard
+                            key={`${order.internalId}:${deliveryDay}`}
+                            day={deliveryDay}
+                            held={detail?.scheduleHeld === true}
+                            recallBeforeShip={detail?.recallBeforeShip !== false}
+                            leadDays={shippingSettingsQ.data?.scheduledPrepLeadDays ?? 1}
+                            onChange={onDeliveryDateChange}
+                          />
+                        </div>
+                      ) : null}
+
+                      {(order.carrier === 'intigo' || detail?.carrier === 'intigo') && (
+                        <div className="mt-3 border-t border-surface-border-subtle pt-3">
+                          <IntigoOrderActions
+                            orderId={order.internalId}
+                            trackingNumber={trackingNumber}
+                            carrierStatusRaw={detail?.carrierStatusRaw ?? null}
+                            carrierUpdatedAt={detail?.carrierUpdatedAt ?? null}
+                            uiStatus={order.status}
+                            districtFallback={detail?.carrierDistrictFallback ?? null}
+                            deliveryFee={detail?.deliveryFee ?? null}
+                            deliveryAttempts={detail?.deliveryAttempts ?? 0}
+                            onDone={onCarrierActionDone}
+                          />
+                        </div>
+                      )}
+                    </Card>
+                  )}
+
+                  <Card
+                    title={t('orderDrawer.notes')}
+                    icon={<StickyNote className="size-3.5 text-content-secondary" aria-hidden />}
+                  >
+                    <label className="mb-1 block text-body-xs text-content-secondary">
                       {t('orderDrawer.courierNote')}
-                      <span className="ms-1 font-normal text-content-secondary">{t('orderDrawer.printed')}</span>
+                      <span className="ms-1">{t('orderDrawer.printed')}</span>
                     </label>
                     <textarea
                       value={drawerNotes}
@@ -676,13 +1099,10 @@ export function OrderDrawer({
                       onBlur={onNotesBlur}
                       rows={2}
                       placeholder={t('orderDrawer.courierNotePh')}
-                      className="w-full resize-none rounded-lg border border-surface-border bg-white px-3 py-2 text-body-md outline-none focus:border-surface-border-strong disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
+                      className="min-h-14 w-full resize-none rounded-lg bg-surface-secondary px-2.5 py-2 text-body-sm text-content outline-none placeholder:text-content-secondary focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-label-sm font-medium text-content-secondary">
+                    <label className="mb-1 mt-2.5 block text-body-xs text-content-secondary">
                       {t('orderDrawer.internalNote')}
-                      <span className="ms-1 font-normal text-content-secondary">{t('orderDrawer.neverPrinted')}</span>
                     </label>
                     <textarea
                       value={drawerInternalNote}
@@ -691,219 +1111,116 @@ export function OrderDrawer({
                       onBlur={onInternalNoteBlur}
                       rows={2}
                       placeholder={t('orderDrawer.internalNotePh')}
-                      className="w-full resize-none rounded-lg border border-surface-border bg-white px-3 py-2 text-body-md outline-none focus:border-surface-border-strong disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
+                      className="min-h-9 w-full resize-none rounded-lg bg-surface-secondary px-2.5 py-2 text-body-sm text-content outline-none placeholder:text-content-secondary focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
                     />
-                  </div>
-                  <label className="flex items-center justify-between gap-3 text-label">
-                    <span className="min-w-0 font-medium text-content">
-                      {t('orderDrawer.allowOpening')}
-                    </span>
-                    <Switch
-                      checked={packageOpenChecked}
-                      disabled={!canEditNotes}
-                      disabledReason={
-                        !canEditNotes
-                          ? t('orderDrawer.notesLocked')
-                          : undefined
-                      }
-                      onCheckedChange={onPackageOpenChange}
-                    />
-                  </label>
-                </>
-              ) : null}
-
-              {activeTab === 'logistics' && showLogistics ? (
-                <Section title={t('orderDrawer.tab.logistics')}>
-                  <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-                    <div>
-                      <dt className="text-body-xs uppercase text-content-secondary">{t('orderDrawer.warehouse')}</dt>
-                      <dd className="flex flex-wrap items-center gap-2">
-                        <span>
-                          {detail?.warehouse?.name || order.warehouseName || '—'}
-                        </span>
-                        {actions.some((a) => a.id === 'change_warehouse') ? (
-                          <button
-                            type="button"
-                            className="text-body-xs text-primary underline-offset-2 hover:underline"
-                            onClick={() => {
-                              const a = actions.find((x) => x.id === 'change_warehouse')
-                              if (a) onAction(a, order.internalId)
-                            }}
-                          >
-                            {t('orderDrawer.change')}
-                          </button>
-                        ) : null}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-body-xs uppercase text-content-secondary">
-                        {t('orderDrawer.carrier')}
-                      </dt>
-                      <dd>
-                        {carrierName || '—'}
-                      </dd>
-                    </div>
-                    {detail?.carrierStatus?.raw ? (
-                      <div>
-                        <dt className="text-body-xs uppercase text-content-secondary">
-                          {t('orderDrawer.carrierStatus')}
-                        </dt>
-                        <dd>
-                          <code className="rounded bg-fill px-1 py-0.5 text-body-xs">
-                            {detail.carrierStatus.raw}
-                          </code>
-                        </dd>
-                      </div>
-                    ) : null}
-                    {detail?.carrierStatus?.stageName ? (
-                      <div>
-                        <dt className="text-body-xs uppercase text-content-secondary">
-                          {t('orderDrawer.matchingStage')}
-                        </dt>
-                        <dd>
-                          {stageLabel({
-                            name: detail.carrierStatus.stageName,
-                            globalStatus: detail.carrierStatus.stageStatus,
-                            nameI18n: detail.carrierStatus.stageNameI18n,
-                          })}
-                        </dd>
-                      </div>
-                    ) : null}
-                    <div>
-                      <dt className="text-body-xs uppercase text-content-secondary">{t('orderDrawer.tracking')}</dt>
-                      <dd className={dt.nums}>
-                        {detail?.trackingNumber || order.trackingNumber || '—'}
-                      </dd>
-                    </div>
-                    {detail?.lot?.ref || order.lotRef ? (
-                      <div>
-                        <dt className="text-body-xs uppercase text-content-secondary">{t('orderDrawer.lot')}</dt>
-                        <dd>
-                          <Link
-                            to="/app/orders?stage=ready"
-                            className="font-medium text-primary hover:underline"
-                          >
-                            {detail?.lot?.ref || order.lotRef}
-                          </Link>
-                        </dd>
-                      </div>
-                    ) : null}
-                    <div>
-                      <dt className="text-body-xs uppercase text-content-secondary">{t('orderDrawer.label')}</dt>
-                      <dd>
-                        {(detail?.printCount ?? order.printCount ?? 0) > 0
-                          ? t('orderDrawer.labelPrinted', {
-                              count: detail?.printCount ?? order.printCount ?? 0,
-                              date: fmtDate(detail?.labelPrintedAt ?? order.labelPrintedAt),
-                            })
-                          : t('orderDrawer.notPrinted')}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-body-xs uppercase text-content-secondary">{t('orderDrawer.manifest')}</dt>
-                      <dd>
-                        {detail?.manifest
-                          ? `#${detail.manifest.code}`
-                          : '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-body-xs uppercase text-content-secondary">
-                        {t('orderDrawer.manifestDate')}
-                      </dt>
-                      <dd>
-                        {detail?.manifest
-                          ? fmtDate(detail.manifest.createdAt)
-                          : '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                  {(detail?.deliveryFee != null ||
-                    detail?.returnFee != null ||
-                    detail?.relanceFees != null ||
-                    detail?.otherFees != null) && (
-                    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-surface-border-subtle pt-3 dark:border-white/10">
-                      {(
-                        [
-                          {
-                            label: t('orderDrawer.deliveryFee'),
-                            fee: detail?.deliveryFee,
-                            source: detail?.deliveryFeeSource,
-                          },
-                          {
-                            label: t('orderDrawer.returnFee'),
-                            fee: detail?.returnFee,
-                            source: detail?.returnFeeSource,
-                          },
-                          {
-                            label: t('orderDrawer.relanceFee'),
-                            fee: detail?.relanceFees,
-                            source: detail?.relanceFeesSource,
-                          },
-                          {
-                            label: t('orderDrawer.otherFees'),
-                            fee: detail?.otherFees,
-                            source: detail?.otherFeesSource,
-                          },
-                        ] as const
-                      )
-                        .filter((row) => row.fee != null)
-                        .map((row) => (
-                          <div key={row.label}>
-                            <dt className="text-body-xs uppercase text-content-secondary">
-                              {row.label}
-                            </dt>
-                            <dd className="flex flex-wrap items-center gap-1.5">
-                              <span className={dt.nums}>{formatMoney(Number(row.fee))}</span>
-                              {row.source ? (
-                                <span
-                                  className={cn(
-                                    'rounded px-1 py-0.5 text-body-xs',
-                                    row.source === 'API' || row.source === 'MANUAL'
-                                      ? 'bg-success-soft text-success-strong'
-                                      : 'bg-warning-soft text-warning-strong',
-                                  )}
-                                >
-                                  {row.source === 'API' || row.source === 'MANUAL'
-                                    ? t('orderDrawer.actual')
-                                    : t('orderDrawer.estimated')}
-                                </span>
-                              ) : null}
-                            </dd>
-                          </div>
-                        ))}
-                      {detail?.costDiscrepancy ? (
-                        <div className="col-span-2 text-body-sm text-warning-strong">
-                          {t('orderDrawer.costDiscrepancy')}
-                          {detail.costDiscrepancyAmount != null
-                            ? ` · ${formatMoney(detail.costDiscrepancyAmount)}`
-                            : ''}
-                        </div>
-                      ) : null}
-                    </dl>
-                  )}
-                  {(order.carrier === 'intigo' || detail?.carrier === 'intigo') ? (
-                    <IntigoOrderActions
-                      orderId={order.internalId}
-                      trackingNumber={detail?.trackingNumber || order.trackingNumber || null}
-                      carrierStatusRaw={detail?.carrierStatusRaw ?? null}
-                      carrierUpdatedAt={detail?.carrierUpdatedAt ?? null}
-                      uiStatus={order.status}
-                      districtFallback={detail?.carrierDistrictFallback ?? null}
-                      deliveryFee={detail?.deliveryFee ?? null}
-                      deliveryAttempts={detail?.deliveryAttempts ?? 0}
-                      onDone={onCarrierActionDone}
-                    />
+                    <label className="mt-3 flex items-center justify-between gap-3 text-label">
+                      <span className="min-w-0 font-medium text-content">{t('orderDrawer.allowOpening')}</span>
+                      <Switch
+                        checked={packageOpenChecked}
+                        disabled={!canEditNotes}
+                        disabledReason={!canEditNotes ? t('orderDrawer.notesLocked') : undefined}
+                        onCheckedChange={onPackageOpenChange}
+                      />
+                    </label>
+                  </Card>
+                </div>
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
+                <section className="space-y-2">
+                  <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
+                    {t('orderDrawer.activityLog')}
+                  </h3>
+                  {order.internalId ? (
+                    <ActivityHistoryPanel entityType={ORDER_ACTIVITY_ENTITY} entityId={order.internalId} />
                   ) : null}
-                  {(detail?.shipmentEvents?.length ?? 0) > 0 ? (
-                    <ul className="mt-3 max-h-48 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm dark:border-white/10">
+                </section>
+                <section className="space-y-2">
+                  <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
+                    {t('orderDrawer.statuses')}
+                  </h3>
+                  <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm">
+                    {(detail?.statusHistory ?? []).length === 0 ? (
+                      <li className="text-content-secondary">{t('orderDrawer.noHistory')}</li>
+                    ) : (
+                      detail!.statusHistory.map((h) => (
+                        <li key={h.id}>
+                          <span className={cn(dt.nums, dt.secondary)}>{fmtShort(h.createdAt)}</span>
+                          {' · '}
+                          <span className="font-medium">
+                            {orderStatusText(h.toStatus, t, h.toStatusLabel)}
+                          </span>
+                          {h.actorName ? (
+                            <span className="text-content-secondary"> · {h.actorName}</span>
+                          ) : null}
+                          {h.reason ? (
+                            <span className="text-content-secondary"> — {localizeStoredReason(h, t)}</span>
+                          ) : null}
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </section>
+                <section className="space-y-2">
+                  <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
+                    {t('orderDrawer.confirmation')}
+                  </h3>
+                  <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm">
+                    {(detail?.confirmationAttempts ?? []).length === 0 ? (
+                      <li className="text-content-secondary">{t('orderDrawer.noAttempts')}</li>
+                    ) : (
+                      detail!.confirmationAttempts!.map((a) => (
+                        <li key={a.id}>
+                          <span className={cn(dt.nums, dt.secondary)}>{fmtShort(a.createdAt)}</span>
+                          {' · '}
+                          <span className="font-medium">
+                            {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
+                          </span>
+                          <span className="text-content-secondary"> · {a.agentName}</span>
+                          {a.reason ? (
+                            <span className="text-content-secondary"> — {a.reason}</span>
+                          ) : null}
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </section>
+                <section className="space-y-2">
+                  <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
+                    {t('orderDrawer.stockMovements')}
+                  </h3>
+                  <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm">
+                    {(detail?.stockMovements ?? []).length === 0 ? (
+                      <li className="text-content-secondary">{t('products.movements.empty')}</li>
+                    ) : (
+                      detail!.stockMovements!.map((m) => (
+                        <li key={m.id}>
+                          <span className={cn(dt.nums, dt.secondary)}>{fmtShort(m.createdAt)}</span>
+                          {' · '}
+                          <span className="font-medium">{movementTypeLabel(t, m.type)}</span>
+                          <span> {m.qty > 0 ? `+${m.qty}` : m.qty}</span>
+                          {m.variant?.title || m.variant?.sku ? (
+                            <span className="text-content-secondary">
+                              {' '}
+                              · {m.variant.title || m.variant.sku}
+                            </span>
+                          ) : null}
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </section>
+                {(detail?.shipmentEvents?.length ?? 0) > 0 ? (
+                  <section className="space-y-2">
+                    <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
+                      {t('orderDrawer.tracking')}
+                    </h3>
+                    <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm">
                       {detail!.shipmentEvents!.map((e, i) => {
                         const text = shipmentEventText(e, t)
                         return (
                           <li key={`${e.at}-${i}`} className="flex gap-2">
-                            <span className={cn('shrink-0', dt.nums, dt.secondary)}>
-                              {fmtDate(e.at)}
-                            </span>
+                            <span className={cn('shrink-0', dt.nums, dt.secondary)}>{fmtShort(e.at)}</span>
                             <span>
                               <span className="font-medium">{text.label}</span>
                               {text.detail ? (
@@ -914,142 +1231,91 @@ export function OrderDrawer({
                         )
                       })}
                     </ul>
-                  ) : null}
-                </Section>
-              ) : null}
+                  </section>
+                ) : null}
+              </div>
+            )}
 
-              {activeTab === 'history' ? (
-                <>
-                  <Section title={t('orderDrawer.activityLog')}>
-                    {order.internalId ? (
-                      <ActivityHistoryPanel entityType={ORDER_ACTIVITY_ENTITY} entityId={order.internalId} />
-                    ) : (
-                      <p className="text-body-sm text-content-secondary">—</p>
-                    )}
-                  </Section>
-                  <Section title={t('orderDrawer.statuses')}>
-                    <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm dark:border-white/10">
-                      {(detail?.statusHistory ?? []).length === 0 ? (
-                        <li className="text-content-secondary">{t('orderDrawer.noHistory')}</li>
-                      ) : (
-                        detail!.statusHistory.map((h) => (
-                          <li key={h.id}>
-                            <span className={cn(dt.nums, dt.secondary)}>
-                              {fmtDate(h.createdAt)}
-                            </span>
-                            {' · '}
-                            <span className="font-medium">
-                              {orderStatusText(h.toStatus, t, h.toStatusLabel)}
-                            </span>
-                            {h.actorName ? (
-                              <span className="text-content-secondary"> · {h.actorName}</span>
-                            ) : null}
-                            {h.reason ? (
-                              <span className="text-content-secondary"> — {localizeStoredReason(h, t)}</span>
-                            ) : null}
-                          </li>
-                        ))
-                      )}
-                    </ul>
-                  </Section>
-                  <Section title={t('orderDrawer.confirmation')}>
-                    <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm dark:border-white/10">
-                      {(detail?.confirmationAttempts ?? []).length === 0 ? (
-                        <li className="text-content-secondary">{t('orderDrawer.noAttempts')}</li>
-                      ) : (
-                        detail!.confirmationAttempts!.map((a) => (
-                          <li key={a.id}>
-                            <span className={cn(dt.nums, dt.secondary)}>
-                              {fmtDate(a.createdAt)}
-                            </span>
-                            {' · '}
-                            <span className="font-medium">
-                              {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
-                            </span>
-                            <span className="text-content-secondary"> · {a.agentName}</span>
-                            {a.reason ? (
-                              <span className="text-content-secondary"> — {a.reason}</span>
-                            ) : null}
-                          </li>
-                        ))
-                      )}
-                    </ul>
-                  </Section>
-                  <Section title={t('orderDrawer.stockMovements')}>
-                    <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm dark:border-white/10">
-                      {(detail?.stockMovements ?? []).length === 0 ? (
-                        <li className="text-content-secondary">{t('products.movements.empty')}</li>
-                      ) : (
-                        detail!.stockMovements!.map((m) => (
-                          <li key={m.id}>
-                            <span className={cn(dt.nums, dt.secondary)}>
-                              {fmtDate(m.createdAt)}
-                            </span>
-                            {' · '}
-                            <span className="font-medium">
-                              {movementTypeLabel(t, m.type)}
-                            </span>
-                            <span>
-                              {' '}
-                              {m.qty > 0 ? `+${m.qty}` : m.qty}
-                            </span>
-                            {m.variant?.title || m.variant?.sku ? (
-                              <span className="text-content-secondary">
-                                {' '}
-                                · {m.variant.title || m.variant.sku}
-                              </span>
-                            ) : null}
-                          </li>
-                        ))
-                      )}
-                    </ul>
-                  </Section>
-                </>
+            <footer className="flex h-auto min-h-14 shrink-0 flex-nowrap items-center gap-2 border-t border-surface-border-subtle bg-card px-4 py-3 sm:px-6">
+              {footerParts.more.length > 0 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="secondary" size="sm" className="h-8 gap-1.5 rounded-full px-3.5">
+                      <MoreHorizontal className="size-3.5" aria-hidden />
+                      {t('orderDrawer.more')}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="min-w-[220px]">
+                    {footerParts.more
+                      .filter((a) => !a.destructive)
+                      .map((a) => (
+                        <DropdownMenuItem
+                          key={a.id}
+                          disabled={shipBusy}
+                          onSelect={() => onAction(a, order.internalId)}
+                        >
+                          {a.label}
+                        </DropdownMenuItem>
+                      ))}
+                    {footerParts.more.some((a) => a.destructive) &&
+                    footerParts.more.some((a) => !a.destructive) ? (
+                      <DropdownMenuSeparator />
+                    ) : null}
+                    {footerParts.more
+                      .filter((a) => a.destructive)
+                      .map((a) => (
+                        <DropdownMenuItem
+                          key={a.id}
+                          variant="destructive"
+                          disabled={shipBusy}
+                          onSelect={() => {
+                            if (a.needsDialog || window.confirm(t('orderDrawer.destructiveConfirm'))) {
+                              onAction(a, order.internalId)
+                            }
+                          }}
+                        >
+                          {a.label}
+                        </DropdownMenuItem>
+                      ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               ) : null}
-            </ModalBody>
-
-            {footerActions.length > 0 ? (
-              <ActionFooter
-                narrow
-                primary={
-                  footerParts.primary
-                    ? {
-                        id: footerParts.primary.id,
-                        label: footerParts.primary.label,
-                        disabled: shipBusy,
-                        onSelect: () => onAction(footerParts.primary!, order.internalId),
-                      }
-                    : null
-                }
-                secondary={
-                  footerParts.secondary
-                    ? {
-                        id: footerParts.secondary.id,
-                        label: footerParts.secondary.label,
-                        disabled: shipBusy,
-                        onSelect: () => onAction(footerParts.secondary!, order.internalId),
-                      }
-                    : null
-                }
-                more={footerParts.more.map((a) => ({
-                  id: a.id,
-                  label: a.label,
-                  disabled: shipBusy,
-                  destructive: a.destructive,
-                  // Si l’action ouvre déjà un dialogue métier (motif…), pas de double confirm.
-                  needsConfirm: Boolean(a.destructive && !a.needsDialog),
-                  confirmTitle: a.destructive ? a.label : undefined,
-                  confirmDescription: a.destructive
-                    ? t('orderDrawer.destructiveConfirm')
-                    : undefined,
-                  confirmLabel: a.destructive ? a.label : undefined,
-                  onSelect: () => onAction(a, order.internalId),
-                }))}
-              />
-            ) : null}
+              <span className="ms-2 inline-flex items-center gap-1.5 text-body-xs text-content-secondary">
+                <kbd className="inline-grid h-5 min-w-5 place-items-center rounded bg-surface-secondary px-1 text-details font-semibold">
+                  Esc
+                </kbd>
+                {t('orderDrawer.escClose')}
+              </span>
+              <div className="ms-auto flex min-w-0 items-center gap-2">
+                {footerParts.secondary ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-8 rounded-full px-3.5"
+                    disabled={shipBusy}
+                    onClick={() => onAction(footerParts.secondary!, order.internalId)}
+                  >
+                    {footerParts.secondary.label}
+                  </Button>
+                ) : null}
+                {footerParts.primary ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    className="h-8 rounded-full px-3.5"
+                    disabled={shipBusy}
+                    onClick={() => onAction(footerParts.primary!, order.internalId)}
+                  >
+                    {footerParts.primary.label}
+                  </Button>
+                ) : null}
+              </div>
+            </footer>
           </>
         ) : (
-          <div className="flex items-center justify-center p-8 text-content-secondary">
+          <div className="flex flex-1 items-center justify-center p-8 text-content-secondary">
             <X className="me-2 size-4" />
             {t('orderDrawer.loading')}
           </div>

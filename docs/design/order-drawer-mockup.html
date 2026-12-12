@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>After Lead — Fiche commande (mockup)</title>
+<style>
+:root{
+  --panel:#f1f1f1; --card:#fff; --sheet:#f7f7f7; --ink:#303030; --ink2:#616161; --ink3:#8a8a8a;
+  --line:rgba(0,0,0,.08); --line2:rgba(0,0,0,.05); --hover:rgba(0,0,0,.045); --chip:#f1f1f1;
+  --accent:#f0582b; --ring:0 0 0 1px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.05);
+  --cau-bg:#fff8cf; --cau-ink:#574100; --cau-icon:#b28e00;
+  --ok-bg:#e9f9df; --ok-ink:#214b03; --info-bg:#e3f6fb; --info-ink:#01596f;
+  --btn:#303030; --btn-ink:#fff; --backdrop:rgba(20,20,20,.28);
+}
+[data-theme=dark]{
+  --panel:#121212; --card:#1f1f1f; --sheet:#171717; --ink:#e8e8e8; --ink2:#a8a8a8; --ink3:#7c7c7c;
+  --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.05); --hover:rgba(255,255,255,.06); --chip:#2a2a2a;
+  --ring:0 0 0 1px rgba(255,255,255,.08);
+  --cau-bg:rgba(255,228,92,.11); --cau-ink:#fff0a3; --cau-icon:#ffe45c;
+  --ok-bg:rgba(179,247,130,.10); --ok-ink:#cdf7ae; --info-bg:rgba(140,225,248,.12); --info-ink:#bdeefb;
+  --btn:#f2f2f2; --btn-ink:#141414; --backdrop:rgba(0,0,0,.5);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;font-size:13px;line-height:20px;letter-spacing:-.01em;color:var(--ink);width:1440px;height:900px;overflow:hidden;position:relative;background:var(--panel)}
+.list{position:absolute;inset:0 0 0 240px;padding:24px}
+.list div{height:40px;border-bottom:1px solid var(--line2);display:flex;gap:40px;align-items:center;color:var(--ink3)}
+.list div i{display:block;height:9px;border-radius:5px;background:var(--line)}
+.side{position:absolute;inset:0 auto 0 0;width:240px;background:#0a0a0a}
+.backdrop{position:absolute;inset:0;background:var(--backdrop)}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.s{width:14px;height:14px}
+.sheet{position:absolute;top:8px;right:8px;bottom:8px;width:880px;background:var(--sheet);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -12px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden}
+.hd{background:var(--card);padding:14px 16px 0 24px;border-bottom:1px solid var(--line2)}
+.top{display:flex;align-items:center;gap:10px}
+.ref{font-size:20px;font-weight:650;letter-spacing:-.02em}
+.badge{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px 0 6px;border-radius:7px;font-size:12px;font-weight:550}
+.b-cau{background:#ffeb78;color:#4f4700}
+[data-theme=dark] .b-cau{background:rgba(255,228,92,.18);color:#fff0a3}
+.b-neu{background:var(--chip);color:var(--ink2)}
+.b-ok{background:var(--ok-bg);color:var(--ok-ink)}
+.sp{flex:1}
+.ib{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--ink2)}
+.ibg{display:inline-flex;border-radius:8px;box-shadow:var(--ring);background:var(--card)}
+.ibg .ib{border-radius:0}
+.meta{display:flex;align-items:center;gap:8px;color:var(--ink3);font-size:12.5px;margin:4px 0 12px}
+.meta .dot{width:3px;height:3px;border-radius:50%;background:var(--ink3)}
+.sdot{width:8px;height:8px;border-radius:50%;background:#46a31c;display:inline-block}
+.tabs{display:flex;gap:4px}
+.tabs span{height:34px;display:inline-flex;align-items:center;padding:0 10px;font-weight:550;color:var(--ink3);border-bottom:2px solid transparent}
+.tabs span.on{color:var(--ink);border-color:var(--ink)}
+.tabs em{font-style:normal;margin-left:6px;font-size:11px;background:var(--chip);border-radius:6px;padding:0 5px;color:var(--ink2)}
+.body{flex:1;overflow:hidden;padding:16px;display:grid;grid-template-columns:1fr 296px;gap:12px;align-content:start}
+.col{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border-radius:12px;box-shadow:var(--ring);padding:14px 16px}
+.ct{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:10px}
+.ct .a{margin-left:auto;font-weight:500;color:var(--ink2);font-size:12.5px;display:inline-flex;gap:5px;align-items:center}
+.banner{display:flex;align-items:flex-start;gap:10px;background:var(--cau-bg);color:var(--cau-ink);border-radius:12px;padding:11px 14px;grid-column:1/-1}
+.banner b{font-weight:600}
+.banner .ic{color:var(--cau-icon);margin-top:2px}
+.banner .act{margin-left:auto;align-self:center;height:28px;padding:0 12px;border-radius:99px;background:var(--card);color:var(--ink);font-weight:600;display:inline-flex;align-items:center;box-shadow:var(--ring);white-space:nowrap}
+.prog{height:4px;border-radius:4px;background:rgba(0,0,0,.08);margin-top:6px;width:220px;overflow:hidden}
+.prog i{display:block;height:100%;width:0%;background:var(--cau-icon)}
+.li{display:grid;grid-template-columns:44px 1fr auto auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line2)}
+.li:first-of-type{border-top:0}
+.th{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,#f6d26b,#c98a12);box-shadow:var(--ring);position:relative}
+.th em{position:absolute;right:-6px;top:-6px;min-width:18px;height:18px;border-radius:99px;background:var(--ink);color:var(--card);font-style:normal;font-size:10.5px;font-weight:700;display:grid;place-items:center;padding:0 5px}
+.pn{font-weight:550}
+.ps{color:var(--ink3);font-size:12px;display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;background:var(--chip);color:var(--ink2);font-size:11.5px;font-weight:550}
+.pill.disc{background:var(--ok-bg);color:var(--ok-ink)}
+.stock{font-size:12px;color:var(--ink3);text-align:right}
+.stock b{display:block;color:var(--cau-ink);font-weight:600}
+[data-theme=dark] .stock b{color:var(--cau-ink)}
+.amt{font-weight:600;text-align:right;min-width:96px;font-variant-numeric:tabular-nums}
+.amt s{display:block;color:var(--ink3);font-weight:400;font-size:12px}
+.tot{border-top:1px solid var(--line2);margin-top:4px;padding-top:10px;display:grid;grid-template-columns:1fr auto;row-gap:6px;font-variant-numeric:tabular-nums}
+.tot span:nth-child(odd){color:var(--ink2)}
+.tot span:nth-child(even){text-align:right}
+.tot .g{color:#2d7a0b}
+[data-theme=dark] .tot .g{color:#9be36a}
+.tot .t{font-weight:650;color:var(--ink)!important;font-size:14px;padding-top:6px;border-top:1px dashed var(--line)}
+.tl{display:flex;flex-direction:column;gap:0}
+.ev{display:grid;grid-template-columns:20px 1fr auto;gap:10px;padding:6px 0;position:relative}
+.ev .d{width:9px;height:9px;border-radius:50%;background:var(--ink3);margin:6px 0 0 5px;box-shadow:0 0 0 3px var(--card)}
+.ev:not(:last-child)::before{content:'';position:absolute;left:9px;top:18px;bottom:-8px;width:1px;background:var(--line)}
+.ev .w{color:var(--ink3);font-size:12px}
+.ev .x{color:var(--ink3);font-size:12px}
+.name{font-size:14px;font-weight:600}
+.phone{display:flex;align-items:center;gap:8px;margin-top:6px;font-variant-numeric:tabular-nums}
+.qa{display:flex;gap:6px;margin-top:10px}
+.qa span{flex:1;height:30px;border-radius:8px;background:var(--chip);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:550;font-size:12.5px}
+.hist{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:78px 1fr;row-gap:6px;font-size:12.5px}
+.kv span:nth-child(odd){color:var(--ink3)}
+.addr{line-height:19px}
+.addr .gov{font-weight:600}
+.muted{color:var(--ink3);font-size:12px}
+.note{border-radius:8px;background:var(--chip);color:var(--ink3);padding:8px 10px;font-size:12.5px;min-height:56px}
+.ft{background:var(--card);border-top:1px solid var(--line2);padding:12px 16px 12px 24px;display:flex;align-items:center;gap:8px}
+.btn{height:32px;padding:0 14px;border-radius:99px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.sec{background:var(--card);box-shadow:0 0 0 1px var(--line),0 1px 0 var(--line)}
+.pri{background:var(--btn);color:var(--btn-ink)}
+.kbd{color:var(--ink3);font-size:12px;display:inline-flex;gap:5px;align-items:center}
+.kbd kbd{font:inherit;font-size:11px;font-weight:600;min-width:20px;height:20px;border-radius:5px;background:var(--chip);display:inline-grid;place-items:center;padding:0 5px;color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="side"></div>
+<div class="list">
+  <div><i style="width:60px"></i><i style="width:90px"></i><i style="width:120px"></i><i style="width:90px"></i></div>
+  <div><i style="width:60px"></i><i style="width:90px"></i><i style="width:140px"></i><i style="width:90px"></i></div>
+  <div><i style="width:60px"></i><i style="width:90px"></i><i style="width:100px"></i><i style="width:90px"></i></div>
+  <div><i style="width:60px"></i><i style="width:90px"></i><i style="width:120px"></i><i style="width:90px"></i></div>
+  <div><i style="width:60px"></i><i style="width:90px"></i><i style="width:90px"></i><i style="width:90px"></i></div>
+  <div><i style="width:60px"></i><i style="width:90px"></i><i style="width:130px"></i><i style="width:90px"></i></div>
+</div>
+<div class="backdrop"></div>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.6 7.3L3 21l2.2-5.4A8.5 8.5 0 1 1 21 11.5z"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="truck" viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.6a1 1 0 0 0-.2-.6l-3.5-4.4A1 1 0 0 0 17.5 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="note" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+</svg>
+
+<div class="sheet">
+  <div class="hd">
+    <div class="top">
+      <span class="ref">#1066</span>
+      <span class="badge b-cau"><svg class="i s"><use href="#clock"/></svg>Attente colis<svg class="i s" style="opacity:.6"><use href="#down"/></svg></span>
+      <span class="badge b-neu">Non payée · COD</span>
+      <div class="sp"></div>
+      <span class="kbd"><kbd>K</kbd><kbd>J</kbd></span>
+      <span class="ibg"><span class="ib"><svg class="i"><use href="#up"/></svg></span><span class="ib" style="border-left:1px solid var(--line2)"><svg class="i"><use href="#down"/></svg></span></span>
+      <span class="ib"><svg class="i"><use href="#ext"/></svg></span>
+      <span class="ib"><svg class="i"><use href="#x"/></svg></span>
+    </div>
+    <div class="meta"><span class="sdot"></span>Shopify · Boutique Special<span class="dot"></span>7 déc. 2026 à 22:58<span class="dot"></span>il y a 4 jours<span class="dot"></span>Confirmée par Sana K.</div>
+    <div class="tabs"><span class="on">Résumé</span><span>Historique<em>12</em></span></div>
+  </div>
+
+  <div class="body">
+    <div class="banner">
+      <svg class="i ic"><use href="#box"/></svg>
+      <div><b>En attente de colis</b> · Special Selling Plans Ski Wax · pack ×3
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px">0 / 1 colis prêt · 3 unités disponibles en stock<div class="prog"><i></i></div></div>
+      </div>
+      
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <div class="ct">Produits<span class="pill" style="margin-left:2px">1 ligne · 3 unités</span><span class="a"><svg class="i s"><use href="#pen"/></svg>Modifier</span></div>
+        <div class="li">
+          <div class="th"><em>3</em></div>
+          <div>
+            <div class="pn">Selling Plans Ski Wax</div>
+            <div class="ps"><span>Special</span><span class="pill">Pack ×3</span><span class="pill disc">−30 %</span></div>
+          </div>
+          <div class="stock"><b>0 / 1 colis</b>3 dispo</div>
+          <div class="amt">104,895 TND<s>149,850</s></div>
+        </div>
+        <div class="tot">
+          <span>Sous-total</span><span>149,850 TND</span>
+          <span>Remise pack</span><span class="g">−44,955 TND</span>
+          <span>Livraison</span><span>Offerte</span>
+          <span class="t">Total à encaisser</span><span class="t">104,895 TND</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ct">Activité<span class="a">Tout voir</span></div>
+        <div class="tl">
+          <div class="ev"><span class="d" style="background:#d9b400"></span><div>Passée en <b>Attente colis</b><div class="w">Stock de colis insuffisant</div></div><span class="x">8 déc. 09:12</span></div>
+          <div class="ev"><span class="d" style="background:#46a31c"></span><div><b>Confirmée</b> par Sana K. · 1ʳᵉ tentative<div class="w">Appel 1 min 42</div></div><span class="x">8 déc. 09:11</span></div>
+          <div class="ev"><span class="d"></span><div>Reçue depuis Shopify<div class="w">Boutique Special</div></div><span class="x">7 déc. 22:58</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <div class="ct"><svg class="i s" style="color:var(--ink3)"><use href="#user"/></svg>Client<span class="a">Fiche</span></div>
+        <div class="name">dali</div>
+        <div class="phone">98 765 432 <svg class="i s" style="color:var(--ink3)"><use href="#copy"/></svg></div>
+        <div class="qa"><span><svg class="i s"><use href="#phone"/></svg>Appeler</span><span><svg class="i s"><use href="#msg"/></svg>WhatsApp</span></div>
+        <div class="hist"><span class="pill">3 commandes</span><span class="pill disc">2 livrées</span><span class="pill">0 retour</span></div>
+      </div>
+
+      <div class="card">
+        <div class="ct"><svg class="i s" style="color:var(--ink3)"><use href="#pin"/></svg>Livraison<span class="a"><svg class="i s"><use href="#pen"/></svg>Modifier</span></div>
+        <div class="addr"><span class="gov">Tunis</span> · El Menzah<br>Tunis Belvedere, 1002</div>
+        <div class="muted" style="margin-top:4px">Saisi par le client : « Tunis »</div>
+        <div style="height:1px;background:var(--line2);margin:12px 0"></div>
+        <div class="kv">
+          <span>Livreur</span><span style="display:flex;gap:6px;align-items:center"><svg class="i s"><use href="#truck"/></svg><b style="font-weight:600">Intigo</b></span>
+          <span>Suivi</span><span class="muted" style="font-size:12.5px">Créé à l’expédition</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ct"><svg class="i s" style="color:var(--ink3)"><use href="#note"/></svg>Notes</div>
+        <div class="muted" style="margin-bottom:4px">Remarque livreur · imprimée</div>
+        <div class="note">ex. appeler avant, après 17h</div>
+        <div class="muted" style="margin:10px 0 4px">Note interne</div>
+        <div class="note" style="min-height:36px">Visible par l’équipe uniquement</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ft">
+    <span class="btn sec"><svg class="i s"><use href="#more"/></svg>Plus</span>
+    <span class="kbd" style="margin-left:8px"><kbd>Esc</kbd> fermer</span>
+    <div class="sp"></div>
+    <span class="btn sec">Reporter</span>
+    <span class="btn pri">Voir ce qu’il faut emballer</span>
+  </div>
+</div>
+</body>
+</html>

@@ -452,6 +452,53 @@ export class OrdersService {
     return result
   }
 
+  /**
+   * One aggregate query for the order drawer Client card (orders · delivered · returns).
+   */
+  async phoneStats(args: {
+    tenantId: string
+    phone: string
+    boutiqueIds?: string[] | null
+  }): Promise<{ orders: number; delivered: number; returns: number }> {
+    const digits = phoneSearchDigits(args.phone)
+    if (!digits) return { orders: 0, delivered: 0, returns: 0 }
+    const variants = new Set<string>()
+    variants.add(digits)
+    const normalized = normalizeTnPhone(args.phone)
+    if (normalized) variants.add(normalized)
+    if (digits.length === 8) variants.add(`+216${digits}`)
+    if (digits.startsWith('216') && digits.length >= 11) {
+      variants.add(`+${digits}`)
+      variants.add(digits.slice(-8))
+    }
+    const phones = [...variants].filter(Boolean)
+    const boutiqueFilter =
+      args.boutiqueIds && args.boutiqueIds.length
+        ? Prisma.sql`AND o."boutiqueId" = ANY(${args.boutiqueIds}::text[])`
+        : Prisma.empty
+    const [row] = await this.prisma.$queryRaw<
+      Array<{ orders: number; delivered: number; returns: number }>
+    >`
+      SELECT
+        COUNT(*)::int AS orders,
+        COUNT(*) FILTER (
+          WHERE o.status::text IN ('DELIVERED', 'PAID', 'PARTIALLY_DELIVERED')
+        )::int AS delivered,
+        COUNT(*) FILTER (
+          WHERE o.status::text IN ('RETURNED', 'RETURN_IN_TRANSIT')
+        )::int AS returns
+      FROM "Order" o
+      WHERE o."tenantId" = ${args.tenantId}
+        AND o."customerPhone" = ANY(${phones}::text[])
+        ${boutiqueFilter}
+    `
+    return {
+      orders: row?.orders ?? 0,
+      delivered: row?.delivered ?? 0,
+      returns: row?.returns ?? 0,
+    }
+  }
+
   private async countsQuery(
     args: Omit<OrdersListQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir'> & {
       exactStatuses?: string[]

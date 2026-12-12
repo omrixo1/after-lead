@@ -300,6 +300,19 @@ export class OrdersController {
   }
 
   /**
+   * Aggregated order counts for a customer phone (drawer Client card).
+   * One query — not N+1 per status.
+   */
+  @RequirePermission('orders.view', 'orders.view_assigned', 'returns.view')
+  @Get('phone-stats')
+  async phoneStats(@Req() req: AuthedRequest, @Query('phone') phone?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!phone?.trim()) throw new BadRequestException('phone requis')
+    const boutiqueIds = await this.listStores(req, tenantId)
+    return this.orders.phoneStats({ tenantId, phone: phone.trim(), boutiqueIds })
+  }
+
+  /**
    * Identification colis lecture seule (douchette globale).
    * Ne modifie rien — audit `order.lookup`. Autre tenant → non reconnu.
    */

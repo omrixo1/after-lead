@@ -6619,8 +6619,12 @@ export function OrdersRichPage() {
                 discount: openOrder.discountAmount > 0 ? openOrder.discountText : null,
                 discountLabel: openOrder.discountLabel,
                 date: openOrder.date,
+                createdAt: openOrder.createdAt,
                 source: openOrder.source,
                 sourceRaw: openOrder.sourceRaw,
+                channelName: openOrder.channelName,
+                boutiqueName: openOrder.boutiqueName,
+                isCod: openOrder.isCod,
                 externalChangedAt: openOrder.externalChangedAt,
                 warehouseName: openOrder.warehouseName,
                 printCount: openOrder.printCount,
@@ -6643,6 +6647,15 @@ export function OrdersRichPage() {
         statusLabel={openOrder ? t(STATUS_KEY[openOrder.status]) : ''}
         statusTone={openOrder ? STATUS_TONE[openOrder.status] : 'stone'}
         role={membershipRole}
+        onNavigatePrev={() => navigateOrder(-1)}
+        onNavigateNext={() => navigateOrder(1)}
+        canNavigatePrev={
+          Boolean(openId && pageRows.findIndex((o) => o.internalId === openId) > 0)
+        }
+        canNavigateNext={(() => {
+          const i = openId ? pageRows.findIndex((o) => o.internalId === openId) : -1
+          return i >= 0 && i < pageRows.length - 1
+        })()}
         drawerNotes={drawerNotes}
         drawerInternalNote={drawerInternalNote}
         onNotesChange={setDrawerNotes}
