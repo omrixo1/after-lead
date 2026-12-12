@@ -594,7 +594,7 @@ export function SettingsActivityPage() {
             pageSize={Math.max(items.length, 1)}
             onRowClick={(row) => void openDetail(row.id)}
             emptyHint={t('activity.empty')}
-            aria-label={t('activity.title')}
+            aria-label={t('activity.pageDesc')}
             className="rounded-none border-0 shadow-none"
           />
           {total > 0 ? (

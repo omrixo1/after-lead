@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { ClipboardCheck } from 'lucide-react'
-import { HelpTooltip, ImageThumb, RollingNumber, SkeletonBar, toast } from '@afterlead/ui'
+import { HelpTooltip, ImageThumb, RollingNumber, toast } from '@afterlead/ui'
 import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
 
 import { useAuth } from '@/auth/auth-context'

@@ -21,7 +21,6 @@ import { Switch } from '@/components/ui/switch'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { cn } from '@/lib/utils'
 import {
   organizePlaces,
   previewOrganize,

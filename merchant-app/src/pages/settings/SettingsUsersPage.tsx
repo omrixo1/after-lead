@@ -27,11 +27,9 @@ import {
   createWorkTeamQuick,
   createEmployee,
   disableTeamMember,
-  enableTeamMember,
   fetchSettingsUsers,
   fetchWorkTeamsDetailed,
   revokeTeamInvitation,
-  setMemberAvailability,
   setMemberBackups,
   setMemberStores,
   updateEmployeeMember,
@@ -61,7 +59,6 @@ import {
   sx,
 } from '@/pages/settings/settings-ui'
 import { canManageTeam } from '@/auth/access'
-import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { ConfirmModal } from '@/components/ui/dialog'
 import { ConfirmDialog, useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'

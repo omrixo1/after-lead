@@ -17,7 +17,6 @@ import {
   type BoutiqueView,
 } from '@/lib/sales-channels-api'
 import { fetchCarrierAccounts, type CarrierAccount } from '@/lib/shipping-api'
-import { cn } from '@/lib/utils'
 import {
   SettingsModalBody,
   SettingsModalContent,

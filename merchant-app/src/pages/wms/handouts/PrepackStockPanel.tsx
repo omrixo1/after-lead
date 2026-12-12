@@ -82,7 +82,7 @@ function PrepackStockTable({
     for (const size of grouped.sizes) {
       cols.push({
         id: `size-${size}`,
-        header: bagKindLabel(t, size),
+        header: bagKindLabel(t, size) ?? String(size),
         secondary: size !== grouped.sizes[0],
         className: 'text-center',
         cell: (row) => {

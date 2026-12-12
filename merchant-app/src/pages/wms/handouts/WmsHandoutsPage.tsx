@@ -583,7 +583,7 @@ function HandoutPackerTable({
   overdueById,
   pendingFinish,
   onOpen,
-  onPrefetch,
+  onPrefetch: _onPrefetch,
   onRetour,
   showHeader = true,
   className,
