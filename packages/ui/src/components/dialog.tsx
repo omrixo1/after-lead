@@ -4,6 +4,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "../cn"
+import { deferEscapeIfFloatingOpen } from "../floating-layer"
 
 function Dialog({
   ...props
@@ -88,6 +89,7 @@ function DialogContent({
   size = "md",
   children,
   onKeyDown,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   overlayClassName?: string
@@ -117,6 +119,10 @@ function DialogContent({
           onKeyDown={(event) => {
             onKeyDown?.(event)
             submitDialogOnEnter(event)
+          }}
+          onEscapeKeyDown={(event) => {
+            if (deferEscapeIfFloatingOpen(event)) return
+            onEscapeKeyDown?.(event)
           }}
           {...props}
         >

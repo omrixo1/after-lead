@@ -166,3 +166,4 @@ export {
   type StatusTone,
   type TableDensity,
 } from './data-table/tokens'
+export { deferEscapeIfFloatingOpen, hasOpenAlPop } from './floating-layer'

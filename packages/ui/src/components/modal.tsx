@@ -6,6 +6,7 @@ import { AlertTriangle, XIcon } from "lucide-react"
 import { motion } from "motion/react"
 
 import { cn } from "../cn"
+import { deferEscapeIfFloatingOpen } from "../floating-layer"
 import { Button } from "./button"
 import {
   Dialog,
@@ -51,6 +52,7 @@ function ModalContent({
   children,
   onKeyDown,
   onOpenAutoFocus,
+  onEscapeKeyDown,
   ...props
 }: ModalContentProps) {
   void _anchor
@@ -84,6 +86,10 @@ function ModalContent({
           onKeyDown={(event) => {
             onKeyDown?.(event)
             submitDialogOnEnter(event)
+          }}
+          onEscapeKeyDown={(event) => {
+            if (deferEscapeIfFloatingOpen(event)) return
+            onEscapeKeyDown?.(event)
           }}
           onOpenAutoFocus={(event) => {
             if (onOpenAutoFocus) {

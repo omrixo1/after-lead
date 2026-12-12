@@ -19,6 +19,7 @@ import type { StageNameI18n } from '@afterlead/shared'
 
 import {
   AnimatedTabs,
+  hasOpenAlPop,
   LIFECYCLE_MUTED,
   LIFECYCLE_PROGRESS,
   MOTION_SPRING,
@@ -4737,6 +4738,8 @@ export function OrdersRichPage() {
       const current = orders.find((o) => o.internalId === openId)
       if (!current) return
       if (event.key === 'Escape') {
+        // First Esc closes an open popover/menu/select; a second Esc closes the drawer.
+        if (hasOpenAlPop()) return
         setOpenId(null)
         return
       }

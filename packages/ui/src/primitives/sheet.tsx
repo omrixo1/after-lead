@@ -4,6 +4,7 @@ import { XIcon } from "lucide-react"
 
 import { cn } from "../cn"
 import { Button } from "../components/button"
+import { deferEscapeIfFloatingOpen } from "../floating-layer"
 import { useIsRtl } from "../motion/motion-env"
 import { useSwipeToClose } from "./use-swipe-to-close"
 
@@ -105,6 +106,7 @@ function SheetContent({
   showCloseButton = true,
   overlayClassName,
   ref: externalRef,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: SheetSide
@@ -139,6 +141,10 @@ function SheetContent({
           SIDE_CLASSES[placed],
           className
         )}
+        onEscapeKeyDown={(event) => {
+          if (deferEscapeIfFloatingOpen(event)) return
+          onEscapeKeyDown?.(event)
+        }}
         {...props}
       >
         {children}

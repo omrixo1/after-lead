@@ -39,7 +39,15 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { SkeletonBar, Spinner, StatusPill, TweenNumber, toast, useMotionEnabled } from '@afterlead/ui'
+import {
+  hasOpenAlPop,
+  SkeletonBar,
+  Spinner,
+  StatusPill,
+  TweenNumber,
+  toast,
+  useMotionEnabled,
+} from '@afterlead/ui'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 
 import { canManageApps } from '@/auth/access'
@@ -2839,6 +2847,8 @@ export function ConfirmationQueuePage() {
     function onKey(e: KeyboardEvent) {
       // Échap ferme d’abord les chips / menus, même depuis un champ.
       if (e.key === 'Escape') {
+        // First Esc closes Radix pops; then chip/status menus; drawer waits for a later Esc.
+        if (hasOpenAlPop()) return
         if (chipPanel !== 'none' || recallMenuOpen || statusMenuOpen) {
           e.preventDefault()
           setChipPanel('none')
