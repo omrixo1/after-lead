@@ -54,18 +54,16 @@ describe('CatalogSyncService shared catalogue across stores', () => {
   it('looks only at workspace articles this store does not already sell (same-store duplicates stay separate)', async () => {
     const { db, stock, sync } = setup([])
     await sync('SKU-1', '6191234567890')
-    const where = db.variant.findMany.mock.calls[0]![0].where
-    expect(where).toMatchObject({
+    // First query: SKU-only match.
+    const skuWhere = db.variant.findMany.mock.calls[0]![0].where
+    expect(skuWhere).toMatchObject({
       tenantId: 't1',
       isQuantityOffer: false,
       mappings: { none: { connectionId: 'c-store-b', active: true } },
+      sku: { equals: 'SKU-1', mode: 'insensitive' },
     })
-    expect(where.OR).toEqual([
-      { sku: { equals: 'SKU-1', mode: 'insensitive' } },
-      { barcode: '6191234567890' },
-      { barcodes: { some: { tenantId: 't1', value: '6191234567890' } } },
-    ])
-    // No match → the store's own article and its stock import, as before.
+    // No SKU hit → soft barcode/title query, then create.
+    expect(db.variant.findMany.mock.calls.length).toBeGreaterThanOrEqual(2)
     expect(db.variant.create).toHaveBeenCalledTimes(1)
     expect(stock.applyChannelOnHandTarget).toHaveBeenCalledTimes(1)
   })
@@ -93,11 +91,26 @@ describe('CatalogSyncService shared catalogue across stores', () => {
     )
   })
 
-  it('a barcode-only match links too', async () => {
-    const { sync } = setup([{ id: 'v1', productId: 'p1', sku: 'OTHER' }])
+  it('a barcode-only match (different / missing SKU) goes to « À lier », never auto-links', async () => {
+    const { db, sync } = setup([{ id: 'v1', productId: 'p1', sku: 'OTHER' }])
     const res = await sync(null, '6191234567890')
-    expect(res.variant?.id).toBe('v1')
-    expect(res.linkedBy).toBe('barcode')
+    expect(res.variant).toBeNull()
+    expect(res.needsLink).toBe(true)
+    expect(res.linkedBy).toBeNull()
+    expect(db.variant.create).not.toHaveBeenCalled()
+    expect(db.brandListing.upsert).not.toHaveBeenCalled()
+    expect(db.productMapping.upsert.mock.calls[0]![0].create).toMatchObject({ variantId: null })
+  })
+
+  it('same barcode but different SKU also goes to « À lier »', async () => {
+    const { db, sync } = setup([])
+    db.variant.findMany
+      .mockResolvedValueOnce([]) // no SKU hit for OTHER-SKU
+      .mockResolvedValueOnce([{ id: 'v1', productId: 'p1' }]) // soft barcode hit
+    const res = await sync('OTHER-SKU', '6191234567890')
+    expect(res.needsLink).toBe(true)
+    expect(res.variant).toBeNull()
+    expect(db.variant.create).not.toHaveBeenCalled()
   })
 
   it('several matching articles → « À lier »: unlinked mapping, nothing created', async () => {

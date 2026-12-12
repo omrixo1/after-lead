@@ -15,7 +15,7 @@ import { applyUnitsPerItem, normalizeUnitsPerItem } from './mapping-units'
 import { normalizeShopifyGidOrId } from './shopify-id'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
-import { brandListingTitle } from './brand-listing.util'
+import { brandListingTitle, normalizeCatalogTitle } from './brand-listing.util'
 import { ProductsService } from './products.service'
 import { KitCandidatesService } from './kit-candidates.service'
 
@@ -164,11 +164,20 @@ export class CatalogSyncService {
     })
 
     // A channel variant is first attached by its id (mapping above). A NEW one (or one still « À lier ») from
-    // another store of the workspace joins the existing article with the same SKU / barcode: one physical
-    // article, one stock, sold by several stores. Several candidates → « À lier », never a guess. Inside one
-    // store a shared SKU stays a hint only (« Conflits SKU » / « Offres de quantité »).
+    // another store joins the existing article ONLY when the SKU matches (case-insensitive): one physical
+    // article, one stock, several BrandListings. Same title / barcode but different SKUs → « À lier »
+    // (manual merge), never automatic. Several SKU candidates → « À lier ». Inside one store a shared SKU
+    // stays a hint only (« Conflits SKU » / « Offres de quantité »).
     if (!existingMap?.variant) {
-      const match = await this.findWorkspaceMatch(db, tenantId, connectionId, sku, input.barcode ?? null)
+      const match = await this.findWorkspaceMatch(
+        db,
+        tenantId,
+        connectionId,
+        sku,
+        input.barcode ?? null,
+        input.productTitle,
+        input.variantTitle,
+      )
       if (match.kind !== 'none') {
         return this.attachToWorkspaceArticle({
           db,
@@ -360,8 +369,8 @@ export class CatalogSyncService {
   }
 
   /**
-   * Workspace articles (any store, manual or POS) with this SKU (case-insensitive) or barcode, excluding
-   * quantity offers, archived products and articles this connection already sells through an active mapping.
+   * Same SKU (case-insensitive) → unique attach. Title / barcode soft matches with a different (or
+   * missing) SKU → « À lier » only. Never auto-merge on title/barcode alone.
    */
   private async findWorkspaceMatch(
     db: Db,
@@ -369,28 +378,59 @@ export class CatalogSyncService {
     connectionId: string,
     sku: string | null,
     rawBarcode: string | null,
+    productTitle: string,
+    variantTitle: string,
   ): Promise<WorkspaceMatch> {
+    const baseWhere: Prisma.VariantWhereInput = {
+      tenantId,
+      isQuantityOffer: false,
+      product: { status: { not: ProductStatus.ARCHIVED } },
+      mappings: { none: { connectionId, active: true } },
+    }
+
+    if (sku) {
+      const bySku = await db.variant.findMany({
+        where: { ...baseWhere, sku: { equals: sku, mode: 'insensitive' } },
+        select: { id: true, productId: true, sku: true },
+        take: 3,
+      })
+      if (bySku.length === 1) {
+        return { kind: 'unique', variantId: bySku[0]!.id, productId: bySku[0]!.productId, by: 'sku' }
+      }
+      if (bySku.length > 1) {
+        return { kind: 'ambiguous', candidateIds: bySku.map((c) => c.id) }
+      }
+    }
+
+    // Soft hints (barcode / title) with a different or missing SKU → « À lier » only.
+    const softOr: Prisma.VariantWhereInput[] = []
     const barcode = rawBarcode?.trim() || null
-    const or: Prisma.VariantWhereInput[] = []
-    if (sku) or.push({ sku: { equals: sku, mode: 'insensitive' } })
-    if (barcode) or.push({ barcode }, { barcodes: { some: { tenantId, value: barcode } } })
-    if (!or.length) return { kind: 'none' }
-    const candidates = await db.variant.findMany({
+    if (barcode) softOr.push({ barcode }, { barcodes: { some: { tenantId, value: barcode } } })
+    const productTrim = productTitle?.trim() || ''
+    const variantTrim = variantTitle?.trim() || ''
+    const listingTitle = brandListingTitle(productTitle, variantTitle)
+    if (productTrim) {
+      softOr.push({ product: { title: { equals: productTrim, mode: 'insensitive' } } })
+    }
+    if (variantTrim && !/^default( title)?$/i.test(variantTrim)) {
+      softOr.push({ title: { equals: variantTrim, mode: 'insensitive' } })
+    }
+    if (listingTitle && normalizeCatalogTitle(listingTitle)) {
+      softOr.push({ brandListings: { some: { title: { equals: listingTitle, mode: 'insensitive' } } } })
+    }
+    if (!softOr.length) return { kind: 'none' }
+
+    const soft = await db.variant.findMany({
       where: {
-        tenantId,
-        isQuantityOffer: false,
-        product: { status: { not: ProductStatus.ARCHIVED } },
-        mappings: { none: { connectionId, active: true } },
-        OR: or,
+        ...baseWhere,
+        OR: softOr,
+        ...(sku ? { NOT: { sku: { equals: sku, mode: 'insensitive' } } } : {}),
       },
-      select: { id: true, productId: true, sku: true },
-      take: 3,
+      select: { id: true },
+      take: 5,
     })
-    if (candidates.length === 0) return { kind: 'none' }
-    if (candidates.length > 1) return { kind: 'ambiguous', candidateIds: candidates.map((c) => c.id) }
-    const only = candidates[0]!
-    const bySku = Boolean(sku && only.sku && only.sku.trim().toLowerCase() === sku.toLowerCase())
-    return { kind: 'unique', variantId: only.id, productId: only.productId, by: bySku ? 'sku' : 'barcode' }
+    if (!soft.length) return { kind: 'none' }
+    return { kind: 'ambiguous', candidateIds: soft.map((c) => c.id) }
   }
 
   /**

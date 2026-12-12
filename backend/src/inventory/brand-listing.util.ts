@@ -9,3 +9,11 @@ export function brandListingTitle(productTitle: string | null | undefined, varia
   if (!p || p.toLowerCase() === v.toLowerCase()) return v
   return `${p} — ${v}`
 }
+
+/** Collapse whitespace + lowercase for soft catalogue title comparisons. */
+export function normalizeCatalogTitle(...parts: Array<string | null | undefined>): string {
+  return parts
+    .map((p) => (p ?? '').trim().toLowerCase().replace(/\s+/g, ' '))
+    .filter(Boolean)
+    .join(' — ')
+}

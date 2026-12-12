@@ -1425,6 +1425,42 @@ export class InventoryController {
   }
 
   @RequirePermission('products.manage')
+  @Patch('brand-listings/:id')
+  @TenantRoles(...ALL)
+  async patchBrandListing(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      title?: string
+      price?: number
+      compareAtPrice?: number | null
+      active?: boolean
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (
+      body?.title == null &&
+      body?.price == null &&
+      body?.compareAtPrice === undefined &&
+      body?.active == null
+    ) {
+      throw new BadRequestException(apiMessage('inventory.nothingToUpdate'))
+    }
+    return this.products.patchBrandListing(
+      tenantId,
+      id,
+      {
+        ...(body.title != null ? { title: body.title } : {}),
+        ...(body.price != null ? { price: Number(body.price) } : {}),
+        ...(body.compareAtPrice !== undefined ? { compareAtPrice: body.compareAtPrice } : {}),
+        ...(body.active != null ? { active: Boolean(body.active) } : {}),
+      },
+      req.user.membershipRole ?? undefined,
+    )
+  }
+
+  @RequirePermission('products.manage')
   @Patch('products/:id')
   @TenantRoles(...ALL)
   async patchProduct(

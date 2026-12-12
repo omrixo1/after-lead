@@ -17,6 +17,7 @@ import { Button, SkeletonTable, toast, FilterSelect, FilterSelectItem } from '@a
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { BrandChipsList } from '@/components/BrandChipsList'
 import { dt, dtFont } from '@/components/data-table'
 import {
   Modal,
@@ -588,6 +589,11 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         cell: (r) => <span className={cn(dt.nums, dt.secondary)}>{r.sku ?? '—'}</span>,
       },
       {
+        id: 'brands',
+        header: t('productsUi.col.brands'),
+        cell: (r) => <BrandChipsList brands={r.brands} />,
+      },
+      {
         id: 'onHand',
         header: t('productsUi.inv.col.onHand'),
         align: 'end',
@@ -985,7 +991,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           <div className="p-3">
             <SkeletonTable
               rows={8}
-              columnWidths={['40px', '2fr', '1fr', '90px', '90px', '90px', '90px', '80px', '40px', '40px']}
+              columnWidths={['40px', '2fr', '1fr', '140px', '90px', '90px', '90px', '90px', '80px', '40px', '40px']}
               cellKinds={['icon', 'long', 'medium', 'money', 'money', 'money', 'money', 'short', 'icon', 'icon']}
               doubleLineColumns={[1]}
             />

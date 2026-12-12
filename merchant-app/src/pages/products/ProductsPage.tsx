@@ -48,9 +48,11 @@ import {
 } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
+import { BrandChipsList } from '@/components/BrandChipsList'
 import { notifyCatalogSynced } from '@/lib/catalog-events'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { useStoreScope } from '@/lib/use-store-scope'
 import { useAuth } from '@/auth/auth-context'
 import {
   DataTable,
@@ -238,6 +240,8 @@ export function ProductsPage() {
   const [viewTab, setViewTab] = useState<ViewTab>('active')
   const [stockFilter, setStockFilter] = useState<StockFilter>('all')
   const [connectionId, setConnectionId] = useState('')
+  const [boutiqueFilter, setBoutiqueFilter] = useState('')
+  const { boutiques } = useStoreScope()
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [categoryFilter, setCategoryFilter] = useState('')
   const [priceMinDraft, setPriceMinDraft] = useState('')
@@ -381,12 +385,13 @@ export function ProductsPage() {
       outOfStock: viewTab === 'out',
       unmapped: viewTab === 'unlinked' || undefined,
       connectionId: connectionId || undefined,
+      boutiqueId: boutiqueFilter || undefined,
       status,
       categoryId: categoryFilter || undefined,
       page,
       pageSize,
     }
-  }, [viewTab, stockFilter, q, connectionId, categoryFilter, page, pageSize])
+  }, [viewTab, stockFilter, q, connectionId, boutiqueFilter, categoryFilter, page, pageSize])
 
   const productsQ = useQuery({
     queryKey: queryScope
@@ -440,7 +445,7 @@ export function ProductsPage() {
 
   useEffect(() => {
     setSelected(new Set())
-  }, [viewTab, q, stockFilter, connectionId, categoryFilter, priceMin, priceMax, page, pageSize])
+  }, [viewTab, q, stockFilter, connectionId, boutiqueFilter, categoryFilter, priceMin, priceMax, page, pageSize])
 
   const reload = useCallback(() => {
     void productsQ.refetch()
@@ -492,6 +497,7 @@ export function ProductsPage() {
       { id: 'price', header: t('productsUi.col.price'), width: '120px' },
     ]
     if (showCategoryColumn) cols.push({ id: 'category', header: t('products.catalog.col.category'), width: '12%' })
+    cols.push({ id: 'brands', header: t('productsUi.col.brands'), width: '16%' })
     cols.push({ id: 'channels', header: t('productsUi.col.channels'), width: '72px' })
     cols.push({ id: 'actions', header: '', width: '48px' })
     return cols
@@ -593,6 +599,17 @@ export function ProductsPage() {
         },
       })
     }
+    if (boutiqueFilter) {
+      const b = boutiques.find((x) => x.id === boutiqueFilter)
+      chips.push({
+        id: 'brand',
+        label: b?.name ?? t('productsUi.filter.brand'),
+        clear: () => {
+          setBoutiqueFilter('')
+          setPage(1)
+        },
+      })
+    }
     if (categoryFilter) {
       const cat = categories.find((c) => c.id === categoryFilter)
       chips.push({
@@ -637,7 +654,7 @@ export function ProductsPage() {
       })
     }
     return chips
-  }, [connectionId, categoryFilter, stockFilter, priceMin, priceMax, connections, categories, t])
+  }, [connectionId, boutiqueFilter, categoryFilter, stockFilter, priceMin, priceMax, connections, boutiques, categories, t])
 
   const getScrollElement = useCallback(
     () => document.querySelector<HTMLElement>(`[${STICKY_SCROLL_ATTR}]`),
@@ -698,7 +715,7 @@ export function ProductsPage() {
   const filteredEmpty =
     !loading &&
     items.length === 0 &&
-    (q || viewTab !== 'active' || stockFilter !== 'all' || connectionId || categoryFilter || priceMin || priceMax)
+    (q || viewTab !== 'active' || stockFilter !== 'all' || connectionId || boutiqueFilter || categoryFilter || priceMin || priceMax)
   const trulyEmpty = !loading && items.length === 0 && !filteredEmpty && !displayError
   const chrome = useStickyTableChrome()
 
@@ -943,6 +960,9 @@ export function ProductsPage() {
               </DataTableCell>
             ) : null}
             <DataTableCell>
+              <BrandChipsList brands={p.brands} />
+            </DataTableCell>
+            <DataTableCell>
               <div className="flex items-center gap-1">
                 {p.channels.length
                   ? p.channels.map((c) => <ChannelLogo key={c.id} provider={c.provider} name={c.name} />)
@@ -1008,6 +1028,7 @@ export function ProductsPage() {
                       <span className={cn('tabular-nums text-body-sm', dt.nums)}>{v.price == null ? '—' : formatMoney(v.price)}</span>
                     </DataTableCell>
                     {showCategoryColumn ? <DataTableCell>{null}</DataTableCell> : null}
+                    <DataTableCell>{null}</DataTableCell>
                     <DataTableCell>{null}</DataTableCell>
                     <DataTableCell>{null}</DataTableCell>
                   </DataTableRow>
@@ -1118,8 +1139,8 @@ export function ProductsPage() {
           {loading ? (
             <SkeletonTable
               rows={8}
-              columnWidths={['48px', '28%', '100px', '18%', '120px', '12%', '72px', '48px']}
-              cellKinds={['icon', 'long', 'short', 'medium', 'money', 'short', 'icon', 'icon']}
+              columnWidths={['48px', '28%', '100px', '18%', '120px', '12%', '16%', '72px', '48px']}
+              cellKinds={['icon', 'long', 'short', 'medium', 'money', 'short', 'short', 'icon', 'icon']}
               doubleLineColumns={[1]}
               className="min-h-0 flex-1 rounded-none border-0 shadow-none"
             />
@@ -1147,6 +1168,7 @@ export function ProductsPage() {
                   setViewTab('active')
                   setStockFilter('all')
                   setConnectionId('')
+                  setBoutiqueFilter('')
                   setCategoryFilter('')
                   setPriceMin('')
                   setPriceMax('')
@@ -1221,6 +1243,24 @@ export function ProductsPage() {
                               </Button>
                             </PopoverTrigger>
                             <PopoverContent align="start" className="flex w-72 flex-col gap-2 p-3">
+                              {boutiques.length > 0 ? (
+                                <FilterSelect
+                                  aria-label={t('productsUi.filter.brand')}
+                                  className="w-full"
+                                  value={boutiqueFilter}
+                                  onValueChange={(next) => {
+                                    setBoutiqueFilter(next)
+                                    setPage(1)
+                                  }}
+                                >
+                                  <FilterSelectItem value="">{t('productsUi.filter.allBrands')}</FilterSelectItem>
+                                  {boutiques.map((b) => (
+                                    <FilterSelectItem key={b.id} value={b.id}>
+                                      {b.name}
+                                    </FilterSelectItem>
+                                  ))}
+                                </FilterSelect>
+                              ) : null}
                               {connections.length > 0 ? (
                                 <FilterSelect
                                   aria-label={t('productsUi.filter.channel')}

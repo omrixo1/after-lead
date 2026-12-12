@@ -69,9 +69,24 @@ export type ProductListItem = {
   categoryId?: string | null
   category?: { id: string; name: string } | null
   channels: Array<{ id: string; name: string; provider: string }>
-  brands?: Array<{ id: string; name: string; logo: string | null }>
+  brands?: Array<{ id: string; name: string; logo: string | null; color?: string | null }>
   variants: ProductVariantRow[]
   updatedAt: string
+  /** Commercial BrandListing rows (product detail). */
+  brandSales?: BrandSaleRow[]
+}
+
+export type BrandSaleRow = {
+  id: string
+  variantId: string
+  variantTitle: string
+  boutique: { id: string; name: string; logo: string | null; color: string | null }
+  title: string
+  price: number
+  compareAtPrice: number | null
+  active: boolean
+  mappingId: string | null
+  shopifyUrl: string | null
 }
 
 export type ProductStats = {
@@ -625,6 +640,23 @@ export function archiveProduct(token: string, id: string) {
 
 export function fetchProductDetail(token: string, id: string) {
   return apiFetch<Record<string, unknown>>(`/inventory/products/${id}`, { token })
+}
+
+export function patchBrandListing(
+  token: string,
+  listingId: string,
+  body: {
+    title?: string
+    price?: number
+    compareAtPrice?: number | null
+    active?: boolean
+  },
+) {
+  return apiFetch<BrandSaleRow>(`/inventory/brand-listings/${listingId}`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
+  })
 }
 
 export function patchProduct(
@@ -1231,7 +1263,7 @@ export type StockVariantRow = {
   lastMovementAt: string | null
   inventoryTracked: boolean
   sellWithoutStock: boolean
-  brands?: Array<{ id: string; name: string; logo: string | null }>
+  brands?: Array<{ id: string; name: string; logo: string | null; color?: string | null }>
   byWarehouse?: WarehouseStockBreakdown[]
 }
 

@@ -143,15 +143,26 @@ describe('Shared catalogue across the stores of a workspace', () => {
     ).toBe(2)
   })
 
-  it('a barcode match (main or alias barcode of a manual article) links too', async () => {
+  it('a barcode match with a different SKU goes to « À lier » (never automatic)', async () => {
     const product = await prisma.product.create({ data: { tenantId, title: 'Crème manuelle' } })
     const manual = await prisma.variant.create({
       data: { tenantId, productId: product.id, title: '50 ml', sku: `MAN-${stamp}` },
     })
     await prisma.variantBarcode.create({ data: { tenantId, variantId: manual.id, value: `619${stamp.slice(-9)}` } })
-    const res = await sync(storeB, input({ p: '2002', v: '20021', sku: null, barcode: `619${stamp.slice(-9)}` }))
-    expect(res.variant!.id).toBe(manual.id)
-    expect(res.linkedBy).toBe('barcode')
+    const before = await variantCount()
+    const res = await sync(
+      storeB,
+      input({ p: '2002', v: '20021', sku: `OTHER-${stamp}`, barcode: `619${stamp.slice(-9)}` }),
+    )
+    expect(res.variant).toBeNull()
+    expect(res.needsLink).toBe(true)
+    expect(await variantCount()).toBe(before)
+    const mapping = await prisma.productMapping.findUniqueOrThrow({
+      where: { connectionId_externalVariantId: { connectionId: storeB, externalVariantId: '20021' } },
+    })
+    expect(mapping.variantId).toBeNull()
+    // Soft hint still points at the manual article for the merchant to confirm in « À lier ».
+    expect(manual.id).toBeTruthy()
   })
 
   it('inside one store a shared SKU stays two articles; another store with that SKU goes to « À lier »', async () => {
@@ -180,8 +191,18 @@ describe('Shared catalogue across the stores of a workspace', () => {
 
   it('an article nobody else sells keeps the historic behaviour (store creates it)', async () => {
     const before = await variantCount()
-    const res = await sync(storeB, input({ p: '2005', v: '20051', sku: `ONLY-B-${stamp}` }))
+    const res = await sync(
+      storeB,
+      input({
+        p: '2005',
+        v: '20051',
+        sku: `ONLY-B-${stamp}`,
+        productTitle: `Unique B ${stamp}`,
+        variantTitle: '100 ml',
+      }),
+    )
     expect(res.linkedBy).toBeNull()
+    expect(res.needsLink).toBe(false)
     expect(res.variant).not.toBeNull()
     expect(await variantCount()).toBe(before + 1)
   })

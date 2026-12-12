@@ -33,12 +33,13 @@ const STORE_SCOPED_ROOTS = [
   'pos',
 ] as const
 
-/** Routes where the global store selector is locked (ops are company-wide). */
+/** Routes where the global store selector is locked (ops / catalogue are company-wide). */
 export const OPS_COMPANY_WIDE_PREFIXES = [
   '/app/wms',
   '/app/orders/expedition',
   '/app/orders/returns',
   '/app/pos',
+  '/app/products',
 ] as const
 
 export function isOpsCompanyWidePath(pathname: string): boolean {

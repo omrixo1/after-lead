@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { SearchResults } from '@/components/ui/search-results'
 import { useVariantSearch } from '@/lib/use-variant-search'
 import { OffersCard } from '@/pages/products/OffersCard'
+import { BrandSalesCard } from '@/pages/products/BrandSalesCard'
 import { QuantityOfferMergeDialog, type OrphanOffer } from '@/pages/products/QuantityOfferMergeDialog'
 import { QuantityOffersDialog } from '@/pages/products/QuantityOffersDialog'
 import { SuggestedProductsField, type SuggestedProduct } from '@/pages/products/SuggestedProductsField'
@@ -52,6 +53,7 @@ import {
   setBundleComponents,
   setReorderPoint,
   upsertWmsBarcode,
+  type BrandSaleRow,
   type CategoryRow,
   type InventoryMovementRow,
   type InventorySettings,
@@ -452,6 +454,7 @@ export function ProductDetailSheet({
   }
 
   const multiVariant = variants.length > 1
+  const brandSales = (Array.isArray(data?.brandSales) ? data.brandSales : []) as BrandSaleRow[]
 
   const variantStockColumns = useMemo<Array<DataTableColumn<VariantRow>>>(
     () => [
@@ -1026,6 +1029,18 @@ export function ProductDetailSheet({
                       aria-label={t('productsUi.detail.active')}
                     />
                   </div>
+
+                  {token ? (
+                    <BrandSalesCard
+                      token={token}
+                      canManage={Boolean(canManage)}
+                      rows={brandSales}
+                      multiVariant={multiVariant}
+                      onChanged={() => {
+                        void reload().then(() => onUpdated?.())
+                      }}
+                    />
+                  ) : null}
 
                   <div>
                     <div className="mb-2 flex items-baseline justify-between gap-2">

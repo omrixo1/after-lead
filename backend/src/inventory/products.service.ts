@@ -35,6 +35,19 @@ import { kitShopifyBarcode, KIT_SHOPIFY_BARCODE_PREFIX } from './kit-shopify-mar
 const STATS_CACHE_MS = 60_000
 const SEARCH_SETTINGS_TTL_MS = 30_000
 
+function shopifyAdminProductUrl(
+  provider: string | null | undefined,
+  shopDomain: string | null | undefined,
+  externalProductId: string | null | undefined,
+): string | null {
+  if ((provider ?? '').toLowerCase() !== 'shopify') return null
+  if (!shopDomain || !externalProductId) return null
+  const handle = shopDomain.replace(/\.myshopify\.com$/i, '').replace(/^https?:\/\//, '')
+  const id = String(externalProductId).replace(/^gid:\/\/shopify\/Product\//i, '')
+  if (!handle || !id) return null
+  return `https://admin.shopify.com/store/${handle}/products/${id}`
+}
+
 type SearchInvSettings = {
   stockSourceMode: StockSourceMode
   reservationMode: string
@@ -248,7 +261,7 @@ export class ProductsService {
                   title: true,
                   price: true,
                   imageUrl: true,
-                  boutique: { select: { id: true, name: true, logo: true } },
+                  boutique: { select: { id: true, name: true, logo: true, color: true } },
                 },
               },
               bundleComponents: { select: { componentVariantId: true, qty: true } },
@@ -358,7 +371,7 @@ export class ProductsService {
         title: string
         price: { toString(): string } | number
         imageUrl: string | null
-        boutique: { id: string; name: string; logo: string | null }
+        boutique: { id: string; name: string; logo: string | null; color?: string | null }
       }>
     }>
   }, opts?: {
@@ -429,7 +442,12 @@ export class ProductsService {
           byWarehouse: [],
           lowStock: false,
           outOfStock: false,
-          brands: (v.brandListings ?? []).map((l) => ({ id: l.boutique.id, name: l.boutique.name, logo: l.boutique.logo })),
+          brands: (v.brandListings ?? []).map((l) => ({
+            id: l.boutique.id,
+            name: l.boutique.name,
+            logo: l.boutique.logo,
+            color: l.boutique.color ?? null,
+          })),
         }
       }
       const summed = this.sumLevels(v.levels, channelMode, (wh) => opts?.bag?.opts(wh, v.id) ?? {})
@@ -479,6 +497,7 @@ export class ProductsService {
         id: l.boutique.id,
         name: l.boutique.name,
         logo: l.boutique.logo,
+        color: l.boutique.color ?? null,
       }))
       const displayPrice = listing ? Number(listing.price) : price
       if (priceMin == null || displayPrice < priceMin) priceMin = displayPrice
@@ -910,9 +929,16 @@ export class ProductsService {
                     status: true,
                     externalAccountId: true,
                     lastSyncAt: true,
+                    salesChannel: { select: { boutiqueId: true } },
                   },
                 },
               },
+            },
+            brandListings: {
+              include: {
+                boutique: { select: { id: true, name: true, logo: true, color: true } },
+              },
+              orderBy: { boutique: { name: 'asc' } },
             },
             bundleComponents: {
               include: {
@@ -989,7 +1015,166 @@ export class ProductsService {
       const row = suggestedById.get(sid)
       return row ? [row] : []
     })
-    return { ...product, variants, ordersSection, suggestedProducts }
+    const brandSales = this.mapBrandSales(variants)
+    return { ...product, variants, ordersSection, suggestedProducts, brandSales }
+  }
+
+  /** Commercial presentation per marque (BrandListing) for the product detail card. */
+  private mapBrandSales(
+    variants: Array<{
+      id: string
+      title: string
+      isQuantityOffer?: boolean
+      brandListings?: Array<{
+        id: string
+        title: string
+        price: Prisma.Decimal | number
+        compareAtPrice: Prisma.Decimal | number | null
+        imageUrl: string | null
+        boutique: { id: string; name: string; logo: string | null; color: string | null }
+      }>
+      mappings?: Array<{
+        id: string
+        active: boolean
+        externalProductId: string | null
+        connection?: {
+          provider?: string | null
+          externalAccountId?: string | null
+          salesChannel?: { boutiqueId: string } | null
+        } | null
+      }>
+    }>,
+  ) {
+    const rows: Array<{
+      id: string
+      variantId: string
+      variantTitle: string
+      boutique: { id: string; name: string; logo: string | null; color: string | null }
+      title: string
+      price: number
+      compareAtPrice: number | null
+      active: boolean
+      mappingId: string | null
+      shopifyUrl: string | null
+    }> = []
+    for (const v of variants) {
+      if (v.isQuantityOffer) continue
+      for (const listing of v.brandListings ?? []) {
+        const mapping =
+          (v.mappings ?? []).find(
+            (m) => m.connection?.salesChannel?.boutiqueId === listing.boutique.id,
+          ) ?? null
+        rows.push({
+          id: listing.id,
+          variantId: v.id,
+          variantTitle: v.title,
+          boutique: listing.boutique,
+          title: listing.title,
+          price: Number(listing.price),
+          compareAtPrice: listing.compareAtPrice != null ? Number(listing.compareAtPrice) : null,
+          active: mapping ? Boolean(mapping.active) : true,
+          mappingId: mapping?.id ?? null,
+          shopifyUrl: shopifyAdminProductUrl(
+            mapping?.connection?.provider,
+            mapping?.connection?.externalAccountId,
+            mapping?.externalProductId,
+          ),
+        })
+      }
+    }
+    return rows
+  }
+
+  async patchBrandListing(
+    tenantId: string,
+    listingId: string,
+    patch: {
+      title?: string
+      price?: number
+      compareAtPrice?: number | null
+      active?: boolean
+    },
+    role?: MembershipRole,
+  ) {
+    if (role === MembershipRole.AGENT) {
+      throw new ForbiddenException(apiMessage('inventory.agentsCannotEditVariants'))
+    }
+    const listing = await this.prisma.brandListing.findFirst({
+      where: { id: listingId, tenantId },
+      include: {
+        boutique: {
+          select: {
+            id: true,
+            channels: { select: { connectionId: true }, take: 1 },
+          },
+        },
+      },
+    })
+    if (!listing) throw new NotFoundException(apiMessage('inventory.productNotFound'))
+
+    const data: Prisma.BrandListingUpdateInput = {}
+    if (patch.title !== undefined) {
+      const title = patch.title.trim()
+      if (!title) throw new BadRequestException(apiMessage('common.required', { field: 'title' }))
+      data.title = title
+    }
+    if (patch.price !== undefined) {
+      if (!Number.isFinite(patch.price) || patch.price < 0) {
+        throw new BadRequestException(apiMessage('inventory.invalidPrice'))
+      }
+      data.price = new Prisma.Decimal(patch.price)
+    }
+    if (patch.compareAtPrice !== undefined) {
+      if (patch.compareAtPrice == null) data.compareAtPrice = null
+      else if (!Number.isFinite(patch.compareAtPrice) || patch.compareAtPrice < 0) {
+        throw new BadRequestException(apiMessage('inventory.invalidPrice'))
+      } else data.compareAtPrice = new Prisma.Decimal(patch.compareAtPrice)
+    }
+    if (Object.keys(data).length) {
+      await this.prisma.brandListing.update({ where: { id: listingId }, data })
+    }
+
+    if (patch.active !== undefined) {
+      const connectionId = listing.boutique.channels[0]?.connectionId
+      if (connectionId) {
+        await this.prisma.productMapping.updateMany({
+          where: { connectionId, variantId: listing.variantId },
+          data: { active: Boolean(patch.active) },
+        })
+      }
+    }
+
+    const refreshed = await this.prisma.brandListing.findFirstOrThrow({
+      where: { id: listingId, tenantId },
+      include: { boutique: { select: { id: true, name: true, logo: true, color: true } } },
+    })
+    const mapping = await this.prisma.productMapping.findFirst({
+      where: {
+        variantId: listing.variantId,
+        connection: { salesChannel: { boutiqueId: listing.boutiqueId } },
+      },
+      select: {
+        id: true,
+        active: true,
+        externalProductId: true,
+        connection: { select: { provider: true, externalAccountId: true } },
+      },
+    })
+    return {
+      id: refreshed.id,
+      variantId: listing.variantId,
+      boutique: refreshed.boutique,
+      title: refreshed.title,
+      price: Number(refreshed.price),
+      compareAtPrice: refreshed.compareAtPrice != null ? Number(refreshed.compareAtPrice) : null,
+      active: mapping ? Boolean(mapping.active) : true,
+      mappingId: mapping?.id ?? null,
+      shopifyUrl: shopifyAdminProductUrl(
+        mapping?.connection?.provider,
+        mapping?.connection?.externalAccountId,
+        mapping?.externalProductId,
+      ),
+    }
   }
 
   async patchVariant(
@@ -1289,7 +1474,7 @@ export class ProductsService {
             title: true,
             price: true,
             imageUrl: true,
-            boutique: { select: { id: true, name: true, logo: true } },
+            boutique: { select: { id: true, name: true, logo: true, color: true } },
           },
         },
       },
@@ -1398,6 +1583,7 @@ export class ProductsService {
         id: l.boutique.id,
         name: l.boutique.name,
         logo: l.boutique.logo,
+        color: l.boutique.color ?? null,
       }))
       return {
         variantId: v.id,
