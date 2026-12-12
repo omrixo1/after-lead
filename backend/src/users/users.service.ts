@@ -486,50 +486,63 @@ export class UsersService {
   }
 
   async getAccount(userId: string, tenantId: string | null | undefined) {
-    // Single round-trip: user + preference + (optional) membership/tenant/teams.
+    const baseSelect = {
+      id: true,
+      email: true,
+      fullName: true,
+      phone: true,
+      jobTitle: true,
+      avatarData: true,
+      status: true,
+      createdAt: true,
+      pendingEmail: true,
+      preference: { select: { locale: true } },
+    } as const
+
+    if (!tenantId) {
+      const user = await this.prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: baseSelect,
+      })
+      return {
+        id: user.id,
+        email: publicEmail(user.email) ?? '',
+        pendingEmail: user.pendingEmail,
+        fullName: user.fullName ?? '',
+        phone: user.phone ?? '',
+        jobTitle: user.jobTitle ?? '',
+        avatarDataUrl: user.avatarData,
+        status: user.status,
+        accountCreatedAt: user.createdAt.toISOString(),
+        locale: user.preference?.locale ?? 'fr',
+        membershipRole: null,
+        teams: [] as Array<{ id: string; name: string }>,
+        memberSince: null,
+        tenantName: null,
+      }
+    }
+
+    // One round-trip with membership + tenant + teams when a workspace is active.
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
-        id: true,
-        email: true,
-        fullName: true,
-        phone: true,
-        jobTitle: true,
-        avatarData: true,
-        status: true,
-        createdAt: true,
-        pendingEmail: true,
-        preference: { select: { locale: true } },
-        ...(tenantId
-          ? {
-              memberships: {
-                where: { tenantId },
-                take: 1,
-                select: {
-                  role: true,
-                  createdAt: true,
-                  tenant: { select: { name: true } },
-                },
-              },
-              workTeamMembers: {
-                where: { team: { tenantId } },
-                select: { team: { select: { id: true, name: true } } },
-              },
-            }
-          : {}),
+        ...baseSelect,
+        memberships: {
+          where: { tenantId },
+          take: 1,
+          select: {
+            role: true,
+            createdAt: true,
+            tenant: { select: { name: true } },
+          },
+        },
+        workTeamMembers: {
+          where: { team: { tenantId } },
+          select: { team: { select: { id: true, name: true } } },
+        },
       },
     })
-    const membership = tenantId
-      ? (user as { memberships?: Array<{ role: string; createdAt: Date; tenant: { name: string } }> })
-          .memberships?.[0]
-      : undefined
-    const teamMembers = tenantId
-      ? (
-          user as {
-            workTeamMembers?: Array<{ team: { id: string; name: string } }>
-          }
-        ).workTeamMembers ?? []
-      : []
+    const membership = user.memberships[0]
     return {
       id: user.id,
       email: publicEmail(user.email) ?? '',
@@ -542,7 +555,7 @@ export class UsersService {
       accountCreatedAt: user.createdAt.toISOString(),
       locale: user.preference?.locale ?? 'fr',
       membershipRole: membership?.role ?? null,
-      teams: teamMembers.map((tm) => tm.team),
+      teams: user.workTeamMembers.map((tm) => tm.team),
       memberSince: membership?.createdAt.toISOString() ?? null,
       tenantName: membership?.tenant?.name ?? null,
     }
