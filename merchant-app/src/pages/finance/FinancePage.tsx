@@ -19,7 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SupplierCombobox } from '@/components/finance/SupplierCombobox'
 import { SupplierPaymentModal } from '@/components/finance/SupplierPaymentModal'
 import { useAuth } from '@/auth/auth-context'
-import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
+import { StickyTableShell } from '@/components/layout/StickyTableShell'
+import { DataTable, DataTableMoney, type DataTableColumn } from '@/components/ui/data-table'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
   buildFinancePayroll,
@@ -62,9 +63,12 @@ import {
   FinanceNetHero,
   FinanceSection,
   FinanceSkeleton,
-  FinanceTable,
   financeInputClass,
 } from '@/pages/finance/finance-ui'
+
+function millimesTnd(m: number) {
+  return m / 1000
+}
 
 const FINANCE_SECTIONS = [
   { path: 'vue-ensemble', key: 'finance.overview.title' as const, icon: Wallet },
@@ -297,6 +301,54 @@ function OverviewContent({ overview, t }: { overview: FinanceOverview; t: TFn })
     k.expenses.amountMillimes !== 0 ||
     overview.monthly.length > 0
 
+  const monthlyColumns = useMemo<Array<DataTableColumn<(typeof overview.monthly)[number]>>>(
+    () => [
+      {
+        id: 'month',
+        header: t('finance.col.month'),
+        sortValue: (r) => r.month,
+        cell: (r) => <span className="font-medium tabular-nums">{r.month}</span>,
+      },
+      {
+        id: 'revenue',
+        header: t('finance.kpi.revenue'),
+        align: 'end',
+        sortValue: (r) => r.revenue.amountMillimes,
+        cell: (r) => <DataTableMoney amount={millimesTnd(r.revenue.amountMillimes)} />,
+      },
+      {
+        id: 'costs',
+        header: t('finance.col.costs'),
+        align: 'end',
+        sortValue: (r) => r.costs.amountMillimes,
+        cell: (r) => (
+          <DataTableMoney
+            amount={millimesTnd(r.costs.amountMillimes)}
+            className="[&>span:first-child]:text-content-secondary"
+          />
+        ),
+      },
+      {
+        id: 'net',
+        header: t('finance.kpi.net'),
+        align: 'end',
+        primary: true,
+        sortValue: (r) => r.net.amountMillimes,
+        cell: (r) => (
+          <DataTableMoney
+            amount={millimesTnd(r.net.amountMillimes)}
+            className={
+              r.net.amountMillimes >= 0
+                ? '[&>span:first-child]:text-emerald-700 dark:[&>span:first-child]:text-emerald-400'
+                : '[&>span:first-child]:text-red-600 dark:[&>span:first-child]:text-red-400'
+            }
+          />
+        ),
+      },
+    ],
+    [t],
+  )
+
   return (
     <div className="flex flex-col gap-4">
       <FinanceNetHero
@@ -340,34 +392,13 @@ function OverviewContent({ overview, t }: { overview: FinanceOverview; t: TFn })
                   net: r.net.amountMillimes / 1000,
                 }))}
               />
-              <FinanceTable
-                headers={[
-                  t('finance.col.month'),
-                  t('finance.kpi.revenue'),
-                  t('finance.col.costs'),
-                  t('finance.kpi.net'),
-                ]}
-              >
-                {overview.monthly.map((row) => (
-                  <tr key={row.month}>
-                    <td className="py-2.5 pe-3 font-medium tabular-nums">{row.month}</td>
-                    <td className="py-2.5 pe-3 tabular-nums">{millimesToLabel(row.revenue.amountMillimes)}</td>
-                    <td className="py-2.5 pe-3 tabular-nums text-neutral-500">
-                      {millimesToLabel(row.costs.amountMillimes)}
-                    </td>
-                    <td
-                      className={cn(
-                        'py-2.5 tabular-nums font-medium',
-                        row.net.amountMillimes >= 0
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-red-600 dark:text-red-400',
-                      )}
-                    >
-                      {millimesToLabel(row.net.amountMillimes)}
-                    </td>
-                  </tr>
-                ))}
-              </FinanceTable>
+              <DataTable
+                rows={overview.monthly}
+                columns={monthlyColumns}
+                rowKey={(r) => r.month}
+                pageSize={Math.max(overview.monthly.length, 1)}
+                aria-label={t('finance.overview.monthly')}
+              />
             </div>
           )}
         </FinanceSection>
@@ -466,8 +497,40 @@ function RemittancesPanel({
   }, [reload])
 
   const aging = (summary?.aging ?? {}) as Record<string, number>
-  const chrome = useStickyTableChrome()
   const remittanceTitle = t('finance.remittances.title')
+
+  const remittanceColumns = useMemo<Array<DataTableColumn<Record<string, unknown>>>>(
+    () => [
+      {
+        id: 'date',
+        header: t('finance.col.date'),
+        sortValue: (r) => String(r.date).slice(0, 10),
+        cell: (r) => (
+          <span className="tabular-nums text-content-secondary">{String(r.date).slice(0, 10)}</span>
+        ),
+      },
+      {
+        id: 'amount',
+        header: t('finance.col.amount'),
+        align: 'end',
+        primary: true,
+        sortValue: (r) => Number(r.amountMillimes) || 0,
+        cell: (r) => <DataTableMoney amount={millimesTnd(Number(r.amountMillimes) || 0)} />,
+      },
+      {
+        id: 'reference',
+        header: t('finance.col.reference'),
+        sortValue: (r) => String(r.reference ?? ''),
+        cell: (r) => <span className="text-content-secondary">{String(r.reference ?? '—')}</span>,
+      },
+      {
+        id: 'status',
+        header: t('finance.col.status'),
+        cell: (r) => <FinanceMatchBadge status={String(r.matchStatus)} />,
+      },
+    ],
+    [t],
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -533,48 +596,13 @@ function RemittancesPanel({
           />
         </FinanceSection>
       ) : (
-        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <div className="p-4">
-            <FinanceTable
-              stickyTop={chrome.stickyTop}
-              stickyChromeRef={chrome.stickyChromeRef}
-              stickyChromeStuck={chrome.stickyChromeStuck}
-              stickyAddon={
-                <div
-                  ref={chrome.toolbarRowRef}
-                  className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
-                >
-                  <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
-                    {remittanceTitle}
-                  </h2>
-                </div>
-              }
-              headers={[
-                t('finance.col.date'),
-                t('finance.col.amount'),
-                t('finance.col.reference'),
-                t('finance.col.status'),
-              ]}
-            >
-              {rows.map((r) => (
-                <tr key={String(r.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
-                  <td className="py-3 pe-3 tabular-nums text-neutral-600 dark:text-neutral-300">
-                    {String(r.date).slice(0, 10)}
-                  </td>
-                  <td className="py-3 pe-3 font-medium tabular-nums">
-                    {millimesToLabel(Number(r.amountMillimes) || 0)}
-                  </td>
-                  <td className="py-3 pe-3 text-neutral-600 dark:text-neutral-300">
-                    {String(r.reference ?? '—')}
-                  </td>
-                  <td className="py-3">
-                    <FinanceMatchBadge status={String(r.matchStatus)} />
-                  </td>
-                </tr>
-              ))}
-            </FinanceTable>
-          </div>
-        </section>
+        <DataTable
+          rows={rows}
+          columns={remittanceColumns}
+          rowKey={(r) => String(r.id)}
+          title={remittanceTitle}
+          aria-label={remittanceTitle}
+        />
       )}
     </div>
   )
@@ -639,9 +667,46 @@ function ExpensesPanel({
     if (categories[0]) setCategoryId(categories[0].id)
   }
 
-  const chrome = useStickyTableChrome()
   const expensesTitle = t('finance.expenses.title')
   const expensesDesc = t('finance.expenses.metaHook')
+
+  const expenseColumns = useMemo<Array<DataTableColumn<Record<string, unknown>>>>(
+    () => [
+      {
+        id: 'date',
+        header: t('finance.col.date'),
+        sortValue: (r) => String(r.date).slice(0, 10),
+        cell: (r) => (
+          <span className="tabular-nums text-content-secondary">{String(r.date).slice(0, 10)}</span>
+        ),
+      },
+      {
+        id: 'category',
+        header: t('finance.col.category'),
+        sortValue: (r) => String((r.category as { nameFr?: string } | undefined)?.nameFr ?? ''),
+        cell: (r) => (
+          <span className="font-medium">
+            {String((r.category as { nameFr?: string } | undefined)?.nameFr ?? '')}
+          </span>
+        ),
+      },
+      {
+        id: 'amount',
+        header: t('finance.col.amount'),
+        align: 'end',
+        primary: true,
+        sortValue: (r) => Number(r.amountMillimes) || 0,
+        cell: (r) => <DataTableMoney amount={millimesTnd(Number(r.amountMillimes) || 0)} />,
+      },
+      {
+        id: 'note',
+        header: t('finance.col.note'),
+        sortValue: (r) => String(r.note ?? ''),
+        cell: (r) => <span className="text-content-secondary">{String(r.note ?? '—')}</span>,
+      },
+    ],
+    [t],
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -686,55 +751,24 @@ function ExpensesPanel({
           />
         </FinanceSection>
       ) : (
-        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <div className="p-4">
-            <FinanceTable
-              stickyTop={chrome.stickyTop}
-              stickyChromeRef={chrome.stickyChromeRef}
-              stickyChromeStuck={chrome.stickyChromeStuck}
-              stickyAddon={
-                <div
-                  ref={chrome.toolbarRowRef}
-                  className="-mx-4 -mt-4 flex flex-wrap items-start justify-between gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
-                >
-                  <div className="min-w-0">
-                    <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
-                      {expensesTitle}
-                    </h2>
-                    <p className="mt-0.5 text-body-sm text-neutral-500 dark:text-neutral-400">{expensesDesc}</p>
-                  </div>
-                  {canManage ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button type="button" size="sm" onClick={() => setOpen(true)}>
-                        <Plus className="size-3.5" />
-                        {t('finance.expenses.add')}
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              }
-              headers={[
-                t('finance.col.date'),
-                t('finance.col.category'),
-                t('finance.col.amount'),
-                t('finance.col.note'),
-              ]}
-            >
-              {rows.map((r) => (
-                <tr key={String(r.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
-                  <td className="py-3 pe-3 tabular-nums text-neutral-600">{String(r.date).slice(0, 10)}</td>
-                  <td className="py-3 pe-3 font-medium">
-                    {String((r.category as { nameFr?: string } | undefined)?.nameFr ?? '')}
-                  </td>
-                  <td className="py-3 pe-3 tabular-nums font-medium">
-                    {millimesToLabel(Number(r.amountMillimes) || 0)}
-                  </td>
-                  <td className="py-3 text-neutral-500">{String(r.note ?? '—')}</td>
-                </tr>
-              ))}
-            </FinanceTable>
-          </div>
-        </section>
+        <div className="flex flex-col gap-2">
+          <p className="text-body-sm text-neutral-500 dark:text-neutral-400">{expensesDesc}</p>
+          <DataTable
+            rows={rows}
+            columns={expenseColumns}
+            rowKey={(r) => String(r.id)}
+            title={expensesTitle}
+            titleAction={
+              canManage ? (
+                <Button type="button" size="sm" onClick={() => setOpen(true)}>
+                  <Plus className="size-3.5" />
+                  {t('finance.expenses.add')}
+                </Button>
+              ) : undefined
+            }
+            aria-label={expensesTitle}
+          />
+        </div>
       )}
 
       <Sheet
@@ -872,8 +906,99 @@ function PayrollPanel({
   }, [reload])
 
   const lines = (run?.lines as Array<Record<string, unknown>> | undefined) ?? []
-  const chrome = useStickyTableChrome()
   const payrollSheetTitle = t('finance.payroll.sheet')
+
+  const payrollLineColumns = useMemo<Array<DataTableColumn<Record<string, unknown>>>>(
+    () => [
+      {
+        id: 'name',
+        header: t('finance.payroll.name'),
+        sortValue: (line) =>
+          String((line.employee as { fullName?: string } | undefined)?.fullName ?? ''),
+        cell: (line) => {
+          const emp = line.employee as { fullName?: string } | undefined
+          return <span className="font-medium">{emp?.fullName ?? '—'}</span>
+        },
+      },
+      {
+        id: 'base',
+        header: t('finance.payroll.base'),
+        align: 'end',
+        sortValue: (line) => Number(line.baseMillimes) || 0,
+        cell: (line) => <DataTableMoney amount={millimesTnd(Number(line.baseMillimes) || 0)} />,
+      },
+      {
+        id: 'commissions',
+        header: t('finance.payroll.commissions'),
+        align: 'end',
+        secondary: true,
+        sortValue: (line) => Number(line.commissionsMillimes) || 0,
+        cell: (line) => (
+          <DataTableMoney amount={millimesTnd(Number(line.commissionsMillimes) || 0)} />
+        ),
+      },
+      {
+        id: 'bonus',
+        header: t('finance.payroll.bonus'),
+        align: 'end',
+        secondary: true,
+        hasSubtitle: true,
+        sortValue: (line) => Number(line.bonusMillimes) || 0,
+        cell: (line) => {
+          const breakdown = line.breakdownJson as
+            | { upsellPoints?: number; upsellBonusMillimes?: number }
+            | null
+            | undefined
+          const hasUpsell =
+            Number(breakdown?.upsellBonusMillimes ?? 0) > 0 ||
+            Number(breakdown?.upsellPoints ?? 0) > 0
+          return (
+            <span className="block">
+              <DataTableMoney amount={millimesTnd(Number(line.bonusMillimes) || 0)} />
+              {hasUpsell ? (
+                <span
+                  className="mt-0.5 block text-body-xs font-normal text-content-secondary"
+                  title={t('finance.payroll.upsellBonusHint')}
+                >
+                  {t('finance.payroll.upsellBonusHint')}
+                  {breakdown?.upsellPoints != null
+                    ? ` · ${Math.round(Number(breakdown.upsellPoints))} pts`
+                    : ''}
+                </span>
+              ) : null}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'advances',
+        header: t('finance.payroll.advances'),
+        align: 'end',
+        secondary: true,
+        sortValue: (line) => Number(line.advancesMillimes) || 0,
+        cell: (line) => (
+          <span className="text-red-600 dark:text-red-400">
+            −
+            <DataTableMoney amount={millimesTnd(Number(line.advancesMillimes) || 0)} />
+          </span>
+        ),
+      },
+      {
+        id: 'net',
+        header: t('finance.payroll.net'),
+        align: 'end',
+        primary: true,
+        sortValue: (line) => Number(line.netMillimes) || 0,
+        cell: (line) => (
+          <DataTableMoney
+            amount={millimesTnd(Number(line.netMillimes) || 0)}
+            className="font-semibold [&>span:first-child]:text-emerald-700 dark:[&>span:first-child]:text-emerald-400"
+          />
+        ),
+      },
+    ],
+    [t],
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -1001,73 +1126,13 @@ function PayrollPanel({
       </FinanceSection>
 
       {lines.length > 0 ? (
-        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <div className="p-4">
-            <FinanceTable
-              stickyTop={chrome.stickyTop}
-              stickyChromeRef={chrome.stickyChromeRef}
-              stickyChromeStuck={chrome.stickyChromeStuck}
-              stickyAddon={
-                <div
-                  ref={chrome.toolbarRowRef}
-                  className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
-                >
-                  <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
-                    {payrollSheetTitle}
-                  </h2>
-                </div>
-              }
-              headers={[
-                t('finance.payroll.name'),
-                t('finance.payroll.base'),
-                t('finance.payroll.commissions'),
-                t('finance.payroll.bonus'),
-                t('finance.payroll.advances'),
-                t('finance.payroll.net'),
-              ]}
-            >
-              {lines.map((line) => {
-              const emp = line.employee as { fullName?: string } | undefined
-              const breakdown = line.breakdownJson as
-                | { upsellPoints?: number; upsellBonusMillimes?: number }
-                | null
-                | undefined
-              const hasUpsell =
-                Number(breakdown?.upsellBonusMillimes ?? 0) > 0 ||
-                Number(breakdown?.upsellPoints ?? 0) > 0
-              return (
-                <tr key={String(line.id)}>
-                  <td className="py-3 pe-3 font-medium">{emp?.fullName ?? '—'}</td>
-                  <td className="py-3 pe-3 tabular-nums">{millimesToLabel(Number(line.baseMillimes) || 0)}</td>
-                  <td className="py-3 pe-3 tabular-nums">
-                    {millimesToLabel(Number(line.commissionsMillimes) || 0)}
-                  </td>
-                  <td className="py-3 pe-3 tabular-nums">
-                    {millimesToLabel(Number(line.bonusMillimes) || 0)}
-                    {hasUpsell ? (
-                      <span
-                        className="mt-0.5 block text-body-xs font-normal text-neutral-500"
-                        title={t('finance.payroll.upsellBonusHint')}
-                      >
-                        {t('finance.payroll.upsellBonusHint')}
-                        {breakdown?.upsellPoints != null
-                          ? ` · ${Math.round(Number(breakdown.upsellPoints))} pts`
-                          : ''}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="py-3 pe-3 tabular-nums text-red-600 dark:text-red-400">
-                    −{millimesToLabel(Number(line.advancesMillimes) || 0)}
-                  </td>
-                  <td className="py-3 font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                    {millimesToLabel(Number(line.netMillimes) || 0)}
-                  </td>
-                </tr>
-              )
-              })}
-            </FinanceTable>
-          </div>
-        </section>
+        <DataTable
+          rows={lines}
+          columns={payrollLineColumns}
+          rowKey={(line) => String(line.id)}
+          title={payrollSheetTitle}
+          aria-label={payrollSheetTitle}
+        />
       ) : null}
     </div>
   )
@@ -1098,8 +1163,72 @@ function PayablesPanel({
     void reload()
   }, [reload])
 
-  const chrome = useStickyTableChrome()
   const payablesTitle = t('finance.payables.title')
+
+  const payableColumns = useMemo<Array<DataTableColumn<Record<string, unknown>>>>(
+    () => [
+      {
+        id: 'supplier',
+        header: t('finance.purchases.supplier'),
+        primary: true,
+        sortValue: (s) => String(s.name),
+        cell: (s) => (
+          <Link
+            to={`/app/products/achats/fournisseurs/${String(s.id)}`}
+            className="font-medium hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {String(s.name)}
+          </Link>
+        ),
+      },
+      {
+        id: 'received',
+        header: t('finance.payables.received'),
+        align: 'end',
+        sortValue: (s) => Number((s.received as { amountMillimes?: number })?.amountMillimes) || 0,
+        cell: (s) => (
+          <DataTableMoney
+            amount={millimesTnd(
+              Number((s.received as { amountMillimes?: number })?.amountMillimes) || 0,
+            )}
+          />
+        ),
+      },
+      {
+        id: 'paid',
+        header: t('finance.purchases.paid'),
+        align: 'end',
+        sortValue: (s) => Number((s.paid as { amountMillimes?: number })?.amountMillimes) || 0,
+        cell: (s) => (
+          <DataTableMoney
+            amount={millimesTnd(Number((s.paid as { amountMillimes?: number })?.amountMillimes) || 0)}
+            className="[&>span:first-child]:text-emerald-700 dark:[&>span:first-child]:text-emerald-400"
+          />
+        ),
+      },
+      {
+        id: 'owed',
+        header: t('finance.purchases.owed'),
+        align: 'end',
+        sortValue: (s) => Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0,
+        cell: (s) => {
+          const owedMillimes =
+            Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0
+          return (
+            <DataTableMoney
+              amount={millimesTnd(owedMillimes)}
+              className={cn(
+                owedMillimes > 0 &&
+                  'font-medium [&>span:first-child]:text-red-600 dark:[&>span:first-child]:text-red-400',
+              )}
+            />
+          )
+        },
+      },
+    ],
+    [t],
+  )
 
   if (!payables) return <FinanceSkeleton />
 
@@ -1159,71 +1288,14 @@ function PayablesPanel({
           />
         </FinanceSection>
       ) : (
-        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <div className="p-4">
-            <FinanceTable
-              stickyTop={chrome.stickyTop}
-              stickyChromeRef={chrome.stickyChromeRef}
-              stickyChromeStuck={chrome.stickyChromeStuck}
-              stickyAddon={
-                <div
-                  ref={chrome.toolbarRowRef}
-                  className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
-                >
-                  <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
-                    {payablesTitle}
-                  </h2>
-                </div>
-              }
-              headers={[
-                t('finance.purchases.supplier'),
-                t('finance.payables.received'),
-                t('finance.purchases.paid'),
-                t('finance.purchases.owed'),
-              ]}
-            >
-              {suppliers.map((s) => {
-              const owedMillimes =
-                Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0
-              return (
-                <tr
-                  key={String(s.id)}
-                  className="cursor-pointer hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40"
-                  onClick={() => navigate(`/app/products/achats/fournisseurs/${String(s.id)}`)}
-                >
-                  <td className="py-3 pe-3 font-medium">
-                    <Link
-                      to={`/app/products/achats/fournisseurs/${String(s.id)}`}
-                      className="hover:underline"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {String(s.name)}
-                    </Link>
-                  </td>
-                  <td className="py-3 pe-3 tabular-nums">
-                    {millimesToLabel(
-                      Number((s.received as { amountMillimes?: number })?.amountMillimes) || 0,
-                    )}
-                  </td>
-                  <td className="py-3 pe-3 tabular-nums text-emerald-700 dark:text-emerald-400">
-                    {millimesToLabel(
-                      Number((s.paid as { amountMillimes?: number })?.amountMillimes) || 0,
-                    )}
-                  </td>
-                  <td
-                    className={cn(
-                      'py-3 tabular-nums font-medium',
-                      owedMillimes > 0 ? 'text-red-600 dark:text-red-400' : undefined,
-                    )}
-                  >
-                    {millimesToLabel(owedMillimes)}
-                  </td>
-                </tr>
-              )
-              })}
-            </FinanceTable>
-          </div>
-        </section>
+        <DataTable
+          rows={suppliers}
+          columns={payableColumns}
+          rowKey={(s) => String(s.id)}
+          title={payablesTitle}
+          onRowClick={(s) => navigate(`/app/products/achats/fournisseurs/${String(s.id)}`)}
+          aria-label={payablesTitle}
+        />
       )}
 
       {canManage ? (
