@@ -3,6 +3,7 @@ import { Select as SelectPrimitive } from "radix-ui"
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 
 import { cn } from "../cn"
+import { mergeRefs, useAlItemStagger } from "../motion/use-al-item-stagger"
 
 function Select({
   ...props
@@ -92,11 +93,14 @@ function SelectContent({
   avoidCollisions = true,
   collisionPadding = 8,
   onEscapeKeyDown,
+  ref,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  const staggerRef = useAlItemStagger<HTMLDivElement>()
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
+        ref={mergeRefs(staggerRef, ref)}
         data-slot="select-content"
         data-al-pop=""
         position={position}

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui'
 
 import { cn } from '../cn'
+import { mergeRefs, useAlItemStagger } from '../motion/use-al-item-stagger'
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -15,11 +16,14 @@ function ContextMenuTrigger({
 
 function ContextMenuContent({
   className,
+  ref,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
+  const staggerRef = useAlItemStagger<HTMLDivElement>()
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
+        ref={mergeRefs(staggerRef, ref)}
         data-slot="context-menu-content"
         data-al-pop=""
         className={cn(

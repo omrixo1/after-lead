@@ -14,20 +14,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Nav drawer (tablet/phone): 250 ms slide + backdrop fade, emphasized ease */
-.nav-drawer-sheet[data-al-sheet]:not([data-state='closed']) {
-  animation-duration: 250ms !important;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0, 1) !important;
-}
-.nav-drawer-sheet[data-al-sheet][data-state='closed'] {
-  animation-duration: 200ms !important;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0, 1) !important;
-}
-[data-slot='sheet-overlay']:has(+ [data-al-sheet].nav-drawer-sheet) {
-  animation-duration: 250ms !important;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0, 1) !important;
-}
-
 /* Expédition scan station — breathing ready-dot + error-count pulse */
 @keyframes exp-breathe {
   0%,
@@ -381,21 +367,10 @@
   --radius-nav: 13px;
   --panel-inset: 4px;
 
-  /* Motion §9 */
-  --motion-duration-micro: 120ms;
-  --motion-duration-fast: 150ms;
-  --motion-duration-base: 200ms;
-  --motion-duration-control: 400ms;
-  --motion-duration-slow: 450ms;
+  /* Motion tokens live in @afterlead/ui motion.css — merchant-only extras below. */
   --motion-duration-layout: 450ms;
   --motion-ease-micro: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --motion-ease-enter: cubic-bezier(0.2, 0.8, 0, 1);
   --motion-ease-layout: cubic-bezier(0.2, 0.8, 0, 1);
-  --motion-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --motion-ease-emphasized: cubic-bezier(0.2, 0.8, 0, 1);
-  --motion-ease-control: cubic-bezier(0.2, 0.8, 0, 1);
-  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --motion-press-scale: 0.97;
 
   /* AppTopbar — erpShellChromeHeaderRowClass (min-h-[52px] + py-2) */
   --topbar-height: 52px;

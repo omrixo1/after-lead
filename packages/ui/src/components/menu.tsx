@@ -3,6 +3,7 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import { CheckIcon, ChevronRightIcon, MoreHorizontal, SearchIcon } from 'lucide-react'
 
 import { cn } from '../cn'
+import { mergeRefs, useAlItemStagger } from '../motion/use-al-item-stagger'
 
 /**
  * Menu déroulant canonique @afterlead/ui (⋯ et menus d'actions).
@@ -172,6 +173,7 @@ function DropdownMenuContent({
   avoidCollisions = true,
   collisionPadding = 8,
   onEscapeKeyDown,
+  ref: contentRef,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
   /** Force la recherche (true) ou la désactive (false) ; défaut : au-delà de 8 items. */
@@ -180,6 +182,7 @@ function DropdownMenuContent({
   const strings = React.useContext(MenuStringsContext)
   const [query, setQuery] = React.useState('')
   const inputRef = React.useRef<HTMLInputElement | null>(null)
+  const staggerRef = useAlItemStagger<HTMLDivElement>()
   const nodes = React.useMemo(() => withDestructiveLast(flattenMenuChildren(children)), [children])
   const showSearch = searchable ?? countMenuItems(nodes) > MENU_SEARCH_THRESHOLD
   const q = query.trim().toLowerCase()
@@ -194,6 +197,7 @@ function DropdownMenuContent({
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
+        ref={mergeRefs(staggerRef, contentRef)}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         align={align}
@@ -371,9 +375,15 @@ function DropdownMenuSubTrigger({
   )
 }
 
-function DropdownMenuSubContent({ className, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+function DropdownMenuSubContent({
+  className,
+  ref,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+  const staggerRef = useAlItemStagger<HTMLDivElement>()
   return (
     <DropdownMenuPrimitive.SubContent
+      ref={mergeRefs(staggerRef, ref)}
       data-slot="dropdown-menu-sub-content"
       className={cn(
         'z-50 min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-2xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop',
