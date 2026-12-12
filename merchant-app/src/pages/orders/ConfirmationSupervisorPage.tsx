@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { formatMoney } from '@afterlead/shared'
 import { TrendingDown, TrendingUp } from 'lucide-react'
 import { KpiBoardSkeleton } from '@/components/skeletons/page-skeletons'
@@ -14,6 +14,9 @@ import {
   supervisorReleaseLock,
   type SupervisorBoard,
 } from '@/lib/confirmation-api'
+
+type UpsellLeaderRow = Awaited<ReturnType<typeof fetchUpsellLeaderboard>>[number]
+type SupervisorAgentRow = SupervisorBoard['agents'][number]
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { apiMessageText } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -22,7 +25,8 @@ import { fetchUpsellLeaderboard } from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
 import { PriorityCriteriaDialog } from '@/pages/orders/confirmation-priority-criteria'
 import { formatAppTime } from '@/lib/date-format'
-import { Avatar, Button, Card, KpiCard, PageHeader, StatusBadge } from '@afterlead/ui'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
+import { Avatar, Button, KpiCard, PageHeader, StatusBadge } from '@afterlead/ui'
 
 function fmtMs(ms: number | null | undefined) {
   if (ms == null || !Number.isFinite(ms)) return '—'
@@ -89,6 +93,229 @@ export function ConfirmationSupervisorPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, canSupervise])
+
+  const leaderboardColumns = useMemo((): Array<DataTableColumn<UpsellLeaderRow>> => {
+    return [
+      {
+        id: 'rank',
+        header: '#',
+        align: 'end',
+        cell: (row) => row.rank,
+      },
+      { id: 'agent', header: t('supervision.col.agent'), primary: true, cell: (row) => row.name },
+      {
+        id: 'points',
+        header: t('supervision.col.points'),
+        align: 'end',
+        cell: (row) => Math.round(row.points),
+      },
+      {
+        id: 'addedValue',
+        header: t('supervision.col.addedValue'),
+        align: 'end',
+        cell: (row) => formatMoney(row.addedValueTnd),
+      },
+      {
+        id: 'offerAccept',
+        header: t('supervision.col.offerAccept'),
+        align: 'end',
+        cell: (row) => (row.offerAcceptRate != null ? `${row.offerAcceptRate}%` : '—'),
+      },
+      {
+        id: 'upsellReturn',
+        header: t('supervision.col.upsellReturn'),
+        align: 'end',
+        cell: (row) => (row.upsoldReturnRate != null ? `${row.upsoldReturnRate}%` : '—'),
+      },
+    ]
+  }, [t])
+
+  const agentColumns = useMemo((): Array<DataTableColumn<SupervisorAgentRow>> => {
+    return [
+      {
+        id: 'agent',
+        header: t('supervision.col.agent'),
+        cell: (a) => (
+          <span className="flex items-center gap-2 font-medium">
+            <Avatar
+              name={a.name}
+              size="sm"
+              presence={a.status === 'ONLINE' ? 'online' : a.status === 'PAUSE' ? 'pause' : 'offline'}
+            />
+            {a.name}
+          </span>
+        ),
+      },
+      {
+        id: 'level',
+        header: t('supervision.col.level'),
+        secondary: true,
+        cell: (a) => (
+          <AgentTierBadge
+            tier={a.agentTier ?? 'N'}
+            score={a.agentScore}
+            deliveryRate={a.deliveryRate}
+            pinned={a.tierPinned}
+          />
+        ),
+      },
+      {
+        id: 'status',
+        header: t('supervision.col.status'),
+        cell: (a) => (
+          <StatusBadge tone={a.status === 'ONLINE' ? 'green' : a.status === 'PAUSE' ? 'amber' : 'neutral'}>
+            {statusLabel(t, a.status)}
+          </StatusBadge>
+        ),
+      },
+      {
+        id: 'order',
+        header: t('supervision.col.order'),
+        secondary: true,
+        cell: (a) =>
+          a.currentOrder ? (
+            <span className="tabular-nums">
+              {formatOrderRef(a.currentOrder.externalNumber, a.currentOrder.id)} · {fmtMs(a.currentOrder.sinceMs)}
+            </span>
+          ) : (
+            <span className={dt.tertiary}>—</span>
+          ),
+      },
+      {
+        id: 'processed',
+        header: t('supervision.col.processed'),
+        align: 'end',
+        cell: (a) => <span className={dt.nums}>{a.processedToday}</span>,
+      },
+      {
+        id: 'confirmed',
+        header: t('supervision.col.confirmed'),
+        align: 'end',
+        cell: (a) => <span className={dt.nums}>{a.confirmedToday}</span>,
+      },
+      {
+        id: 'rate',
+        header: t('supervision.col.rate'),
+        align: 'end',
+        cell: (a) => (a.confirmationRate != null ? `${a.confirmationRate}%` : '—'),
+      },
+      {
+        id: 'delivery',
+        header: t('supervision.col.delivery'),
+        align: 'end',
+        cell: (a) => (a.deliveryRate != null ? `${Math.round(a.deliveryRate * 100)}%` : '—'),
+      },
+      {
+        id: 'score',
+        header: t('supervision.col.score'),
+        align: 'end',
+        cell: (a) =>
+          a.agentScore != null ? (
+            <span
+              className="inline-flex items-center justify-end gap-1"
+              title={
+                a.scoreTrend != null
+                  ? t('supervision.scoreTrend', {
+                      delta: `${a.scoreTrend >= 0 ? '+' : ''}${Math.round(a.scoreTrend)}`,
+                    })
+                  : undefined
+              }
+            >
+              {Math.round(a.agentScore)}
+              {a.scoreTrend != null && a.scoreTrend >= 2 ? (
+                <TrendingUp className="size-3.5 text-success-strong" aria-label={t('supervision.trendUp')} />
+              ) : a.scoreTrend != null && a.scoreTrend <= -2 ? (
+                <TrendingDown className="size-3.5 text-critical-strong" aria-label={t('supervision.trendDown')} />
+              ) : null}
+            </span>
+          ) : (
+            '—'
+          ),
+      },
+      {
+        id: 'handle',
+        header: t('supervision.col.handle'),
+        align: 'end',
+        secondary: true,
+        cell: (a) => fmtMs(a.avgHandleTimeMs),
+      },
+      {
+        id: 'perHour',
+        header: t('supervision.col.perHour'),
+        align: 'end',
+        secondary: true,
+        cell: (a) => a.callsPerHour,
+      },
+      {
+        id: 'timeToday',
+        header: t('supervision.col.timeToday'),
+        align: 'end',
+        secondary: true,
+        cell: (a) => (
+          <span className={cn('text-body-xs', dt.secondary)} title={t('supervision.timeSplit')}>
+            {fmtMs((a as { onlineMsToday?: number }).onlineMsToday)} / {fmtMs(a.pauseMsToday)} /{' '}
+            {fmtMs((a as { offlineMsToday?: number }).offlineMsToday)}
+          </span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: t('supervision.col.actions'),
+        cell: (a) => (
+          <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
+            {a.currentOrder ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  if (!token || !a.currentOrder) return
+                  setBusy(true)
+                  void supervisorReleaseLock(token, a.currentOrder.id)
+                    .then(() => reload())
+                    .finally(() => setBusy(false))
+                }}
+              >
+                {t('supervision.release')}
+              </Button>
+            ) : null}
+            {a.status === 'ONLINE' ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  if (!token) return
+                  setBusy(true)
+                  void supervisorForcePresence(token, a.userId, 'PAUSE', 'other')
+                    .then(() => reload())
+                    .finally(() => setBusy(false))
+                }}
+              >
+                {t('supervision.forcePause')}
+              </Button>
+            ) : null}
+            {a.status !== 'OFFLINE' ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  if (!token) return
+                  setBusy(true)
+                  void supervisorForcePresence(token, a.userId, 'OFFLINE')
+                    .then(() => reload())
+                    .finally(() => setBusy(false))
+                }}
+              >
+                {t('supervision.forceOffline')}
+              </Button>
+            ) : null}
+          </div>
+        ),
+      },
+    ]
+  }, [busy, reload, t, token])
 
   if (!canSupervise) {
     return <Navigate to="/app/orders/confirmation" replace />
@@ -181,221 +408,25 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       {leaderboard.length > 0 ? (
-        <Card className="overflow-x-auto p-0">
-          <div className="border-b border-surface-border-subtle px-3 py-2 text-body-md dark:border-white/[0.06]">
-            {t('supervision.leaderboard.title')}
-          </div>
-          <table className="w-full text-start text-heading-md">
-            <thead className="border-b border-surface-border bg-white/85 text-body-xs uppercase tracking-[0.04em] text-content-secondary backdrop-blur-md dark:border-white/[0.08] dark:bg-surface-2/85">
-              <tr>
-                <th className="px-3 py-2">#</th>
-                <th className="px-3 py-2">{t('supervision.col.agent')}</th>
-                <th className="px-3 py-2 text-end">{t('supervision.col.points')}</th>
-                <th className="px-3 py-2 text-end">{t('supervision.col.addedValue')}</th>
-                <th className="px-3 py-2 text-end">{t('supervision.col.offerAccept')}</th>
-                <th className="px-3 py-2 text-end">{t('supervision.col.upsellReturn')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {leaderboard.map((row) => (
-                <tr key={row.agentUserId} className="border-t border-surface-border-subtle">
-                  <td className="px-3 py-2 tabular-nums">{row.rank}</td>
-                  <td className="px-3 py-2 font-medium">{row.name}</td>
-                  <td className="px-3 py-2 text-end tabular-nums">{Math.round(row.points)}</td>
-                  <td className="px-3 py-2 text-end tabular-nums">
-                    {formatMoney(row.addedValueTnd)}
-                  </td>
-                  <td className="px-3 py-2 text-end tabular-nums">
-                    {row.offerAcceptRate != null ? `${row.offerAcceptRate}%` : '—'}
-                  </td>
-                  <td className="px-3 py-2 text-end tabular-nums">
-                    {row.upsoldReturnRate != null ? `${row.upsoldReturnRate}%` : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <DataTable
+          title={t('supervision.leaderboard.title')}
+          rows={leaderboard}
+          columns={leaderboardColumns}
+          rowKey={(row) => row.agentUserId}
+          rankOf={(row) => row.rank}
+          pageSize={Math.max(leaderboard.length, 1)}
+          aria-label={t('supervision.leaderboard.title')}
+        />
       ) : null}
 
-      <Card className="overflow-x-auto p-0">
-        <table className="w-full text-start text-body-md">
-          <thead className="sticky top-0 border-b border-surface-border bg-white/85 text-body-xs uppercase tracking-[0.04em] text-content-secondary backdrop-blur-md dark:border-white/[0.08] dark:bg-surface-2/85">
-            <tr>
-              <th className="px-3 py-2">{t('supervision.col.agent')}</th>
-              <th className="px-3 py-2">{t('supervision.col.level')}</th>
-              <th className="px-3 py-2">{t('supervision.col.status')}</th>
-              <th className="px-3 py-2">{t('supervision.col.order')}</th>
-              <th className="px-3 py-2 text-end">{t('supervision.col.processed')}</th>
-              <th className="px-3 py-2 text-end">{t('supervision.col.confirmed')}</th>
-              <th className="px-3 py-2 text-end">{t('supervision.col.rate')}</th>
-              <th className="px-3 py-2 text-end">{t('supervision.col.delivery')}</th>
-              <th className="px-3 py-2 text-end">{t('supervision.col.score')}</th>
-              <th className="px-3 py-2 text-end">{t('supervision.col.handle')}</th>
-              <th className="px-3 py-2 text-end">{t('supervision.col.perHour')}</th>
-              <th className="px-3 py-2 text-end">{t('supervision.col.timeToday')}</th>
-              <th className="px-3 py-2">{t('supervision.col.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {board.agents.length === 0 ? (
-              <tr>
-                <td colSpan={13} className={cn('px-3 py-8 text-center text-body-md', dt.secondary)}>
-                  {t('supervision.noAgents')}
-                </td>
-              </tr>
-            ) : (
-              board.agents.map((a) => (
-                <tr key={a.userId} className="border-t border-surface-border-subtle">
-                  <td className="px-3 py-2">
-                    <span className="flex items-center gap-2 font-medium">
-                      <Avatar
-                        name={a.name}
-                        size="sm"
-                        presence={
-                          a.status === 'ONLINE'
-                            ? 'online'
-                            : a.status === 'PAUSE'
-                              ? 'pause'
-                              : 'offline'
-                        }
-                      />
-                      {a.name}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2">
-                    <AgentTierBadge
-                      tier={a.agentTier ?? 'N'}
-                      score={a.agentScore}
-                      deliveryRate={a.deliveryRate}
-                      pinned={a.tierPinned}
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <StatusBadge
-                      tone={
-                        a.status === 'ONLINE'
-                          ? 'green'
-                          : a.status === 'PAUSE'
-                            ? 'amber'
-                            : 'neutral'
-                      }
-                    >
-                      {statusLabel(t, a.status)}
-                    </StatusBadge>
-                  </td>
-                  <td className="px-3 py-2">
-                    {a.currentOrder ? (
-                      <span className="tabular-nums">
-                        {formatOrderRef(a.currentOrder.externalNumber, a.currentOrder.id)} ·{' '}
-                        {fmtMs(a.currentOrder.sinceMs)}
-                      </span>
-                    ) : (
-                      <span className={dt.tertiary}>—</span>
-                    )}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{a.processedToday}</td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{a.confirmedToday}</td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    {a.confirmationRate != null ? `${a.confirmationRate}%` : '—'}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    {a.deliveryRate != null ? `${Math.round(a.deliveryRate * 100)}%` : '—'}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    {a.agentScore != null ? (
-                      <span
-                        className="inline-flex items-center justify-end gap-1"
-                        title={
-                          a.scoreTrend != null
-                            ? t('supervision.scoreTrend', {
-                                delta: `${a.scoreTrend >= 0 ? '+' : ''}${Math.round(a.scoreTrend)}`,
-                              })
-                            : undefined
-                        }
-                      >
-                        {Math.round(a.agentScore)}
-                        {a.scoreTrend != null && a.scoreTrend >= 2 ? (
-                          <TrendingUp className="size-3.5 text-success-strong" aria-label={t('supervision.trendUp')} />
-                        ) : a.scoreTrend != null && a.scoreTrend <= -2 ? (
-                          <TrendingDown className="size-3.5 text-critical-strong" aria-label={t('supervision.trendDown')} />
-                        ) : null}
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    {fmtMs(a.avgHandleTimeMs)}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{a.callsPerHour}</td>
-                  <td
-                    className={cn('px-3 py-2 text-end text-body-xs tabular-nums', dt.nums, dt.secondary)}
-                  >
-                    <span title={t('supervision.timeSplit')}>
-                      {fmtMs((a as { onlineMsToday?: number }).onlineMsToday)} /{' '}
-                      {fmtMs(a.pauseMsToday)} /{' '}
-                      {fmtMs((a as { offlineMsToday?: number }).offlineMsToday)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1">
-                      {a.currentOrder ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => {
-                            if (!token || !a.currentOrder) return
-                            setBusy(true)
-                            void supervisorReleaseLock(token, a.currentOrder.id)
-                              .then(() => reload())
-                              .finally(() => setBusy(false))
-                          }}
-                        >
-                          {t('supervision.release')}
-                        </Button>
-                      ) : null}
-                      {a.status === 'ONLINE' ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => {
-                            if (!token) return
-                            setBusy(true)
-                            void supervisorForcePresence(token, a.userId, 'PAUSE', 'other')
-                              .then(() => reload())
-                              .finally(() => setBusy(false))
-                          }}
-                        >
-                          {t('supervision.forcePause')}
-                        </Button>
-                      ) : null}
-                      {a.status !== 'OFFLINE' ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => {
-                            if (!token) return
-                            setBusy(true)
-                            void supervisorForcePresence(token, a.userId, 'OFFLINE')
-                              .then(() => reload())
-                              .finally(() => setBusy(false))
-                          }}
-                        >
-                          {t('supervision.forceOffline')}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </Card>
+      <DataTable
+        rows={board.agents}
+        columns={agentColumns}
+        rowKey={(a) => a.userId}
+        pageSize={Math.max(board.agents.length, 1)}
+        emptyTitle={t('supervision.noAgents')}
+        aria-label={t('supervision.title')}
+      />
       <p className={cn('text-body-xs', dt.tertiary)}>
         {t('supervision.footer', {
           time: formatAppTime(board.at),

@@ -47,6 +47,7 @@ import {
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { useFreshIds, useRetainedValue } from '@afterlead/ui'
@@ -868,6 +869,140 @@ export function ScanBatchModal({
     onRowsChange,
   ])
 
+  const scanColumns = useMemo((): Array<DataTableColumn<ScanBatchRow>> => {
+    return [
+      {
+        id: 'rank',
+        header: '#',
+        cell: (r) => (
+          <span className="text-neutral-400">{rows.length - rows.findIndex((x) => x.id === r.id)}</span>
+        ),
+      },
+      {
+        id: 'ref',
+        header: t('scanUi.col.ref'),
+        cell: (r) => <span className="font-mono font-medium">{scanRowRefLabel(r)}</span>,
+      },
+      {
+        id: 'customer',
+        header: t('scanUi.col.customer'),
+        cell: (r) => <span className="max-w-[140px] truncate">{r.customerName || '—'}</span>,
+      },
+      { id: 'phone', header: t('scanUi.col.phone'), cell: (r) => r.phone || '—' },
+      {
+        id: 'governorate',
+        header: t('scanUi.col.governorate'),
+        cell: (r) => governorateLabel(r.governorate, locale) || '—',
+      },
+      {
+        id: 'products',
+        header: t('scanUi.col.products'),
+        cell: (r) => (
+          <span className="max-w-[180px] truncate" title={r.productsSummary}>
+            {r.productsSummary || '—'}
+          </span>
+        ),
+      },
+      {
+        id: 'total',
+        header: t('scanUi.col.total'),
+        align: 'end',
+        cell: (r) => money(r.total, r.currency),
+      },
+      { id: 'status', header: t('scanUi.col.currentStatus'), cell: (r) => r.statusLabel || '—' },
+      {
+        id: 'verification',
+        header: t('scanUi.col.verification'),
+        cell: (r) => {
+          const v = verificationLabel(r.verification, r.message, t)
+          return (
+            <span
+              className={cn(
+                'font-medium',
+                v.tone === 'ok' && 'text-emerald-700 dark:text-emerald-300',
+                v.tone === 'warn' && 'text-amber-700 dark:text-amber-300',
+                v.tone === 'err' && 'text-red-700 dark:text-red-300',
+              )}
+            >
+              {v.text}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'actions',
+        header: '',
+        cell: (r) => (
+          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            {r.verification === 'not_found' ||
+            r.verification === 'wrong_status' ||
+            r.verification === 'revoked' ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void processRawRef.current(r.raw, { force: true })}
+                className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline disabled:opacity-40 dark:text-neutral-200"
+              >
+                {t('scanUi.retry')}
+              </button>
+            ) : null}
+            {r.orderId ? (
+              <button
+                type="button"
+                className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+                onClick={() => {
+                  window.location.assign(`/app/orders?order=${encodeURIComponent(r.orderId!)}`)
+                }}
+              >
+                {t('scanUi.view')}
+              </button>
+            ) : null}
+            {r.orderId || r.raw ? (
+              <button
+                type="button"
+                className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+                onClick={() => {
+                  window.dispatchEvent(
+                    new CustomEvent('erp:open-package-lookup', {
+                      detail: { code: r.raw || r.externalNumber || r.orderId },
+                    }),
+                  )
+                }}
+              >
+                {t('scanUi.identify')}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              aria-label={t('scanUi.remove')}
+              onClick={() => onRowsChange((prev) => prev.filter((x) => x.id !== r.id))}
+              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-white/10"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ),
+      },
+    ]
+  }, [busy, locale, onRowsChange, rows, t])
+
+  const scanRowClassName = useCallback(
+    (r: ScanBatchRow) =>
+      cn(
+        freshRowIds.has(r.id) && 'motion-row-enter',
+        r.flash && 'bg-amber-100 dark:bg-amber-950/50',
+        r.verification === 'ok' && 'bg-emerald-50/40 dark:bg-emerald-950/20',
+        (r.verification === 'cancelled' ||
+          r.verification === 'revoked' ||
+          r.verification === 'not_found' ||
+          r.verification === 'other_workspace' ||
+          r.verification === 'label_stale' ||
+          r.verification === 'wrong_status') &&
+          'bg-red-50/50 dark:bg-red-950/20',
+      ),
+    [freshRowIds],
+  )
+
   const scanTitle =
     mode === 'pack' ? t('scanUi.titlePack') : mode === 'manifest' ? t('orders.scanPickupTitle') : t('scanUi.titleReturns')
   const scanCounts = [
@@ -998,130 +1133,17 @@ export function ScanBatchModal({
           </div>
         ) : null}
 
-        {/* Table */}
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[900px] text-left text-[12.5px]">
-            <thead className="sticky top-0 z-[1] border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-[#1a1a1a]">
-              <tr>
-                <th className="px-2 py-2 font-medium">#</th>
-                <th className="px-2 py-2 font-medium">{t('scanUi.col.ref')}</th>
-                <th className="px-2 py-2 font-medium">{t('scanUi.col.customer')}</th>
-                <th className="px-2 py-2 font-medium">{t('scanUi.col.phone')}</th>
-                <th className="px-2 py-2 font-medium">{t('scanUi.col.governorate')}</th>
-                <th className="px-2 py-2 font-medium">{t('scanUi.col.products')}</th>
-                <th className="px-2 py-2 text-end font-medium">{t('scanUi.col.total')}</th>
-                <th className="px-2 py-2 font-medium">{t('scanUi.col.currentStatus')}</th>
-                <th className="px-2 py-2 font-medium">{t('scanUi.col.verification')}</th>
-                <th className="w-10 px-2 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="px-3 py-10 text-center text-neutral-400">
-                    {t('scanUi.empty')}
-                  </td>
-                </tr>
-              ) : (
-                rows.map((r, i) => {
-                  const v = verificationLabel(r.verification, r.message, t)
-                  return (
-                    <tr
-                      key={r.id}
-                      className={cn(
-                        'border-b border-neutral-100 dark:border-white/5',
-                        freshRowIds.has(r.id) && 'motion-row-enter',
-                        r.flash && 'bg-amber-100 dark:bg-amber-950/50',
-                        r.verification === 'ok' && 'bg-emerald-50/40 dark:bg-emerald-950/20',
-                        (r.verification === 'cancelled' ||
-                          r.verification === 'revoked' ||
-                          r.verification === 'not_found' ||
-                          r.verification === 'other_workspace' ||
-                          r.verification === 'label_stale' ||
-                          r.verification === 'wrong_status') &&
-                          'bg-red-50/50 dark:bg-red-950/20',
-                      )}
-                    >
-                      <td className="px-2 py-2 tabular-nums text-neutral-400">{rows.length - i}</td>
-                      <td className="px-2 py-2 font-mono font-medium">{scanRowRefLabel(r)}</td>
-                      <td className="max-w-[140px] truncate px-2 py-2">{r.customerName || '—'}</td>
-                      <td className="px-2 py-2 tabular-nums">{r.phone || '—'}</td>
-                      <td className="px-2 py-2">{governorateLabel(r.governorate, locale) || '—'}</td>
-                      <td className="max-w-[180px] truncate px-2 py-2" title={r.productsSummary}>
-                        {r.productsSummary || '—'}
-                      </td>
-                      <td className="px-2 py-2 text-end tabular-nums">{money(r.total, r.currency)}</td>
-                      <td className="px-2 py-2">{r.statusLabel || '—'}</td>
-                      <td
-                        className={cn(
-                          'px-2 py-2 font-medium',
-                          v.tone === 'ok' && 'text-emerald-700 dark:text-emerald-300',
-                          v.tone === 'warn' && 'text-amber-700 dark:text-amber-300',
-                          v.tone === 'err' && 'text-red-700 dark:text-red-300',
-                        )}
-                      >
-                        {v.text}
-                      </td>
-                      <td className="px-2 py-2">
-                        <div className="flex items-center gap-1">
-                          {r.verification === 'not_found' ||
-                          r.verification === 'wrong_status' ||
-                          r.verification === 'revoked' ? (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void processRawRef.current(r.raw, { force: true })}
-                              className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline disabled:opacity-40 dark:text-neutral-200"
-                            >
-                              {t('scanUi.retry')}
-                            </button>
-                          ) : null}
-                          {r.orderId ? (
-                            <button
-                              type="button"
-                              className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
-                              onClick={() => {
-                                window.location.assign(
-                                  `/app/orders?order=${encodeURIComponent(r.orderId!)}`,
-                                )
-                              }}
-                            >
-                              {t('scanUi.view')}
-                            </button>
-                          ) : null}
-                          {r.orderId || r.raw ? (
-                            <button
-                              type="button"
-                              className="rounded-md px-1.5 py-0.5 text-body-xs text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
-                              onClick={() => {
-                                window.dispatchEvent(
-                                  new CustomEvent('erp:open-package-lookup', {
-                                    detail: {
-                                      code: r.raw || r.externalNumber || r.orderId,
-                                    },
-                                  }),
-                                )
-                              }}
-                            >
-                              {t('scanUi.identify')}
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            aria-label={t('scanUi.remove')}
-                            onClick={() => onRowsChange((prev) => prev.filter((x) => x.id !== r.id))}
-                            className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-white/10"
-                          >
-                            <X className="size-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
+          <DataTable
+            className="h-full min-w-[900px] rounded-none border-0 shadow-none"
+            rows={rows}
+            columns={scanColumns}
+            rowKey={(r) => r.id}
+            pageSize={Math.max(rows.length, 1)}
+            emptyTitle={t('scanUi.empty')}
+            rowClassName={scanRowClassName}
+            aria-label={scanTitle}
+          />
         </div>
 
         {(ignored > 0 && okIds.length > 0) ||

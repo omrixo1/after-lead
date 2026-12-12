@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { formatMoney } from '@afterlead/shared'
 import { Link } from 'react-router-dom'
 
@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/auth-context'
 import { KpiBoardSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { fetchMyUpsellHistory } from '@/lib/upsell-points-api'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Card, PageHeader } from '@afterlead/ui'
 
 const KINDS = new Set([
@@ -29,6 +30,39 @@ export function MyUpsellPointsPage() {
     null,
   )
   const [error, setError] = useState<string | null>(null)
+
+  const historyColumns = useMemo((): Array<DataTableColumn<NonNullable<typeof data>['rows'][number]>> => {
+    if (!data) return []
+    return [
+      {
+        id: 'order',
+        header: t('upsell.points.col.order'),
+        cell: (r) => (
+          <Link
+            to={`/app/orders?q=${encodeURIComponent(r.externalNumber || r.orderId)}`}
+            className="font-medium hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {r.externalNumber || r.orderId.slice(0, 8)}
+          </Link>
+        ),
+      },
+      { id: 'type', header: t('upsell.points.col.type'), cell: (r) => kindLabel(r.kind) },
+      {
+        id: 'value',
+        header: t('upsell.points.col.value'),
+        align: 'end',
+        cell: (r) => formatMoney(r.addedValueTnd),
+      },
+      {
+        id: 'points',
+        header: t('upsell.points.col.points'),
+        align: 'end',
+        cell: (r) => r.points.toFixed(1),
+      },
+      { id: 'status', header: t('upsell.points.col.status'), cell: (r) => statusLabel(r.status) },
+    ]
+  }, [data, kindLabel, statusLabel, t])
 
   useEffect(() => {
     if (!token) return
@@ -76,48 +110,14 @@ export function MyUpsellPointsPage() {
               })}
             </p>
           ) : null}
-          <Card className="overflow-hidden p-0">
-            <table className="w-full text-body-md">
-              <thead>
-                <tr className="border-b text-start text-body-xs uppercase text-content-secondary">
-                  <th className="px-3 py-2">{t('upsell.points.col.order')}</th>
-                  <th className="px-3 py-2">{t('upsell.points.col.type')}</th>
-                  <th className="px-3 py-2 text-end">{t('upsell.points.col.value')}</th>
-                  <th className="px-3 py-2 text-end">{t('upsell.points.col.points')}</th>
-                  <th className="px-3 py-2">{t('upsell.points.col.status')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((r) => (
-                  <tr key={r.id} className="border-b last:border-0">
-                    <td className="px-3 py-2">
-                      <Link
-                        to={`/app/orders?q=${encodeURIComponent(r.externalNumber || r.orderId)}`}
-                        className="font-medium hover:underline"
-                      >
-                        {r.externalNumber || r.orderId.slice(0, 8)}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2">{kindLabel(r.kind)}</td>
-                    <td className="px-3 py-2 text-end tabular-nums">
-                      {formatMoney(r.addedValueTnd)}
-                    </td>
-                    <td className="px-3 py-2 text-end tabular-nums">
-                      {r.points.toFixed(1)}
-                    </td>
-                    <td className="px-3 py-2">{statusLabel(r.status)}</td>
-                  </tr>
-                ))}
-                {!data.rows.length ? (
-                  <tr>
-                    <td colSpan={5} className="px-3 py-8 text-center text-content-secondary">
-                      {t('upsell.points.empty')}
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </Card>
+          <DataTable
+            rows={data.rows}
+            columns={historyColumns}
+            rowKey={(r) => r.id}
+            pageSize={Math.max(data.rows.length, 1)}
+            emptyTitle={t('upsell.points.empty')}
+            aria-label={t('upsell.points.myPoints')}
+          />
         </>
       ) : null}
     </div>

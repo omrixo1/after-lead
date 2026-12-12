@@ -5,6 +5,7 @@ import { Check, ChevronDown, RefreshCw } from 'lucide-react'
 
 import { APP_SEARCH_INPUT_PROPS, Button, Input, toast } from '@afterlead/ui'
 
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SearchResults } from '@/components/ui/search-results'
 
@@ -114,6 +115,90 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   const counts = data?.counts
 
+  const linkColumns = useMemo((): Array<DataTableColumn<ShipperLinkRow>> => {
+    const opts = optionsQ.data?.options ?? []
+    const optionsLoading = optionsQ.isPending
+    const linkBusy = link.isPending
+    return [
+      {
+        id: 'product',
+        header: t('shipperProducts.col.product'),
+        hasSubtitle: true,
+        cell: (row) => (
+          <DataTableIdentity name={row.productTitle} subtitle={row.variantTitle ?? undefined} />
+        ),
+      },
+      {
+        id: 'sku',
+        header: t('shipperProducts.col.sku'),
+        cell: (row) => (
+          <span className="font-mono text-body-sm" dir="ltr">
+            {row.sku || '—'}
+          </span>
+        ),
+      },
+      {
+        id: 'shipper',
+        header: t('shipperProducts.col.shipper'),
+        cell: (row) => {
+          const name = row.variantTitle ? `${row.productTitle} — ${row.variantTitle}` : row.productTitle
+          const current = row.shipper?.mappingId ?? ''
+          return (
+            <>
+              {canManage ? (
+                <ShipperLinkPicker
+                  value={current}
+                  options={opts}
+                  variantId={row.variantId}
+                  optionsLoading={optionsLoading}
+                  busy={linkBusy}
+                  noneLabel={row.shipper ? t('shipperProducts.link.none') : t('shipperProducts.link.choose')}
+                  chooseLabel={t('shipperProducts.link.choose')}
+                  ariaLabel={t('shipperProducts.link.aria', { name })}
+                  onChange={(mappingId) => link.mutate({ variantId: row.variantId, mappingId })}
+                />
+              ) : (
+                <span>{row.shipper ? [row.shipper.name, row.shipper.sku].filter(Boolean).join(' · ') : '—'}</span>
+              )}
+              {row.shipper?.manual ? (
+                <div className="mt-1 text-body-xs text-neutral-500">{t('shipperProducts.link.manual')}</div>
+              ) : null}
+            </>
+          )
+        },
+      },
+      {
+        id: 'status',
+        header: t('shipperProducts.col.status'),
+        cell: (row) => {
+          const hint =
+            row.status === 'not_created'
+              ? t('shipperProducts.statusHint.notCreated', { sku: row.sku ?? '' })
+              : row.status === 'sku_missing'
+                ? t('shipperProducts.statusHint.skuMissing')
+                : row.status === 'duplicate'
+                  ? t('shipperProducts.statusHint.duplicate', { sku: row.sku ?? '' })
+                  : null
+          return (
+            <>
+              <span
+                className={cn(
+                  'inline-block rounded-md px-1.5 py-0.5 text-[11.5px] font-medium',
+                  STATUS_TONE[row.status],
+                )}
+              >
+                {t(STATUS_LABEL[row.status])}
+              </span>
+              {hint ? (
+                <div className="mt-1 max-w-[220px] text-[11.5px] leading-4 text-neutral-500">{hint}</div>
+              ) : null}
+            </>
+          )
+        },
+      },
+    ]
+  }, [canManage, link, optionsQ.data?.options, optionsQ.isPending, t])
+
   const chips: Array<{ id: Filter; label: string }> = [
     { id: 'all', label: t('shipperProducts.filter.all', { count: counts?.all ?? 0 }) },
     { id: 'linked', label: t('shipperProducts.filter.linked', { count: counts?.linked ?? 0 }) },
@@ -185,31 +270,13 @@ export function ShipperProductLinks({ token, canManage }: { token: string; canMa
           </div>
 
           {data && data.rows.length ? (
-            <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2">
-              <table className="w-full min-w-[640px] text-start text-body-md">
-                <thead>
-                  <tr className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-white/[0.06]">
-                    <th className="px-3 py-2 text-start font-medium">{t('shipperProducts.col.product')}</th>
-                    <th className="px-3 py-2 text-start font-medium">{t('shipperProducts.col.sku')}</th>
-                    <th className="px-3 py-2 text-start font-medium">{t('shipperProducts.col.shipper')}</th>
-                    <th className="px-3 py-2 text-start font-medium">{t('shipperProducts.col.status')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((row) => (
-                    <LinkRow
-                      key={row.variantId}
-                      row={row}
-                      options={optionsQ.data?.options ?? []}
-                      optionsLoading={optionsQ.isPending}
-                      canManage={canManage}
-                      busy={link.isPending}
-                      onLink={(mappingId) => link.mutate({ variantId: row.variantId, mappingId })}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              rows={data.rows}
+              columns={linkColumns}
+              rowKey={(row) => row.variantId}
+              pageSize={Math.max(data.rows.length, 1)}
+              aria-label={t('shipperProducts.title')}
+            />
           ) : (
             <p className="rounded-xl border border-dashed border-neutral-300 px-3.5 py-6 text-center text-body-md text-neutral-500 dark:border-neutral-600">
               {t('shipperProducts.empty')}
@@ -399,67 +466,3 @@ function ShipperLinkPicker({
   )
 }
 
-function LinkRow({
-  row,
-  options,
-  optionsLoading,
-  canManage,
-  busy,
-  onLink,
-}: {
-  row: ShipperLinkRow
-  options: ShipperLinkOption[]
-  optionsLoading: boolean
-  canManage: boolean
-  busy: boolean
-  onLink: (mappingId: string | null) => void
-}) {
-  const { t } = useI18n()
-  const name = row.variantTitle ? `${row.productTitle} — ${row.variantTitle}` : row.productTitle
-  const hint =
-    row.status === 'not_created'
-      ? t('shipperProducts.statusHint.notCreated', { sku: row.sku ?? '' })
-      : row.status === 'sku_missing'
-        ? t('shipperProducts.statusHint.skuMissing')
-        : row.status === 'duplicate'
-          ? t('shipperProducts.statusHint.duplicate', { sku: row.sku ?? '' })
-          : null
-  const current = row.shipper?.mappingId ?? ''
-  return (
-    <tr className="border-b border-neutral-100 last:border-b-0 dark:border-white/[0.06]">
-      <td className="px-3 py-2.5 align-top">
-        <div className="font-medium text-neutral-900 dark:text-neutral-100">{row.productTitle}</div>
-        {row.variantTitle ? <div className="text-body-sm text-neutral-500">{row.variantTitle}</div> : null}
-      </td>
-      <td className="px-3 py-2.5 align-top font-mono text-body-sm" dir="ltr">
-        {row.sku || '—'}
-      </td>
-      <td className="px-3 py-2.5 align-top">
-        {canManage ? (
-          <ShipperLinkPicker
-            value={current}
-            options={options}
-            variantId={row.variantId}
-            optionsLoading={optionsLoading}
-            busy={busy}
-            noneLabel={row.shipper ? t('shipperProducts.link.none') : t('shipperProducts.link.choose')}
-            chooseLabel={t('shipperProducts.link.choose')}
-            ariaLabel={t('shipperProducts.link.aria', { name })}
-            onChange={onLink}
-          />
-        ) : (
-          <span>{row.shipper ? [row.shipper.name, row.shipper.sku].filter(Boolean).join(' · ') : '—'}</span>
-        )}
-        {row.shipper?.manual ? (
-          <div className="mt-1 text-body-xs text-neutral-500">{t('shipperProducts.link.manual')}</div>
-        ) : null}
-      </td>
-      <td className="px-3 py-2.5 align-top">
-        <span className={cn('inline-block rounded-md px-1.5 py-0.5 text-[11.5px] font-medium', STATUS_TONE[row.status])}>
-          {t(STATUS_LABEL[row.status])}
-        </span>
-        {hint ? <div className="mt-1 max-w-[220px] text-[11.5px] leading-4 text-neutral-500">{hint}</div> : null}
-      </td>
-    </tr>
-  )
-}

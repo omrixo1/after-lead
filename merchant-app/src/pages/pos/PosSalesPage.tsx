@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Button } from '@/components/ui/button'
 import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -51,6 +52,45 @@ export function PosSalesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, todayOnly, deviceOnly, deviceKey])
 
+  const saleColumns = useMemo((): Array<DataTableColumn<PosSale>> => {
+    return [
+      {
+        id: 'number',
+        header: t('pos.sales.number'),
+        cell: (s) => (
+          <Link className="font-medium text-primary hover:underline" to={`/app/pos/ventes/${s.id}`}>
+            {s.number}
+          </Link>
+        ),
+      },
+      {
+        id: 'time',
+        header: t('pos.sales.time'),
+        cell: (s) => (
+          <span className="text-neutral-600">{formatAppTime(s.createdAt)}</span>
+        ),
+      },
+      { id: 'customer', header: t('pos.sales.customer'), cell: (s) => s.customerName },
+      {
+        id: 'total',
+        header: t('pos.sales.total'),
+        align: 'end',
+        primary: true,
+        cell: (s) => formatPosMoney(s.total),
+      },
+      {
+        id: 'method',
+        header: t('pos.sales.method'),
+        cell: (s) => (s.paymentMethod === 'CASH' ? t('pos.pay.cash') : t('pos.pay.other')),
+      },
+      {
+        id: 'seller',
+        header: t('pos.sales.seller'),
+        cell: (s) => <span className="text-neutral-600">{s.sellerName ?? '—'}</span>,
+      },
+    ]
+  }, [t])
+
   async function openClose() {
     if (!token) return
     const s = await getPosClose(token, deviceKey)
@@ -76,42 +116,16 @@ export function PosSalesPage() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[720px] text-start text-body-md">
-          <thead className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
-            <tr>
-              <th className="px-3 py-2 font-medium">{t('pos.sales.number')}</th>
-              <th className="px-3 py-2 font-medium">{t('pos.sales.time')}</th>
-              <th className="px-3 py-2 font-medium">{t('pos.sales.customer')}</th>
-              <th className="px-3 py-2 font-medium">{t('pos.sales.total')}</th>
-              <th className="px-3 py-2 font-medium">{t('pos.sales.method')}</th>
-              <th className="px-3 py-2 font-medium">{t('pos.sales.seller')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((s) => (
-              <tr key={s.id} className="border-b border-neutral-100 dark:border-neutral-800">
-                <td className="px-3 py-2">
-                  <Link className="font-medium text-primary hover:underline" to={`/app/pos/ventes/${s.id}`}>
-                    {s.number}
-                  </Link>
-                </td>
-                <td className="px-3 py-2 tabular-nums text-neutral-600">
-                  {formatAppTime(s.createdAt)}
-                </td>
-                <td className="px-3 py-2">{s.customerName}</td>
-                <td className="px-3 py-2 tabular-nums font-medium">{formatPosMoney(s.total)}</td>
-                <td className="px-3 py-2">
-                  {s.paymentMethod === 'CASH' ? t('pos.pay.cash') : t('pos.pay.other')}
-                </td>
-                <td className="px-3 py-2 text-neutral-600">{s.sellerName ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {items.length === 0 ? (
-          <p className="p-8 text-center text-body-md text-neutral-500">{t('pos.sales.empty')}</p>
-        ) : null}
+      <div className="min-h-0 flex-1">
+        <DataTable
+          className="h-full"
+          rows={items}
+          columns={saleColumns}
+          rowKey={(s) => s.id}
+          pageSize={Math.max(items.length, 1)}
+          emptyTitle={t('pos.sales.empty')}
+          aria-label={t('pos.sales.title')}
+        />
       </div>
 
       <Dialog open={closeOpen && summary != null} onOpenChange={setCloseOpen}>

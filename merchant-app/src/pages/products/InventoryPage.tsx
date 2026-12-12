@@ -77,6 +77,7 @@ import {
   StickyTableShell,
   useStickyTableChrome,
 } from '@/components/layout/StickyTableShell'
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 
 type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
@@ -277,8 +278,6 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     return () => window.clearTimeout(t)
   }, [qDraft])
 
-  const allSelected = items.length > 0 && items.every((r) => selected.has(r.variantId))
-
   function openBucketAction(
     row: StockVariantRow,
     from: StockBucket,
@@ -336,20 +335,6 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     } finally {
       setBucketBusy(false)
     }
-  }
-
-  function toggleAll() {
-    if (allSelected) setSelected(new Set())
-    else setSelected(new Set(items.map((r) => r.variantId)))
-  }
-
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
   }
 
   /** Warehouses the count can target: where the product has stock, else the workspace's own warehouses. */
@@ -480,6 +465,259 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const chrome = useStickyTableChrome()
   const tableToolbarBorder =
     'border-b border-neutral-200 bg-card dark:border-white/[0.08]'
+
+  const selectionConfig =
+    canManage && !channelLocked
+      ? {
+          selectedKeys: selected,
+          onChange: (next: Set<string>) => setSelected(next),
+        }
+      : undefined
+
+  const qcColumns = useMemo((): Array<DataTableColumn<QcItem>> => {
+    return [
+      {
+        id: 'product',
+        header: t('inventory.qc.col.product'),
+        hasSubtitle: true,
+        cell: (item) => (
+          <DataTableIdentity name={item.productTitle} subtitle={item.variantTitle ?? undefined} />
+        ),
+      },
+      { id: 'sku', header: t('inventory.qc.col.sku'), cell: (item) => item.sku ?? '—' },
+      { id: 'warehouse', header: t('inventory.qc.col.warehouse'), cell: (item) => item.warehouseName },
+      { id: 'qty', header: t('inventory.qc.col.qty'), align: 'end', cell: (item) => item.qty },
+      {
+        id: 'since',
+        header: t('inventory.qc.col.since'),
+        cell: (item) => (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className={item.overdue ? 'font-medium text-red-600 dark:text-red-400' : dt.secondary}>
+                {qcAgeLabel(item.ageHours)}
+              </span>
+              {item.overdue ? (
+                <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-body-xs text-red-800 dark:bg-red-500/15 dark:text-red-200">
+                  {t('inventory.qc.overdue')}
+                </span>
+              ) : null}
+            </span>
+            <span className={cn('block text-body-xs', dt.tertiary)} title={formatAppDateTime(item.enteredAt)}>
+              {new Date(item.enteredAt).toLocaleDateString(currentAppDateLocale())}
+            </span>
+          </>
+        ),
+      },
+      {
+        id: 'orders',
+        header: t('inventory.qc.col.orders'),
+        secondary: true,
+        cell: (item) =>
+          item.orders.length ? item.orders.map((o) => o.externalNumber ?? o.id).join(', ') : '—',
+      },
+    ]
+  }, [t])
+
+  const inventoryColumns = useMemo((): Array<DataTableColumn<StockVariantRow>> => {
+    return [
+      {
+        id: 'product',
+        header: t('productsUi.col.product'),
+        hasSubtitle: true,
+        cell: (r) => {
+          const sub = variantSubtitle(r.variantTitle)
+          return (
+            <DataTableIdentity
+              name={r.productTitle}
+              subtitle={sub ?? undefined}
+              imageUrl={r.imageUrl}
+              avatar={
+                !r.imageUrl ? (
+                  <span className="inline-flex size-9 items-center justify-center rounded-lg bg-neutral-100 dark:bg-white/10">
+                    <PackagePlus className="size-3.5 text-neutral-400" />
+                  </span>
+                ) : undefined
+              }
+            />
+          )
+        },
+      },
+      {
+        id: 'sku',
+        header: 'SKU',
+        cell: (r) => <span className={cn(dt.nums, dt.secondary)}>{r.sku ?? '—'}</span>,
+      },
+      {
+        id: 'onHand',
+        header: t('productsUi.inv.col.onHand'),
+        align: 'end',
+        cell: (r) => (
+          <>
+            <PhysicalQty value={r.onHand} inBags={r.inBags} inExpedition={r.inExpedition} />
+            {(r.withPacker ?? 0) > 0 ? (
+              <span className="block text-body-xs font-normal text-amber-600 dark:text-amber-400">
+                {t('productsUi.inv.withPacker', { n: r.withPacker ?? 0 })}
+              </span>
+            ) : null}
+          </>
+        ),
+      },
+      {
+        id: 'committed',
+        header: t('productsUi.inv.col.committed'),
+        align: 'end',
+        cell: (r) => r.reserved,
+      },
+      {
+        id: 'unavailable',
+        header: t('products.inventory.col.unavailable'),
+        align: 'end',
+        cell: (r) => (
+          <span
+            title={t('products.inventory.unavailableDetail', {
+              qc: r.qualityControl ?? 0,
+              damaged: r.damaged ?? 0,
+            })}
+          >
+            {(r.qualityControl ?? 0) + (r.damaged ?? 0) > 0 ? (
+              <span className="font-medium text-amber-600 dark:text-amber-400">
+                {(r.qualityControl ?? 0) + (r.damaged ?? 0)}
+              </span>
+            ) : (
+              <span className={dt.secondary}>—</span>
+            )}
+          </span>
+        ),
+      },
+      {
+        id: 'available',
+        header: t('productsUi.inv.col.available'),
+        align: 'end',
+        cell: (r) =>
+          r.inventoryTracked && !channelLocked && canManage && r.available != null ? (
+            <div className="inline-flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+              <WarehouseStockChevron
+                total={r.available}
+                byWarehouse={r.byWarehouse}
+                reorderPoint={r.reorderPoint}
+                singleWarehouseId={warehouseId || null}
+              />
+              {countTargetOf(r) ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-neutral-500"
+                  title={t('productsUi.count.action')}
+                  aria-label={t('productsUi.count.action')}
+                  onClick={() => setCountTarget(countTargetOf(r))}
+                >
+                  <ClipboardCheck className="size-3.5" />
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <span className={cn('tabular-nums font-semibold', dt.nums)}>
+              {r.inventoryTracked ? (r.available ?? '—') : t('productsUi.untracked')}
+            </span>
+          ),
+      },
+      {
+        id: 'reorder',
+        header: t('productsUi.inv.col.reorder'),
+        align: 'end',
+        cell: (r) =>
+          !channelLocked && canManage ? (
+            <input
+              type="number"
+              min={0}
+              className={cn(
+                'ms-auto h-7 w-14 rounded-md border border-transparent bg-transparent px-1 text-end text-body-sm outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10',
+                dt.nums,
+              )}
+              defaultValue={r.reorderPoint}
+              key={`${r.variantId}-${r.reorderPoint}`}
+              onClick={(e) => e.stopPropagation()}
+              onBlur={(e) => {
+                const next = Math.max(0, Math.floor(Number(e.target.value) || 0))
+                if (next !== r.reorderPoint) void applyReorder(r, next)
+              }}
+            />
+          ) : (
+            <span className={cn('tabular-nums', dt.nums)}>{r.reorderPoint}</span>
+          ),
+      },
+      {
+        id: 'history',
+        header: t('products.inventory.history'),
+        className: 'w-10',
+        cell: (r) => (
+          <Link
+            to={`/app/products/inventory?tab=mouvements&variantId=${encodeURIComponent(r.variantId)}`}
+            className={cn(btnGhostIcon, 'size-8')}
+            aria-label={t('products.inventory.history')}
+            title={t('products.inventory.history')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <History className="size-4" />
+          </Link>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        className: 'w-10',
+        cell: (r) => (
+          <div onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger className={cn(btnGhostIcon, 'size-8')} aria-label={t('productsUi.actions')}>
+                <MoreHorizontal className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onSelect={() => setDetailId(r.productId)}>
+                  {t('productsUi.inv.viewProduct')}
+                </DropdownMenuItem>
+                {canManage && !channelLocked ? (
+                  <>
+                    <DropdownMenuItem onSelect={() => openFreeReception([lineFromRow(r, 1)])}>
+                      <PackagePlus className="size-3.5" />
+                      {t('productsUi.inv.receiveRow')}
+                    </DropdownMenuItem>
+                    {canTransfer ? (
+                      <DropdownMenuItem onSelect={() => openTransferForRow(r)}>
+                        <SlidersHorizontal className="size-3.5" />
+                        {t('productsUi.inv.transferRow')}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {(r.qualityControl ?? 0) > 0 ? (
+                      <>
+                        <DropdownMenuItem onSelect={() => openBucketAction(r, 'QC', 'DISPONIBLE', 'release')}>
+                          {t('productsUi.inv.qcOk')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => openBucketAction(r, 'QC', 'ENDOMMAGE', 'markDamaged')}>
+                          {t('productsUi.inv.qcKo')}
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                    {(r.damaged ?? 0) > 0 ? (
+                      <DropdownMenuItem onSelect={() => openBucketAction(r, 'ENDOMMAGE', 'RETIRE', 'scrap')}>
+                        {t('productsUi.inv.damagedScrap')}
+                      </DropdownMenuItem>
+                    ) : null}
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ),
+      },
+    ]
+  }, [
+    canManage,
+    canTransfer,
+    channelLocked,
+    t,
+    warehouseId,
+  ])
 
   return (
     <StickyTableShell
@@ -683,94 +921,24 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                   </div>
                 }
               >
-                <div className="overflow-x-auto overflow-y-clip">
-                  <table className="async-boundary-enter w-full text-left text-[12.5px]">
-                    <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
-                      <tr className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
-                        <th className="w-10 px-3 py-2.5">
-                          <input
-                            type="checkbox"
-                            aria-label={t('settings.workflow.selectAll')}
-                            checked={qcVisible.length > 0 && qcVisible.every((item) => qcSelected.has(qcKey(item)))}
-                            onChange={(event) =>
-                              setQcSelected(
-                                event.target.checked ? new Set(qcVisible.map((item) => qcKey(item))) : new Set(),
-                              )
-                            }
-                          />
-                        </th>
-                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.product')}</th>
-                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.sku')}</th>
-                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.warehouse')}</th>
-                        <th className="px-3 py-2.5 text-end font-medium">{t('inventory.qc.col.qty')}</th>
-                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.since')}</th>
-                        <th className="px-3 py-2.5 font-medium">{t('inventory.qc.col.orders')}</th>
-                      </tr>
-                    </thead>
-                  </table>
-                </div>
+                <DataTable
+                  className="rounded-none border-0 shadow-none"
+                  rows={qcVisible}
+                  columns={qcColumns}
+                  rowKey={(item) => qcKey(item)}
+                  pageSize={Math.max(qcVisible.length, 1)}
+                  emptyTitle={t('inventory.qc.empty')}
+                  selection={
+                    canManage && !channelLocked
+                      ? { selectedKeys: qcSelected, onChange: (next) => setQcSelected(next) }
+                      : undefined
+                  }
+                  aria-label={t('inventory.qc.summary', {
+                    qty: qcData?.totalQty ?? 0,
+                    hours: qcData?.thresholdHours ?? 0,
+                  })}
+                />
               </StickyChromeFrame>
-              <div className="overflow-x-auto">
-                <table className="async-boundary-enter w-full text-left text-[12.5px]">
-                  <tbody>
-                {qcVisible.map((item) => (
-                  <tr key={qcKey(item)} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                    <td className="px-3 py-2.5">
-                      <input
-                        type="checkbox"
-                        aria-label={`${item.productTitle} — ${item.warehouseName}`}
-                        checked={qcSelected.has(qcKey(item))}
-                        onChange={(event) =>
-                          setQcSelected((prev) => {
-                            const next = new Set(prev)
-                            if (event.target.checked) next.add(qcKey(item))
-                            else next.delete(qcKey(item))
-                            return next
-                          })
-                        }
-                      />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span className={cn('block font-medium', dt.primary)}>{item.productTitle}</span>
-                      {item.variantTitle ? (
-                        <span className={cn('block text-body-xs', dt.secondary)}>{item.variantTitle}</span>
-                      ) : null}
-                    </td>
-                    <td className={cn('px-3 py-2.5', dt.secondary)}>{item.sku ?? '—'}</td>
-                    <td className={cn('px-3 py-2.5', dt.secondary)}>{item.warehouseName}</td>
-                    <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums)}>{item.qty}</td>
-                    <td className="px-3 py-2.5">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className={item.overdue ? 'font-medium text-red-600 dark:text-red-400' : dt.secondary}>
-                          {qcAgeLabel(item.ageHours)}
-                        </span>
-                        {item.overdue ? (
-                          <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-body-xs text-red-800 dark:bg-red-500/15 dark:text-red-200">
-                            {t('inventory.qc.overdue')}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className={cn('block text-body-xs', dt.tertiary)} title={formatAppDateTime(item.enteredAt)}>
-                        {new Date(item.enteredAt).toLocaleDateString(currentAppDateLocale())}
-                      </span>
-                    </td>
-                    <td className={cn('px-3 py-2.5', dt.secondary)}>
-                      {item.orders.length
-                        ? item.orders.map((o) => o.externalNumber ?? o.id).join(', ')
-                        : '—'}
-                    </td>
-                  </tr>
-                ))}
-                {qcVisible.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className={cn('px-3 py-10 text-center text-body-md', dt.secondary)}>
-                      {t('inventory.qc.empty')}
-                    </td>
-                  </tr>
-                ) : null}
-                  </tbody>
-                </table>
-              </div>
             </>
           )
         ) : loading ? (
@@ -887,229 +1055,19 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 </div>
               }
             >
-              <div className="overflow-x-auto overflow-y-clip">
-                <table className="w-full text-left text-[12.5px]">
-                  <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
-                    <tr className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
-                      <th className="w-10 px-3 py-2.5">
-                        <input type="checkbox" checked={allSelected} onChange={toggleAll} />
-                      </th>
-                      <th className="px-3 py-2.5 font-medium">{t('productsUi.col.product')}</th>
-                      <th className="px-3 py-2.5 font-medium">SKU</th>
-                      <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.inv.col.onHand')}</th>
-                      <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.inv.col.committed')}</th>
-                      <th className="px-3 py-2.5 text-end font-medium">{t('products.inventory.col.unavailable')}</th>
-                      <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.inv.col.available')}</th>
-                      <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.inv.col.reorder')}</th>
-                      <th className="w-10 px-2 py-2.5" aria-label={t('products.inventory.history')} />
-                      <th className="w-10 px-2 py-2.5" />
-                    </tr>
-                  </thead>
-                </table>
-              </div>
-            </StickyChromeFrame>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[12.5px]">
-                <tbody>
-              {items.map((r) => {
-                const sub = variantSubtitle(r.variantTitle)
-                return (
-                <tr
-                  key={r.variantId}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setDetailId(r.productId)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      setDetailId(r.productId)
-                    }
-                  }}
-                  className="cursor-pointer border-t border-neutral-100 transition-colors hover:bg-neutral-50 dark:border-white/[0.06] dark:hover:bg-white/[0.03]"
-                >
-                  <td
-                    className="px-3 py-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected.has(r.variantId)}
-                      onChange={() => toggleOne(r.variantId)}
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      {r.imageUrl ? (
-                        <img
-                          src={r.imageUrl}
-                          alt=""
-                          className="size-9 shrink-0 rounded-lg object-cover"
-                        />
-                      ) : (
-                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 dark:bg-white/10">
-                          <PackagePlus className="size-3.5 text-neutral-400" />
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-neutral-900 dark:text-neutral-100">
-                          {r.productTitle}
-                        </p>
-                        {sub ? (
-                          <p className={cn('truncate text-body-xs', dt.secondary)}>{sub}</p>
-                        ) : null}
-                      </div>
-                    </div>
-                  </td>
-                  <td className={cn('px-3 py-2 tabular-nums', dt.nums, dt.secondary)}>
-                    {r.sku ?? '—'}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    <PhysicalQty value={r.onHand} inBags={r.inBags} inExpedition={r.inExpedition} />
-                    {(r.withPacker ?? 0) > 0 ? (
-                      <span className="block text-body-xs font-normal text-amber-600 dark:text-amber-400">
-                        {t('productsUi.inv.withPacker', { n: r.withPacker ?? 0 })}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    {r.reserved}
-                  </td>
-                  <td
-                    className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}
-                    title={t('products.inventory.unavailableDetail', {
-                      qc: r.qualityControl ?? 0,
-                      damaged: r.damaged ?? 0,
-                    })}
-                  >
-                    {(r.qualityControl ?? 0) + (r.damaged ?? 0) > 0 ? (
-                      <span className="font-medium text-amber-600 dark:text-amber-400">
-                        {(r.qualityControl ?? 0) + (r.damaged ?? 0)}
-                      </span>
-                    ) : (
-                      <span className={dt.secondary}>—</span>
-                    )}
-                  </td>
-                  <td
-                    className="px-3 py-2 text-end"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {r.inventoryTracked && !channelLocked && canManage && r.available != null ? (
-                      <div className="inline-flex items-center justify-end gap-0.5">
-                        <WarehouseStockChevron
-                          total={r.available}
-                          byWarehouse={r.byWarehouse}
-                          reorderPoint={r.reorderPoint}
-                          singleWarehouseId={warehouseId || null}
-                        />
-                        {countTargetOf(r) ? (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="text-neutral-500"
-                            title={t('productsUi.count.action')}
-                            aria-label={t('productsUi.count.action')}
-                            onClick={() => setCountTarget(countTargetOf(r))}
-                          >
-                            <ClipboardCheck className="size-3.5" />
-                          </Button>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <span className={cn('tabular-nums font-semibold', dt.nums)}>
-                        {r.inventoryTracked ? (r.available ?? '—') : t('productsUi.untracked')}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-end" onClick={(e) => e.stopPropagation()}>
-                    {!channelLocked && canManage ? (
-                      <input
-                        type="number"
-                        min={0}
-                        className={cn(
-                          'ms-auto h-7 w-14 rounded-md border border-transparent bg-transparent px-1 text-end text-body-sm outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10',
-                          dt.nums,
-                        )}
-                        defaultValue={r.reorderPoint}
-                        key={`${r.variantId}-${r.reorderPoint}`}
-                        onBlur={(e) => {
-                          const next = Math.max(0, Math.floor(Number(e.target.value) || 0))
-                          if (next !== r.reorderPoint) void applyReorder(r, next)
-                        }}
-                      />
-                    ) : (
-                      <span className={cn('tabular-nums', dt.nums)}>{r.reorderPoint}</span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-end" onClick={(e) => e.stopPropagation()}>
-                    <Link
-                      to={`/app/products/inventory?tab=mouvements&variantId=${encodeURIComponent(r.variantId)}`}
-                      className={cn(btnGhostIcon, 'size-8')}
-                      aria-label={t('products.inventory.history')}
-                      title={t('products.inventory.history')}
-                    >
-                      <History className="size-4" />
-                    </Link>
-                  </td>
-                  <td className="px-2 py-2 text-end" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className={cn(btnGhostIcon, 'size-8')} aria-label={t('productsUi.actions')}>
-                        <MoreHorizontal className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuItem onSelect={() => setDetailId(r.productId)}>
-                          {t('productsUi.inv.viewProduct')}
-                        </DropdownMenuItem>
-                        {canManage && !channelLocked ? (
-                          <>
-                            <DropdownMenuItem onSelect={() => openFreeReception([lineFromRow(r, 1)])}>
-                              <PackagePlus className="size-3.5" />
-                              {t('productsUi.inv.receiveRow')}
-                            </DropdownMenuItem>
-                            {canTransfer ? (
-                              <DropdownMenuItem onSelect={() => openTransferForRow(r)}>
-                                <SlidersHorizontal className="size-3.5" />
-                                {t('productsUi.inv.transferRow')}
-                              </DropdownMenuItem>
-                            ) : null}
-                            {(r.qualityControl ?? 0) > 0 ? (
-                              <>
-                                <DropdownMenuItem
-                                  onSelect={() => openBucketAction(r, 'QC', 'DISPONIBLE', 'release')}
-                                >
-                                  {t('productsUi.inv.qcOk')}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onSelect={() => openBucketAction(r, 'QC', 'ENDOMMAGE', 'markDamaged')}
-                                >
-                                  {t('productsUi.inv.qcKo')}
-                                </DropdownMenuItem>
-                              </>
-                            ) : null}
-                            {(r.damaged ?? 0) > 0 ? (
-                              <DropdownMenuItem
-                                onSelect={() => openBucketAction(r, 'ENDOMMAGE', 'RETIRE', 'scrap')}
-                              >
-                                {t('productsUi.inv.damagedScrap')}
-                              </DropdownMenuItem>
-                            ) : null}
-                          </>
-                        ) : null}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
-                </tr>
-              )})}
-              {!items.length ? (
-                <tr>
-                  <td colSpan={10} className={cn('px-3 py-10 text-center text-body-md', dt.secondary)}>
-                    {t('productsUi.inv.noVariants')}
-                  </td>
-                </tr>
-              ) : null}
-                </tbody>
-              </table>
-            </div>
-          </>
+                <DataTable
+                  className="rounded-none border-0 shadow-none"
+                  rows={items}
+                  columns={inventoryColumns}
+                  rowKey={(r) => r.variantId}
+                  pageSize={pageSize}
+                  onRowClick={(r) => setDetailId(r.productId)}
+                  selection={selectionConfig}
+                  emptyTitle={t('productsUi.inv.noVariants')}
+                  aria-label={t('nav.products.inventory')}
+                />
+              </StickyChromeFrame>
+            </>
         )}
       </div>
 

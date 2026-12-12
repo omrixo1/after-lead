@@ -1,3 +1,14 @@
+/**
+ * Merchant-app IndexTable (`DataTable`). Prefer this over raw `<table>` for list UIs.
+ *
+ * Documented exceptions (keep raw tables or alternate primitives):
+ * - `components/ask-ai/ask-ai-markdown.tsx` — markdown rendering
+ * - `print/pos-receipt.ts` — print HTML
+ * - `pages/analytics/AnalyticsPrepPage.tsx` — print / export HTML
+ * - `pages/settings/WorkflowPage.tsx` — row drag-and-drop
+ * - `components/ui/table.tsx` — low-level table primitives
+ * - `components/layout/StickyTableShell.tsx` — scroll/sticky shell only (no table)
+ */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button, Checkbox, SkeletonBar, surface } from '@afterlead/ui'
@@ -77,6 +88,8 @@ export type DataTableProps<T> = {
   /** Controlled sort (optional). */
   sort?: { id: string; dir: 'asc' | 'desc' } | null
   onSortChange?: (next: { id: string; dir: 'asc' | 'desc' } | null) => void
+  /** Per-row `<tr>` class (e.g. scan verification tones). */
+  rowClassName?: (row: T) => string | undefined
 }
 
 type SortState = { id: string; dir: 'asc' | 'desc' } | null
@@ -224,6 +237,7 @@ export function DataTable<T>({
   'aria-label': ariaLabel,
   sort: sortControlled,
   onSortChange,
+  rowClassName,
 }: DataTableProps<T>) {
   const { t } = useI18n()
   const [sortLocal, setSortLocal] = useState<SortState>(null)
@@ -493,6 +507,7 @@ export function DataTable<T>({
                       'last:border-0 last:[&>td:first-child]:rounded-bl-xl last:[&>td:last-child]:rounded-br-xl',
                       clickable && 'cursor-pointer focus-visible:bg-surface-hover focus-visible:outline-none',
                       selected && 'bg-[var(--dt-selected,#fff4ec)] dark:bg-[var(--dt-selected,#2b211b)]',
+                      rowClassName?.(row),
                     )}
                   >
                     {showCheck ? (

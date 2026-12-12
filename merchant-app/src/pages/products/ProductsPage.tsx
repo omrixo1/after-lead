@@ -80,6 +80,7 @@ import {
   ModalHeader,
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { DataTable as CatalogCompareTable, type DataTableColumn as UiDataColumn } from '@/components/ui/data-table'
 import { fetchOrderSources } from '@/lib/orders-api'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -264,6 +265,82 @@ export function ProductsPage() {
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareBusy, setCompareBusy] = useState(false)
   const [compare, setCompare] = useState<CatalogCompareResult | null>(null)
+  type CompareRow = CatalogCompareResult['rows'][number]
+  const compareIssueColumns = useMemo((): Array<UiDataColumn<CompareRow>> => {
+    return [
+      {
+        id: 'product',
+        header: t('productsUi.col.product'),
+        cell: (r) => (
+          <span className="inline-flex max-w-full items-center gap-1.5">
+            {r.mismatch || !r.inventoryTracked ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    role="img"
+                    tabIndex={0}
+                    aria-label={t(r.mismatch ? 'productsUi.compare.mismatches' : 'productsUi.compare.untracked')}
+                    className="inline-flex shrink-0"
+                  >
+                    {r.mismatch ? (
+                      <AlertTriangle className="size-3 text-amber-600 dark:text-amber-400" />
+                    ) : (
+                      <EyeOff className="size-3 text-neutral-400" />
+                    )}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {t(r.mismatch ? 'productsUi.compare.mismatches' : 'productsUi.compare.untracked')}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
+            <span className="truncate">{r.productTitle}</span>
+          </span>
+        ),
+      },
+      {
+        id: 'variant',
+        header: t('productsUi.compare.col.variant'),
+        cell: (r) =>
+          r.variantTitle && !isDefaultVariantTitle(String(r.variantTitle)) ? r.variantTitle : '—',
+      },
+      {
+        id: 'shop',
+        header: t('productsUi.compare.col.shop'),
+        align: 'end',
+        cell: (r) =>
+          r.inventoryTracked ? (
+            (r.shopifyAvailable ?? '—')
+          ) : (
+            <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+              {t('productsUi.untracked')}
+            </span>
+          ),
+      },
+      {
+        id: 'afterlead',
+        header: 'After Lead',
+        align: 'end',
+        primary: true,
+        cell: (r) => r.afterLeadOnHand ?? '—',
+      },
+      {
+        id: 'delta',
+        header: 'Δ',
+        align: 'end',
+        cell: (r) =>
+          !r.inventoryTracked ? (
+            (r.note ?? '—')
+          ) : r.delta == null ? (
+            '—'
+          ) : r.delta > 0 ? (
+            `+${r.delta}`
+          ) : (
+            r.delta
+          ),
+      },
+    ]
+  }, [t])
   const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -1471,90 +1548,19 @@ export function ProductsPage() {
                         </p>
                       </div>
                       <div className="max-h-[42vh] overflow-auto">
-                        <table className="w-full text-left text-[12.5px]">
-                          <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#242424]">
-                            <tr className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
-                              <th className="px-3.5 py-2.5 font-medium">{t('productsUi.col.product')}</th>
-                              <th className="px-3 py-2.5 font-medium">{t('productsUi.compare.col.variant')}</th>
-                              <th className="px-3 py-2.5 text-end font-medium">{t('productsUi.compare.col.shop')}</th>
-                              <th className="px-3 py-2.5 text-end font-medium">After Lead</th>
-                              <th className="px-3.5 py-2.5 text-end font-medium">Δ</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {issueRows.map((r) => (
-                              <tr
-                                key={r.externalVariantId}
-                                className={cn(
-                                  'border-t border-neutral-100 dark:border-white/[0.06]',
-                                  r.mismatch && 'bg-amber-50/50 dark:bg-amber-950/15',
-                                  !r.inventoryTracked && !r.mismatch && 'bg-neutral-50/80 dark:bg-white/[0.02]',
-                                )}
-                              >
-                                <td className="max-w-[200px] truncate px-3.5 py-2.5 font-medium text-neutral-900 dark:text-neutral-100">
-                                  <span className="inline-flex max-w-full items-center gap-1.5">
-                                    {r.mismatch || !r.inventoryTracked ? (
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <span
-                                            role="img"
-                                            tabIndex={0}
-                                            aria-label={t(r.mismatch ? 'productsUi.compare.mismatches' : 'productsUi.compare.untracked')}
-                                            className="inline-flex shrink-0"
-                                          >
-                                            {r.mismatch ? (
-                                              <AlertTriangle className="size-3 text-amber-600 dark:text-amber-400" />
-                                            ) : (
-                                              <EyeOff className="size-3 text-neutral-400" />
-                                            )}
-                                          </span>
-                                        </TooltipTrigger>
-                                        <TooltipContent>
-                                          {t(r.mismatch ? 'productsUi.compare.mismatches' : 'productsUi.compare.untracked')}
-                                        </TooltipContent>
-                                      </Tooltip>
-                                    ) : null}
-                                    <span className="truncate">{r.productTitle}</span>
-                                  </span>
-                                </td>
-                                <td className={cn('max-w-[140px] truncate px-3 py-2.5', dt.secondary)}>
-                                  {r.variantTitle && !isDefaultVariantTitle(String(r.variantTitle))
-                                    ? r.variantTitle
-                                    : '—'}
-                                </td>
-                                <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums)}>
-                                  {r.inventoryTracked ? (
-                                    (r.shopifyAvailable ?? '—')
-                                  ) : (
-                                    <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                                      {t('productsUi.untracked')}
-                                    </span>
-                                  )}
-                                </td>
-                                <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums, dt.primary)}>
-                                  {r.afterLeadOnHand ?? '—'}
-                                </td>
-                                <td
-                                  className={cn(
-                                    'px-3.5 py-2.5 text-end tabular-nums font-semibold',
-                                    dt.nums,
-                                    r.delta != null && r.delta !== 0
-                                      ? 'text-amber-700 dark:text-amber-300'
-                                      : dt.secondary,
-                                  )}
-                                >
-                                  {!r.inventoryTracked
-                                    ? (r.note ?? '—')
-                                    : r.delta == null
-                                      ? '—'
-                                      : r.delta > 0
-                                        ? `+${r.delta}`
-                                        : r.delta}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                        <CatalogCompareTable
+                          className="rounded-none border-0 shadow-none"
+                          rows={issueRows}
+                          columns={compareIssueColumns}
+                          rowKey={(r) => r.externalVariantId}
+                          pageSize={Math.max(issueRows.length, 1)}
+                          rowClassName={(r) =>
+                            cn(
+                              r.mismatch && 'bg-amber-50/50 dark:bg-amber-950/15',
+                              !r.inventoryTracked && !r.mismatch && 'bg-neutral-50/80 dark:bg-white/[0.02]',
+                            )
+                          }
+                        />
                       </div>
                     </div>
                   )
