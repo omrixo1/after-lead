@@ -533,7 +533,8 @@ export function CalendarEventModal({
                   <DatePicker
                     value={startParts.dateYmd}
                     onChange={setDateYmd}
-                    className="!h-[30px] !w-auto !rounded-lg !border-0 !bg-[var(--ev-chip)] !px-2.5 !text-[13px] !font-medium !shadow-none" // typography-ignore — event modal chip
+                    // typography-ignore — calendar mockup
+                    className="!h-[30px] !w-auto !rounded-lg !border-0 !bg-[var(--ev-chip)] !px-2.5 !text-[13px] !font-medium !shadow-none"
                   />
                   <span className="sr-only">{dateChipLabel}</span>
 

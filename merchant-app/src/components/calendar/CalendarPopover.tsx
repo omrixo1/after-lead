@@ -48,30 +48,35 @@ export function CalendarPopover({
 
   return (
     <div className="cal-pop" style={style} aria-label={event.title} onClick={(e) => e.stopPropagation()}>
-      <h5 className="flex items-center gap-2 text-[14px] font-semibold text-[color:var(--cal-ink)]"> // typography-ignore — calendar mockup
+      {/* typography-ignore — calendar mockup */}
+      <h5 className="flex items-center gap-2 text-[14px] font-semibold text-[color:var(--cal-ink)]">
         <span className={`cal-chk ${toneBarClass(event.tone)}`} style={{ width: 10, height: 10, borderRadius: 9 }} />
         {event.title}
       </h5>
-      <div className="mt-1.5 flex justify-between text-[12px] text-[color:var(--cal-ink2)]"> // typography-ignore — calendar mockup
+      {/* typography-ignore — calendar mockup */}
+      <div className="mt-1.5 flex justify-between text-[12px] text-[color:var(--cal-ink2)]">
         <span>{t('calendar.when')}</span>
         <b className="font-medium text-[color:var(--cal-ink)]">
           {when} · {time}
         </b>
       </div>
       {typeof attempts === 'number' ? (
-        <div className="mt-1.5 flex justify-between text-[12px] text-[color:var(--cal-ink2)]"> // typography-ignore — calendar mockup
+        // typography-ignore — calendar mockup
+        <div className="mt-1.5 flex justify-between text-[12px] text-[color:var(--cal-ink2)]">
           <span>{t('calendar.attempt')}</span>
           <b className="font-medium text-[color:var(--cal-ink)]">{attempts}</b>
         </div>
       ) : null}
       {typeof phone === 'string' && phone ? (
-        <div className="mt-1.5 flex justify-between text-[12px] text-[color:var(--cal-ink2)]"> // typography-ignore — calendar mockup
+        // typography-ignore — calendar mockup
+        <div className="mt-1.5 flex justify-between text-[12px] text-[color:var(--cal-ink2)]">
           <span>{t('calendar.phone')}</span>
           <b className="font-medium text-[color:var(--cal-ink)]">{phone}</b>
         </div>
       ) : null}
       {typeof total === 'number' && Number.isFinite(total) ? (
-        <div className="mt-1.5 flex justify-between text-[12px] text-[color:var(--cal-ink2)]"> // typography-ignore — calendar mockup
+        // typography-ignore — calendar mockup
+        <div className="mt-1.5 flex justify-between text-[12px] text-[color:var(--cal-ink2)]">
           <span>{t('calendar.amount')}</span>
           <b className="font-medium text-[color:var(--cal-ink)]">
             {total.toLocaleString(dateLocale, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}{' '}
@@ -80,7 +85,8 @@ export function CalendarPopover({
         </div>
       ) : null}
       {typeof event.meta?.subtitle === 'string' ? (
-        <p className="mt-2 text-[12px] text-[color:var(--cal-ink2)]">{event.meta.subtitle}</p> // typography-ignore — calendar mockup
+        // typography-ignore — calendar mockup
+        <p className="mt-2 text-[12px] text-[color:var(--cal-ink2)]">{event.meta.subtitle}</p>
       ) : null}
       <div className="mt-3 flex flex-wrap gap-1.5">
         {event.source === 'callbacks' ? (

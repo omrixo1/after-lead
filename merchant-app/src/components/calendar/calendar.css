@@ -269,10 +269,24 @@
 
 .calendar-page .cal-week-grid {
   display: grid;
+  /* Hour gutter stays physically left even in RTL UI. */
+  direction: ltr;
   grid-template-columns: 56px repeat(7, minmax(0, 1fr));
   grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 0;
   flex: 1;
+}
+.calendar-page .cal-week-grid .cal-dh,
+.calendar-page .cal-week-grid .allday,
+.calendar-page .cal-week-grid .cal-dcol,
+.calendar-page .cal-week-grid .allday-l,
+.calendar-page .cal-week-grid .tcol {
+  direction: inherit;
+}
+html[dir='rtl'] .calendar-page .cal-week-grid .cal-dh,
+html[dir='rtl'] .calendar-page .cal-week-grid .allday,
+html[dir='rtl'] .calendar-page .cal-week-grid .cal-dcol {
+  direction: rtl;
 }
 
 .calendar-page .cal-ev.is-fill {

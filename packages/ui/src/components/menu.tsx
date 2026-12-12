@@ -169,6 +169,9 @@ function DropdownMenuContent({
   searchable,
   children,
   onKeyDownCapture,
+  avoidCollisions = true,
+  collisionPadding = 8,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
   /** Force la recherche (true) ou la désactive (false) ; défaut : au-delà de 8 items. */
@@ -194,11 +197,17 @@ function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         align={align}
+        avoidCollisions={avoidCollisions}
+        collisionPadding={collisionPadding}
         className={cn(
           'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop',
           className,
         )}
         data-al-pop=""
+        onEscapeKeyDown={(e) => {
+          onEscapeKeyDown?.(e)
+          e.stopPropagation()
+        }}
         onKeyDownCapture={(e) => {
           onKeyDownCapture?.(e)
           const input = inputRef.current

@@ -26,6 +26,9 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 6,
+  avoidCollisions = true,
+  collisionPadding = 8,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
@@ -35,10 +38,17 @@ function PopoverContent({
         data-al-pop=""
         align={align}
         sideOffset={sideOffset}
+        avoidCollisions={avoidCollisions}
+        collisionPadding={collisionPadding}
         className={cn(
-          "z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-2xl border-0 bg-popover p-4 text-popover-foreground shadow-pop outline-none",
+          "z-50 flex max-h-(--radix-popover-content-available-height) w-72 origin-(--radix-popover-content-transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover p-4 text-popover-foreground shadow-pop outline-none",
           className,
         )}
+        onEscapeKeyDown={(event) => {
+          // Close only this layer; parent Sheet/Dialog must wait for a second Esc.
+          onEscapeKeyDown?.(event)
+          event.stopPropagation()
+        }}
         {...props}
       />
     </PopoverPrimitive.Portal>

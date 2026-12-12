@@ -483,7 +483,8 @@ export function CalendarPage() {
     <aside className={cn('flex w-full shrink-0 flex-col gap-3', phone ? '' : 'w-[252px]')}>
       <button
         type="button"
-        className="cal-pill primary flex h-[34px] w-full items-center justify-center text-[13px] font-medium" // typography-ignore — calendar mockup
+        // typography-ignore — calendar mockup
+        className="cal-pill primary flex h-[34px] w-full items-center justify-center text-[13px] font-medium"
         onClick={() => {
           setEditing(null)
           setModalStart(new Date().toISOString())
@@ -506,7 +507,8 @@ export function CalendarPage() {
         nextLabel={t('calendar.next')}
       />
       <div className="cal-card sect p-3">
-        <h4 className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-semibold text-[color:var(--cal-ink2)]"> // typography-ignore — calendar mockup
+        {/* typography-ignore — calendar mockup */}
+        <h4 className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-semibold text-[color:var(--cal-ink2)]">
           {t('calendar.calendars')}
           <button
             type="button"
@@ -586,10 +588,12 @@ export function CalendarPage() {
               weekLabel={weekNum != null ? t('calendar.weekOf', { n: weekNum }) : null}
             />
             <span className="spacer min-w-2 flex-1" />
-            <label className="cal-pill relative flex h-7 w-[180px] items-center gap-1.5 px-2.5 text-[12px] text-[color:var(--cal-ink3)]"> // typography-ignore — calendar mockup
+            {/* typography-ignore — calendar mockup */}
+            <label className="cal-pill relative flex h-7 w-[180px] items-center gap-1.5 px-2.5 text-[12px] text-[color:var(--cal-ink3)]">
               <Search className="size-3.5 shrink-0" aria-hidden />
               <input
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[12px] text-[color:var(--cal-ink)] outline-none placeholder:text-[color:var(--cal-ink3)]" // typography-ignore — calendar mockup
+                // typography-ignore — calendar mockup
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[12px] text-[color:var(--cal-ink)] outline-none placeholder:text-[color:var(--cal-ink3)]"
                 placeholder={t('calendar.search.placeholder')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -601,6 +605,7 @@ export function CalendarPage() {
             </button>
             <AnimatedTabs
               className="cal-seg"
+
               // typography-ignore — calendar mockup
               itemClassName="h-6 px-3 py-0 text-[12px] font-medium text-[color:var(--cal-ink2)] aria-selected:text-[color:var(--cal-ink)]"
               indicatorClassName="bg-[var(--cal-card)] shadow-[0_1px_2px_rgba(0,0,0,0.12),0_0_0_1px_rgba(0,0,0,0.04)] dark:bg-[var(--cal-card)]"
@@ -872,11 +877,13 @@ function MotionTitle({
 }) {
   return (
     <div className="ms-1.5 flex min-w-0 items-baseline gap-2">
-      <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[color:var(--cal-ink)]"> // typography-ignore — calendar mockup
+      {/* typography-ignore — calendar mockup */}
+      <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[color:var(--cal-ink)]">
         {title}
       </h2>
       {weekLabel ? (
-        <span className="sub shrink-0 text-[12px] font-medium text-[color:var(--cal-ink3)]">{weekLabel}</span> // typography-ignore — calendar mockup
+        // typography-ignore — calendar mockup
+        <span className="sub shrink-0 text-[12px] font-medium text-[color:var(--cal-ink3)]">{weekLabel}</span>
       ) : null}
     </div>
   )
@@ -1115,13 +1122,14 @@ function TimeGrid({
     setDraft({ id: e.id, top, height })
   }
 
-  const cols =
-    days.length === 7 ? undefined : `56px repeat(${days.length}, minmax(0, 1fr))`
+  // Always set explicit tracks so the nested hours grid (and day columns) align with
+  // the header — week CSS alone is not inherited by the `col-span-full` hours subgrid.
+  const cols = `56px repeat(${days.length}, minmax(0, 1fr))`
 
   return (
     <div
-      className={cn('calendar-week-slide cal-week-grid', days.length !== 7 && 'grid min-h-0 flex-1')}
-      style={cols ? { gridTemplateColumns: cols } : undefined}
+      className="calendar-week-slide cal-week-grid grid min-h-0 flex-1"
+      style={{ gridTemplateColumns: cols }}
     >
       <div />
       {days.map((d) => {
@@ -1169,6 +1177,7 @@ function TimeGrid({
           {Array.from({ length: GRID_END_H - GRID_START_H + 1 }, (_, i) => (
             <div
               key={i}
+              // typography-ignore — calendar mockup
               className="text-end text-[10.5px] tabular-nums text-[color:var(--cal-ink3)]"
               style={{ height: GRID_ROW_PX, transform: 'translateY(-7px)', paddingRight: 8 }}
             >
@@ -1364,7 +1373,8 @@ function MonthView({
               onDayClick?.(d, { x: ev.clientX, y: ev.clientY })
             }}
           >
-            <p className="mb-1 text-[11px] text-[color:var(--cal-ink3)]"> // typography-ignore — calendar mockup
+            {/* typography-ignore — calendar mockup */}
+            <p className="mb-1 text-[11px] text-[color:var(--cal-ink3)]">
               {new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: CALENDAR_TZ }).format(d)}
             </p>
             <div className="flex flex-col gap-0.5">
@@ -1387,7 +1397,8 @@ function MonthView({
                 ),
               )}
               {more > 0 ? (
-                <span className="text-[11px] text-[color:var(--cal-ink3)]">{moreLabel(more)}</span> // typography-ignore — calendar mockup
+                // typography-ignore — calendar mockup
+                <span className="text-[11px] text-[color:var(--cal-ink3)]">{moreLabel(more)}</span>
               ) : null}
             </div>
           </div>
@@ -1416,12 +1427,14 @@ function ListView({
     groups.set(k, arr)
   }
   if (!groups.size)
-    return <p className="py-12 text-center text-[13px] text-[color:var(--cal-ink3)]">{empty}</p> // typography-ignore — calendar mockup
+    // typography-ignore — calendar mockup
+    return <p className="py-12 text-center text-[13px] text-[color:var(--cal-ink3)]">{empty}</p>
   return (
     <div className="flex flex-col gap-4 p-2">
       {[...groups.entries()].map(([k, list]) => (
         <section key={k}>
-          <h3 className="mb-2 text-[14px] font-medium text-[color:var(--cal-ink)]"> // typography-ignore — calendar mockup
+          {/* typography-ignore — calendar mockup */}
+          <h3 className="mb-2 text-[14px] font-medium text-[color:var(--cal-ink)]">
             {new Intl.DateTimeFormat(locale, {
               weekday: 'long',
               day: 'numeric',
