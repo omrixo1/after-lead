@@ -81,20 +81,18 @@ import {
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DataTable as CatalogCompareTable, type DataTableColumn as UiDataColumn } from '@/components/ui/data-table'
-import { fetchOrderSources } from '@/lib/orders-api'
+import { useInventorySettingsQuery, useOrderSourcesQuery } from '@/lib/config-queries'
 import { Switch } from '@/components/ui/switch'
 import {
   archiveProduct,
   compareCatalog,
   exportProductsCatalog,
   fetchCategories,
-  fetchInventorySettings,
   fetchProductsPage,
   patchProduct,
   syncCatalog,
   type CatalogCompareResult,
   type CategoryRow,
-  type InventorySettings,
   type ProductListItem,
 } from '@/lib/inventory-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -252,7 +250,6 @@ export function ProductsPage() {
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
-  const [connections, setConnections] = useState<Array<{ id: string; name: string; provider: string }>>([])
   const [syncOpen, setSyncOpen] = useState(false)
   const [syncId, setSyncId] = useState('')
   const [importStock, setImportStock] = useState(false)
@@ -341,7 +338,16 @@ export function ProductsPage() {
       },
     ]
   }, [t])
-  const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
+  const invSettingsQ = useInventorySettingsQuery(token, queryScope)
+  const orderSourcesQ = useOrderSourcesQuery(token, queryScope)
+  const invSettings = invSettingsQ.data ?? null
+  const connections = useMemo(() => {
+    const res = orderSourcesQ.data
+    if (!res) return [] as Array<{ id: string; name: string; provider: string }>
+    return res.connections
+      .filter((c) => c.provider === 'shopify' || c.provider === 'woocommerce')
+      .map((c) => ({ id: c.id, name: c.name, provider: c.provider }))
+  }, [orderSourcesQ.data])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -441,22 +447,14 @@ export function ProductsPage() {
 
   useEffect(() => {
     if (!token) return
-    void fetchOrderSources(token)
-      .then((res) => {
-        const syncable = res.connections
-          .filter((c) => c.provider === 'shopify' || c.provider === 'woocommerce')
-          .map((c) => ({ id: c.id, name: c.name, provider: c.provider }))
-        setConnections(syncable)
-        if (!syncId && syncable[0]) setSyncId(syncable[0].id)
-      })
-      .catch(() => undefined)
-    void fetchInventorySettings(token)
-      .then(setInvSettings)
-      .catch(() => undefined)
     void fetchCategories(token)
       .then((rows) => setCategories(rows.filter((c) => !c.archivedAt)))
       .catch(() => undefined)
-  }, [token, syncId])
+  }, [token])
+
+  useEffect(() => {
+    if (!syncId && connections[0]) setSyncId(connections[0].id)
+  }, [connections, syncId])
 
   const showCategoryColumn = useMemo(() => items.some((p) => Boolean(p.category)), [items])
 

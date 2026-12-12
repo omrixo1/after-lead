@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import {
   Minus,
@@ -23,7 +23,6 @@ import {
   clearPosCart,
   getPosCatalog,
   getPosCategories,
-  getPosRegister,
   hydratePosCart,
   loadPosCart,
   loadPosFavorites,
@@ -32,9 +31,10 @@ import {
   searchPosCustomers,
   type PosCartLine,
   type PosCatalogItem,
-  type PosRegister,
 } from '@/lib/pos-api'
+import { usePosCatalogQuery, usePosRegisterQuery } from '@/lib/pos-queries'
 import { useMyAccess } from '@/lib/use-my-access'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { ContentFade } from '@/components/ui/content-fade'
 import { PosSellSkeleton } from '@/components/skeletons/page-skeletons'
@@ -103,20 +103,32 @@ function groupCatalog(items: PosCatalogItem[]): ProductGroup[] {
 export function PosSellPage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
+  const queryScope = useQueryScope()
   const { can } = useMyAccess(token)
   const navigate = useNavigate()
   const { online } = useOutletContext<{ online: boolean }>()
   const deviceKey = usePosDeviceKey()
   const searchRef = useRef<HTMLInputElement>(null)
 
-  const [register, setRegister] = useState<PosRegister | null>(null)
-  const [items, setItems] = useState<PosCatalogItem[]>([])
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
   const [categoryId, setCategoryId] = useState<string | null>(null)
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [favorites, setFavorites] = useState<string[]>(() => loadPosFavorites())
   const [q, setQ] = useState('')
-  const [catalogFetching, setCatalogFetching] = useState(false)
+
+  const registerQ = usePosRegisterQuery(token, queryScope, deviceKey)
+  const register = registerQ.data ?? null
+  const catalogFilters = useMemo(
+    () => ({
+      q: q.trim() || undefined,
+      categoryId: categoryId || undefined,
+      limit: 80,
+    }),
+    [q, categoryId],
+  )
+  const catalogQ = usePosCatalogQuery(token, queryScope, deviceKey, catalogFilters)
+  const items = catalogQ.data ?? []
+  const catalogFetching = catalogQ.isFetching
   const [loading, setLoading] = useState(true)
   const [pulseId, setPulseId] = useState<string | null>(null)
   const [variantPicker, setVariantPicker] = useState<string | null>(null)
@@ -167,45 +179,22 @@ export function PosSellPage() {
   useEffect(() => {
     if (!token) return
     let cancelled = false
-    ;(async () => {
-      try {
-        const [reg, cats] = await Promise.all([
-          getPosRegister(token, deviceKey),
-          getPosCategories(token),
-        ])
-        if (cancelled) return
-        setRegister(reg)
-        setCategories(cats.items)
-        if (!customerName) setCustomerName(reg.defaultCustomerName)
-      } finally {
+    void getPosCategories(token)
+      .then((cats) => {
+        if (!cancelled) setCategories(cats.items)
+      })
+      .finally(() => {
         if (!cancelled) setLoading(false)
-      }
-    })()
+      })
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, deviceKey])
-
-  const refreshCatalog = useCallback(async () => {
-    if (!token) return
-    setCatalogFetching(true)
-    try {
-      const res = await getPosCatalog(token, {
-        deviceKey,
-        q: q.trim() || undefined,
-        categoryId: categoryId || undefined,
-        limit: 80,
-      })
-      setItems(res.items)
-    } finally {
-      setCatalogFetching(false)
-    }
-  }, [token, deviceKey, q, categoryId])
+  }, [token])
 
   useEffect(() => {
-    void refreshCatalog()
-  }, [refreshCatalog])
+    if (!register?.defaultCustomerName || customerName) return
+    setCustomerName(register.defaultCustomerName)
+  }, [register?.defaultCustomerName, customerName])
 
   useEffect(() => {
     savePosCart(cartScope, { lines, customerName, customerPhone, discountKind, discountValue })
@@ -399,7 +388,11 @@ export function PosSellPage() {
     .join(' · ')
 
   if (loading) {
-    return <PosSellSkeleton />
+    return (
+      <div className="flex min-h-0 flex-1 flex-col [--skeleton-delay:0ms]">
+        <PosSellSkeleton />
+      </div>
+    )
   }
 
   return (

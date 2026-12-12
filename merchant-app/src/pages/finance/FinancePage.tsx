@@ -26,7 +26,6 @@ import {
   buildFinancePayroll,
   createFinanceExpense,
   createFinanceRemittance,
-  fetchFinanceCategories,
   fetchFinanceSuppliers,
   fetchFinanceEmployees,
   fetchFinanceExpenses,
@@ -42,10 +41,11 @@ import {
   type FinanceOverview,
 } from '@/lib/finance-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { queryKeys } from '@/lib/query-keys'
+import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { useMyAccess } from '@/lib/use-my-access'
+import { useFinanceCategoriesQuery } from '@/lib/finance-queries'
 import { cn } from '@/lib/utils'
 import {
   ChartCard,
@@ -232,7 +232,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                   <RemittancesPanel token={token} canManage={canManage} t={t} />
                 ) : null}
                 {panelPath === 'depenses' && token ? (
-                  <ExpensesPanel token={token} canManage={canManage} t={t} />
+                  <ExpensesPanel token={token} canManage={canManage} t={t} scope={scope} />
                 ) : null}
                 {panelPath === 'salaires' && token ? (
                   <PayrollPanel token={token} canManage={canManage} t={t} />
@@ -613,13 +613,16 @@ function ExpensesPanel({
   token,
   canManage,
   t,
+  scope,
 }: {
   token: string
   canManage: boolean
   t: TFn
+  scope: QueryScope | null
 }) {
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([])
-  const [categories, setCategories] = useState<Array<{ id: string; nameFr: string }>>([])
+  const categoriesQ = useFinanceCategoriesQuery(token, scope)
+  const categories = categoriesQ.data ?? []
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
   const [categoryId, setCategoryId] = useState('')
@@ -632,15 +635,13 @@ function ExpensesPanel({
   const { boutiqueId: storeId } = useStoreScope()
 
   const reload = useCallback(async () => {
-    const [list, cats] = await Promise.all([
-      fetchFinanceExpenses(token, { boutiqueId: storeId }),
-      fetchFinanceCategories(token),
-    ])
+    const list = await fetchFinanceExpenses(token, { boutiqueId: storeId })
     setRows(list as Array<Record<string, unknown>>)
-    const catList = cats as Array<{ id: string; nameFr: string }>
-    setCategories(catList)
-    if (!categoryId && catList[0]) setCategoryId(catList[0].id)
-  }, [token, categoryId, storeId])
+  }, [token, storeId])
+
+  useEffect(() => {
+    if (!categoryId && categories[0]) setCategoryId(categories[0].id)
+  }, [categories, categoryId])
 
   useEffect(() => {
     void reload()

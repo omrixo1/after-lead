@@ -9,8 +9,10 @@ import { UrlTabs } from '@/components/layout/UrlTabs'
 import { dt } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { CATALOG_SYNCED_EVENT } from '@/lib/catalog-events'
-import { fetchOfferCandidateCount, fetchSkuConflictCount } from '@/lib/inventory-api'
+import { fetchOfferCandidateCount } from '@/lib/inventory-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useQueryScope } from '@/lib/use-query-scope'
+import { useSkuConflictCountQuery } from '@/lib/stock-queries'
 import { cn } from '@/lib/utils'
 import {
   CatalogHeaderActionsSlot,
@@ -29,12 +31,14 @@ const TABS = ['produits', 'packs', 'categories', 'a-lier', 'offres', 'conflits']
 export function CatalogWorkspacePage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
+  const queryScope = useQueryScope()
+  const skuConflictCountQ = useSkuConflictCountQuery(token, queryScope)
   const canManage = canManageApps(user)
   const [params, setParams] = useSearchParams()
   const [candidates, setCandidates] = useState(0)
   // Offers tab: candidates, ignored candidates (to reset them) or already-converted offer variants.
   const [offersTabVisible, setOffersTabVisible] = useState(false)
-  const [skuConflicts, setSkuConflicts] = useState(0)
+  const skuConflicts = skuConflictCountQ.data ?? 0
   const [headerCountSlot, setHeaderCountSlot] = useState<HTMLElement | null>(null)
   const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLElement | null>(null)
   const tRef = useRef(t)
@@ -53,22 +57,15 @@ export function CatalogWorkspacePage() {
   }, [token])
 
   const refreshConflicts = useCallback(async (): Promise<number> => {
-    if (!token) return 0
-    try {
-      const res = await fetchSkuConflictCount(token)
-      setSkuConflicts(res.total)
-      return res.total
-    } catch {
-      return 0
-    }
-  }, [token])
+    const res = await skuConflictCountQ.refetch()
+    return res.data ?? 0
+  }, [skuConflictCountQ])
 
   const refreshAll = useCallback(() => Promise.all([refreshCandidates(), refreshConflicts()]), [refreshCandidates, refreshConflicts])
 
   useEffect(() => {
     void refreshCandidates()
-    void refreshConflicts()
-  }, [refreshCandidates, refreshConflicts])
+  }, [refreshCandidates])
 
   // After a Shopify / WooCommerce sync: tell the merchant when new quantity-offer candidates appeared.
   useEffect(() => {

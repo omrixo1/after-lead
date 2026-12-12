@@ -143,6 +143,12 @@ export const queryKeys = {
       ['stock', ...scopePrefix(scope), 'unmappedCount'] as const,
     list: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['stock', ...scopePrefix(scope), 'list', filters] as const,
+    variants: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['stock', ...scopePrefix(scope), 'variants', filters] as const,
+    stats: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['stock', ...scopePrefix(scope), 'stats', filters] as const,
+    skuConflictCount: (scope: QueryScope) =>
+      ['stock', ...scopePrefix(scope), 'skuConflictCount'] as const,
   },
   manifests: {
     list: (scope: QueryScope, filters: Record<string, unknown>) =>
@@ -153,6 +159,16 @@ export const queryKeys = {
     overview: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['finance', ...scopePrefix(scope), 'overview', filters] as const,
     settings: (scope: QueryScope) => ['finance', ...scopePrefix(scope), 'settings'] as const,
+    categories: (scope: QueryScope) => ['finance', ...scopePrefix(scope), 'categories'] as const,
+  },
+  pos: {
+    register: (scope: QueryScope, deviceKey: string) =>
+      ['pos', ...scopePrefix(scope), 'register', deviceKey] as const,
+    catalog: (scope: QueryScope, deviceKey: string, filters: Record<string, unknown>) =>
+      ['pos', ...scopePrefix(scope), 'catalog', deviceKey, filters] as const,
+  },
+  me: {
+    account: (scope: QueryScope) => ['users', 'me', 'account', ...scopePrefix(scope)] as const,
   },
   calendar: {
     range: (scope: QueryScope, filters: Record<string, unknown>) =>

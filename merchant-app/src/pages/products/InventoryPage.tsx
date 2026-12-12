@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -32,8 +33,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { fetchOrderSources } from '@/lib/orders-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import {
+  useInventorySettingsQuery,
+  useOrderSourcesQuery,
+  useWarehousesQuery,
+} from '@/lib/config-queries'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
 import {
   BUCKET_MOVE_REASONS,
   type BucketMoveAction,
@@ -41,11 +48,9 @@ import {
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import {
-  fetchInventorySettings,
   fetchQcItems,
   fetchStockInventoryStats,
   fetchStockVariants,
-  fetchWarehouses,
   setReorderPoint,
   type InventorySettings,
   type QcItem,
@@ -83,6 +88,8 @@ type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
 
 /** `counts` : même liste, entrée « Comptages & ajustements » (Entrepôt) — action principale = ajuster. */
+const STOCK_LIST_STALE_MS = 30_000
+
 const BUCKET_LABEL_KEYS: Record<BucketMoveAction, MessageKey> = {
   release: 'productsUi.inv.bucket.release',
   markDamaged: 'productsUi.inv.bucket.markDamaged',
@@ -91,6 +98,11 @@ const BUCKET_LABEL_KEYS: Record<BucketMoveAction, MessageKey> = {
 
 export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'counts' | 'damaged' } = {}) {
   const { token, user } = useAuth()
+  const queryScope = useQueryScope()
+  const queryClient = useQueryClient()
+  const invSettingsQ = useInventorySettingsQuery(token, queryScope)
+  const sourcesQ = useOrderSourcesQuery(token, queryScope)
+  const warehousesQ = useWarehousesQuery(token, queryScope)
   const { t } = useI18n()
   const canManage = canManageApps(user)
   const [items, setItems] = useState<StockVariantRow[]>([])
@@ -166,39 +178,81 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     setPage(1)
   }
 
+  // Shared TanStack config queries — do not re-fetch settings / sources / warehouses here.
+  useEffect(() => {
+    if (invSettingsQ.data) setInvSettings(invSettingsQ.data)
+  }, [invSettingsQ.data])
+  useEffect(() => {
+    if (!sourcesQ.data) return
+    setConnections(
+      sourcesQ.data.connections.map((c) => ({
+        id: c.id,
+        name: c.name || c.externalAccountId || c.id,
+      })),
+    )
+  }, [sourcesQ.data])
+  useEffect(() => {
+    if (!warehousesQ.data) return
+    setWarehouses(warehousesQ.data.filter((w) => !w.archivedAt))
+  }, [warehousesQ.data])
+
+  const variantFilters = useMemo(
+    () => ({
+      q: q || undefined,
+      stock: stockFilter === 'qc' ? 'all' : stockFilter,
+      connectionId: connectionId || undefined,
+      warehouseId: warehouseId || undefined,
+      sort,
+      page,
+      pageSize,
+      includeNonPhysical,
+    }),
+    [q, stockFilter, connectionId, warehouseId, sort, page, pageSize, includeNonPhysical],
+  )
+  const statsFilters = useMemo(
+    () => ({ warehouseId: warehouseId || null, includeNonPhysical }),
+    [warehouseId, includeNonPhysical],
+  )
+
   const reload = useCallback(async () => {
-    if (!token || waitingWarehouse) return
+    if (!token || waitingWarehouse || !queryScope) return
     // Keep previous rows on filter/refetch — skeleton only before the first paint.
     if (!hasPaintedRowsRef.current) setLoading(true)
     setError(null)
     try {
-      const [list, st, settings, whs] = await Promise.all([
-        fetchStockVariants(token, {
-          q: q || undefined,
-          stock: stockFilter === 'qc' ? 'all' : stockFilter,
-          connectionId: connectionId || undefined,
-          warehouseId: warehouseId || undefined,
-          sort,
-          page,
-          pageSize,
-          includeNonPhysical,
+      const [list, st] = await Promise.all([
+        queryClient.fetchQuery({
+          queryKey: queryKeys.stock.variants(queryScope, variantFilters),
+          queryFn: () =>
+            fetchStockVariants(token, {
+              q: variantFilters.q,
+              stock: variantFilters.stock,
+              connectionId: variantFilters.connectionId,
+              warehouseId: variantFilters.warehouseId,
+              sort: variantFilters.sort,
+              page: variantFilters.page,
+              pageSize: variantFilters.pageSize,
+              includeNonPhysical: variantFilters.includeNonPhysical,
+            }),
+          staleTime: STOCK_LIST_STALE_MS,
         }),
-        fetchStockInventoryStats(token, warehouseId || undefined, includeNonPhysical),
-        fetchInventorySettings(token),
-        fetchWarehouses(token).catch(() => [] as WarehouseRow[]),
+        queryClient.fetchQuery({
+          queryKey: queryKeys.stock.stats(queryScope, statsFilters),
+          queryFn: () =>
+            fetchStockInventoryStats(token, warehouseId || undefined, includeNonPhysical),
+          staleTime: STOCK_LIST_STALE_MS,
+        }),
       ])
       setItems(list.items)
       setTotal(list.total)
       setStats(st)
-      setInvSettings(settings)
-      setWarehouses(whs.filter((w) => !w.archivedAt))
       hasPaintedRowsRef.current = true
     } catch (err) {
       setError(err instanceof Error ? err.message : t('productsUi.error'))
     } finally {
       setLoading(false)
     }
-  }, [token, waitingWarehouse, q, stockFilter, connectionId, warehouseId, sort, page, includeNonPhysical, t])
+  }, [token, waitingWarehouse, queryScope, queryClient, variantFilters, statsFilters, warehouseId, includeNonPhysical, t])
 
   useEffect(() => {
     void reload()
@@ -255,20 +309,6 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       void reload()
     }
   }
-
-  useEffect(() => {
-    if (!token) return
-    void fetchOrderSources(token)
-      .then((res) => {
-        setConnections(
-          res.connections.map((c) => ({
-            id: c.id,
-            name: c.name || c.externalAccountId || c.id,
-          })),
-        )
-      })
-      .catch(() => setConnections([]))
-  }, [token])
 
   useEffect(() => {
     const t = window.setTimeout(() => {

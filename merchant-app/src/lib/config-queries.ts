@@ -187,6 +187,25 @@ export function useInvalidateConfig() {
     queryClient.invalidateQueries({ queryKey: queryKeys.config.all(scope) })
 }
 
+/** Shared config reads — dedupe parallel callers via TanStack (never raw `fetch*` in effects). */
+export async function ensureInventorySettings(token: string, scope: QueryScope) {
+  const { queryClient } = await import('@/lib/query-client')
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.config.settings(scope, 'inventory'),
+    queryFn: () => fetchInventorySettings(token),
+    staleTime: CONFIG_STALE_MS,
+  })
+}
+
+export async function ensureOrderSources(token: string, scope: QueryScope) {
+  const { queryClient } = await import('@/lib/query-client')
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.config.settings(scope, 'orderSources'),
+    queryFn: () => fetchOrderSources(token),
+    staleTime: CONFIG_STALE_MS,
+  })
+}
+
 export type {
   AiPublicStatus,
   ChannelOptions,

@@ -486,6 +486,7 @@ export class UsersService {
   }
 
   async getAccount(userId: string, tenantId: string | null | undefined) {
+    // Single round-trip: user + preference + (optional) membership/tenant/teams.
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
@@ -499,36 +500,36 @@ export class UsersService {
         createdAt: true,
         pendingEmail: true,
         preference: { select: { locale: true } },
+        ...(tenantId
+          ? {
+              memberships: {
+                where: { tenantId },
+                take: 1,
+                select: {
+                  role: true,
+                  createdAt: true,
+                  tenant: { select: { name: true } },
+                },
+              },
+              workTeamMembers: {
+                where: { team: { tenantId } },
+                select: { team: { select: { id: true, name: true } } },
+              },
+            }
+          : {}),
       },
     })
-    let role: {
-      membershipRole: string | null
-      teams: Array<{ id: string; name: string }>
-      memberSince: string | null
-      tenantName: string | null
-    } = { membershipRole: null, teams: [], memberSince: null, tenantName: null }
-    if (tenantId) {
-      const [membership, teamMembers, tenant] = await Promise.all([
-        this.prisma.membership.findFirst({
-          where: { userId, tenantId },
-          select: { role: true, createdAt: true },
-        }),
-        this.prisma.workTeamMember.findMany({
-          where: { userId, team: { tenantId } },
-          select: { team: { select: { id: true, name: true } } },
-        }),
-        this.prisma.tenant.findUnique({
-          where: { id: tenantId },
-          select: { name: true },
-        }),
-      ])
-      role = {
-        membershipRole: membership?.role ?? null,
-        teams: teamMembers.map((tm) => tm.team),
-        memberSince: membership?.createdAt.toISOString() ?? null,
-        tenantName: tenant?.name ?? null,
-      }
-    }
+    const membership = tenantId
+      ? (user as { memberships?: Array<{ role: string; createdAt: Date; tenant: { name: string } }> })
+          .memberships?.[0]
+      : undefined
+    const teamMembers = tenantId
+      ? (
+          user as {
+            workTeamMembers?: Array<{ team: { id: string; name: string } }>
+          }
+        ).workTeamMembers ?? []
+      : []
     return {
       id: user.id,
       email: publicEmail(user.email) ?? '',
@@ -540,7 +541,10 @@ export class UsersService {
       status: user.status,
       accountCreatedAt: user.createdAt.toISOString(),
       locale: user.preference?.locale ?? 'fr',
-      ...role,
+      membershipRole: membership?.role ?? null,
+      teams: teamMembers.map((tm) => tm.team),
+      memberSince: membership?.createdAt.toISOString() ?? null,
+      tenantName: membership?.tenant?.name ?? null,
     }
   }
 

@@ -1,5 +1,6 @@
 import type { AuthUser } from '@/auth/types'
 import { apiFetch } from '@/lib/api'
+import { queryKeys, type QueryScope } from '@/lib/query-keys'
 
 /** One shared copy of the user's preferences (locale, appearance, nav groups, brand filter). */
 export const USER_PREFERENCES_STALE_MS = 10 * 60 * 1000
@@ -159,8 +160,36 @@ export type AccountView = {
   tenantName: string | null
 }
 
-export function getAccount(token: string) {
+export const USER_ACCOUNT_STALE_MS = 5 * 60_000
+
+/** Raw GET — use `useAccountQuery` / `ensureAccount` (never bare in effects). */
+export function fetchAccount(token: string) {
   return apiFetch<AccountView>('/users/me/account', { token })
+}
+
+/** @deprecated Prefer `ensureAccount(token, scope)` or `useAccountQuery`. */
+export function getAccount(token: string) {
+  return fetchAccount(token)
+}
+
+export async function ensureAccount(token: string, scope: QueryScope) {
+  const { queryClient } = await import('@/lib/query-client')
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.me.account(scope),
+    queryFn: () => fetchAccount(token),
+    staleTime: USER_ACCOUNT_STALE_MS,
+  })
+}
+
+export async function invalidateAccountQuery(scope: QueryScope) {
+  const { queryClient } = await import('@/lib/query-client')
+  await queryClient.invalidateQueries({ queryKey: queryKeys.me.account(scope) })
+}
+
+export function setAccountQueryData(scope: QueryScope, data: AccountView) {
+  void import('@/lib/query-client').then(({ queryClient }) => {
+    queryClient.setQueryData(queryKeys.me.account(scope), data)
+  })
 }
 
 export function updateAccountProfile(

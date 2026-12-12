@@ -275,8 +275,20 @@ export type MyAccess = {
   viewAssignedOnly: boolean
 }
 
+const heartbeatInflight = new Map<string, Promise<{ ok: boolean; available?: boolean }>>()
+
+/** Dedupe StrictMode double-mount and visibility + mount firing together. */
 export function sendHeartbeat(token: string) {
-  return apiFetch<{ ok: boolean; available?: boolean }>('/team/heartbeat', { method: 'POST', token })
+  const existing = heartbeatInflight.get(token)
+  if (existing) return existing
+  const pending = apiFetch<{ ok: boolean; available?: boolean }>('/team/heartbeat', {
+    method: 'POST',
+    token,
+  }).finally(() => {
+    window.setTimeout(() => heartbeatInflight.delete(token), 500)
+  })
+  heartbeatInflight.set(token, pending)
+  return pending
 }
 
 export function fetchMyAccess(token: string) {

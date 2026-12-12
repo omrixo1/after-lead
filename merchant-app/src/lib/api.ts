@@ -10,6 +10,7 @@ import {
   recordQueryAttempt,
   shouldThrottleQuery,
 } from '@/lib/api-reachability'
+import { coalesceIdempotentGet, idempotentGetKey } from '@/lib/api-get-dedupe'
 import { recordBugApiCall } from '@/lib/bug-report/rings'
 import { uiText } from '@/lib/ui-text-bridge'
 
@@ -106,6 +107,8 @@ type ApiFetchOptions = RequestInit & {
   timeoutMs?: number
   /** Internal: already retried once for transient 502/503/network. */
   _transientRetried?: boolean
+  /** Internal: bypass GET coalescing (called from coalesce wrapper). */
+  _coalesced?: boolean
 }
 
 function isIdempotentMethod(method: string): boolean {
@@ -126,8 +129,20 @@ export async function apiFetch<T>(
   path: string,
   options?: ApiFetchOptions,
 ): Promise<T> {
-  const base = getApiFetchBase()
   const urlPath = path.startsWith('/') ? path : `/${path}`
+  const method = ((options?.method as string | undefined) || 'GET').toString().toUpperCase()
+  const mayCoalesce =
+    isIdempotentMethod(method) &&
+    !options?._transientRetried &&
+    !options?._coalesced &&
+    !options?.signal
+  if (mayCoalesce) {
+    return coalesceIdempotentGet(idempotentGetKey(method, urlPath), () =>
+      apiFetch<T>(path, { ...options, _coalesced: true }),
+    )
+  }
+
+  const base = getApiFetchBase()
   const url = `${base}${urlPath}`
 
   const headers = new Headers(options?.headers)
@@ -149,7 +164,6 @@ export async function apiFetch<T>(
 
   const { token: _omit, _transientRetried, timeoutMs: _timeout, ...rest } = options ?? {}
   const timeoutMs = options?.timeoutMs ?? CLIENT_FETCH_TIMEOUT_MS
-  const method = (rest.method || 'GET').toString().toUpperCase()
 
   // Circuit: while API is down, skip GET storms (≤1 attempt / 30s per path).
   if (shouldThrottleQuery(method, urlPath)) {

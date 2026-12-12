@@ -7,14 +7,15 @@ import { useI18n } from '@/lib/i18n'
 import { APP_LOCALE_OPTIONS, persistUserLocale, type AppLocale } from '@/lib/locale-preferences'
 import {
   changeAccountPassword,
-  getAccount,
+  invalidateAccountQuery,
   leaveWorkspace,
   requestEmailChange,
   transferOwnership,
   updateAccountProfile,
   updateAvatar,
-  type AccountView,
 } from '@/lib/me-api'
+import { useAccountQuery } from '@/lib/me-queries'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { fetchSettingsUsers, type SettingsUserRow } from '@/lib/team-api'
 import { cn } from '@/lib/utils'
 import {
@@ -51,11 +52,18 @@ function passwordScore(pw: string): number {
 export function SettingsProfilePage() {
   const { t, formatDate } = useI18n()
   const { token, logout, refreshUser } = useAuth()
+  const queryScope = useQueryScope()
+  const accountQ = useAccountQuery(token, queryScope)
   const navigate = useNavigate()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
-  const [account, setAccount] = useState<AccountView | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const account = accountQ.data ?? null
+  const loadError =
+    accountQ.isError
+      ? accountQ.error instanceof Error
+        ? accountQ.error.message
+        : String(accountQ.error)
+      : null
 
   // Profil
   const [fullName, setFullName] = useState('')
@@ -92,38 +100,29 @@ export function SettingsProfilePage() {
   const [transferTarget, setTransferTarget] = useState('')
   const [transferBusy, setTransferBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    if (!token) return
-    try {
-      const acc = await getAccount(token)
-      setAccount(acc)
-      const init = {
-        fullName: acc.fullName ?? '',
-        phone: acc.phone ?? '',
-        jobTitle: acc.jobTitle ?? '',
-        locale: (['fr', 'en', 'ar'].includes(acc.locale) ? acc.locale : 'fr') as AppLocale,
-      }
-      setFullName(init.fullName)
-      setPhone(init.phone)
-      setJobTitle(init.jobTitle)
-      setLocale(init.locale)
-      setInitial(init)
-      setLoadError(null)
-    } catch (e) {
-      setLoadError(e instanceof Error ? e.message : String(e))
-    }
-  }, [token])
-
+  const accountSyncedRef = useRef<string | null>(null)
   useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      await load()
-      if (cancelled) return
-    })()
-    return () => {
-      cancelled = true
+    if (!account) return
+    const syncKey = `${account.id}:${account.email}:${account.fullName}:${account.phone}:${account.jobTitle}:${account.locale}`
+    if (accountSyncedRef.current === syncKey) return
+    accountSyncedRef.current = syncKey
+    const init = {
+      fullName: account.fullName ?? '',
+      phone: account.phone ?? '',
+      jobTitle: account.jobTitle ?? '',
+      locale: (['fr', 'en', 'ar'].includes(account.locale) ? account.locale : 'fr') as AppLocale,
     }
-  }, [load])
+    setFullName(init.fullName)
+    setPhone(init.phone)
+    setJobTitle(init.jobTitle)
+    setLocale(init.locale)
+    setInitial(init)
+  }, [account])
+
+  const bumpAccount = useCallback(async () => {
+    if (queryScope) await invalidateAccountQuery(queryScope)
+    await accountQ.refetch()
+  }, [accountQ, queryScope])
 
   const dirty = useMemo(() => {
     if (!initial) return false
@@ -153,13 +152,13 @@ export function SettingsProfilePage() {
       if (locale !== initial?.locale) {
         await persistUserLocale(token, locale)
       }
-      setAccount(acc)
       setInitial({
         fullName: acc.fullName ?? '',
         phone: acc.phone ?? '',
         jobTitle: acc.jobTitle ?? '',
         locale,
       })
+      await bumpAccount()
       await refreshUser()
       showSuccess(t('settings.account.saved'))
     } catch (e) {
@@ -174,8 +173,8 @@ export function SettingsProfilePage() {
     setAvatarBusy(true)
     try {
       const dataUrl = await fileToSquareDataUrl(file, 256)
-      const res = await updateAvatar(token, dataUrl)
-      setAccount((a) => (a ? { ...a, avatarDataUrl: res.avatarDataUrl } : a))
+      await updateAvatar(token, dataUrl)
+      await bumpAccount()
       await refreshUser()
     } catch (e) {
       showError(e instanceof Error ? e.message : String(e))
@@ -190,7 +189,7 @@ export function SettingsProfilePage() {
     setAvatarBusy(true)
     try {
       await updateAvatar(token, null)
-      setAccount((a) => (a ? { ...a, avatarDataUrl: null } : a))
+      await bumpAccount()
       await refreshUser()
     } catch (e) {
       showError(e instanceof Error ? e.message : String(e))
@@ -206,7 +205,7 @@ export function SettingsProfilePage() {
     try {
       const res = await requestEmailChange(token, newEmail.trim(), emailPassword)
       setEmailSentTo(res.pendingEmail)
-      setAccount((a) => (a ? { ...a, pendingEmail: res.pendingEmail } : a))
+      await bumpAccount()
       setEmailEditing(false)
       setEmailPassword('')
       setNewEmail('')
@@ -283,7 +282,7 @@ export function SettingsProfilePage() {
     try {
       await transferOwnership(token, transferTarget)
       showSuccess(t('settings.account.transferDone'))
-      await load()
+      await bumpAccount()
       setLeaveError(null)
     } catch (e) {
       setLeaveError(e instanceof Error ? e.message : String(e))
