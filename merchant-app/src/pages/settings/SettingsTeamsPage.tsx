@@ -14,6 +14,7 @@ import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
@@ -44,6 +45,8 @@ import {
   sx,
 } from '@/pages/settings/settings-ui'
 import { Avatar } from '@/pages/settings/SettingsUsersPage'
+
+type StageAccessRow = { rowKind: 'all' } | { rowKind: 'stage'; stage: WorkflowStage }
 
 type TeamDraft = {
   id?: string
@@ -116,6 +119,109 @@ export function SettingsTeamsPage() {
     [teams, query],
   )
 
+  const columns = useMemo((): Array<DataTableColumn<WorkTeamDetailed>> => {
+    return [
+      {
+        id: 'name',
+        header: t('settings.teams.col.name'),
+        primary: true,
+        sortValue: (team) => team.name,
+        secondary: false,
+        cell: (team) => team.name,
+      },
+      {
+        id: 'members',
+        header: t('settings.teams.col.members'),
+        cell: (team) => (
+          <span className="flex -space-x-1.5">
+            {team.members.slice(0, 6).map((member) => (
+              <Avatar key={member.id} size="sm" name={member.fullName ?? member.email} email={member.email} />
+            ))}
+            {team.members.length > 6 ? (
+              <span className="flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[9px] font-medium text-neutral-500 dark:bg-neutral-800">
+                +{team.members.length - 6}
+              </span>
+            ) : null}
+            {team.members.length === 0 ? <span className="text-neutral-400">—</span> : null}
+          </span>
+        ),
+      },
+      {
+        id: 'permissions',
+        header: t('settings.teams.col.permissions'),
+        secondary: true,
+        cell: (team) => {
+          const modules = PERMISSION_MODULES.filter((module) =>
+            module.permissions.some((permission) => team.permissions.includes(permission.key)),
+          )
+          return (
+            <span className="flex flex-wrap gap-1">
+              {modules.slice(0, 3).map((module) => (
+                <span key={module.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
+                  {t(permissionModuleLabelKey(module.id))}
+                </span>
+              ))}
+              {modules.length > 3 ? (
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800">
+                  +{modules.length - 3}
+                </span>
+              ) : null}
+              {modules.length === 0 ? <span className="text-neutral-400">{t('settings.teams.none')}</span> : null}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'actions',
+        header: t('settings.teams.col.actions'),
+        align: 'end',
+        secondary: false,
+        cell: (team) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu
+              open={menuFor === team.id}
+              onOpenChange={(next) => setMenuFor(next ? team.id : null)}
+            >
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t('settings.teams.actionsFor', { name: team.name })}
+                  className="text-neutral-500 hover:text-neutral-800"
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setMenuFor(null)
+                    setDraft(draftFromTeam(team))
+                  }}
+                >
+                  {t('common.edit')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={async () => {
+                    setMenuFor(null)
+                    if (!token) return
+                    if (!window.confirm(t('settings.teams.deleteConfirm', { name: team.name }))) return
+                    await deleteWorkTeam(token, team.id)
+                    await reload()
+                  }}
+                >
+                  {t('common.delete')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </span>
+        ),
+      },
+    ]
+  }, [t, menuFor, token])
+
   if (!manage) {
     return (
       <div className={sx.page}>
@@ -156,162 +262,43 @@ export function SettingsTeamsPage() {
         />
       </div>
 
-      {selected.size > 0 ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2">
-          <span className="text-body-md">{t('settings.teams.selectedCount', { count: selected.size })}</span>
-          <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-red-700 hover:text-red-800 dark:text-red-300"
-            onClick={async () => {
-              if (!token) return
-              if (!window.confirm(t('settings.teams.deleteSelectedConfirm', { count: selected.size }))) return
-              for (const id of selected) await deleteWorkTeam(token, id)
-              setSelected(new Set())
-              await reload()
-            }}
-          >
-            {t('common.delete')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ms-auto text-neutral-500"
-            onClick={() => setSelected(new Set())}
-          >
-            {t('settings.teams.deselectAll')}
-          </Button>
-        </div>
-      ) : null}
-
-      <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[640px] text-body-md">
-          <thead>
-            <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-              <th className="w-10 px-3 py-2.5">
-                <input
-                  type="checkbox"
-                  className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                  aria-label={t('settings.teams.selectAll')}
-                  checked={filtered.length > 0 && filtered.every((team) => selected.has(team.id))}
-                  onChange={(event) =>
-                    setSelected(event.target.checked ? new Set(filtered.map((team) => team.id)) : new Set())
-                  }
-                />
-              </th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.teams.col.name')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.teams.col.members')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.teams.col.permissions')}</th>
-              <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">{t('settings.teams.col.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((team) => {
-              const modules = PERMISSION_MODULES.filter((module) =>
-                module.permissions.some((permission) => team.permissions.includes(permission.key)),
-              )
-              return (
-                <tr key={team.id} className="border-b border-neutral-100 last:border-b-0 dark:border-neutral-800">
-                  <td className="px-3 py-2.5">
-                    <input
-                      type="checkbox"
-                      className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                      aria-label={t('settings.teams.selectTeam', { name: team.name })}
-                      checked={selected.has(team.id)}
-                      onChange={(event) =>
-                        setSelected((prev) => {
-                          const next = new Set(prev)
-                          if (event.target.checked) next.add(team.id)
-                          else next.delete(team.id)
-                          return next
-                        })
-                      }
-                    />
-                  </td>
-                  <td className="px-3 py-2.5 font-medium">{team.name}</td>
-                  <td className="px-3 py-2.5">
-                    <span className="flex -space-x-1.5">
-                      {team.members.slice(0, 6).map((member) => (
-                        <Avatar key={member.id} size="sm" name={member.fullName ?? member.email} email={member.email} />
-                      ))}
-                      {team.members.length > 6 ? (
-                        // typography-ignore: icon/badge glyph size
-                        <span className="flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[9px] font-medium text-neutral-500 dark:bg-neutral-800">
-                          +{team.members.length - 6}
-                        </span>
-                      ) : null}
-                      {team.members.length === 0 ? <span className="text-neutral-400">—</span> : null}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span className="flex flex-wrap gap-1">
-                      {modules.slice(0, 3).map((module) => (
-                        <span key={module.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
-                          {t(permissionModuleLabelKey(module.id))}
-                        </span>
-                      ))}
-                      {modules.length > 3 ? (
-                        <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800">
-                          +{modules.length - 3}
-                        </span>
-                      ) : null}
-                      {modules.length === 0 ? <span className="text-neutral-400">{t('settings.teams.none')}</span> : null}
-                    </span>
-                  </td>
-                  <td className="w-12 px-2 py-2.5 text-right align-middle">
-                    <DropdownMenu
-                      open={menuFor === team.id}
-                      onOpenChange={(next) => setMenuFor(next ? team.id : null)}
-                    >
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t('settings.teams.actionsFor', { name: team.name })}
-                          className="text-neutral-500 hover:text-neutral-800"
-                        >
-                          <MoreHorizontal className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuItem
-                          onSelect={() => {
-                            setMenuFor(null)
-                            setDraft(draftFromTeam(team))
-                          }}
-                        >
-                          {t('common.edit')}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={async () => {
-                            setMenuFor(null)
-                            if (!token) return
-                            if (!window.confirm(t('settings.teams.deleteConfirm', { name: team.name }))) return
-                            await deleteWorkTeam(token, team.id)
-                            await reload()
-                          }}
-                        >
-                          {t('common.delete')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
-                </tr>
-              )
-            })}
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-neutral-500">
-                  {t('settings.teams.empty')}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={filtered}
+        columns={columns}
+        rowKey={(team) => team.id}
+        emptyHint={t('settings.teams.empty')}
+        aria-label={t('settings.teams.title')}
+        selection={{
+          selectedKeys: selected,
+          onChange: setSelected,
+          bulkBar: ({ selected: selectedTeams, clear }) => (
+            <>
+              <span className="text-body-md">
+                {t('settings.teams.selectedCount', { count: selectedTeams.length })}
+              </span>
+              <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-700 hover:text-red-800 dark:text-red-300"
+                onClick={async () => {
+                  if (!token) return
+                  if (!window.confirm(t('settings.teams.deleteSelectedConfirm', { count: selectedTeams.length })))
+                    return
+                  for (const team of selectedTeams) await deleteWorkTeam(token, team.id)
+                  clear()
+                  await reload()
+                }}
+              >
+                {t('common.delete')}
+              </Button>
+              <Button variant="ghost" size="sm" className="ms-auto text-neutral-500" onClick={clear}>
+                {t('settings.teams.deselectAll')}
+              </Button>
+            </>
+          ),
+        }}
+      />
 
       <TeamDrawer
         draft={draft}
@@ -434,6 +421,80 @@ function TeamDrawer({
     })
     setDirty(true)
   }
+
+  const stageAccessRows = useMemo(
+    (): StageAccessRow[] => [{ rowKind: 'all' }, ...stages.map((stage) => ({ rowKind: 'stage' as const, stage }))],
+    [stages],
+  )
+
+  const stageAccessColumns = useMemo((): Array<DataTableColumn<StageAccessRow>> => {
+    return [
+      {
+        id: 'stage',
+        header: t('settings.teams.col.stage'),
+        secondary: false,
+        cell: (row) =>
+          row.rowKind === 'all' ? (
+            <span className="font-medium">{t('settings.teams.allStagesRow')}</span>
+          ) : (
+            <span className="flex items-center gap-2">
+              <span className="size-2.5 shrink-0 rounded-full" style={{ background: row.stage.color }} />
+              <span className="truncate">{stageLabel(row.stage)}</span>
+            </span>
+          ),
+      },
+      {
+        id: 'view',
+        header: t('settings.teams.col.view'),
+        align: 'end',
+        cell: (row) =>
+          row.rowKind === 'all' ? (
+            <Switch
+              checked={
+                stages.length > 0 &&
+                stages.every(
+                  (stage) => draft.stageAccess[stage.id]?.canView || draft.stageAccess[stage.id]?.canManage,
+                )
+              }
+              onCheckedChange={(checked) =>
+                setAllStages(checked, stages.every((stage) => draft.stageAccess[stage.id]?.canManage) && checked)
+              }
+              aria-label={t('settings.teams.viewAll')}
+            />
+          ) : (
+            <Switch
+              size="sm"
+              checked={row.stage.id in draft.stageAccess && (draft.stageAccess[row.stage.id]?.canView || draft.stageAccess[row.stage.id]?.canManage)}
+              onCheckedChange={(checked) => setStage(row.stage.id, { canView: checked })}
+              aria-label={t('settings.teams.viewStage', { name: stageLabel(row.stage) })}
+            />
+          ),
+      },
+      {
+        id: 'manage',
+        header: t('settings.teams.col.manage'),
+        align: 'end',
+        secondary: true,
+        cell: (row) =>
+          row.rowKind === 'all' ? (
+            <Switch
+              checked={stages.length > 0 && stages.every((stage) => draft.stageAccess[stage.id]?.canManage)}
+              onCheckedChange={(checked) =>
+                setAllStages(checked || stages.every((stage) => draft.stageAccess[stage.id]?.canView), checked)
+              }
+              aria-label={t('settings.teams.manageAll')}
+            />
+          ) : (
+            <Switch
+              size="sm"
+              checked={draft.stageAccess[row.stage.id]?.canManage ?? false}
+              onCheckedChange={(checked) => setStage(row.stage.id, { canManage: checked })}
+              aria-label={t('settings.teams.manageStage', { name: stageLabel(row.stage) })}
+            />
+          ),
+      },
+    ]
+  }, [t, draft, stages, stageLabel])
 
   async function save() {
     if (!token || !draft) return
@@ -678,55 +739,14 @@ function TeamDrawer({
                 <p className="mt-2 text-body-sm text-neutral-500">
                   {t('settings.teams.chooseStages')}
                 </p>
-                <div className="mt-3 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-                  <table className="w-full text-body-md">
-                    <thead>
-                      <tr className="border-b border-neutral-100 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
-                        <th className="px-3 py-2 font-medium">{t('settings.teams.col.stage')}</th>
-                        <th className="w-16 px-2 py-2 text-center font-medium">{t('settings.teams.col.view')}</th>
-                        <th className="w-16 px-2 py-2 text-center font-medium">{t('settings.teams.col.manage')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="border-b border-neutral-100 bg-neutral-50/60 dark:border-neutral-800 dark:bg-neutral-800/40">
-                        <td className="px-3 py-2 font-medium">{t('settings.teams.allStagesRow')}</td>
-                        <td className="px-2 py-2 text-center">
-                          <Switch
-                            checked={stages.length > 0 && stages.every((stage) => draft.stageAccess[stage.id]?.canView || draft.stageAccess[stage.id]?.canManage)}
-                            onCheckedChange={(checked) => setAllStages(checked, stages.every((stage) => draft.stageAccess[stage.id]?.canManage) && checked)}
-                            aria-label={t('settings.teams.viewAll')}
-                          />
-                        </td>
-                        <td className="px-2 py-2 text-center">
-                          <Switch
-                            checked={stages.length > 0 && stages.every((stage) => draft.stageAccess[stage.id]?.canManage)}
-                            onCheckedChange={(checked) => setAllStages(checked || stages.every((stage) => draft.stageAccess[stage.id]?.canView), checked)}
-                            aria-label={t('settings.teams.manageAll')}
-                          />
-                        </td>
-                      </tr>
-                      {stages.map((stage) => {
-                        const row = draft.stageAccess[stage.id] ?? { canView: false, canManage: false }
-                        return (
-                          <tr key={stage.id} className="border-b border-neutral-50 last:border-b-0 dark:border-neutral-800/60">
-                            <td className="px-3 py-2">
-                              <span className="flex items-center gap-2">
-                                <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-                                <span className="truncate">{stageLabel(stage)}</span>
-                              </span>
-                            </td>
-                            <td className="px-2 py-2 text-center">
-                              <Switch size="sm" checked={row.canView || row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canView: checked })} aria-label={t('settings.teams.viewStage', { name: stageLabel(stage) })} />
-                            </td>
-                            <td className="px-2 py-2 text-center">
-                              <Switch size="sm" checked={row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canManage: checked })} aria-label={t('settings.teams.manageStage', { name: stageLabel(stage) })} />
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  rows={stageAccessRows}
+                  columns={stageAccessColumns}
+                  rowKey={(row) => (row.rowKind === 'all' ? '__all__' : row.stage.id)}
+                  pageSize={Math.max(stageAccessRows.length, 1)}
+                  aria-label={t('settings.teams.sectionStages')}
+                  className="mt-3 border border-neutral-200 dark:border-neutral-700"
+                />
                 {grantedView === 0 ? (
                   <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
                     {t('settings.teams.noStageYet')}

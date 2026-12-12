@@ -52,6 +52,7 @@ import {
 } from '@/pages/settings/settings-ui'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { AnimatedTabs } from '@afterlead/ui'
 
 // Le canal « Manuel » est le canal système du tenant : il existe toujours
@@ -348,6 +349,231 @@ export function SettingsSalesChannelsPage() {
     }
   }
 
+  const channelColumns = useMemo((): Array<DataTableColumn<SalesChannelView>> => {
+    return [
+      {
+        id: 'channel',
+        header: t('channelsUi.sales.col.channel'),
+        primary: true,
+        secondary: false,
+        sortValue: (c) => c.name,
+        cell: (c) => (
+          <span className={cn('flex items-center gap-2.5', !c.active && 'opacity-55')}>
+            <span
+              className={cn(
+                'inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-black/5 p-1 dark:border-white/10',
+                appLogoBg(c.integration),
+              )}
+            >
+              <img src={appLogoSrc(c.integration, c.logo ?? undefined)} alt="" className="size-full object-contain" />
+            </span>
+            <span className="font-medium text-neutral-900 dark:text-neutral-50">{c.name}</span>
+            {c.archivedAt ? (
+              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
+                {t('channelsUi.sales.badge.archived')}
+              </span>
+            ) : null}
+            {c.isDefault ? (
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                {t('channelsUi.shops.default')}
+              </span>
+            ) : null}
+            {c.isSystem ? (
+              <span className="rounded-full bg-sky-50 px-2 py-0.5 text-body-xs text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+                {t('channelsUi.sales.badge.system')}
+              </span>
+            ) : null}
+            {c.hiddenFromFilters ? (
+              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
+                {t('channelsUi.sales.badge.hidden')}
+              </span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'shop',
+        header: t('channelsUi.shops.col.shop'),
+        sortValue: (c) => c.boutique.name,
+        cell: (c) => <span className={cn(!c.active && 'opacity-55')}>{c.boutique.name}</span>,
+      },
+      {
+        id: 'integration',
+        header: t('channelsUi.sales.col.integration'),
+        hasSubtitle: true,
+        cell: (c) => (
+          <span className={cn('flex flex-col items-start gap-1', !c.active && 'opacity-55')}>
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-neutral-600 dark:text-neutral-300">{integrationLabel(c.integration, t)}</span>
+              <StatePill
+                state={c.connectionState}
+                lastError={c.connection?.lastError}
+                onClick={
+                  c.integration === 'shopify' || c.integration === 'woocommerce'
+                    ? () => navigate(`/app/settings/integrations/p/${c.integration}`)
+                    : undefined
+                }
+              />
+            </span>
+            {c.connectionState === 'action_required' && c.connection?.lastError?.trim() ? (
+              <span className="flex flex-col items-start gap-0.5 text-[11.5px] text-neutral-500">
+                <span className="text-amber-800/90 dark:text-amber-300/90" title={c.connection.lastError}>
+                  {c.connection.lastError}
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  {c.connection.updatedAt ? (
+                    <span>
+                      {t('channelsUi.sales.lastErrorAt', {
+                        when: formatAppDateTime(c.connection.updatedAt),
+                      })}
+                    </span>
+                  ) : null}
+                  {canManage && c.connection.id ? (
+                    isCredentialsReconnectError(c.connection.lastError) ? (
+                      <button
+                        type="button"
+                        className="font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          navigate(`/app/settings/integrations/p/${c.integration}`)
+                        }}
+                      >
+                        {t('settings.integrations.action.reconnect')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={retryingId === c.connection.id}
+                        className="font-medium text-amber-800 underline-offset-2 hover:underline disabled:opacity-60 dark:text-amber-300"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void (async () => {
+                            if (!token || !c.connection?.id) return
+                            setRetryingId(c.connection.id)
+                            try {
+                              const res = await testAppConnection(token, c.connection.id)
+                              if (res.ok) showSuccess(res.message)
+                              else showError(res.message)
+                              await load()
+                            } catch (e) {
+                              showError(e instanceof Error ? e.message : t('common.error'))
+                            } finally {
+                              setRetryingId(null)
+                            }
+                          })()
+                        }}
+                      >
+                        {t('channelsUi.sales.retry')}
+                      </button>
+                    )
+                  ) : null}
+                </span>
+              </span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'orders',
+        header: t('channelsUi.shops.col.orders'),
+        align: 'end',
+        secondary: true,
+        sortValue: (c) => c.ordersCount,
+        cell: (c) => c.ordersCount,
+      },
+      {
+        id: 'lastOrder',
+        header: t('channelsUi.sales.col.lastOrder'),
+        secondary: true,
+        sortValue: (c) => c.lastOrderAt ?? '',
+        cell: (c) =>
+          c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString(currentAppDateLocale()) : '—',
+      },
+      {
+        id: 'active',
+        header: t('channelsUi.sales.col.active'),
+        secondary: true,
+        cell: (c) =>
+          c.archivedAt ? (
+            <span className="text-neutral-400">—</span>
+          ) : (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Switch
+                size="sm"
+                checked={c.active}
+                disabled={busyId === c.id}
+                onCheckedChange={(checked) => void toggleActive(c, checked)}
+                aria-label={t('channelsUi.sales.activate', { name: c.name })}
+              />
+            </span>
+          ),
+      },
+      {
+        id: 'actions',
+        header: t('channelsUi.shops.col.actions'),
+        secondary: false,
+        className: ROW_ACTIONS_COLUMN_CLASS,
+        cell: (c) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <RowActions label={t('channelsUi.shops.rowActions', { name: c.name })} disabled={busyId === c.id}>
+              {c.integration === 'shopify' || c.integration === 'woocommerce' ? (
+                <>
+                  <DropdownMenuItem onSelect={() => navigate(`/app/settings/integrations/p/${c.integration}`)}>
+                    {t('channelsUi.sales.manageConnection')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => navigate(`/app/settings/canaux/canaux-vente/${c.id}`)}>
+                    {t('channelsUi.sales.channelPage')}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+              <DropdownMenuItem
+                onSelect={() =>
+                  setDraft({
+                    id: c.id,
+                    name: c.name,
+                    boutiqueId: c.boutique.id,
+                    integration: c.integration,
+                    connectionId: c.connection?.id ?? '',
+                  })
+                }
+              >
+                {t('common.edit')}
+              </DropdownMenuItem>
+              {!c.isDefault && !c.archivedAt ? (
+                <DropdownMenuItem onSelect={() => void makeDefault(c)}>{t('channelsUi.shops.setDefault')}</DropdownMenuItem>
+              ) : null}
+              {c.archivedAt ? (
+                <DropdownMenuItem onSelect={() => void restore(c)}>{t('channelsUi.sales.restore')}</DropdownMenuItem>
+              ) : null}
+              {c.isSystem && !c.archivedAt ? (
+                <DropdownMenuItem onSelect={() => void toggleHiddenFromFilters(c)}>
+                  {c.hiddenFromFilters ? t('channelsUi.sales.showInFilters') : t('channelsUi.sales.hideFromFilters')}
+                </DropdownMenuItem>
+              ) : null}
+              {c.isSystem ? null : (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onSelect={() => openDelete(c)}>
+                    {t('common.delete')}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </RowActions>
+          </span>
+        ),
+      },
+    ]
+  }, [
+    t,
+    navigate,
+    canManage,
+    token,
+    retryingId,
+    busyId,
+    showSuccess,
+    showError,
+  ])
+
   if (loading) return <SettingsPageSkeleton />
   if (!canManage) {
     return (
@@ -432,220 +658,13 @@ export function SettingsSalesChannelsPage() {
         </Button>
       </div>
 
-      <div className={cn(sx.card, 'overflow-hidden p-0')}>
-        <table className="w-full text-body-md">
-          <thead>
-            <tr className="border-b border-neutral-200 text-left text-[11.5px] uppercase tracking-wide text-neutral-400 dark:border-white/10">
-              <th className="px-4 py-2.5 font-medium">{t('channelsUi.sales.col.channel')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.shops.col.shop')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.sales.col.integration')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.shops.col.orders')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.sales.col.lastOrder')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.sales.col.active')}</th>
-              <th className={ROW_ACTIONS_COLUMN_CLASS}>
-                <span className="sr-only">{t('channelsUi.shops.col.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleItems.map((c) => (
-              <tr
-                key={c.id}
-                className={cn(
-                  'border-b border-neutral-100 last:border-0 dark:border-white/5',
-                  !c.active && 'opacity-55',
-                )}
-              >
-                <td className="px-4 py-3">
-                  <span className="flex items-center gap-2.5">
-                    <span
-                      className={cn(
-                        'inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-black/5 p-1 dark:border-white/10',
-                        appLogoBg(c.integration),
-                      )}
-                    >
-                      <img src={appLogoSrc(c.integration, c.logo ?? undefined)} alt="" className="size-full object-contain" />
-                    </span>
-                    <span className="font-medium text-neutral-900 dark:text-neutral-50">{c.name}</span>
-                    {c.archivedAt ? (
-                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
-                        {t('channelsUi.sales.badge.archived')}
-                      </span>
-                    ) : null}
-                    {c.isDefault ? (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                        {t('channelsUi.shops.default')}
-                      </span>
-                    ) : null}
-                    {c.isSystem ? (
-                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-body-xs text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
-                        {t('channelsUi.sales.badge.system')}
-                      </span>
-                    ) : null}
-                    {c.hiddenFromFilters ? (
-                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
-                        {t('channelsUi.sales.badge.hidden')}
-                      </span>
-                    ) : null}
-                  </span>
-                </td>
-                <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{c.boutique.name}</td>
-                <td className="px-3 py-3">
-                  <span className="flex flex-col items-start gap-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="text-neutral-600 dark:text-neutral-300">
-                        {integrationLabel(c.integration, t)}
-                      </span>
-                      <StatePill
-                        state={c.connectionState}
-                        lastError={c.connection?.lastError}
-                        onClick={
-                          c.integration === 'shopify' || c.integration === 'woocommerce'
-                            ? () => navigate(`/app/settings/integrations/p/${c.integration}`)
-                            : undefined
-                        }
-                      />
-                    </span>
-                    {c.connectionState === 'action_required' && c.connection?.lastError?.trim() ? (
-                      <span className="flex flex-col items-start gap-0.5 text-[11.5px] text-neutral-500">
-                        <span className="text-amber-800/90 dark:text-amber-300/90" title={c.connection.lastError}>
-                          {c.connection.lastError}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-2">
-                          {c.connection.updatedAt ? (
-                            <span>
-                              {t('channelsUi.sales.lastErrorAt', {
-                                when: formatAppDateTime(c.connection.updatedAt),
-                              })}
-                            </span>
-                          ) : null}
-                          {canManage && c.connection.id ? (
-                            isCredentialsReconnectError(c.connection.lastError) ? (
-                              <button
-                                type="button"
-                                className="font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
-                                onClick={() =>
-                                  navigate(`/app/settings/integrations/p/${c.integration}`)
-                                }
-                              >
-                                {t('settings.integrations.action.reconnect')}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={retryingId === c.connection.id}
-                                className="font-medium text-amber-800 underline-offset-2 hover:underline disabled:opacity-60 dark:text-amber-300"
-                                onClick={() => {
-                                  void (async () => {
-                                    if (!token || !c.connection?.id) return
-                                    setRetryingId(c.connection.id)
-                                    try {
-                                      const res = await testAppConnection(token, c.connection.id)
-                                      if (res.ok) showSuccess(res.message)
-                                      else showError(res.message)
-                                      await load()
-                                    } catch (e) {
-                                      showError(e instanceof Error ? e.message : t('common.error'))
-                                    } finally {
-                                      setRetryingId(null)
-                                    }
-                                  })()
-                                }}
-                              >
-                                {t('channelsUi.sales.retry')}
-                              </button>
-                            )
-                          ) : null}
-                        </span>
-                      </span>
-                    ) : null}
-                  </span>
-                </td>
-                <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{c.ordersCount}</td>
-                <td className="px-3 py-3 text-neutral-500">
-                  {c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString(currentAppDateLocale()) : '—'}
-                </td>
-                <td className="px-3 py-3">
-                  {c.archivedAt ? (
-                    <span className="text-neutral-400">—</span>
-                  ) : (
-                    <Switch
-                      size="sm"
-                      checked={c.active}
-                      disabled={busyId === c.id}
-                      onCheckedChange={(checked) => void toggleActive(c, checked)}
-                      aria-label={t('channelsUi.sales.activate', { name: c.name })}
-                    />
-                  )}
-                </td>
-                <td className={ROW_ACTIONS_COLUMN_CLASS}>
-                  <RowActions label={t('channelsUi.shops.rowActions', { name: c.name })} disabled={busyId === c.id}>
-                    {c.integration === 'shopify' || c.integration === 'woocommerce' ? (
-                      <>
-                        <DropdownMenuItem
-                          onSelect={() => navigate(`/app/settings/integrations/p/${c.integration}`)}
-                        >
-                          {t('channelsUi.sales.manageConnection')}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => navigate(`/app/settings/canaux/canaux-vente/${c.id}`)}
-                        >
-                          {t('channelsUi.sales.channelPage')}
-                        </DropdownMenuItem>
-                      </>
-                    ) : null}
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        setDraft({
-                          id: c.id,
-                          name: c.name,
-                          boutiqueId: c.boutique.id,
-                          integration: c.integration,
-                          connectionId: c.connection?.id ?? '',
-                        })
-                      }
-                    >
-                      {t('common.edit')}
-                    </DropdownMenuItem>
-                    {!c.isDefault && !c.archivedAt ? (
-                      <DropdownMenuItem onSelect={() => void makeDefault(c)}>
-                        {t('channelsUi.shops.setDefault')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    {c.archivedAt ? (
-                      <DropdownMenuItem onSelect={() => void restore(c)}>
-                        {t('channelsUi.sales.restore')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    {c.isSystem && !c.archivedAt ? (
-                      <DropdownMenuItem onSelect={() => void toggleHiddenFromFilters(c)}>
-                        {c.hiddenFromFilters
-                          ? t('channelsUi.sales.showInFilters')
-                          : t('channelsUi.sales.hideFromFilters')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    {c.isSystem ? null : (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => openDelete(c)}>
-                          {t('common.delete')}
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                  </RowActions>
-                </td>
-              </tr>
-            ))}
-            {visibleItems.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-neutral-400">
-                  {showArchived ? t('channelsUi.sales.emptyArchived') : t('channelsUi.sales.empty')}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={visibleItems}
+        columns={channelColumns}
+        rowKey={(c) => c.id}
+        emptyHint={showArchived ? t('channelsUi.sales.emptyArchived') : t('channelsUi.sales.empty')}
+        aria-label={t('channelsUi.sales.tabChannels')}
+      />
 
       <Sheet open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
         <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">

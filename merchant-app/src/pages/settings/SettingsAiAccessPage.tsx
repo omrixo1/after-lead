@@ -30,6 +30,7 @@ import {
   SettingsSection,
   sx,
 } from '@/pages/settings/settings-ui'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 
 type RoleKey = 'OWNER' | 'TENANT_ADMIN' | 'AGENT'
 
@@ -179,7 +180,6 @@ export function SettingsAiAccessPage() {
   const [err, setErr] = useState<string | null>(null)
   const [peopleQ, setPeopleQ] = useState('')
   const [peopleRole, setPeopleRole] = useState<'all' | RoleKey>('all')
-  const [peoplePage, setPeoplePage] = useState(1)
   const [bulkTeamId, setBulkTeamId] = useState('')
 
   useEffect(() => {
@@ -265,8 +265,102 @@ export function SettingsAiAccessPage() {
     })
   }, [members, config, peopleQ, peopleRole])
 
-  const peoplePages = Math.max(1, Math.ceil(filteredPeople.length / PAGE_SIZE))
-  const pagePeople = filteredPeople.slice((peoplePage - 1) * PAGE_SIZE, peoplePage * PAGE_SIZE)
+  const peopleColumns = useMemo((): Array<DataTableColumn<AiAccessMemberRow>> => {
+    if (!config) return []
+    return [
+      {
+        id: 'person',
+        header: t('assistant.access.col.person'),
+        primary: true,
+        secondary: false,
+        sortValue: (m) => m.label,
+        cell: (m) => (
+          <span className="flex items-center gap-2.5">
+            <Avatar
+              name={m.label}
+              email={m.email ?? undefined}
+              isAdmin={m.role === 'OWNER' || m.role === 'TENANT_ADMIN'}
+            />
+            <span className="min-w-0 truncate font-medium">{m.label}</span>
+          </span>
+        ),
+      },
+      {
+        id: 'role',
+        header: t('assistant.access.col.role'),
+        cell: (m) => {
+          const roleKey = m.role === 'OWNER' || m.role === 'TENANT_ADMIN' ? m.role : 'AGENT'
+          return t(ROLE_LABELS[roleKey])
+        },
+      },
+      {
+        id: 'team',
+        header: t('assistant.access.col.team'),
+        secondary: true,
+        cell: (m) => (
+          <span className="flex max-w-[200px] flex-wrap gap-1">
+            {m.teams.length ? (
+              m.teams.map((team) => (
+                <span key={team.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
+                  {team.name}
+                </span>
+              ))
+            ) : (
+              <span className="text-neutral-400">—</span>
+            )}
+          </span>
+        ),
+      },
+      {
+        id: 'choice',
+        header: t('assistant.access.col.choice'),
+        secondary: true,
+        cell: (m) => {
+          const teamIds = m.teams.map((x) => x.id)
+          const choice = userAccessChoice(config, m.userId)
+          const inheritResult = resolveRoleTeamAccess(config, m.role, teamIds)
+          return (
+            <select
+              className={cn(sx.control, 'min-w-[12rem]')}
+              value={choice}
+              onChange={(e) => setPersonChoice(m.userId, e.target.value as AiAccessChoice)}
+              onClick={(e) => e.stopPropagation()}
+              aria-label={t('assistant.access.col.choice')}
+            >
+              <option value="inherit">
+                {t('assistant.access.inheritTo', {
+                  result: t(accessLabelKey(inheritResult)),
+                })}
+              </option>
+              <option value="allowed">{t('assistant.access.enabled')}</option>
+              <option value="denied">{t('assistant.access.hidden')}</option>
+            </select>
+          )
+        },
+      },
+      {
+        id: 'effective',
+        header: t('assistant.access.peopleEffective'),
+        secondary: true,
+        cell: (m) => {
+          const teamIds = m.teams.map((x) => x.id)
+          const effective = resolveEffectiveAccess(config, m.role, teamIds, m.userId)
+          return (
+            <span
+              className={cn(
+                'rounded-full px-2 py-0.5 text-body-xs',
+                effective === 'allowed'
+                  ? 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300'
+                  : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
+              )}
+            >
+              {t(accessLabelKey(effective))}
+            </span>
+          )
+        },
+      },
+    ]
+  }, [t, config])
 
   if (!config) {
     return <SettingsPageSkeleton variant="form" withHeader />
@@ -342,10 +436,7 @@ export function SettingsAiAccessPage() {
               autoComplete="off"
               className={cn(sx.control, 'ps-9')}
               value={peopleQ}
-              onChange={(e) => {
-                setPeopleQ(e.target.value)
-                setPeoplePage(1)
-              }}
+              onChange={(e) => setPeopleQ(e.target.value)}
               placeholder={t('assistant.access.peopleSearch')}
               aria-label={t('assistant.access.peopleSearch')}
             />
@@ -354,10 +445,7 @@ export function SettingsAiAccessPage() {
             className={cn(sx.control, 'sm:w-44')}
             value={peopleRole}
             aria-label={t('assistant.access.peopleFilterRole')}
-            onChange={(e) => {
-              setPeopleRole(e.target.value as 'all' | RoleKey)
-              setPeoplePage(1)
-            }}
+            onChange={(e) => setPeopleRole(e.target.value as 'all' | RoleKey)}
           >
             <option value="all">{t('assistant.access.peopleFilterAll')}</option>
             {(Object.keys(ROLE_LABELS) as RoleKey[]).map((r) => (
@@ -392,128 +480,14 @@ export function SettingsAiAccessPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2">
-          <table className="w-full text-body-md">
-            <thead>
-              <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-                <th className="px-3 py-2.5 font-medium">{t('assistant.access.col.person')}</th>
-                <th className="px-3 py-2.5 font-medium">{t('assistant.access.col.role')}</th>
-                <th className="px-3 py-2.5 font-medium">{t('assistant.access.col.team')}</th>
-                <th className="px-3 py-2.5 font-medium">{t('assistant.access.col.choice')}</th>
-                <th className="px-3 py-2.5 font-medium">{t('assistant.access.peopleEffective')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagePeople.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-3 py-8 text-center text-neutral-500">
-                    {t('assistant.access.peopleEmpty')}
-                  </td>
-                </tr>
-              ) : (
-                pagePeople.map((m) => {
-                  const teamIds = m.teams.map((x) => x.id)
-                  const choice = userAccessChoice(config, m.userId)
-                  const inheritResult = resolveRoleTeamAccess(config, m.role, teamIds)
-                  const effective = resolveEffectiveAccess(config, m.role, teamIds, m.userId)
-                  const roleKey =
-                    m.role === 'OWNER' || m.role === 'TENANT_ADMIN' ? m.role : 'AGENT'
-                  return (
-                    <tr
-                      key={m.userId}
-                      className="border-b border-neutral-100 last:border-b-0 dark:border-neutral-800"
-                    >
-                      <td className="px-3 py-2.5">
-                        <span className="flex items-center gap-2.5">
-                          <Avatar
-                            name={m.label}
-                            email={m.email ?? undefined}
-                            isAdmin={m.role === 'OWNER' || m.role === 'TENANT_ADMIN'}
-                          />
-                          <span className="min-w-0 truncate font-medium">{m.label}</span>
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-neutral-600 dark:text-neutral-300">
-                        {t(ROLE_LABELS[roleKey])}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span className="flex max-w-[200px] flex-wrap gap-1">
-                          {m.teams.length ? (
-                            m.teams.map((team) => (
-                              <span
-                                key={team.id}
-                                className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800"
-                              >
-                                {team.name}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-neutral-400">—</span>
-                          )}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <select
-                          className={cn(sx.control, 'min-w-[12rem]')}
-                          value={choice}
-                          onChange={(e) =>
-                            setPersonChoice(m.userId, e.target.value as AiAccessChoice)
-                          }
-                          aria-label={t('assistant.access.col.choice')}
-                        >
-                          <option value="inherit">
-                            {t('assistant.access.inheritTo', {
-                              result: t(accessLabelKey(inheritResult)),
-                            })}
-                          </option>
-                          <option value="allowed">{t('assistant.access.enabled')}</option>
-                          <option value="denied">{t('assistant.access.hidden')}</option>
-                        </select>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={cn(
-                            'rounded-full px-2 py-0.5 text-body-xs',
-                            effective === 'allowed'
-                              ? 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300'
-                              : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
-                          )}
-                        >
-                          {t(accessLabelKey(effective))}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        {peoplePages > 1 ? (
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={peoplePage <= 1}
-              onClick={() => setPeoplePage((p) => Math.max(1, p - 1))}
-            >
-              ←
-            </Button>
-            <span className="text-button text-neutral-500">
-              {peoplePage} / {peoplePages}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={peoplePage >= peoplePages}
-              onClick={() => setPeoplePage((p) => Math.min(peoplePages, p + 1))}
-            >
-              →
-            </Button>
-          </div>
-        ) : null}
+        <DataTable
+          rows={filteredPeople}
+          columns={peopleColumns}
+          rowKey={(m) => m.userId}
+          pageSize={PAGE_SIZE}
+          emptyHint={t('assistant.access.peopleEmpty')}
+          aria-label={t('assistant.access.peopleTitle')}
+        />
       </SettingsSection>
 
       <div className="flex justify-end">

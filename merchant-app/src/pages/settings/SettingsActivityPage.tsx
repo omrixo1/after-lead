@@ -48,6 +48,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAppDateTime } from '@/lib/date-format'
 import { storageGet, storageSet } from '@/lib/storage'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 
 const PAGE_SIZES = [25, 50, 100] as const
 
@@ -275,6 +276,125 @@ export function SettingsActivityPage() {
     storageSet('activitySavedViews', next)
   }
 
+  const activityColumns = useMemo((): Array<DataTableColumn<ActivityListItem>> => {
+    return [
+      {
+        id: 'when',
+        header: t('activity.col.when'),
+        secondary: false,
+        sortValue: (row) => row.occurredAt,
+        cell: (row) => (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="text-neutral-700 dark:text-neutral-200">
+                {relativeTime(row.occurredAt, locale)}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{formatAppDateTime(row.occurredAt)}</TooltipContent>
+          </Tooltip>
+        ),
+      },
+      {
+        id: 'actor',
+        header: t('activity.col.actor'),
+        hasSubtitle: true,
+        cell: (row) => {
+          const Icon = actorIcon(row.actorType)
+          return (
+            <div className="flex items-center gap-2">
+              <span className="inline-flex size-7 items-center justify-center rounded-full bg-neutral-100 dark:bg-white/10">
+                <Icon className="size-3.5" />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate font-medium">
+                  {row.actorName || t(`activity.actor.${row.actorType}` as never)}
+                </div>
+                {row.actorRole ? (
+                  <div className="truncate text-body-xs text-neutral-500">{row.actorRole}</div>
+                ) : null}
+              </div>
+            </div>
+          )
+        },
+      },
+      {
+        id: 'action',
+        header: t('activity.col.action'),
+        cell: (row) => (
+          <>
+            <div className="max-w-[28rem] leading-snug text-neutral-800 dark:text-neutral-100">
+              {summarize(row, t as never)}
+            </div>
+            {row.result === 'FAILURE' ? (
+              <span className="mt-0.5 inline-flex rounded bg-red-100 px-1 text-body-xs text-red-800">
+                {t('activity.result.FAILURE')}
+              </span>
+            ) : null}
+          </>
+        ),
+      },
+      {
+        id: 'entity',
+        header: t('activity.col.entity'),
+        secondary: true,
+        cell: (row) => (
+          <span className="font-mono text-body-sm text-neutral-600 dark:text-neutral-300">
+            {activityEntityLabel(row) ?? '—'}
+          </span>
+        ),
+      },
+      {
+        id: 'source',
+        header: t('activity.col.source'),
+        secondary: true,
+        cell: (row) => (row.source ? t(`activity.source.${row.source}` as never) : '—'),
+      },
+      {
+        id: 'open',
+        header: '',
+        secondary: false,
+        cell: (row) => (
+          <button
+            type="button"
+            className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10"
+            onClick={(e) => {
+              e.stopPropagation()
+              void openDetail(row.id)
+            }}
+            aria-label={t('activity.openDetail')}
+          >
+            <MoreHorizontal className="size-4" />
+          </button>
+        ),
+      },
+    ]
+  }, [t, locale])
+
+  const diffColumns = useMemo((): Array<DataTableColumn<{ field: string; before: unknown; after: unknown }>> => {
+    return [
+      {
+        id: 'field',
+        header: t('activity.diff.field'),
+        secondary: false,
+        cell: (row) => changeFieldLabel(row.field, t as never),
+      },
+      {
+        id: 'before',
+        header: t('activity.diff.before'),
+        cell: (row) => (
+          <span className="text-neutral-500">{changeValueLabel(row.field, row.before, t as never)}</span>
+        ),
+      },
+      {
+        id: 'after',
+        header: t('activity.diff.after'),
+        cell: (row) => (
+          <span className="font-medium">{changeValueLabel(row.field, row.after, t as never)}</span>
+        ),
+      },
+    ]
+  }, [t])
+
   return (
     <div className="space-y-4">
       <SettingsPageHeader
@@ -467,94 +587,16 @@ export function SettingsActivityPage() {
         skeleton={<SettingsPageSkeleton />}
       >
         <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <table className="w-full text-start text-body-md">
-            <thead className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/10">
-              <tr>
-                <th className="px-3 py-2 font-medium">{t('activity.col.when')}</th>
-                <th className="px-3 py-2 font-medium">{t('activity.col.actor')}</th>
-                <th className="px-3 py-2 font-medium">{t('activity.col.action')}</th>
-                <th className="hidden px-3 py-2 font-medium md:table-cell">{t('activity.col.entity')}</th>
-                <th className="hidden px-3 py-2 font-medium lg:table-cell">{t('activity.col.source')}</th>
-                <th className="w-10 px-2 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {items.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-3 py-10 text-center text-neutral-500">
-                    {t('activity.empty')}
-                  </td>
-                </tr>
-              ) : (
-                items.map((row) => {
-                  const Icon = actorIcon(row.actorType)
-                  return (
-                    <tr
-                      key={row.id}
-                      className="cursor-pointer border-b border-neutral-50 hover:bg-neutral-50 dark:border-white/[0.04] dark:hover:bg-white/[0.03]"
-                      onClick={() => void openDetail(row.id)}
-                    >
-                      <td className="px-3 py-2.5 align-top">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="text-neutral-700 dark:text-neutral-200">
-                              {relativeTime(row.occurredAt, locale)}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {formatAppDateTime(row.occurredAt)}
-                          </TooltipContent>
-                        </Tooltip>
-                      </td>
-                      <td className="px-3 py-2.5 align-top">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex size-7 items-center justify-center rounded-full bg-neutral-100 dark:bg-white/10">
-                            <Icon className="size-3.5" />
-                          </span>
-                          <div className="min-w-0">
-                            <div className="truncate font-medium">
-                              {row.actorName || t(`activity.actor.${row.actorType}` as never)}
-                            </div>
-                            {row.actorRole ? (
-                              <div className="truncate text-body-xs text-neutral-500">{row.actorRole}</div>
-                            ) : null}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 align-top">
-                        <div className="max-w-[28rem] leading-snug text-neutral-800 dark:text-neutral-100">
-                          {summarize(row, t as never)}
-                        </div>
-                        {row.result === 'FAILURE' ? (
-                          <span className="mt-0.5 inline-flex rounded bg-red-100 px-1 text-body-xs text-red-800">
-                            {t('activity.result.FAILURE')}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="hidden px-3 py-2.5 align-top md:table-cell">
-                        <span className="font-mono text-body-sm text-neutral-600 dark:text-neutral-300">
-                          {activityEntityLabel(row) ?? '—'}
-                        </span>
-                      </td>
-                      <td className="hidden px-3 py-2.5 align-top text-neutral-500 lg:table-cell">
-                        {row.source ? t(`activity.source.${row.source}` as never) : '—'}
-                      </td>
-                      <td className="px-2 py-2.5 align-top" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10"
-                          onClick={() => void openDetail(row.id)}
-                          aria-label={t('activity.openDetail')}
-                        >
-                          <MoreHorizontal className="size-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
+          <DataTable
+            rows={items}
+            columns={activityColumns}
+            rowKey={(row) => row.id}
+            pageSize={Math.max(items.length, 1)}
+            onRowClick={(row) => void openDetail(row.id)}
+            emptyHint={t('activity.empty')}
+            aria-label={t('activity.title')}
+            className="rounded-none border-0 shadow-none"
+          />
           {total > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 px-3 py-2 dark:border-white/10">
               <span className="text-body-sm tabular-nums text-neutral-500 dark:text-neutral-400">
@@ -626,24 +668,18 @@ export function SettingsActivityPage() {
               {detail.changes && Object.keys(detail.changes).length ? (
                 <div>
                   <h3 className="mb-2 font-medium">{t('activity.diffTitle')}</h3>
-                  <table className="w-full border-collapse text-body-sm">
-                    <thead>
-                      <tr className="border-b text-neutral-500">
-                        <th className="py-1 text-start font-medium">{t('activity.diff.field')}</th>
-                        <th className="py-1 text-start font-medium">{t('activity.diff.before')}</th>
-                        <th className="py-1 text-start font-medium">{t('activity.diff.after')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(detail.changes).map(([field, v]) => (
-                        <tr key={field} className="border-b border-neutral-100 dark:border-white/10">
-                          <td className="py-1.5">{changeFieldLabel(field, t as never)}</td>
-                          <td className="py-1.5 text-neutral-500">{changeValueLabel(field, v.before, t as never)}</td>
-                          <td className="py-1.5 font-medium">{changeValueLabel(field, v.after, t as never)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DataTable
+                    rows={Object.entries(detail.changes).map(([field, v]) => ({
+                      field,
+                      before: v.before,
+                      after: v.after,
+                    }))}
+                    columns={diffColumns}
+                    rowKey={(row) => row.field}
+                    pageSize={99}
+                    aria-label={t('activity.diffTitle')}
+                    className="rounded-lg border-0 shadow-none"
+                  />
                 </div>
               ) : null}
               {detail.related.length ? (

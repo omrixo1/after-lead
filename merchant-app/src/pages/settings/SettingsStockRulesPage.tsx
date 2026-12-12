@@ -9,7 +9,9 @@ import { Dialog } from '@/components/ui/dialog'
 import {
   DropdownMenuItem,
   RowActions,
+  ROW_ACTIONS_COLUMN_CLASS,
 } from '@/components/ui/dropdown-menu'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Switch } from '@/components/ui/switch'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -225,6 +227,111 @@ export function SettingsStockRulesPage() {
     }
   }
 
+  const columns = useMemo((): Array<DataTableColumn<StockRuleView>> => {
+    return [
+      {
+        id: 'rule',
+        header: t('settings.stockRules.col.rule'),
+        primary: true,
+        hasSubtitle: true,
+        secondary: false,
+        cell: (rule) => (
+          <div className="flex items-start gap-2.5">
+            <span
+              aria-hidden
+              className="mt-1.5 size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: dotColor(rule) }}
+            />
+            <div className="min-w-0">
+              <div className="font-medium text-neutral-900 dark:text-neutral-50">
+                {triggerLabelOfRule(rule)}
+                <span className="font-normal text-neutral-400"> → </span>
+                {t(actionLabelKey(rule.action))}
+              </div>
+              <p
+                className="mt-0.5 max-w-[460px] truncate text-[12.5px] leading-4 text-neutral-500 dark:text-neutral-400"
+                title={sentenceOfRule(rule)}
+              >
+                {sentenceOfRule(rule)}
+              </p>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'movement',
+        header: t('settings.stockRules.col.movement'),
+        cell: (rule) =>
+          rule.movement.kind === 'move' && rule.movement.from && rule.movement.to ? (
+            <span className="inline-flex items-center gap-1.5">
+              <BucketChip bucket={rule.movement.from} />
+              <ArrowRight className="size-3.5 text-neutral-400" />
+              <BucketChip bucket={rule.movement.to} />
+            </span>
+          ) : rule.movement.kind === 'undo' ? (
+            <span className="text-[12.5px] text-neutral-600 dark:text-neutral-300">
+              {t('settings.stockRules.undoMoves')}
+            </span>
+          ) : (
+            <span className="text-[12.5px] text-neutral-400">{t('settings.stockRules.none')}</span>
+          ),
+      },
+      {
+        id: 'source',
+        header: t('settings.stockRules.col.source'),
+        secondary: true,
+        cell: (rule) => (
+          <span className="inline-flex whitespace-nowrap rounded-full bg-neutral-100 px-2 py-0.5 text-[11.5px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+            {rule.isDefault ? t('settings.stockRules.defaultSource') : t('settings.stockRules.customSource')}
+          </span>
+        ),
+      },
+      {
+        id: 'enabled',
+        header: t('settings.stockRules.col.enabled'),
+        align: 'end',
+        secondary: true,
+        cell: (rule) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <Switch
+              size="sm"
+              checked={rule.enabled}
+              disabled={!canManage || busyId === rule.id}
+              onCheckedChange={(v) => void onToggle(rule, v)}
+              aria-label={t('settings.stockRules.toggleRule', { trigger: triggerLabelOfRule(rule) })}
+            />
+          </span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        align: 'end',
+        className: ROW_ACTIONS_COLUMN_CLASS,
+        cell: (rule) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <RowActions label={t('settings.stockRules.rowActions', { trigger: triggerLabelOfRule(rule) })}>
+              <DropdownMenuItem disabled={!canManage} onSelect={() => openEdit(rule)}>
+                {t('common.edit')}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!canManage} onSelect={() => void onToggle(rule, !rule.enabled)}>
+                {rule.enabled ? t('settings.stockRules.disable') : t('settings.stockRules.enable')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={!canManage}
+                onSelect={() => setPendingDelete(rule)}
+              >
+                {t('settings.workflow.delete')}
+              </DropdownMenuItem>
+            </RowActions>
+          </span>
+        ),
+      },
+    ]
+  }, [t, canManage, busyId, stageById, globalByStatus])
+
   if (loading) return <SettingsPageSkeleton variant="form" />
 
   return (
@@ -266,106 +373,13 @@ export function SettingsStockRulesPage() {
         </Button>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[720px] text-body-md">
-          <thead>
-            <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-              <th className="px-4 py-2.5 font-medium">{t('settings.stockRules.col.rule')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.stockRules.col.movement')}</th>
-              <th className="w-px whitespace-nowrap px-3 py-2.5 font-medium">{t('settings.stockRules.col.source')}</th>
-              <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">{t('settings.stockRules.col.enabled')}</th>
-              <th className="w-12 px-2 py-2.5" />
-            </tr>
-          </thead>
-          <tbody>
-            {rules.map((rule) => (
-              <tr
-                key={rule.id}
-                className="border-b border-neutral-100 last:border-0 dark:border-white/[0.06]"
-              >
-                <td className="px-4 py-3">
-                  <div className="flex items-start gap-2.5">
-                    <span
-                      aria-hidden
-                      className="mt-1.5 size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: dotColor(rule) }}
-                    />
-                    <div className="min-w-0">
-                      <div className="font-medium text-neutral-900 dark:text-neutral-50">
-                        {triggerLabelOfRule(rule)}
-                        <span className="font-normal text-neutral-400"> → </span>
-                        {t(actionLabelKey(rule.action))}
-                      </div>
-                      <p
-                        className="mt-0.5 max-w-[460px] truncate text-[12.5px] leading-4 text-neutral-500 dark:text-neutral-400"
-                        title={sentenceOfRule(rule)}
-                      >
-                        {sentenceOfRule(rule)}
-                      </p>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-3 py-3">
-                  {rule.movement.kind === 'move' && rule.movement.from && rule.movement.to ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <BucketChip bucket={rule.movement.from} />
-                      <ArrowRight className="size-3.5 text-neutral-400" />
-                      <BucketChip bucket={rule.movement.to} />
-                    </span>
-                  ) : rule.movement.kind === 'undo' ? (
-                    <span className="text-[12.5px] text-neutral-600 dark:text-neutral-300">
-                      {t('settings.stockRules.undoMoves')}
-                    </span>
-                  ) : (
-                    <span className="text-[12.5px] text-neutral-400">{t('settings.stockRules.none')}</span>
-                  )}
-                </td>
-                <td className="px-3 py-3">
-                  <span className="inline-flex whitespace-nowrap rounded-full bg-neutral-100 px-2 py-0.5 text-[11.5px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                    {rule.isDefault ? t('settings.stockRules.defaultSource') : t('settings.stockRules.customSource')}
-                  </span>
-                </td>
-                <td className="px-3 py-3 text-right">
-                  <Switch
-                    size="sm"
-                    checked={rule.enabled}
-                    disabled={!canManage || busyId === rule.id}
-                    onCheckedChange={(v) => void onToggle(rule, v)}
-                    aria-label={t('settings.stockRules.toggleRule', { trigger: triggerLabelOfRule(rule) })}
-                  />
-                </td>
-                <td className="w-12 px-2 py-3 text-right">
-                  <RowActions label={t('settings.stockRules.rowActions', { trigger: triggerLabelOfRule(rule) })}>
-                    <DropdownMenuItem disabled={!canManage} onSelect={() => openEdit(rule)}>
-                      {t('common.edit')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={!canManage}
-                      onSelect={() => void onToggle(rule, !rule.enabled)}
-                    >
-                      {rule.enabled ? t('settings.stockRules.disable') : t('settings.stockRules.enable')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      variant="destructive"
-                      disabled={!canManage}
-                      onSelect={() => setPendingDelete(rule)}
-                    >
-                      {t('settings.workflow.delete')}
-                    </DropdownMenuItem>
-                  </RowActions>
-                </td>
-              </tr>
-            ))}
-            {rules.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-body-md text-neutral-500">
-                  {t('settings.stockRules.empty')}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={rules}
+        columns={columns}
+        rowKey={(rule) => rule.id}
+        emptyHint={t('settings.stockRules.empty')}
+        aria-label={t('settings.stockRules.rulesTitle')}
+      />
 
       {/* Tiroir nouvelle règle / modification */}
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>

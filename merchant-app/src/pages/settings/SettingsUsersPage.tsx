@@ -71,6 +71,7 @@ import {
   PasswordField,
   ResetPasswordDialog,
 } from '@/pages/settings/employee-access'
+import { SettingsUsersDataTable } from '@/pages/settings/SettingsUsersDataTable'
 
 const PAGE_SIZE = 10
 
@@ -185,7 +186,6 @@ export function SettingsUsersPage() {
   const [error, setError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState(1)
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [backupsFor, setBackupsFor] = useState<string | null>(null)
@@ -303,9 +303,6 @@ export function SettingsUsersPage() {
     return out
   }, [members, invitations, invitationsEnabled, query, statusFilter])
 
-  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
-  const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-
   if (!manage) {
     return (
       <div className={sx.page}>
@@ -374,7 +371,6 @@ export function SettingsUsersPage() {
           value={statusFilter}
           onValueChange={(next) => {
             setStatusFilter(next as StatusFilter)
-            setPage(1)
           }}
           aria-label={t('settings.users.filterStatus')}
         >
@@ -396,7 +392,6 @@ export function SettingsUsersPage() {
             value={query}
             onChange={(event) => {
               setQuery(event.target.value)
-              setPage(1)
             }}
             placeholder={t('settings.users.searchPlaceholder')}
             aria-label={t('settings.users.searchLabel')}
@@ -412,261 +407,27 @@ export function SettingsUsersPage() {
           })}
         </p>
       ) : null}
-      <div className="min-w-0 rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full table-fixed text-body-md">
-          <colgroup>
-            <col style={{ width: '28%' }} />
-            <col style={{ width: '12%' }} />
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '20%' }} />
-            <col style={{ width: '18%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '6%' }} />
-          </colgroup>
-          <thead>
-            <tr className="border-b border-neutral-200 text-left text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
-              <th className="px-2 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('team.stores.col')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
-              <th className="px-2 py-2.5 text-right align-middle font-medium">{t('settings.users.col.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.map((row) =>
-              row.kind === 'invite' ? (
-                <tr key={`inv-${row.invitation.id}`} className="border-b border-neutral-100 last:border-b-0 dark:border-neutral-800">
-                  <td className="min-w-0 px-3 py-2.5">
-                    <span className="flex min-w-0 items-start gap-2.5">
-                      <Avatar name={row.invitation.email} />
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="break-words font-medium">{row.invitation.email}</span>
-                          <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-                            {t('settings.users.pending')}
-                          </span>
-                        </span>
-                      </span>
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 text-neutral-400">—</td>
-                  <td className="px-2 py-2.5 text-neutral-400">—</td>
-                  <td className="px-3 py-2.5">
-                    <span className="flex max-w-full flex-wrap gap-1">
-                      {row.invitation.teams.length ? (
-                        row.invitation.teams.map((team) => (
-                          <span key={team.id} className="max-w-full whitespace-normal break-words rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
-                            {team.name}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-neutral-400">—</span>
-                      )}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 text-neutral-400">—</td>
-                  <td className="px-3 py-2.5 text-neutral-400">—</td>
-                  <td className="w-14 px-2 py-2.5 text-right align-middle">
-                    <RowMenu
-                      open={menuFor === `inv-${row.invitation.id}`}
-                      onToggle={() => setMenuFor(menuFor === `inv-${row.invitation.id}` ? null : `inv-${row.invitation.id}`)}
-                      items={[
-                        {
-                          label: t('settings.employee.deleteInvite'),
-                          danger: true,
-                          onClick: () => setInviteToRevoke({ id: row.invitation.id, email: row.invitation.email }),
-                        },
-                      ]}
-                    />
-                  </td>
-                </tr>
-              ) : (
-                <tr key={row.member.id} className={cn('border-b border-neutral-100 last:border-b-0 dark:border-neutral-800', row.member.disabledAt && 'opacity-50')}>
-                  <td className="min-w-0 px-3 py-2.5">
-                    <span className="flex min-w-0 items-start gap-2.5">
-                      <Avatar
-                        name={memberLabel(row.member, t)}
-                        email={row.member.user.email ?? undefined}
-                        isAdmin={row.member.role === 'OWNER' || row.member.role === 'TENANT_ADMIN'}
-                        presence={row.member.presence}
-                      />
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="break-words font-medium">{memberLabel(row.member, t)}</span>
-                          {row.member.disabledAt ? (
-                            <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                              {t('settings.employee.deactivatedBadge')}
-                            </span>
-                          ) : null}
-                          {!row.member.user.hasAppAccess ? (
-                            <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                              {t('settings.employee.noAppAccess')}
-                            </span>
-                          ) : null}
-                        </span>
-                        {row.member.user.email ? (
-                          <span className="mt-0.5 block break-all text-body-sm text-neutral-500">{row.member.user.email}</span>
-                        ) : null}
-                      </span>
-                    </span>
-                  </td>
-                  <td className="truncate px-2 py-2.5 text-body-sm text-neutral-500">{row.member.user.phone || '—'}</td>
-                  <td className="px-2 py-2.5">
-                    {(() => {
-                      const score = scores.get(row.member.user.id)
-                      if (!score) return <span className="text-neutral-400">—</span>
-                      return (
-                        <AgentTierBadge
-                          tier={score.effectiveTier}
-                          score={score.score}
-                          confirmRate={score.confirmRate}
-                          deliveryRate={score.deliveryRate}
-                          handled={score.handled}
-                          pinned={score.pinnedTier != null}
-                          showScore
-                        />
-                      )
-                    })()}
-                  </td>
-                  <td className="px-2 py-2.5">
-                    <span className="flex max-w-full flex-wrap gap-1">
-                      {row.member.teams.length ? (
-                        row.member.teams.map((team) => (
-                          <span key={team.id} className="max-w-full truncate rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
-                            {team.name}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-neutral-400">—</span>
-                      )}
-                    </span>
-                  </td>
-                  <td className="px-2 py-2.5">
-                    {row.member.role === 'OWNER' || row.member.role === 'TENANT_ADMIN' || !row.member.restrictStores ? (
-                      <span className="text-neutral-600 dark:text-neutral-300">{t('team.stores.all')}</span>
-                    ) : (
-                      <span className="flex max-w-full flex-wrap gap-1">
-                        {row.member.storeBoutiqueIds.length ? (
-                          row.member.storeBoutiqueIds.map((id) => {
-                            const store = storeOptions.find((b) => b.id === id)
-                            return store ? (
-                              <StoreBadge key={id} boutique={store} className="max-w-full truncate rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800" />
-                            ) : (
-                              <span key={id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800">
-                                {id.slice(0, 6)}
-                              </span>
-                            )
-                          })
-                        ) : (
-                          <span className="text-neutral-400">—</span>
-                        )}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2.5">
-                    <Switch
-                      size="sm"
-                      checked={row.member.available}
-                      disabled={Boolean(row.member.disabledAt)}
-                      disabledReason={t('settings.users.presenceDisabled')}
-                      onCheckedChange={async (available) => {
-                        if (!token) return
-                        await setMemberAvailability(token, row.member.id, available)
-                        await reload()
-                      }}
-                      aria-label={t('settings.users.presenceOf', {
-                        name: memberLabel(row.member, t),
-                        ofName: frenchDe(memberLabel(row.member, t)),
-                      })}
-                    />
-                  </td>
-                  <td className="w-14 px-2 py-2.5 text-right align-middle">
-                    <RowMenu
-                      open={menuFor === row.member.id}
-                      onToggle={() => setMenuFor(menuFor === row.member.id ? null : row.member.id)}
-                      items={[
-                        {
-                          label: t('settings.users.col.backups'),
-                          onClick: () => setBackupsFor(row.member.id),
-                        },
-                        ...(isOwner && aiConfig && row.member.user.hasAppAccess
-                          ? [
-                              {
-                                label: t('settings.users.col.aiAccess'),
-                                onClick: () => setDrawer({ mode: 'edit', member: row.member }),
-                              },
-                            ]
-                          : []),
-                        {
-                          label: t('settings.users.editRoles'),
-                          onClick: () => setDrawer({ mode: 'edit', member: row.member }),
-                        },
-                        {
-                          label: t('settings.users.pin.a'),
-                          onClick: () => pinTier(row.member.user.id, 'A'),
-                        },
-                        {
-                          label: t('settings.users.pin.b'),
-                          onClick: () => pinTier(row.member.user.id, 'B'),
-                        },
-                        {
-                          label: t('settings.users.pin.c'),
-                          onClick: () => pinTier(row.member.user.id, 'C'),
-                        },
-                        ...(scores.get(row.member.user.id)?.pinnedTier != null
-                          ? [
-                              {
-                                label: t('settings.users.pin.auto'),
-                                onClick: () => pinTier(row.member.user.id, null),
-                              },
-                            ]
-                          : []),
-                        row.member.user.hasAppAccess
-                          ? {
-                              label: t('settings.users.resetPassword'),
-                              onClick: () => setResetFor(row.member),
-                            }
-                          : {
-                              label: t('settings.employee.grantAccess'),
-                              onClick: () => setGrantFor(row.member),
-                            },
-                        row.member.disabledAt
-                          ? {
-                              label: t('settings.employee.reactivate'),
-                              onClick: async () => {
-                                if (!token) return
-                                try {
-                                  await enableTeamMember(token, row.member.id)
-                                  await reload()
-                                } catch (err) {
-                                  setError(err instanceof Error ? err.message : t('common.error'))
-                                }
-                              },
-                            }
-                          : {
-                              label: t('settings.employee.deactivate'),
-                              danger: true,
-                              onClick: () => setConfirmDeactivate(row.member),
-                            },
-                      ]}
-                    />
-                  </td>
-                </tr>
-              ),
-            )}
-            {pageRows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-neutral-500">
-                  {t('settings.users.empty')}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-
+      <SettingsUsersDataTable
+        rows={rows}
+        pageSize={PAGE_SIZE}
+        scores={scores}
+        storeOptions={storeOptions}
+        token={token}
+        isOwner={isOwner}
+        aiConfig={aiConfig}
+        menuFor={menuFor}
+        setMenuFor={setMenuFor}
+        setBackupsFor={setBackupsFor}
+        setDrawer={setDrawer}
+        setResetFor={setResetFor}
+        setGrantFor={setGrantFor}
+        setConfirmDeactivate={setConfirmDeactivate}
+        setInviteToRevoke={setInviteToRevoke}
+        pinTier={pinTier}
+        reload={reload}
+        setError={setError}
+        RowMenu={RowMenu}
+      />
       <Dialog open={Boolean(backupsFor)} onOpenChange={(open) => !open && setBackupsFor(null)}>
         <ModalContent size="sm">
           {(() => {
@@ -688,18 +449,6 @@ export function SettingsUsersPage() {
           })()}
         </ModalContent>
       </Dialog>
-
-      <div className="mt-3 flex items-center justify-between text-body-md text-neutral-500">
-        <span>{t('settings.users.count', { count: rows.length, page, pageCount })}</span>
-        <span className="flex gap-2">
-          <Button variant="secondary" type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            {t('common.previous')}
-          </Button>
-          <Button variant="secondary" type="button" disabled={page>= pageCount} onClick={() => setPage(page + 1)}>
-            {t('common.next')}
-          </Button>
-        </span>
-      </div>
 
       <UserDrawer
         state={drawer}

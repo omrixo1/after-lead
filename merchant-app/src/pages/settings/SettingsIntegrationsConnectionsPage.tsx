@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2 } from 'lucide-react'
 
@@ -38,7 +38,7 @@ import {
   SettingsToast,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
-import { SkeletonTable } from '@afterlead/ui'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 
 const USED_BY_LABEL: Record<string, MessageKey> = {
   sales_channel: 'settings.integrations.usedBy.sales_channel',
@@ -161,6 +161,149 @@ export function SettingsIntegrationsConnectionsPage() {
   const blockReason = deleteState?.usage?.blockReason ?? null
   const firstChannel = deleteState?.usage?.salesChannels[0] ?? null
 
+  const columns = useMemo((): Array<DataTableColumn<UnifiedConnectionRow>> => {
+    const cols: Array<DataTableColumn<UnifiedConnectionRow>> = [
+      {
+        id: 'name',
+        header: t('settings.integrations.col.name'),
+        primary: true,
+        hasSubtitle: true,
+        sortValue: (row) => row.name,
+        secondary: false,
+        cell: (row) => (
+          <span className="block min-w-0">
+            <span className="font-medium text-neutral-900 dark:text-neutral-50">{row.name}</span>
+            {row.lastError ? (
+              <span className="block max-w-[260px] truncate text-[11.5px] font-normal text-red-500" title={row.lastError}>
+                {row.lastError}
+              </span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'integration',
+        header: t('settings.integrations.col.integration'),
+        sortValue: (row) => row.providerName,
+        cell: (row) => (
+          <span className="flex items-center gap-2">
+            <span
+              className={cn(
+                'inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-black/5 p-1 dark:border-white/10',
+                appLogoBg(row.provider),
+              )}
+            >
+              <img src={appLogoSrc(row.provider, row.logo || undefined)} alt="" className="size-full object-contain" />
+            </span>
+            <span className="text-neutral-700 dark:text-neutral-200">{row.providerName}</span>
+          </span>
+        ),
+      },
+      {
+        id: 'account',
+        header: t('settings.integrations.col.account'),
+        sortValue: (row) => row.account,
+        secondary: true,
+        cell: (row) => row.account,
+      },
+      {
+        id: 'status',
+        header: t('settings.integrations.col.status'),
+        cell: (row) => (
+          <IntegrationStatusPill
+            status={row.status}
+            lastError={row.lastError}
+            missingCredentials={row.rawStatus === 'MISSING_CREDENTIALS'}
+          />
+        ),
+      },
+      {
+        id: 'usedBy',
+        header: t('settings.integrations.col.usedBy'),
+        secondary: true,
+        cell: (row) =>
+          row.usedBy.length === 0 ? (
+            <span className="text-neutral-400">—</span>
+          ) : (
+            <span className="grid gap-0.5">
+              {row.usedBy.map((use) => {
+                const kindLabel =
+                  use.kind !== 'service_mode' && USED_BY_LABEL[use.kind]
+                    ? t(USED_BY_LABEL[use.kind]!)
+                    : null
+                const value =
+                  use.kind === 'service_mode'
+                    ? t('shippingUi.app.modeDelivery')
+                    : use.label.trim()
+                const text =
+                  use.kind === 'default_carrier' || !value || (kindLabel && value === kindLabel)
+                    ? kindLabel ?? value
+                    : kindLabel
+                      ? `${kindLabel} : ${value}`
+                      : value
+                return (
+                  <span key={`${use.kind}-${use.label}`} className="text-neutral-600 dark:text-neutral-300">
+                    {text}
+                  </span>
+                )
+              })}
+            </span>
+          ),
+      },
+      {
+        id: 'created',
+        header: t('settings.integrations.col.created'),
+        secondary: true,
+        sortValue: (row) => row.createdAt,
+        cell: (row) => new Date(row.createdAt).toLocaleDateString(currentAppDateLocale()),
+      },
+    ]
+    if (manage) {
+      cols.push({
+        id: 'actions',
+        header: t('settings.integrations.actions'),
+        secondary: false,
+        className: ROW_ACTIONS_COLUMN_CLASS,
+        cell: (row) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <RowActions label={row.name} disabled={busyId === row.id}>
+              {row.kind !== 'carrier' ? (
+                <DropdownMenuItem onSelect={() => void test(row)}>
+                  {t('settings.integrations.action.test')}
+                </DropdownMenuItem>
+              ) : null}
+              {row.status === 'disconnected' || row.status === 'action_required' ? (
+                <DropdownMenuItem onSelect={() => navigate(detailPath(row))}>
+                  {t('settings.integrations.action.reconnect')}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onSelect={() => navigate(detailPath(row))}>
+                  {t('settings.integrations.action.edit')}
+                </DropdownMenuItem>
+              )}
+              {row.kind === 'carrier' ? (
+                <DropdownMenuItem onSelect={() => navigate(detailPath(row))}>
+                  {t('settings.integrations.action.openInShipping')}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuSeparator />
+              {row.kind === 'carrier' ? (
+                <DropdownMenuItem variant="destructive" onSelect={() => void deactivate(row)}>
+                  {t('settings.integrations.action.deactivate')}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem variant="destructive" onSelect={() => openDelete(row)}>
+                  {t('settings.integrations.action.delete')}
+                </DropdownMenuItem>
+              )}
+            </RowActions>
+          </span>
+        ),
+      })
+    }
+    return cols
+  }, [t, manage, busyId, navigate])
+
   return (
     <div>
       <SettingsPageHeader
@@ -177,146 +320,15 @@ export function SettingsIntegrationsConnectionsPage() {
       />
       {!manage ? <SettingsReadonlyBanner /> : null}
 
-      <div className="overflow-x-auto rounded-2xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[900px] text-left text-body-md">
-          <thead>
-            <tr className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-white/[0.06]">
-              <th className="px-4 py-2.5 font-medium">{t('settings.integrations.col.name')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.integrations.col.integration')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.integrations.col.account')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.integrations.col.status')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.integrations.col.usedBy')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('settings.integrations.col.created')}</th>
-              <th className={ROW_ACTIONS_COLUMN_CLASS}>
-                <span className="sr-only">{t('settings.integrations.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={`${row.kind}-${row.id}`}
-                className="border-b border-neutral-50 last:border-0 hover:bg-neutral-50/60 dark:border-white/[0.04] dark:hover:bg-white/[0.03]"
-              >
-                <td className="px-4 py-3 font-medium text-neutral-900 dark:text-neutral-50">
-                  {row.name}
-                  {row.lastError ? (
-                    <span className="block max-w-[260px] truncate text-[11.5px] font-normal text-red-500" title={row.lastError}>
-                      {row.lastError}
-                    </span>
-                  ) : null}
-                </td>
-                <td className="px-3 py-3">
-                  <span className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        'inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-black/5 p-1 dark:border-white/10',
-                        appLogoBg(row.provider),
-                      )}
-                    >
-                      <img src={appLogoSrc(row.provider, row.logo || undefined)} alt="" className="size-full object-contain" />
-                    </span>
-                    <span className="text-neutral-700 dark:text-neutral-200">{row.providerName}</span>
-                  </span>
-                </td>
-                <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{row.account}</td>
-                <td className="px-3 py-3">
-                  <IntegrationStatusPill
-                    status={row.status}
-                    lastError={row.lastError}
-                    missingCredentials={row.rawStatus === 'MISSING_CREDENTIALS'}
-                  />
-                </td>
-                <td className="px-3 py-3">
-                  {row.usedBy.length === 0 ? (
-                    <span className="text-neutral-400">—</span>
-                  ) : (
-                    <span className="grid gap-0.5">
-                      {row.usedBy.map((use) => {
-                        const kindLabel =
-                          use.kind !== 'service_mode' && USED_BY_LABEL[use.kind]
-                            ? t(USED_BY_LABEL[use.kind]!)
-                            : null
-                        const value =
-                          use.kind === 'service_mode'
-                            ? t('shippingUi.app.modeDelivery')
-                            : use.label.trim()
-                        // « Livreur par défaut : Livreur par défaut » → show the kind once.
-                        const text =
-                          use.kind === 'default_carrier' || !value || (kindLabel && value === kindLabel)
-                            ? kindLabel ?? value
-                            : kindLabel
-                              ? `${kindLabel} : ${value}`
-                              : value
-                        return (
-                          <span
-                            key={`${use.kind}-${use.label}`}
-                            className="text-neutral-600 dark:text-neutral-300"
-                          >
-                            {text}
-                          </span>
-                        )
-                      })}
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-3 text-neutral-500">
-                  {new Date(row.createdAt).toLocaleDateString(currentAppDateLocale())}
-                </td>
-                <td className={ROW_ACTIONS_COLUMN_CLASS}>
-                  {manage ? (
-                    <RowActions label={row.name} disabled={busyId === row.id}>
-                      {row.kind !== 'carrier' ? (
-                        <DropdownMenuItem onSelect={() => void test(row)}>
-                          {t('settings.integrations.action.test')}
-                        </DropdownMenuItem>
-                      ) : null}
-                      {row.status === 'disconnected' || row.status === 'action_required' ? (
-                        <DropdownMenuItem onSelect={() => navigate(detailPath(row))}>
-                          {t('settings.integrations.action.reconnect')}
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem onSelect={() => navigate(detailPath(row))}>
-                          {t('settings.integrations.action.edit')}
-                        </DropdownMenuItem>
-                      )}
-                      {row.kind === 'carrier' ? (
-                        <DropdownMenuItem onSelect={() => navigate(detailPath(row))}>
-                          {t('settings.integrations.action.openInShipping')}
-                        </DropdownMenuItem>
-                      ) : null}
-                      <DropdownMenuSeparator />
-                      {row.kind === 'carrier' ? (
-                        <DropdownMenuItem variant="destructive" onSelect={() => void deactivate(row)}>
-                          {t('settings.integrations.action.deactivate')}
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem variant="destructive" onSelect={() => openDelete(row)}>
-                          {t('settings.integrations.action.delete')}
-                        </DropdownMenuItem>
-                      )}
-                    </RowActions>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-            {!loading && rows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-neutral-400">
-                  {t('settings.integrations.empty')}
-                </td>
-              </tr>
-            ) : null}
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-3">
-                  <SkeletonTable rows={3} columns={6} />
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(row) => `${row.kind}-${row.id}`}
+        loading={loading}
+        skeletonRows={6}
+        emptyHint={t('settings.integrations.empty')}
+        aria-label={t('settings.integrations.connectionsTitle')}
+      />
 
       <Dialog
         open={deleteState !== null}

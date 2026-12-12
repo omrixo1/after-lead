@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Store } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
@@ -32,6 +32,7 @@ import {
 import { currentAppDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 
 type Draft = {
   id?: string
@@ -169,6 +170,117 @@ export function SettingsBoutiquesPage() {
     }
   }
 
+  const columns = useMemo((): Array<DataTableColumn<BoutiqueView>> => {
+    const cols: Array<DataTableColumn<BoutiqueView>> = [
+      {
+        id: 'shop',
+        header: t('channelsUi.shops.col.shop'),
+        primary: true,
+        sortValue: (b) => b.name,
+        secondary: false,
+        cell: (b) => (
+          <span className="flex items-center gap-2.5">
+            {b.logo ? (
+              <img
+                src={b.logo}
+                alt=""
+                className="size-8 rounded-lg border border-black/5 object-contain dark:border-white/10"
+              />
+            ) : (
+              <span className="inline-flex size-8 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-white/[0.06]">
+                <Store className="size-4" />
+              </span>
+            )}
+            <span className="font-medium text-neutral-900 dark:text-neutral-50">{b.name}</span>
+            {b.isDefault ? (
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                {t('channelsUi.shops.default')}
+              </span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'labelName',
+        header: t('channelsUi.shops.col.labelName'),
+        sortValue: (b) => b.labelName ?? '',
+        cell: (b) =>
+          b.labelName || (
+            <span className="text-neutral-400">
+              {t('channelsUi.shops.companySuffix', {
+                name: companyLabel ?? t('channelsUi.shops.companyFallback'),
+              })}
+            </span>
+          ),
+      },
+      {
+        id: 'channels',
+        header: t('channelsUi.shops.col.channels'),
+        align: 'end',
+        sortValue: (b) => b.channelsCount,
+        cell: (b) => b.channelsCount,
+      },
+      {
+        id: 'orders',
+        header: t('channelsUi.shops.col.orders'),
+        align: 'end',
+        sortValue: (b) => b.ordersCount,
+        cell: (b) => b.ordersCount,
+      },
+      {
+        id: 'created',
+        header: t('channelsUi.shops.col.created'),
+        secondary: true,
+        sortValue: (b) => b.createdAt,
+        cell: (b) => new Date(b.createdAt).toLocaleDateString(currentAppDateLocale()),
+      },
+      {
+        id: 'actions',
+        header: t('channelsUi.shops.col.actions'),
+        secondary: false,
+        className: ROW_ACTIONS_COLUMN_CLASS,
+        cell: (b) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <RowActions label={t('channelsUi.shops.rowActions', { name: b.name })} disabled={busyId === b.id}>
+              <DropdownMenuItem
+                onSelect={() =>
+                  setDraft({
+                    id: b.id,
+                    name: b.name,
+                    logo: b.logo ?? '',
+                    labelName: b.labelName ?? '',
+                    senderPhone: b.senderPhone ?? '',
+                    senderAddress: b.senderAddress ?? '',
+                    senderMf: b.senderMf ?? '',
+                    confirmationBy: b.confirmationBy ?? 'AFTER_LEAD',
+                    color: b.color ?? '',
+                    defaultCarrierAccountId: b.defaultCarrierAccountId ?? '',
+                    shippingFeeOverride:
+                      b.shippingFeeOverride == null ? '' : String(b.shippingFeeOverride),
+                    packageOpenDefault:
+                      b.packageOpenDefault == null ? '' : b.packageOpenDefault ? 'yes' : 'no',
+                    confirmationScript: b.confirmationScript ?? '',
+                  })
+                }
+              >
+                {t('common.edit')}
+              </DropdownMenuItem>
+              {!b.isDefault ? (
+                <DropdownMenuItem onSelect={() => void makeDefault(b)}>
+                  {t('channelsUi.shops.setDefault')}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem variant="destructive" onSelect={() => setPendingDelete(b)}>
+                {t('common.delete')}
+              </DropdownMenuItem>
+            </RowActions>
+          </span>
+        ),
+      },
+    ]
+    return cols
+  }, [t, companyLabel, busyId])
+
   if (loading) return <SettingsPageSkeleton />
   if (!canManage) {
     return (
@@ -197,97 +309,13 @@ export function SettingsBoutiquesPage() {
         </Button>
       </div>
 
-      <div className={cn(sx.card, 'overflow-hidden p-0')}>
-        <table className="w-full text-body-md">
-          <thead>
-            <tr className="border-b border-neutral-200 text-left text-[11.5px] uppercase tracking-wide text-neutral-400 dark:border-white/10">
-              <th className="px-4 py-2.5 font-medium">{t('channelsUi.shops.col.shop')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.shops.col.labelName')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.shops.col.channels')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.shops.col.orders')}</th>
-              <th className="px-3 py-2.5 font-medium">{t('channelsUi.shops.col.created')}</th>
-              <th className={ROW_ACTIONS_COLUMN_CLASS}>
-                <span className="sr-only">{t('channelsUi.shops.col.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((b) => (
-              <tr key={b.id} className="border-b border-neutral-100 last:border-0 dark:border-white/5">
-                <td className="px-4 py-3">
-                  <span className="flex items-center gap-2.5">
-                    {b.logo ? (
-                      <img src={b.logo} alt="" className="size-8 rounded-lg border border-black/5 object-contain dark:border-white/10" />
-                    ) : (
-                      <span className="inline-flex size-8 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-white/[0.06]">
-                        <Store className="size-4" />
-                      </span>
-                    )}
-                    <span className="font-medium text-neutral-900 dark:text-neutral-50">{b.name}</span>
-                    {b.isDefault ? (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                        {t('channelsUi.shops.default')}
-                      </span>
-                    ) : null}
-                  </span>
-                </td>
-                <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">
-                  {b.labelName || (
-                    <span className="text-neutral-400">
-                      {t('channelsUi.shops.companySuffix', { name: companyLabel ?? t('channelsUi.shops.companyFallback') })}
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{b.channelsCount}</td>
-                <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{b.ordersCount}</td>
-                <td className="px-3 py-3 text-neutral-500">
-                  {new Date(b.createdAt).toLocaleDateString(currentAppDateLocale())}
-                </td>
-                <td className={ROW_ACTIONS_COLUMN_CLASS}>
-                  <RowActions label={t('channelsUi.shops.rowActions', { name: b.name })} disabled={busyId === b.id}>
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        setDraft({
-                          id: b.id,
-                          name: b.name,
-                          logo: b.logo ?? '',
-                          labelName: b.labelName ?? '',
-                          senderPhone: b.senderPhone ?? '',
-                          senderAddress: b.senderAddress ?? '',
-                          senderMf: b.senderMf ?? '',
-                          confirmationBy: b.confirmationBy ?? 'AFTER_LEAD',
-                          color: b.color ?? '',
-                          defaultCarrierAccountId: b.defaultCarrierAccountId ?? '',
-                          shippingFeeOverride: b.shippingFeeOverride == null ? '' : String(b.shippingFeeOverride),
-                          packageOpenDefault: b.packageOpenDefault == null ? '' : b.packageOpenDefault ? 'yes' : 'no',
-                          confirmationScript: b.confirmationScript ?? '',
-                        })
-                      }
-                    >
-                      {t('common.edit')}
-                    </DropdownMenuItem>
-                    {!b.isDefault ? (
-                      <DropdownMenuItem onSelect={() => void makeDefault(b)}>
-                        {t('channelsUi.shops.setDefault')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuItem variant="destructive" onSelect={() => setPendingDelete(b)}>
-                      {t('common.delete')}
-                    </DropdownMenuItem>
-                  </RowActions>
-                </td>
-              </tr>
-            ))}
-            {items.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-neutral-400">
-                  {t('channelsUi.shops.empty')}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={items}
+        columns={columns}
+        rowKey={(b) => b.id}
+        emptyHint={t('channelsUi.shops.empty')}
+        aria-label={t('channelsUi.shops.col.shop')}
+      />
 
       <Sheet open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
         <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">

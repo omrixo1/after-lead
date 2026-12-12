@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { ChevronDown, HelpCircle, Plus, X } from 'lucide-react'
 
 import { Button, SegmentedControl, SkeletonForm } from '@afterlead/ui'
@@ -19,6 +19,7 @@ import { useI18n } from '@/lib/i18n'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { type VariantSearchHit } from '@/lib/inventory-api'
 import { SearchResults } from '@/components/ui/search-results'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { useVariantSearch } from '@/lib/use-variant-search'
 import { fetchOfferDefaults } from '@/lib/offers-api'
 import {
@@ -309,41 +310,166 @@ function LevelPointsTable({
   disabled?: boolean
 }) {
   const { t } = useI18n()
+  const columns = useMemo((): Array<DataTableColumn<QuantityLevelPoint>> => {
+    return [
+      {
+        id: 'level',
+        header: t('settings.upsell.col.level'),
+        secondary: false,
+        cell: (row) => <span className="tabular-nums">×{row.units}</span>,
+      },
+      {
+        id: 'points',
+        header: t('settings.upsell.col.levelPoints'),
+        cell: (row) => {
+          const i = levels.findIndex((l) => l.units === row.units)
+          return (
+            <span onClick={(e) => e.stopPropagation()}>
+              <InlineNum
+                value={row.points}
+                width="w-20"
+                min={0}
+                disabled={disabled}
+                onChange={(n) => {
+                  if (i < 0) return
+                  const next = [...levels]
+                  next[i] = { ...row, points: typeof n === 'number' ? n : 0 }
+                  onChange(next)
+                }}
+              />
+            </span>
+          )
+        },
+      },
+    ]
+  }, [t, levels, onChange, disabled])
   return (
-    <div className="overflow-x-auto">
-      <table className="w-auto min-w-[200px] table-fixed text-start text-body-md">
-        <colgroup>
-          <col className="w-16" />
-          <col className="w-24" />
-        </colgroup>
-        <thead>
-          <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
-            <th className="pb-2 pe-3 text-start font-medium">{t('settings.upsell.col.level')}</th>
-            <th className="pb-2 text-start font-medium">{t('settings.upsell.col.levelPoints')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {levels.map((row, i) => (
-            <tr key={row.units} className="border-b border-neutral-100 dark:border-neutral-800">
-              <td className="py-2 pe-3 tabular-nums">×{row.units}</td>
-              <td className="py-2">
-                <InlineNum
-                  value={row.points}
-                  width="w-20"
-                  min={0}
-                  disabled={disabled}
-                  onChange={(n) => {
-                    const next = [...levels]
-                    next[i] = { ...row, points: typeof n === 'number' ? n : 0 }
-                    onChange(next)
-                  }}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      rows={levels}
+      columns={columns}
+      rowKey={(row) => String(row.units)}
+      pageSize={levels.length || 10}
+      className="max-w-xs"
+      aria-label={t('settings.upsell.col.level')}
+    />
+  )
+}
+
+type ProductBonusRow = NonNullable<UpsellRules['productBonuses']>[number] & { index: number }
+
+function ProductBonusesTable({
+  rows,
+  token,
+  bonusMeta,
+  onBonusMeta,
+  onPatchBonuses,
+}: {
+  rows: ProductBonusRow[]
+  token: string | null
+  bonusMeta: Record<string, BonusMeta>
+  onBonusMeta: Dispatch<SetStateAction<Record<string, BonusMeta>>>
+  onPatchBonuses: (next: NonNullable<UpsellRules['productBonuses']>) => void
+}) {
+  const { t } = useI18n()
+  const columns = useMemo((): Array<DataTableColumn<ProductBonusRow>> => {
+    return [
+      {
+        id: 'product',
+        header: t('settings.upsell.col.product'),
+        secondary: false,
+        cell: (b) => {
+          const metaKey = b.productId || b.sku || `row-${b.index}`
+          const meta = bonusMeta[metaKey]
+          const pickedTitle = meta?.title || b.sku || (b.productId ? b.productId.slice(0, 8) : null)
+          return token ? (
+            <ProductSearchPicker
+              token={token}
+              placeholder={t('settings.upsell.searchProduct')}
+              picked={
+                pickedTitle
+                  ? {
+                      title: pickedTitle,
+                      imageUrl: meta?.imageUrl ?? null,
+                    }
+                  : null
+              }
+              onClear={() => {
+                const next = rows.map((row) =>
+                  row.index === b.index ? { ...row, points: row.points } : row,
+                )
+                onPatchBonuses(
+                  next.map(({ index: _i, productId: _p, sku: _s, variantId: _v, ...rest }) => rest),
+                )
+              }}
+              onPick={(h) => {
+                const next = rows.map((row) =>
+                  row.index === b.index
+                    ? { ...row, productId: h.product.id, points: row.points ?? 0 }
+                    : row,
+                )
+                onPatchBonuses(next.map(({ index: _i, ...rest }) => rest))
+                onBonusMeta((m) => ({
+                  ...m,
+                  [h.product.id]: {
+                    title: h.product.title,
+                    imageUrl: h.imageUrl ?? h.product.imageUrl,
+                  },
+                }))
+              }}
+            />
+          ) : null
+        },
+      },
+      {
+        id: 'bonusPoints',
+        header: t('settings.upsell.col.bonusPoints'),
+        cell: (b) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <InlineNum
+              value={b.points}
+              width="w-20"
+              min={0}
+              onChange={(n) => {
+                const next = rows.map((row) =>
+                  row.index === b.index
+                    ? { ...row, points: typeof n === 'number' ? n : 0 }
+                    : row,
+                )
+                onPatchBonuses(next.map(({ index: _i, ...rest }) => rest))
+              }}
+            />
+          </span>
+        ),
+      },
+      {
+        id: 'remove',
+        header: '',
+        align: 'end',
+        secondary: false,
+        cell: (b) => (
+          <button
+            type="button"
+            className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
+            onClick={() =>
+              onPatchBonuses(
+                rows.filter((row) => row.index !== b.index).map(({ index: _i, ...rest }) => rest),
+              )
+            }
+            aria-label={t('common.remove')}
+          >
+            <X className="size-4" />
+          </button>
+        ),
+      },
+    ]
+  }, [t, token, bonusMeta, rows, onPatchBonuses, onBonusMeta])
+  return (
+    <DataTable
+      rows={rows}
+      columns={columns}
+      rowKey={(row) => String(row.index)}
+      aria-label={t('settings.upsell.productBonusTitle')}
+    />
   )
 }
 
@@ -866,105 +992,13 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                       <p className="mb-3 text-body-sm text-neutral-500">
                         {t('settings.upsell.productBonusDesc')}
                       </p>
-                      <div className="overflow-x-auto">
-                        <table className="w-full min-w-[420px] text-start text-body-md">
-                          <thead>
-                            <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
-                              <th className="pb-2 pe-2 font-medium">
-                                {t('settings.upsell.col.product')}
-                              </th>
-                              <th className="pb-2 pe-2 font-medium">
-                                {t('settings.upsell.col.bonusPoints')}
-                              </th>
-                              <th className="w-10 pb-2" />
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {(rules.productBonuses ?? []).map((b, i) => {
-                              const metaKey = b.productId || b.sku || `row-${i}`
-                              const meta = bonusMeta[metaKey]
-                              const pickedTitle =
-                                meta?.title ||
-                                b.sku ||
-                                (b.productId ? b.productId.slice(0, 8) : null)
-                              return (
-                                <tr
-                                  key={i}
-                                  className="border-b border-neutral-100 dark:border-neutral-800"
-                                >
-                                  <td className="py-2 pe-2 align-middle">
-                                    {token ? (
-                                      <ProductSearchPicker
-                                        token={token}
-                                        placeholder={t('settings.upsell.searchProduct')}
-                                        picked={
-                                          pickedTitle
-                                            ? {
-                                                title: pickedTitle,
-                                                imageUrl: meta?.imageUrl ?? null,
-                                              }
-                                            : null
-                                        }
-                                        onClear={() => {
-                                          const next = [...rules.productBonuses]
-                                          next[i] = { points: next[i].points }
-                                          patch({ productBonuses: next })
-                                        }}
-                                        onPick={(h) => {
-                                          const next = [...rules.productBonuses]
-                                          next[i] = {
-                                            productId: h.product.id,
-                                            points: next[i]?.points ?? 0,
-                                          }
-                                          patch({ productBonuses: next })
-                                          setBonusMeta((m) => ({
-                                            ...m,
-                                            [h.product.id]: {
-                                              title: h.product.title,
-                                              imageUrl: h.imageUrl ?? h.product.imageUrl,
-                                            },
-                                          }))
-                                        }}
-                                      />
-                                    ) : null}
-                                  </td>
-                                  <td className="py-2 pe-2 align-middle">
-                                    <InlineNum
-                                      value={b.points}
-                                      width="w-20"
-                                      min={0}
-                                      onChange={(n) => {
-                                        const next = [...rules.productBonuses]
-                                        next[i] = {
-                                          ...next[i],
-                                          points: typeof n === 'number' ? n : 0,
-                                        }
-                                        patch({ productBonuses: next })
-                                      }}
-                                    />
-                                  </td>
-                                  <td className="py-2 align-middle">
-                                    <button
-                                      type="button"
-                                      className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
-                                      onClick={() =>
-                                        patch({
-                                          productBonuses: rules.productBonuses.filter(
-                                            (_, j) => j !== i,
-                                          ),
-                                        })
-                                      }
-                                      aria-label={t('common.remove')}
-                                    >
-                                      <X className="size-4" />
-                                    </button>
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
+                      <ProductBonusesTable
+                        rows={(rules.productBonuses ?? []).map((b, index) => ({ ...b, index }))}
+                        token={token}
+                        bonusMeta={bonusMeta}
+                        onBonusMeta={setBonusMeta}
+                        onPatchBonuses={(next) => patch({ productBonuses: next })}
+                      />
                       <Button
                         type="button"
                         variant="secondary"

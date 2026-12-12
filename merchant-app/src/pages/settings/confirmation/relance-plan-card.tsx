@@ -16,6 +16,7 @@ import {
   type RelanceReportsAfter,
   type RelanceWho,
 } from '@/lib/relance-plan'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { sx } from '@/pages/settings/settings-ui'
 
 const DELAYS: RelanceDelayPreset[] = ['15m', '30m', '1h', '2h', '3h', 'tomorrow_open', 'custom']
@@ -74,6 +75,116 @@ export function RelancePlanCard({
     })
   }
 
+  const attemptColumns = useMemo((): Array<DataTableColumn<RelancePlan['attempts'][number]>> => {
+    return [
+      {
+        id: 'afterAttempt',
+        header: t('settings.relance.col.afterAttempt'),
+        secondary: false,
+        cell: (row) => (
+          <span className="text-neutral-800 dark:text-neutral-100">
+            {t('settings.relance.attemptN', { n: row.attempt })}
+            {row.attempt === p.maxAttempts ? (
+              <span className="ms-2 text-body-xs text-amber-700 dark:text-amber-300">
+                {t('settings.relance.lastAttempt')}
+              </span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'recallIn',
+        header: t('settings.relance.col.recallIn'),
+        cell: (row) =>
+          row.attempt === p.maxAttempts ? (
+            <span className="text-neutral-400">—</span>
+          ) : (
+            <span className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+              <select
+                className={cn(sx.control, 'min-w-[10rem]')}
+                disabled={!canManage}
+                value={row.delayPreset}
+                onChange={(e) =>
+                  patchAttempt(row.attempt, {
+                    delayPreset: e.target.value as RelanceDelayPreset,
+                  })
+                }
+              >
+                {DELAYS.map((d) => (
+                  <option key={d} value={d}>
+                    {t(`settings.relance.delay.${d}` as MessageKey)}
+                  </option>
+                ))}
+              </select>
+              {row.delayPreset === 'custom' ? (
+                <span className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    className={cn(sx.control, 'w-20')}
+                    disabled={!canManage}
+                    value={row.customMinutes}
+                    onChange={(e) =>
+                      patchAttempt(row.attempt, {
+                        customMinutes: Math.max(1, Number(e.target.value) || 1),
+                      })
+                    }
+                  />
+                  <span className="text-body-sm text-neutral-500">{t('settings.relance.customMinutes')}</span>
+                </span>
+              ) : null}
+            </span>
+          ),
+      },
+      {
+        id: 'who',
+        header: t('settings.relance.col.who'),
+        secondary: true,
+        cell: (row) =>
+          row.attempt === p.maxAttempts ? (
+            <span className="text-neutral-400">—</span>
+          ) : (
+            <select
+              className={cn(sx.control, 'min-w-[10rem]')}
+              disabled={!canManage}
+              value={row.who}
+              onChange={(e) => patchAttempt(row.attempt, { who: e.target.value as RelanceWho })}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {WHOS.map((w) => (
+                <option key={w} value={w}>
+                  {t(`settings.relance.who.${w}` as MessageKey)}
+                </option>
+              ))}
+            </select>
+          ),
+      },
+      {
+        id: 'action',
+        header: t('settings.relance.col.action'),
+        secondary: true,
+        cell: (row) =>
+          row.attempt === p.maxAttempts ? (
+            <span className="text-neutral-400">—</span>
+          ) : (
+            <select
+              className={cn(sx.control, 'min-w-[12rem]')}
+              disabled={!canManage}
+              value={row.action === 'sms_auto' ? 'none' : row.action}
+              onChange={(e) => patchAttempt(row.attempt, { action: e.target.value as RelanceAction })}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {ACTIONS.map((a) => (
+                <option key={a} value={a}>
+                  {t(`settings.relance.action.${a}` as MessageKey)}
+                </option>
+              ))}
+            </select>
+          ),
+      },
+    ]
+  }, [t, p.maxAttempts, canManage, p])
+
   return (
     <div className="space-y-4">
       <p className="text-body-md text-neutral-500 dark:text-neutral-400">{t('settings.relance.desc')}</p>
@@ -95,121 +206,13 @@ export function RelancePlanCard({
         />
       </label>
 
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-700">
-        <table className="w-full min-w-[640px] text-body-md">
-          <thead>
-            <tr className="border-b border-neutral-200 bg-neutral-50 text-left text-label-sm text-neutral-500 dark:border-neutral-700 dark:bg-white/[0.03]">
-              <th className="px-3 py-2 font-medium">{t('settings.relance.col.afterAttempt')}</th>
-              <th className="px-3 py-2 font-medium">{t('settings.relance.col.recallIn')}</th>
-              <th className="px-3 py-2 font-medium">{t('settings.relance.col.who')}</th>
-              <th className="px-3 py-2 font-medium">{t('settings.relance.col.action')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {p.attempts.map((row) => {
-              const isLast = row.attempt === p.maxAttempts
-              return (
-                <tr
-                  key={row.attempt}
-                  className="border-b border-neutral-100 last:border-b-0 dark:border-white/[0.06]"
-                >
-                  <td className="px-3 py-2 text-neutral-800 dark:text-neutral-100">
-                    {t('settings.relance.attemptN', { n: row.attempt })}
-                    {isLast ? (
-                      <span className="ms-2 text-body-xs text-amber-700 dark:text-amber-300">
-                        {t('settings.relance.lastAttempt')}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-2">
-                    {isLast ? (
-                      <span className="text-neutral-400">—</span>
-                    ) : (
-                      <span className="flex flex-wrap items-center gap-2">
-                        <select
-                          className={cn(sx.control, 'min-w-[10rem]')}
-                          disabled={!canManage}
-                          value={row.delayPreset}
-                          onChange={(e) =>
-                            patchAttempt(row.attempt, {
-                              delayPreset: e.target.value as RelanceDelayPreset,
-                            })
-                          }
-                        >
-                          {DELAYS.map((d) => (
-                            <option key={d} value={d}>
-                              {t(`settings.relance.delay.${d}` as MessageKey)}
-                            </option>
-                          ))}
-                        </select>
-                        {row.delayPreset === 'custom' ? (
-                          <span className="flex items-center gap-1">
-                            <input
-                              type="number"
-                              min={1}
-                              className={cn(sx.control, 'w-20')}
-                              disabled={!canManage}
-                              value={row.customMinutes}
-                              onChange={(e) =>
-                                patchAttempt(row.attempt, {
-                                  customMinutes: Math.max(1, Number(e.target.value) || 1),
-                                })
-                              }
-                            />
-                            <span className="text-body-sm text-neutral-500">
-                              {t('settings.relance.customMinutes')}
-                            </span>
-                          </span>
-                        ) : null}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    {isLast ? (
-                      <span className="text-neutral-400">—</span>
-                    ) : (
-                      <select
-                        className={cn(sx.control, 'min-w-[10rem]')}
-                        disabled={!canManage}
-                        value={row.who}
-                        onChange={(e) =>
-                          patchAttempt(row.attempt, { who: e.target.value as RelanceWho })
-                        }
-                      >
-                        {WHOS.map((w) => (
-                          <option key={w} value={w}>
-                            {t(`settings.relance.who.${w}` as MessageKey)}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    {isLast ? (
-                      <span className="text-neutral-400">—</span>
-                    ) : (
-                      <select
-                        className={cn(sx.control, 'min-w-[12rem]')}
-                        disabled={!canManage}
-                        value={row.action === 'sms_auto' ? 'none' : row.action}
-                        onChange={(e) =>
-                          patchAttempt(row.attempt, { action: e.target.value as RelanceAction })
-                        }
-                      >
-                        {ACTIONS.map((a) => (
-                          <option key={a} value={a}>
-                            {t(`settings.relance.action.${a}` as MessageKey)}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={p.attempts}
+        columns={attemptColumns}
+        rowKey={(row) => String(row.attempt)}
+        pageSize={p.attempts.length || 10}
+        aria-label={t('settings.relance.col.afterAttempt')}
+      />
 
       <label className="block max-w-lg">
         <span className="mb-1 block text-label-sm font-medium text-neutral-500">
