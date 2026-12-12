@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react'
 import {
@@ -7,7 +7,7 @@ import {
   WAREHOUSE_RACK_TYPES,
   type WarehouseRackType,
 } from '@afterlead/shared'
-import { Checkbox, toast } from '@afterlead/ui'
+import { toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Switch } from '@/components/ui/switch'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
@@ -130,8 +131,101 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
 
   const update = (id: string, patch: Partial<Row>) =>
     setRows((list) => list.map((r) => (r.locationId === id ? { ...r, ...patch } : r)))
-  const allChecked = rows.length > 0 && rows.every((r) => r.include)
+  const selectedKeys = useMemo(
+    () => new Set(rows.filter((r) => r.include).map((r) => r.locationId)),
+    [rows],
+  )
   const example = formatStructureCode(structure.namingRule, { aisle: 'A', rack: 1, level: 2, bin: 3, zone: zone || null })
+
+  const organizeColumns = useMemo((): Array<DataTableColumn<Row>> => {
+    const field = (r: Row, k: 'aisle' | 'rackNo' | 'levelNo' | 'binNo', label: MessageKey) => (
+      <Input
+        value={r[k]}
+        inputMode={k === 'aisle' ? 'text' : 'numeric'}
+        maxLength={k === 'aisle' ? 3 : 2}
+        aria-label={`${t(label)} ${r.code}`}
+        onChange={(e) => {
+          const v = k === 'aisle' ? normalizeAisle(e.target.value) : e.target.value.replace(/\D/g, '')
+          update(r.locationId, { [k]: v, include: true })
+        }}
+        className={NUM_INPUT}
+        onClick={(e) => e.stopPropagation()}
+      />
+    )
+    return [
+      {
+        id: 'code',
+        header: t('wms.shelves.org.col.code'),
+        primary: true,
+        secondary: false,
+        cell: (r) => (
+          <span dir="ltr" className="font-mono text-body-sm">
+            {r.code}
+          </span>
+        ),
+      },
+      {
+        id: 'aisle',
+        header: t('wms.shelves.org.col.aisle'),
+        secondary: false,
+        className: 'text-center',
+        cell: (r) => field(r, 'aisle', 'wms.shelves.org.col.aisle'),
+      },
+      {
+        id: 'rack',
+        header: t('wms.shelves.org.col.rack'),
+        secondary: false,
+        className: 'text-center',
+        cell: (r) => field(r, 'rackNo', 'wms.shelves.org.col.rack'),
+      },
+      {
+        id: 'level',
+        header: t('wms.shelves.org.col.level'),
+        secondary: true,
+        className: 'text-center',
+        cell: (r) => field(r, 'levelNo', 'wms.shelves.org.col.level'),
+      },
+      {
+        id: 'bin',
+        header: t('wms.shelves.org.col.bin'),
+        secondary: true,
+        className: 'text-center',
+        cell: (r) => field(r, 'binNo', 'wms.shelves.org.col.bin'),
+      },
+      {
+        id: 'result',
+        header: t('wms.shelves.org.col.result'),
+        secondary: true,
+        cell: (r) => {
+          const res = r.include ? result.get(r.locationId) : undefined
+          const problem = res?.problem ?? null
+          if (!r.include) {
+            return <span className="text-body-sm text-content-secondary">{t('wms.shelves.org.skipped')}</span>
+          }
+          if (!filled(r)) {
+            return <span className="text-body-sm text-amber-700 dark:text-amber-300">{t('wms.shelves.unorg.unknown')}</span>
+          }
+          if (problem) {
+            return (
+              <span className="inline-flex items-center gap-1 text-body-sm text-rose-700 dark:text-rose-300">
+                <AlertTriangle className="size-3.5" />
+                {t(PROBLEM_LABEL[problem])}
+              </span>
+            )
+          }
+          if (res) {
+            return (
+              <span dir="ltr" className="inline-flex items-center gap-1 font-mono text-body-sm text-emerald-700 dark:text-emerald-300">
+                {res.newCode !== r.code ? <ArrowRight className="size-3 rtl:rotate-180" /> : null}
+                {res.newCode}
+              </span>
+            )
+          }
+          return null
+        },
+      },
+    ]
+  }, [t, result])
 
   const apply = async () => {
     if (!token || !ready) return
@@ -201,83 +295,18 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-white/[0.08]">
-          <table className="w-full text-body-md">
-            <thead className="bg-neutral-50 text-th text-neutral-500 dark:bg-white/[0.03]">
-              <tr>
-                <th className="w-10 px-3 py-2 text-start">
-                  <Checkbox
-                    checked={allChecked}
-                    onCheckedChange={(v) => setRows((list) => list.map((r) => ({ ...r, include: Boolean(v) })))}
-                    aria-label={t('wms.shelves.org.selectAll')}
-                  />
-                </th>
-                <th className="px-2 py-2 text-start font-medium">{t('wms.shelves.org.col.code')}</th>
-                <th className="px-1 py-2 text-center font-medium">{t('wms.shelves.org.col.aisle')}</th>
-                <th className="px-1 py-2 text-center font-medium">{t('wms.shelves.org.col.rack')}</th>
-                <th className="px-1 py-2 text-center font-medium">{t('wms.shelves.org.col.level')}</th>
-                <th className="px-1 py-2 text-center font-medium">{t('wms.shelves.org.col.bin')}</th>
-                <th className="px-3 py-2 text-start font-medium">{t('wms.shelves.org.col.result')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
-              {rows.map((r) => {
-                const res = r.include ? result.get(r.locationId) : undefined
-                const problem = res?.problem ?? null
-                const field = (k: 'aisle' | 'rackNo' | 'levelNo' | 'binNo', label: MessageKey) => (
-                  <td className="px-1 py-1.5 text-center">
-                    <Input
-                      value={r[k]}
-                      inputMode={k === 'aisle' ? 'text' : 'numeric'}
-                      maxLength={k === 'aisle' ? 3 : 2}
-                      aria-label={`${t(label)} ${r.code}`}
-                      onChange={(e) => {
-                        const v = k === 'aisle' ? normalizeAisle(e.target.value) : e.target.value.replace(/\D/g, '')
-                        update(r.locationId, { [k]: v, include: true })
-                      }}
-                      className={NUM_INPUT}
-                    />
-                  </td>
-                )
-                return (
-                  <tr key={r.locationId} className={cn(!r.include && 'opacity-60')}>
-                    <td className="px-3 py-1.5">
-                      <Checkbox
-                        checked={r.include}
-                        onCheckedChange={(v) => update(r.locationId, { include: Boolean(v) })}
-                        aria-label={r.code}
-                      />
-                    </td>
-                    <td dir="ltr" className="px-2 py-1.5 text-start font-mono text-body-sm">
-                      {r.code}
-                    </td>
-                    {field('aisle', 'wms.shelves.org.col.aisle')}
-                    {field('rackNo', 'wms.shelves.org.col.rack')}
-                    {field('levelNo', 'wms.shelves.org.col.level')}
-                    {field('binNo', 'wms.shelves.org.col.bin')}
-                    <td className="px-3 py-1.5">
-                      {!r.include ? (
-                        <span className="text-body-sm text-neutral-400">{t('wms.shelves.org.skipped')}</span>
-                      ) : !filled(r) ? (
-                        <span className="text-body-sm text-amber-700 dark:text-amber-300">{t('wms.shelves.unorg.unknown')}</span>
-                      ) : problem ? (
-                        <span className="inline-flex items-center gap-1 text-body-sm text-rose-700 dark:text-rose-300">
-                          <AlertTriangle className="size-3.5" />
-                          {t(PROBLEM_LABEL[problem])}
-                        </span>
-                      ) : res ? (
-                        <span dir="ltr" className="inline-flex items-center gap-1 font-mono text-body-sm text-emerald-700 dark:text-emerald-300">
-                          {res.newCode !== r.code ? <ArrowRight className="size-3 rtl:rotate-180" /> : null}
-                          {res.newCode}
-                        </span>
-                      ) : null}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          rows={rows}
+          columns={organizeColumns}
+          rowKey={(r) => r.locationId}
+          pageSize={Math.max(rows.length, 1)}
+          selection={{
+            selectedKeys,
+            onChange: (next) =>
+              setRows((list) => list.map((r) => ({ ...r, include: next.has(r.locationId) }))),
+          }}
+          aria-label={t('wms.shelves.org.title')}
+        />
       </ModalBody>
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-6 py-3 dark:border-white/[0.08]">

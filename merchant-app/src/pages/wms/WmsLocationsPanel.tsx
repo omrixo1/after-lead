@@ -4,6 +4,7 @@ import { SkeletonTable } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
@@ -137,6 +138,54 @@ export function WmsLocationsPanel({ warehouse }: Props) {
     }
   }
 
+  type FlatLoc = (typeof flat)[number]
+
+  const locationColumns = useMemo((): Array<DataTableColumn<FlatLoc>> => {
+    return [
+      {
+        id: 'code',
+        header: t('wms.structure.col.code'),
+        primary: true,
+        secondary: false,
+        sortValue: (l) => l.code,
+        cell: (l) => <span className="font-mono font-medium">{l.code}</span>,
+      },
+      {
+        id: 'zone',
+        header: t('wms.structure.col.zone'),
+        secondary: false,
+        sortValue: (l) => l.zoneName,
+        cell: (l) => l.zoneName,
+      },
+      {
+        id: 'barcode',
+        header: t('wms.st.locations.barcode'),
+        secondary: true,
+        cell: (l) => <span className="font-mono text-body-xs text-content-secondary">{l.barcode ?? '—'}</span>,
+      },
+      {
+        id: 'pickable',
+        header: t('wms.st.locations.pickable'),
+        secondary: true,
+        cell: (l) => (l.pickable ? t('wms.st.locations.yes') : t('wms.st.locations.no')),
+      },
+      {
+        id: 'stock',
+        header: '',
+        secondary: false,
+        className: 'w-28',
+        cell: (l) => (
+          <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <Button size="sm" variant="ghost" onClick={() => void openStock(l.id)}>
+              <MapPin className="size-3.5" />
+              {t('wms.st.locations.stock')}
+            </Button>
+          </span>
+        ),
+      },
+    ]
+  }, [t])
+
   if (!warehouse) {
     return (
       <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-neutral-300 p-8 text-sm text-neutral-500 dark:border-neutral-600">
@@ -259,52 +308,19 @@ export function WmsLocationsPanel({ warehouse }: Props) {
             </ul>
           </aside>
 
-          <div className="overflow-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
-            <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 border-b bg-neutral-50 text-body-xs uppercase text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
-                <tr>
-                  <th className="w-8 px-3 py-2" />
-                  <th className="px-3 py-2">{t('wms.structure.col.code')}</th>
-                  <th className="px-3 py-2">{t('wms.structure.col.zone')}</th>
-                  <th className="px-3 py-2">{t('wms.st.locations.barcode')}</th>
-                  <th className="px-3 py-2">{t('wms.st.locations.pickable')}</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {flat.map((l) => (
-                  <tr key={l.id} className="border-b border-neutral-100 last:border-0 dark:border-neutral-800">
-                    <td className="px-3 py-2">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(l.id)}
-                        onChange={() => toggle(l.id)}
-                      />
-                    </td>
-                    <td className="px-3 py-2 font-mono font-medium">{l.code}</td>
-                    <td className="px-3 py-2">{l.zoneName}</td>
-                    <td className="px-3 py-2 font-mono text-xs text-neutral-500">
-                      {l.barcode ?? '—'}
-                    </td>
-                    <td className="px-3 py-2">{l.pickable ? t('wms.st.locations.yes') : t('wms.st.locations.no')}</td>
-                    <td className="px-3 py-2">
-                      <Button size="sm" variant="ghost" onClick={() => void openStock(l.id)}>
-                        <MapPin className="size-3.5" />
-                        {t('wms.st.locations.stock')}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-                {flat.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-10 text-center text-neutral-500">
-                      {t('wms.locations.empty')}
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={flat}
+            columns={locationColumns}
+            rowKey={(l) => l.id}
+            pageSize={100}
+            loading={loading}
+            emptyTitle={t('wms.locations.empty')}
+            selection={{
+              selectedKeys: selected,
+              onChange: (next) => setSelected(next),
+            }}
+            aria-label={t('wms.structure.col.code')}
+          />
         </div>
       )}
 

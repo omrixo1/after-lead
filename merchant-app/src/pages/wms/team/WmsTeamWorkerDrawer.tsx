@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { PackageCheck, ScanLine } from 'lucide-react'
@@ -8,13 +8,14 @@ import { useAuth } from '@/auth/auth-context'
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { formatAppTime } from '@/lib/date-format'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { fetchWmsTeamWorker, type WmsTeamFilters } from '@/lib/wms-team-api'
+import { fetchWmsTeamWorker, type WmsTeamFilters, type WmsTeamWorkerDetail } from '@/lib/wms-team-api'
 import { formatDuration, formatRange, productLabel } from '@/lib/wms-team-export'
 
 function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
@@ -32,6 +33,102 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 function Empty() {
   const { t } = useI18n()
   return <p className="text-body-sm text-neutral-500">{t('wmsTeam.drawer.empty')}</p>
+}
+
+function WorkerProductsTable({ products }: { products: WmsTeamWorkerDetail['products'] }) {
+  const { t } = useI18n()
+  const columns = useMemo((): Array<DataTableColumn<(typeof products)[number]>> => {
+    return [
+      {
+        id: 'product',
+        header: t('wmsTeam.handout.col.product'),
+        primary: true,
+        hasSubtitle: true,
+        secondary: false,
+        cell: (p) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium">{productLabel(p.product, p.variant)}</span>
+            <span className="text-body-xs text-content-secondary">
+              {p.sku ? `${p.sku} · ` : ''}
+              {t('wmsTeam.drawer.orderCount', { n: p.orders })}
+            </span>
+          </span>
+        ),
+      },
+      {
+        id: 'location',
+        header: t('wmsTeam.drawer.location'),
+        secondary: true,
+        cell: (p) => <span className="font-mono text-body-sm">{p.location ?? '—'}</span>,
+      },
+      {
+        id: 'qty',
+        header: t('wmsTeam.drawer.qty'),
+        align: 'end',
+        secondary: true,
+        cell: (p) => <span className="font-semibold">{p.qty}</span>,
+      },
+    ]
+  }, [t])
+  return (
+    <DataTable
+      rows={products}
+      columns={columns}
+      rowKey={(p) => `${p.variantId}-${p.location ?? ''}`}
+      pageSize={50}
+      className="border-0 shadow-none"
+      aria-label={t('wmsTeam.drawer.products')}
+    />
+  )
+}
+
+function WorkerOrdersTable({ orders }: { orders: WmsTeamWorkerDetail['orders'] }) {
+  const { t } = useI18n()
+  const columns = useMemo((): Array<DataTableColumn<(typeof orders)[number]>> => {
+    return [
+      {
+        id: 'order',
+        header: t('wmsTeam.drawer.order'),
+        primary: true,
+        secondary: false,
+        cell: (o) => <OrderLink id={o.orderId} externalNumber={o.externalNumber} />,
+      },
+      {
+        id: 'status',
+        header: t('wmsTeam.drawer.status'),
+        secondary: true,
+        cell: (o) => t(`workflow.status.${o.status}` as MessageKey),
+      },
+      {
+        id: 'picked',
+        header: t('wmsTeam.drawer.picked'),
+        align: 'end',
+        secondary: true,
+        cell: (o) => (
+          <span className={cn(o.picked == null && 'text-content-secondary')}>{o.picked ?? '—'}</span>
+        ),
+      },
+      {
+        id: 'packed',
+        header: t('wmsTeam.drawer.packed'),
+        align: 'end',
+        secondary: true,
+        cell: (o) => (
+          <span className={cn(o.packed == null && 'text-content-secondary')}>{o.packed ?? '—'}</span>
+        ),
+      },
+    ]
+  }, [t])
+  return (
+    <DataTable
+      rows={orders}
+      columns={columns}
+      rowKey={(o) => o.orderId}
+      pageSize={50}
+      className="border-0 shadow-none"
+      aria-label={t('wmsTeam.drawer.orders')}
+    />
+  )
 }
 
 function OrderLink({ id, externalNumber }: { id: string | null; externalNumber: string | null }) {
@@ -190,30 +287,7 @@ export function WmsTeamWorkerDrawer({
               {d.products.length === 0 ? (
                 <Empty />
               ) : (
-                <table className="w-full text-body-md">
-                  <thead className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
-                    <tr>
-                      <th className="py-1 text-start font-medium">{t('wmsTeam.handout.col.product')}</th>
-                      <th className="py-1 text-start font-medium">{t('wmsTeam.drawer.location')}</th>
-                      <th className="py-1 text-end font-medium">{t('wmsTeam.drawer.qty')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.products.map((p) => (
-                      <tr key={`${p.variantId}-${p.location}`} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                        <td className="py-1.5">
-                          <div className="font-medium">{productLabel(p.product, p.variant)}</div>
-                          <div className="text-body-xs text-neutral-500">
-                            {p.sku ? `${p.sku} · ` : ''}
-                            {t('wmsTeam.drawer.orderCount', { n: p.orders })}
-                          </div>
-                        </td>
-                        <td className="py-1.5 font-mono text-body-sm">{p.location ?? '—'}</td>
-                        <td className="py-1.5 text-end font-semibold tabular-nums">{p.qty}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <WorkerProductsTable products={d.products} />
               )}
             </Section>
 
@@ -248,32 +322,7 @@ export function WmsTeamWorkerDrawer({
               {d.orders.length === 0 ? (
                 <Empty />
               ) : (
-                <table className="w-full text-body-md">
-                  <thead className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
-                    <tr>
-                      <th className="py-1 text-start font-medium">{t('wmsTeam.drawer.order')}</th>
-                      <th className="py-1 text-start font-medium">{t('wmsTeam.drawer.status')}</th>
-                      <th className="py-1 text-end font-medium">{t('wmsTeam.drawer.picked')}</th>
-                      <th className="py-1 text-end font-medium">{t('wmsTeam.drawer.packed')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.orders.map((o) => (
-                      <tr key={o.orderId} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                        <td className="py-1.5">
-                          <OrderLink id={o.orderId} externalNumber={o.externalNumber} />
-                        </td>
-                        <td className="py-1.5 text-body-sm">{t(`workflow.status.${o.status}` as MessageKey)}</td>
-                        <td className={cn('py-1.5 text-end tabular-nums', o.picked == null && 'text-neutral-400')}>
-                          {o.picked ?? '—'}
-                        </td>
-                        <td className={cn('py-1.5 text-end tabular-nums', o.packed == null && 'text-neutral-400')}>
-                          {o.packed ?? '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <WorkerOrdersTable orders={d.orders} />
               )}
             </Section>
           </ModalBody>

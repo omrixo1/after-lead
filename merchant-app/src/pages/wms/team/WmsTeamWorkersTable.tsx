@@ -1,14 +1,12 @@
+import { useMemo } from 'react'
 import { Avatar } from '@afterlead/ui'
 
-import { dt, dtFont } from '@/components/data-table'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { formatAppTime } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { WmsTeamWorker } from '@/lib/wms-team-api'
 
-const NUM = 'whitespace-nowrap px-3 py-2 text-end tabular-nums'
-
-/** ≤ 10 columns; the rest live in the worker drawer. */
 const NUMERIC_COLS: { key: MessageKey; value: (w: WmsTeamWorker) => number; alert?: boolean }[] = [
   { key: 'wmsTeam.col.ordersPicked', value: (w) => w.ordersPicked },
   { key: 'wmsTeam.col.ordersPacked', value: (w) => w.ordersPacked },
@@ -27,60 +25,85 @@ export function WmsTeamWorkersTable({
   onOpen: (userId: string) => void
 }) {
   const { t } = useI18n()
-  return (
-    <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card" style={dtFont}>
-      <table className="w-full min-w-[880px] text-start text-body-md">
-        <thead className="border-b border-neutral-200 bg-white/85 text-body-xs uppercase tracking-[0.04em] text-neutral-500 dark:border-white/[0.08] dark:bg-neutral-900/85">
-          <tr>
-            <th className="sticky start-0 z-10 bg-inherit px-3 py-2 text-start">{t('wmsTeam.col.worker')}</th>
-            <th className="px-3 py-2 text-start">{t('wmsTeam.col.first')}</th>
-            <th className="px-3 py-2 text-start">{t('wmsTeam.col.last')}</th>
-            {NUMERIC_COLS.map((c) => (
-              <th key={c.key} className="px-3 py-2 text-end">
-                {t(c.key)}
-              </th>
-            ))}
-            <th className="px-3 py-2 text-end">{t('wmsTeam.col.perHour')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {workers.map((w) => (
-            <tr
-              key={w.userId}
-              className="cursor-pointer border-t border-neutral-100 hover:bg-neutral-50 dark:border-white/[0.06] dark:hover:bg-white/[0.03]"
-              onClick={() => onOpen(w.userId)}
+
+  const columns = useMemo((): Array<DataTableColumn<WmsTeamWorker>> => {
+    const cols: Array<DataTableColumn<WmsTeamWorker>> = [
+      {
+        id: 'worker',
+        header: t('wmsTeam.col.worker'),
+        primary: true,
+        hasSubtitle: false,
+        secondary: false,
+        cell: (w) => (
+          <button
+            type="button"
+            className="flex min-w-0 items-center gap-2 text-start font-medium hover:underline"
+            onClick={(e) => {
+              e.stopPropagation()
+              onOpen(w.userId)
+            }}
+          >
+            <Avatar name={w.name} size="sm" />
+            <span className="truncate">{w.name}</span>
+          </button>
+        ),
+      },
+      {
+        id: 'first',
+        header: t('wmsTeam.col.first'),
+        secondary: true,
+        sortValue: (w) => w.firstAt,
+        cell: (w) => <span className="text-content-secondary">{formatAppTime(w.firstAt)}</span>,
+      },
+      {
+        id: 'last',
+        header: t('wmsTeam.col.last'),
+        secondary: true,
+        sortValue: (w) => w.lastAt,
+        cell: (w) => <span className="text-content-secondary">{formatAppTime(w.lastAt)}</span>,
+      },
+    ]
+    for (const c of NUMERIC_COLS) {
+      cols.push({
+        id: c.key,
+        header: t(c.key),
+        align: 'end',
+        secondary: true,
+        sortValue: (w) => c.value(w),
+        cell: (w) => {
+          const v = c.value(w)
+          return (
+            <span
+              className={cn(
+                c.alert && v > 0 && 'font-semibold text-red-600 dark:text-red-400',
+                !v && 'text-content-secondary',
+              )}
             >
-              <td className="sticky start-0 z-10 bg-surface-2 px-3 py-2">
-                <button
-                  type="button"
-                  className="flex items-center gap-2 text-start font-medium hover:underline"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onOpen(w.userId)
-                  }}
-                >
-                  <Avatar name={w.name} size="sm" />
-                  <span className="truncate">{w.name}</span>
-                </button>
-              </td>
-              <td className={cn('whitespace-nowrap px-3 py-2 tabular-nums', dt.secondary)}>{formatAppTime(w.firstAt)}</td>
-              <td className={cn('whitespace-nowrap px-3 py-2 tabular-nums', dt.secondary)}>{formatAppTime(w.lastAt)}</td>
-              {NUMERIC_COLS.map((c) => {
-                const v = c.value(w)
-                return (
-                  <td
-                    key={c.key}
-                    className={cn(NUM, dt.nums, c.alert && v > 0 && 'font-semibold text-red-600 dark:text-red-400', !v && dt.tertiary)}
-                  >
-                    {v}
-                  </td>
-                )
-              })}
-              <td className={cn(NUM, dt.nums, 'font-medium')}>{w.ordersPerHour ?? '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              {v}
+            </span>
+          )
+        },
+      })
+    }
+    cols.push({
+      id: 'perHour',
+      header: t('wmsTeam.col.perHour'),
+      align: 'end',
+      secondary: true,
+      sortValue: (w) => w.ordersPerHour ?? null,
+      cell: (w) => <span className="font-medium">{w.ordersPerHour ?? '—'}</span>,
+    })
+    return cols
+  }, [t, onOpen])
+
+  return (
+    <DataTable
+      rows={workers}
+      columns={columns}
+      rowKey={(w) => w.userId}
+      onRowClick={(w) => onOpen(w.userId)}
+      pageSize={50}
+      aria-label={t('wmsTeam.col.worker')}
+    />
   )
 }

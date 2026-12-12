@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, RefreshCw } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
-import {
-  StickyChromeFrame,
-  StickyTableShell,
-  useStickyTableChrome,
-} from '@/components/layout/StickyTableShell'
+import { StickyTableShell } from '@/components/layout/StickyTableShell'
 import { Button } from '@/components/ui/button'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {
@@ -51,8 +48,6 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
   const [kind, setKind] = useState<PickWaveKind>(parcelOnly ? 'LABEL_ONLY' : 'MONO')
   const [priorityMode, setPriorityMode] = useState<PickWavePriorityMode>('OLDEST')
   const [maxOrders, setMaxOrders] = useState(100)
-  const chrome = useStickyTableChrome()
-
   useEffect(() => {
     if (parcelOnly) setKind('LABEL_ONLY')
   }, [parcelOnly])
@@ -96,14 +91,77 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
     }
   }
 
+  const waveColumns = useMemo((): Array<DataTableColumn<WaveRow>> => {
+    return [
+      {
+        id: 'code',
+        header: t('wmsWave.col.code'),
+        primary: true,
+        secondary: false,
+        sortValue: (w) => w.code,
+        cell: (w) => <span className="font-mono text-[12.5px]">{w.code}</span>,
+      },
+      {
+        id: 'kind',
+        header: t('wmsWave.col.kind'),
+        secondary: false,
+        sortValue: (w) => w.kind,
+        cell: (w) => t(`wmsWave.kind.${w.kind}` as MessageKey),
+      },
+      {
+        id: 'orders',
+        header: t('wmsWave.col.orders'),
+        align: 'end',
+        secondary: true,
+        sortValue: (w) => w.orderCount,
+        cell: (w) => w.orderCount,
+      },
+      {
+        id: 'units',
+        header: t('wmsWave.col.units'),
+        align: 'end',
+        secondary: true,
+        sortValue: (w) => w.unitCount,
+        cell: (w) => w.unitCount,
+      },
+      {
+        id: 'picker',
+        header: t('wmsWave.col.picker'),
+        secondary: true,
+        sortValue: (w) => w.assignedName ?? '',
+        cell: (w) => (
+          <span className="text-content-secondary">{w.assignedName || t('wmsWave.unassigned')}</span>
+        ),
+      },
+      {
+        id: 'status',
+        header: t('wmsWave.col.status'),
+        secondary: true,
+        cell: (w) => <WaveStatusPill status={w.status} t={t} />,
+      },
+      {
+        id: 'progress',
+        header: t('wmsWave.col.progress'),
+        secondary: true,
+        sortValue: (w) => w.progressPct,
+        cell: (w) => (
+          <div className="flex items-center gap-2">
+            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
+              <div
+                className="h-full rounded-full bg-emerald-500"
+                style={{ width: `${Math.min(100, w.progressPct)}%` }}
+              />
+            </div>
+            <span className="text-body-xs text-content-secondary">{w.progressPct}%</span>
+          </div>
+        ),
+      },
+    ]
+  }, [t])
+
   if (whLoading || (loading && !kpis)) {
     return <WmsStationSkeleton withHeader={false} />
   }
-
-  const waveTableClass = 'w-full min-w-[720px] text-left text-body-md'
-  const waveHeadClass =
-    'border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-800'
-  const waveThClass = 'px-3 py-2 font-medium'
 
   return (
     <StickyTableShell className="min-h-0 flex-1" contentClassName="flex flex-col gap-4">
@@ -191,81 +249,16 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
       </section>
 
       <section>
-        <h3 className="mb-2 text-th uppercase tracking-wide text-neutral-500">
-          {t('wmsWave.list')}
-        </h3>
-        {waves.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-10 text-center text-body-md text-neutral-500 dark:border-neutral-800">
-            {t('wmsWave.empty')}
-          </p>
-        ) : (
-          <div className="min-w-0 overflow-visible rounded-xl border border-neutral-200 dark:border-neutral-800">
-            <StickyChromeFrame
-              chrome={chrome}
-              toolbar={
-                <div
-                  ref={chrome.toolbarRowRef}
-                  className="border-b border-neutral-200 bg-card px-3 py-2 dark:border-neutral-800"
-                >
-                  <span className="text-th uppercase tracking-wide text-neutral-500">
-                    {t('wmsWave.list')}
-                  </span>
-                </div>
-              }
-            >
-              <div className="overflow-x-auto overflow-y-clip">
-                <table className={waveTableClass}>
-                  <thead data-dt-column-header>
-                    <tr className={waveHeadClass}>
-                      <th className={waveThClass}>{t('wmsWave.col.code')}</th>
-                      <th className={waveThClass}>{t('wmsWave.col.kind')}</th>
-                      <th className={waveThClass}>{t('wmsWave.col.orders')}</th>
-                      <th className={waveThClass}>{t('wmsWave.col.units')}</th>
-                      <th className={waveThClass}>{t('wmsWave.col.picker')}</th>
-                      <th className={waveThClass}>{t('wmsWave.col.status')}</th>
-                      <th className={waveThClass}>{t('wmsWave.col.progress')}</th>
-                    </tr>
-                  </thead>
-                </table>
-              </div>
-            </StickyChromeFrame>
-            <div className="overflow-x-auto">
-              <table className={waveTableClass}>
-                <tbody>
-                  {waves.map((w) => (
-                    <tr
-                      key={w.id}
-                      className="cursor-pointer border-b border-neutral-50 last:border-0 hover:bg-neutral-50/80 dark:border-neutral-900 dark:hover:bg-white/[0.03]"
-                      onClick={() => navigate(`/app/wms/pick/wave/${w.id}`)}
-                    >
-                      <td className="px-3 py-2.5 font-mono text-[12.5px] font-medium">{w.code}</td>
-                      <td className="px-3 py-2.5">{t(`wmsWave.kind.${w.kind}` as MessageKey)}</td>
-                      <td className="px-3 py-2.5">{w.orderCount}</td>
-                      <td className="px-3 py-2.5">{w.unitCount}</td>
-                      <td className="px-3 py-2.5 text-neutral-600 dark:text-neutral-300">
-                        {w.assignedName || t('wmsWave.unassigned')}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <WaveStatusPill status={w.status} t={t} />
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
-                            <div
-                              className="h-full rounded-full bg-emerald-500"
-                              style={{ width: `${Math.min(100, w.progressPct)}%` }}
-                            />
-                          </div>
-                          <span className="text-body-xs text-neutral-500">{w.progressPct}%</span>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+        <DataTable
+          rows={waves}
+          columns={waveColumns}
+          rowKey={(w) => w.id}
+          title={t('wmsWave.list')}
+          onRowClick={(w) => navigate(`/app/wms/pick/wave/${w.id}`)}
+          emptyTitle={t('wmsWave.empty')}
+          pageSize={50}
+          aria-label={t('wmsWave.list')}
+        />
       </section>
 
       {kpis && kpis.workload.length > 0 ? (

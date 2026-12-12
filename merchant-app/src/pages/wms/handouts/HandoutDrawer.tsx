@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { ClipboardCheck, Plus, Printer } from 'lucide-react'
 import { Avatar, Button, ImageThumb, StatusBadge } from '@afterlead/ui'
 
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { formatAppTime } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -23,6 +24,123 @@ const COLS: { key: MessageKey; value: (l: HandoutLine) => number }[] = [
   { key: 'wmsHandout.col.returnedGood', value: (l) => l.returnedGood },
   { key: 'wmsHandout.col.returnedDamaged', value: (l) => l.returnedDamaged },
 ]
+
+type LineRow = HandoutLine & { rowId: string }
+
+function HandoutLinesTable({
+  h,
+  isOpen,
+  gap,
+}: {
+  h: HandoutDetail
+  isOpen: boolean
+  gap: number
+}) {
+  const { t } = useI18n()
+
+  const rows = useMemo((): LineRow[] => {
+    const lines = h.lines.map((l) => ({ ...l, rowId: l.id }))
+    const totalRow: LineRow = {
+      id: '__total__',
+      rowId: '__total__',
+      variantId: '',
+      taken: h.totals.taken,
+      prepacked: h.totals.prepacked,
+      returnedGood: h.totals.returnedGood,
+      returnedDamaged: h.totals.returnedDamaged,
+      held: h.totals.held,
+      lost: h.totals.lost,
+      plan: [],
+      declared: [],
+      packAs: null,
+      variant: null,
+    }
+    return [...lines, totalRow]
+  }, [h])
+
+  const columns = useMemo((): Array<DataTableColumn<LineRow>> => {
+    const cols: Array<DataTableColumn<LineRow>> = [
+      {
+        id: 'product',
+        header: t('wmsHandout.col.product'),
+        primary: true,
+        hasSubtitle: true,
+        secondary: false,
+        cell: (l) =>
+          l.rowId === '__total__' ? (
+            <span className="font-medium">{t('wmsHandout.total')}</span>
+          ) : (
+            <div className="flex min-w-0 items-center gap-2">
+              <ImageThumb src={l.variant?.imageUrl ?? undefined} name={l.variant?.title ?? ''} size={28} />
+              <div className="min-w-0">
+                <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
+                {l.variant?.sku ? (
+                  <p className="truncate text-body-xs text-content-secondary">{l.variant.sku}</p>
+                ) : null}
+                {!isOpen && (l.declared ?? []).length > 0 ? (
+                  <p
+                    className="truncate text-body-xs font-medium text-sky-700 dark:text-sky-300"
+                    title={
+                      (l.plan ?? []).length > 0 && declaredDiffersFromPlan(l)
+                        ? t('wmsHandout.line.plannedTip', { plan: planText(t, l) })
+                        : undefined
+                    }
+                  >
+                    {declaredText(t, l)}
+                  </p>
+                ) : (l.plan ?? []).length > 0 ? (
+                  <p className="truncate text-body-xs font-medium text-sky-700 dark:text-sky-300">{planText(t, l)}</p>
+                ) : l.packAs != null ? (
+                  <p className="truncate text-body-xs font-medium text-sky-700 dark:text-sky-300">
+                    {t('wmsHandout.line.packAs', { kind: bagKindLabel(t, l.packAs) ?? '' })}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          ),
+      },
+    ]
+    for (const c of COLS) {
+      cols.push({
+        id: c.key,
+        header: t(c.key),
+        align: 'end',
+        secondary: true,
+        cell: (l) => {
+          const v = c.value(l)
+          return <span className={cn(!v && l.rowId !== '__total__' && 'text-content-secondary')}>{v}</span>
+        },
+      })
+    }
+    cols.push({
+      id: 'gap',
+      header: t('wmsHandout.col.gap'),
+      align: 'end',
+      secondary: true,
+      cell: (l) => (
+        <GapCell
+          n={l.rowId === '__total__' ? (isOpen ? h.totals.held : gap) : isOpen ? l.held : l.held + l.lost}
+          open={isOpen}
+          name={h.worker.name}
+        />
+      ),
+    })
+    return cols
+  }, [t, h, isOpen, gap])
+
+  return (
+    <div className="px-5 pb-4">
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(l) => l.rowId}
+        pageSize={100}
+        emptyTitle={t('wmsHandout.drawer.empty')}
+        aria-label={t('wmsHandout.col.product')}
+      />
+    </div>
+  )
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -151,82 +269,7 @@ export function HandoutDrawer({
               <p className="text-xs opacity-80">{t('wmsHandout.drawer.formula')}</p>
             </div>
 
-            <div className="overflow-x-auto px-5 pb-4">
-              {h.lines.length === 0 ? (
-                <p className="text-xs text-neutral-500">{t('wmsHandout.drawer.empty')}</p>
-              ) : (
-                <table className="w-full min-w-[560px] text-sm">
-                  <thead className="text-xs text-neutral-500">
-                    <tr>
-                      <th className="py-1.5 text-start font-medium">{t('wmsHandout.col.product')}</th>
-                      {COLS.map((c) => (
-                        <th key={c.key} className="px-2 py-1.5 text-end font-medium">
-                          {t(c.key)}
-                        </th>
-                      ))}
-                      <th className="px-2 py-1.5 text-end font-medium">{t('wmsHandout.col.gap')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {h.lines.map((l) => (
-                      <tr
-                        key={l.id}
-                        className={cn(
-                          'border-t border-neutral-100 dark:border-white/[0.06]',
-                          !isOpen && l.held + l.lost > 0 && 'bg-red-50/60 dark:bg-red-950/20',
-                        )}
-                      >
-                        <td className="py-1.5">
-                          <div className="flex items-center gap-2">
-                            <ImageThumb src={l.variant?.imageUrl ?? undefined} name={l.variant?.title ?? ''} size={28} />
-                            <div className="min-w-0">
-                              <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
-                              {l.variant?.sku ? <p className="truncate text-xs text-neutral-500">{l.variant.sku}</p> : null}
-                              {!isOpen && (l.declared ?? []).length > 0 ? (
-                                <p
-                                  className="truncate text-xs font-medium text-sky-700 dark:text-sky-300"
-                                  title={
-                                    (l.plan ?? []).length > 0 && declaredDiffersFromPlan(l)
-                                      ? t('wmsHandout.line.plannedTip', { plan: planText(t, l) })
-                                      : undefined
-                                  }
-                                >
-                                  {declaredText(t, l)}
-                                </p>
-                              ) : (l.plan ?? []).length > 0 ? (
-                                <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">{planText(t, l)}</p>
-                              ) : l.packAs != null ? (
-                                <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">
-                                  {t('wmsHandout.line.packAs', { kind: bagKindLabel(t, l.packAs) ?? '' })}
-                                </p>
-                              ) : null}
-                            </div>
-                          </div>
-                        </td>
-                        {COLS.map((c) => (
-                          <td key={c.key} className={cn('px-2 py-1.5 text-end tabular-nums', !c.value(l) && 'text-neutral-400')}>
-                            {c.value(l)}
-                          </td>
-                        ))}
-                        <td className="px-2 py-1.5 text-end">
-                          <GapCell n={isOpen ? l.held : l.held + l.lost} open={isOpen} name={h.worker.name} />
-                        </td>
-                      </tr>
-                    ))}
-                    <tr className="border-t border-neutral-200 font-medium dark:border-white/[0.1]">
-                      <td className="py-1.5">{t('wmsHandout.total')}</td>
-                      <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.taken}</td>
-                      <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.prepacked}</td>
-                      <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.returnedGood}</td>
-                      <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.returnedDamaged}</td>
-                      <td className="px-2 py-1.5 text-end">
-                        <GapCell n={isOpen ? h.totals.held : gap} open={isOpen} name={h.worker.name} />
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              )}
-            </div>
+            <HandoutLinesTable h={h} isOpen={isOpen} gap={gap} />
 
             {h.batches.length > 0 ? (
               <Section title={t('wmsHandout.drawer.batches')}>

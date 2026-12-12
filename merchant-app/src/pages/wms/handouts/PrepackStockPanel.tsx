@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, PackageOpen } from 'lucide-react'
 import { Badge, Button, Checkbox, EmptyState, toast } from '@afterlead/ui'
@@ -31,7 +31,123 @@ import {
 import { usePrepackStock } from './handout-queries'
 import { QtyInput } from './handout-ui'
 import { bagKindLabel, control, errText } from './handout-utils'
+
+type PrepackGrouped = ReturnType<typeof groupPrepackStock>
+
+function PrepackStockTable({
+  grouped,
+  manyWarehouses,
+  canManage,
+  onUnpack,
+  onLabelsRemoved,
+}: {
+  grouped: PrepackGrouped
+  manyWarehouses: boolean
+  canManage: boolean
+  onUnpack: (cell: PrepackStockItem, product: string) => void
+  onLabelsRemoved: (cell: PrepackStockItem) => void
+}) {
+  const { t } = useI18n()
+
+  const columns = useMemo((): Array<DataTableColumn<PrepackGrouped['rows'][number]>> => {
+    const cols: Array<DataTableColumn<PrepackGrouped['rows'][number]>> = [
+      {
+        id: 'product',
+        header: t('wmsHandout.stock.col.product'),
+        primary: true,
+        hasSubtitle: true,
+        secondary: false,
+        cell: (row) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium">
+              {row.product}
+              {row.mixed ? (
+                <Badge variant="neutral" className="ms-2 align-middle">
+                  {t('wmsHandout.mixed')}
+                </Badge>
+              ) : null}
+            </span>
+            {row.sku ? (
+              <span className="text-body-xs text-content-secondary" dir="ltr">
+                {row.sku}
+              </span>
+            ) : null}
+            {manyWarehouses ? (
+              <span className="text-body-xs text-content-secondary">{row.warehouse}</span>
+            ) : null}
+          </span>
+        ),
+      },
+    ]
+    for (const size of grouped.sizes) {
+      cols.push({
+        id: `size-${size}`,
+        header: bagKindLabel(t, size),
+        secondary: size !== grouped.sizes[0],
+        className: 'text-center',
+        cell: (row) => {
+          const cell = row.cells.get(size)
+          if (!cell) return <span className="text-content-secondary">—</span>
+          return (
+            <div className="relative inline-flex min-w-12 flex-col items-center" data-testid={`prepack-cell-${size}`}>
+              <span className="text-lg font-medium leading-tight">{cell.free}</span>
+              <span className={cn('text-body-xs', cell.reserved ? 'text-content' : 'text-content-secondary')}>
+                {t('wmsHandout.stock.cell.reserved', { n: cell.reserved })}
+              </span>
+              {(cell.labelsToRemove ?? 0) > 0 ? (
+                <span
+                  className="mt-0.5 rounded-full bg-amber-100 px-1.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                  title={t('wmsHandout.stock.labelsHint')}
+                  data-testid={`prepack-labels-${size}`}
+                >
+                  {t('wmsHandout.stock.cell.labels', { n: cell.labelsToRemove ?? 0 })}
+                </span>
+              ) : null}
+              {canManage ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="absolute -end-7 top-0 text-content-secondary"
+                      aria-label={t('wmsHandout.stock.cellActions')}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem disabled={cell.free <= 0} onSelect={() => onUnpack(cell, row.product)}>
+                      {t('wmsHandout.stock.unpack')}
+                    </DropdownMenuItem>
+                    {(cell.labelsToRemove ?? 0) > 0 ? (
+                      <DropdownMenuItem onSelect={() => onLabelsRemoved(cell)}>
+                        {t('wmsHandout.stock.labelsRemoved')}
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
+            </div>
+          )
+        },
+      })
+    }
+    return cols
+  }, [t, grouped.sizes, manyWarehouses, canManage, onUnpack, onLabelsRemoved])
+
+  return (
+    <DataTable
+      rows={grouped.rows}
+      columns={columns}
+      rowKey={(r) => r.key}
+      pageSize={50}
+      aria-label={t('wmsHandout.stock.col.product')}
+    />
+  )
+}
 import { ToPackPanel } from './ToPackPanel'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
 /**
@@ -87,93 +203,13 @@ export function PrepackStockPanel({
       {items.length === 0 ? (
         <EmptyState icon={PackageOpen} title={t('wmsHandout.stock.empty.title')} description={t('wmsHandout.stock.empty.body')} />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
-              <tr>
-                <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.stock.col.product')}</th>
-                {grouped.sizes.map((size) => (
-                  <th key={size} className="px-3 py-2 text-center font-medium">
-                    {bagKindLabel(t, size)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {grouped.rows.map((row) => (
-                <tr key={row.key} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                  <td className="px-3 py-2 font-medium">
-                    <span>{row.product}</span>
-                    {row.mixed ? (
-                      <Badge variant="neutral" className="ms-2 align-middle">
-                        {t('wmsHandout.mixed')}
-                      </Badge>
-                    ) : null}
-                    {row.sku ? (
-                      <span className="block text-xs font-normal text-neutral-500" dir="ltr">
-                        {row.sku}
-                      </span>
-                    ) : null}
-                    {manyWarehouses ? <span className="block text-xs font-normal text-neutral-500">{row.warehouse}</span> : null}
-                  </td>
-                  {grouped.sizes.map((size) => {
-                    const cell = row.cells.get(size)
-                    return (
-                      <td key={size} className="px-3 py-2 text-center tabular-nums" data-testid={`prepack-cell-${size}`}>
-                        {cell ? (
-                          <div className="relative inline-flex min-w-12 flex-col items-center">
-                            <span className="text-lg font-medium leading-tight">{cell.free}</span>
-                            <span className={cn('text-xs', cell.reserved ? 'text-neutral-600 dark:text-neutral-300' : 'text-neutral-400')}>
-                              {t('wmsHandout.stock.cell.reserved', { n: cell.reserved })}
-                            </span>
-                            {(cell.labelsToRemove ?? 0) > 0 ? (
-                              <span
-                                className="mt-0.5 rounded-full bg-amber-100 px-1.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                                title={t('wmsHandout.stock.labelsHint')}
-                                data-testid={`prepack-labels-${size}`}
-                              >
-                                {t('wmsHandout.stock.cell.labels', { n: cell.labelsToRemove ?? 0 })}
-                              </span>
-                            ) : null}
-                            {canManage ? (
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="absolute -end-7 top-0 text-neutral-500"
-                                    aria-label={t('wmsHandout.stock.cellActions')}
-                                  >
-                                    <MoreHorizontal className="size-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem
-                                    disabled={cell.free <= 0}
-                                    onSelect={() => setUnpack({ cell, product: row.product })}
-                                  >
-                                    {t('wmsHandout.stock.unpack')}
-                                  </DropdownMenuItem>
-                                  {(cell.labelsToRemove ?? 0) > 0 ? (
-                                    <DropdownMenuItem onSelect={() => void labelsRemoved(cell)}>
-                                      {t('wmsHandout.stock.labelsRemoved')}
-                                    </DropdownMenuItem>
-                                  ) : null}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="text-neutral-300">—</span>
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PrepackStockTable
+          grouped={grouped}
+          manyWarehouses={manyWarehouses}
+          canManage={canManage}
+          onUnpack={(cell, product) => setUnpack({ cell, product })}
+          onLabelsRemoved={(cell) => void labelsRemoved(cell)}
+        />
       )}
       <UnpackDialog
         item={unpack}

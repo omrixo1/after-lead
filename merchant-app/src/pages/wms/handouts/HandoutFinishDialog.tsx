@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { ClipboardCheck } from 'lucide-react'
@@ -16,6 +16,7 @@ import {
   ModalHeader,
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
 import { formatAppDateTime } from '@/lib/date-format'
@@ -208,41 +209,17 @@ function RetourShell({
 }
 
 function RetourTableSkeleton() {
-  return (
-    <div className="overflow-hidden rounded-xl border border-surface-border">
-      <table className="w-full min-w-[720px] text-sm">
-        <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
-          <tr className="border-b border-surface-border bg-surface-2/80">
-            {Array.from({ length: 7 }).map((_, i) => (
-              <th key={i} className="px-2 py-2">
-                <SkeletonBar width={i === 0 ? '40%' : '60%'} className="h-3" />
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: 4 }).map((_, i) => (
-            <tr key={i} className="h-[52px] border-t border-neutral-100 dark:border-white/[0.06]">
-              <td className="px-2 py-1.5">
-                <div className="flex items-center gap-2">
-                  <SkeletonBar width={32} className="h-8 shrink-0 rounded-md" />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <SkeletonBar width="70%" className="h-3" />
-                    <SkeletonBar width="40%" className="h-2.5" />
-                  </div>
-                </div>
-              </td>
-              {Array.from({ length: 6 }).map((__, j) => (
-                <td key={j} className="px-2 py-1.5">
-                  <SkeletonBar width="50%" className="ms-auto h-3" />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
+  const { t } = useI18n()
+  const columns: Array<DataTableColumn<{ id: string }>> = [
+    { id: 'product', header: t('wmsHandout.finish.col.product'), cell: () => null },
+    { id: 'taken', header: t('wmsHandout.finish.sorti'), align: 'end', cell: () => null },
+    { id: 'already', header: t('wmsHandout.retour.already'), align: 'end', cell: () => null },
+    { id: 'bags', header: t('wmsHandout.retour.bagsNow'), cell: () => null },
+    { id: 'loose', header: t('wmsHandout.finish.loose'), align: 'end', cell: () => null },
+    { id: 'damaged', header: t('wmsHandout.finish.damaged'), align: 'end', cell: () => null },
+    { id: 'held', header: t('wmsHandout.retour.held'), align: 'end', cell: () => null },
+  ]
+  return <DataTable loading skeletonRows={4} rows={[]} columns={columns} rowKey={(r) => r.id} />
 }
 
 function RetourBody({
@@ -449,6 +426,183 @@ function RetourBody({
     }
   }
 
+  type FinishTableRow =
+    | { id: string; kind: 'variant'; item: (typeof view)[number] }
+    | { id: string; kind: 'mixed'; tpl: (typeof mixedOptions)[number] }
+
+  const finishRows = useMemo(
+    (): FinishTableRow[] => [
+      ...view.map((item) => ({ id: item.l.variantId, kind: 'variant' as const, item })),
+      ...mixedOptions.map((tpl) => ({ id: `mixed-${tpl.id}`, kind: 'mixed' as const, tpl })),
+    ],
+    [view, mixedOptions],
+  )
+
+  const finishColumns = useMemo((): Array<DataTableColumn<FinishTableRow>> => {
+    return [
+      {
+        id: 'product',
+        header: t('wmsHandout.finish.col.product'),
+        hasSubtitle: true,
+        secondary: false,
+        cell: (row) => {
+          if (row.kind === 'mixed') {
+            return (
+              <div className="min-w-0 leading-tight">
+                <p className="truncate text-sm font-medium">{t('wmsHandout.retour.mixed')}</p>
+                <p className="truncate text-body-xs text-muted-foreground">
+                  {row.tpl.name} · {templateContents(row.tpl)}
+                </p>
+              </div>
+            )
+          }
+          const { l, labels } = row.item
+          return (
+            <div className="flex min-w-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
+              <ImageThumb src={l.variant?.imageUrl ?? undefined} name={labels.variantLabel} size={32} />
+              <div className="min-w-0 leading-tight">
+                <p className="truncate text-sm font-medium">{labels.variantLabel}</p>
+                {labels.productLine ? (
+                  <p className="truncate text-body-xs text-muted-foreground">{labels.productLine}</p>
+                ) : null}
+              </div>
+            </div>
+          )
+        },
+      },
+      {
+        id: 'taken',
+        header: t('wmsHandout.finish.sorti'),
+        align: 'end',
+        secondary: true,
+        cell: (row) =>
+          row.kind === 'variant' ? (
+            <span className="text-muted-foreground">{row.item.l.taken}</span>
+          ) : null,
+      },
+      {
+        id: 'already',
+        header: t('wmsHandout.retour.already'),
+        align: 'end',
+        secondary: true,
+        cell: (row) => {
+          if (row.kind !== 'variant') return null
+          const { l } = row.item
+          const alreadyBags = (l.plan ?? []).reduce((s, p) => s + p.done, 0)
+          return <span className="text-muted-foreground">{alreadyBags > 0 ? alreadyBags : l.prepacked}</span>
+        },
+      },
+      {
+        id: 'bags',
+        header: t('wmsHandout.retour.bagsNow'),
+        secondary: false,
+        cell: (row) => {
+          if (row.kind === 'mixed') {
+            return (
+              <span onClick={(e) => e.stopPropagation()}>
+                <Stepper
+                  label={t('wmsHandout.retour.mixed')}
+                  value={mixed[row.tpl.id] ?? 0}
+                  max={row.tpl.maxParcels}
+                  invalid={anyNegative}
+                  disabled={busy}
+                  onChange={(n) => setMixed((prev) => ({ ...prev, [row.tpl.id]: n }))}
+                />
+              </span>
+            )
+          }
+          const { l, r, sizes, left, labels } = row.item
+          const plannedOf = (size: number) => l.plan?.find((p) => p.size === size)?.bags ?? 0
+          return (
+            <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+              {sizes.map((size) => {
+                const planned = plannedOf(size)
+                return (
+                  <label key={size} className="flex items-center gap-1 text-body-xs text-muted-foreground">
+                    <span className="tabular-nums">{t('wmsHandout.plan.size', { n: size })}</span>
+                    <Stepper
+                      label={`${labels.variantLabel} x${size}`}
+                      title={planned > 0 ? t('wmsHandout.finish.planTip', { n: planned }) : undefined}
+                      value={r.bags[size] ?? 0}
+                      invalid={left < 0}
+                      disabled={busy || l.held <= 0}
+                      onChange={(n) => setBag(l.variantId, size, n)}
+                    />
+                  </label>
+                )
+              })}
+            </div>
+          )
+        },
+      },
+      {
+        id: 'loose',
+        header: t('wmsHandout.finish.loose'),
+        align: 'end',
+        secondary: true,
+        cell: (row) => {
+          if (row.kind !== 'variant') return null
+          const { l, r, left } = row.item
+          return (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, delay: 0.12 }}
+              className="inline-flex flex-col items-end gap-0.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Stepper
+                label={t('wmsHandout.finish.loose')}
+                value={r.good}
+                invalid={left < 0}
+                disabled={busy || l.held <= 0}
+                onChange={(n) => patch(l.variantId, { good: n })}
+              />
+              {left > 0 ? (
+                <button
+                  type="button"
+                  className="max-w-[9rem] text-end text-body-xs leading-tight text-primary underline-offset-2 hover:underline"
+                  disabled={busy}
+                  onClick={() => restGood(l.variantId)}
+                >
+                  {t('wmsHandout.retour.restGood')}
+                </button>
+              ) : null}
+            </motion.div>
+          )
+        },
+      },
+      {
+        id: 'damaged',
+        header: t('wmsHandout.finish.damaged'),
+        align: 'end',
+        secondary: true,
+        cell: (row) => {
+          if (row.kind !== 'variant') return null
+          const { l, r, left } = row.item
+          return (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Stepper
+                label={t('wmsHandout.finish.damaged')}
+                value={r.damaged}
+                invalid={left < 0}
+                disabled={busy || l.held <= 0}
+                onChange={(n) => patch(l.variantId, { damaged: n })}
+              />
+            </span>
+          )
+        },
+      },
+      {
+        id: 'held',
+        header: t('wmsHandout.retour.held'),
+        align: 'end',
+        secondary: true,
+        cell: (row) => (row.kind === 'variant' ? <HeldCell value={row.item.left} /> : null),
+      },
+    ]
+  }, [t, busy, anyNegative, mixed, patch, setBag, restGood])
+
   const close = () => {
     if (!busy) onClose()
   }
@@ -480,136 +634,13 @@ function RetourBody({
         {lines.length === 0 ? (
           <p className="text-body-md text-emerald-800 dark:text-emerald-200">{t('wmsHandout.finish.nothingLeft')}</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-surface-border">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
-                <tr className="border-b border-surface-border bg-surface-2/80">
-                  <th className="px-2 py-2 text-start font-medium">{t('wmsHandout.finish.col.product')}</th>
-                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.sorti')}</th>
-                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.retour.already')}</th>
-                  <th className="px-2 py-2 text-start font-medium">{t('wmsHandout.retour.bagsNow')}</th>
-                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.loose')}</th>
-                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.finish.damaged')}</th>
-                  <th className="px-2 py-2 text-end font-medium">{t('wmsHandout.retour.held')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <AnimatePresence initial={false}>
-                  {view.map(({ l, r, sizes, left, labels }, i) => {
-                    const plannedOf = (size: number) => l.plan?.find((p) => p.size === size)?.bags ?? 0
-                    const alreadyBags = (l.plan ?? []).reduce((s, p) => s + p.done, 0)
-                    return (
-                      <motion.tr
-                        key={l.variantId}
-                        initial={{ opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.16, delay: Math.min(i * 0.03, 0.18) }}
-                        className="h-[52px] border-t border-neutral-100 dark:border-white/[0.06]"
-                      >
-                        <td className="px-2 py-1.5">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <ImageThumb src={l.variant?.imageUrl ?? undefined} name={labels.variantLabel} size={32} />
-                            <div className="min-w-0 leading-tight">
-                              <p className="truncate text-sm font-medium">{labels.variantLabel}</p>
-                              {labels.productLine ? (
-                                <p className="truncate text-body-xs text-muted-foreground">{labels.productLine}</p>
-                              ) : null}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-2 py-1.5 text-end tabular-nums text-muted-foreground">{l.taken}</td>
-                        <td className="px-2 py-1.5 text-end tabular-nums text-muted-foreground">
-                          {alreadyBags > 0 ? alreadyBags : l.prepacked}
-                        </td>
-                        <td className="px-2 py-1.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {sizes.map((size) => {
-                              const planned = plannedOf(size)
-                              return (
-                                <label key={size} className="flex items-center gap-1 text-body-xs text-muted-foreground">
-                                  <span className="tabular-nums">{t('wmsHandout.plan.size', { n: size })}</span>
-                                  <Stepper
-                                    label={`${labels.variantLabel} x${size}`}
-                                    title={planned > 0 ? t('wmsHandout.finish.planTip', { n: planned }) : undefined}
-                                    value={r.bags[size] ?? 0}
-                                    invalid={left < 0}
-                                    disabled={busy || l.held <= 0}
-                                    onChange={(n) => setBag(l.variantId, size, n)}
-                                  />
-                                </label>
-                              )
-                            })}
-                          </div>
-                        </td>
-                        <td className="px-2 py-1.5 text-end">
-                          <div className="inline-flex flex-col items-end gap-0.5">
-                            <Stepper
-                              label={t('wmsHandout.finish.loose')}
-                              value={r.good}
-                              invalid={left < 0}
-                              disabled={busy || l.held <= 0}
-                              onChange={(n) => patch(l.variantId, { good: n })}
-                            />
-                            {left > 0 ? (
-                              <button
-                                type="button"
-                                className="max-w-[9rem] text-end text-body-xs leading-tight text-primary underline-offset-2 hover:underline"
-                                disabled={busy}
-                                onClick={() => restGood(l.variantId)}
-                              >
-                                {t('wmsHandout.retour.restGood')}
-                              </button>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className="px-2 py-1.5 text-end">
-                          <Stepper
-                            label={t('wmsHandout.finish.damaged')}
-                            value={r.damaged}
-                            invalid={left < 0}
-                            disabled={busy || l.held <= 0}
-                            onChange={(n) => patch(l.variantId, { damaged: n })}
-                          />
-                        </td>
-                        <td className="px-2 py-1.5 text-end">
-                          <HeldCell value={left} />
-                        </td>
-                      </motion.tr>
-                    )
-                  })}
-                  {mixedOptions.map((tpl, i) => (
-                    <motion.tr
-                      key={tpl.id}
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.16, delay: Math.min((view.length + i) * 0.03, 0.2) }}
-                      className="h-[52px] border-t border-neutral-100 dark:border-white/[0.06]"
-                    >
-                      <td className="px-2 py-1.5" colSpan={3}>
-                        <div className="min-w-0 leading-tight">
-                          <p className="truncate text-sm font-medium">{t('wmsHandout.retour.mixed')}</p>
-                          <p className="truncate text-body-xs text-muted-foreground">
-                            {tpl.name} · {templateContents(tpl)}
-                          </p>
-                        </div>
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <Stepper
-                          label={t('wmsHandout.retour.mixed')}
-                          value={mixed[tpl.id] ?? 0}
-                          max={tpl.maxParcels}
-                          invalid={anyNegative}
-                          disabled={busy}
-                          onChange={(n) => setMixed((prev) => ({ ...prev, [tpl.id]: n }))}
-                        />
-                      </td>
-                      <td className="px-2 py-1.5" colSpan={3} />
-                    </motion.tr>
-                  ))}
-                </AnimatePresence>
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={finishRows}
+            columns={finishColumns}
+            rowKey={(r) => r.id}
+            pageSize={Math.max(finishRows.length, 1)}
+            aria-label={t('wmsHandout.retour.title', { name: handout.worker.name, ofName: frenchDe(handout.worker.name) })}
+          />
         )}
 
         {!locationsOff && goodNow > 0 ? (
