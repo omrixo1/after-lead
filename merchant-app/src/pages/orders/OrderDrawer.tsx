@@ -479,7 +479,7 @@ export function OrderDrawer({
             {a.agentName ? ` · ${a.agentName}` : ''}
           </>
         ),
-        detail: a.reason || undefined,
+        detail: a.reason ? localizeStoredReason({ reason: a.reason }, t) : undefined,
         color: '#46a31c',
       })
     }
@@ -818,10 +818,8 @@ export function OrderDrawer({
                           <li
                             key={`${p.name}-${i}`}
                             className={cn(
-                              'grid items-center gap-3 py-2.5',
-                              showStock
-                                ? 'grid-cols-[44px_1fr_minmax(4.5rem,auto)_auto]'
-                                : 'grid-cols-[44px_1fr_auto_auto]',
+                              'grid items-start gap-3 py-2.5',
+                              'grid-cols-[44px_1fr_auto]',
                               i > 0 && 'border-t border-surface-border-subtle',
                             )}
                           >
@@ -857,32 +855,22 @@ export function OrderDrawer({
                                   </span>
                                 ) : null}
                               </div>
+                              {showStock ? (
+                                <p className="mt-1 text-body-xs font-medium text-caution-strong">
+                                  {stockPreviewLoading ? (
+                                    <SkeletonBar width={160} className="!h-3" />
+                                  ) : (
+                                    (() => {
+                                      const row = preparedStockForLine(p.stock, parcelOnly, {
+                                        needFallback: Math.max(1, p.channelQty ?? 1),
+                                      })
+                                      if (row) return preparedStockLineLabel(row)
+                                      return p.stock?.label ?? null
+                                    })()
+                                  )}
+                                </p>
+                              ) : null}
                             </div>
-                            {showStock ? (
-                              <div className="min-h-[32px] min-w-[88px] text-end text-body-xs text-content-secondary">
-                                {stockPreviewLoading ? (
-                                  <SkeletonBar width={72} className="ms-auto" />
-                                ) : p.stock?.available != null ||
-                                  p.stock?.label ||
-                                  p.stock?.shelfAvailable != null ? (
-                                  (() => {
-                                    const row = preparedStockForLine(p.stock, parcelOnly)
-                                    if (row) {
-                                      return (
-                                        <span className="block font-medium text-content-secondary">
-                                          {preparedStockLineLabel(row)}
-                                        </span>
-                                      )
-                                    }
-                                    return p.stock?.label ?? null
-                                  })()
-                                ) : (
-                                  <SkeletonBar width={72} className="ms-auto" />
-                                )}
-                              </div>
-                            ) : (
-                              <span />
-                            )}
                             <div className={cn('min-w-[96px] text-end font-semibold tabular-nums', dt.nums)}>
                               {p.netLabel}
                               {p.discountPct > 0 ? (
