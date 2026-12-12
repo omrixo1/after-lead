@@ -1110,7 +1110,7 @@ function StaleLabelBadge({ label }: { label: string }) {
 }
 
 /** Estimated height of an order row before it is measured (density « list »). */
-const ORDER_ROW_ESTIMATE_PX = 33
+const ORDER_ROW_ESTIMATE_PX = 44
 
 /** Row handlers: stable identities (they read the page's latest closures through a ref). */
 type OrderRowApi = {

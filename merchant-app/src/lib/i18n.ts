@@ -19,6 +19,7 @@ import { NAV_CONSOLIDATION_I18N } from '@/lib/nav-consolidation-messages'
 import { ORDER_FLOW_I18N } from '@/lib/order-flow-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
 import { ANALYTICS_UI_I18N } from '@/lib/analytics-ui-messages'
+import { DATA_TABLE_I18N } from '@/lib/data-table-messages'
 import { BANNER_I18N } from '@/lib/banner-messages'
 import { ANALYTICS_PREP_I18N } from '@/lib/analytics-prep-messages'
 import { ANALYTICS_ENTREPOT_I18N } from '@/lib/analytics-entrepot-messages'
@@ -720,6 +721,7 @@ const messages = {
     ...ORDER_FLOW_I18N.fr,
     ...ANALYTICS_HUB_I18N.fr,
     ...ANALYTICS_UI_I18N.fr,
+    ...DATA_TABLE_I18N.fr,
     ...BANNER_I18N.fr,
     ...ANALYTICS_PREP_I18N.fr,
     ...ANALYTICS_ENTREPOT_I18N.fr,
@@ -4069,6 +4071,7 @@ const messages = {
     ...ORDER_FLOW_I18N.en,
     ...ANALYTICS_HUB_I18N.en,
     ...ANALYTICS_UI_I18N.en,
+    ...DATA_TABLE_I18N.en,
     ...BANNER_I18N.en,
     ...ANALYTICS_PREP_I18N.en,
     ...ANALYTICS_ENTREPOT_I18N.en,
@@ -7415,6 +7418,7 @@ const messages = {
     ...ORDER_FLOW_I18N.ar,
     ...ANALYTICS_HUB_I18N.ar,
     ...ANALYTICS_UI_I18N.ar,
+    ...DATA_TABLE_I18N.ar,
     ...BANNER_I18N.ar,
     ...ANALYTICS_PREP_I18N.ar,
     ...ANALYTICS_ENTREPOT_I18N.ar,

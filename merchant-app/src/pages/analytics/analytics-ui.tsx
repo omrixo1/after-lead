@@ -15,6 +15,7 @@ import {
 
 import { MetricCard, type MetricSparkPoint } from '@/components/analytics'
 import { Button } from '@/components/ui/button'
+import { DataTable, DataTableMoney } from '@/components/ui/data-table'
 import { formatMoneyKpi } from '@/lib/analytics-format-kpi'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { CARD_AUTO_GRID } from '@/lib/page-layout'
@@ -22,7 +23,6 @@ import { cn } from '@/lib/utils'
 import {
   formatCount,
   formatDurationHours,
-  formatMoneyTn,
   formatPct,
   resolveDelta,
   statusMessageKey,
@@ -310,100 +310,71 @@ export function RatioTabs({
   )
 }
 
-function sortText(v: unknown): string {
-  return v == null ? '' : String(v)
-}
+type SortableRow = Record<string, unknown> & { __i: number }
 
+/** Legacy helper — wraps DataTable for ad-hoc Record rows (prefer typed DataTable). */
 export function SortableTable({
   columns,
   rows,
 }: {
-  columns: Array<{ key: string; label: string; align?: 'start' | 'end'; format?: 'count' | 'money' | 'pct' | 'duration' | 'text' }>
+  columns: Array<{
+    key: string
+    label: string
+    align?: 'start' | 'end'
+    format?: 'count' | 'money' | 'pct' | 'duration' | 'text'
+  }>
   rows: Array<Record<string, unknown>>
 }) {
-  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
-  const sorted = useMemo(() => {
-    if (!sort) return rows
-    return [...rows].sort((a, b) => {
-      const av = a[sort.key]
-      const bv = b[sort.key]
-      const an = typeof av === 'number' ? av : Number(av)
-      const bn = typeof bv === 'number' ? bv : Number(bv)
-      if (Number.isFinite(an) && Number.isFinite(bn)) {
-        return sort.dir === 'asc' ? an - bn : bn - an
-      }
-      return sort.dir === 'asc'
-        ? sortText(av).localeCompare(sortText(bv))
-        : sortText(bv).localeCompare(sortText(av))
-    })
-  }, [rows, sort])
-
-  if (!rows.length) {
-    return <p className="py-6 text-center text-body-md text-neutral-500">—</p>
-  }
+  const keyed = useMemo(
+    () => rows.map((r, i) => ({ ...r, __i: i }) as SortableRow),
+    [rows],
+  )
+  const dtColumns = useMemo(
+    () =>
+      columns.map((c, i) => ({
+        id: c.key,
+        header: c.label,
+        align: c.align,
+        secondary: i >= 3,
+        primary: /Rate$/.test(c.key) || c.format === 'money',
+        sortValue: (row: SortableRow) => {
+          const v = row[c.key]
+          if (typeof v === 'number') return v
+          return v == null ? null : String(v)
+        },
+        cell: (row: SortableRow) => {
+          const raw = row[c.key]
+          if (c.format === 'count' && typeof raw === 'number') return formatCount(raw)
+          if (c.format === 'money' && typeof raw === 'number') return <DataTableMoney amount={raw} />
+          if (c.format === 'pct') return formatPct(typeof raw === 'number' ? raw : null)
+          if (c.format === 'duration') return formatDurationHours(typeof raw === 'number' ? raw : null)
+          if (c.key === 'status' && typeof raw === 'string') return <StatusDot status={raw} />
+          if (/Rate$/.test(c.key) && typeof raw === 'number') {
+            return (
+              <span className="inline-flex w-full items-center gap-2">
+                <span className="h-1.5 min-w-[48px] flex-1 overflow-hidden rounded-full bg-surface-secondary">
+                  <span
+                    className="block h-full rounded-full bg-success"
+                    style={{ width: `${Math.min(100, raw)}%` }}
+                  />
+                </span>
+                <span className="w-14 text-end tabular-nums">{formatPct(raw)}</span>
+              </span>
+            )
+          }
+          return raw == null ? '—' : String(raw)
+        },
+      })),
+    [columns],
+  )
 
   return (
-    <div className="max-h-[420px] overflow-auto">
-      <table className="w-full min-w-[640px] text-left text-[12.5px]">
-        <thead className="sticky top-0 z-10 bg-neutral-50 dark:bg-neutral-950">
-          <tr>
-            {columns.map((c) => (
-              <th key={c.key} className={cn('px-3 py-2 font-medium text-neutral-500', c.align === 'end' && 'text-end')}>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 hover:text-neutral-800 dark:hover:text-neutral-200"
-                  onClick={() =>
-                    setSort((prev) =>
-                      prev?.key === c.key
-                        ? { key: c.key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-                        : { key: c.key, dir: 'desc' },
-                    )
-                  }
-                >
-                  {c.label}
-                </button>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((row, i) => (
-            <tr key={i} className="border-t border-neutral-100 dark:border-neutral-800">
-              {columns.map((c) => {
-                const raw = row[c.key]
-                let display: ReactNode = raw == null ? '—' : String(raw)
-                if (c.format === 'count' && typeof raw === 'number') display = formatCount(raw)
-                if (c.format === 'money' && typeof raw === 'number') display = formatMoneyTn(raw)
-                if (c.format === 'pct') display = formatPct(typeof raw === 'number' ? raw : null)
-                if (c.format === 'duration') display = formatDurationHours(typeof raw === 'number' ? raw : null)
-                if (c.key === 'status' && typeof raw === 'string') display = <StatusDot status={raw} />
-                if (/Rate$/.test(c.key) && typeof raw === 'number') {
-                  display = (
-                    <span className="inline-flex w-full items-center gap-2">
-                      <span className="h-1.5 min-w-[48px] flex-1 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
-                        <span
-                          className="block h-full rounded-full bg-emerald-500"
-                          style={{ width: `${Math.min(100, raw)}%` }}
-                        />
-                      </span>
-                      <span className="w-14 text-end tabular-nums">{formatPct(raw)}</span>
-                    </span>
-                  )
-                }
-                return (
-                  <td
-                    key={c.key}
-                    className={cn('px-3 py-2 tabular-nums', c.align === 'end' && 'text-end')}
-                  >
-                    {display}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      rows={keyed}
+      columns={dtColumns}
+      rowKey={(r) => String(r.__i)}
+      pageSize={50}
+    />
   )
 }
 

@@ -7,18 +7,17 @@ export const dtFont = {
 export type TableDensity = 'compact' | 'comfortable' | 'relaxed' | 'list'
 
 /**
- * Table density §7:
- * header 31px, body rows 33px (compact / list = Commandes).
+ * Table density — IndexTable: header 36px, body rows 44px (52 with subtitle).
  */
 export const dtDensity = {
-  /** 33px rows / 31px header — default */
-  compact: { row: 'h-[33px]', cell: 'h-[33px]', header: 'h-[31px]' },
+  /** 44px rows / 36px header — default IndexTable */
+  compact: { row: 'h-11', cell: 'h-11', header: 'h-9' },
   /** Slightly taller for single-line + badge comfort */
-  comfortable: { row: 'h-10', cell: 'h-10', header: 'h-[31px]' },
-  /** Two-line cells (name + phone) without crowding. */
-  relaxed: { row: 'h-14', cell: 'h-14', header: 'h-[31px]' },
-  /** Orders list — same chrome as compact (33/31). */
-  list: { row: 'h-[33px]', cell: 'h-[33px]', header: 'h-[31px]' },
+  comfortable: { row: 'h-12', cell: 'h-12', header: 'h-9' },
+  /** Two-line cells (name + subtitle) — 52px. */
+  relaxed: { row: 'h-[52px]', cell: 'h-[52px]', header: 'h-9' },
+  /** Orders list — same IndexTable chrome as compact. */
+  list: { row: 'h-11', cell: 'h-11', header: 'h-9' },
 } as const
 
 export const dt = {

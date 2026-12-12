@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { LoadingCrossfade } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
@@ -7,21 +8,24 @@ import {
   AnalyticsChartCard,
   AnalyticsEmpty,
   MetricCard,
-  ReportTable,
   useAnalyticsUrlFilters,
   type AnalyticsUrlFilters,
   type MetricSparkPoint,
-  type ReportColumn,
 } from '@/components/analytics'
 import { AnalyticsSegmented } from '@/components/analytics/AnalyticsSegmented'
 import { ChartLine, type ChartSeriesDef } from '@/components/charts'
 import { AnalyticsHubSkeleton } from '@/components/skeletons/page-skeletons'
+import {
+  DataTable,
+  DataTableIdentity,
+  DataTableMoney,
+  type DataTableColumn,
+} from '@/components/ui/data-table'
 import { fetchAnalyticsHub, type AnalyticsHub } from '@/lib/analytics-api'
 import {
   formatCount,
   formatDurationHours,
   formatMoneyKpi,
-  formatMoneyTable,
   formatPct,
 } from '@/lib/analytics-format-kpi'
 import { useI18n } from '@/lib/i18n'
@@ -342,11 +346,12 @@ export function AnalyticsHubPage({
     }))
   }, [data])
 
-  const productCols: Array<ReportColumn<ProductRow>> = useMemo(
+  const productCols: Array<DataTableColumn<ProductRow>> = useMemo(
     () => [
       {
         id: 'title',
         header: t('analyticsOverview.col.product'),
+        hasSubtitle: true,
         cell: (r) => {
           const primary = r.variantTitle?.trim() || r.title || '—'
           const product = (r.productTitle ?? '').trim()
@@ -355,14 +360,11 @@ export function AnalyticsHubPage({
             product && product.toLowerCase() !== primary.toLowerCase() ? product : null,
             sku || null,
           ].filter(Boolean)
-          const secondary = secondaryParts.join(' · ')
           return (
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate text-content">{primary}</span>
-              {secondary ? (
-                <span className="text-details truncate text-content-secondary">{secondary}</span>
-              ) : null}
-            </span>
+            <DataTableIdentity
+              name={primary}
+              subtitle={secondaryParts.length ? secondaryParts.join(' · ') : undefined}
+            />
           )
         },
         sortValue: (r) => r.variantTitle || r.title || r.sku || '',
@@ -379,14 +381,14 @@ export function AnalyticsHubPage({
         header: t('analyticsOverview.col.revenue'),
         align: 'end',
         primary: true,
-        cell: (r) => formatMoneyTable(r.revenue),
+        cell: (r) => <DataTableMoney amount={r.revenue} />,
         sortValue: (r) => r.revenue,
       },
     ],
     [t],
   )
 
-  const agentCols: Array<ReportColumn<AgentRow>> = useMemo(
+  const agentCols: Array<DataTableColumn<AgentRow>> = useMemo(
     () => [
       {
         id: 'name',
@@ -421,6 +423,23 @@ export function AnalyticsHubPage({
       },
     ],
     [t],
+  )
+
+  const topProducts = useMemo(() => (data?.topProducts ?? []).slice(0, 10), [data?.topProducts])
+  const topAgents = useMemo(
+    () =>
+      [...(data?.agents ?? [])]
+        .sort((a, b) => b.confirmed - a.confirmed)
+        .slice(0, 10),
+    [data?.agents],
+  )
+  const productRevenueTotal = useMemo(
+    () => topProducts.reduce((s, r) => s + (r.revenue || 0), 0),
+    [topProducts],
+  )
+  const agentConfirmedTotal = useMemo(
+    () => topAgents.reduce((s, r) => s + (r.confirmed || 0), 0),
+    [topAgents],
   )
 
   const exportCsv = useMemo(() => {
@@ -519,28 +538,52 @@ export function AnalyticsHubPage({
 
             <div className="@container w-full min-w-0">
             <div className="grid grid-cols-1 items-stretch gap-4 @min-[1160px]:grid-cols-2 min-[1920px]:gap-5">
-              <div className="flex min-w-0 flex-col gap-2">
-                <h2 className="text-label px-1 text-content">{t('analyticsOverview.topProducts')}</h2>
-                <ReportTable
-                  rows={(data?.topProducts ?? []).slice(0, 20)}
-                  columns={productCols}
-                  rowKey={(r) => `${r.sku ?? r.title}-${r.qty}`}
-                  pageSize={10}
-                  aria-label={t('analyticsOverview.topProducts')}
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-2">
-                <h2 className="text-label px-1 text-content">{t('analyticsOverview.topAgents')}</h2>
-                <ReportTable
-                  rows={[...(data?.agents ?? [])]
-                    .sort((a, b) => b.confirmed - a.confirmed)
-                    .slice(0, 20)}
-                  columns={agentCols}
-                  rowKey={(r) => r.userId}
-                  pageSize={10}
-                  aria-label={t('analyticsOverview.topAgents')}
-                />
-              </div>
+              <DataTable
+                className="min-w-0"
+                title={t('analyticsOverview.topProducts')}
+                titleAction={
+                  <Link
+                    to="/app/analytics?tab=produits"
+                    className="text-body-sm font-medium text-content-secondary hover:text-content"
+                  >
+                    {t('dataTable.seeAll')}
+                  </Link>
+                }
+                variant="top"
+                rows={topProducts}
+                columns={productCols}
+                rowKey={(r) => `${r.sku ?? r.title}-${r.qty}`}
+                shareOf={(r) =>
+                  productRevenueTotal > 0 ? (r.revenue || 0) / productRevenueTotal : 0
+                }
+                shortFillHint={
+                  topProducts.length === 1 ? t('dataTable.shortFill.oneRow') : undefined
+                }
+                aria-label={t('analyticsOverview.topProducts')}
+              />
+              <DataTable
+                className="min-w-0"
+                title={t('analyticsOverview.topAgents')}
+                titleAction={
+                  <Link
+                    to="/app/analytics?tab=agents"
+                    className="text-body-sm font-medium text-content-secondary hover:text-content"
+                  >
+                    {t('dataTable.seeAll')}
+                  </Link>
+                }
+                variant="top"
+                rows={topAgents}
+                columns={agentCols}
+                rowKey={(r) => r.userId}
+                shareOf={(r) =>
+                  agentConfirmedTotal > 0 ? (r.confirmed || 0) / agentConfirmedTotal : 0
+                }
+                shortFillHint={
+                  topAgents.length === 1 ? t('dataTable.shortFill.oneAgent') : undefined
+                }
+                aria-label={t('analyticsOverview.topAgents')}
+              />
             </div>
             </div>
           </div>

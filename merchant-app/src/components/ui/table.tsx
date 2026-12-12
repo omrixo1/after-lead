@@ -3,8 +3,9 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 /**
- * Table primitives — Polaris-feel §3:
- * header 30px surface-secondary, body rows 33px, subtle dividers, hover, NO zebra.
+ * Table primitives — IndexTable chrome:
+ * header 36px surface-secondary, body rows 44px, subtle dividers, hover, NO zebra.
+ * Prefer `@/components/ui/data-table` DataTable for full card tables.
  */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
@@ -62,7 +63,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "h-[33px] border-b border-surface-border-strong transition-colors hover:bg-surface-hover has-aria-expanded:bg-surface-hover data-[state=selected]:bg-surface-hover",
+        "h-11 border-b border-surface-border-subtle transition-colors hover:bg-surface-hover has-aria-expanded:bg-surface-hover data-[state=selected]:bg-surface-hover",
         className
       )}
       {...props}
@@ -75,7 +76,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-[30px] px-2 py-0 text-left align-middle text-body-sm whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0",
+        "h-9 px-3 py-0 text-left align-middle text-th font-medium whitespace-nowrap text-content-secondary [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
@@ -88,7 +89,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "h-[33px] px-2 py-0 align-middle whitespace-nowrap text-body-md text-foreground tabular-nums [&:has([role=checkbox])]:pr-0",
+        "h-11 px-3 py-0 align-middle whitespace-nowrap text-body-md text-foreground tabular-nums [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
