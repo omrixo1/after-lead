@@ -30,11 +30,16 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { SearchResults } from '@/components/ui/search-results'
 import { useVariantSearch } from '@/lib/use-variant-search'
+import { isDefaultVariantTitle } from '@/lib/variant-display'
 import {
   createPack,
   definePack,
+  fetchKitCandidateCount,
+  fetchKitCandidates,
+  ignoreKitCandidates,
   fetchPacks,
   updatePack,
+  type KitCandidate,
   type PackComponent,
   type PackRow,
 } from '@/lib/packs-api'
@@ -47,13 +52,17 @@ import type { VariantSearchHit } from '@/lib/inventory-api'
 type DraftComponent = PackComponent & { componentVariantId: string }
 
 type Mode = 'define' | 'manual' | 'edit'
+type KitsSubTab = 'defined' | 'todo'
 
 /** Catalogue › Kits — define on existing variants or create manual POS kits. */
 export function PacksPage() {
   const { token } = useAuth()
   const { t } = useI18n()
   const { warehouseId } = useWmsWarehouse()
+  const [subTab, setSubTab] = useState<KitsSubTab>('defined')
   const [items, setItems] = useState<PackRow[]>([])
+  const [candidates, setCandidates] = useState<KitCandidate[]>([])
+  const [candidateTotal, setCandidateTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -119,11 +128,15 @@ export function PacksPage() {
     if (!token) return
     setLoading(true)
     try {
-      const [packs, b] = await Promise.all([
+      const [packs, b, cand, candCount] = await Promise.all([
         fetchPacks(token, { warehouseId: warehouseId || undefined }),
         fetchBoutiques(token),
+        fetchKitCandidates(token),
+        fetchKitCandidateCount(token),
       ])
       setItems(packs.items)
+      setCandidates(cand.items)
+      setCandidateTotal(candCount.total)
       setBoutiques(b.items.map((x) => ({ id: x.id, name: x.name })))
       setError(null)
     } catch (e) {
@@ -158,6 +171,35 @@ export function PacksPage() {
     setMode('define')
     resetForm()
     setOpen(true)
+  }
+
+  function openDefineForCandidate(c: KitCandidate) {
+    setEditing(null)
+    setMode('define')
+    resetForm()
+    setHostVariant({
+      id: c.variantId,
+      title: c.variantTitle || '',
+      sku: c.sku,
+      imageUrl: c.imageUrl,
+      available: null,
+      product: { id: c.productId, title: c.title, imageUrl: c.imageUrl },
+    })
+    setDefineStep(2)
+    setOpen(true)
+  }
+
+  async function onIgnoreCandidate(variantId: string) {
+    if (!token || busy) return
+    setBusy(true)
+    try {
+      await ignoreKitCandidates(token, [variantId])
+      await reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('packs.todo.error'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   function openManual() {
@@ -361,7 +403,66 @@ export function PacksPage() {
 
   if (loading && !items.length) return <WmsStationSkeleton withHeader={false} />
 
-  const empty = !loading && items.length === 0
+  const emptyDefined = !loading && items.length === 0
+
+  const candidateColumns = useMemo<Array<DataTableColumn<KitCandidate>>>(
+    () => [
+      {
+        id: 'product',
+        header: t('packs.todo.col.product'),
+        primary: true,
+        sortValue: (r) => r.title,
+        cell: (r) => (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate font-medium">{r.title}</span>
+            {r.variantTitle && !isDefaultVariantTitle(r.variantTitle) ? (
+              <span className="truncate text-body-xs text-neutral-500">{r.variantTitle}</span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: 'store',
+        header: t('packs.todo.col.store'),
+        sortValue: (r) => r.boutique?.name ?? '',
+        cell: (r) => r.boutique?.name ?? '—',
+      },
+      {
+        id: 'orders',
+        header: t('packs.todo.col.orders'),
+        align: 'end',
+        sortValue: (r) => r.orderCount,
+        cell: (r) => r.orderCount,
+      },
+      {
+        id: 'reason',
+        header: t('packs.todo.col.reason'),
+        cell: (r) =>
+          r.reason === 'shopify_pending' ? t('packs.todo.reason.shopify') : t('packs.todo.reason.title'),
+      },
+      {
+        id: 'actions',
+        header: '',
+        cell: (r) => (
+          <span className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <Button type="button" size="sm" onClick={() => openDefineForCandidate(r)}>
+              {t('packs.todo.define')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void onIgnoreCandidate(r.variantId)}
+            >
+              {t('packs.todo.ignore')}
+            </Button>
+          </span>
+        ),
+      },
+    ],
+    [t, busy],
+  )
 
   const modalTitle =
     mode === 'define' && !editing
@@ -518,7 +619,7 @@ export function PacksPage() {
           </h2>
           <p className="mt-0.5 text-button text-neutral-500">{t('packs.subtitle')}</p>
         </div>
-        {!empty ? (
+        {subTab === 'defined' ? (
           <div className="flex items-center gap-1.5">
             <Button type="button" size="sm" onClick={openDefine}>
               <Plus className="size-3.5" />
@@ -538,18 +639,74 @@ export function PacksPage() {
         ) : null}
       </div>
 
+      <div className="flex gap-1 border-b border-neutral-200 dark:border-neutral-800">
+        <button
+          type="button"
+          className={cn(
+            'px-3 py-1.5 text-button',
+            subTab === 'defined'
+              ? 'border-b-2 border-neutral-900 font-medium text-neutral-900 dark:border-neutral-100 dark:text-neutral-100'
+              : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200',
+          )}
+          onClick={() => setSubTab('defined')}
+        >
+          {t('packs.sub.defined')}
+        </button>
+        <button
+          type="button"
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-1.5 text-button',
+            subTab === 'todo'
+              ? 'border-b-2 border-neutral-900 font-medium text-neutral-900 dark:border-neutral-100 dark:text-neutral-100'
+              : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200',
+          )}
+          onClick={() => setSubTab('todo')}
+        >
+          {t('packs.sub.todo')}
+          {candidateTotal > 0 ? (
+            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+              {candidateTotal}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
       {error && !open ? (
         <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </p>
       ) : null}
 
-      {empty ? (
+      {subTab === 'todo' ? (
+        !loading && candidates.length === 0 ? (
+          <p className="py-8 text-body-md text-neutral-500">{t('packs.todo.empty')}</p>
+        ) : (
+          <DataTable
+            rows={candidates}
+            columns={candidateColumns}
+            rowKey={(r) => r.variantId}
+            pageSize={100}
+            loading={loading}
+            emptyTitle={t('packs.todo.empty')}
+            aria-label={t('packs.sub.todo')}
+          />
+        )
+      ) : emptyDefined && candidateTotal === 0 ? (
         <div className="flex flex-1 flex-col items-start justify-center gap-3 py-10">
           <p className="max-w-md text-body-md text-neutral-600 dark:text-neutral-300">{t('packs.empty')}</p>
           <Button type="button" size="sm" onClick={openDefine}>
             <Plus className="size-3.5" />
             {t('packs.emptyCta')}
+          </Button>
+        </div>
+      ) : emptyDefined && candidateTotal > 0 ? (
+        <div className="flex flex-1 flex-col items-start justify-center gap-3 py-10">
+          <p className="max-w-md text-body-md text-neutral-600 dark:text-neutral-300">{t('packs.empty')}</p>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setSubTab('todo')}>
+            {t('packs.sub.todo')}
+            <span className="ms-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800">
+              {candidateTotal}
+            </span>
           </Button>
         </div>
       ) : (

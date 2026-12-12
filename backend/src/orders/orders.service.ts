@@ -7,10 +7,12 @@ import { tunisDay } from '../shipping/shipment-lots.service'
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
   Optional,
+  forwardRef,
 } from '@nestjs/common'
 import {
   clampDiscountPct,
@@ -41,6 +43,7 @@ import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissi
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
+import { KitCandidatesService } from '../inventory/kit-candidates.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { SalesChannelsService } from '../sales-channels/sales-channels.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
@@ -255,6 +258,9 @@ export class OrdersService {
     private readonly metaCache: TenantMetaCacheService,
     @Optional() private readonly salesChannels?: SalesChannelsService,
     @Optional() private readonly moduleRef?: ModuleRef,
+    @Optional()
+    @Inject(forwardRef(() => KitCandidatesService))
+    private readonly kitCandidates?: KitCandidatesService,
   ) {}
 
   /**
@@ -338,7 +344,15 @@ export class OrdersService {
       `
       return { nonPhysicalRows: extra?.nonPhysical ?? [], phonePeers: extra?.peers ?? [] }
     })()
-    const [locks, carriers, enrich] = await Promise.all([locksPromise, carriersPromise, enrichPromise])
+    const undefinedKitsPromise = this.kitCandidates
+      ? this.kitCandidates.undefinedKitVariantIds(args.tenantId, pageVariantIds)
+      : Promise.resolve(new Set<string>())
+    const [locks, carriers, enrich, undefinedKitIds] = await Promise.all([
+      locksPromise,
+      carriersPromise,
+      enrichPromise,
+      undefinedKitsPromise,
+    ])
     const nonPhysicalRows = enrich.nonPhysicalRows
     const phonePeers = enrich.phonePeers
     const nonPhysicalVariantIds = new Set(nonPhysicalRows.map((v) => v.id))
@@ -352,9 +366,18 @@ export class OrdersService {
     const scanLocks = new Map(locks.map((l) => [l.orderId, { by: l.fullName ?? '', status: l.status }]))
     const items = rows.map((row) => {
       const peers = peersByPhone.get(row.customerPhone)
+      const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
+      const hasUndefinedKit = lines.some(
+        (l) =>
+          l.variantId &&
+          undefinedKitIds.has(l.variantId) &&
+          !(l.isBundle && l.bundleComponents?.length) &&
+          l.lineType !== 'CUSTOM',
+      )
       return {
         ...this.toListRow(row, nonPhysicalVariantIds),
         probableDuplicate: Boolean(peers && [...peers].some((id) => id !== row.id)),
+        hasUndefinedKit,
         scanLock: scanLocks.get(row.id) ?? null,
         assignedCarrier: carriers.get(row.id) ?? null,
         // The printed label is an older version than the order needs (carrier changed since).
@@ -858,6 +881,16 @@ export class OrdersService {
     }))
 
     const currentStage = row.stageId ? row.stage : null
+    const detailLines = (Array.isArray(rest.lines) ? rest.lines : []) as StoredOrderLine[]
+    const detailVids = detailLines
+      .filter((l) => l.variantId && !(l.isBundle && l.bundleComponents?.length) && l.lineType !== 'CUSTOM')
+      .map((l) => l.variantId!)
+    const undefinedKitIds = this.kitCandidates
+      ? await this.kitCandidates.undefinedKitVariantIds(tenantId, detailVids)
+      : new Set<string>()
+    const hasUndefinedKit = detailLines.some(
+      (l) => l.variantId && undefinedKitIds.has(l.variantId),
+    )
 
     return {
       ...detailBase,
@@ -879,6 +912,7 @@ export class OrdersService {
       unreachableAt: unreachableAt?.toISOString() ?? null,
       allowedNextStatuses: allowedNextStatusesForOrder(row.status, row.holdResumeStatus),
       probableDuplicate: Boolean(duplicatePeer),
+      hasUndefinedKit,
       statusHistory: statusHistoryOut,
       confirmationAttempts: confirmationAttempts.map((a) => ({
         id: a.id,

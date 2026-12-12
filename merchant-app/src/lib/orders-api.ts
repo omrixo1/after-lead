@@ -63,6 +63,8 @@ export type OrderListItem = {
   recallBeforeShip?: boolean
   /** Même téléphone sur une autre commande des dernières 48 h. */
   probableDuplicate?: boolean
+  /** Ligne catalogue signalée comme kit sans composition définie. */
+  hasUndefinedKit?: boolean
   warehouseId?: string | null
   warehouse?: { id: string; name: string; code: string | null } | null
   carrierAccountId?: string | null

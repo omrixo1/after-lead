@@ -124,6 +124,8 @@ export type OrderDrawerRow = {
   lotRef?: string | null
   fulfillmentProvider?: string | null
   isCod?: boolean
+  /** Probable kit without composition — blocked for prep/stock. */
+  hasUndefinedKit?: boolean
 }
 
 type StockLine = {
@@ -676,6 +678,11 @@ export function OrderDrawer({
                     {t('orderDrawer.probableDuplicate')}
                   </span>
                 ) : null}
+                {order.hasUndefinedKit || detail?.hasUndefinedKit ? (
+                  <span className="rounded-md bg-critical-soft px-1.5 py-0.5 text-body-xs text-critical-strong">
+                    {t('ordersUi.flag.undefinedKit')}
+                  </span>
+                ) : null}
                 {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
                   <span className="rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs text-info-strong">
                     {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
@@ -698,6 +705,18 @@ export function OrderDrawer({
                       {t('orders.prepare.reconnectShop')}
                     </Link>
                   ) : null}
+                </div>
+              ) : null}
+
+              {order.hasUndefinedKit || detail?.hasUndefinedKit ? (
+                <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-critical-strong">
+                  <span>{t('orderDrawer.undefinedKit')}</span>
+                  <Link
+                    to="/app/products?tab=packs"
+                    className="font-medium underline underline-offset-2"
+                  >
+                    {t('orderDrawer.undefinedKit.link')}
+                  </Link>
                 </div>
               ) : null}
 

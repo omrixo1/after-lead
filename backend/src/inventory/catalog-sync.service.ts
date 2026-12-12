@@ -17,6 +17,7 @@ import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
 import { brandListingTitle } from './brand-listing.util'
 import { ProductsService } from './products.service'
+import { KitCandidatesService } from './kit-candidates.service'
 
 type Db = Prisma.TransactionClient | PrismaService
 
@@ -48,6 +49,9 @@ export class CatalogSyncService {
     @Optional()
     @Inject(forwardRef(() => ProductsService))
     private readonly products?: ProductsService,
+    @Optional()
+    @Inject(forwardRef(() => KitCandidatesService))
+    private readonly kitCandidates?: KitCandidatesService,
   ) {}
 
   /**
@@ -106,7 +110,11 @@ export class CatalogSyncService {
       resolved.push({ componentVariantId: map.variantId, qty: Math.floor(c.qty) })
     }
 
-    if (!resolved.length && pending > 0) return { applied: 0, pending }
+    if (!resolved.length && (pending > 0 || Boolean(args.requiresComponents))) {
+      // Native Shopify kit whose components are not mapped yet → « À définir ».
+      await this.kitCandidates?.markShopifyPending(args.tenantId, args.erpVariantId)
+      return { applied: 0, pending: Math.max(pending, 1) }
+    }
 
     try {
       await this.products.setBundleComponents({
@@ -116,10 +124,12 @@ export class CatalogSyncService {
         source: 'SHOPIFY',
         allowShopifyOverwrite: true,
       })
+      await this.kitCandidates?.clearShopifyPending(args.tenantId, args.erpVariantId)
     } catch (err) {
       this.logger.warn(
         `Shopify kit sync ${args.erpVariantId}: ${err instanceof Error ? err.message : String(err)}`,
       )
+      await this.kitCandidates?.markShopifyPending(args.tenantId, args.erpVariantId)
       return { applied: 0, pending: pending + resolved.length }
     }
     return { applied: resolved.length, pending }

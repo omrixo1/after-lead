@@ -65,6 +65,7 @@ import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsWavePlanningService } from './wms-wave-planning.service'
 import { PacksService } from './packs.service'
+import { KitCandidatesService } from './kit-candidates.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { PickWaveKind, PickWavePriorityMode, PickWaveStatus } from '@prisma/client'
 import { WmsService } from './wms.service'
@@ -126,6 +127,7 @@ export class InventoryController {
     private readonly wmsPick: WmsPickService,
     private readonly wmsWavePlanning: WmsWavePlanningService,
     private readonly packs: PacksService,
+    private readonly kitCandidates: KitCandidatesService,
     private readonly wmsPack: WmsPackService,
     private readonly warehouseStaff: WarehouseStaffService,
     private readonly warehouseAccess: WarehouseAccessService,
@@ -2587,16 +2589,27 @@ export class InventoryController {
   }
 
   @RequirePermission('products.view', 'inventory.view')
-  @Get('packs/:id')
+  @Get('packs/candidates')
   @TenantRoles(...ALL)
-  async getPack(
-    @Req() req: AuthedRequest,
-    @Param('id') id: string,
-    @Query('warehouseId') warehouseId?: string,
-  ) {
+  async listKitCandidates(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (warehouseId) await this.assertWarehouse(req, tenantId, warehouseId)
-    return this.packs.get(tenantId, id, warehouseId)
+    return this.kitCandidates.list(tenantId)
+  }
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('packs/candidates/count')
+  @TenantRoles(...ALL)
+  async countKitCandidates(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.kitCandidates.count(tenantId)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('packs/candidates/ignore')
+  @TenantRoles(...MANAGERS)
+  async ignoreKitCandidates(@Req() req: AuthedRequest, @Body() body: { variantIds: string[] }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.kitCandidates.ignore(tenantId, body?.variantIds ?? [])
   }
 
   @RequirePermission('products.manage')
@@ -2607,7 +2620,22 @@ export class InventoryController {
     @Body() body: { variantId: string; components: Array<{ componentVariantId: string; qty: number }> },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.packs.define(tenantId, req.user.sub, body)
+    const row = await this.packs.define(tenantId, req.user.sub, body)
+    await this.kitCandidates.afterKitDefined(tenantId, body.variantId)
+    return row
+  }
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('packs/:id')
+  @TenantRoles(...ALL)
+  async getPack(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('warehouseId') warehouseId?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (warehouseId) await this.assertWarehouse(req, tenantId, warehouseId)
+    return this.packs.get(tenantId, id, warehouseId)
   }
 
   @RequirePermission('products.manage')

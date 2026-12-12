@@ -49,6 +49,7 @@ import {
   MapPinOff,
   MoreHorizontal,
   Package,
+  Boxes,
   PhoneMissed,
   PhoneOff,
   Pin,
@@ -395,6 +396,8 @@ type OrderRow = {
   /** Appels sans contact (confirmation). */
   attemptCount?: number
   probableDuplicate?: boolean
+  /** Probable kit without composition — blocked for prep/stock. */
+  hasUndefinedKit?: boolean
   /** Au moins un produit non physique (carte cadeau…) dans la commande. */
   hasNonPhysical?: boolean
   /** Tous les produits sont non physiques : rien à expédier. */
@@ -906,6 +909,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     deliveryNotBefore: item.deliveryNotBefore ?? null,
     scheduleHeld: Boolean(item.scheduleHeld),
     probableDuplicate: Boolean(item.probableDuplicate),
+    hasUndefinedKit: Boolean(item.hasUndefinedKit),
     hasNonPhysical: Boolean(item.linesSummary.hasNonPhysical),
     nonPhysicalOnly: Boolean(item.linesSummary.nonPhysicalOnly),
     attempts: [],
@@ -4211,6 +4215,16 @@ export function OrdersRichPage() {
         short: t('ordersUi.flagShort.syncError'),
       })
     }
+    if (order.hasUndefinedKit) {
+      flags.push({
+        id: 'undefinedKit',
+        icon: Boxes,
+        tone: 'red',
+        showLabel: true,
+        label: t('ordersUi.flag.undefinedKit'),
+        short: t('ordersUi.flagShort.undefinedKit'),
+      })
+    }
     if (isUrgent(order)) {
       flags.push({ id: 'sla', icon: AlarmClock, tone: 'red', label: t('ordersUi.flag.slaLate'), short: t('ordersUi.flagShort.slaLate') })
     }
@@ -6714,6 +6728,7 @@ export function OrdersRichPage() {
                 packageOpen: openOrder.packageOpen,
                 lotId: openOrder.lotId,
                 lotRef: openOrder.lotRef,
+                hasUndefinedKit: openOrder.hasUndefinedKit,
               }
             : null
         }

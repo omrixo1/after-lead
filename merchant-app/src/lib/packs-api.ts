@@ -42,6 +42,35 @@ export function fetchPacks(
   return apiFetch<{ items: PackRow[] }>(`/inventory/packs${qs ? `?${qs}` : ''}`, { token })
 }
 
+export type KitCandidate = {
+  variantId: string
+  productId: string
+  title: string
+  variantTitle: string
+  sku: string | null
+  imageUrl: string | null
+  price: number
+  reason: 'title' | 'shopify_pending'
+  boutique: { id: string; name: string } | null
+  orderCount: number
+}
+
+export function fetchKitCandidates(token: string) {
+  return apiFetch<{ items: KitCandidate[] }>(`/inventory/packs/candidates`, { token })
+}
+
+export function fetchKitCandidateCount(token: string) {
+  return apiFetch<{ total: number }>(`/inventory/packs/candidates/count`, { token })
+}
+
+export function ignoreKitCandidates(token: string, variantIds: string[]) {
+  return apiFetch<{ ignored: number }>(`/inventory/packs/candidates/ignore`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ variantIds }),
+  })
+}
+
 /** Attach kit components to an existing catalogue variant (keeps SKU / price / name). */
 export function definePack(
   token: string,

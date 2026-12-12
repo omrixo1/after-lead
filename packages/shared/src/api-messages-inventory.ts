@@ -735,6 +735,11 @@ export const INVENTORY_API_MESSAGES = {
     en: '"{title}" is used in kit "{kit}" — remove it from the kit before deleting',
     ar: '«{title}» مستخدم في الطقم «{kit}» — أزله من الطقم قبل الحذف',
   },
+  'inventory.undefinedKit': {
+    fr: 'Kit non défini — définissez la composition de « {title} » dans Catalogue › Kits avant de confirmer',
+    en: 'Undefined kit — define the composition of "{title}" in Catalogue › Kits before confirming',
+    ar: 'طقم غير معرّف — عرّف تركيبة «{title}» في الكتالوج › الأطقم قبل التأكيد',
+  },
   'inventory.componentNotFound': {
     fr: 'Composant introuvable: {id}',
     en: 'Component not found: {id}',

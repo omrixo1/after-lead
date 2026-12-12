@@ -49,6 +49,7 @@ import { WarehouseSelectionService, type DemandMap } from './warehouse-selection
 import { WarehouseService } from './warehouse.service'
 import { WmsLocationService } from './wms-location.service'
 import { WmsStructureService } from './wms-structure.service'
+import { KitCandidatesService } from './kit-candidates.service'
 
 type Tx = Prisma.TransactionClient
 
@@ -76,6 +77,9 @@ export class StockService {
     @Optional() private readonly stockPush?: StockPushService,
     @Optional() private readonly stockEvents?: import('./stock-events.service').StockEventsService,
     @Optional() private readonly wmsStructure?: WmsStructureService,
+    @Optional()
+    @Inject(forwardRef(() => KitCandidatesService))
+    private readonly kitCandidates?: KitCandidatesService,
   ) {}
 
   async getSettings(tenantId: string) {
@@ -1025,6 +1029,23 @@ export class StockService {
       throw new BadRequestException(
         apiMessage('inventory.unmappedLines'),
       )
+    }
+
+    // Probable kit without composition: stock cannot expand correctly — block confirm / prep.
+    if (this.kitCandidates) {
+      const vids = args.lines
+        .filter((l) => l.lineType !== 'CUSTOM' && l.mappingStatus !== 'CUSTOM' && l.variantId)
+        .filter((l) => !(l.isBundle && l.bundleComponents?.length))
+        .map((l) => l.variantId!)
+      const blocked = await this.kitCandidates.undefinedKitVariantIds(args.tenantId, vids)
+      if (blocked.size) {
+        const first = args.lines.find((l) => l.variantId && blocked.has(l.variantId))
+        throw new BadRequestException(
+          apiMessage('inventory.undefinedKit', {
+            title: first?.catalogTitle || first?.title || first?.variantId || '',
+          }),
+        )
+      }
     }
 
     const run = async (tx: Tx) => {
