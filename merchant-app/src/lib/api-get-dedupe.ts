@@ -1,3 +1,4 @@
+/* i18n-ignore-file — dev-only console diagnostics, never rendered in UI */
 /** In-flight coalescing for idempotent API reads (parallel callers share one network GET). */
 const inflight = new Map<string, Promise<unknown>>()
 
