@@ -20,6 +20,7 @@ import { localizeStoredReason } from '@/lib/movement-reasons'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { dt, dtFont } from '@/components/data-table'
 import {
   Select,
@@ -452,6 +453,260 @@ export function ProductDetailSheet({
 
   const multiVariant = variants.length > 1
 
+  const variantStockColumns = useMemo<Array<DataTableColumn<VariantRow>>>(
+    () => [
+      {
+        id: 'variant',
+        header: t('productsUi.compare.col.variant'),
+        primary: true,
+        cell: (v) => {
+          const label =
+            singleDefaultVariant || isDefaultTitle(v.title) ? t('productsUi.col.product') : v.title
+          return (
+            <span className="max-w-44 truncate" title={label}>
+              {label}
+              {v.isBundle ? (
+                <span className="ms-1 text-body-xs text-neutral-500">{t('productsUi.detail.pack')}</span>
+              ) : null}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'sku',
+        header: 'SKU',
+        cell: (v) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <InlineText
+              value={v.sku ?? ''}
+              placeholder={t('productsUi.detail.addSku')}
+              disabled={!canManage}
+              mono
+              onSave={async (sku) => {
+                if (!token) return
+                await patchVariant(token, v.id, { sku: sku || null })
+                setData((prev) => {
+                  if (!prev) return prev
+                  return {
+                    ...prev,
+                    variants: ((prev.variants as VariantRow[]) ?? []).map((x) =>
+                      x.id === v.id ? { ...x, sku: sku || null } : x,
+                    ),
+                  }
+                })
+                onUpdated?.()
+              }}
+            />
+          </span>
+        ),
+      },
+      {
+        id: 'barcode',
+        header: t('productsUi.detail.col.barcode'),
+        secondary: true,
+        cell: (v) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <InlineText
+              value={v.barcode ?? ''}
+              placeholder={t('productsUi.detail.barcodePh')}
+              disabled={!canManage}
+              mono
+              onSave={async (barcode) => {
+                if (!token) return
+                if (barcode.trim()) {
+                  await upsertWmsBarcode(token, v.id, { value: barcode.trim(), kind: 'EAN' })
+                }
+                setData((prev) => {
+                  if (!prev) return prev
+                  return {
+                    ...prev,
+                    variants: ((prev.variants as VariantRow[]) ?? []).map((x) =>
+                      x.id === v.id ? { ...x, barcode: barcode || null } : x,
+                    ),
+                  }
+                })
+                onUpdated?.()
+              }}
+            />
+          </span>
+        ),
+      },
+      {
+        id: 'price',
+        header: t('productsUi.detail.col.price'),
+        align: 'end',
+        secondary: true,
+        cell: (v) => formatMoneyAmount(Number(v.price ?? 0)),
+      },
+      {
+        id: 'cost',
+        header: t('productsUi.detail.col.cost'),
+        align: 'end',
+        secondary: true,
+        cell: (v) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <InlineNumber
+              value={v.costPrice != null ? Number(v.costPrice) : null}
+              placeholder="—"
+              disabled={!canManage}
+              onSave={async (n) => {
+                if (!token) return
+                await patchVariant(token, v.id, { costPrice: n })
+                setData((prev) => {
+                  if (!prev) return prev
+                  return {
+                    ...prev,
+                    variants: ((prev.variants as VariantRow[]) ?? []).map((x) =>
+                      x.id === v.id ? { ...x, costPrice: n } : x,
+                    ),
+                  }
+                })
+                onUpdated?.()
+              }}
+            />
+          </span>
+        ),
+      },
+      {
+        id: 'physical',
+        header: t('productsUi.detail.physical'),
+        align: 'end',
+        secondary: true,
+        cell: (v) => {
+          const onHand = v.onHand ?? v.levels?.reduce((s, l) => s + l.onHand, 0) ?? 0
+          return (
+            <PhysicalQty
+              value={onHand}
+              inBags={bagUnitsOf(v.byWarehouse)}
+              inExpedition={expeditionUnitsOf(v.byWarehouse)}
+            />
+          )
+        },
+      },
+      {
+        id: 'reserved',
+        header: t('productsUi.detail.reserved'),
+        align: 'end',
+        secondary: true,
+        cell: (v) => {
+          const reservedRaw = v.reserved ?? v.levels?.reduce((s, l) => s + l.reserved, 0) ?? 0
+          return channelLocked ? 0 : reservedRaw
+        },
+      },
+      {
+        id: 'available',
+        header: t('productsUi.detail.available'),
+        align: 'end',
+        secondary: true,
+        cell: (v) => {
+          const onHand = v.onHand ?? v.levels?.reduce((s, l) => s + l.onHand, 0) ?? 0
+          const reservedRaw = v.reserved ?? v.levels?.reduce((s, l) => s + l.reserved, 0) ?? 0
+          const reserved = channelLocked ? 0 : reservedRaw
+          const available = channelLocked ? onHand : (v.available ?? onHand - reserved)
+          const reorder =
+            v.reorderPoint ?? v.levels?.reduce((m, l) => Math.max(m, l.reorderPoint), 0) ?? 0
+          return (
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    className={cn(
+                      'cursor-help font-medium tabular-nums',
+                      availTone(available, reorder),
+                      dt.nums,
+                    )}
+                    title={warehouseBreakdownTitle(v.byWarehouse)}
+                  >
+                    {available}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">
+                  {channelLocked
+                    ? t('productsUi.detail.managedByStore')
+                    : warehouseBreakdownTitle(v.byWarehouse) || t('productsUi.detail.available')}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )
+        },
+      },
+      {
+        id: 'reorder',
+        header: t('productsUi.inv.col.reorder'),
+        align: 'end',
+        secondary: true,
+        cell: (v) => {
+          const reorder =
+            v.reorderPoint ?? v.levels?.reduce((m, l) => Math.max(m, l.reorderPoint), 0) ?? 0
+          return (
+            <span onClick={(e) => e.stopPropagation()}>
+              <InlineNumber
+                value={reorder}
+                disabled={!canManage || channelLocked}
+                integer
+                onSave={async (n) => {
+                  if (!token || n == null) return
+                  await setReorderPoint(token, v.id, Math.max(0, Math.floor(n)))
+                  patchLocalLevel(v.id, { reorderPoint: Math.max(0, Math.floor(n)) })
+                  onUpdated?.()
+                }}
+              />
+            </span>
+          )
+        },
+      },
+    ],
+  [
+    t,
+    token,
+    canManage,
+    channelLocked,
+    singleDefaultVariant,
+    onUpdated,
+    patchLocalLevel,
+  ],
+)
+
+  const offerBlockColumns = useMemo<Array<DataTableColumn<VariantRow>>>(
+    () => [
+      {
+        id: 'offer',
+        header: t('qoffers.block.col.offer'),
+        primary: true,
+        cell: (v) => (
+          <>
+            {v.title}
+            {v.offer ? (
+              <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                {t('qoffers.badge', { n: v.offer.qty })}
+              </span>
+            ) : null}
+          </>
+        ),
+      },
+      { id: 'sku', header: 'SKU', cell: (v) => <span className={cn('font-mono text-body-sm', dt.secondary)}>{v.sku ?? '—'}</span> },
+      {
+        id: 'price',
+        header: t('productsUi.detail.col.price'),
+        align: 'end',
+        cell: (v) => formatMoneyAmount(Number(v.price ?? 0)),
+      },
+      {
+        id: 'base',
+        header: t('qoffers.block.col.base'),
+        secondary: true,
+        cell: (v) => (
+          <span className={cn('text-body-sm', dt.secondary)}>
+            {v.offer
+              ? t('qoffers.offerOf', { n: v.offer.qty, product: v.offer.baseProductTitle ?? '' })
+              : '—'}
+          </span>
+        ),
+      },
+    ],
+    [t],
+  )
+
   function warehouseBreakdownTitle(rows?: WarehouseStockBreakdown[]) {
     if (!rows?.length) return undefined
     return rows.map((w) => `${w.warehouseName}: ${w.available}`).join(' · ')
@@ -782,174 +1037,19 @@ export function ProductDetailSheet({
                         </Link>
                       </div>
                     </div>
-                  <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
-                    <table className="w-full whitespace-nowrap text-left text-body-md">
-                      <thead className="border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                        <tr>
-                          <th className="px-2 py-3">{t('productsUi.compare.col.variant')}</th>
-                          <th className="px-2 py-3">SKU</th>
-                          <th className="px-2 py-3">{t('productsUi.detail.col.barcode')}</th>
-                          <th className="px-2 py-3">{t('productsUi.detail.col.price')}</th>
-                          <th className="px-2 py-3" title={t('productsUi.detail.col.costTitle')}>
-                            {t('productsUi.detail.col.cost')}
-                          </th>
-                          <th className="px-2 py-3">{t('productsUi.detail.physical')}</th>
-                          <th className="px-2 py-3">{t('productsUi.detail.reserved')}</th>
-                          <th className="px-2 py-3">{t('productsUi.detail.available')}</th>
-                          <th className="px-2 py-3">{t('productsUi.inv.col.reorder')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {variants.map((v) => {
-                          const onHand =
-                            v.onHand ?? v.levels?.reduce((s, l) => s + l.onHand, 0) ?? 0
-                          const reservedRaw =
-                            v.reserved ?? v.levels?.reduce((s, l) => s + l.reserved, 0) ?? 0
-                          const reserved = channelLocked ? 0 : reservedRaw
-                          const available = channelLocked ? onHand : (v.available ?? onHand - reserved)
-                          const reorder =
-                            v.reorderPoint ??
-                            v.levels?.reduce((m, l) => Math.max(m, l.reorderPoint), 0) ??
-                            0
-                          const label =
-                            singleDefaultVariant || isDefaultTitle(v.title) ? t('productsUi.col.product') : v.title
-                          return (
-                            <tr
-                              key={v.id}
-                              className="border-t border-neutral-100 dark:border-white/[0.06]"
-                              onClick={() => setSelectedVariantId(v.id)}
-                            >
-                              <td className="max-w-44 truncate px-2 py-2.5 font-medium" title={label}>
-                                {label}
-                                {v.isBundle ? (
-                                  <span className="ms-1 text-body-xs text-neutral-500">
-                                    {t('productsUi.detail.pack')}
-                                  </span>
-                                ) : null}
-                              </td>
-                              <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
-                                <InlineText
-                                  value={v.sku ?? ''}
-                                  placeholder={t('productsUi.detail.addSku')}
-                                  disabled={!canManage}
-                                  mono
-                                  onSave={async (sku) => {
-                                    if (!token) return
-                                    await patchVariant(token, v.id, { sku: sku || null })
-                                    setData((prev) => {
-                                      if (!prev) return prev
-                                      return {
-                                        ...prev,
-                                        variants: ((prev.variants as VariantRow[]) ?? []).map((x) =>
-                                          x.id === v.id ? { ...x, sku: sku || null } : x,
-                                        ),
-                                      }
-                                    })
-                                    onUpdated?.()
-                                  }}
-                                />
-                              </td>
-                              <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
-                                <InlineText
-                                  value={v.barcode ?? ''}
-                                  placeholder={t('productsUi.detail.barcodePh')}
-                                  disabled={!canManage}
-                                  mono
-                                  onSave={async (barcode) => {
-                                    if (!token) return
-                                    if (barcode.trim()) {
-                                      await upsertWmsBarcode(token, v.id, {
-                                        value: barcode.trim(),
-                                        kind: 'EAN',
-                                      })
-                                    }
-                                    setData((prev) => {
-                                      if (!prev) return prev
-                                      return {
-                                        ...prev,
-                                        variants: ((prev.variants as VariantRow[]) ?? []).map((x) =>
-                                          x.id === v.id ? { ...x, barcode: barcode || null } : x,
-                                        ),
-                                      }
-                                    })
-                                    onUpdated?.()
-                                  }}
-                                />
-                              </td>
-                              <td className={cn('px-2 py-2.5', dt.nums)}>{formatMoneyAmount(Number(v.price ?? 0))}</td>
-                              <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
-                                <InlineNumber
-                                  value={v.costPrice != null ? Number(v.costPrice) : null}
-                                  placeholder="—"
-                                  disabled={!canManage}
-                                  onSave={async (n) => {
-                                    if (!token) return
-                                    await patchVariant(token, v.id, { costPrice: n })
-                                    setData((prev) => {
-                                      if (!prev) return prev
-                                      return {
-                                        ...prev,
-                                        variants: ((prev.variants as VariantRow[]) ?? []).map((x) =>
-                                          x.id === v.id ? { ...x, costPrice: n } : x,
-                                        ),
-                                      }
-                                    })
-                                    onUpdated?.()
-                                  }}
-                                />
-                              </td>
-                              <td className={cn('px-2 py-2.5 tabular-nums', dt.nums)}>
-                                <PhysicalQty
-                                  value={onHand}
-                                  inBags={bagUnitsOf(v.byWarehouse)}
-                                  inExpedition={expeditionUnitsOf(v.byWarehouse)}
-                                />
-                              </td>
-                              <td className={cn('px-2 py-2.5 tabular-nums', dt.nums)}>{reserved}</td>
-                              <td className="px-2 py-2.5">
-                                  <TooltipProvider delayDuration={300}>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <span
-                                        className={cn(
-                                          'cursor-help font-medium tabular-nums',
-                                          availTone(available, reorder),
-                                          dt.nums,
-                                        )}
-                                        title={warehouseBreakdownTitle(v.byWarehouse)}
-                                      >
-                                        {available}
-                                      </span>
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-xs">
-                                      {channelLocked
-                                        ? t('productsUi.detail.managedByStore')
-                                        : warehouseBreakdownTitle(v.byWarehouse) || t('productsUi.detail.available')}
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </TooltipProvider>
-                              </td>
-                              <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
-                                <InlineNumber
-                                  value={reorder}
-                                  disabled={!canManage || channelLocked}
-                                  integer
-                                  onSave={async (n) => {
-                                    if (!token || n == null) return
-                                    await setReorderPoint(token, v.id, Math.max(0, Math.floor(n)))
-                                    patchLocalLevel(v.id, {
-                                      reorderPoint: Math.max(0, Math.floor(n)),
-                                    })
-                                    onUpdated?.()
-                                  }}
-                                />
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    className={cn('overflow-x-auto rounded-2xl', dt.surface, dt.headerLine)}
+                    rows={variants}
+                    columns={variantStockColumns}
+                    rowKey={(v) => v.id}
+                    onRowClick={(v) => setSelectedVariantId(v.id)}
+                    pageSize={50}
+                    aria-label={
+                      multiVariant
+                        ? t('productsUi.detail.variants', { count: variants.length })
+                        : t('productsUi.detail.stockDetail')
+                    }
+                  />
                   {selectedVariantId && canManage ? (
                     <div className="mt-4 rounded-xl border border-neutral-200 p-3 dark:border-white/10">
                       <p className="text-body-sm text-neutral-700 dark:text-neutral-200">
@@ -1053,39 +1153,14 @@ export function ProductDetailSheet({
                   </div>
                   <p className={cn('text-body-sm', dt.secondary)}>{t('qoffers.derivedTip')}</p>
                   {offerVariants.length > 0 ? (
-                  <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
-                    <table className="w-full min-w-[420px] text-left text-body-md">
-                      <thead className="border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                        <tr>
-                          <th className="px-3.5 py-3">{t('qoffers.block.col.offer')}</th>
-                          <th className="px-3.5 py-3">SKU</th>
-                          <th className="px-3.5 py-3">{t('productsUi.detail.col.price')}</th>
-                          <th className="px-3.5 py-3">{t('qoffers.block.col.base')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {offerVariants.map((v) => (
-                          <tr key={v.id} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                            <td className="px-3 py-2.5 font-medium">
-                              {v.title}
-                              {v.offer ? (
-                                <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                                  {t('qoffers.badge', { n: v.offer.qty })}
-                                </span>
-                              ) : null}
-                            </td>
-                            <td className={cn('px-3 py-2.5 font-mono text-body-sm', dt.secondary)}>{v.sku ?? '—'}</td>
-                            <td className={cn('px-3 py-2.5', dt.nums)}>{formatMoneyAmount(Number(v.price ?? 0))}</td>
-                            <td className={cn('px-3 py-2.5 text-body-sm', dt.secondary)}>
-                              {v.offer
-                                ? t('qoffers.offerOf', { n: v.offer.qty, product: v.offer.baseProductTitle ?? '' })
-                                : '—'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    className={cn('overflow-x-auto rounded-2xl', dt.surface, dt.headerLine)}
+                    rows={offerVariants}
+                    columns={offerBlockColumns}
+                    rowKey={(v) => v.id}
+                    pageSize={50}
+                    aria-label={t('qoffers.block.title', { count: offerVariants.length })}
+                  />
                   ) : null}
                   </>
                   ) : null}

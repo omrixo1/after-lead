@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Button, Skeleton } from '@afterlead/ui'
@@ -12,12 +12,14 @@ import { fetchDetectedPacks, saveVariantOffers, type VariantOfferSpec } from '@/
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { invalidateVariantOffers, OFFERS_STALE_MS, useVariantOffers } from '@/lib/use-variant-offers'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { cn } from '@/lib/utils'
 import { unitsLabel } from '@/pages/orders/LineOfferControl'
 import { errText } from '@/pages/wms/handouts/handout-utils'
 
 type VariantRef = { id: string; title: string }
 type Draft = { variantId: string; units: number; mode: 'pct' | 'price'; value: string; isNew?: boolean }
+type OfferTableRow = { spec: VariantOfferSpec; variantId: string }
 
 const MAX_OFFER_UNITS = 50
 
@@ -106,6 +108,83 @@ export function OffersCard({
     )
   }
 
+  const offerColumns = useMemo<Array<DataTableColumn<OfferTableRow>>>(
+    () => [
+      {
+        id: 'units',
+        header: t('offers.card.units'),
+        cell: ({ spec }) => unitsLabel(t, spec.units),
+      },
+      {
+        id: 'price',
+        header: t('offers.card.price'),
+        cell: ({ spec, variantId }) => {
+          const view = offers.offersOf(variantId)
+          const c = view ? computeOffer(view.unitPrice, spec) : null
+          return c ? formatMoney(c.price, 'TND') : '—'
+        },
+      },
+      {
+        id: 'discount',
+        header: t('offers.card.discount'),
+        cell: ({ spec, variantId }) => {
+          const view = offers.offersOf(variantId)
+          const c = view ? computeOffer(view.unitPrice, spec) : null
+          return c && c.discountPct > 0
+            ? t('offers.discountBadge', { pct: Number(c.discountPct.toFixed(1)) })
+            : '—'
+        },
+      },
+      {
+        id: 'source',
+        header: t('offers.card.source'),
+        secondary: true,
+        cell: ({ spec }) => (
+          <span className="text-neutral-500">{t(`offers.card.source.${spec.source}`)}</span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        className: 'w-16',
+        align: 'end',
+        cell: ({ spec, variantId }) => {
+          const editing = draft?.variantId === variantId && draft.units === spec.units && !draft.isNew
+          const removable = spec.source === 'override' && spec.workspaceDefault === false
+          return (
+            <span className="text-end" onClick={(e) => e.stopPropagation()}>
+              {canManage && removable && !editing ? (
+                <button
+                  type="button"
+                  aria-label={t('offers.card.removeFor', { units: spec.units })}
+                  title={t('offers.card.remove')}
+                  className="inline-flex size-7 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/[0.08]"
+                  disabled={busy}
+                  onClick={() => void submit([{ units: spec.units, reset: true }], variantId)}
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              ) : null}
+              {canManage && spec.units > 1 && !editing ? (
+                <button
+                  type="button"
+                  aria-label={t('offers.card.editFor', { units: spec.units })}
+                  title={t('offers.card.edit')}
+                  className="inline-flex size-7 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-white/[0.08]"
+                  onClick={() => startEdit(variantId, spec)}
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+              ) : null}
+            </span>
+          )
+        },
+      },
+    ],
+    [t, offers, draft, canManage, busy, submit, startEdit],
+  )
+
   if (!ids.length) return null
   const rows = variants.filter((v) => offers.offersOf(v.id))
   if (!offers.isLoading && !rows.length) return null
@@ -126,59 +205,14 @@ export function OffersCard({
             return (
               <li key={v.id} className="space-y-1.5">
                 {!singleDefault ? <p className="text-body-sm">{v.title}</p> : null}
-                <table className="w-full text-body-sm">
-                  <thead>
-                    <tr className="text-start text-neutral-500">
-                      <th className="py-1 text-start font-medium">{t('offers.card.units')}</th>
-                      <th className="py-1 text-start font-medium">{t('offers.card.price')}</th>
-                      <th className="py-1 text-start font-medium">{t('offers.card.discount')}</th>
-                      <th className="py-1 text-start font-medium">{t('offers.card.source')}</th>
-                      <th className="w-8" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {view.offers.map((spec) => {
-                      const c = computeOffer(view.unitPrice, spec)
-                      const editing = draft?.variantId === v.id && draft.units === spec.units && !draft.isNew
-                      const removable = spec.source === 'override' && spec.workspaceDefault === false
-                      return (
-                        <tr key={spec.units} className="border-t border-neutral-100 align-middle dark:border-white/[0.06]">
-                          <td className="py-1.5 font-medium">{unitsLabel(t, spec.units)}</td>
-                          <td className="py-1.5 tabular-nums">{formatMoney(c.price, 'TND')}</td>
-                          <td className="py-1.5 tabular-nums">
-                            {c.discountPct > 0 ? t('offers.discountBadge', { pct: Number(c.discountPct.toFixed(1)) }) : '—'}
-                          </td>
-                          <td className="py-1.5 text-neutral-500">{t(`offers.card.source.${spec.source}`)}</td>
-                          <td className="py-1.5 text-end">
-                            {canManage && removable && !editing ? (
-                              <button
-                                type="button"
-                                aria-label={t('offers.card.removeFor', { units: spec.units })}
-                                title={t('offers.card.remove')}
-                                className="inline-flex size-7 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/[0.08]"
-                                disabled={busy}
-                                onClick={() => void submit([{ units: spec.units, reset: true }], v.id)}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </button>
-                            ) : null}
-                            {canManage && spec.units > 1 && !editing ? (
-                              <button
-                                type="button"
-                                aria-label={t('offers.card.editFor', { units: spec.units })}
-                                title={t('offers.card.edit')}
-                                className="inline-flex size-7 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-white/[0.08]"
-                                onClick={() => startEdit(v.id, spec)}
-                              >
-                                <Pencil className="size-3.5" />
-                              </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                <DataTable
+                  className="border-0 shadow-none"
+                  rows={view.offers.map((spec) => ({ spec, variantId: v.id }))}
+                  columns={offerColumns}
+                  rowKey={(r) => `${r.variantId}-${r.spec.units}`}
+                  pageSize={50}
+                  aria-label={t('offers.card.title')}
+                />
                 {draft?.variantId === v.id ? (
                   <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-neutral-50 p-2 dark:bg-white/[0.04]">
                     {draft.isNew ? (

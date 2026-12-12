@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { SearchResults } from '@/components/ui/search-results'
 import { useVariantSearch } from '@/lib/use-variant-search'
 import { Link2, Plus, RefreshCw } from 'lucide-react'
@@ -20,10 +20,10 @@ import {
 } from '@/lib/inventory-api'
 import { fetchOrderSources } from '@/lib/orders-api'
 import { fetchShipperUnmapped, linkShipperProduct } from '@/lib/shipper-api'
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 import { cn } from '@/lib/utils'
 import { CreateProductDialog } from '@/pages/products/CreateProductDialog'
 import {
-  ProductsEmpty,
   ProductsKpis,
   ProductsPageHeader,
   ProductsToast,
@@ -230,6 +230,186 @@ export function CatalogSyncPage() {
 
   const kpis = data?.kpi ?? { total: 0, linked: 0, unlinked: 0, failed: 0 }
 
+  const catalogColumns = useMemo<Array<DataTableColumn<CatalogSyncRow>>>(
+    () => [
+      {
+        id: 'product',
+        header: t('products.catalogSync.col.product'),
+        primary: true,
+        hasSubtitle: true,
+        sortValue: (r) => r.title,
+        cell: (row) => (
+          <DataTableIdentity
+            name={
+              <span className="flex items-center gap-1.5">
+                <span className="truncate">{row.title}</span>
+                {row.linkedIsBundle ? (
+                  <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                    {t('unmapped.packBadge')}
+                  </span>
+                ) : null}
+              </span>
+            }
+            subtitle={`${row.sku ?? '—'}${row.ordersCount > 0 ? ` · ${t('products.catalogSync.orders', { count: row.ordersCount })}` : ''}`}
+            imageUrl={row.imageUrl}
+          />
+        ),
+      },
+      {
+        id: 'channel',
+        header: t('products.catalogSync.col.channel'),
+        cell: (row) => (
+          <span className="flex items-center gap-2">
+            {row.provider ? (
+              <span className={cn('flex size-6 items-center justify-center rounded-md p-0.5', appLogoBg(row.provider))}>
+                <img src={appLogoSrc(row.provider)} alt="" className="size-full object-contain" />
+              </span>
+            ) : null}
+            <span className="truncate">{row.connectionName ?? '—'}</span>
+          </span>
+        ),
+      },
+      {
+        id: 'status',
+        header: t('products.catalogSync.col.status'),
+        hasSubtitle: true,
+        cell: (row) => (
+          <>
+            <span className={cn('rounded-full px-2 py-0.5 text-body-xs', STATUS_CLASS[row.status])}>
+              {t(STATUS_KEY[row.status])}
+            </span>
+            {row.reason ? (
+              <span className="mt-1 block max-w-56 text-body-sm text-red-600 dark:text-red-300">{row.reason}</span>
+            ) : null}
+          </>
+        ),
+      },
+      {
+        id: 'inventory',
+        header: t('products.catalogSync.col.inventory'),
+        hasSubtitle: true,
+        secondary: true,
+        cell: (row) => (
+          <>
+            <span className="block tabular-nums">
+              {t('products.catalogSync.units', { count: row.inventoryAvailable ?? 0 })}
+            </span>
+            <span className="block text-body-sm text-neutral-500 dark:text-neutral-400">
+              {t('products.catalogSync.variants', { linked: row.linkedCount, total: row.variantsCount })}
+            </span>
+          </>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        className: 'min-w-[200px]',
+        cell: (row) => (
+          <div className="flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
+            {canManage ? (
+              <span className="flex flex-wrap items-center gap-1.5">
+                {row.status !== 'linked' ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setPickerFor(pickerFor === row.key ? null : row.key)
+                        setPickerQ(row.sku ?? '')
+                      }}
+                    >
+                      <Link2 className="size-3.5" />
+                      {t('products.catalogSync.action.link')}
+                    </Button>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setCreateFor(row)}>
+                      <Plus className="size-3.5" />
+                      {t('products.catalogSync.action.create')}
+                    </Button>
+                  </>
+                ) : null}
+                {row.connectionId ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void resync(row.connectionId!)}
+                  >
+                    <RefreshCw className="size-3.5" />
+                    {t('products.catalogSync.action.resync')}
+                  </Button>
+                ) : null}
+              </span>
+            ) : (
+              <span className="text-body-sm text-neutral-500 dark:text-neutral-400">
+                {t('products.catalogSync.readonly')}
+              </span>
+            )}
+            {pickerFor === row.key && canManage ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-50 p-2 dark:bg-neutral-800/40">
+                <span className="text-body-sm text-neutral-600 dark:text-neutral-300">
+                  {t('products.catalogSync.linkTitle')}
+                </span>
+                <input
+                  type="search"
+                  name="app-search"
+                  autoComplete="off"
+                  value={pickerQ}
+                  onChange={(e) => setPickerQ(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void catalogLinkSearch.refetch()
+                  }}
+                  placeholder={t('products.catalogSync.linkSearch')}
+                  className={cn(px.input, 'max-w-xs')}
+                  aria-label={t('products.catalogSync.linkSearch')}
+                />
+                <Button type="button" variant="secondary" size="sm" onClick={() => void catalogLinkSearch.refetch()}>
+                  {t('products.catalogSync.searchAction')}
+                </Button>
+                {pickerQ.trim() ? (
+                  <div className="min-w-[min(100%,280px)] flex-1 basis-full">
+                    <SearchResults
+                      query={pickerQ}
+                      isPending={catalogLinkSearch.isPending}
+                      isFetching={catalogLinkSearch.isFetching}
+                      isFetched={catalogLinkSearch.isFetched}
+                      itemCount={catalogLinkSearch.items.length}
+                      isError={catalogLinkSearch.isError}
+                      onRetry={() => void catalogLinkSearch.refetch()}
+                      rowKind="product"
+                    >
+                      {catalogLinkSearch.items.slice(0, 5).map((hit) => (
+                        <li key={hit.id}>
+                          <Button type="button" size="sm" onClick={() => void linkRow(row, hit.id)}>
+                            {hit.sku || hit.product.title}
+                            {hit.isBundle ? ` · ${t('unmapped.packBadge')}` : ''}
+                          </Button>
+                        </li>
+                      ))}
+                    </SearchResults>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ),
+      },
+    ],
+    [
+      t,
+      canManage,
+      pickerFor,
+      pickerQ,
+      busy,
+      catalogLinkSearch,
+      linkRow,
+      resync,
+      setCreateFor,
+    ],
+  )
+
   return (
     <div className={px.page}>
       <ProductsPageHeader
@@ -291,181 +471,15 @@ export function CatalogSyncPage() {
         </FilterSelect>
       </div>
 
-      {loading && !data ? (
-        <ProductsEmpty message={t('common.loading')} />
-      ) : (data?.rows.length ?? 0) === 0 ? (
-        <ProductsEmpty message={t('products.catalogSync.empty')} />
-      ) : (
-        <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
-          <table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-surface-2">
-              <tr>
-                <th className={px.th}>{t('products.catalogSync.col.product')}</th>
-                <th className={px.th}>{t('products.catalogSync.col.channel')}</th>
-                <th className={px.th}>{t('products.catalogSync.col.status')}</th>
-                <th className={px.th}>{t('products.catalogSync.col.inventory')}</th>
-                <th className={px.th} aria-label="" />
-              </tr>
-            </thead>
-            <tbody>
-              {(data?.rows ?? []).map((row) => (
-                <Fragment key={row.key}>
-                  <tr className={px.row}>
-                    <td className={px.td}>
-                      <span className="flex items-center gap-2.5">
-                        {row.imageUrl ? (
-                          <img src={row.imageUrl} alt="" className="size-9 shrink-0 rounded-md object-cover" loading="lazy" />
-                        ) : (
-                          <span className="size-9 shrink-0 rounded-md bg-neutral-100 dark:bg-neutral-800" />
-                        )}
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-1.5">
-                            <span className="block truncate font-medium">{row.title}</span>
-                            {row.linkedIsBundle ? (
-                              <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
-                                {t('unmapped.packBadge')}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="block truncate text-body-sm text-neutral-500 dark:text-neutral-400">
-                            {row.sku ?? '—'}
-                            {row.ordersCount > 0
-                              ? ` · ${t('products.catalogSync.orders', { count: row.ordersCount })}`
-                              : ''}
-                          </span>
-                        </span>
-                      </span>
-                    </td>
-                    <td className={px.td}>
-                      <span className="flex items-center gap-2">
-                        {row.provider ? (
-                          <span className={cn('flex size-6 items-center justify-center rounded-md p-0.5', appLogoBg(row.provider))}>
-                            <img src={appLogoSrc(row.provider)} alt="" className="size-full object-contain" />
-                          </span>
-                        ) : null}
-                        <span className="truncate">{row.connectionName ?? '—'}</span>
-                      </span>
-                    </td>
-                    <td className={px.td}>
-                      <span className={cn('rounded-full px-2 py-0.5 text-body-xs', STATUS_CLASS[row.status])}>
-                        {t(STATUS_KEY[row.status])}
-                      </span>
-                      {row.reason ? (
-                        <span className="mt-1 block max-w-56 text-body-sm text-red-600 dark:text-red-300">{row.reason}</span>
-                      ) : null}
-                    </td>
-                    <td className={px.td}>
-                      <span className="block tabular-nums">
-                        {t('products.catalogSync.units', { count: row.inventoryAvailable ?? 0 })}
-                      </span>
-                      <span className="block text-body-sm text-neutral-500 dark:text-neutral-400">
-                        {t('products.catalogSync.variants', { linked: row.linkedCount, total: row.variantsCount })}
-                      </span>
-                    </td>
-                    <td className={px.td}>
-                      {canManage ? (
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          {row.status !== 'linked' ? (
-                            <>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                  setPickerFor(pickerFor === row.key ? null : row.key)
-                                  setPickerQ(row.sku ?? '')
-                                }}
-                              >
-                                <Link2 className="size-3.5" />
-                                {t('products.catalogSync.action.link')}
-                              </Button>
-                              <Button type="button" variant="secondary" size="sm" onClick={() => setCreateFor(row)}>
-                                <Plus className="size-3.5" />
-                                {t('products.catalogSync.action.create')}
-                              </Button>
-                            </>
-                          ) : null}
-                          {row.connectionId ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => void resync(row.connectionId!)}
-                            >
-                              <RefreshCw className="size-3.5" />
-                              {t('products.catalogSync.action.resync')}
-                            </Button>
-                          ) : null}
-                        </span>
-                      ) : (
-                        <span className="text-body-sm text-neutral-500 dark:text-neutral-400">
-                          {t('products.catalogSync.readonly')}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                  {pickerFor === row.key && canManage ? (
-                    <tr className={px.row}>
-                      <td colSpan={5} className={cn(px.td, 'bg-neutral-50 dark:bg-neutral-800/40')}>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-body-sm text-neutral-600 dark:text-neutral-300">
-                            {t('products.catalogSync.linkTitle')}
-                          </span>
-                          <input
-                            type="search"
-                            name="app-search"
-                            autoComplete="off"
-                            value={pickerQ}
-                            onChange={(e) => setPickerQ(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') void catalogLinkSearch.refetch()
-                            }}
-                            placeholder={t('products.catalogSync.linkSearch')}
-                            className={cn(px.input, 'max-w-xs')}
-                            aria-label={t('products.catalogSync.linkSearch')}
-                          />
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => void catalogLinkSearch.refetch()}
-                          >
-                            {t('products.catalogSync.searchAction')}
-                          </Button>
-                          {pickerQ.trim() ? (
-                            <div className="min-w-[min(100%,280px)] flex-1 basis-full">
-                              <SearchResults
-                                query={pickerQ}
-                                isPending={catalogLinkSearch.isPending}
-                                isFetching={catalogLinkSearch.isFetching}
-                                isFetched={catalogLinkSearch.isFetched}
-                                itemCount={catalogLinkSearch.items.length}
-                                isError={catalogLinkSearch.isError}
-                                onRetry={() => void catalogLinkSearch.refetch()}
-                                rowKind="product"
-                              >
-                                {catalogLinkSearch.items.slice(0, 5).map((hit) => (
-                                  <li key={hit.id}>
-                                    <Button type="button" size="sm" onClick={() => void linkRow(row, hit.id)}>
-                                      {hit.sku || hit.product.title}
-                                      {hit.isBundle ? ` · ${t('unmapped.packBadge')}` : ''}
-                                    </Button>
-                                  </li>
-                                ))}
-                              </SearchResults>
-                            </div>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <DataTable
+        rows={data?.rows ?? []}
+        columns={catalogColumns}
+        rowKey={(r) => r.key}
+        loading={loading && !data}
+        pageSize={50}
+        emptyTitle={t('products.catalogSync.empty')}
+        aria-label={t('products.catalogSync.title')}
+      />
 
       {shipper.length ? (
         <div className={cn(px.card, 'mt-4 shrink-0 px-4 py-3.5')}>

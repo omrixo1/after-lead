@@ -32,6 +32,7 @@ import {
 } from '@/lib/packs-api'
 import { fetchBoutiques } from '@/lib/sales-channels-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { cn } from '@/lib/utils'
 
 type DraftComponent = PackComponent & { componentVariantId: string }
@@ -166,6 +167,68 @@ export function PacksPage() {
     }
   }
 
+  const columns = useMemo<Array<DataTableColumn<PackRow>>>(
+    () => [
+      {
+        id: 'name',
+        header: t('packs.col.name'),
+        primary: true,
+        sortValue: (r) => r.title,
+        cell: (r) => r.title,
+      },
+      {
+        id: 'brand',
+        header: t('packs.col.brand'),
+        sortValue: (r) => r.boutique?.name ?? '',
+        cell: (r) => r.boutique?.name ?? '—',
+      },
+      {
+        id: 'price',
+        header: t('packs.col.price'),
+        align: 'end',
+        sortValue: (r) => r.price,
+        cell: (r) => formatMoney(r.price),
+      },
+      {
+        id: 'available',
+        header: t('packs.col.available'),
+        align: 'end',
+        sortValue: (r) => r.available ?? 0,
+        cell: (r) => r.available ?? '—',
+      },
+      {
+        id: 'prepack',
+        header: t('packs.col.prepack'),
+        align: 'end',
+        sortValue: (r) => r.prepackFree,
+        cell: (r) => r.prepackFree,
+      },
+      {
+        id: 'margin',
+        header: t('packs.col.margin'),
+        align: 'end',
+        sortValue: (r) => r.marginHint,
+        cell: (r) => formatMoney(r.marginHint),
+      },
+      {
+        id: 'status',
+        header: t('packs.col.status'),
+        secondary: true,
+        cell: (r) => (
+          <span
+            className={cn(
+              'rounded-full px-2 py-0.5 text-body-xs',
+              r.active ? 'bg-emerald-50 text-emerald-700' : 'bg-neutral-100 text-neutral-500',
+            )}
+          >
+            {r.active ? t('packs.active') : t('packs.inactive')}
+          </span>
+        ),
+      },
+    ],
+    [t],
+  )
+
   if (loading && !items.length) return <WmsStationSkeleton withHeader={false} />
 
   return (
@@ -189,59 +252,16 @@ export function PacksPage() {
         </p>
       ) : null}
 
-      {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-12 text-center text-body-md text-neutral-500 dark:border-neutral-800">
-          {t('packs.empty')}
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
-          <table className="w-full min-w-[780px] text-left text-body-md">
-            <thead>
-              <tr className="border-b border-neutral-100 text-body-xs uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
-                <th className="px-3 py-2 font-medium">{t('packs.col.name')}</th>
-                <th className="px-3 py-2 font-medium">{t('packs.col.brand')}</th>
-                <th className="px-3 py-2 font-medium">{t('packs.col.price')}</th>
-                <th className="px-3 py-2 font-medium">{t('packs.col.available')}</th>
-                <th className="px-3 py-2 font-medium">{t('packs.col.prepack')}</th>
-                <th className="px-3 py-2 font-medium">{t('packs.col.margin')}</th>
-                <th className="px-3 py-2 font-medium">{t('packs.col.status')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <tr
-                  key={row.id}
-                  className="cursor-pointer border-b border-neutral-50 last:border-0 hover:bg-neutral-50/80 dark:border-neutral-900 dark:hover:bg-white/[0.03]"
-                  onClick={() => openEdit(row)}
-                >
-                  <td className="px-3 py-2.5">
-                    <span className="font-medium text-neutral-900 dark:text-neutral-100">{row.title}</span>
-                  </td>
-                  <td className="px-3 py-2.5 text-neutral-600 dark:text-neutral-300">
-                    {row.boutique?.name ?? '—'}
-                  </td>
-                  <td className="px-3 py-2.5 tabular-nums">{formatMoney(row.price)}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{row.available ?? '—'}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{row.prepackFree}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{formatMoney(row.marginHint)}</td>
-                  <td className="px-3 py-2.5">
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-body-xs',
-                        row.active
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-neutral-100 text-neutral-500',
-                      )}
-                    >
-                      {row.active ? t('packs.active') : t('packs.inactive')}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <DataTable
+        rows={items}
+        columns={columns}
+        rowKey={(r) => r.id}
+        onRowClick={openEdit}
+        pageSize={100}
+        loading={loading}
+        emptyTitle={t('packs.empty')}
+        aria-label={t('packs.title')}
+      />
 
       <Modal open={open} onOpenChange={setOpen}>
         <ModalContent size="md">

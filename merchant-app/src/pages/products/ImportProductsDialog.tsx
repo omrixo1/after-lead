@@ -26,7 +26,7 @@ import {
   type ImportProductRow,
   type ImportProductsReport,
 } from '@/lib/inventory-api'
-import { px } from '@/pages/products/products-shared'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { IMPORT_COLUMN_ALIASES as ALIASES } from '@/pages/products/import-column-aliases'
 
 import type { ImportFieldKey as FieldKey } from '@/pages/products/import-column-aliases'
@@ -150,6 +150,32 @@ export function ImportProductsDialog({
     }))
   }, [rawRows, mapping])
 
+  const previewFields = useMemo(
+    () => (mapping ? FIELDS.filter((f) => mapping[f] >= 0) : []),
+    [mapping],
+  )
+
+  type PreviewRow = ImportProductRow & { previewKey: string }
+
+  const previewColumns = useMemo<Array<DataTableColumn<PreviewRow>>>(
+    () =>
+      previewFields.map((field) => ({
+        id: field,
+        header: t(FIELD_LABEL[field]),
+        cell: (row) => String(row[field] ?? '') || '—',
+      })),
+    [previewFields, t],
+  )
+
+  const previewRows = useMemo(
+    () =>
+      mappedRows.slice(0, 10).map((row, index) => ({
+        ...row,
+        previewKey: `${index}-${row.sku ?? ''}-${row.title ?? ''}-${row.variant ?? ''}`,
+      })),
+    [mappedRows],
+  )
+
   async function runImport() {
     if (!token || !mapping || mapping.sku < 0) return
     setBusy(true)
@@ -230,30 +256,15 @@ export function ImportProductsDialog({
                 <h3 className="mb-2 text-body-md text-neutral-900 dark:text-neutral-50">
                   {t('products.import.previewTitle')}
                 </h3>
-                <div className="overflow-auto rounded-lg border border-neutral-200 dark:border-neutral-700">
-                  <table className="w-full border-collapse">
-                    <thead>
-                      <tr className="bg-neutral-50 dark:bg-neutral-800/60">
-                        {FIELDS.filter((f) => mapping[f] >= 0).map((f) => (
-                          <th key={f} className={px.th}>
-                            {t(FIELD_LABEL[f])}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {mappedRows.slice(0, 10).map((row, i) => (
-                        <tr key={i} className={px.row}>
-                          {FIELDS.filter((f) => mapping[f] >= 0).map((f) => (
-                            <td key={f} className={px.td}>
-                              {String(row[f] ?? '') || '—'}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                {previewFields.length > 0 ? (
+                  <DataTable
+                    rows={previewRows}
+                    columns={previewColumns}
+                    rowKey={(r) => r.previewKey}
+                    pageSize={10}
+                    aria-label={t('products.import.previewTitle')}
+                  />
+                ) : null}
               </div>
             </>
           ) : null}

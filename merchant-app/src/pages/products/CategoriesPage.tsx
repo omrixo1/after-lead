@@ -29,9 +29,9 @@ import {
   updateCategory,
   type CategoryRow,
 } from '@/lib/inventory-api'
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 import { cn } from '@/lib/utils'
 import {
-  ProductsEmpty,
   ProductsKpis,
   ProductsPageHeader,
   ProductsToast,
@@ -156,6 +156,95 @@ export function CategoriesPage() {
     }
   }
 
+  const columns = useMemo<Array<DataTableColumn<CategoryRow>>>(
+    () => [
+      {
+        id: 'name',
+        header: t('products.categories.col.name'),
+        primary: true,
+        sortValue: (r) => r.name,
+        cell: (r) => (
+          <DataTableIdentity
+            name={
+              <span className={cn(r.archivedAt && 'text-neutral-400 line-through dark:text-neutral-500')}>
+                {r.name}
+              </span>
+            }
+            imageUrl={r.imageUrl}
+            avatar={
+              !r.imageUrl ? (
+                <span className="size-full rounded-md bg-neutral-100 dark:bg-neutral-800" />
+              ) : undefined
+            }
+          />
+        ),
+      },
+      {
+        id: 'parent',
+        header: t('products.categories.col.parent'),
+        sortValue: (r) => r.parentName ?? '',
+        cell: (r) => r.parentName ?? '—',
+      },
+      {
+        id: 'products',
+        header: t('products.categories.col.products'),
+        align: 'end',
+        sortValue: (r) => r.productsCount,
+        cell: (r) => r.productsCount,
+      },
+      {
+        id: 'status',
+        header: t('products.categories.col.status'),
+        cell: (r) => (
+          <span
+            className={cn(
+              'rounded-full px-2 py-0.5 text-body-xs',
+              r.archivedAt
+                ? 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
+                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+            )}
+          >
+            {r.archivedAt
+              ? t('products.categories.status.archived')
+              : t('products.categories.status.active')}
+          </span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        className: 'w-12',
+        cell: (r) => (
+          <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <RowActions label={r.name} disabled={busyId === r.id}>
+              <DropdownMenuItem
+                onSelect={() =>
+                  setForm({
+                    id: r.id,
+                    name: r.name,
+                    parentId: r.parentId ?? '',
+                    imageUrl: r.imageUrl ?? '',
+                  })
+                }
+              >
+                <Pencil className="size-3.5" />
+                {t('products.categories.action.edit')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void toggleArchive(r)}>
+                {r.archivedAt ? <RotateCcw className="size-3.5" /> : <Trash2 className="size-3.5" />}
+                {r.archivedAt
+                  ? t('products.categories.action.restore')
+                  : t('products.categories.action.archive')}
+              </DropdownMenuItem>
+            </RowActions>
+          </span>
+        ),
+      },
+    ],
+    [t, busyId],
+  )
+
   async function runShopifyImport() {
     if (!token) return
     setImporting(true)
@@ -224,87 +313,15 @@ export function CategoriesPage() {
         </label>
       </div>
 
-      {loading ? (
-        <ProductsEmpty message={t('common.loading')} />
-      ) : visible.length === 0 ? (
-        <ProductsEmpty message={t('products.categories.empty')} />
-      ) : (
-        <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
-          <table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-surface-2">
-              <tr>
-                <th className={px.th}>{t('products.categories.col.name')}</th>
-                <th className={px.th}>{t('products.categories.col.parent')}</th>
-                <th className={px.th}>{t('products.categories.col.products')}</th>
-                <th className={px.th}>{t('products.categories.col.status')}</th>
-                <th className={px.th} aria-label="" />
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => (
-                <tr key={row.id} className={px.row}>
-                  <td className={px.td}>
-                    <span className="flex items-center gap-2.5">
-                      {row.imageUrl ? (
-                        <img
-                          src={row.imageUrl}
-                          alt=""
-                          className="size-8 shrink-0 rounded-md object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <span className="size-8 shrink-0 rounded-md bg-neutral-100 dark:bg-neutral-800" />
-                      )}
-                      <span className={cn(row.archivedAt && 'text-neutral-400 line-through dark:text-neutral-500')}>
-                        {row.name}
-                      </span>
-                    </span>
-                  </td>
-                  <td className={px.td}>{row.parentName ?? '—'}</td>
-                  <td className={cn(px.td, 'tabular-nums')}>{row.productsCount}</td>
-                  <td className={px.td}>
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-body-xs',
-                        row.archivedAt
-                          ? 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
-                          : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
-                      )}
-                    >
-                      {row.archivedAt
-                        ? t('products.categories.status.archived')
-                        : t('products.categories.status.active')}
-                    </span>
-                  </td>
-                  <td className={px.td}>
-                    <RowActions label={row.name} disabled={busyId === row.id}>
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          setForm({
-                            id: row.id,
-                            name: row.name,
-                            parentId: row.parentId ?? '',
-                            imageUrl: row.imageUrl ?? '',
-                          })
-                        }
-                      >
-                        <Pencil className="size-3.5" />
-                        {t('products.categories.action.edit')}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => void toggleArchive(row)}>
-                        {row.archivedAt ? <RotateCcw className="size-3.5" /> : <Trash2 className="size-3.5" />}
-                        {row.archivedAt
-                          ? t('products.categories.action.restore')
-                          : t('products.categories.action.archive')}
-                      </DropdownMenuItem>
-                    </RowActions>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <DataTable
+        rows={visible}
+        columns={columns}
+        rowKey={(r) => r.id}
+        loading={loading}
+        pageSize={50}
+        emptyTitle={t('products.categories.empty')}
+        aria-label={t('products.categories.title')}
+      />
 
       <Modal open={form !== null} onOpenChange={(open) => { if (!open) setForm(null) }}>
         <ModalContent size="md">

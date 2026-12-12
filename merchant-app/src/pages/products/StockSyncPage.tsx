@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, RefreshCw, Settings2 } from 'lucide-react'
 
@@ -21,12 +21,9 @@ import {
   type WarehouseRow,
 } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 import { cn } from '@/lib/utils'
-import {
-  ProductsEmpty,
-  ProductsPageHeader,
-  ProductsToast,
-} from '@/pages/products/products-new-ui'
+import { ProductsPageHeader, ProductsToast } from '@/pages/products/products-new-ui'
 import { fmtDate, px, useProductsToast } from '@/pages/products/products-shared'
 
 const HEALTH_KEY: Record<StockSyncRow['health'], MessageKey> = {
@@ -180,6 +177,207 @@ export function StockSyncPage() {
     }
   }
 
+  const columns = useMemo<Array<DataTableColumn<StockSyncRow>>>(
+    () => [
+      {
+        id: 'channel',
+        header: t('products.stockSync.col.channel'),
+        primary: true,
+        sortValue: (r) => r.name,
+        hasSubtitle: true,
+        cell: (row) => (
+          <DataTableIdentity
+            name={row.name}
+            subtitle={row.account ?? undefined}
+            avatar={
+              <span
+                className={cn(
+                  'flex size-full items-center justify-center rounded-lg p-0.5',
+                  appLogoBg(row.provider),
+                )}
+              >
+                <img src={appLogoSrc(row.provider)} alt="" className="size-full object-contain" />
+              </span>
+            }
+          />
+        ),
+      },
+      {
+        id: 'push',
+        header: t('products.stockSync.pushSwitch'),
+        hasSubtitle: true,
+        cell: (row) =>
+          row.isMaster ? (
+            <span className="block">
+              <span className="inline-flex rounded-full bg-brand-orange/10 px-2 py-0.5 text-body-xs text-brand-orange">
+                {t('products.stockSync.masterReceives')}
+              </span>
+              <span className="mt-1 block text-body-sm text-neutral-500 dark:text-neutral-400">
+                {t('products.stockSync.masterLocked')}
+              </span>
+            </span>
+          ) : (
+            <span className="block min-w-52" onClick={(e) => e.stopPropagation()}>
+              <span className="flex items-center gap-2">
+                <Switch
+                  checked={row.pushEnabled}
+                  disabled={
+                    !manage ||
+                    busyId === row.connectionId ||
+                    row.pushScopeState === 'needs_reconnect' ||
+                    (!row.pushEnabled && Object.keys(row.locationMappings).length === 0)
+                  }
+                  onCheckedChange={(v) => void togglePush(row, v)}
+                  aria-label={t('products.stockSync.pushSwitch')}
+                />
+                {row.pushScopeState === 'needs_reconnect' ? (
+                  <Link
+                    to={`/app/settings/integrations/p/${row.provider}`}
+                    className="text-body-sm text-brand-orange hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {t('products.stockSync.reconnectToAuthorize')}
+                  </Link>
+                ) : null}
+              </span>
+              {row.locations.length ? (
+                <span className="mt-2 block space-y-1.5">
+                  <span className="block text-body-xs uppercase tracking-wide text-neutral-400">
+                    {t('products.stockSync.mappingLabel')}
+                  </span>
+                  {row.locations.map((loc) => (
+                    <label key={loc.id} className="flex items-center gap-2 text-label-sm">
+                      <span className="w-24 shrink-0 truncate" title={loc.name}>
+                        {loc.name}
+                      </span>
+                      <select
+                        className="h-7 min-w-0 flex-1 rounded-md border border-neutral-300 bg-surface-2 px-1.5 text-body-sm dark:border-neutral-600"
+                        disabled={!manage || busyId === row.connectionId}
+                        value={row.locationMappings[loc.id] ?? ''}
+                        onChange={(e) => void saveMapping(row, loc.id, e.target.value)}
+                        aria-label={loc.name}
+                      >
+                        <option value="">{t('products.stockSync.mappingPlaceholder')}</option>
+                        {warehouses.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </span>
+              ) : Object.keys(row.locationMappings).length === 0 ? (
+                <span className="mt-1.5 block text-body-sm text-amber-600 dark:text-amber-300">
+                  {t('products.stockSync.mappingRequired')}
+                </span>
+              ) : null}
+            </span>
+          ),
+      },
+      {
+        id: 'direction',
+        header: t('products.stockSync.col.direction'),
+        secondary: true,
+        cell: (row) => (
+          <>
+            <DirectionFlow row={row} />
+            {row.isMaster ? (
+              <span className="ms-2 rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                {t('products.stockSync.master')}
+              </span>
+            ) : null}
+          </>
+        ),
+      },
+      {
+        id: 'state',
+        header: t('products.stockSync.col.state'),
+        hasSubtitle: true,
+        secondary: true,
+        cell: (row) => (
+          <>
+            <span className={cn('rounded-full px-2 py-0.5 text-body-xs', HEALTH_CLASS[row.health])}>
+              {t(HEALTH_KEY[row.health])}
+            </span>
+            {row.lastError ? (
+              <span
+                className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300"
+                title={row.lastError}
+              >
+                {row.lastError}
+              </span>
+            ) : null}
+            {row.variantErrors.length ? (
+              <span
+                className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300"
+                title={row.variantErrors.map((e) => e.message).join(' · ')}
+              >
+                {t('products.stockSync.pushErrors')} : {row.variantErrors.length} — {row.variantErrors[0]?.message}
+              </span>
+            ) : row.pushError ? (
+              <span
+                className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300"
+                title={row.pushError}
+              >
+                {row.pushError}
+              </span>
+            ) : null}
+          </>
+        ),
+      },
+      {
+        id: 'enabledAt',
+        header: t('products.stockSync.col.enabledAt'),
+        secondary: true,
+        cell: (row) => <span className="whitespace-nowrap">{fmtDate(row.enabledAt, locale)}</span>,
+      },
+      {
+        id: 'lastSync',
+        header: t('products.stockSync.col.lastSync'),
+        hasSubtitle: true,
+        secondary: true,
+        cell: (row) => (
+          <>
+            <span className="block whitespace-nowrap">{fmtDate(row.lastSyncAt, locale)}</span>
+            <span className="block whitespace-nowrap text-body-sm text-neutral-500 dark:text-neutral-400">
+              {t('products.stockSync.lastWebhook')} : {fmtDate(row.lastWebhookAt, locale)}
+            </span>
+            {!row.isMaster && row.pushEnabled ? (
+              <span className="block whitespace-nowrap text-body-sm text-neutral-500 dark:text-neutral-400">
+                {t('products.stockSync.lastPush')} : {fmtDate(row.lastPushAt, locale)}
+              </span>
+            ) : null}
+          </>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        className: 'w-36',
+        cell: (row) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={busyId === row.connectionId || row.connectionStatus !== 'CONNECTED'}
+              onClick={() => void syncNow(row)}
+              loading={busyId === row.connectionId}
+            >
+              <RefreshCw className="size-3.5" />
+              {!row.isMaster && row.pushEnabled
+                ? t('products.stockSync.pushNow')
+                : t('products.stockSync.syncNow')}
+            </Button>
+          </span>
+        ),
+      },
+    ],
+    [t, locale, manage, busyId, warehouses, togglePush, saveMapping, syncNow],
+  )
+
   return (
     <div className={px.page}>
       <ProductsPageHeader
@@ -196,184 +394,15 @@ export function StockSyncPage() {
         }
       />
 
-      {loading ? (
-        <ProductsEmpty message={t('common.loading')} />
-      ) : rows.length === 0 ? (
-        <ProductsEmpty message={t('products.stockSync.empty')} />
-      ) : (
-        <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
-          <table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-surface-2">
-              <tr>
-                <th className={px.th}>{t('products.stockSync.col.channel')}</th>
-                <th className={px.th}>{t('products.stockSync.pushSwitch')}</th>
-                <th className={px.th}>{t('products.stockSync.col.direction')}</th>
-                <th className={px.th}>{t('products.stockSync.col.state')}</th>
-                <th className={px.th}>{t('products.stockSync.col.enabledAt')}</th>
-                <th className={px.th}>{t('products.stockSync.col.lastSync')}</th>
-                <th className={px.th} aria-label="" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.connectionId} className={px.row}>
-                  <td className={px.td}>
-                    <span className="flex items-center gap-2.5">
-                      <span
-                        className={cn(
-                          'flex size-8 shrink-0 items-center justify-center rounded-lg p-1',
-                          appLogoBg(row.provider),
-                        )}
-                      >
-                        <img src={appLogoSrc(row.provider)} alt="" className="size-full object-contain" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{row.name}</span>
-                        {row.account ? (
-                          <span className="block truncate text-body-sm text-neutral-500 dark:text-neutral-400">
-                            {row.account}
-                          </span>
-                        ) : null}
-                      </span>
-                    </span>
-                  </td>
-                  <td className={px.td}>
-                    {row.isMaster ? (
-                      <span className="block">
-                        <span className="inline-flex rounded-full bg-brand-orange/10 px-2 py-0.5 text-body-xs text-brand-orange">
-                          {t('products.stockSync.masterReceives')}
-                        </span>
-                        <span className="mt-1 block text-body-sm text-neutral-500 dark:text-neutral-400">
-                          {t('products.stockSync.masterLocked')}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="block min-w-52">
-                        <span className="flex items-center gap-2">
-                          <Switch
-                            checked={row.pushEnabled}
-                            disabled={
-                              !manage ||
-                              busyId === row.connectionId ||
-                              row.pushScopeState === 'needs_reconnect' ||
-                              (!row.pushEnabled &&
-                                Object.keys(row.locationMappings).length === 0)
-                            }
-                            onCheckedChange={(v) => void togglePush(row, v)}
-                            aria-label={t('products.stockSync.pushSwitch')}
-                          />
-                          {row.pushScopeState === 'needs_reconnect' ? (
-                            <Link
-                              to={`/app/settings/integrations/p/${row.provider}`}
-                              className="text-body-sm text-brand-orange hover:underline"
-                            >
-                              {t('products.stockSync.reconnectToAuthorize')}
-                            </Link>
-                          ) : null}
-                        </span>
-                        {row.locations.length ? (
-                          <span className="mt-2 block space-y-1.5">
-                            <span className="block text-body-xs uppercase tracking-wide text-neutral-400">
-                              {t('products.stockSync.mappingLabel')}
-                            </span>
-                            {row.locations.map((loc) => (
-                              <label key={loc.id} className="flex items-center gap-2 text-label-sm">
-                                <span className="w-24 shrink-0 truncate" title={loc.name}>
-                                  {loc.name}
-                                </span>
-                                <select
-                                  className="h-7 min-w-0 flex-1 rounded-md border border-neutral-300 bg-surface-2 px-1.5 text-body-sm dark:border-neutral-600"
-                                  disabled={!manage || busyId === row.connectionId}
-                                  value={row.locationMappings[loc.id] ?? ''}
-                                  onChange={(e) =>
-                                    void saveMapping(row, loc.id, e.target.value)
-                                  }
-                                  aria-label={loc.name}
-                                >
-                                  <option value="">
-                                    {t('products.stockSync.mappingPlaceholder')}
-                                  </option>
-                                  {warehouses.map((w) => (
-                                    <option key={w.id} value={w.id}>
-                                      {w.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            ))}
-                          </span>
-                        ) : Object.keys(row.locationMappings).length === 0 ? (
-                          <span className="mt-1.5 block text-body-sm text-amber-600 dark:text-amber-300">
-                            {t('products.stockSync.mappingRequired')}
-                          </span>
-                        ) : null}
-                      </span>
-                    )}
-                  </td>
-                  <td className={px.td}>
-                    <DirectionFlow row={row} />
-                    {row.isMaster ? (
-                      <span className="ms-2 rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                        {t('products.stockSync.master')}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className={px.td}>
-                    <span className={cn('rounded-full px-2 py-0.5 text-body-xs', HEALTH_CLASS[row.health])}>
-                      {t(HEALTH_KEY[row.health])}
-                    </span>
-                    {row.lastError ? (
-                      <span className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300" title={row.lastError}>
-                        {row.lastError}
-                      </span>
-                    ) : null}
-                    {row.variantErrors.length ? (
-                      <span
-                        className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300"
-                        title={row.variantErrors.map((e) => e.message).join(' · ')}
-                      >
-                        {t('products.stockSync.pushErrors')} : {row.variantErrors.length} —{' '}
-                        {row.variantErrors[0]?.message}
-                      </span>
-                    ) : row.pushError ? (
-                      <span className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300" title={row.pushError}>
-                        {row.pushError}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className={cn(px.td, 'whitespace-nowrap')}>{fmtDate(row.enabledAt, locale)}</td>
-                  <td className={px.td}>
-                    <span className="block whitespace-nowrap">{fmtDate(row.lastSyncAt, locale)}</span>
-                    <span className="block whitespace-nowrap text-body-sm text-neutral-500 dark:text-neutral-400">
-                      {t('products.stockSync.lastWebhook')} : {fmtDate(row.lastWebhookAt, locale)}
-                    </span>
-                    {!row.isMaster && row.pushEnabled ? (
-                      <span className="block whitespace-nowrap text-body-sm text-neutral-500 dark:text-neutral-400">
-                        {t('products.stockSync.lastPush')} : {fmtDate(row.lastPushAt, locale)}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className={px.td}>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={busyId === row.connectionId || row.connectionStatus !== 'CONNECTED'}
-                      onClick={() => void syncNow(row)}
-                      loading={busyId === row.connectionId}
-                    >
-                      <RefreshCw className="size-3.5" />
-                      {!row.isMaster && row.pushEnabled
-                        ? t('products.stockSync.pushNow')
-                        : t('products.stockSync.syncNow')}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.connectionId}
+        loading={loading}
+        pageSize={50}
+        emptyTitle={t('products.stockSync.empty')}
+        aria-label={t('products.stockSync.title')}
+      />
 
       <ProductsToast toast={toast} onDismiss={dismiss} />
     </div>

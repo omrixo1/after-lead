@@ -27,9 +27,14 @@ import {
   type QuantityOffersOverview,
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 import { cn } from '@/lib/utils'
 
 type Row = { offer: boolean; baseId: string; qty: string }
+type VariantTableRow = {
+  variant: NonNullable<QuantityOffersOverview['variants']>[number]
+  draft: Row
+}
 
 /** Setup helper: mark variants as « Offre ×N » of a base variant, optionally merging their stock. */
 export function QuantityOffersDialog({
@@ -175,6 +180,116 @@ export function QuantityOffersDialog({
 
   const openOrders = overview?.openOrders ?? []
 
+  const dialogTableRows = useMemo<VariantTableRow[]>(
+    () =>
+      variants
+        .map((v) => {
+          const draft = rows[v.id]
+          return draft ? { variant: v, draft } : null
+        })
+        .filter((x): x is VariantTableRow => x != null),
+    [variants, rows],
+  )
+
+  const dialogColumns = useMemo<Array<DataTableColumn<VariantTableRow>>>(
+    () => [
+      {
+        id: 'variant',
+        header: t('qoffers.col.variant'),
+        primary: true,
+        hasSubtitle: true,
+        cell: ({ variant }) => (
+          <DataTableIdentity name={variant.title} subtitle={variant.sku ?? undefined} />
+        ),
+      },
+      {
+        id: 'stock',
+        header: t('qoffers.col.stock'),
+        align: 'end',
+        cell: ({ variant }) =>
+          variant.isQuantityOffer ? (
+            variant.sellable > 0 ? (
+              <span className="text-amber-700 dark:text-amber-300">
+                {t('qoffers.orphanStock', { units: variant.sellable })}
+              </span>
+            ) : (
+              t('qoffers.noOwnStock')
+            )
+          ) : (
+            variant.sellable
+          ),
+      },
+      {
+        id: 'offer',
+        header: t('qoffers.col.offer'),
+        cell: ({ variant, draft }) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <Switch
+              checked={draft.offer}
+              disabled={busy}
+              onCheckedChange={(on) => toggleOffer(variant.id, on)}
+              aria-label={t('qoffers.offerSwitch')}
+            />
+          </span>
+        ),
+      },
+      {
+        id: 'base',
+        header: t('qoffers.col.base'),
+        cell: ({ variant, draft }) =>
+          draft.offer ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Select value={draft.baseId || undefined} onValueChange={(next) => patchRow(variant.id, { baseId: next })}>
+                <SelectTrigger className="h-9 w-full max-w-[220px]">
+                  <SelectValue placeholder={t('qoffers.pickBase')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {variants
+                    .filter((b) => b.id !== variant.id && !rows[b.id]?.offer)
+                    .map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.title}
+                      </SelectItem>
+                    ))}
+                  {externalBases.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.title} · {b.productTitle}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </span>
+          ) : (
+            <span className="text-neutral-500">{t('qoffers.stockItem')}</span>
+          ),
+      },
+      {
+        id: 'qty',
+        header: t('qoffers.col.qty'),
+        cell: ({ variant, draft }) =>
+          draft.offer ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={overview?.maxQuantity}
+                step={1}
+                className="h-9 w-20"
+                aria-label={t('qoffers.col.qty')}
+                value={draft.qty}
+                disabled={busy}
+                onChange={(e) => patchRow(variant.id, { qty: e.target.value })}
+              />
+            </span>
+          ) : (
+            '—'
+          ),
+      },
+    ],
+    [t, variants, rows, busy, externalBases, overview?.maxQuantity, toggleOffer, patchRow],
+  )
+
   return (
     <>
     <Modal open={open} onOpenChange={(next) => !next && requestClose()}>
@@ -187,9 +302,10 @@ export function QuantityOffersDialog({
         <ModalBody>
           <p className="text-heading-md text-neutral-500">{t('qoffers.subtitle')}</p>
 
+          {error ? <p className="mt-4 text-body-sm text-red-600">{error}</p> : null}
           {loading || !overview ? (
             <div className="mt-4">
-              {error ? <p className="text-body-sm text-red-600">{error}</p> : <SkeletonTable rows={4} columns={4} />}
+              {!error ? <SkeletonTable rows={4} columns={4} /> : null}
             </div>
           ) : (
             <>
@@ -197,99 +313,14 @@ export function QuantityOffersDialog({
                 {overview.proposal.detected ? t('qoffers.detected') : t('qoffers.notDetected')}
               </p>
 
-              <div className="mt-3 overflow-x-auto rounded-xl border border-neutral-200 dark:border-white/[0.08]">
-                <table className="w-full min-w-[620px] text-left text-body-md">
-                  <thead className="border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                    <tr>
-                      <th className="px-3 py-2.5">{t('qoffers.col.variant')}</th>
-                      <th className="px-3 py-2.5">{t('qoffers.col.stock')}</th>
-                      <th className="px-3 py-2.5">{t('qoffers.col.offer')}</th>
-                      <th className="px-3 py-2.5">{t('qoffers.col.base')}</th>
-                      <th className="px-3 py-2.5">{t('qoffers.col.qty')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {variants.map((v) => {
-                      const r = rows[v.id]
-                      if (!r) return null
-                      return (
-                        <tr key={v.id} className="border-t border-neutral-100 align-top dark:border-white/[0.06]">
-                          <td className="px-3 py-2.5 font-medium">
-                            {v.title}
-                            {v.sku ? <div className="text-body-xs font-normal text-neutral-500">{v.sku}</div> : null}
-                          </td>
-                          <td className="px-3 py-2.5 tabular-nums">
-                            {v.isQuantityOffer ? (
-                              v.sellable > 0 ? (
-                                <span className="text-amber-700 dark:text-amber-300">
-                                  {t('qoffers.orphanStock', { units: v.sellable })}
-                                </span>
-                              ) : (
-                                t('qoffers.noOwnStock')
-                              )
-                            ) : (
-                              v.sellable
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <Switch
-                              checked={r.offer}
-                              disabled={busy}
-                              onCheckedChange={(on) => toggleOffer(v.id, on)}
-                              aria-label={t('qoffers.offerSwitch')}
-                            />
-                          </td>
-                          {r.offer ? (
-                            <>
-                              <td className="px-3 py-2.5">
-                                <Select
-                                  value={r.baseId || undefined}
-                                  onValueChange={(next) => patchRow(v.id, { baseId: next })}
-                                >
-                                  <SelectTrigger className="h-9 w-full max-w-[220px]">
-                                    <SelectValue placeholder={t('qoffers.pickBase')} />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {variants
-                                      .filter((b) => b.id !== v.id && !rows[b.id]?.offer)
-                                      .map((b) => (
-                                        <SelectItem key={b.id} value={b.id}>
-                                          {b.title}
-                                        </SelectItem>
-                                      ))}
-                                    {externalBases.map((b) => (
-                                      <SelectItem key={b.id} value={b.id}>
-                                        {b.title} · {b.productTitle}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </td>
-                              <td className="px-3 py-2.5">
-                                <Input
-                                  type="number"
-                                  inputMode="numeric"
-                                  min={1}
-                                  max={overview.maxQuantity}
-                                  step={1}
-                                  className="h-9 w-20"
-                                  aria-label={t('qoffers.col.qty')}
-                                  value={r.qty}
-                                  disabled={busy}
-                                  onChange={(e) => patchRow(v.id, { qty: e.target.value })}
-                                />
-                              </td>
-                            </>
-                          ) : (
-                            <td className="px-3 py-2.5 text-neutral-500" colSpan={2}>
-                              {t('qoffers.stockItem')}
-                            </td>
-                          )}
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+              <div className="mt-3">
+                <DataTable
+                  rows={dialogTableRows}
+                  columns={dialogColumns}
+                  rowKey={(r) => r.variant.id}
+                  pageSize={50}
+                  aria-label={t('qoffers.title')}
+                />
               </div>
 
               {overview.parcelOnly && offerEntries.length > 0 ? (

@@ -56,6 +56,7 @@ import {
 } from '@/lib/inventory-api'
 import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { cn } from '@/lib/utils'
 import {
   ProductsEmpty,
@@ -308,6 +309,136 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
   const selectedWh = active.find((w) => w.id === selectedId) ?? null
   const wmsSplit = wmsEnabled && WMS_VISUAL_DESIGNER
 
+  const locationColumns = useMemo<Array<DataTableColumn<WarehouseRow>>>(
+    () => [
+      {
+        id: 'name',
+        header: t('products.locations.col.name'),
+        primary: true,
+        hasSubtitle: true,
+        sortValue: (w) => w.name,
+        cell: (w) => {
+          const external = w.kind === 'EXTERNAL_FULFILLMENT'
+          return (
+            <span className={cn('flex items-center gap-2.5', !w.active && 'opacity-60')}>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                {external ? <Building2 className="size-4" /> : <Warehouse className="size-4" />}
+              </span>
+              <span className="min-w-0">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate font-medium">{w.name}</span>
+                  {w.isDefault ? (
+                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-body-xs text-primary">
+                      {t('products.locations.default')}
+                    </span>
+                  ) : null}
+                  {!w.active ? (
+                    <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800">
+                      {t('products.locations.inactive')}
+                    </span>
+                  ) : null}
+                  {w.externalLocationMissing ? (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                      {t('products.locations.channelDeleted')}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+            </span>
+          )
+        },
+      },
+      {
+        id: 'address',
+        header: t('products.locations.col.address'),
+        secondary: true,
+        cell: (w) => [govLabel(w.governorate), w.city, w.address].filter(Boolean).join(' · ') || '—',
+      },
+      {
+        id: 'type',
+        header: t('products.locations.col.type'),
+        secondary: true,
+        cell: (w) => {
+          const external = w.kind === 'EXTERNAL_FULFILLMENT'
+          const managed = isProviderManaged(w)
+          return managed && w.fulfillmentProvider
+            ? t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })
+            : external
+              ? `${t('products.locations.type.external')}${w.fulfillmentOrgName || w.fulfillmentProvider ? ` · ${w.fulfillmentOrgName ?? w.fulfillmentProvider}` : ''}`
+              : t('products.locations.type.warehouse')
+        },
+      },
+      {
+        id: 'online',
+        header: t('products.locations.col.online'),
+        cell: (w) => {
+          const managed = isProviderManaged(w)
+          return (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Switch
+                checked={w.active}
+                disabled={!canManage || managed || busyId === w.id}
+                onCheckedChange={(v) => void toggleOnline(w, v)}
+                aria-label={t('products.locations.col.online')}
+              />
+            </span>
+          )
+        },
+      },
+      {
+        id: 'units',
+        header: t('products.locations.col.units'),
+        align: 'end',
+        sortValue: (w) => w.stockUnits ?? 0,
+        cell: (w) => w.stockUnits ?? 0,
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        className: 'w-12',
+        cell: (w) => {
+          const managed = isProviderManaged(w)
+          return canManage && !managed ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <RowActions label={w.name} disabled={busyId === w.id}>
+                <DropdownMenuItem onSelect={() => openEditor(w)}>
+                  <Pencil className="size-3.5" />
+                  {t('products.locations.edit')}
+                </DropdownMenuItem>
+                {!w.isDefault ? (
+                  <DropdownMenuItem onSelect={() => void setDefault(w)}>
+                    <Star className="size-3.5" />
+                    {t('products.locations.setDefault')}
+                  </DropdownMenuItem>
+                ) : null}
+                {priorityMode ? (
+                  <>
+                    <DropdownMenuItem onSelect={() => void move(w, -1)}>
+                      <ArrowUp className="size-3.5" />
+                      {t('products.locations.moveUp')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void move(w, 1)}>
+                      <ArrowDown className="size-3.5" />
+                      {t('products.locations.moveDown')}
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+                {!boutiqueMode || !w.externalLocationId ? (
+                  <DropdownMenuItem onSelect={() => void archive(w)}>
+                    <Trash2 className="size-3.5" />
+                    {t('products.locations.archive')}
+                  </DropdownMenuItem>
+                ) : null}
+              </RowActions>
+            </span>
+          ) : null
+        },
+      },
+    ],
+    [t, govLabel, canManage, busyId, priorityMode, boutiqueMode, toggleOnline, openEditor, setDefault, move, archive],
+  )
+
   const actions = (
     <>
       {wmsEnabled && !WMS_VISUAL_DESIGNER ? (
@@ -501,109 +632,13 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
           </div>
         </div>
       ) : (
-        <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
-          <table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-surface-2">
-              <tr>
-                <th className={px.th}>{t('products.locations.col.name')}</th>
-                <th className={px.th}>{t('products.locations.col.address')}</th>
-                <th className={px.th}>{t('products.locations.col.type')}</th>
-                <th className={px.th}>{t('products.locations.col.online')}</th>
-                <th className={px.th}>{t('products.locations.col.units')}</th>
-                <th className={px.th} aria-label="" />
-              </tr>
-            </thead>
-            <tbody>
-              {active.map((w) => {
-                const external = w.kind === 'EXTERNAL_FULFILLMENT'
-                const managed = isProviderManaged(w)
-                const addressBits = [govLabel(w.governorate), w.city, w.address].filter(Boolean).join(' · ')
-                return (
-                  <tr key={w.id} className={cn(px.row, !w.active && 'opacity-60')}>
-                    <td className={px.td}>
-                      <span className="flex items-center gap-2.5">
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                          {external ? <Building2 className="size-4" /> : <Warehouse className="size-4" />}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate font-medium">{w.name}</span>
-                            {w.isDefault ? (
-                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-body-xs text-primary">
-                                {t('products.locations.default')}
-                              </span>
-                            ) : null}
-                            {!w.active ? (
-                              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800">
-                                {t('products.locations.inactive')}
-                              </span>
-                            ) : null}
-                            {w.externalLocationMissing ? (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-                                {t('products.locations.channelDeleted')}
-                              </span>
-                            ) : null}
-                          </span>
-                        </span>
-                      </span>
-                    </td>
-                    <td className={px.td}>{addressBits || '—'}</td>
-                    <td className={px.td}>
-                      {managed && w.fulfillmentProvider
-                        ? t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })
-                        : external
-                          ? `${t('products.locations.type.external')}${w.fulfillmentOrgName || w.fulfillmentProvider ? ` · ${w.fulfillmentOrgName ?? w.fulfillmentProvider}` : ''}`
-                          : t('products.locations.type.warehouse')}
-                    </td>
-                    <td className={px.td}>
-                      <Switch
-                        checked={w.active}
-                        disabled={!canManage || managed || busyId === w.id}
-                        onCheckedChange={(v) => void toggleOnline(w, v)}
-                        aria-label={t('products.locations.col.online')}
-                      />
-                    </td>
-                    <td className={cn(px.td, 'tabular-nums')}>{w.stockUnits ?? 0}</td>
-                    <td className={px.td}>
-                      {canManage && !managed ? (
-                        <RowActions label={w.name} disabled={busyId === w.id}>
-                          <DropdownMenuItem onSelect={() => openEditor(w)}>
-                            <Pencil className="size-3.5" />
-                            {t('products.locations.edit')}
-                          </DropdownMenuItem>
-                          {!w.isDefault ? (
-                            <DropdownMenuItem onSelect={() => void setDefault(w)}>
-                              <Star className="size-3.5" />
-                              {t('products.locations.setDefault')}
-                            </DropdownMenuItem>
-                          ) : null}
-                          {priorityMode ? (
-                            <>
-                              <DropdownMenuItem onSelect={() => void move(w, -1)}>
-                                <ArrowUp className="size-3.5" />
-                                {t('products.locations.moveUp')}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => void move(w, 1)}>
-                                <ArrowDown className="size-3.5" />
-                                {t('products.locations.moveDown')}
-                              </DropdownMenuItem>
-                            </>
-                          ) : null}
-                          {!boutiqueMode || !w.externalLocationId ? (
-                            <DropdownMenuItem onSelect={() => void archive(w)}>
-                              <Trash2 className="size-3.5" />
-                              {t('products.locations.archive')}
-                            </DropdownMenuItem>
-                          ) : null}
-                        </RowActions>
-                      ) : null}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          rows={active}
+          columns={locationColumns}
+          rowKey={(w) => w.id}
+          pageSize={50}
+          aria-label={t('products.locations.title')}
+        />
       )}
 
       {archived.length && !boutiqueMode ? (

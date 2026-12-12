@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 import { dt } from '@/components/data-table'
 import { apiMessageText } from '@/lib/api-text'
 import {
@@ -256,6 +257,389 @@ export function QuantityOffersReviewPage({
     }
   }
 
+  const erpReviewColumns = useMemo<Array<DataTableColumn<Row>>>(
+    () => [
+      {
+        id: 'select',
+        header: '',
+        className: 'w-10',
+        cell: (r) =>
+          canManage ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Checkbox
+                checked={selected.has(r.item.variantId) && !r.item.blocked}
+                disabled={r.item.blocked}
+                onCheckedChange={(v) => toggle(r.item.variantId, Boolean(v))}
+                aria-label={t('qcand.selectRow', {
+                  title: `${r.product.productTitle} ${r.item.variantTitle}`,
+                })}
+              />
+            </span>
+          ) : null,
+      },
+      {
+        id: 'product',
+        header: t('qcand.col.product'),
+        primary: true,
+        hasSubtitle: true,
+        cell: (r) => (
+          <DataTableIdentity
+            name={
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  navigate(`/app/products/${r.product.productId}`)
+                }}
+                title={t('qcand.openProduct')}
+                className={cn(
+                  'block max-w-[240px] truncate text-start font-medium underline-offset-2 hover:underline',
+                  dt.primary,
+                )}
+              >
+                {r.product.productTitle}
+              </button>
+            }
+            subtitle={`${r.item.variantTitle}${r.item.sku ? ` · ${r.item.sku}` : ''}`}
+          />
+        ),
+      },
+      {
+        id: 'base',
+        header: t('qcand.col.base'),
+        hasSubtitle: true,
+        cell: (r) => {
+          const id = r.item.variantId
+          const base = baseOf(r)
+          const baseOptions = r.product.baseOptions.filter((o) => o.id !== id)
+          if (canManage && baseOptions.length > 1) {
+            return (
+              <span onClick={(e) => e.stopPropagation()}>
+                <FilterSelect
+                  className="h-8 max-w-[220px] rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md dark:border-white/10 dark:bg-white/[0.04]"
+                  value={base}
+                  onValueChange={(next) => patch(id, { baseId: next })}
+                  aria-label={t('qcand.baseLabel')}
+                >
+                  {baseOptions.map((o) => (
+                    <FilterSelectItem key={o.id} value={o.id}>
+                      {o.title}
+                      {o.sku ? ` · ${o.sku}` : ''}
+                    </FilterSelectItem>
+                  ))}
+                </FilterSelect>
+              </span>
+            )
+          }
+          return (
+            <>
+              <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.baseTitle}</span>
+              <span className={cn('block max-w-[220px] truncate text-body-sm', dt.secondary)}>
+                {r.item.baseProductId !== r.product.productId ? `${r.item.baseProductTitle} · ` : ''}
+                {r.item.baseSku ?? ''}
+              </span>
+            </>
+          )
+        },
+      },
+      {
+        id: 'n',
+        header: t('qcand.col.n'),
+        className: 'w-20',
+        cell: (r) => {
+          const id = r.item.variantId
+          const n = nRaw(r)
+          const nOk = validN(n)
+          return canManage ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_N}
+                value={n}
+                onChange={(e) => patch(id, { n: e.target.value })}
+                aria-label={t('qcand.nLabel')}
+                aria-invalid={!nOk}
+                className={cn('h-8 w-16 px-2 text-body-md', !nOk && 'border-red-400')}
+              />
+            </span>
+          ) : (
+            <span className={dt.nums}>×{n}</span>
+          )
+        },
+      },
+      {
+        id: 'source',
+        header: t('qcand.col.source'),
+        secondary: true,
+        cell: (r) => (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-700 dark:bg-white/10 dark:text-neutral-200">
+                {t(`qcand.source.${r.item.source}` as MessageKey)}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs">
+              {t(`qcand.sourceTip.${r.item.source}` as MessageKey)}
+            </TooltipContent>
+          </Tooltip>
+        ),
+      },
+      {
+        id: 'stock',
+        header: t('qcand.col.stock'),
+        secondary: true,
+        cell: (r) => {
+          const n = nRaw(r)
+          const nOk = validN(n)
+          return (
+            <span className={dt.nums} title={t('qcand.mergeTip')}>
+              {r.item.offerUnits > 0 && nOk
+                ? t('qcand.mergeUnits', { units: r.item.offerUnits * Number(n) })
+                : '—'}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'check',
+        header: t('qcand.col.check'),
+        hasSubtitle: true,
+        secondary: true,
+        cell: (r) => {
+          const error = rowErrors[r.product.productId]
+          return (
+            <>
+              <span
+                className={cn(
+                  'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
+                  r.item.status === 'ready'
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+                )}
+              >
+                {t(`qcand.status.${r.item.status}` as MessageKey)}
+              </span>
+              {r.item.reason ? (
+                <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">
+                  {t(`qcand.reason.${r.item.reason}` as MessageKey, { ratio: r.item.ratio ?? '' })}
+                </span>
+              ) : null}
+              {r.item.blocked ? (
+                <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">
+                  {t('qcand.blocked')}
+                </span>
+              ) : null}
+              {error ? (
+                <span className="mt-0.5 block text-body-xs text-red-600 dark:text-red-400">
+                  {t('qcand.rowError', { reason: error })}
+                </span>
+              ) : null}
+            </>
+          )
+        },
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        className: 'w-24',
+        align: 'end',
+        cell: (r) =>
+          canManage ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void ignoreRow(r)}>
+                {t('qcand.ignore')}
+              </Button>
+            </span>
+          ) : null,
+      },
+    ],
+    [t, canManage, selected, edits, rowErrors, busy, navigate, toggle, patch, ignoreRow, baseOf, nRaw],
+  )
+
+  const channelReviewColumns = useMemo<Array<DataTableColumn<CRow>>>(
+    () => [
+      {
+        id: 'select',
+        header: '',
+        className: 'w-10',
+        cell: (r) => {
+          const key = ckey(r)
+          return canManage ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Checkbox
+                checked={selected.has(key) && !r.item.blocked}
+                disabled={r.item.blocked}
+                onCheckedChange={(v) => toggle(key, Boolean(v))}
+                aria-label={t('qcand.selectRow', { title: `${r.row.productTitle} ${r.item.channelTitle}` })}
+              />
+            </span>
+          ) : null
+        },
+      },
+      {
+        id: 'product',
+        header: t('qcand.col.product'),
+        primary: true,
+        hasSubtitle: true,
+        cell: (r) => (
+          <DataTableIdentity
+            name={
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  navigate(`/app/products/${r.row.productId}`)
+                }}
+                title={t('qcand.openProduct')}
+                className={cn(
+                  'block max-w-[240px] truncate text-start font-medium underline-offset-2 hover:underline',
+                  dt.primary,
+                )}
+              >
+                {r.row.productTitle}
+              </button>
+            }
+            subtitle={`${r.item.connectionName}${r.row.sku ? ` · ${r.row.sku}` : ''}`}
+          />
+        ),
+      },
+      {
+        id: 'channel',
+        header: t('qcand.channel.colChannel'),
+        hasSubtitle: true,
+        cell: (r) => (
+          <>
+            <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.channelTitle}</span>
+            <span className={cn('block text-body-sm', dt.secondary, dt.nums)}>
+              {r.item.channelPrice == null ? '—' : formatMoney(r.item.channelPrice)}
+            </span>
+          </>
+        ),
+      },
+      {
+        id: 'base',
+        header: t('qcand.channel.colBase'),
+        hasSubtitle: true,
+        cell: (r) => (
+          <>
+            <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.baseTitle}</span>
+            <span className={cn('block text-body-sm', dt.secondary, dt.nums)}>
+              {r.item.basePrice == null ? '—' : formatMoney(r.item.basePrice)}
+            </span>
+          </>
+        ),
+      },
+      {
+        id: 'n',
+        header: t('qcand.col.n'),
+        className: 'w-24',
+        cell: (r) => {
+          const key = ckey(r)
+          const n = cNRaw(r)
+          const nOk = validN(n) && Number(n) >= 2
+          return canManage ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={2}
+                max={MAX_N}
+                value={n}
+                onChange={(e) => patch(key, { n: e.target.value })}
+                aria-label={t('qcand.channel.unitsLabel')}
+                aria-invalid={!nOk}
+                className={cn('h-8 w-16 px-2 text-body-md', !nOk && 'border-red-400')}
+              />
+            </span>
+          ) : (
+            <span className={dt.nums}>×{n}</span>
+          )
+        },
+      },
+      {
+        id: 'source',
+        header: t('qcand.col.source'),
+        secondary: true,
+        cell: (r) => (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-700 dark:bg-white/10 dark:text-neutral-200">
+                {t(`qcand.source.${r.item.source}` as MessageKey)}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs">
+              {t(`qcand.sourceTip.${r.item.source}` as MessageKey)}
+            </TooltipContent>
+          </Tooltip>
+        ),
+      },
+      {
+        id: 'check',
+        header: t('qcand.col.check'),
+        hasSubtitle: true,
+        secondary: true,
+        cell: (r) => {
+          const key = ckey(r)
+          const error = rowErrors[key]
+          return (
+            <>
+              <span
+                className={cn(
+                  'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
+                  r.item.status === 'ready'
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+                )}
+              >
+                {t(`qcand.status.${r.item.status}` as MessageKey)}
+              </span>
+              {r.item.reason ? (
+                <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">
+                  {t(`qcand.reason.${r.item.reason}` as MessageKey, { ratio: r.item.ratio ?? '' })}
+                </span>
+              ) : null}
+              {r.item.blocked ? (
+                <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">
+                  {t('qcand.channel.blocked')}
+                </span>
+              ) : null}
+              {error ? (
+                <span className="mt-0.5 block text-body-xs text-red-600 dark:text-red-400">
+                  {t('qcand.channel.notConfirmed', { reason: error })}
+                </span>
+              ) : null}
+            </>
+          )
+        },
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        className: 'w-24',
+        align: 'end',
+        cell: (r) =>
+          canManage ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void ignoreChannelRow(r)}
+              >
+                {t('qcand.ignore')}
+              </Button>
+            </span>
+          ) : null,
+      },
+    ],
+    [t, canManage, selected, edits, rowErrors, busy, navigate, toggle, patch, ignoreChannelRow, cNRaw],
+  )
+
   const loading = data == null && loadError == null
 
   return (
@@ -328,279 +712,51 @@ export function QuantityOffersReviewPage({
         ) : (
           <>
           {rows.length ? (
-          <table className="w-full min-w-[860px] text-start text-body-md">
-            <thead className="sticky top-0 z-10 border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-[#141414]">
-              <tr>
-                <th className="w-10 px-3 py-2.5">
-                  {canManage ? (
-                    <Checkbox
-                      checked={allSelected}
-                      onCheckedChange={(v) => selectAll(Boolean(v))}
-                      aria-label={t('qcand.selectAllRows')}
-                    />
-                  ) : null}
-                </th>
-                <th className="px-3 py-2.5 text-start">{t('qcand.col.product')}</th>
-                <th className="px-3 py-2.5 text-start">{t('qcand.col.base')}</th>
-                <th className="w-20 px-3 py-2.5 text-start">{t('qcand.col.n')}</th>
-                <th className="px-3 py-2.5 text-start">{t('qcand.col.source')}</th>
-                <th className="px-3 py-2.5 text-start">{t('qcand.col.stock')}</th>
-                <th className="px-3 py-2.5 text-start">{t('qcand.col.check')}</th>
-                <th className="w-24 px-3 py-2.5" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
-              {rows.map((r) => {
-                const id = r.item.variantId
-                const n = nRaw(r)
-                const nOk = validN(n)
-                const base = baseOf(r)
-                const baseOptions = r.product.baseOptions.filter((o) => o.id !== id)
-                const error = rowErrors[r.product.productId]
-                return (
-                  <tr key={id} className={cn(r.item.blocked && 'opacity-70')}>
-                    <td className="px-3 py-2.5 align-top">
-                      {canManage ? (
-                        <Checkbox
-                          checked={selected.has(id) && !r.item.blocked}
-                          disabled={r.item.blocked}
-                          onCheckedChange={(v) => toggle(id, Boolean(v))}
-                          aria-label={t('qcand.selectRow', { title: `${r.product.productTitle} ${r.item.variantTitle}` })}
-                        />
-                      ) : null}
-                    </td>
-                    <td className="px-3 py-2.5 align-top">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/app/products/${r.product.productId}`)}
-                        title={t('qcand.openProduct')}
-                        className={cn('block max-w-[240px] truncate text-start font-medium underline-offset-2 hover:underline', dt.primary)}
-                      >
-                        {r.product.productTitle}
-                      </button>
-                      <span className={cn('block max-w-[240px] truncate text-button', dt.secondary)}>
-                        {r.item.variantTitle}
-                        {r.item.sku ? ` · ${r.item.sku}` : ''}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 align-top">
-                      {canManage && baseOptions.length > 1 ? (
-                        <FilterSelect
-                          className="h-8 max-w-[220px] rounded-lg border border-neutral-200 bg-white px-2.5 text-body-md dark:border-white/10 dark:bg-white/[0.04]"
-                          value={base}
-                          onValueChange={(next) => patch(id, { baseId: next })}
-                          aria-label={t('qcand.baseLabel')}
-                        >
-                          {baseOptions.map((o) => (
-                            <FilterSelectItem key={o.id} value={o.id}>
-                              {o.title}
-                              {o.sku ? ` · ${o.sku}` : ''}
-                            </FilterSelectItem>
-                          ))}
-                        </FilterSelect>
-                      ) : (
-                        <>
-                          <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.baseTitle}</span>
-                          <span className={cn('block max-w-[220px] truncate text-body-sm', dt.secondary)}>
-                            {r.item.baseProductId !== r.product.productId ? `${r.item.baseProductTitle} · ` : ''}
-                            {r.item.baseSku ?? ''}
-                          </span>
-                        </>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 align-top">
-                      {canManage ? (
-                        <Input
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={MAX_N}
-                          value={n}
-                          onChange={(e) => patch(id, { n: e.target.value })}
-                          aria-label={t('qcand.nLabel')}
-                          aria-invalid={!nOk}
-                          className={cn('h-8 w-16 px-2 text-body-md', !nOk && 'border-red-400')}
-                        />
-                      ) : (
-                        <span className={dt.nums}>×{n}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 align-top">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-700 dark:bg-white/10 dark:text-neutral-200">
-                            {t(`qcand.source.${r.item.source}` as MessageKey)}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-xs">{t(`qcand.sourceTip.${r.item.source}` as MessageKey)}</TooltipContent>
-                      </Tooltip>
-                    </td>
-                    <td className={cn('px-3 py-2.5 align-top', dt.nums)} title={t('qcand.mergeTip')}>
-                      {r.item.offerUnits > 0 && nOk ? t('qcand.mergeUnits', { units: r.item.offerUnits * Number(n) }) : '—'}
-                    </td>
-                    <td className="px-3 py-2.5 align-top">
-                      <span
-                        className={cn(
-                          'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
-                          r.item.status === 'ready'
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
-                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
-                        )}
-                      >
-                        {t(`qcand.status.${r.item.status}` as MessageKey)}
-                      </span>
-                      {r.item.reason ? (
-                        <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">
-                          {t(`qcand.reason.${r.item.reason}` as MessageKey, { ratio: r.item.ratio ?? '' })}
-                        </span>
-                      ) : null}
-                      {r.item.blocked ? <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">{t('qcand.blocked')}</span> : null}
-                      {error ? <span className="mt-0.5 block text-body-xs text-red-600 dark:text-red-400">{t('qcand.rowError', { reason: error })}</span> : null}
-                    </td>
-                    <td className="px-3 py-2.5 text-end align-top">
-                      {canManage ? (
-                        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void ignoreRow(r)}>
-                          {t('qcand.ignore')}
-                        </Button>
-                      ) : null}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+            <div className="p-2">
+              {canManage ? (
+                <div className="mb-2 flex items-center gap-2 px-1">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={(v) => selectAll(Boolean(v))}
+                    aria-label={t('qcand.selectAllRows')}
+                  />
+                  <span className={cn('text-body-sm', dt.secondary)}>{t('qcand.selectAllRows')}</span>
+                </div>
+              ) : null}
+              <DataTable
+                className="border-0 shadow-none"
+                rows={rows}
+                columns={erpReviewColumns}
+                rowKey={(r) => r.item.variantId}
+                pageSize={100}
+                aria-label={t('qcand.title')}
+              />
+            </div>
           ) : null}
           {channelRows.length ? (
-            <div className={cn(rows.length ? 'mt-6 border-t border-neutral-200 pt-3 dark:border-white/[0.08]' : '')}>
+            <div className={cn(rows.length ? 'mt-6 border-t border-neutral-200 pt-3 dark:border-white/[0.08]' : 'p-2')}>
               <div className="px-3 pb-2">
                 <h2 className={cn('text-heading-md', dt.primary)}>{t('qcand.channel.title')}</h2>
                 <p className={cn('mt-0.5 max-w-3xl text-body-sm', dt.secondary)}>{t('qcand.channel.subtitle')}</p>
               </div>
-              <table className="w-full min-w-[860px] text-start text-body-md">
-                <thead className="border-b border-neutral-200 bg-[#fafafa] text-body-xs uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-[#141414]">
-                  <tr>
-                    <th className="w-10 px-3 py-2.5">
-                      {canManage && !rows.length ? (
-                        <Checkbox checked={allSelected} onCheckedChange={(v) => selectAll(Boolean(v))} aria-label={t('qcand.selectAllRows')} />
-                      ) : null}
-                    </th>
-                    <th className="px-3 py-2.5 text-start">{t('qcand.col.product')}</th>
-                    <th className="px-3 py-2.5 text-start">{t('qcand.channel.colChannel')}</th>
-                    <th className="px-3 py-2.5 text-start">{t('qcand.channel.colBase')}</th>
-                    <th className="w-24 px-3 py-2.5 text-start" title={t('qcand.channel.unitsTip')}>
-                      {t('qcand.col.n')}
-                    </th>
-                    <th className="px-3 py-2.5 text-start">{t('qcand.col.source')}</th>
-                    <th className="px-3 py-2.5 text-start">{t('qcand.col.check')}</th>
-                    <th className="w-24 px-3 py-2.5" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
-                  {channelRows.map((r) => {
-                    const key = ckey(r)
-                    const n = cNRaw(r)
-                    const nOk = validN(n) && Number(n) >= 2
-                    const error = rowErrors[key]
-                    return (
-                      <tr key={key} className={cn(r.item.blocked && 'opacity-70')}>
-                        <td className="px-3 py-2.5 align-top">
-                          {canManage ? (
-                            <Checkbox
-                              checked={selected.has(key) && !r.item.blocked}
-                              disabled={r.item.blocked}
-                              onCheckedChange={(v) => toggle(key, Boolean(v))}
-                              aria-label={t('qcand.selectRow', { title: `${r.row.productTitle} ${r.item.channelTitle}` })}
-                            />
-                          ) : null}
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/app/products/${r.row.productId}`)}
-                            title={t('qcand.openProduct')}
-                            className={cn('block max-w-[240px] truncate text-start font-medium underline-offset-2 hover:underline', dt.primary)}
-                          >
-                            {r.row.productTitle}
-                          </button>
-                          <span className={cn('block max-w-[240px] truncate text-body-sm', dt.secondary)}>
-                            {r.item.connectionName}
-                            {r.row.sku ? ` · ${r.row.sku}` : ''}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.channelTitle}</span>
-                          <span className={cn('block text-body-sm', dt.secondary, dt.nums)}>
-                            {r.item.channelPrice == null ? '—' : formatMoney(r.item.channelPrice)}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          <span className={cn('block max-w-[220px] truncate', dt.primary)}>{r.item.baseTitle}</span>
-                          <span className={cn('block text-body-sm', dt.secondary, dt.nums)}>
-                            {r.item.basePrice == null ? '—' : formatMoney(r.item.basePrice)}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          {canManage ? (
-                            <Input
-                              type="number"
-                              inputMode="numeric"
-                              min={2}
-                              max={MAX_N}
-                              value={n}
-                              onChange={(e) => patch(key, { n: e.target.value })}
-                              aria-label={t('qcand.channel.unitsLabel')}
-                              aria-invalid={!nOk}
-                              className={cn('h-8 w-16 px-2 text-body-md', !nOk && 'border-red-400')}
-                            />
-                          ) : (
-                            <span className={dt.nums}>×{n}</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span className="inline-flex rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-700 dark:bg-white/10 dark:text-neutral-200">
-                                {t(`qcand.source.${r.item.source}` as MessageKey)}
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-xs">{t(`qcand.sourceTip.${r.item.source}` as MessageKey)}</TooltipContent>
-                          </Tooltip>
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          <span
-                            className={cn(
-                              'inline-flex rounded-md px-1.5 py-0.5 text-body-xs',
-                              r.item.status === 'ready'
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
-                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
-                            )}
-                          >
-                            {t(`qcand.status.${r.item.status}` as MessageKey)}
-                          </span>
-                          {r.item.reason ? (
-                            <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">
-                              {t(`qcand.reason.${r.item.reason}` as MessageKey, { ratio: r.item.ratio ?? '' })}
-                            </span>
-                          ) : null}
-                          {r.item.blocked ? (
-                            <span className="mt-0.5 block text-body-xs text-amber-700 dark:text-amber-300">{t('qcand.channel.blocked')}</span>
-                          ) : null}
-                          {error ? (
-                            <span className="mt-0.5 block text-body-xs text-red-600 dark:text-red-400">{t('qcand.channel.notConfirmed', { reason: error })}</span>
-                          ) : null}
-                        </td>
-                        <td className="px-3 py-2.5 text-end align-top">
-                          {canManage ? (
-                            <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void ignoreChannelRow(r)}>
-                              {t('qcand.ignore')}
-                            </Button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+              {canManage && !rows.length ? (
+                <div className="mb-2 flex items-center gap-2 px-3">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={(v) => selectAll(Boolean(v))}
+                    aria-label={t('qcand.selectAllRows')}
+                  />
+                  <span className={cn('text-body-sm', dt.secondary)}>{t('qcand.selectAllRows')}</span>
+                </div>
+              ) : null}
+              <DataTable
+                className="border-0 shadow-none"
+                rows={channelRows}
+                columns={channelReviewColumns}
+                rowKey={(r) => ckey(r)}
+                pageSize={100}
+                aria-label={t('qcand.channel.title')}
+              />
             </div>
           ) : null}
           </>

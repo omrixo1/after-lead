@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Download, Search, X } from 'lucide-react'
 
@@ -18,6 +18,7 @@ import {
 import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 import { cn } from '@/lib/utils'
 import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
 import { formatAppDateTime } from '@/lib/date-format'
@@ -169,6 +170,121 @@ export function MovementsPage() {
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const chrome = useStickyTableChrome()
 
+  const columns = useMemo<Array<DataTableColumn<TenantMovementRow>>>(
+    () => [
+      {
+        id: 'date',
+        header: t('products.movements.col.date'),
+        sortValue: (r) => r.createdAt,
+        cell: (r) => (
+          <span className={cn('whitespace-nowrap', dt.nums, dt.secondary)}>
+            {formatAppDateTime(r.createdAt)}
+          </span>
+        ),
+      },
+      {
+        id: 'product',
+        header: t('products.movements.col.product'),
+        hasSubtitle: true,
+        cell: (r) => {
+          const sub =
+            r.variantTitle && !/^default(\s*title)?$/i.test(r.variantTitle.trim()) ? r.variantTitle : null
+          const subtitle = [sub, r.sku].filter(Boolean).join(' · ') || undefined
+          return (
+            <DataTableIdentity
+              name={
+                <Link
+                  to={`/app/products/${r.productId}`}
+                  className="font-medium hover:underline"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {r.productTitle}
+                </Link>
+              }
+              subtitle={subtitle}
+            />
+          )
+        },
+      },
+      {
+        id: 'warehouse',
+        header: t('products.movements.col.warehouse'),
+        secondary: true,
+        cell: (r) => <span className={dt.secondary}>{r.warehouseName ?? '—'}</span>,
+      },
+      {
+        id: 'type',
+        header: t('products.movements.col.type'),
+        cell: (r) => (
+          <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs dark:bg-white/10">
+            {movementTypeLabel(t, r.type)}
+          </span>
+        ),
+      },
+      {
+        id: 'qty',
+        header: t('products.movements.col.qty'),
+        align: 'end',
+        sortValue: (r) => r.qty,
+        cell: (r) => (
+          <span
+            className={cn(
+              'font-semibold',
+              r.qty > 0
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : r.qty < 0
+                  ? 'text-red-600 dark:text-red-400'
+                  : '',
+            )}
+          >
+            {r.qty > 0 ? `+${r.qty}` : r.qty}
+          </span>
+        ),
+      },
+      {
+        id: 'stockAfter',
+        header: t('products.movements.col.stockAfter'),
+        align: 'end',
+        sortValue: (r) => r.stockAfter ?? 0,
+        cell: (r) => r.stockAfter ?? '—',
+      },
+      {
+        id: 'reason',
+        header: t('products.movements.col.reason'),
+        secondary: true,
+        cell: (r) => (
+          <span className={cn('max-w-[160px] truncate', dt.secondary)}>
+            {localizeStoredReason(r, t) || '—'}
+          </span>
+        ),
+      },
+      {
+        id: 'user',
+        header: t('products.movements.col.user'),
+        secondary: true,
+        cell: (r) => <span className={dt.secondary}>{r.actorName ?? '—'}</span>,
+      },
+      {
+        id: 'order',
+        header: t('products.movements.col.order'),
+        secondary: true,
+        cell: (r) =>
+          r.orderId ? (
+            <Link
+              to={`/app/orders?order=${r.orderId}`}
+              className="font-medium text-[var(--brand-orange)] hover:underline"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {formatOrderRef(r.orderRef, r.orderId)}
+            </Link>
+          ) : (
+            <span className={dt.secondary}>—</span>
+          ),
+      },
+    ],
+    [t],
+  )
+
   return (
     <StickyTableShell
       className={cn('relative min-h-0 flex-1 bg-surface-1 antialiased', dt.primary)}
@@ -306,105 +422,16 @@ export function MovementsPage() {
                 </div>
               }
             >
-              <div className="overflow-x-auto overflow-y-clip">
-                <table className="w-full text-start text-[12.5px]">
-                  <thead data-dt-column-header className="bg-[#fafafa] dark:bg-[#2a2a2a]">
-                    <tr className="text-body-xs uppercase tracking-[0.04em] text-neutral-500">
-                      <th className="px-3.5 py-2.5 font-medium">{t('products.movements.col.date')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.product')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.warehouse')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.type')}</th>
-                      <th className="px-3 py-2.5 text-end font-medium">{t('products.movements.col.qty')}</th>
-                      <th className="px-3 py-2.5 text-end font-medium">{t('products.movements.col.stockAfter')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.reason')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('products.movements.col.user')}</th>
-                      <th className="px-3.5 py-2.5 font-medium">{t('products.movements.col.order')}</th>
-                    </tr>
-                  </thead>
-                </table>
-              </div>
+              <DataTable
+                className="rounded-none border-0 shadow-none"
+                rows={items}
+                columns={columns}
+                rowKey={(r) => r.id}
+                pageSize={pageSize}
+                emptyTitle={t('products.movements.empty')}
+                aria-label={t('nav.products.movements')}
+              />
             </StickyChromeFrame>
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-[12.5px]">
-                <tbody>
-              {items.map((r) => (
-                <tr
-                  key={r.id}
-                  className="border-t border-neutral-100 dark:border-white/[0.06]"
-                >
-                  <td className={cn('whitespace-nowrap px-3.5 py-2.5 tabular-nums', dt.nums, dt.secondary)}>
-                    {formatAppDateTime(r.createdAt)}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <Link
-                      to={`/app/products/${r.productId}`}
-                      className="font-medium hover:underline"
-                    >
-                      {r.productTitle}
-                    </Link>
-                    {(() => {
-                      const sub =
-                        r.variantTitle && !/^default(\s*title)?$/i.test(r.variantTitle.trim())
-                          ? r.variantTitle
-                          : null
-                      const bits = [sub, r.sku].filter(Boolean)
-                      return bits.length ? (
-                        <p className={cn('text-body-xs', dt.secondary)}>{bits.join(' · ')}</p>
-                      ) : null
-                    })()}
-                  </td>
-                  <td className={cn('px-3 py-2.5 text-body-sm', dt.secondary)}>
-                    {r.warehouseName ?? '—'}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs dark:bg-white/10">
-                      {movementTypeLabel(t, r.type)}
-                    </span>
-                  </td>
-                  <td
-                    className={cn(
-                      'px-3 py-2.5 text-end tabular-nums font-semibold',
-                      dt.nums,
-                      r.qty > 0
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : r.qty < 0
-                          ? 'text-red-600 dark:text-red-400'
-                          : '',
-                    )}
-                  >
-                    {r.qty > 0 ? `+${r.qty}` : r.qty}
-                  </td>
-                  <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums)}>
-                    {r.stockAfter ?? '—'}
-                  </td>
-                  <td className={cn('max-w-[160px] truncate px-3 py-2.5', dt.secondary)}>
-                    {localizeStoredReason(r, t) || '—'}
-                  </td>
-                  <td className={cn('px-3 py-2.5', dt.secondary)}>{r.actorName ?? '—'}</td>
-                  <td className="px-3.5 py-2.5">
-                    {r.orderId ? (
-                      <Link
-                        to={`/app/orders?order=${r.orderId}`}
-                        className="font-medium text-[var(--brand-orange)] hover:underline"
-                      >
-                        {formatOrderRef(r.orderRef, r.orderId)}
-                      </Link>
-                    ) : (
-                      <span className={dt.secondary}>—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {!items.length ? (
-                <tr>
-                  <td colSpan={8} className={cn('px-3 py-10 text-center text-body-md', dt.secondary)}>
-                    {t('products.movements.empty')}
-                  </td>
-                </tr>
-              ) : null}
-                </tbody>
-              </table>
-            </div>
           </>
         )}
       </div>
