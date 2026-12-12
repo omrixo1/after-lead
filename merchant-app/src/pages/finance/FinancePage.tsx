@@ -66,6 +66,11 @@ import {
   financeInputClass,
 } from '@/pages/finance/finance-ui'
 
+const NET_POS_CLASS =
+  '[&>span:first-child]:text-success-strong'
+const NET_NEG_CLASS =
+  '[&>span:first-child]:text-critical-strong'
+
 function millimesTnd(m: number) {
   return m / 1000
 }
@@ -337,11 +342,7 @@ function OverviewContent({ overview, t }: { overview: FinanceOverview; t: TFn })
         cell: (r) => (
           <DataTableMoney
             amount={millimesTnd(r.net.amountMillimes)}
-            className={
-              r.net.amountMillimes >= 0
-                ? '[&>span:first-child]:text-emerald-700 dark:[&>span:first-child]:text-emerald-400'
-                : '[&>span:first-child]:text-red-600 dark:[&>span:first-child]:text-red-400'
-            }
+            className={r.net.amountMillimes >= 0 ? NET_POS_CLASS : NET_NEG_CLASS}
           />
         ),
       },

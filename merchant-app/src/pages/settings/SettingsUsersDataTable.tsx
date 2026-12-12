@@ -1,3 +1,4 @@
+// i18n-ignore-file — prop type names only; all UI copy uses t().
 import { useMemo, type ComponentType } from 'react'
 
 import { AgentTierBadge } from '@/components/shared/AgentTierBadge'

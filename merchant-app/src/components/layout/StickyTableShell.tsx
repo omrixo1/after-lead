@@ -104,7 +104,7 @@ export function StickyChromeFrame({
 }: {
   chrome: StickyTableChrome
   toolbar: ReactNode
-  /** Column header row(s) — typically a `<table><thead/></table>` or Finance thead. */
+  /** Column header row(s) — typically a thead chrome strip (prefer DataTable). */
   children: ReactNode
   className?: string
 }) {
