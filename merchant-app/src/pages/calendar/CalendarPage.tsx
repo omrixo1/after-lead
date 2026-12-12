@@ -7,8 +7,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { CalendarAllDayChip, CalendarEventBlock } from '@/components/calendar/CalendarEventBlock'
 import { CalendarEventModal, type EventDraft } from '@/components/calendar/CalendarEventModal'
+import {
+  CalendarQuickCreate,
+  type QuickCreateState,
+} from '@/components/calendar/CalendarQuickCreate'
 import { CalendarPopover } from '@/components/calendar/CalendarPopover'
 import '@/components/calendar/calendar.css'
+import '@/components/calendar/event-modal.css'
 import { TONE_CLASS, toneBarClass } from '@/components/calendar/calendar-tones'
 import { useShellLayoutMode } from '@/components/layout/use-breakpoint'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -155,8 +160,12 @@ export function CalendarPage() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [modalStart, setModalStart] = useState<string | undefined>()
+  const [modalEnd, setModalEnd] = useState<string | undefined>()
+  const [modalExpanded, setModalExpanded] = useState(false)
   const [editing, setEditing] = useState<CalendarEventDto | null>(null)
   const [popover, setPopover] = useState<{ event: CalendarEventDto; x: number; y: number } | null>(null)
+  const [quick, setQuick] = useState<QuickCreateState | null>(null)
+  const [modalSeedTitle, setModalSeedTitle] = useState<string | undefined>()
   const gridRef = useRef<HTMLDivElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
 
@@ -180,15 +189,17 @@ export function CalendarPage() {
     return { from, to: addTunisDays(from, days) }
   }, [cursor, view])
 
+  const qKey = scope
+    ? queryKeys.calendar.range(scope, {
+        from: range.from.toISOString(),
+        to: range.to.toISOString(),
+        sources: fetchSources.join(','),
+        boutiqueId: boutiqueId ?? null,
+      })
+    : (['calendar', 'idle'] as const)
+
   const q = useQuery({
-    queryKey: scope
-      ? queryKeys.calendar.range(scope, {
-          from: range.from.toISOString(),
-          to: range.to.toISOString(),
-          sources: fetchSources.join(','),
-          boutiqueId: boutiqueId ?? null,
-        })
-      : ['calendar', 'idle'],
+    queryKey: qKey,
     enabled: Boolean(token && scope),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
@@ -332,6 +343,8 @@ export function CalendarPage() {
   const saveMut = useMutation({
     mutationFn: async (draft: EventDraft) => {
       if (!token) throw new Error('auth')
+      const recurrenceFreq =
+        draft.recurrenceFreq === 'weekdays' ? 'weekly' : draft.recurrenceFreq
       const body = {
         title: draft.title,
         description: draft.description || null,
@@ -339,23 +352,62 @@ export function CalendarPage() {
         endAt: draft.kind === 'task' ? null : new Date(draft.endAt).toISOString(),
         allDay: draft.allDay,
         calendar: draft.calendar,
-        recurrenceFreq: draft.recurrenceFreq,
+        recurrenceFreq,
         reminderMinutes: draft.reminderMinutes,
         colour: draft.colour,
         kind: draft.kind,
         location: draft.location || null,
+        visibility: draft.visibility,
+        attendeeMembershipIds: draft.attendeeMembershipIds,
+        boutiqueId: draft.boutiqueId,
+        taskDone: draft.taskDone,
       }
       if (editing?.href?.kind === 'event') {
         return updateCalendarEvent(token, eventRawId(editing.href.id || editing.id), body)
       }
       return createCalendarEvent(token, body)
     },
+    onMutate: async (draft) => {
+      await qc.cancelQueries({ queryKey: qKey })
+      const prev = qc.getQueryData<typeof q.data>(qKey)
+      const optimisticId = `optimistic:${Date.now()}`
+      const optimistic: CalendarEventDto = {
+        id: optimisticId,
+        source: draft.calendar === 'team' ? 'team' : 'personal',
+        tone: draft.colour,
+        colour: draft.colour,
+        title: draft.title || t('calendar.untitled'),
+        start: new Date(draft.startAt).toISOString(),
+        end: draft.kind === 'task' ? null : new Date(draft.endAt).toISOString(),
+        allDay: draft.allDay,
+        editable: true,
+        kind: draft.kind,
+        taskDone: draft.taskDone,
+        calendar: draft.calendar,
+        description: draft.description,
+        location: draft.location,
+        reminderMinutes: draft.reminderMinutes,
+        attendeeMembershipIds: draft.attendeeMembershipIds,
+        visibility: draft.visibility,
+        href: { kind: 'event', id: optimisticId },
+      }
+      qc.setQueryData(qKey, (old: typeof q.data) => {
+        if (!old) return old
+        return { ...old, events: [...old.events, optimistic] }
+      })
+      return { prev, optimisticId }
+    },
     onSuccess: () => {
       toast.success(t('calendar.saved'))
       setModalOpen(false)
+      setQuick(null)
+      setEditing(null)
       void q.refetch()
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error, _d, ctx) => {
+      if (ctx?.prev) qc.setQueryData(qKey, ctx.prev)
+      toast.error(err.message || t('calendar.saveFailed'))
+    },
   })
 
   const deleteMut = useMutation({
@@ -491,7 +543,6 @@ export function CalendarPage() {
         <div className="flex flex-col">
           {ALL_CALENDAR_SOURCES.map((s) => {
             const on = sources.includes(s)
-            const dim = s === 'personal' || s === 'team'
             return (
               <button
                 key={s}
@@ -499,10 +550,7 @@ export function CalendarPage() {
                 className={cn('cal-src', !on && 'is-off')}
                 onClick={() => toggleSource(s)}
               >
-                <span
-                  className={cn('cal-chk', sourceChkClass(s), !on && 'off')}
-                  style={dim && on ? { opacity: 0.75 } : undefined}
-                >
+                <span className={cn('cal-chk', sourceChkClass(s), !on && 'off')}>
                   {on ? <CalCheckSvg /> : null}
                 </span>
                 {t(SOURCE_LABEL[s])}
@@ -639,6 +687,19 @@ export function CalendarPage() {
                 cursor={cursor}
                 events={events}
                 onOpen={(e, ev) => openPopover(e, ev.clientX, ev.clientY)}
+                onDayClick={(day, anchor) => {
+                  const start = startOfTunisDay(day)
+                  const end = addTunisDays(start, 1)
+                  setPopover(null)
+                  setEditing(null)
+                  setQuick({
+                    startIso: start.toISOString(),
+                    endIso: end.toISOString(),
+                    allDay: true,
+                    x: anchor.x,
+                    y: anchor.y,
+                  })
+                }}
                 locale={dateLocale}
                 moreLabel={(n) => t('calendar.more', { n })}
               />
@@ -661,12 +722,23 @@ export function CalendarPage() {
                 callHours={callHours}
                 selectedId={selectedId}
                 onOpen={(e, pe) => openPopover(e, pe.clientX, pe.clientY)}
-                onSlotClick={(iso) => {
+                onSlotClick={(iso, endIso, anchor) => {
                   setPopover(null)
                   setEditing(null)
-                  setModalStart(iso)
-                  setModalOpen(true)
+                  const end = endIso ?? new Date(new Date(iso).getTime() + 60 * 60_000).toISOString()
+                  setQuick({
+                    startIso: iso,
+                    endIso: end,
+                    allDay: false,
+                    x: anchor?.x ?? 160,
+                    y: anchor?.y ?? 160,
+                  })
                 }}
+                ghost={
+                  quick
+                    ? { startIso: quick.startIso, endIso: quick.endIso, title: t('calendar.untitled') }
+                    : null
+                }
                 onMoveResize={(ev, startAt, endAt) => {
                   if (!ev.editable) return
                   moveMut.mutate({ id: eventRawId(ev.href?.id || ev.id), startAt, endAt })
@@ -774,14 +846,76 @@ export function CalendarPage() {
         </PopoverContent>
       </Popover>
 
+      {quick ? (
+        <CalendarQuickCreate
+          state={quick}
+          calendarLabel={t('calendar.source.personal')}
+          busy={saveMut.isPending}
+          onClose={() => setQuick(null)}
+          onSave={async (title) => {
+            const draft: EventDraft = {
+              title,
+              description: '',
+              startAt: (() => {
+                const d = new Date(quick.startIso)
+                const pad = (n: number) => String(n).padStart(2, '0')
+                return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+              })(),
+              endAt: (() => {
+                const d = new Date(quick.endIso)
+                const pad = (n: number) => String(n).padStart(2, '0')
+                return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+              })(),
+              allDay: quick.allDay,
+              calendar: 'personal',
+              recurrenceFreq: 'none',
+              reminderMinutes: [15],
+              colour: 'info',
+              kind: 'event',
+              location: '',
+              visibility: 'team',
+              attendeeMembershipIds: [],
+              boutiqueId: null,
+              taskDone: false,
+            }
+            await saveMut.mutateAsync(draft)
+            setQuick(null)
+          }}
+          onMoreOptions={(title) => {
+            setModalStart(quick.startIso)
+            setModalEnd(quick.endIso)
+            setModalSeedTitle(title || undefined)
+            setEditing(null)
+            setQuick(null)
+            setModalOpen(true)
+          }}
+        />
+      ) : null}
+
       <CalendarEventModal
         open={modalOpen}
-        onOpenChange={setModalOpen}
+        onOpenChange={(o) => {
+          setModalOpen(o)
+          if (!o) {
+            setModalEnd(undefined)
+            setModalSeedTitle(undefined)
+            setModalExpanded(false)
+          }
+        }}
         initialStart={modalStart}
+        initialEnd={modalEnd}
+        initialTitle={modalSeedTitle}
         editing={editing}
+        visibleEvents={events}
         busy={saveMut.isPending}
+        expanded={modalExpanded}
+        onToggleExpand={() => setModalExpanded((v) => !v)}
         onSave={async (d) => {
           await saveMut.mutateAsync(d)
+        }}
+        onDuplicate={async (d) => {
+          setEditing(null)
+          await saveMut.mutateAsync({ ...d, title: `${d.title}` })
         }}
         onDelete={
           editing?.editable
@@ -928,16 +1062,22 @@ function TimeGrid({
   onMoveResize,
   locale,
   allDayLabel,
+  ghost,
 }: {
   days: Date[]
   events: CalendarEventDto[]
   callHours?: { start: string; end: string; workDays: string[] }
   selectedId: string | null
   onOpen: (e: CalendarEventDto, pe: React.MouseEvent) => void
-  onSlotClick: (iso: string) => void
+  onSlotClick: (
+    iso: string,
+    endIso?: string,
+    anchor?: { x: number; y: number },
+  ) => void
   onMoveResize?: (e: CalendarEventDto, startAt: string, endAt: string | null) => void
   locale: string
   allDayLabel: string
+  ghost?: { startIso: string; endIso: string; title: string } | null
 }) {
   const slots = ((GRID_END_H - GRID_START_H) * 60) / SLOT_MIN
   const slotPx = GRID_ROW_PX / 2
@@ -1124,10 +1264,57 @@ function TimeGrid({
                   type="button"
                   className="absolute inset-x-0 z-0"
                   style={{ top: i * slotPx, height: slotPx }}
-                  onClick={() => onSlotClick(tunisIsoAt(d, i * SLOT_MIN))}
+                  onPointerDown={(pe) => {
+                    if (pe.button !== 0) return
+                    pe.preventDefault()
+                    const colEl = pe.currentTarget.parentElement as HTMLElement | null
+                    const startSlot = i
+                    const startIso = tunisIsoAt(d, startSlot * SLOT_MIN)
+                    let endSlot = startSlot
+                    let moved = false
+                    const onMove = (ev: PointerEvent) => {
+                      if (!colEl) return
+                      const rect = colEl.getBoundingClientRect()
+                      const rel = Math.max(
+                        0,
+                        Math.min(slots - 1, Math.floor((ev.clientY - rect.top) / slotPx)),
+                      )
+                      if (Math.abs(rel - startSlot) > 0) moved = true
+                      endSlot = Math.max(startSlot, rel)
+                    }
+                    const onUp = (ev: PointerEvent) => {
+                      window.removeEventListener('pointermove', onMove)
+                      window.removeEventListener('pointerup', onUp)
+                      // Click → 1 h; drag → selected span (inclusive end slot).
+                      const endExclusive = moved ? endSlot + 1 : startSlot + 60 / SLOT_MIN
+                      const endIso = tunisIsoAt(d, Math.min(slots, endExclusive) * SLOT_MIN)
+                      onSlotClick(startIso, endIso, { x: ev.clientX, y: ev.clientY })
+                    }
+                    window.addEventListener('pointermove', onMove)
+                    window.addEventListener('pointerup', onUp)
+                  }}
                   aria-label=""
                 />
               ))}
+              {ghost && tunisDateKey(new Date(ghost.startIso)) === key
+                ? (() => {
+                    const topMin = Math.max(0, minutesFromGridStart(new Date(ghost.startIso)))
+                    const dur = Math.max(
+                      SLOT_MIN,
+                      (new Date(ghost.endIso).getTime() - new Date(ghost.startIso).getTime()) / 60000,
+                    )
+                    const topPx = (topMin / 60) * GRID_ROW_PX + 1
+                    const hPx = Math.max(26, (dur / 60) * GRID_ROW_PX - 3)
+                    return (
+                      <div className="cal-ghost" style={{ top: topPx, height: hPx }}>
+                        <b>{ghost.title}</b>
+                        {formatTimeHm(new Date(ghost.startIso), locale)}
+                        {' – '}
+                        {formatTimeHm(new Date(ghost.endIso), locale)}
+                      </div>
+                    )
+                  })()
+                : null}
               {callHours ? (
                 <>
                   <div className="cal-shade" style={{ top: 0, height: Math.max(0, shadeTopPx), opacity: 0.6 }} />
@@ -1216,12 +1403,14 @@ function MonthView({
   cursor,
   events,
   onOpen,
+  onDayClick,
   locale,
   moreLabel,
 }: {
   cursor: Date
   events: CalendarEventDto[]
   onOpen: (e: CalendarEventDto, ev: React.MouseEvent) => void
+  onDayClick?: (day: Date, anchor: { x: number; y: number }) => void
   locale: string
   moreLabel: (n: number) => string
 }) {
@@ -1235,7 +1424,14 @@ function MonthView({
         const shown = dayEv.slice(0, 3)
         const more = dayEv.length - shown.length
         return (
-          <div key={key} className="min-h-[100px] bg-[color:var(--cal-card)] p-1.5">
+          <div
+            key={key}
+            className="min-h-[100px] cursor-pointer bg-[color:var(--cal-card)] p-1.5"
+            onClick={(ev) => {
+              if ((ev.target as HTMLElement).closest('button,a')) return
+              onDayClick?.(d, { x: ev.clientX, y: ev.clientY })
+            }}
+          >
             <p className="mb-1 text-[11px] text-[color:var(--cal-ink3)]"> // typography-ignore — calendar mockup
               {new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: CALENDAR_TZ }).format(d)}
             </p>

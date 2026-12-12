@@ -101,6 +101,8 @@ export function createCalendarEvent(
     colour?: CalendarTone
     visibility?: 'private' | 'team'
     kind?: 'event' | 'task'
+    boutiqueId?: string | null
+    taskDone?: boolean
   },
 ) {
   return apiFetch<CalendarEventDto>('/calendar/events', {
