@@ -712,25 +712,200 @@ export function AnalyticsHubSkeleton() {
   )
 }
 
-/** POS vente : grille produits + panier. */
-export function PosSellSkeleton() {
+/** Produits › Stock — onglets + en-tête + 4 KPI + filtres + tableau 9 colonnes. */
+export function StockInventorySkeleton() {
   return (
-    <Root className="grid h-full min-h-[70vh] gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,360px)]">
-      <div className="space-y-3">
-        <Field className="h-11 w-full" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <Card key={i} className="flex h-28 flex-col justify-end gap-2.5 p-3">
-              <SkeletonBar width={skeletonBarWidth(i)} />
-              <SkeletonBar width={56} />
+    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <SkeletonTabs count={4} />
+      <div className="mb-1 flex shrink-0 flex-wrap items-start justify-between gap-3">
+        <div className="space-y-2 pt-1">
+          <SkeletonBar value width={160} />
+          <SkeletonBar width={280} className="max-w-full" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Field className="h-9 w-40" />
+          <Field className="h-9 w-28" />
+          <Field className="h-9 w-24" />
+        </div>
+      </div>
+      <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i} className="px-3 py-2.5">
+            <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
+            <SkeletonBar value width={48} className="mt-2" />
+          </Card>
+        ))}
+      </div>
+      <Card className="min-h-0 flex-1 overflow-hidden p-0">
+        <div className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle px-3 py-2.5">
+          <Field className="h-9 min-w-[200px] flex-1" />
+          <Field className="h-8 w-32" />
+          <Field className="h-8 w-28" />
+        </div>
+        <div className="p-3">
+          <SkeletonTable
+            rows={8}
+            columnWidths={['40px', '2fr', '1fr', '90px', '90px', '90px', '90px', '80px', '40px', '40px']}
+            cellKinds={['icon', 'long', 'medium', 'money', 'money', 'money', 'money', 'short', 'icon', 'icon']}
+            doubleLineColumns={[1]}
+            className="rounded-none shadow-none"
+          />
+        </div>
+      </Card>
+    </Root>
+  )
+}
+
+/** Produits › Catalogue — titre + onglets + 4 KPI + tableau produits. */
+export function CatalogWorkspaceSkeleton() {
+  return (
+    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <div className="flex h-9 shrink-0 items-center justify-between gap-3">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <SkeletonBar value width={120} />
+          <SkeletonBar width={72} className="h-4" />
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Field className="h-8 w-24" />
+          <Field className="h-8 w-28" />
+        </div>
+      </div>
+      <SkeletonTabs count={6} />
+      <Card className="shrink-0 overflow-hidden p-0">
+        <div className="grid grid-cols-2 divide-x divide-surface-border-subtle lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="space-y-2 px-4 py-3">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
+              <SkeletonBar value width={40} />
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card className="min-h-0 flex-1 overflow-hidden p-0">
+        <div className="flex h-11 items-center gap-2 border-b border-surface-border-subtle px-3">
+          <Field className="h-8 min-w-[12rem] flex-1" />
+          <Field className="h-8 w-32" />
+          <Field className="h-8 w-28" />
+        </div>
+        <SkeletonTable
+          rows={8}
+          columnWidths={['48px', '28%', '100px', '18%', '120px', '12%', '72px', '48px']}
+          cellKinds={['icon', 'long', 'short', 'medium', 'money', 'short', 'icon', 'icon']}
+          doubleLineColumns={[1]}
+          className="rounded-none shadow-none"
+        />
+      </Card>
+    </Root>
+  )
+}
+
+/** Produits › Achats — onglets + actions + 4 KPI + tableau fournisseurs. */
+export function PurchasingWorkspaceSkeleton() {
+  return (
+    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <SkeletonTabs count={2} />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Field className="h-8 w-36" />
+        <Field className="h-8 w-28" />
+      </div>
+      <Card className="overflow-hidden p-0">
+        <div className="grid grid-cols-2 sm:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className={cn('space-y-2 px-3.5 py-3', i > 0 && 'border-s border-surface-border-subtle')}
+            >
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
+              <SkeletonBar value width={56} />
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card className="min-h-0 flex-1 overflow-hidden p-0">
+        <div className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle p-4">
+          <Field className="h-9 min-w-[12rem] flex-1" />
+          <Field className="h-8 w-32" />
+          <Field className="h-8 w-28" />
+        </div>
+        <SkeletonTable
+          rows={8}
+          columnWidths={['1.6fr', '1fr', '1fr', '1fr', '96px', '96px', '1fr', '40px']}
+          cellKinds={['medium', 'short', 'short', 'short', 'money', 'money', 'short', 'icon']}
+          doubleLineColumns={[0]}
+          className="rounded-none shadow-none"
+        />
+      </Card>
+    </Root>
+  )
+}
+
+/** Entrepôt › Préparation — bannière + onglets + corps vague (KPI + tableau). */
+export function WmsPreparationSkeleton({ banner = true }: { banner?: boolean }) {
+  return (
+    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      {banner ? (
+        <div className="min-h-10 shrink-0 rounded-xl border border-surface-border bg-surface-2 px-3 py-2">
+          <SkeletonBar width="72%" className="max-w-md" />
+        </div>
+      ) : null}
+      <SkeletonTabs count={4} />
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-2">
+            <SkeletonBar value width={176} />
+            <SkeletonBar width={240} className="max-w-full" />
+          </div>
+          <div className="flex gap-2">
+            <Field className="h-8 w-24" />
+            <Field className="h-8 w-28" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Card key={i} className="px-3 py-2.5">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
+              <SkeletonBar value width={32} className="mt-2" />
             </Card>
           ))}
         </div>
+        <Card className="min-h-0 flex-1 overflow-hidden p-0">
+          <div className="border-b border-surface-border-subtle px-4 py-2">
+            <SkeletonBar width={120} />
+          </div>
+          <SkeletonTable
+            rows={8}
+            columnWidths={['1.4fr', '1fr', '88px', '1fr', '72px']}
+            cellKinds={['medium', 'short', 'short', 'short', 'short']}
+            className="rounded-none shadow-none"
+          />
+        </Card>
       </div>
-      <Card className="space-y-4 p-4">
-        <SkeletonBar width={112} />
-        <SkeletonText lines={4} />
-      </Card>
+    </Root>
+  )
+}
+
+/** POS vente : grille produits + panier (zone contenu uniquement, pas la sidebar POS). */
+export function PosSellSkeleton() {
+  return (
+    <Root className="flex min-h-0 flex-1 flex-col [--skeleton-delay:0ms]">
+      <div className="mb-3 h-11 shrink-0 border-b border-neutral-200/90 bg-surface-2 dark:border-neutral-800" />
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,360px)]">
+        <div className="space-y-3">
+          <Field className="h-11 w-full" />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <Card key={i} className="flex h-28 flex-col justify-end gap-2.5 p-3">
+                <SkeletonBar width={skeletonBarWidth(i)} />
+                <SkeletonBar width={56} />
+              </Card>
+            ))}
+          </div>
+        </div>
+        <Card className="space-y-4 p-4">
+          <SkeletonBar width={112} />
+          <SkeletonText lines={4} />
+        </Card>
+      </div>
     </Root>
   )
 }

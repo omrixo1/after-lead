@@ -167,6 +167,7 @@ type Props = {
   onPackageOpenChange: (v: boolean) => void
   packageOpenDefault?: boolean
   stockLines?: StockLine[]
+  stockPreviewLoading?: boolean
   shipBusy?: boolean
   onAction: (action: OrderAction, orderId: string) => void
   onCarrierActionDone?: () => void
@@ -231,7 +232,13 @@ function Card({
 
 function OrderDrawerSkeleton({ narrow }: { narrow: boolean }) {
   return (
-    <div className={cn(skeletonRootClass, 'grid flex-1 gap-3 overflow-hidden p-4', narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px]')}>
+    <div
+      className={cn(
+        skeletonRootClass,
+        'grid flex-1 gap-3 overflow-hidden p-4',
+        narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px]',
+      )}
+    >
       <div className={cn('col-span-full rounded-xl bg-caution-soft/40 p-3', 'min-h-[64px]')}>
         <SkeletonBar width="60%" className="mb-2" />
         <SkeletonBar width="40%" />
@@ -301,6 +308,7 @@ export function OrderDrawer({
   onPackageOpenChange,
   packageOpenDefault = true,
   stockLines,
+  stockPreviewLoading = false,
   shipBusy,
   onAction,
   onCarrierActionDone,
@@ -521,6 +529,17 @@ export function OrderDrawer({
     parcelOnly && (order?.status === 'parcel' || (parcelWait?.length ?? 0) > 0)
   const showStockBanner =
     !parcelOnly && order?.status === 'stock' && Boolean(shortages?.length || order.stockHoldReason)
+  const reserveBannerSlot =
+    Boolean(order) &&
+    (showParcelBanner ||
+      showStockBanner ||
+      stockPreviewLoading ||
+      (detailLoading &&
+        (order?.status === 'stock' || order?.status === 'parcel' || PREPACK_STATUSES.has(order?.status ?? ''))))
+  const shelfParcels =
+    stockLines?.reduce((s, l) => s + (l.available ?? 0), 0) ?? 0
+  const shelfUnits =
+    stockLines?.reduce((s, l) => s + (l.shelfAvailable ?? l.available ?? 0), 0) ?? 0
 
   const parcelNeed = parcelWait?.reduce((s, w) => s + w.qty, 0) ?? 0
   const parcelReady = 0
@@ -615,7 +634,7 @@ export function OrderDrawer({
                 />
               </div>
 
-              <div className="mt-1 mb-3 flex flex-wrap items-center gap-2 text-body-sm text-content-secondary">
+              <div className="mb-3 flex min-h-5 flex-wrap items-center gap-2 text-body-sm text-content-secondary">
                 <span className="inline-block size-2 rounded-full bg-[#46a31c]" aria-hidden />
                 {metaShop ? <span>{metaShop}</span> : null}
                 {order.date ? (
@@ -638,28 +657,26 @@ export function OrderDrawer({
                 ) : null}
               </div>
 
-              {(order.externalChangedAt || detail?.externalChangedAt || detail?.probableDuplicate || (order.printCount ?? detail?.printCount ?? 0) > 1 || (parcelOnly && PREPACK_STATUSES.has(order.status))) && (
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {order.externalChangedAt || detail?.externalChangedAt ? (
-                    <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-body-xs text-warning-strong">
-                      {t('orderDrawer.changedOnShop')}
-                    </span>
-                  ) : null}
-                  {detail?.probableDuplicate ? (
-                    <span className="rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs text-caution-strong">
-                      {t('orderDrawer.probableDuplicate')}
-                    </span>
-                  ) : null}
-                  {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
-                    <span className="rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs text-info-strong">
-                      {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
-                    </span>
-                  ) : null}
-                  {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
-                    <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
-                  ) : null}
-                </div>
-              )}
+              <div className="mb-2 flex min-h-[22px] flex-wrap gap-1.5">
+                {order.externalChangedAt || detail?.externalChangedAt ? (
+                  <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-body-xs text-warning-strong">
+                    {t('orderDrawer.changedOnShop')}
+                  </span>
+                ) : null}
+                {detail?.probableDuplicate ? (
+                  <span className="rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs text-caution-strong">
+                    {t('orderDrawer.probableDuplicate')}
+                  </span>
+                ) : null}
+                {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
+                  <span className="rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs text-info-strong">
+                    {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
+                  </span>
+                ) : null}
+                {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
+                  <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
+                ) : null}
+              </div>
 
               {order.shipmentLastError ? (
                 <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-critical-strong">
@@ -704,8 +721,9 @@ export function OrderDrawer({
                   narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px] items-start',
                 )}
               >
-                {showParcelBanner || showStockBanner ? (
-                  <div className="col-span-full">
+                {reserveBannerSlot ? (
+                  <div className="col-span-full min-h-[72px]">
+                    {showParcelBanner || showStockBanner ? (
                     <Banner
                       tone="warning"
                       icon={Package}
@@ -757,6 +775,19 @@ export function OrderDrawer({
                         ) : undefined
                       }
                     />
+                    ) : stockPreviewLoading || detailLoading ? (
+                      <div
+                        className={cn(
+                          skeletonRootClass,
+                          'rounded-xl bg-caution-soft/40 px-3 py-3',
+                          'min-h-[64px] space-y-2',
+                        )}
+                        aria-hidden
+                      >
+                        <SkeletonBar width="62%" />
+                        <SkeletonBar width="44%" />
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -785,7 +816,10 @@ export function OrderDrawer({
                           <li
                             key={`${p.name}-${i}`}
                             className={cn(
-                              'grid grid-cols-[44px_1fr_auto_auto] items-center gap-3 py-2.5',
+                              'grid items-center gap-3 py-2.5',
+                              showStock
+                                ? 'grid-cols-[44px_1fr_minmax(4.5rem,auto)_auto]'
+                                : 'grid-cols-[44px_1fr_auto_auto]',
                               i > 0 && 'border-t border-surface-border-subtle',
                             )}
                           >
@@ -822,24 +856,30 @@ export function OrderDrawer({
                                 ) : null}
                               </div>
                             </div>
-                            {showStock && (p.stock?.available != null || p.stock?.label) ? (
-                              <div className="text-end text-body-xs text-content-secondary">
-                                {parcelOnly && p.stock?.available != null ? (
-                                  <>
-                                    <b className="block font-semibold text-caution-strong">
-                                      {t('orderDrawer.parcelStockShort', {
-                                        ready: 0,
-                                        need: Math.max(1, p.channelQty ?? 1),
-                                      })}
-                                    </b>
-                                    {p.stock.shelfAvailable != null
-                                      ? t('orderDrawer.stockAvailShort', { count: p.stock.shelfAvailable })
-                                      : null}
-                                  </>
-                                ) : p.stock?.available != null ? (
-                                  t('orderDrawer.stockAvailShort', { count: p.stock.available })
+                            {showStock ? (
+                              <div className="min-h-[32px] min-w-[88px] text-end text-body-xs text-content-secondary">
+                                {stockPreviewLoading ? (
+                                  <SkeletonBar width={72} className="ms-auto" />
+                                ) : p.stock?.available != null || p.stock?.label ? (
+                                  parcelOnly && p.stock?.available != null ? (
+                                    <>
+                                      <b className="block font-semibold text-caution-strong">
+                                        {t('orderDrawer.parcelStockShort', {
+                                          ready: 0,
+                                          need: Math.max(1, p.channelQty ?? 1),
+                                        })}
+                                      </b>
+                                      {p.stock.shelfAvailable != null
+                                        ? t('orderDrawer.stockAvailShort', { count: p.stock.shelfAvailable })
+                                        : null}
+                                    </>
+                                  ) : p.stock?.available != null ? (
+                                    t('orderDrawer.stockAvailShort', { count: p.stock.available })
+                                  ) : (
+                                    p.stock?.label
+                                  )
                                 ) : (
-                                  p.stock?.label
+                                  <SkeletonBar width={72} className="ms-auto" />
                                 )}
                               </div>
                             ) : (
@@ -855,6 +895,19 @@ export function OrderDrawer({
                         ))}
                       </ul>
                     )}
+
+                    {showStock ? (
+                      <p className="mt-2 min-h-5 text-body-xs text-content-secondary">
+                        {stockPreviewLoading ? (
+                          <SkeletonBar width="58%" className="h-3 max-w-[220px]" />
+                        ) : stockLines?.length ? (
+                          t('orderDrawer.stockParcelShelf', {
+                            parcels: shelfParcels,
+                            stock: shelfUnits,
+                          })
+                        ) : null}
+                      </p>
+                    ) : null}
 
                     <div className="mt-1 grid grid-cols-[1fr_auto] gap-y-1.5 border-t border-surface-border-subtle pt-2.5 text-body-md tabular-nums">
                       {order.subtotal ? (

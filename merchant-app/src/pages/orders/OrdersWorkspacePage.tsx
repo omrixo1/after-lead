@@ -92,7 +92,10 @@ export function OrdersWorkspacePage() {
               })}
             </div>
           ) : null}
-          <div ref={setActionsSlot} className="ms-auto flex shrink-0 items-center gap-1.5 empty:hidden" />
+          <div
+            ref={setActionsSlot}
+            className="ms-auto flex h-7 min-w-[11.5rem] shrink-0 items-center justify-end gap-1.5 empty:hidden"
+          />
         </header>
         <OrdersHeaderActionsSlot.Provider value={actionsSlot}>
           <div data-page-scroll="" className={cn('flex flex-col gap-4', PAGE_SCROLL_PAD)}>

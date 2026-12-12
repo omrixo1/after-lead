@@ -103,6 +103,7 @@ import {
   type SidebarModules,
 } from '@/lib/sidebar-modules'
 import { sendHeartbeat } from '@/lib/team-api'
+import { useAccountQuery } from '@/lib/me-queries'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -279,6 +280,7 @@ export function AppShell() {
     markNavCommitted(location.key)
   }, [location.key])
   const queryScope = useQueryScope()
+  useAccountQuery(token, queryScope)
   const queryClient = useQueryClient()
   const { boutiqueId: storeId } = useStoreScope()
   const prefetchFromEvent = (target: EventTarget | null) => {
@@ -773,19 +775,23 @@ export function AppShell() {
               first frame (startTransition would otherwise keep the previous page until the
               chunk resolves). Cached chunks skip the fallback and paint content / in-page skeleton.
             */}
-            <Suspense
-              key={location.key}
-              fallback={
-                <div className="flex h-full min-h-0 flex-1 flex-col">
+            {/*
+              Same root chrome for fallback and content — an extra wrapper only on one
+              side was shifting layout ~0.012 CLS on every navigation.
+            */}
+            <div className="flex h-full min-h-0 flex-1 flex-col">
+              <Suspense
+                key={location.key}
+                fallback={
                   <RouteSkeleton
                     pathname={pendingLocation?.pathname ?? location.pathname}
                     search={pendingLocation?.search ?? location.search}
                   />
-                </div>
-              }
-            >
-              <div className="flex h-full min-h-0 flex-1 flex-col">{outlet}</div>
-            </Suspense>
+                }
+              >
+                {outlet}
+              </Suspense>
+            </div>
           </main>
           <AskAiPanel />
         </div>

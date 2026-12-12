@@ -10,13 +10,17 @@ import {
 } from '@afterlead/ui'
 
 import {
+  CatalogWorkspaceSkeleton,
   ExpeditionLotParcelsSkeleton,
   ExpeditionPageSkeleton,
   HomePageSkeleton,
   PosSellSkeleton,
+  PurchasingWorkspaceSkeleton,
   ReturnsPageSkeleton,
+  StockInventorySkeleton,
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
+  WmsPreparationSkeleton,
   WmsStationSkeleton,
   withPagePad,
 } from '@/components/skeletons/page-skeletons'
@@ -44,16 +48,16 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path === '/app/finance') return <FinanceRouteSkeleton />
   if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)
   if (path === '/app/wms/preparation') {
-    return <TabbedWorkspaceSkeleton tabs={2} body="handouts" />
+    return <PreparationRouteSkeleton />
   }
   if (path === '/app/wms/reception') {
     return <TabbedWorkspaceSkeleton tabs={3} body="station" />
   }
   if (path.startsWith('/app/wms/')) return withPagePad(<WmsStationSkeleton />)
-  if (path === '/app/products' || path === '/app/products/inventory' || path === '/app/products/achats') {
-    return <TabbedWorkspaceSkeleton tabs={4} body="table" />
-  }
-  if (path.startsWith('/app/pos')) return withPagePad(<PosSellSkeleton />)
+  if (path === '/app/products') return withCatalogPad(<CatalogWorkspaceSkeleton />)
+  if (path === '/app/products/inventory') return withStockPad(<StockInventorySkeleton />)
+  if (path === '/app/products/achats') return withPurchasingPad(<PurchasingWorkspaceSkeleton />)
+  if (path.startsWith('/app/pos')) return <PosRouteSkeleton />
   return withPagePad(<TablePageSkeleton />)
 }
 
@@ -63,6 +67,30 @@ function Root({ className, children }: { className?: string; children: ReactNode
       {children}
     </div>
   )
+}
+
+function withCatalogPad(node: ReactNode) {
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1 px-3 pt-3 sm:px-4 sm:pt-4">
+      {node}
+    </div>
+  )
+}
+
+function withStockPad(node: ReactNode) {
+  return withCatalogPad(node)
+}
+
+function withPurchasingPad(node: ReactNode) {
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
+      {node}
+    </div>
+  )
+}
+
+function withWmsPad(node: ReactNode) {
+  return withPurchasingPad(node)
 }
 
 /** Calendrier: left rail + main grid chrome. */
@@ -231,5 +259,19 @@ function FinanceRouteSkeleton() {
         <FinanceSkeleton />
       </div>
     </TabbedFrame>
+  )
+}
+
+/** Préparation: bannière + onglets + corps page-shaped dès la première image. */
+function PreparationRouteSkeleton() {
+  return withWmsPad(<WmsPreparationSkeleton />)
+}
+
+/** POS: content-area skeleton only — never wraps the POS sidebar chrome. */
+function PosRouteSkeleton() {
+  return (
+    <div className={cn(skeletonRootClass, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>
+      <PosSellSkeleton />
+    </div>
   )
 }

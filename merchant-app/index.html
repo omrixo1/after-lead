@@ -317,6 +317,55 @@
                     return '<div>' + bar(W[i], '', 'max-width:140px') + bar(W[(i + 4) % 8], 'p-v', 'max-width:120px;margin-top:12px') + '</div>'
                   })) +
                   div('p-g4', '', rep(8, kpi))))
+            } else if (path === '/app/wms/preparation') {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
+                div('p-card', 'min-height:40px;padding:8px 12px', bar('72%', '', 'max-width:360px')) +
+                tabs(4) +
+                div('', 'display:flex;justify-content:space-between;gap:12px',
+                  bar('176px', 'p-v') + div('', flex + 'gap:8px', pill(96) + pill(112))) +
+                div('p-g4', 'margin-top:4px', rep(4, function (i) {
+                  return div('p-card', 'padding:12px', bar(W[i], '', 'max-width:120px') + bar('32px', 'p-v', 'margin-top:8px'))
+                })) +
+                div('p-card', 'margin-top:4px;overflow:hidden',
+                  div('p-bb', 'padding:8px 16px', bar('120px')) +
+                  table(8, ['1.4fr', '1fr', '88px', '1fr', '72px'], 33)))
+            } else if (path === '/app/products/inventory') {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
+                tabs(4) +
+                div('p-g4', '', rep(4, function (i) {
+                  return div('p-card', 'padding:12px', bar(W[i], '', 'max-width:120px') + bar('40px', 'p-v', 'margin-top:8px'))
+                })) +
+                div('', flex + 'flex-wrap:wrap;gap:8px', pill(224) + pill(96) + pill(96)) +
+                div('p-card', 'overflow:hidden',
+                  table(8, ['40px', '2fr', '1fr', '90px', '90px', '90px', '90px', '80px', '40px'], 44)))
+            } else if (path === '/app/products/achats') {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
+                tabs(2) +
+                div('', flex + 'justify-content:flex-end;gap:8px', pill(144) + pill(112)) +
+                div('p-card', 'overflow:hidden',
+                  div('p-g4', 'padding:12px', rep(4, function (i) {
+                    return bar(W[i], '', 'max-width:140px') + bar('56px', 'p-v', 'margin-top:4px;display:block')
+                  })) +
+                  table(8, ['1.6fr', '1fr', '1fr', '1fr', '96px', '96px', '1fr', '40px'], 44)))
+            } else if (path === '/app/products') {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
+                div('', flex + 'justify-content:space-between;height:36px;align-items:center', bar('120px', 'p-v') + div('', flex + 'gap:8px', pill(96) + pill(112))) +
+                tabs(6) +
+                div('p-card', 'overflow:hidden',
+                  div('', 'display:grid;grid-template-columns:repeat(4,1fr)', rep(4, function (i) {
+                    return div('', 'padding:12px 16px;border-inline-start:1px solid #f2f2f2', bar(W[i]) + bar('40px', 'p-v', 'margin-top:8px'))
+                  })) +
+                  table(8, ['48px', '28%', '100px', '18%', '120px', '12%', '72px', '48px'], 52)))
+            } else if (path.indexOf('/app/pos') === 0) {
+              body = div('', 'display:flex;flex-direction:column;min-height:100%;padding:0',
+                div('', 'height:44px;border-bottom:1px solid #f2f2f2;background:#fafafa') +
+                div('', 'display:grid;flex:1;gap:12px;padding:12px;grid-template-columns:minmax(0,1.4fr) minmax(280px,360px)',
+                  div('', '',
+                    pill(0, 'width:100%;height:44px;border-radius:12px') +
+                    div('p-g4', 'margin-top:12px', rep(8, function (i) {
+                      return div('p-card', 'height:112px;padding:12px;display:flex;flex-direction:column;justify-content:flex-end', bar(W[i]) + bar('56px', '', 'margin-top:10px'))
+                    }))) +
+                  div('p-card', 'padding:16px', bar('112px') + rep(4, function (i) { return bar(W[(i + 2) % 8], '', 'margin-top:12px;display:block') }))))
             } else if (path === '/app/calendar') {
               body = div('', 'display:flex;height:100%;min-height:0;overflow:hidden',
                 div('', 'display:none;flex-direction:column;gap:12px;width:260px;flex-shrink:0;padding:16px;border-inline-end:1px solid #f2f2f2',

@@ -12,6 +12,7 @@ import { WmsPickPage } from '@/pages/wms/WmsPickPage'
 import { WmsWaveBoard } from '@/pages/wms/WmsWaveBoard'
 import { PrepackStockPanel } from '@/pages/wms/handouts/PrepackStockPanel'
 import { WmsHandoutsPage } from '@/pages/wms/handouts/WmsHandoutsPage'
+import { WmsPreparationSkeleton } from '@/components/skeletons/page-skeletons'
 
 const CLASSIC_TABS = ['vagues', 'commande-seule', 'colis-prets', 'emballage'] as const
 const PARCEL_TABS = ['emballage', 'colis-prets'] as const
@@ -32,6 +33,13 @@ export function WmsPreparationPage() {
   const [params] = useSearchParams()
   const invQ = useInventorySettingsQuery(token, queryScope)
   const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
+  if (invQ.isPending) {
+    return (
+      <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
+        <WmsPreparationSkeleton />
+      </div>
+    )
+  }
   const tabIds = parcelOnly ? PARCEL_TABS : CLASSIC_TABS
   const tabs = tabIds.map((id) => ({ id, label: t(TAB_LABEL[id]) }))
 
