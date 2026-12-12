@@ -32,6 +32,8 @@ export type MetricCardProps = {
   deltaInvert?: boolean
   /** Numeric current used only for Nouveau vs — when delta is null. */
   deltaBase?: number | null
+  /** Previous-period value — required for correct « Nouveau » vs % change. */
+  deltaPrevious?: number | null
   /**
    * @deprecated Shown once in the page header / spark tooltip — not on every card.
    */
@@ -54,10 +56,14 @@ export type MetricCardProps = {
 function deltaPill(
   delta: number | null | undefined,
   current: number,
+  previous: number | null | undefined,
   invert: boolean,
   newLabel: string,
 ): { text: string; className: string } {
-  const chip = formatAnalyticsDeltaChip(resolveAnalyticsDelta(delta, current), newLabel)
+  const chip = formatAnalyticsDeltaChip(
+    resolveAnalyticsDelta(delta, current, previous),
+    newLabel,
+  )
   if (chip.tone === 'neutral') {
     return {
       text: chip.text,
@@ -83,6 +89,7 @@ export function MetricCard({
   delta,
   deltaInvert = false,
   deltaBase,
+  deltaPrevious,
   series,
   sparkKind = 'line',
   staggerIndex = 0,
@@ -104,7 +111,7 @@ export function MetricCard({
         : value != null && value !== '' && value !== '—'
           ? 1
           : 0
-  const pill = deltaPill(delta, base, deltaInvert, t('home.delta.new'))
+  const pill = deltaPill(delta, base, deltaPrevious, deltaInvert, t('home.delta.new'))
   const empty = value == null || value === ''
   const [hidden, setHidden] = useState(false)
 

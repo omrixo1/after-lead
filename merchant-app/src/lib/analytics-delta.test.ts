@@ -18,12 +18,13 @@ describe('analytics delta', () => {
   })
 
   it('resolves Nouveau when previous is empty and current > 0', () => {
-    expect(resolveAnalyticsDelta(null, 36)).toEqual({ kind: 'new' })
-    expect(resolveAnalyticsDelta(null, 79)).toEqual({ kind: 'new' })
-    expect(resolveAnalyticsDelta(null, 0)).toEqual({ kind: 'none' })
-    expect(resolveAnalyticsDelta(0, 5)).toEqual({ kind: 'zero' })
-    expect(resolveAnalyticsDelta(20, 10)).toEqual({ kind: 'up', pct: 20 })
-    expect(resolveAnalyticsDelta(-8, 10)).toEqual({ kind: 'down', pct: -8 })
+    expect(resolveAnalyticsDelta(null, 36, 0)).toEqual({ kind: 'new' })
+    expect(resolveAnalyticsDelta(null, 79, 0)).toEqual({ kind: 'new' })
+    expect(resolveAnalyticsDelta(null, 0, 0)).toEqual({ kind: 'none' })
+    expect(resolveAnalyticsDelta(null, 36)).toEqual({ kind: 'none' })
+    expect(resolveAnalyticsDelta(0, 5, 10)).toEqual({ kind: 'zero' })
+    expect(resolveAnalyticsDelta(20, 10, 5)).toEqual({ kind: 'up', pct: 20 })
+    expect(resolveAnalyticsDelta(-8, 10, 20)).toEqual({ kind: 'down', pct: -8 })
   })
 
   it('formats chips with Nouveau / — / ↑↓ %, never absolute diffs as %', () => {
@@ -36,7 +37,7 @@ describe('analytics delta', () => {
     })
     // Absolute +36 must not appear: previous 0 → Nouveau via null delta.
     const pct = computeDeltaPct(36, 0)
-    const chip = formatAnalyticsDeltaChip(resolveAnalyticsDelta(pct, 36), 'Nouveau')
+    const chip = formatAnalyticsDeltaChip(resolveAnalyticsDelta(pct, 36, 0), 'Nouveau')
     expect(chip.text).toBe('Nouveau')
   })
 })

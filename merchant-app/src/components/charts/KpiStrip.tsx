@@ -35,6 +35,11 @@ export type KpiStripItem = {
   active?: boolean
 }
 
+function sparklineHasSignal(values: number[] | undefined): boolean {
+  if (!values || values.length <= 1) return false
+  return values.some((v) => v !== 0)
+}
+
 function formatDelta(
   delta: number | null | undefined,
   invert: boolean,
@@ -128,7 +133,7 @@ function KpiStripView({
           const labelInner = (
             <span
               className={cn(
-                'text-kpi-label line-clamp-2 max-w-full text-foreground break-words',
+                'text-kpi-label max-w-full truncate text-foreground',
                 item.definition && 'cursor-help border-b border-dashed border-surface-border',
               )}
             >
@@ -205,10 +210,10 @@ function KpiStripView({
                   ) : null}
                 </div>
               </div>
-              {item.sparkline && item.sparkline.length > 1 ? (
+              {sparklineHasSignal(item.sparkline) ? (
                 <ValueShimmer loading={loading}>
                   <Sparkline
-                    values={item.sparkline}
+                    values={item.sparkline!}
                     compare={item.compareSparkline}
                     openEnd={item.sparklineOpenEnd}
                     revealKey={loadEpoch}
@@ -217,9 +222,7 @@ function KpiStripView({
                     className="mb-0.5 hidden shrink-0 sm:inline-block"
                   />
                 </ValueShimmer>
-              ) : (
-                <span className="mb-0.5 hidden h-6 w-18 shrink-0 sm:inline-block" aria-hidden />
-              )}
+              ) : null}
             </Comp>
           )
         })}

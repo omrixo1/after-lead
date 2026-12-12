@@ -25,9 +25,20 @@ export type DeltaDisplay =
  * - ±0 → neutre
  * - sinon ↑/↓ avec %
  */
-export function resolveDelta(delta: number | null, currentValue: number): DeltaDisplay {
+export function resolveDelta(
+  delta: number | null,
+  currentValue: number,
+  previousValue?: number | null,
+): DeltaDisplay {
   // `delta` must already be relative % ((cur − prev) ÷ prev). Absolute diffs must never reach here.
-  if (delta == null) return currentValue > 0 ? { kind: 'new' } : { kind: 'none' }
+  const prevKnown = previousValue != null && Number.isFinite(previousValue)
+  if (prevKnown) {
+    if (previousValue === 0) return currentValue > 0 ? { kind: 'new' } : { kind: 'none' }
+    if (delta == null) return { kind: 'none' }
+    if (delta === 0) return { kind: 'zero' }
+    return { kind: delta > 0 ? 'up' : 'down', pct: delta }
+  }
+  if (delta == null) return { kind: 'none' }
   if (delta === 0) return { kind: 'zero' }
   return { kind: delta > 0 ? 'up' : 'down', pct: delta }
 }

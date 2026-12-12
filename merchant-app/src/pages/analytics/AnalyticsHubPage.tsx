@@ -213,6 +213,7 @@ export function AnalyticsHubPage({
         value: k.orders?.value ?? null,
         display: k.orders?.value == null ? null : formatCount(k.orders.value),
         delta: showCompare ? k.orders?.delta : null,
+        deltaPrevious: showCompare ? k.orders?.previous : null,
         series: sparkFromSeries(series, compareSeries, 'orders'),
         sparkKind: 'bars' as const,
         href: '/app/analytics?tab=commandes',
@@ -235,6 +236,7 @@ export function AnalyticsHubPage({
         value: k.revenue?.value ?? null,
         display: k.revenue?.value == null ? null : formatMoneyKpi(k.revenue.value),
         delta: showCompare ? k.revenue?.delta : null,
+        deltaPrevious: showCompare ? k.revenue?.previous : null,
         series: sparkFromSeries(series, compareSeries, 'revenue'),
         sparkKind: 'line' as const,
         href: '/app/analytics?tab=livraison',
@@ -257,6 +259,7 @@ export function AnalyticsHubPage({
         value: k.avgBasket?.value ?? null,
         display: k.avgBasket?.value == null ? null : formatMoneyKpi(k.avgBasket.value),
         delta: showCompare ? k.avgBasket?.delta : null,
+        deltaPrevious: showCompare ? k.avgBasket?.previous : null,
         series: basketSpark(series, compareSeries),
         sparkKind: 'line' as const,
         href: '/app/analytics?tab=produits',
@@ -492,6 +495,7 @@ export function AnalyticsHubPage({
                   definition={m.definition}
                   value={m.display}
                   delta={'delta' in m ? m.delta : null}
+                  deltaPrevious={'deltaPrevious' in m ? m.deltaPrevious : null}
                   deltaBase={typeof m.value === 'number' ? m.value : null}
                   deltaInvert={'deltaInvert' in m ? Boolean(m.deltaInvert) : false}
                   series={[...m.series]}

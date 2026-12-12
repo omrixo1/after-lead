@@ -27,10 +27,20 @@ export function computeDeltaPct(current: number, previous: number): number | nul
 export function resolveAnalyticsDelta(
   delta: number | null | undefined,
   currentValue: number,
+  previousValue?: number | null,
 ): AnalyticsDeltaDisplay {
-  if (delta == null || !Number.isFinite(delta)) {
-    return currentValue > 0 ? { kind: 'new' } : { kind: 'none' }
+  const prevKnown = previousValue != null && Number.isFinite(previousValue)
+  if (prevKnown) {
+    if (previousValue === 0) {
+      return currentValue > 0 ? { kind: 'new' } : { kind: 'none' }
+    }
+    const pct =
+      delta != null && Number.isFinite(delta) ? delta : computeDeltaPct(currentValue, previousValue)
+    if (pct == null || !Number.isFinite(pct)) return { kind: 'none' }
+    if (pct === 0) return { kind: 'zero' }
+    return { kind: pct > 0 ? 'up' : 'down', pct }
   }
+  if (delta == null || !Number.isFinite(delta)) return { kind: 'none' }
   if (delta === 0) return { kind: 'zero' }
   return { kind: delta > 0 ? 'up' : 'down', pct: delta }
 }

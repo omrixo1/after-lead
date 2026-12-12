@@ -18,8 +18,9 @@ describe('home-format', () => {
   })
 
   it('deltas : Nouveau / — / ±0 / sens', () => {
-    expect(resolveDelta(null, 12)).toEqual({ kind: 'new' })
-    expect(resolveDelta(null, 0)).toEqual({ kind: 'none' })
+    expect(resolveDelta(null, 12, 0)).toEqual({ kind: 'new' })
+    expect(resolveDelta(null, 0, 0)).toEqual({ kind: 'none' })
+    expect(resolveDelta(null, 12)).toEqual({ kind: 'none' })
     expect(resolveDelta(0, 5)).toEqual({ kind: 'zero' })
     expect(resolveDelta(12.5, 10)).toEqual({ kind: 'up', pct: 12.5 })
     expect(resolveDelta(-8, 10)).toEqual({ kind: 'down', pct: -8 })

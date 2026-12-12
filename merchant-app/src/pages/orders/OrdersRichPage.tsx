@@ -19,9 +19,12 @@ import type { StageNameI18n } from '@afterlead/shared'
 
 import {
   AnimatedTabs,
+  LIFECYCLE_MUTED,
+  LIFECYCLE_PROGRESS,
   MOTION_SPRING,
   PageShell,
   Pagination,
+  StatusPill,
   SurfaceCard,
   useFreshIds,
   useMotionEnabled,
@@ -70,7 +73,7 @@ import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { FloatingBar } from '@/components/layout/FloatingBar'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
-import { useBelowLg } from '@/components/layout/use-breakpoint'
+import { useBelowLg, useBelowMd } from '@/components/layout/use-breakpoint'
 import { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
@@ -1148,6 +1151,64 @@ type OrderRowEnv = {
   govLabel: ReturnType<typeof useGovernorateLabel>
 }
 
+function OrderMobileCard({
+  order,
+  derived,
+  govLabel,
+  stageLabel,
+  t,
+  onOpen,
+}: {
+  order: OrderRow
+  derived: OrderRowDerived
+  govLabel: ReturnType<typeof useGovernorateLabel>
+  stageLabel: ReturnType<typeof useStageLabel>
+  t: ReturnType<typeof useI18n>['t']
+  onOpen: () => void
+}) {
+  const money = splitMoney(order.total)
+  const statusLabel =
+    order.stageName &&
+    (!order.stageStatus || order.stageStatus === (UI_TO_API_STATUS[order.status] ?? order.status))
+      ? stageLabel({ name: order.stageName, globalStatus: order.stageStatus, nameI18n: order.stageNameI18n })
+      : t(STATUS_KEY[order.status])
+  return (
+    <button
+      type="button"
+      role="listitem"
+      onClick={onOpen}
+      className="flex w-full flex-col gap-1 border-b border-surface-border-subtle px-3 py-3 text-start transition-colors hover:bg-surface-hover active:bg-surface-hover"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <span className={cn('min-w-0 truncate text-heading-md', dt.primary)}>{order.id}</span>
+        <StatusPill
+          label={statusLabel}
+          tone={orderRowStatusTone(order)}
+          color={order.stageColor}
+          progress={LIFECYCLE_PROGRESS[UI_TO_API_STATUS[order.status] ?? 'PENDING'] ?? 'incomplete'}
+          muted={LIFECYCLE_MUTED.has(UI_TO_API_STATUS[order.status] ?? 'PENDING')}
+          className="max-w-[45%] shrink"
+        />
+        <span className="ms-auto shrink-0">
+          <OrderTotalCell
+            amount={money.amount}
+            currency={money.currency}
+            zero={money.zero}
+            cod={order.isCod !== false}
+          />
+        </span>
+      </div>
+      <p className="flex min-w-0 items-center gap-1.5 text-body-sm text-content-secondary">
+        <span className="truncate">{order.customer}</span>
+        <span aria-hidden>·</span>
+        <span className="truncate">{govLabel(order.governorate) || (order.city !== '—' ? order.city : '')}</span>
+        <span aria-hidden>·</span>
+        <span className="shrink-0 tabular-nums">{derived.dateLabel}</span>
+      </p>
+    </button>
+  )
+}
+
 const OrderListRow = memo(function OrderListRow({
   order,
   derived,
@@ -1526,8 +1587,9 @@ export function OrdersRichPage() {
   const stageLabel = useStageLabel()
   const { token, user } = useAuth()
   const navigate = useNavigate()
-  /** Phone + tablet: strip = Toutes + active only; rest in « Plus ». */
-  const compactTabs = useBelowLg()
+  /** Tablet only: strip = Toutes + active; rest in « Plus ». Phone: horizontal scroller, all tabs. */
+  const belowMd = useBelowMd()
+  const compactTabs = useBelowLg() && !belowMd
   const manageApps = canManageApps(user)
   const canForcePrepare = canManageTeam(user)
   const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
@@ -1625,6 +1687,7 @@ export function OrdersRichPage() {
   const [assignDialog, setAssignDialog] = useState<{ orders: Array<{ orderId: string; ref: string }>; ids: string[] } | null>(null)
   const openCarrierDialog = (ids: string[], currentId: string | null) => setCarrierDialog({ ids, currentId })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
+  const [stockPreviewLoading, setStockPreviewLoading] = useState(false)
   const [detailLoading, setDetailLoading] = useState(false)
   const [reloading, setReloading] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null)
@@ -2241,7 +2304,7 @@ export function OrdersRichPage() {
   )
 
   // Skeleton until this tab's own rows are in (never another tab's rows).
-  const listBusy = reloading || (!rowsReady && !listQ.isError)
+  const listBusy = reloading || !listInputsReady || (!rowsReady && !listQ.isError)
 
   useEffect(() => {
     const fromUrl = searchParams.get('order')
@@ -2294,10 +2357,12 @@ export function OrdersRichPage() {
     if (!token || !openId) {
       setDetail(null)
       setStockPreview(null)
+      setStockPreviewLoading(false)
       return
     }
     let cancelled = false
     setDetailLoading(true)
+    setStockPreviewLoading(true)
     fetchOrderDetail(token, openId)
       .then((res) => {
         if (cancelled) return
@@ -2317,6 +2382,9 @@ export function OrdersRichPage() {
           })
           .catch(() => {
             if (!cancelled) setStockPreview(null)
+          })
+          .finally(() => {
+            if (!cancelled) setStockPreviewLoading(false)
           })
         setDrawerNotes(res.deliveryNote?.trim() || res.shippingNotes?.trim() || '')
         setDrawerInternalNote(res.internalNote?.trim() || '')
@@ -4310,7 +4378,13 @@ export function OrdersRichPage() {
     const nodes = [...measure.querySelectorAll<HTMLElement>('[data-measure-tab]')]
     if (!nodes.length) return
     const ids = nodes.map((n) => n.dataset.measureTab ?? '')
-    // Phone/tablet: always keep « Toutes » + the active tab; everything else goes to « Plus ».
+    if (belowMd) {
+      setStripTabIds((prev) =>
+        prev && prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids,
+      )
+      return
+    }
+    // Tablet: always keep « Toutes » + the active tab; everything else goes to « Plus ».
     if (compactTabs) {
       const keep = new Set<string>()
       if (ids.includes('all')) keep.add('all')
@@ -4362,7 +4436,7 @@ export function OrdersRichPage() {
     setStripTabIds((prev) =>
       prev && prev.length === nextIds.length && prev.every((id, i) => id === nextIds[i]) ? prev : nextIds,
     )
-  }, [activeTabId, byStage, compactTabs, countsQ.data, countsReady, orderedTabs, stageCounts])
+  }, [activeTabId, belowMd, byStage, compactTabs, countsQ.data, countsReady, orderedTabs, stageCounts])
 
   useLayoutEffect(() => {
     measureStripFit()
@@ -4790,7 +4864,10 @@ export function OrdersRichPage() {
     void loadOrders({ silent: true })
   }
 
-  const kpiLoading = kpiRefreshing || kpiFirstLoad || (countsQ.isPending && !countsQ.data)
+  const pageBootstrapping =
+    !listInputsReady || (!rowsReady && !listQ.isError && !listQ.data)
+  const kpiLoading =
+    pageBootstrapping || kpiRefreshing || kpiFirstLoad || (countsQ.isPending && !countsQ.data)
   const orderKpiItems = useMemo(() => {
     const counts = countsQ.data
     const period = kpiDashQ.data?.period
@@ -4947,7 +5024,14 @@ export function OrdersRichPage() {
       >
         {/* Sentinel: when it leaves the scrollport under the sticky page header, the chrome is stuck. */}
         <div ref={toolbarSentinelRef} aria-hidden className="pointer-events-none h-px w-full" />
-        <div ref={tableBoxRef} className="min-w-0">
+        <div
+          ref={tableBoxRef}
+          className={cn(
+            'min-w-0',
+            belowMd &&
+              'max-md:[&_[data-dt-header-scroll]]:hidden max-md:[&_[data-dt-body-scroll]]:hidden max-md:[&_[data-dt-body-scroll]+*]:hidden',
+          )}
+        >
         <DataTable
           bare
           density="list"
@@ -4990,7 +5074,10 @@ export function OrdersRichPage() {
             <div
               ref={tabScroll}
               role="tablist"
-              className="flex items-center gap-1 overflow-x-auto overflow-y-hidden"
+              className={cn(
+                'flex items-center gap-1 overflow-x-auto overflow-y-hidden scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+                belowMd && 'snap-x snap-mandatory px-0.5',
+              )}
             >
               {stripTabs.map((step, index) => {
                 const active = isTabActive(step)
@@ -5041,7 +5128,7 @@ export function OrdersRichPage() {
                           setDropTabId(null)
                         }}
                         className={cn(
-                          'relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-body-md whitespace-nowrap transition-[background-color,color,opacity] duration-[120ms]',
+                          'relative inline-flex h-7 shrink-0 snap-start items-center gap-1.5 rounded-lg px-2.5 text-body-md whitespace-nowrap transition-[background-color,color,opacity] duration-[120ms]',
                           active
                             ? 'bg-[var(--segment-active)] font-medium text-foreground'
                             : zero
@@ -5098,7 +5185,7 @@ export function OrdersRichPage() {
               })}
             </div>
           </div>
-          {moreMenuTabs.length > 0 ? (
+          {moreMenuTabs.length > 0 && !belowMd ? (
             <DropdownMenu>
               <DropdownMenuTrigger
                 className={cn(
@@ -5528,6 +5615,36 @@ export function OrdersRichPage() {
             )
           }))}
         </DataTable>
+        {belowMd ? (
+          <div
+            className="md:hidden border-t border-surface-border-subtle"
+            role="list"
+            aria-label={t('nav.orders.list')}
+            aria-busy={listBusy || rowsStale}
+          >
+            {listBusy && !pageRows.length
+              ? Array.from({ length: 8 }, (_, i) => (
+                  <div key={i} className="space-y-2 border-b border-surface-border-subtle px-3 py-3">
+                    <Skeleton className="h-4 w-3/5" />
+                    <Skeleton className="h-3 w-4/5" />
+                  </div>
+                ))
+              : null}
+            {!listBusy && pageRows.length === 0
+              ? <div className="px-3 py-8 text-center text-body-md text-content-secondary">{emptyCopy.title}</div>
+              : renderedRows.map((order) => (
+                  <OrderMobileCard
+                    key={order.internalId}
+                    order={order}
+                    derived={rowDerivedMap.get(order)!}
+                    govLabel={govLabel}
+                    stageLabel={stageLabel}
+                    t={t}
+                    onOpen={() => rowApi.openOrderDrawer(order.internalId)}
+                  />
+                ))}
+          </div>
+        ) : null}
       </div>
 
         {hoverPreview ? (
@@ -6711,6 +6828,7 @@ export function OrdersRichPage() {
         }}
         packageOpenDefault={shippingSettings?.packageOpenDefault !== false}
         stockLines={stockPreview?.lines}
+        stockPreviewLoading={stockPreviewLoading}
         shipBusy={shipBusy}
         onAction={(a, id) => executeOrderAction(a, id, 'drawer')}
         onCarrierActionDone={() => void loadOrders({ silent: true })}

@@ -61,13 +61,18 @@ function asRows(v: unknown): Array<Record<string, unknown>> {
   return Array.isArray(v) ? (v as Array<Record<string, unknown>>) : []
 }
 
-function kpiVal(data: Record<string, unknown>, key: string): { value: number | null; delta: number | null } {
-  const raw = (data.kpis as Record<string, { value?: number | null; delta?: number | null }> | undefined)?.[key]
-  if (!raw) return { value: null, delta: null }
+function kpiVal(
+  data: Record<string, unknown>,
+  key: string,
+): { value: number | null; delta: number | null; previous: number | null } {
+  const raw = (data.kpis as Record<string, { value?: number | null; delta?: number | null; previous?: number | null }> | undefined)?.[key]
+  if (!raw) return { value: null, delta: null, previous: null }
   if (typeof raw === 'object' && 'value' in raw) {
-    return { value: raw.value ?? null, delta: raw.delta ?? null }
+    const previous =
+      raw.previous != null && Number.isFinite(raw.previous) ? raw.previous : null
+    return { value: raw.value ?? null, delta: raw.delta ?? null, previous }
   }
-  return { value: null, delta: null }
+  return { value: null, delta: null, previous: null }
 }
 
 export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath?: string } = {}) {
@@ -402,6 +407,7 @@ function OrdersReport({
           label={t('analytics.kpi.orders')}
           value={orders.value}
           delta={orders.delta}
+          deltaPrevious={orders.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'orders')}
           staggerIndex={0}
@@ -410,6 +416,7 @@ function OrdersReport({
           label={t('analytics.kpi.ordersAmount')}
           value={amount.value}
           delta={amount.delta}
+          deltaPrevious={amount.previous}
           kind="money"
           series={sparkFromSeries(series, compareSeries, 'ordersAmount')}
           staggerIndex={1}
@@ -418,6 +425,7 @@ function OrdersReport({
           label={t('home.kpi.toCollect')}
           value={toCollect.value}
           delta={toCollect.delta}
+          deltaPrevious={toCollect.previous}
           kind="money"
           series={sparkFromSeries(series, compareSeries, 'toCollect')}
           staggerIndex={2}
@@ -426,6 +434,7 @@ function OrdersReport({
           label={t('analytics.kpi.confirmationRate')}
           value={confirmation.value}
           delta={confirmation.delta}
+          deltaPrevious={confirmation.previous}
           kind="pct"
           series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
           staggerIndex={3}
@@ -434,6 +443,7 @@ function OrdersReport({
           label={t('analytics.kpi.deliveryRate')}
           value={delivery.value}
           delta={delivery.delta}
+          deltaPrevious={delivery.previous}
           kind="pct"
           series={rateSpark(series, compareSeries, 'delivered', 'confirmed')}
           staggerIndex={4}
@@ -442,6 +452,7 @@ function OrdersReport({
           label={t('analytics.kpi.returnRate')}
           value={returns.value}
           delta={returns.delta}
+          deltaPrevious={returns.previous}
           kind="pct"
           invert
           series={returnRateSpark(series, compareSeries)}
@@ -626,6 +637,7 @@ function ProductsReport({
           label={t('analytics.kpi.revenue')}
           value={revenue.value}
           delta={revenue.delta}
+          deltaPrevious={revenue.previous}
           kind="money"
           series={sparkFromSeries(series, compareSeries, 'ordersAmount')}
           staggerIndex={0}
@@ -634,6 +646,7 @@ function ProductsReport({
           label={t('analytics.kpi.units')}
           value={units.value}
           delta={units.delta}
+          deltaPrevious={units.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'orders')}
           staggerIndex={1}
@@ -642,6 +655,7 @@ function ProductsReport({
           label={t('analytics.products.kpi.margin')}
           value={margin.value}
           delta={margin.delta}
+          deltaPrevious={margin.previous}
           kind="pct"
           staggerIndex={2}
         />
@@ -649,6 +663,7 @@ function ProductsReport({
           label={t('analytics.products.kpi.profit')}
           value={profit.value}
           delta={profit.delta}
+          deltaPrevious={profit.previous}
           kind="money"
           staggerIndex={3}
         />
@@ -656,6 +671,7 @@ function ProductsReport({
           label={t('analytics.kpi.returnRate')}
           value={returns.value}
           delta={returns.delta}
+          deltaPrevious={returns.previous}
           kind="pct"
           invert
           series={returns.value == null ? undefined : returnRateSpark(series, compareSeries)}
@@ -665,6 +681,7 @@ function ProductsReport({
           label={t('analytics.kpi.avgBasket')}
           value={basket.value}
           delta={basket.delta}
+          deltaPrevious={basket.previous}
           kind="money"
           series={sparkFromSeries(series, compareSeries, 'ordersAmount')}
           staggerIndex={5}
@@ -872,6 +889,7 @@ function AgentsReport({
           label={t('analytics.col.calls')}
           value={calls.value}
           delta={calls.delta}
+          deltaPrevious={calls.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'orders')}
           staggerIndex={0}
@@ -880,6 +898,7 @@ function AgentsReport({
           label={t('analytics.col.confirmed')}
           value={confirmed.value}
           delta={confirmed.delta}
+          deltaPrevious={confirmed.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'confirmed')}
           staggerIndex={1}
@@ -888,6 +907,7 @@ function AgentsReport({
           label={t('analytics.kpi.confirmationRate')}
           value={confirmation.value}
           delta={confirmation.delta}
+          deltaPrevious={confirmation.previous}
           kind="pct"
           series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
           staggerIndex={2}
@@ -896,6 +916,7 @@ function AgentsReport({
           label={t('analytics.col.delivered')}
           value={delivered.value}
           delta={delivered.delta}
+          deltaPrevious={delivered.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'delivered')}
           staggerIndex={3}
@@ -904,6 +925,7 @@ function AgentsReport({
           label={t('analyticsUi.agents.count')}
           value={agentsN.value}
           delta={agentsN.delta}
+          deltaPrevious={agentsN.previous}
           kind="count"
           staggerIndex={4}
         />
@@ -911,6 +933,7 @@ function AgentsReport({
           label={t('analytics.kpi.queueDepthAgent')}
           value={queueDepth.value}
           delta={queueDepth.delta}
+          deltaPrevious={queueDepth.previous}
           kind="count"
           invert
           staggerIndex={5}
@@ -1106,6 +1129,7 @@ function TeamsReport({
           label={t('analyticsUi.agents.count')}
           value={membersKpi.value}
           delta={membersKpi.delta}
+          deltaPrevious={membersKpi.previous}
           kind="count"
           staggerIndex={0}
         />
@@ -1113,6 +1137,7 @@ function TeamsReport({
           label={t('analytics.col.calls')}
           value={calls.value}
           delta={calls.delta}
+          deltaPrevious={calls.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'orders')}
           staggerIndex={1}
@@ -1121,6 +1146,7 @@ function TeamsReport({
           label={t('analytics.col.confirmed')}
           value={confirmed.value}
           delta={confirmed.delta}
+          deltaPrevious={confirmed.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'confirmed')}
           staggerIndex={2}
@@ -1129,6 +1155,7 @@ function TeamsReport({
           label={t('analytics.kpi.confirmationRate')}
           value={confirmation.value}
           delta={confirmation.delta}
+          deltaPrevious={confirmation.previous}
           kind="pct"
           series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
           staggerIndex={3}
@@ -1137,6 +1164,7 @@ function TeamsReport({
           label={t('analytics.sell.upsell')}
           value={upsell.value}
           delta={upsell.delta}
+          deltaPrevious={upsell.previous}
           kind="money"
           staggerIndex={4}
         />
@@ -1144,6 +1172,7 @@ function TeamsReport({
           label={t('analytics.col.delivered')}
           value={delivered.value}
           delta={delivered.delta}
+          deltaPrevious={delivered.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'delivered')}
           staggerIndex={5}
@@ -1341,6 +1370,7 @@ function PresenceReport({
           label={t('analytics.presence.kpi.onlineNow')}
           value={onlineNow.value}
           delta={onlineNow.delta}
+          deltaPrevious={onlineNow.previous}
           kind="count"
           staggerIndex={0}
         />
@@ -1348,6 +1378,7 @@ function PresenceReport({
           label={t('analytics.presence.kpi.active')}
           value={activeAgents.value}
           delta={activeAgents.delta}
+          deltaPrevious={activeAgents.previous}
           kind="count"
           series={agentsSpark}
           staggerIndex={1}
@@ -1356,6 +1387,7 @@ function PresenceReport({
           label={t('analytics.presence.kpi.totalOnline')}
           value={totalOnline.value}
           delta={totalOnline.delta}
+          deltaPrevious={totalOnline.previous}
           kind="count"
           series={onlineSpark}
           staggerIndex={2}
@@ -1364,6 +1396,7 @@ function PresenceReport({
           label={t('analytics.presence.kpi.avgOnline')}
           value={avgOnline.value}
           delta={avgOnline.delta}
+          deltaPrevious={avgOnline.previous}
           kind="count"
           staggerIndex={3}
         />
@@ -1371,6 +1404,7 @@ function PresenceReport({
           label={t('analytics.presence.kpi.pauseShare')}
           value={pauseShare.value}
           delta={pauseShare.delta}
+          deltaPrevious={pauseShare.previous}
           kind="pct"
           invert
           staggerIndex={4}
@@ -1379,6 +1413,7 @@ function PresenceReport({
           label={t('analytics.presence.kpi.peakHour')}
           value={peakHour.value}
           delta={peakHour.delta}
+          deltaPrevious={peakHour.previous}
           kind="count"
           staggerIndex={5}
         />
@@ -1637,6 +1672,7 @@ function DeliveryReport({
           label={t('analytics.col.delivered')}
           value={delivered.value}
           delta={delivered.delta}
+          deltaPrevious={delivered.previous}
           kind="count"
           series={sparkFromSeries(series, compareSeries, 'delivered')}
           staggerIndex={0}
@@ -1645,6 +1681,7 @@ function DeliveryReport({
           label={t('analytics.kpi.deliveryRate')}
           value={delivery.value}
           delta={delivery.delta}
+          deltaPrevious={delivery.previous}
           kind="pct"
           series={rateSpark(series, compareSeries, 'delivered', 'confirmed')}
           staggerIndex={1}
@@ -1653,6 +1690,7 @@ function DeliveryReport({
           label={t('analytics.kpi.returnRate')}
           value={returns.value}
           delta={returns.delta}
+          deltaPrevious={returns.previous}
           kind="pct"
           invert
           series={returnRateSpark(series, compareSeries)}
@@ -1662,6 +1700,7 @@ function DeliveryReport({
           label={t('analytics.kpi.avgDeliveryCost')}
           value={avgCost.value}
           delta={avgCost.delta}
+          deltaPrevious={avgCost.previous}
           kind="money"
           staggerIndex={3}
         />
@@ -1669,6 +1708,7 @@ function DeliveryReport({
           label={t('analytics.kpi.sameDayShip')}
           value={sameDay.value}
           delta={sameDay.delta}
+          deltaPrevious={sameDay.previous}
           kind="pct"
           staggerIndex={4}
         />
@@ -1676,6 +1716,7 @@ function DeliveryReport({
           label={t('analytics.kpi.blocked')}
           value={blocked.value}
           delta={blocked.delta}
+          deltaPrevious={blocked.previous}
           kind="count"
           invert
           staggerIndex={5}
