@@ -38,12 +38,12 @@ import { formatAppDateShort, formatAppDateTime } from '@/lib/date-format'
 import { stableLogoColor } from '@/lib/workspace-logo-color'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import {
   FinanceEmpty,
   FinanceField,
   FinanceSection,
   FinanceSkeleton,
-  FinanceTable,
   financeInputClass,
 } from '@/pages/finance/finance-ui'
 import { useProcurementGate } from '@/pages/products/ProcurementPages'
@@ -122,18 +122,18 @@ function SupplierPaginatedTab({
   token,
   supplierId,
   tab,
-  headers,
+  columns,
+  rowKey,
   refreshKey = 0,
   emptyAction,
-  children,
 }: {
   token: string
   supplierId: string
   tab: SupplierTab
-  headers: string[]
+  columns: Array<DataTableColumn<Record<string, unknown>>>
+  rowKey: (row: Record<string, unknown>) => string
   refreshKey?: number
   emptyAction?: ReactNode
-  children: (items: Array<Record<string, unknown>>) => ReactNode
 }) {
   const { t } = useI18n()
   const [page, setPage] = useState(1)
@@ -166,7 +166,13 @@ function SupplierPaginatedTab({
         <FinanceEmpty icon={empty.icon} title={t(empty.titleKey)} action={emptyAction} />
       ) : (
         <>
-          <FinanceTable headers={headers}>{children(items)}</FinanceTable>
+          <DataTable
+            rows={items}
+            columns={columns}
+            rowKey={rowKey}
+            pageSize={pageSize}
+            aria-label={t(empty.titleKey)}
+          />
           {total > pageSize ? (
             <div className="flex items-center justify-between gap-2 text-body-md">
               <span className="text-neutral-500">
@@ -687,11 +693,33 @@ export function SupplierAccountPage() {
                 supplierId={id}
                 tab="purchases"
                 refreshKey={tabRefreshKey}
-                headers={[
-                  t('finance.col.reference'),
-                  t('finance.col.date'),
-                  t('finance.col.status'),
-                  t('finance.col.amount'),
+                rowKey={(p) => String(p.id)}
+                columns={[
+                  {
+                    id: 'reference',
+                    header: t('finance.col.reference'),
+                    primary: true,
+                    cell: (p) => String(p.number ?? p.id),
+                  },
+                  {
+                    id: 'date',
+                    header: t('finance.col.date'),
+                    cell: (p) => formatAppDateTime(p.date as string),
+                  },
+                  {
+                    id: 'status',
+                    header: t('finance.col.status'),
+                    cell: (p) =>
+                      PURCHASE_STATUS_KEYS[String(p.status)]
+                        ? t(PURCHASE_STATUS_KEYS[String(p.status)])
+                        : String(p.status),
+                  },
+                  {
+                    id: 'amount',
+                    header: t('finance.col.amount'),
+                    align: 'end',
+                    cell: (p) => millimesToLabel(moneyMillimes(p.received)),
+                  },
                 ]}
                 emptyAction={
                   <Button type="button" size="sm" asChild>
@@ -701,22 +729,7 @@ export function SupplierAccountPage() {
                     </Link>
                   </Button>
                 }
-              >
-                {(items) =>
-                  items.map((p) => (
-                    <tr key={String(p.id)}>
-                      <td className="py-3 pe-3 font-medium">{String(p.number ?? p.id)}</td>
-                      <td className="py-3 pe-3 tabular-nums">{formatAppDateTime(p.date as string)}</td>
-                      <td className="py-3 pe-3">
-                        {PURCHASE_STATUS_KEYS[String(p.status)]
-                          ? t(PURCHASE_STATUS_KEYS[String(p.status)])
-                          : String(p.status)}
-                      </td>
-                      <td className="py-3 tabular-nums">{millimesToLabel(moneyMillimes(p.received))}</td>
-                    </tr>
-                  ))
-                }
-              </SupplierPaginatedTab>
+              />
             </TabsContent>
 
             <TabsContent value="receipts" className="mt-4">
@@ -725,18 +738,26 @@ export function SupplierAccountPage() {
                 supplierId={id}
                 tab="receipts"
                 refreshKey={tabRefreshKey}
-                headers={[t('finance.col.date'), t('finance.col.reference'), t('finance.col.note')]}
-              >
-                {(items) =>
-                  items.map((r) => (
-                    <tr key={String(r.id)}>
-                      <td className="py-3 pe-3 tabular-nums">{formatAppDateTime(r.receivedAt as string)}</td>
-                      <td className="py-3 pe-3">{String(r.purchaseNumber ?? r.purchaseId)}</td>
-                      <td className="py-3">{String(r.note ?? '—')}</td>
-                    </tr>
-                  ))
-                }
-              </SupplierPaginatedTab>
+                rowKey={(r) => String(r.id)}
+                columns={[
+                  {
+                    id: 'date',
+                    header: t('finance.col.date'),
+                    cell: (r) => formatAppDateTime(r.receivedAt as string),
+                  },
+                  {
+                    id: 'reference',
+                    header: t('finance.col.reference'),
+                    primary: true,
+                    cell: (r) => String(r.purchaseNumber ?? r.purchaseId),
+                  },
+                  {
+                    id: 'note',
+                    header: t('finance.col.note'),
+                    cell: (r) => String(r.note ?? '—'),
+                  },
+                ]}
+              />
             </TabsContent>
 
             <TabsContent value="payments" className="mt-4">
@@ -745,7 +766,31 @@ export function SupplierAccountPage() {
                 supplierId={id}
                 tab="payments"
                 refreshKey={tabRefreshKey}
-                headers={[t('finance.col.date'), t('finance.col.amount'), t('finance.col.reference'), t('finance.col.note')]}
+                rowKey={(p) => String(p.id)}
+                columns={[
+                  {
+                    id: 'date',
+                    header: t('finance.col.date'),
+                    cell: (p) => formatAppDateTime(p.date as string),
+                  },
+                  {
+                    id: 'amount',
+                    header: t('finance.col.amount'),
+                    align: 'end',
+                    primary: true,
+                    cell: (p) => millimesToLabel(moneyMillimes(p.amount)),
+                  },
+                  {
+                    id: 'reference',
+                    header: t('finance.col.reference'),
+                    cell: (p) => String(p.reference ?? '—'),
+                  },
+                  {
+                    id: 'note',
+                    header: t('finance.col.note'),
+                    cell: (p) => String(p.note ?? '—'),
+                  },
+                ]}
                 emptyAction={
                   manage ? (
                     <Button type="button" size="sm" onClick={() => setPaymentOpen(true)}>
@@ -753,18 +798,7 @@ export function SupplierAccountPage() {
                     </Button>
                   ) : undefined
                 }
-              >
-                {(items) =>
-                  items.map((p) => (
-                    <tr key={String(p.id)}>
-                      <td className="py-3 pe-3 tabular-nums">{formatAppDateTime(p.date as string)}</td>
-                      <td className="py-3 pe-3 tabular-nums font-medium">{millimesToLabel(moneyMillimes(p.amount))}</td>
-                      <td className="py-3 pe-3">{String(p.reference ?? '—')}</td>
-                      <td className="py-3">{String(p.note ?? '—')}</td>
-                    </tr>
-                  ))
-                }
-              </SupplierPaginatedTab>
+              />
             </TabsContent>
 
             <TabsContent value="products" className="mt-4">
@@ -773,20 +807,28 @@ export function SupplierAccountPage() {
                 supplierId={id}
                 tab="products"
                 refreshKey={tabRefreshKey}
-                headers={[t('supplier.col.name'), t('products.create.sku'), t('finance.col.amount')]}
-              >
-                {(items) =>
-                  items.map((p) => (
-                    <tr key={String(p.variantId)}>
-                      <td className="py-3 pe-3 font-medium">{String(p.label)}</td>
-                      <td className="py-3 pe-3 text-neutral-500">{String(p.sku ?? '—')}</td>
-                      <td className="py-3 tabular-nums">
-                        {millimesToLabel(moneyMillimes(p.lastUnitCost ?? p.lastUnitCostMillimes))}
-                      </td>
-                    </tr>
-                  ))
-                }
-              </SupplierPaginatedTab>
+                rowKey={(p) => String(p.variantId)}
+                columns={[
+                  {
+                    id: 'name',
+                    header: t('supplier.col.name'),
+                    primary: true,
+                    cell: (p) => String(p.label),
+                  },
+                  {
+                    id: 'sku',
+                    header: t('products.create.sku'),
+                    cell: (p) => String(p.sku ?? '—'),
+                  },
+                  {
+                    id: 'amount',
+                    header: t('finance.col.amount'),
+                    align: 'end',
+                    cell: (p) =>
+                      millimesToLabel(moneyMillimes(p.lastUnitCost ?? p.lastUnitCostMillimes)),
+                  },
+                ]}
+              />
             </TabsContent>
 
             <TabsContent value="expenses" className="mt-4">
@@ -795,19 +837,31 @@ export function SupplierAccountPage() {
                 supplierId={id}
                 tab="expenses"
                 refreshKey={tabRefreshKey}
-                headers={[t('finance.col.date'), t('finance.col.category'), t('finance.col.amount'), t('finance.col.note')]}
-              >
-                {(items) =>
-                  items.map((e) => (
-                    <tr key={String(e.id)}>
-                      <td className="py-3 pe-3 tabular-nums">{formatAppDateTime(e.date as string)}</td>
-                      <td className="py-3 pe-3">{String(e.category ?? '—')}</td>
-                      <td className="py-3 pe-3 tabular-nums">{millimesToLabel(moneyMillimes(e.amount))}</td>
-                      <td className="py-3">{String(e.note ?? '—')}</td>
-                    </tr>
-                  ))
-                }
-              </SupplierPaginatedTab>
+                rowKey={(e) => String(e.id)}
+                columns={[
+                  {
+                    id: 'date',
+                    header: t('finance.col.date'),
+                    cell: (e) => formatAppDateTime(e.date as string),
+                  },
+                  {
+                    id: 'category',
+                    header: t('finance.col.category'),
+                    cell: (e) => String(e.category ?? '—'),
+                  },
+                  {
+                    id: 'amount',
+                    header: t('finance.col.amount'),
+                    align: 'end',
+                    cell: (e) => millimesToLabel(moneyMillimes(e.amount)),
+                  },
+                  {
+                    id: 'note',
+                    header: t('finance.col.note'),
+                    cell: (e) => String(e.note ?? '—'),
+                  },
+                ]}
+              />
             </TabsContent>
 
             <TabsContent value="documents" className="mt-4">
@@ -816,7 +870,30 @@ export function SupplierAccountPage() {
                 supplierId={id}
                 tab="documents"
                 refreshKey={tabRefreshKey}
-                headers={[t('finance.col.date'), t('finance.col.reference'), t('finance.col.note')]}
+                rowKey={(d) => String(d.id)}
+                columns={[
+                  {
+                    id: 'date',
+                    header: t('finance.col.date'),
+                    cell: (d) => formatAppDateTime(d.createdAt as string),
+                  },
+                  {
+                    id: 'reference',
+                    header: t('finance.col.reference'),
+                    primary: true,
+                    cell: (d) => (
+                      <>
+                        {t(`supplier.doc.${String(d.kind)}` as MessageKey)}
+                        {d.fileName ? ` · ${String(d.fileName)}` : ''}
+                      </>
+                    ),
+                  },
+                  {
+                    id: 'note',
+                    header: t('finance.col.note'),
+                    cell: (d) => String(d.note ?? '—'),
+                  },
+                ]}
                 emptyAction={
                   manage ? (
                     <Button type="button" size="sm" onClick={() => setDocOpen(true)}>
@@ -825,20 +902,7 @@ export function SupplierAccountPage() {
                     </Button>
                   ) : undefined
                 }
-              >
-                {(items) =>
-                  items.map((d) => (
-                    <tr key={String(d.id)}>
-                      <td className="py-3 pe-3 tabular-nums">{formatAppDateTime(d.createdAt as string)}</td>
-                      <td className="py-3 pe-3">
-                        {t(`supplier.doc.${String(d.kind)}` as MessageKey)}
-                        {d.fileName ? ` · ${String(d.fileName)}` : ''}
-                      </td>
-                      <td className="py-3">{String(d.note ?? '—')}</td>
-                    </tr>
-                  ))
-                }
-              </SupplierPaginatedTab>
+              />
             </TabsContent>
 
             <TabsContent value="history" className="mt-4">
@@ -847,28 +911,29 @@ export function SupplierAccountPage() {
                 supplierId={id}
                 tab="history"
                 refreshKey={tabRefreshKey}
-                headers={[t('finance.col.date'), t('finance.col.note')]}
-              >
-                {(items) =>
-                  items.map((h) => {
-                    const action = String(h.action ?? '')
-                    const actionKey = `activity.action.${action}` as MessageKey
-                    const actionLabel = t(actionKey)
-                    const label =
-                      actionLabel !== actionKey
+                rowKey={(h) => String(h.id)}
+                columns={[
+                  {
+                    id: 'date',
+                    header: t('finance.col.date'),
+                    cell: (h) => formatAppDateTime(h.occurredAt as string),
+                  },
+                  {
+                    id: 'note',
+                    header: t('finance.col.note'),
+                    cell: (h) => {
+                      const action = String(h.action ?? '')
+                      const actionKey = `activity.action.${action}` as MessageKey
+                      const actionLabel = t(actionKey)
+                      return actionLabel !== actionKey
                         ? actionLabel
                         : h.description && h.description !== action
                           ? String(h.description)
                           : action
-                    return (
-                      <tr key={String(h.id)}>
-                        <td className="py-3 pe-3 tabular-nums">{formatAppDateTime(h.occurredAt as string)}</td>
-                        <td className="py-3">{label}</td>
-                      </tr>
-                    )
-                  })
-                }
-              </SupplierPaginatedTab>
+                    },
+                  },
+                ]}
+              />
             </TabsContent>
           </>
         ) : null}

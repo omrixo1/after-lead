@@ -46,12 +46,12 @@ import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
+import { DataTable, DataTableIdentity, type DataTableColumn } from '@/components/ui/data-table'
 import {
   FinanceEmpty,
   FinanceField,
   FinanceSection,
   FinanceSkeleton,
-  FinanceTable,
   financeInputClass,
 } from '@/pages/finance/finance-ui'
 import { Input } from '@/components/ui/input'
@@ -329,6 +329,101 @@ export function SuppliersPage() {
   const mfBlocksCreate = Boolean(mfCheck?.conflict && !mfCheck.archived)
   const chrome = useStickyTableChrome()
 
+  const supplierColumns = useMemo<Array<DataTableColumn<Record<string, unknown>>>>(
+    () => [
+      {
+        id: 'supplier',
+        header: t('supplier.col.supplier'),
+        primary: true,
+        hasSubtitle: true,
+        sortValue: (s) => String(s.name),
+        cell: (s) => {
+          const name = String(s.name)
+          const type = String(s.type ?? 'SOCIETE')
+          return (
+            <DataTableIdentity
+              name={name}
+              avatar={<SupplierAvatar name={name} />}
+              subtitle={
+                type === 'PERSONNE' ? (
+                  t('supplier.personPhysique')
+                ) : s.mf ? (
+                  <span className="font-mono">MF {String(s.mf)}</span>
+                ) : (
+                  '—'
+                )
+              }
+            />
+          )
+        },
+      },
+      {
+        id: 'activite',
+        header: t('supplier.col.activite'),
+        sortValue: (s) => String(s.activite ?? ''),
+        cell: (s) =>
+          s.activite ? (
+            <span className="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+              {supplierActivityLabel(t, String(s.activite))}
+            </span>
+          ) : (
+            '—'
+          ),
+      },
+      {
+        id: 'phone',
+        header: t('supplier.col.phone'),
+        sortValue: (s) => String(s.phone ?? ''),
+        cell: (s) => String(s.phone ?? '—'),
+      },
+      {
+        id: 'governorate',
+        header: t('supplier.col.governorate'),
+        sortValue: (s) => String(s.governorate ?? ''),
+        cell: (s) => String(s.governorate ?? '—'),
+      },
+      {
+        id: 'purchased',
+        header: t('supplier.col.purchased'),
+        align: 'end',
+        sortValue: (s) => supplierMoneyMillimes(s.purchased),
+        cell: (s) => millimesToLabel(supplierMoneyMillimes(s.purchased)),
+      },
+      {
+        id: 'owed',
+        header: t('supplier.col.owed'),
+        align: 'end',
+        sortValue: (s) => supplierMoneyMillimes(s.owed),
+        cell: (s) => {
+          const owed = supplierMoneyMillimes(s.owed)
+          return (
+            <span
+              className={cn(
+                'font-medium',
+                owed > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500',
+              )}
+            >
+              {millimesToLabel(owed)}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'lastPurchase',
+        header: t('supplier.col.lastPurchase'),
+        sortValue: (s) => String(s.lastPurchaseAt ?? ''),
+        cell: (s) => (s.lastPurchaseAt ? formatAppDateShort(s.lastPurchaseAt as string) : '—'),
+      },
+      {
+        id: 'chevron',
+        header: '',
+        secondary: false,
+        cell: () => <ChevronRight className="size-4 text-neutral-400" aria-hidden />,
+      },
+    ],
+    [t],
+  )
+
   if (!ok) return <Navigate to="/app" replace />
   if (loading && rows.length === 0 && !summary) return <FinanceSkeleton />
 
@@ -459,11 +554,16 @@ export function SuppliersPage() {
             />
           </>
         ) : (
-          <FinanceTable
-            stickyTop={chrome.stickyTop}
-            stickyChromeRef={chrome.stickyChromeRef}
-            stickyChromeStuck={chrome.stickyChromeStuck}
-            stickyAddon={
+          <>
+            <div
+              ref={chrome.stickyChromeRef}
+              className={cn(
+                'sticky z-20 bg-surface-2 transition-[box-shadow,border-color] duration-150',
+                chrome.stickyChromeStuck &&
+                  'shadow-[0_1px_0_rgba(0,0,0,0.06)] dark:shadow-[0_1px_0_rgba(0,0,0,0.35)]',
+              )}
+              style={{ top: chrome.stickyTop }}
+            >
               <div
                 ref={chrome.toolbarRowRef}
                 className="-mx-4 -mt-4 flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
@@ -513,76 +613,17 @@ export function SuppliersPage() {
                   </div>
                 </div>
               </div>
-            }
-            headers={[
-              t('supplier.col.supplier'),
-              t('supplier.col.activite'),
-              t('supplier.col.phone'),
-              t('supplier.col.governorate'),
-              t('supplier.col.purchased'),
-              t('supplier.col.owed'),
-              t('supplier.col.lastPurchase'),
-              '',
-            ]}
-          >
-            {rows.map((s) => {
-              const name = String(s.name)
-              const owed = supplierMoneyMillimes(s.owed)
-              const purchased = supplierMoneyMillimes(s.purchased)
-              const type = String(s.type ?? 'SOCIETE')
-              return (
-                <tr
-                  key={String(s.id)}
-                  className="cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
-                  onClick={() => navigate(`/app/products/achats/fournisseurs/${String(s.id)}`)}
-                >
-                  <td className="py-3 pe-3">
-                    <div className="flex items-center gap-2.5">
-                      <SupplierAvatar name={name} />
-                      <div className="min-w-0">
-                        <p className="truncate font-medium">{name}</p>
-                        <p className="truncate text-body-xs text-neutral-500">
-                          {type === 'PERSONNE' ? (
-                            t('supplier.personPhysique')
-                          ) : s.mf ? (
-                            <span className="font-mono">MF {String(s.mf)}</span>
-                          ) : (
-                            '—'
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-3 pe-3">
-                    {s.activite ? (
-                      <span className="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                        {supplierActivityLabel(t, String(s.activite))}
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="py-3 pe-3">{String(s.phone ?? '—')}</td>
-                  <td className="py-3 pe-3">{String(s.governorate ?? '—')}</td>
-                  <td className="py-3 pe-3 text-end tabular-nums">{millimesToLabel(purchased)}</td>
-                  <td
-                    className={cn(
-                      'py-3 pe-3 text-end tabular-nums font-medium',
-                      owed > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500',
-                    )}
-                  >
-                    {millimesToLabel(owed)}
-                  </td>
-                  <td className="py-3 pe-3 text-neutral-500 dark:text-neutral-400">
-                    {s.lastPurchaseAt ? formatAppDateShort(s.lastPurchaseAt as string) : '—'}
-                  </td>
-                  <td className="py-3 text-neutral-400">
-                    <ChevronRight className="size-4" aria-hidden />
-                  </td>
-                </tr>
-              )
-            })}
-          </FinanceTable>
+            </div>
+            <DataTable
+              rows={rows}
+              columns={supplierColumns}
+              rowKey={(s) => String(s.id)}
+              onRowClick={(s) => navigate(`/app/products/achats/fournisseurs/${String(s.id)}`)}
+              aria-label={t('nav.tab.fournisseurs')}
+              className="rounded-none border-0 shadow-none"
+              pageSize={50}
+            />
+          </>
         )}
         </div>
       </section>
@@ -908,8 +949,154 @@ export function PurchaseOrdersPage() {
     return linesTotal + extra
   }, [lines, transport, customs, other])
 
-  const chrome = useStickyTableChrome()
   const poListTitle = t('nav.products.purchaseOrders')
+
+  const suggestionColumns = useMemo<Array<DataTableColumn<Record<string, unknown>>>>(
+    () => [
+      {
+        id: 'product',
+        header: t('procurement.po.product'),
+        primary: true,
+        cell: (s) =>
+          `${String(s.productTitle)}${s.variantTitle ? ` — ${s.variantTitle}` : ''}`,
+      },
+      {
+        id: 'available',
+        header: t('procurement.po.available'),
+        align: 'end',
+        sortValue: (s) => Number(s.available),
+        cell: (s) => Number(s.available),
+      },
+      {
+        id: 'suggestedQty',
+        header: t('procurement.po.suggestedQty'),
+        align: 'end',
+        sortValue: (s) => Number(s.suggestedQty),
+        cell: (s) => Number(s.suggestedQty),
+      },
+      {
+        id: 'supplier',
+        header: t('finance.purchases.supplier'),
+        cell: (s) => String(s.supplierName ?? '—'),
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        cell: (s) => (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={(e) => {
+              e.stopPropagation()
+              setCreating(true)
+              if (s.supplierId) setSupplierId(String(s.supplierId))
+              setLines((prev) => [
+                ...prev.filter((l) => l.variantId !== String(s.variantId)),
+                {
+                  variantId: String(s.variantId),
+                  label: `${s.productTitle}${s.variantTitle ? ` — ${s.variantTitle}` : ''}`,
+                  qty: Number(s.suggestedQty) || 1,
+                  unitCostMillimes: Number(s.unitCostMillimes) || 0,
+                },
+              ])
+            }}
+          >
+            {t('procurement.po.addToPo')}
+          </Button>
+        ),
+      },
+    ],
+    [t],
+  )
+
+  const purchaseColumns = useMemo<Array<DataTableColumn<Record<string, unknown>>>>(
+    () => [
+      {
+        id: 'number',
+        header: t('procurement.po.number'),
+        primary: true,
+        sortValue: (p) => String(p.number ?? ''),
+        cell: (p) => String(p.number ?? '—'),
+      },
+      {
+        id: 'supplier',
+        header: t('finance.purchases.supplier'),
+        sortValue: (p) => String((p.supplier as { name?: string } | undefined)?.name ?? ''),
+        cell: (p) => String((p.supplier as { name?: string } | undefined)?.name ?? '—'),
+      },
+      {
+        id: 'status',
+        header: t('procurement.po.status'),
+        sortValue: (p) => String(p.status ?? ''),
+        cell: (p) => t((STATUS_KEYS[String(p.status)] ?? 'procurement.status.draft') as never),
+      },
+      {
+        id: 'qty',
+        header: t('procurement.po.qty'),
+        align: 'end',
+        cell: (p) => `${Number(p.qtyReceived)}/${Number(p.qtyOrdered)}`,
+      },
+      {
+        id: 'total',
+        header: t('procurement.po.total'),
+        align: 'end',
+        sortValue: (p) => Number((p.total as { amountMillimes?: number })?.amountMillimes) || 0,
+        cell: (p) =>
+          millimesToLabel(Number((p.total as { amountMillimes?: number })?.amountMillimes) || 0),
+      },
+      {
+        id: 'actions',
+        header: '',
+        secondary: false,
+        cell: (p) => (
+          <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
+            {p.status === 'DRAFT' && manage ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  if (!token) return
+                  await sendFinancePurchase(token, String(p.id))
+                  await reload()
+                }}
+              >
+                <Send className="size-3.5" />
+              </Button>
+            ) : null}
+            <a
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2 text-body-sm dark:border-neutral-700"
+              href={`/api${financePurchasePdfHref(String(p.id))}`}
+              target="_blank"
+              rel="noreferrer"
+              onClick={async (e) => {
+                e.preventDefault()
+                if (!token) return
+                const res = await fetch(`/api/finance/purchases/${p.id}/pdf`, {
+                  headers: { Authorization: `Bearer ${token}` },
+                })
+                const blob = await res.blob()
+                const url = URL.createObjectURL(blob)
+                window.open(url, '_blank')
+              }}
+            >
+              <FileDown className="size-3.5" />
+              PDF
+            </a>
+            <Link
+              to="/app/products/approvisionnement/receptions"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2 text-body-sm dark:border-neutral-700"
+            >
+              <PackageCheck className="size-3.5" />
+            </Link>
+          </div>
+        ),
+      },
+    ],
+    [t, manage, token, reload],
+  )
 
   if (!ok) return <Navigate to="/app" replace />
   if (loading) return <FinanceSkeleton />
@@ -930,48 +1117,14 @@ export function PurchaseOrdersPage() {
 
       {suggestions.length > 0 && manage ? (
         <FinanceSection title={t('procurement.po.suggestions')}>
-          <FinanceTable
-            headers={[
-              t('procurement.po.product'),
-              t('procurement.po.available'),
-              t('procurement.po.suggestedQty'),
-              t('finance.purchases.supplier'),
-              '',
-            ]}
-          >
-            {suggestions.slice(0, 12).map((s) => (
-              <tr key={String(s.variantId)}>
-                <td className="py-2 pe-3">
-                  {String(s.productTitle)} {s.variantTitle ? `— ${s.variantTitle}` : ''}
-                </td>
-                <td className="py-2 pe-3 tabular-nums">{Number(s.available)}</td>
-                <td className="py-2 pe-3 tabular-nums">{Number(s.suggestedQty)}</td>
-                <td className="py-2 pe-3">{String(s.supplierName ?? '—')}</td>
-                <td className="py-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setCreating(true)
-                      if (s.supplierId) setSupplierId(String(s.supplierId))
-                      setLines((prev) => [
-                        ...prev.filter((l) => l.variantId !== String(s.variantId)),
-                        {
-                          variantId: String(s.variantId),
-                          label: `${s.productTitle}${s.variantTitle ? ` — ${s.variantTitle}` : ''}`,
-                          qty: Number(s.suggestedQty) || 1,
-                          unitCostMillimes: Number(s.unitCostMillimes) || 0,
-                        },
-                      ])
-                    }}
-                  >
-                    {t('procurement.po.addToPo')}
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </FinanceTable>
+          <DataTable
+            rows={suggestions.slice(0, 12)}
+            columns={suggestionColumns}
+            rowKey={(s) => String(s.variantId)}
+            aria-label={t('procurement.po.suggestions')}
+            pageSize={12}
+            className="border-0 shadow-none"
+          />
         </FinanceSection>
       ) : null}
 
@@ -1165,94 +1318,14 @@ export function PurchaseOrdersPage() {
           <FinanceEmpty title={t('procurement.po.empty')} />
         </FinanceSection>
       ) : (
-        <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <div className="p-4">
-            <FinanceTable
-              stickyTop={chrome.stickyTop}
-              stickyChromeRef={chrome.stickyChromeRef}
-              stickyChromeStuck={chrome.stickyChromeStuck}
-              stickyAddon={
-                <div
-                  ref={chrome.toolbarRowRef}
-                  className="-mx-4 -mt-4 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800"
-                >
-                  <h2 className="text-body-md tracking-tight text-neutral-900 dark:text-neutral-50">
-                    {poListTitle}
-                  </h2>
-                </div>
-              }
-              headers={[
-                t('procurement.po.number'),
-                t('finance.purchases.supplier'),
-                t('procurement.po.status'),
-                t('procurement.po.qty'),
-                t('procurement.po.total'),
-                '',
-              ]}
-            >
-              {rows.map((p) => (
-              <tr key={String(p.id)}>
-                <td className="py-3 pe-3 font-medium">{String(p.number ?? '—')}</td>
-                <td className="py-3 pe-3">
-                  {String((p.supplier as { name?: string } | undefined)?.name ?? '—')}
-                </td>
-                <td className="py-3 pe-3">
-                  {t((STATUS_KEYS[String(p.status)] ?? 'procurement.status.draft') as never)}
-                </td>
-                <td className="py-3 pe-3 tabular-nums">
-                  {Number(p.qtyReceived)}/{Number(p.qtyOrdered)}
-                </td>
-                <td className="py-3 pe-3 tabular-nums">
-                  {millimesToLabel(Number((p.total as { amountMillimes?: number })?.amountMillimes) || 0)}
-                </td>
-                <td className="py-3">
-                  <div className="flex flex-wrap gap-1">
-                    {p.status === 'DRAFT' && manage ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={async () => {
-                          if (!token) return
-                          await sendFinancePurchase(token, String(p.id))
-                          await reload()
-                        }}
-                      >
-                        <Send className="size-3.5" />
-                      </Button>
-                    ) : null}
-                    <a
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2 text-body-sm dark:border-neutral-700"
-                      href={`/api${financePurchasePdfHref(String(p.id))}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={async (e) => {
-                        e.preventDefault()
-                        if (!token) return
-                        const res = await fetch(`/api/finance/purchases/${p.id}/pdf`, {
-                          headers: { Authorization: `Bearer ${token}` },
-                        })
-                        const blob = await res.blob()
-                        const url = URL.createObjectURL(blob)
-                        window.open(url, '_blank')
-                      }}
-                    >
-                      <FileDown className="size-3.5" />
-                      PDF
-                    </a>
-                    <Link
-                      to="/app/products/approvisionnement/receptions"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2 text-body-sm dark:border-neutral-700"
-                    >
-                      <PackageCheck className="size-3.5" />
-                    </Link>
-                  </div>
-                </td>
-              </tr>
-              ))}
-            </FinanceTable>
-          </div>
-        </section>
+        <DataTable
+          rows={rows}
+          columns={purchaseColumns}
+          rowKey={(p) => String(p.id)}
+          title={poListTitle}
+          aria-label={poListTitle}
+          pageSize={50}
+        />
       )}
     </StickyTableShell>
   )
@@ -1313,6 +1386,44 @@ export function ReceiptsPage() {
       setQtyByLine(init)
     })
   }, [token, selectedPo])
+
+  const receiptColumns = useMemo<Array<DataTableColumn<Record<string, unknown>>>>(
+    () => [
+      {
+        id: 'date',
+        header: t('procurement.receipts.date'),
+        sortValue: (r) => String(r.receivedAt ?? ''),
+        cell: (r) => String(r.receivedAt).slice(0, 10),
+      },
+      {
+        id: 'number',
+        header: t('procurement.po.number'),
+        primary: true,
+        sortValue: (r) => String(r.purchaseNumber ?? ''),
+        cell: (r) => String(r.purchaseNumber ?? '—'),
+      },
+      {
+        id: 'supplier',
+        header: t('finance.purchases.supplier'),
+        cell: (r) => String((r.supplier as { name?: string } | undefined)?.name ?? '—'),
+      },
+      {
+        id: 'qty',
+        header: t('procurement.po.qty'),
+        align: 'end',
+        sortValue: (r) => Number(r.qtyReceived),
+        cell: (r) => Number(r.qtyReceived),
+      },
+      {
+        id: 'discrepancies',
+        header: t('procurement.receipts.discrepancies'),
+        align: 'end',
+        sortValue: (r) => Number(r.discrepancies),
+        cell: (r) => Number(r.discrepancies),
+      },
+    ],
+    [t],
+  )
 
   if (!ok) return null
   if (loading) return <FinanceSkeleton />
@@ -1400,29 +1511,14 @@ export function ReceiptsPage() {
         {receipts.length === 0 ? (
           <FinanceEmpty title={t('procurement.receipts.empty')} />
         ) : (
-          <FinanceTable
-            headers={[
-              t('procurement.receipts.date'),
-              t('procurement.po.number'),
-              t('finance.purchases.supplier'),
-              t('procurement.po.qty'),
-              t('procurement.receipts.discrepancies'),
-            ]}
-          >
-            {receipts.map((r) => (
-              <tr key={String(r.id)}>
-                <td className="py-3 pe-3 tabular-nums">
-                  {String(r.receivedAt).slice(0, 10)}
-                </td>
-                <td className="py-3 pe-3 font-medium">{String(r.purchaseNumber ?? '—')}</td>
-                <td className="py-3 pe-3">
-                  {String((r.supplier as { name?: string } | undefined)?.name ?? '—')}
-                </td>
-                <td className="py-3 pe-3 tabular-nums">{Number(r.qtyReceived)}</td>
-                <td className="py-3 tabular-nums">{Number(r.discrepancies)}</td>
-              </tr>
-            ))}
-          </FinanceTable>
+          <DataTable
+            rows={receipts}
+            columns={receiptColumns}
+            rowKey={(r) => String(r.id)}
+            aria-label={t('nav.products.receipts')}
+            className="border-0 shadow-none"
+            pageSize={50}
+          />
         )}
       </FinanceSection>
     </div>

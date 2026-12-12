@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode, Ref } from 'react'
+import type { ReactNode } from 'react'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -329,82 +329,6 @@ export function FinanceEmpty({
       action={action}
       className="border-0 bg-transparent py-10"
     />
-  )
-}
-
-export function FinanceTable({
-  headers,
-  children,
-  empty,
-  stickyTop = 0,
-  stickyAddon,
-  stickyChromeRef,
-  stickyChromeStuck = false,
-}: {
-  headers: string[]
-  children: ReactNode
-  empty?: boolean
-  /** Offset for unified sticky chrome (toolbar + column header). */
-  stickyTop?: number | string
-  /** When set, toolbar + column header share one sticky block (DataTable pattern). */
-  stickyAddon?: ReactNode
-  stickyChromeRef?: Ref<HTMLDivElement>
-  stickyChromeStuck?: boolean
-}) {
-  if (empty) return null
-  const unified = stickyAddon != null
-  const thClass =
-    'px-1 py-2.5 text-body-xs uppercase tracking-[0.04em] text-neutral-500 first:ps-0 last:pe-0'
-  const thead = (
-    <thead data-dt-column-header>
-      <tr className="border-b border-neutral-100 dark:border-neutral-800">
-        {headers.map((h) => (
-          <th key={h || 'actions'} className={thClass}>
-            {h}
-          </th>
-        ))}
-      </tr>
-    </thead>
-  )
-  const tbody = (
-    <tbody className="[&_tr]:border-b [&_tr]:border-neutral-100 [&_tr:last-child]:border-0 dark:[&_tr]:border-neutral-800/80">
-      {children}
-    </tbody>
-  )
-
-  if (!unified) {
-    return (
-      <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-body-md">
-          {thead}
-          {tbody}
-        </table>
-      </div>
-    )
-  }
-
-  const topStyle = { top: stickyTop } satisfies CSSProperties
-  return (
-    <div className="min-w-0">
-      <div
-        ref={stickyChromeRef}
-        data-dt-sticky-chrome
-        className={cn(
-          'sticky z-20 bg-surface-2 transition-[box-shadow,border-color] duration-150',
-          stickyChromeStuck &&
-            'shadow-[0_1px_0_rgba(0,0,0,0.06)] dark:shadow-[0_1px_0_rgba(0,0,0,0.35)]',
-        )}
-        style={topStyle}
-      >
-        {stickyAddon}
-        <div className="overflow-x-auto overflow-y-clip">
-          <table className="min-w-full text-left text-body-md">{thead}</table>
-        </div>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-body-md">{tbody}</table>
-      </div>
-    </div>
   )
 }
 
