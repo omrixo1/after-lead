@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { AnimatedTabs, SkeletonBar, toast } from '@afterlead/ui'
 import { ChevronLeft, ChevronRight, Filter, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { CalendarAllDayChip, CalendarEventBlock } from '@/components/calendar/CalendarEventBlock'
@@ -14,7 +14,7 @@ import {
 import { CalendarPopover } from '@/components/calendar/CalendarPopover'
 import '@/components/calendar/calendar.css'
 import '@/components/calendar/event-modal.css'
-import { TONE_CLASS, toneBarClass } from '@/components/calendar/calendar-tones'
+import { toneBarClass } from '@/components/calendar/calendar-tones'
 import { useShellLayoutMode } from '@/components/layout/use-breakpoint'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -306,15 +306,6 @@ export function CalendarPage() {
 
   const rawEvents = q.data?.events ?? []
 
-  const sourceCounts = useMemo(() => {
-    const counts = Object.fromEntries(ALL_CALENDAR_SOURCES.map((s) => [s, 0])) as Record<
-      CalendarSource,
-      number
-    >
-    for (const e of rawEvents) counts[e.source] = (counts[e.source] ?? 0) + 1
-    return counts
-  }, [rawEvents])
-
   const events = useMemo(() => {
     let list =
       sources.length === 0
@@ -326,19 +317,6 @@ export function CalendarPage() {
     if (s) list = list.filter((e) => e.title.toLowerCase().includes(s))
     return list
   }, [rawEvents, sources, search])
-
-  const todayKey = tunisDateKey(new Date())
-  const todayEvents = events.filter((e) => tunisDateKey(new Date(e.start)) === todayKey)
-
-  const todayAsideLabel = useMemo(() => {
-    const datePart = new Intl.DateTimeFormat(dateLocale, {
-      timeZone: CALENDAR_TZ,
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-    }).format(new Date())
-    return `${t('calendar.today')} · ${datePart}`
-  }, [t, dateLocale])
 
   const saveMut = useMutation({
     mutationFn: async (draft: EventDraft) => {
@@ -554,56 +532,10 @@ export function CalendarPage() {
                   {on ? <CalCheckSvg /> : null}
                 </span>
                 {t(SOURCE_LABEL[s])}
-                <span className="cal-src-n">{sourceCounts[s]}</span>
               </button>
             )
           })}
         </div>
-      </div>
-      <div className="cal-card sect flex min-h-0 flex-1 flex-col overflow-auto p-3">
-        <h4 className="mb-1 px-1 text-[12px] font-semibold text-[color:var(--cal-ink2)]">{todayAsideLabel}</h4> // typography-ignore — calendar mockup
-        {todayEvents.length === 0 ? (
-          <p className="px-1 text-[12px] text-[color:var(--cal-ink3)]">{t('calendar.empty.today')}</p> // typography-ignore — calendar mockup
-        ) : (
-          <ul className="flex flex-col">
-            {todayEvents.slice(0, 12).map((e) => {
-              const subtitle =
-                typeof e.meta?.subtitle === 'string' ? e.meta.subtitle : null
-              const toneKey = TONE_CLASS[e.tone] ?? 'info'
-              return (
-                <li key={e.id}>
-                  <button
-                    type="button"
-                    className="today-item flex w-full gap-2.5 rounded-[10px] p-1.5 text-start hover:bg-[var(--cal-hover)]"
-                    onClick={(ev) => openPopover(e, ev.clientX, ev.clientY)}
-                  >
-                    <span className={cn('bar mt-0.5 w-[3px] shrink-0 rounded-[3px]', `b-${toneKey}`)} />
-                    <span className="t w-10 shrink-0 text-[11.5px] tabular-nums text-[color:var(--cal-ink2)]">
-                      {e.allDay ? t('calendar.allDay') : formatTimeHm(new Date(e.start), dateLocale)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <b className="block text-[12.5px] font-medium leading-[17px] text-[color:var(--cal-ink)]">
-                        {e.title}
-                      </b>
-                      {subtitle ? (
-                        <small className="block text-[11.5px] text-[color:var(--cal-ink3)]">{subtitle}</small>
-                      ) : null}
-                      {e.source === 'callbacks' && e.href?.id ? (
-                        <Link
-                          to={`/app/orders/confirmation?orderId=${e.href.id}`}
-                          className="act mt-1 inline-flex h-6 items-center rounded-full px-2.5 text-[11.5px] font-medium shadow-[var(--cal-ring)]"
-                          onClick={(ev) => ev.stopPropagation()}
-                        >
-                          {t('calendar.call')}
-                        </Link>
-                      ) : null}
-                    </div>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
       </div>
     </aside>
   )
