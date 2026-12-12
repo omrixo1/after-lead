@@ -34,17 +34,18 @@ export function AnalyticsDeltaPill({
   value,
   previous,
   invert = false,
+  compare = true,
 }: {
   delta: number | null | undefined
   value: number
   previous?: number | null
   invert?: boolean
+  compare?: boolean
 }) {
   const { t } = useI18n()
+  if (!compare) return null
   const resolved = resolveDelta(delta ?? null, value, previous)
-  if (resolved.kind === 'none') {
-    return <span className="text-body-xs text-neutral-400">—</span>
-  }
+  if (resolved.kind === 'none') return null
   if (resolved.kind === 'new') {
     return (
       <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
@@ -82,6 +83,7 @@ export function AnalyticsKpi({
   value,
   delta,
   deltaPrevious,
+  deltaCompare = true,
   kind = 'count',
   hint: _hint,
   invert,
@@ -95,6 +97,7 @@ export function AnalyticsKpi({
   value: number | null | undefined
   delta?: number | null
   deltaPrevious?: number | null
+  deltaCompare?: boolean
   kind?: 'count' | 'money' | 'pct' | 'duration' | 'pct2' | 'multiplier'
   hint?: ReactNode
   invert?: boolean
@@ -135,6 +138,7 @@ export function AnalyticsKpi({
       delta={delta}
       deltaBase={value ?? null}
       deltaPrevious={deltaPrevious}
+      deltaCompare={deltaCompare}
       deltaInvert={invert}
       series={series}
       sparkKind={sparkKind}

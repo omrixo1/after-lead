@@ -491,6 +491,7 @@ export function AnalyticsHubPage({
                   value={m.display}
                   delta={'delta' in m ? m.delta : null}
                   deltaPrevious={'deltaPrevious' in m ? m.deltaPrevious : null}
+                  deltaCompare={showCompare}
                   deltaBase={typeof m.value === 'number' ? m.value : null}
                   deltaInvert={'deltaInvert' in m ? Boolean(m.deltaInvert) : false}
                   series={[...m.series]}

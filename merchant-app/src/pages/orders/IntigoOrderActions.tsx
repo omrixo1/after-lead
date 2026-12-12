@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { ConfirmDialog } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
-  ConfirmModal,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
   Modal,
   ModalBody,
   ModalContent,
@@ -203,13 +211,22 @@ export function IntigoOrderActions({
     }
   }
 
-  const actions: ActionId[] = []
-  if (uiStatus === 'deliveryFailed' || code === 2100 || code === 2001) actions.push('relance')
-  actions.push('reportDelay', 'changeAddress', 'changePhone', 'changePrice')
-  if (code === 1000) actions.push('patch')
-  if (code === 2001 || code === 2100 || code === 6000) actions.push('reroute')
-  if (uiStatus === 'delivered' || uiStatus === 'paid') actions.push('exchange')
-  actions.push('cancel')
+  const menuActions: ActionId[] = []
+  if (uiStatus === 'deliveryFailed' || code === 2100 || code === 2001) menuActions.push('relance')
+  menuActions.push('reportDelay', 'changeAddress', 'changePhone', 'changePrice')
+  if (code === 1000) menuActions.push('patch')
+  if (code === 2001 || code === 2100 || code === 6000) menuActions.push('reroute')
+  if (uiStatus === 'delivered' || uiStatus === 'paid') menuActions.push('exchange')
+  const nonCancelActions = menuActions
+
+  function pickAction(id: ActionId) {
+    setNotice(null)
+    if (id === 'relance') {
+      onRelance(false)
+      return
+    }
+    setAction(id)
+  }
 
   return (
     <div className="mt-4 rounded-xl border-0 bg-info-soft/60 p-3">
@@ -246,36 +263,25 @@ export function IntigoOrderActions({
           </span>
         ) : null}
       </dl>
-      <div className="flex flex-wrap gap-1.5">
-        {actions.map((id) =>
-          id === 'relance' ? (
-            <Button
-              key={id}
-              type="button"
-              size="sm"
-              variant="primary"
-              loading={busy}
-              onClick={() => onRelance(false)}
-            >
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" size="sm" variant="secondary" className="gap-1" disabled={busy}>
+            {t('orders.intigo.actionsMenu')}
+            <ChevronDown className="size-3.5 opacity-70" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-[14rem]">
+          {nonCancelActions.map((id) => (
+            <DropdownMenuItem key={id} disabled={busy} onSelect={() => pickAction(id)}>
               {t(ACTION_LABEL[id])}
-            </Button>
-          ) : (
-            <Button
-              key={id}
-              type="button"
-              size="sm"
-              variant={id === 'cancel' ? 'destructive' : 'secondary'}
-              disabled={busy}
-              onClick={() => {
-                setNotice(null)
-                setAction(id)
-              }}
-            >
-              {t(ACTION_LABEL[id])}
-            </Button>
-          ),
-        )}
-      </div>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" disabled={busy} onSelect={() => pickAction('cancel')}>
+            {t(ACTION_LABEL.cancel)}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {notice ? (
         <p
           className={cn(
@@ -312,7 +318,7 @@ export function IntigoOrderActions({
         </ModalContent>
       </Modal>
 
-      <ConfirmModal
+      <ConfirmDialog
         open={action === 'cancel'}
         onOpenChange={(open) => !open && setAction(null)}
         title={t(ACTION_LABEL.cancel)}
@@ -320,6 +326,7 @@ export function IntigoOrderActions({
         cancelLabel={t('common.cancel')}
         confirmLabel={t('orders.intigo.apply')}
         loading={busy}
+        destructive
         onConfirm={() => submit()}
       />
 

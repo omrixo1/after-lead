@@ -34,6 +34,8 @@ export type MetricCardProps = {
   deltaBase?: number | null
   /** Previous-period value — required for correct « Nouveau » vs % change. */
   deltaPrevious?: number | null
+  /** When false, hide the delta chip entirely (no comparison period). */
+  deltaCompare?: boolean
   /**
    * @deprecated Shown once in the page header / spark tooltip — not on every card.
    */
@@ -59,11 +61,10 @@ function deltaPill(
   previous: number | null | undefined,
   invert: boolean,
   newLabel: string,
-): { text: string; className: string } {
-  const chip = formatAnalyticsDeltaChip(
-    resolveAnalyticsDelta(delta, current, previous),
-    newLabel,
-  )
+): { text: string; className: string } | null {
+  const resolved = resolveAnalyticsDelta(delta, current, previous)
+  if (resolved.kind === 'none') return null
+  const chip = formatAnalyticsDeltaChip(resolved, newLabel)
   if (chip.tone === 'neutral') {
     return {
       text: chip.text,
@@ -90,6 +91,7 @@ export function MetricCard({
   deltaInvert = false,
   deltaBase,
   deltaPrevious,
+  deltaCompare = true,
   series,
   sparkKind = 'line',
   staggerIndex = 0,
@@ -111,7 +113,9 @@ export function MetricCard({
         : value != null && value !== '' && value !== '—'
           ? 1
           : 0
-  const pill = deltaPill(delta, base, deltaPrevious, deltaInvert, t('home.delta.new'))
+  const pill = deltaCompare
+    ? deltaPill(delta, base, deltaPrevious, deltaInvert, t('home.delta.new'))
+    : null
   const empty = value == null || value === ''
   const [hidden, setHidden] = useState(false)
 
@@ -246,17 +250,19 @@ export function MetricCard({
           </div>
         ) : null}
         {!loading ? (
-          <span
-            className={cn(
-              'mt-1 inline-flex w-fit items-center rounded-full px-2 py-0.5 text-body-xs font-medium leading-4 tabular-nums',
-              pill.className,
-            )}
-          >
-            {pill.text}
-          </span>
-        ) : (
+          pill ? (
+            <span
+              className={cn(
+                'mt-1 inline-flex w-fit items-center rounded-full px-2 py-0.5 text-body-xs font-medium leading-4 tabular-nums',
+                pill.className,
+              )}
+            >
+              {pill.text}
+            </span>
+          ) : null
+        ) : loading && deltaCompare ? (
           <span className="skeleton-bar mt-1 inline-block h-4 w-14 rounded-full" aria-hidden />
-        )}
+        ) : null}
       </div>
 
       {/* Full-bleed spark under the body — never when the value is empty (« — »). */}

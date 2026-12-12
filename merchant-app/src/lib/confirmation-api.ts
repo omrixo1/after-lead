@@ -907,3 +907,22 @@ export const OUTCOME_LABEL_KEYS: Partial<Record<string, MessageKey>> = {
   rejected: 'confirmationQueue.outcome.rejected',
   do_not_call: 'confirmationQueue.outcome.doNotCall',
 }
+
+/** Lowercase / snake_case so API enums never leak into the UI. */
+export function normalizeConfirmationOutcome(outcome: string): string {
+  return outcome.trim().toLowerCase().replace(/-/g, '_')
+}
+
+export function confirmationOutcomeMessageKey(outcome: string): MessageKey | undefined {
+  const normalized = normalizeConfirmationOutcome(outcome)
+  return OUTCOME_LABEL_KEYS[normalized] ?? OUTCOME_LABEL_KEYS[outcome]
+}
+
+export function confirmationOutcomeLabel(
+  outcome: string,
+  t: (key: MessageKey) => string,
+): string {
+  const key = confirmationOutcomeMessageKey(outcome)
+  if (key) return t(key)
+  return normalizeConfirmationOutcome(outcome).replace(/_/g, ' ')
+}

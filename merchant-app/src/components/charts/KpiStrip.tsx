@@ -45,9 +45,8 @@ function formatDelta(
   invert: boolean,
   suffix: string,
 ): { text: string; color: string } | null {
-  if (delta == null || !Number.isFinite(delta)) {
-    return { text: '—', color: 'var(--muted-foreground, #8a8a8a)' }
-  }
+  // No comparison → show nothing (not a grey « — » pill).
+  if (delta == null || !Number.isFinite(delta)) return null
   if (delta === 0) {
     return { text: `0${suffix}`, color: 'var(--muted-foreground, #8a8a8a)' }
   }

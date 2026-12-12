@@ -21,7 +21,7 @@ import {
 
 import type { MembershipRole } from '@/auth/types'
 import { useAuth } from '@/auth/auth-context'
-import { dt, type StatusTone } from '@/components/data-table'
+import { dt } from '@/components/data-table'
 import { AddressCard } from '@/components/address/AddressCard'
 import type { AddressValue } from '@/components/address/address-model'
 import { Banner } from '@/components/ui/banner'
@@ -34,10 +34,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { SkeletonBar, SkeletonText, skeletonRootClass } from '@afterlead/ui'
+import { SkeletonBar, SkeletonText, skeletonRootClass, type SoftTone } from '@afterlead/ui'
 import { Switch } from '@/components/ui/switch'
 import { useBelow900 } from '@/components/layout/use-breakpoint'
-import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
+import { confirmationOutcomeLabel } from '@/lib/confirmation-api'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { translateDiscountLabel } from '@/lib/discount-label'
 import { useI18n } from '@/lib/i18n'
@@ -73,6 +73,7 @@ import { buildNextStatuses } from '@/pages/orders/order-status-menu'
 import { RECONNECT_APPS_HREF, isReconnectPrepareFailure } from '@/pages/orders/prepare-dialog-logic'
 import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
+import { preparedStockForLine, summarizePreparedStock } from '@/pages/orders/order-prepared-stock'
 import { OrderPrepackChip } from '@/pages/wms/handouts/OrderPrepackChip'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { partitionFooterActions } from '@/components/ui/action-footer'
@@ -156,7 +157,7 @@ type Props = {
   detail: OrderDetail | null
   detailLoading?: boolean
   statusLabel: string
-  statusTone: StatusTone
+  statusTone: SoftTone
   role: MembershipRole | null | undefined
   drawerNotes: string
   drawerInternalNote: string
@@ -474,9 +475,7 @@ export function OrderDrawer({
         at: a.createdAt,
         label: (
           <>
-            <span className="font-semibold">
-              {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
-            </span>
+            <span className="font-semibold">{confirmationOutcomeLabel(a.outcome, t)}</span>
             {a.agentName ? ` · ${a.agentName}` : ''}
           </>
         ),
@@ -536,17 +535,26 @@ export function OrderDrawer({
       stockPreviewLoading ||
       (detailLoading &&
         (order?.status === 'stock' || order?.status === 'parcel' || PREPACK_STATUSES.has(order?.status ?? ''))))
-  const shelfParcels =
-    stockLines?.reduce((s, l) => s + (l.available ?? 0), 0) ?? 0
-  const shelfUnits =
-    stockLines?.reduce((s, l) => s + (l.shelfAvailable ?? l.available ?? 0), 0) ?? 0
+  const preparedStock = summarizePreparedStock(stockLines, {
+    parcelOnly,
+    parcelWaitQty: parcelWait?.reduce((s, w) => s + w.qty, 0) ?? 0,
+  })
+  const { parcelReady, parcelNeed } = preparedStock
 
-  const parcelNeed = parcelWait?.reduce((s, w) => s + w.qty, 0) ?? 0
-  const parcelReady = 0
-  const unitsAvail =
-    stockLines?.reduce((s, l) => s + (l.shelfAvailable ?? l.available ?? 0), 0) ??
-    shortages?.reduce((s, x) => s + x.available, 0) ??
-    0
+  function preparedStockLineLabel(counts: {
+    parcelReady: number
+    parcelNeed: number
+    unitsInStock: number
+  }) {
+    if (parcelOnly) {
+      return t('orderDrawer.parcelReadyLine', {
+        ready: counts.parcelReady,
+        need: Math.max(1, counts.parcelNeed || 1),
+        units: counts.unitsInStock,
+      })
+    }
+    return t('orderDrawer.unitsInStock', { count: counts.unitsInStock })
+  }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -756,13 +764,7 @@ export function OrderDrawer({
                       description={
                         showParcelBanner ? (
                           <div className="mt-1 flex flex-col gap-1.5">
-                            <span>
-                              {t('orderDrawer.parcelReadyLine', {
-                                ready: parcelReady,
-                                need: Math.max(1, parcelNeed || 1),
-                                units: unitsAvail,
-                              })}
-                            </span>
+                            <span>{preparedStockLineLabel(preparedStock)}</span>
                             <span className="block h-1 w-56 overflow-hidden rounded bg-black/10 dark:bg-white/10">
                               <span
                                 className="block h-full bg-[#b28e00] dark:bg-[#ffe45c]"
@@ -860,24 +862,20 @@ export function OrderDrawer({
                               <div className="min-h-[32px] min-w-[88px] text-end text-body-xs text-content-secondary">
                                 {stockPreviewLoading ? (
                                   <SkeletonBar width={72} className="ms-auto" />
-                                ) : p.stock?.available != null || p.stock?.label ? (
-                                  parcelOnly && p.stock?.available != null ? (
-                                    <>
-                                      <b className="block font-semibold text-caution-strong">
-                                        {t('orderDrawer.parcelStockShort', {
-                                          ready: 0,
-                                          need: Math.max(1, p.channelQty ?? 1),
-                                        })}
-                                      </b>
-                                      {p.stock.shelfAvailable != null
-                                        ? t('orderDrawer.stockAvailShort', { count: p.stock.shelfAvailable })
-                                        : null}
-                                    </>
-                                  ) : p.stock?.available != null ? (
-                                    t('orderDrawer.stockAvailShort', { count: p.stock.available })
-                                  ) : (
-                                    p.stock?.label
-                                  )
+                                ) : p.stock?.available != null ||
+                                  p.stock?.label ||
+                                  p.stock?.shelfAvailable != null ? (
+                                  (() => {
+                                    const row = preparedStockForLine(p.stock, parcelOnly)
+                                    if (row) {
+                                      return (
+                                        <span className="block font-medium text-content-secondary">
+                                          {preparedStockLineLabel(row)}
+                                        </span>
+                                      )
+                                    }
+                                    return p.stock?.label ?? null
+                                  })()
                                 ) : (
                                   <SkeletonBar width={72} className="ms-auto" />
                                 )}
@@ -895,19 +893,6 @@ export function OrderDrawer({
                         ))}
                       </ul>
                     )}
-
-                    {showStock ? (
-                      <p className="mt-2 min-h-5 text-body-xs text-content-secondary">
-                        {stockPreviewLoading ? (
-                          <SkeletonBar width="58%" className="h-3 max-w-[220px]" />
-                        ) : stockLines?.length ? (
-                          t('orderDrawer.stockParcelShelf', {
-                            parcels: shelfParcels,
-                            stock: shelfUnits,
-                          })
-                        ) : null}
-                      </p>
-                    ) : null}
 
                     <div className="mt-1 grid grid-cols-[1fr_auto] gap-y-1.5 border-t border-surface-border-subtle pt-2.5 text-body-md tabular-nums">
                       {order.subtotal ? (
@@ -1066,7 +1051,8 @@ export function OrderDrawer({
                           readOnly={!canEditAddress}
                           onSave={canEditAddress ? onAddressSave : undefined}
                           customerRaw={detail?.customerAddressRaw}
-                          className="!mt-0 !rounded-none !border-0 !bg-transparent !p-0 [&_h3]:hidden [&_.size-3\\.5.shrink-0]:hidden"
+                          hideChrome
+                          className="!mt-0 !rounded-none !border-0 !bg-transparent !p-0"
                         />
                       ) : null}
 
@@ -1226,9 +1212,7 @@ export function OrderDrawer({
                         <li key={a.id}>
                           <span className={cn(dt.nums, dt.secondary)}>{fmtShort(a.createdAt)}</span>
                           {' · '}
-                          <span className="font-medium">
-                            {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
-                          </span>
+                          <span className="font-medium">{confirmationOutcomeLabel(a.outcome, t)}</span>
                           <span className="text-content-secondary"> · {a.agentName}</span>
                           {a.reason ? (
                             <span className="text-content-secondary"> — {a.reason}</span>

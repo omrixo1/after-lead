@@ -20,12 +20,9 @@ import type { StageNameI18n } from '@afterlead/shared'
 import {
   AnimatedTabs,
   hasOpenAlPop,
-  LIFECYCLE_MUTED,
-  LIFECYCLE_PROGRESS,
   MOTION_SPRING,
   PageShell,
   Pagination,
-  StatusPill,
   SurfaceCard,
   useFreshIds,
   useMotionEnabled,
@@ -85,7 +82,6 @@ import {
   dt,
   dtFont,
   type DataColumn,
-  type StatusTone,
 } from '@/components/data-table'
 import { AssignLivreurDialog } from '@/components/livreur/AssignLivreurDialog'
 import { ChangeLivreurDialog } from '@/components/livreur/ChangeLivreurDialog'
@@ -133,6 +129,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { useStageLabel } from '@/lib/stage-label'
 import { buildNextStatuses, type NextStatusEntry } from '@/pages/orders/order-status-menu'
+import { orderListStatusLabel, orderRowStatusTone } from '@/pages/orders/order-status-label'
 import { ORDER_UI_STATUS_LABEL_KEY, orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 import {
   applyTabPrefs,
@@ -495,41 +492,6 @@ const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
 ]
 
 const STATUS_KEY: Record<Status, MessageKey> = ORDER_UI_STATUS_LABEL_KEY
-
-const STATUS_TONE: Record<Status, StatusTone> = {
-  pending: 'warning',
-  confirmed: 'info',
-  fulfillment: 'info',
-  stock: 'caution',
-  parcel: 'caution',
-  packing: 'info',
-  ready: 'info',
-  rescheduled: 'warning',
-  shipped: 'info',
-  delivering: 'info',
-  deliveryFailed: 'caution',
-  delivered: 'success',
-  returnPending: 'warning',
-  cancelled: 'neutral',
-  returnReceived: 'neutral',
-  paid: 'neutral',
-  unreachable: 'neutral',
-  storePickup: 'info',
-  returnRequested: 'warning',
-  exchangeRequested: 'warning',
-  returnQc: 'caution',
-  onHold: 'info',
-  partiallyDelivered: 'info',
-  lost: 'neutral',
-}
-
-function orderRowStatusTone(order: {
-  status: Status
-  stageStatus?: string | null
-  stageName?: string | null
-}): StatusTone {
-  return STATUS_TONE[order.status]
-}
 
 const STAGE_SET = new Set<string>([
   ...STEPS_BASE.map((s) => s.id),
@@ -1168,11 +1130,7 @@ function OrderMobileCard({
   onOpen: () => void
 }) {
   const money = splitMoney(order.total)
-  const statusLabel =
-    order.stageName &&
-    (!order.stageStatus || order.stageStatus === (UI_TO_API_STATUS[order.status] ?? order.status))
-      ? stageLabel({ name: order.stageName, globalStatus: order.stageStatus, nameI18n: order.stageNameI18n })
-      : t(STATUS_KEY[order.status])
+  const statusLabel = orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS)
   return (
     <button
       type="button"
@@ -1181,15 +1139,18 @@ function OrderMobileCard({
       className="flex w-full flex-col gap-1 border-b border-surface-border-subtle px-3 py-3 text-start transition-colors hover:bg-surface-hover active:bg-surface-hover"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <span className={cn('min-w-0 truncate text-heading-md', dt.primary)}>{order.id}</span>
-        <StatusPill
-          label={statusLabel}
-          tone={orderRowStatusTone(order)}
-          color={order.stageColor}
-          progress={LIFECYCLE_PROGRESS[UI_TO_API_STATUS[order.status] ?? 'PENDING'] ?? 'incomplete'}
-          muted={LIFECYCLE_MUTED.has(UI_TO_API_STATUS[order.status] ?? 'PENDING')}
-          className="max-w-[45%] shrink"
-        />
+        <span className={cn('min-w-0 truncate text-heading-md', dt.primary)}>#{order.id}</span>
+        <span className="max-w-[45%] shrink">
+          <OrderStatusPill
+            label={statusLabel}
+            title={t(STATUS_KEY[order.status])}
+            tone={orderRowStatusTone(order)}
+            color={order.stageColor}
+            status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
+            next={[]}
+            onSelect={() => {}}
+          />
+        </span>
         <span className="ms-auto shrink-0">
           <OrderTotalCell
             amount={money.amount}
@@ -1454,15 +1415,7 @@ const OrderListRow = memo(function OrderListRow({
           ) : col.id === 'status' ? (
             <div className="flex flex-wrap items-center gap-1">
               <OrderStatusPill
-                label={
-                  // Prefer the stage name only when it matches the order status. A stale
-                  // stageId (lean outcomes used to leave PENDING while status became POSTPONED)
-                  // made Commandes show « En attente » while Confirmation showed « À rappeler ».
-                  order.stageName &&
-                  (!order.stageStatus || order.stageStatus === (UI_TO_API_STATUS[order.status] ?? order.status))
-                    ? stageLabel({ name: order.stageName, globalStatus: order.stageStatus, nameI18n: order.stageNameI18n })
-                    : t(STATUS_KEY[order.status])
-                }
+                label={orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS)}
                 title={t(STATUS_KEY[order.status])}
                 tone={orderRowStatusTone(order)}
                 status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
@@ -6764,8 +6717,10 @@ export function OrdersRichPage() {
         }
         detail={detail}
         detailLoading={detailLoading}
-        statusLabel={openOrder ? t(STATUS_KEY[openOrder.status]) : ''}
-        statusTone={openOrder ? STATUS_TONE[openOrder.status] : 'stone'}
+        statusLabel={
+          openOrder ? orderListStatusLabel(openOrder, t, stageLabel, UI_TO_API_STATUS) : ''
+        }
+        statusTone={openOrder ? orderRowStatusTone(openOrder) : 'stone'}
         role={membershipRole}
         onNavigatePrev={() => navigateOrder(-1)}
         onNavigateNext={() => navigateOrder(1)}
