@@ -78,12 +78,36 @@ export class WebhookWorker {
       }
       return
     }
+    const pendingKits: Array<{
+      erpVariantId: string
+      components: NonNullable<(ReturnType<typeof mapShopifyProductWebhook>)[number]['bundleComponents']>
+      requiresComponents?: boolean
+    }> = []
     for (const input of mapShopifyProductWebhook(claimed.payload)) {
-      await this.catalogSync.upsertCatalogVariant({
+      const upsert = await this.catalogSync.upsertCatalogVariant({
         tenantId: claimed.tenantId,
         connectionId: claimed.connectionId,
         input,
         db: tx,
+      })
+      if (
+        upsert.variant &&
+        (input.requiresComponents || (input.bundleComponents && input.bundleComponents.length > 0))
+      ) {
+        pendingKits.push({
+          erpVariantId: upsert.variant.id,
+          components: input.bundleComponents ?? [],
+          requiresComponents: input.requiresComponents,
+        })
+      }
+    }
+    for (const kit of pendingKits) {
+      await this.catalogSync.applyShopifyBundleComponents({
+        tenantId: claimed.tenantId,
+        connectionId: claimed.connectionId,
+        erpVariantId: kit.erpVariantId,
+        components: kit.components,
+        requiresComponents: kit.requiresComponents,
       })
     }
   }

@@ -878,6 +878,11 @@ export function ProductsPage() {
                       </TooltipTrigger>
                       <TooltipContent>{p.title}</TooltipContent>
                     </Tooltip>
+                    {p.isKit && (p.kitComponentCount ?? 0) > 0 ? (
+                      <span className="ms-1 shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                        {t('packs.badgeCount', { count: p.kitComponentCount ?? 0 })}
+                      </span>
+                    ) : null}
                   </span>
                   {p.variantsCount > 1 ? (
                     <span className={cn('block truncate ps-8 text-body-sm', dt.secondary)}>

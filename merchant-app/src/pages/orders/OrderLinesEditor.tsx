@@ -221,7 +221,9 @@ export function OrderLinesEditor({
                     ) : null}
                     {line.isBundle ? (
                       <span className="ms-1.5 inline-flex rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-caution-strong">
-                        {t('packs.badge')}
+                        {line.bundleComponents?.length
+                          ? t('packs.badgeCount', { count: line.bundleComponents.length })
+                          : t('packs.badge')}
                       </span>
                     ) : null}
                   </p>

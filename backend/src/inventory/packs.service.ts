@@ -11,11 +11,14 @@ import { PrismaService } from '../prisma/prisma.service'
 import { ProductsService } from './products.service'
 import { WmsPrepackService } from './wms-prepack.service'
 import { NOT_HELD_LEVEL } from './stock-position'
+import { KIT_SHOPIFY_BARCODE_PREFIX } from './kit-shopify-marker'
 
 export type PackComponentInput = { componentVariantId: string; qty: number }
 
 /**
- * Commercial packs (= Variant.isBundle) with BrandListing + synced WmsPackTemplate.
+ * Commercial kits (= Variant.isBundle, not quantity offers) + synced WmsPackTemplate.
+ * Primary path: define kit on an existing catalogue variant (Shopify or manual).
+ * Secondary: create a standalone manual kit for POS / manual orders.
  */
 @Injectable()
 export class PacksService {
@@ -31,7 +34,7 @@ export class PacksService {
       where: {
         tenantId,
         isBundle: true,
-        // « 2 pièces » variants are bundles under the hood but not commercial packs.
+        // « 2 pièces » variants are bundles under the hood but not commercial kits.
         isQuantityOffer: false,
         ...(opts?.boutiqueId
           ? { brandListings: { some: { boutiqueId: opts.boutiqueId } } }
@@ -54,10 +57,28 @@ export class PacksService {
         brandListings: {
           include: { boutique: { select: { id: true, name: true } } },
         },
+        barcodes: {
+          where: { value: { startsWith: KIT_SHOPIFY_BARCODE_PREFIX } },
+          select: { id: true },
+          take: 1,
+        },
+        mappings: {
+          where: { active: true },
+          select: { id: true, connection: { select: { provider: true } } },
+          take: 3,
+        },
         bundleComponents: {
           include: {
             componentVariant: {
-              select: { id: true, title: true, sku: true, barcode: true, imageUrl: true, costPrice: true },
+              select: {
+                id: true,
+                title: true,
+                sku: true,
+                barcode: true,
+                imageUrl: true,
+                costPrice: true,
+                product: { select: { title: true, imageUrl: true } },
+              },
             },
           },
         },
@@ -100,6 +121,7 @@ export class PacksService {
           0,
         )
         const price = Number(listing?.price ?? r.price)
+        const componentCount = r.bundleComponents.length
         return {
           id: r.id,
           productId: r.productId,
@@ -121,11 +143,18 @@ export class PacksService {
           components: r.bundleComponents.map((c) => ({
             variantId: c.componentVariantId,
             qty: c.qty,
-            title: c.componentVariant.title,
+            title:
+              c.componentVariant.title ||
+              c.componentVariant.product.title ||
+              c.componentVariant.sku ||
+              c.componentVariantId,
             sku: c.componentVariant.sku,
             barcode: c.componentVariant.barcode,
-            imageUrl: c.componentVariant.imageUrl,
+            imageUrl: c.componentVariant.imageUrl || c.componentVariant.product.imageUrl,
           })),
+          componentCount,
+          syncedFromShopify: r.barcodes.length > 0,
+          hasChannelMapping: r.mappings.length > 0,
           packTemplate: r.packTemplate
             ? { id: r.packTemplate.id, code: r.packTemplate.code, name: r.packTemplate.name }
             : null,
@@ -135,6 +164,44 @@ export class PacksService {
         }
       }),
     }
+  }
+
+  /**
+   * Attach kit components to an existing catalogue variant (keeps SKU / price / name).
+   */
+  async define(
+    tenantId: string,
+    actorUserId: string | null,
+    body: { variantId: string; components: PackComponentInput[] },
+  ) {
+    const variantId = body.variantId?.trim()
+    if (!variantId) throw new BadRequestException(apiMessage('common.required', { field: 'variantId' }))
+    if (!body.components?.length) {
+      throw new BadRequestException(apiMessage('inventory.bundleEmpty'))
+    }
+    const variant = await this.prisma.variant.findFirst({
+      where: { id: variantId, tenantId },
+      include: { product: { select: { title: true } } },
+    })
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
+    if (variant.isQuantityOffer) {
+      throw new BadRequestException(apiMessage('inventory.offerEditViaOffers'))
+    }
+
+    await this.products.setBundleComponents({
+      tenantId,
+      bundleVariantId: variantId,
+      components: body.components,
+      source: 'MANUAL',
+    })
+
+    if (this.prepack) {
+      await this.prepack.upsertTemplateForBundle(tenantId, variantId, {
+        name: variant.title || variant.product.title,
+        actorUserId,
+      })
+    }
+    return this.get(tenantId, variantId)
   }
 
   async get(tenantId: string, variantId: string, warehouseId?: string) {
@@ -168,6 +235,9 @@ export class PacksService {
     if (!boutique) throw new NotFoundException(apiMessage('common.invalid', { field: 'boutiqueId' }))
     const title = body.title?.trim()
     if (!title) throw new BadRequestException(apiMessage('common.required', { field: 'title' }))
+    if (body.price == null || !Number.isFinite(Number(body.price)) || Number(body.price) <= 0) {
+      throw new BadRequestException(apiMessage('common.required', { field: 'price' }))
+    }
     if (!body.components?.length) {
       throw new BadRequestException(apiMessage('inventory.bundleEmpty'))
     }
@@ -184,7 +254,7 @@ export class PacksService {
             title: '',
             sku: body.sku?.trim() || null,
             barcode: body.barcode?.trim() || null,
-            price: body.price ?? 0,
+            price: body.price,
             compareAtPrice: body.compareAtPrice ?? null,
             imageUrl: body.imageUrl?.trim() || null,
             isBundle: true,
@@ -199,6 +269,7 @@ export class PacksService {
       tenantId,
       bundleVariantId: variant.id,
       components: body.components,
+      source: 'MANUAL',
     })
     await this.prisma.brandListing.create({
       data: {
@@ -238,15 +309,27 @@ export class PacksService {
   ) {
     const variant = await this.prisma.variant.findFirst({
       where: { id: variantId, tenantId, isBundle: true, isQuantityOffer: false },
-      include: { brandListings: true, product: true },
+      include: {
+        brandListings: true,
+        product: true,
+        barcodes: {
+          where: { value: { startsWith: KIT_SHOPIFY_BARCODE_PREFIX } },
+          select: { id: true },
+          take: 1,
+        },
+      },
     })
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
 
     if (body.components) {
+      if (variant.barcodes.length) {
+        throw new BadRequestException(apiMessage('inventory.bundleSyncedReadonly'))
+      }
       await this.products.setBundleComponents({
         tenantId,
         bundleVariantId: variantId,
         components: body.components,
+        source: 'MANUAL',
       })
     }
 

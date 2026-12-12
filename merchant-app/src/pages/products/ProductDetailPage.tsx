@@ -465,7 +465,11 @@ export function ProductDetailSheet({
           return (
             <span className="max-w-44 truncate" title={label}>
               {label}
-              {v.isBundle ? (
+              {v.isBundle && (v.bundleComponents?.length ?? 0) > 0 ? (
+                <span className="ms-1 text-body-xs text-neutral-500">
+                  {t('packs.badgeCount', { count: v.bundleComponents!.length })}
+                </span>
+              ) : v.isBundle ? (
                 <span className="ms-1 text-body-xs text-neutral-500">{t('productsUi.detail.pack')}</span>
               ) : null}
             </span>

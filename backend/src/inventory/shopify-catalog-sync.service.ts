@@ -112,6 +112,11 @@ export class ShopifyCatalogSyncService {
     let stockImported = 0
     let page = 0
     const productIds = new Set<string>()
+    const pendingKits: Array<{
+      erpVariantId: string
+      components: Array<{ externalVariantId: string; qty: number }>
+      requiresComponents?: boolean
+    }> = []
 
     do {
       page += 1
@@ -173,12 +178,33 @@ export class ShopifyCatalogSyncService {
         })
         upserted += 1
         if (upsert.stockImported) stockImported += 1
+        if (
+          upsert.variant &&
+          (input.requiresComponents || (input.bundleComponents && input.bundleComponents.length > 0))
+        ) {
+          pendingKits.push({
+            erpVariantId: upsert.variant.id,
+            components: input.bundleComponents ?? [],
+            requiresComponents: input.requiresComponents,
+          })
+        }
       }
       cursor = mapped.hasNextPage ? mapped.endCursor : null
       this.logger.log(
         `Catalog sync ${connection.externalAccountId} page=${page} upserted=${upserted}`,
       )
     } while (cursor)
+
+    // Second pass: all channel variants are mapped, so kit components resolve.
+    for (const kit of pendingKits) {
+      await this.catalog.applyShopifyBundleComponents({
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        erpVariantId: kit.erpVariantId,
+        components: kit.components,
+        requiresComponents: kit.requiresComponents,
+      })
+    }
 
     await this.connections.touchSync(connection.id)
     const settings = (connection.settings ?? {}) as Record<string, unknown>

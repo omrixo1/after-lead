@@ -21,6 +21,9 @@ export type PackRow = {
   active: boolean
   boutique: { id: string; name: string } | null
   components: PackComponent[]
+  componentCount?: number
+  syncedFromShopify?: boolean
+  hasChannelMapping?: boolean
   packTemplate: { id: string; code: string; name: string } | null
   available: number | null
   prepackFree: number
@@ -37,6 +40,18 @@ export function fetchPacks(
   if (opts?.q) q.set('q', opts.q)
   const qs = q.toString()
   return apiFetch<{ items: PackRow[] }>(`/inventory/packs${qs ? `?${qs}` : ''}`, { token })
+}
+
+/** Attach kit components to an existing catalogue variant (keeps SKU / price / name). */
+export function definePack(
+  token: string,
+  body: { variantId: string; components: Array<{ componentVariantId: string; qty: number }> },
+) {
+  return apiFetch<PackRow>(`/inventory/packs/define`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
 }
 
 export function createPack(

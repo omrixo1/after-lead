@@ -6541,7 +6541,9 @@ export function OrdersRichPage() {
                               {line.title}
                               {line.isBundle ? (
                                 <span className="ms-1.5 rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-caution-strong">
-                                  {t('packs.badge')}
+                                  {line.bundleComponents?.length
+                                    ? t('packs.badgeCount', { count: line.bundleComponents.length })
+                                    : t('packs.badge')}
                                 </span>
                               ) : null}
                             </p>

@@ -711,14 +711,29 @@ export const INVENTORY_API_MESSAGES = {
     ar: 'الربط غير موجود',
   },
   'inventory.bundleEmpty': {
-    fr: 'Ajoutez au moins un composant au pack',
-    en: 'Add at least one component to the pack',
-    ar: 'أضف مكوّناً واحداً على الأقل للباقة',
+    fr: 'Ajoutez au moins un composant au kit',
+    en: 'Add at least one component to the kit',
+    ar: 'أضف مكوّناً واحداً على الأقل للطقم',
   },
   'inventory.bundleSelf': {
-    fr: 'Un bundle ne peut pas se contenir lui-même',
-    en: 'A bundle cannot contain itself',
-    ar: 'لا يمكن للحزمة أن تحتوي نفسها',
+    fr: 'Un kit ne peut pas se contenir lui-même',
+    en: 'A kit cannot contain itself',
+    ar: 'لا يمكن للطقم أن يحتوي نفسه',
+  },
+  'inventory.bundleNested': {
+    fr: 'Un kit ne peut pas contenir un autre kit (« {title} »)',
+    en: 'A kit cannot contain another kit ("{title}")',
+    ar: 'لا يمكن للطقم أن يحتوي طقماً آخر («{title}»)',
+  },
+  'inventory.bundleSyncedReadonly': {
+    fr: 'Composition synchronisée depuis Shopify — non modifiable ici',
+    en: 'Composition synced from Shopify — not editable here',
+    ar: 'تركيبة متزامنة من Shopify — غير قابلة للتعديل هنا',
+  },
+  'inventory.componentInKit': {
+    fr: '« {title} » entre dans le kit « {kit} » — retirez-le du kit avant de le supprimer',
+    en: '"{title}" is used in kit "{kit}" — remove it from the kit before deleting',
+    ar: '«{title}» مستخدم في الطقم «{kit}» — أزله من الطقم قبل الحذف',
   },
   'inventory.componentNotFound': {
     fr: 'Composant introuvable: {id}',

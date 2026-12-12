@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common'
+import { forwardRef, Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import {
   Prisma,
   ProductStatus,
@@ -16,6 +16,7 @@ import { normalizeShopifyGidOrId } from './shopify-id'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
 import { brandListingTitle } from './brand-listing.util'
+import { ProductsService } from './products.service'
 
 type Db = Prisma.TransactionClient | PrismaService
 
@@ -44,7 +45,85 @@ export class CatalogSyncService {
     private readonly warehouses: WarehouseService,
     @Inject(forwardRef(() => StockService))
     private readonly stock: StockService,
+    @Optional()
+    @Inject(forwardRef(() => ProductsService))
+    private readonly products?: ProductsService,
   ) {}
+
+  /**
+   * Apply Shopify native bundle components onto an ERP variant (kit).
+   * Unresolved channel component ids are skipped until a later sync maps them.
+   */
+  async applyShopifyBundleComponents(args: {
+    tenantId: string
+    connectionId: string
+    erpVariantId: string
+    components: Array<{ externalVariantId: string; qty: number }>
+    requiresComponents?: boolean
+  }): Promise<{ applied: number; pending: number }> {
+    if (!this.products) return { applied: 0, pending: args.components.length }
+    const wantsBundle = Boolean(args.requiresComponents) || args.components.length > 0
+    if (!wantsBundle) {
+      // Channel no longer declares a bundle: clear only if we previously marked it Shopify-synced.
+      const existing = await this.prisma.variant.findFirst({
+        where: {
+          id: args.erpVariantId,
+          tenantId: args.tenantId,
+          isBundle: true,
+          isQuantityOffer: false,
+          barcodes: { some: { value: { startsWith: 'al:kit:shopify:' } } },
+        },
+        select: { id: true },
+      })
+      if (existing) {
+        await this.products.setBundleComponents({
+          tenantId: args.tenantId,
+          bundleVariantId: args.erpVariantId,
+          components: [],
+          source: 'SHOPIFY',
+          allowShopifyOverwrite: true,
+        })
+      }
+      return { applied: 0, pending: 0 }
+    }
+
+    const resolved: Array<{ componentVariantId: string; qty: number }> = []
+    let pending = 0
+    for (const c of args.components) {
+      const ext = normalizeShopifyGidOrId(c.externalVariantId)
+      if (!ext || c.qty <= 0) continue
+      const map = await this.prisma.productMapping.findUnique({
+        where: {
+          connectionId_externalVariantId: { connectionId: args.connectionId, externalVariantId: ext },
+        },
+        select: { variantId: true, active: true },
+      })
+      if (!map?.variantId || !map.active) {
+        pending += 1
+        continue
+      }
+      if (map.variantId === args.erpVariantId) continue
+      resolved.push({ componentVariantId: map.variantId, qty: Math.floor(c.qty) })
+    }
+
+    if (!resolved.length && pending > 0) return { applied: 0, pending }
+
+    try {
+      await this.products.setBundleComponents({
+        tenantId: args.tenantId,
+        bundleVariantId: args.erpVariantId,
+        components: resolved,
+        source: 'SHOPIFY',
+        allowShopifyOverwrite: true,
+      })
+    } catch (err) {
+      this.logger.warn(
+        `Shopify kit sync ${args.erpVariantId}: ${err instanceof Error ? err.message : String(err)}`,
+      )
+      return { applied: 0, pending: pending + resolved.length }
+    }
+    return { applied: resolved.length, pending }
+  }
 
   /**
    * Upsert catalogue depuis un canal.

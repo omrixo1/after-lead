@@ -2444,6 +2444,7 @@ export class InventoryController {
       tenantId,
       bundleVariantId: id,
       components: body.components,
+      source: 'MANUAL',
     })
   }
 
@@ -2596,6 +2597,17 @@ export class InventoryController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (warehouseId) await this.assertWarehouse(req, tenantId, warehouseId)
     return this.packs.get(tenantId, id, warehouseId)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('packs/define')
+  @TenantRoles(...MANAGERS)
+  async definePack(
+    @Req() req: AuthedRequest,
+    @Body() body: { variantId: string; components: Array<{ componentVariantId: string; qty: number }> },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.packs.define(tenantId, req.user.sub, body)
   }
 
   @RequirePermission('products.manage')

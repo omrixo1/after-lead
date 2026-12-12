@@ -846,7 +846,9 @@ export function OrderDrawer({
                                 ) : null}
                                 {p.isBundle ? (
                                   <span className="inline-flex h-5 items-center rounded-md bg-caution-soft px-1.5 text-label-sm font-medium text-caution-strong">
-                                    {t('packs.badge')}
+                                    {p.bundleComponents?.length
+                                      ? t('packs.badgeCount', { count: p.bundleComponents.length })
+                                      : t('packs.badge')}
                                   </span>
                                 ) : null}
                                 {p.discountPct > 0 ? (

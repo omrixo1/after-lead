@@ -1,6 +1,6 @@
 import { formatMoney } from '@afterlead/shared'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Package, Plus } from 'lucide-react'
+import { MoreHorizontal, Package, Plus } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
@@ -14,6 +14,13 @@ import {
   ModalHeader,
 } from '@/components/ui/dialog'
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -25,6 +32,7 @@ import { SearchResults } from '@/components/ui/search-results'
 import { useVariantSearch } from '@/lib/use-variant-search'
 import {
   createPack,
+  definePack,
   fetchPacks,
   updatePack,
   type PackComponent,
@@ -34,10 +42,13 @@ import { fetchBoutiques } from '@/lib/sales-channels-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
+import type { VariantSearchHit } from '@/lib/inventory-api'
 
 type DraftComponent = PackComponent & { componentVariantId: string }
 
-/** Catalogue › Packs — create/edit commercial kits linked to prepack templates. */
+type Mode = 'define' | 'manual' | 'edit'
+
+/** Catalogue › Kits — define on existing variants or create manual POS kits. */
 export function PacksPage() {
   const { token } = useAuth()
   const { t } = useI18n()
@@ -46,35 +57,63 @@ export function PacksPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const [mode, setMode] = useState<Mode>('define')
+  const [defineStep, setDefineStep] = useState<1 | 2>(1)
   const [editing, setEditing] = useState<PackRow | null>(null)
   const [busy, setBusy] = useState(false)
   const [boutiques, setBoutiques] = useState<Array<{ id: string; name: string }>>([])
+
+  const [hostVariant, setHostVariant] = useState<VariantSearchHit | null>(null)
+  const [hostSearch, setHostSearch] = useState('')
 
   const [title, setTitle] = useState('')
   const [boutiqueId, setBoutiqueId] = useState('')
   const [sku, setSku] = useState('')
   const [barcode, setBarcode] = useState('')
-  const [price, setPrice] = useState('0')
+  const [price, setPrice] = useState('')
   const [compareAt, setCompareAt] = useState('')
   const [active, setActive] = useState(true)
   const [components, setComponents] = useState<DraftComponent[]>([])
   const [search, setSearch] = useState('')
+  const [compSearchOpen, setCompSearchOpen] = useState(false)
+
+  const syncedReadonly = Boolean(editing?.syncedFromShopify)
+
+  const hostVariantSearch = useVariantSearch({
+    token,
+    query: hostSearch,
+    minLength: 2,
+    enabled: open && mode === 'define' && defineStep === 1 && hostSearch.trim().length >= 2,
+  })
+  const hostHits = useMemo(
+    () =>
+      hostVariantSearch.items
+        .filter((h) => !h.isBundle && !h.isQuantityOffer)
+        .slice(0, 8),
+    [hostVariantSearch.items],
+  )
 
   const packSearch = useVariantSearch({
     token,
     query: search,
     stockable: true,
     minLength: 2,
-    enabled: open && search.trim().length >= 2,
+    enabled: open && search.trim().length >= 2 && !syncedReadonly,
   })
   const hits = useMemo(
     () =>
       packSearch.items
-        .filter((h) => !components.some((c) => c.componentVariantId === h.id))
+        .filter(
+          (h) =>
+            !components.some((c) => c.componentVariantId === h.id) &&
+            !h.isBundle &&
+            !h.isQuantityOffer &&
+            h.id !== (editing?.id ?? hostVariant?.id),
+        )
         .slice(0, 8),
-    [packSearch.items, components],
+    [packSearch.items, components, editing?.id, hostVariant?.id],
   )
-  const searchPanelOpen = search.trim().length >= 2
+  const searchPanelOpen = search.trim().length >= 2 && !syncedReadonly
 
   const reload = useCallback(async () => {
     if (!token) return
@@ -98,22 +137,40 @@ export function PacksPage() {
     void reload()
   }, [reload])
 
-  function openCreate() {
-    setEditing(null)
+  function resetForm() {
     setTitle('')
     setBoutiqueId(boutiques[0]?.id ?? '')
     setSku('')
     setBarcode('')
-    setPrice('0')
+    setPrice('')
     setCompareAt('')
     setActive(true)
     setComponents([])
     setSearch('')
+    setHostSearch('')
+    setHostVariant(null)
+    setDefineStep(1)
+    setCompSearchOpen(false)
+  }
+
+  function openDefine() {
+    setEditing(null)
+    setMode('define')
+    resetForm()
+    setOpen(true)
+  }
+
+  function openManual() {
+    setEditing(null)
+    setMode('manual')
+    resetForm()
+    setActive(true)
     setOpen(true)
   }
 
   function openEdit(row: PackRow) {
     setEditing(row)
+    setMode('edit')
     setTitle(row.title)
     setBoutiqueId(row.boutique?.id ?? boutiques[0]?.id ?? '')
     setSku(row.sku ?? '')
@@ -128,36 +185,101 @@ export function PacksPage() {
       })),
     )
     setSearch('')
+    setHostVariant(null)
+    setDefineStep(2)
     setOpen(true)
+  }
+
+  function addComponent(h: VariantSearchHit) {
+    setComponents((prev) => [
+      ...prev,
+      {
+        componentVariantId: h.id,
+        variantId: h.id,
+        qty: 1,
+        title: h.product.title + (h.title ? ` — ${h.title}` : ''),
+        sku: h.sku,
+        imageUrl: h.imageUrl ?? h.product.imageUrl ?? null,
+      },
+    ])
+    setSearch('')
+    setCompSearchOpen(false)
   }
 
   async function onSave() {
     if (!token || busy) return
-    if (!boutiqueId) {
-      setError(t('packs.needBrand'))
-      return
-    }
-    if (!components.length) {
-      setError(t('packs.needComponents'))
-      return
-    }
     setBusy(true)
+    setError(null)
     try {
-      const body = {
-        title: title.trim(),
-        boutiqueId,
-        sku: sku.trim() || null,
-        barcode: barcode.trim() || null,
-        price: Number(price) || 0,
-        compareAtPrice: compareAt.trim() ? Number(compareAt) : null,
-        components: components.map((c) => ({
-          componentVariantId: c.componentVariantId,
-          qty: c.qty,
-        })),
-        active,
+      if (mode === 'define' && !editing) {
+        if (!hostVariant) {
+          setError(t('packs.needVariant'))
+          return
+        }
+        if (!components.length) {
+          setError(t('packs.needComponents'))
+          return
+        }
+        await definePack(token, {
+          variantId: hostVariant.id,
+          components: components.map((c) => ({
+            componentVariantId: c.componentVariantId,
+            qty: c.qty,
+          })),
+        })
+      } else if (mode === 'manual' && !editing) {
+        if (!boutiqueId) {
+          setError(t('packs.needBrand'))
+          return
+        }
+        if (!title.trim()) {
+          setError(t('packs.needVariant'))
+          return
+        }
+        const priceNum = Number(price)
+        if (!price.trim() || !Number.isFinite(priceNum) || priceNum <= 0) {
+          setError(t('packs.needPrice'))
+          return
+        }
+        if (!components.length) {
+          setError(t('packs.needComponents'))
+          return
+        }
+        await createPack(token, {
+          title: title.trim(),
+          boutiqueId,
+          sku: sku.trim() || null,
+          barcode: barcode.trim() || null,
+          price: priceNum,
+          compareAtPrice: compareAt.trim() ? Number(compareAt) : null,
+          components: components.map((c) => ({
+            componentVariantId: c.componentVariantId,
+            qty: c.qty,
+          })),
+          active,
+        })
+      } else if (editing) {
+        const body: Parameters<typeof updatePack>[2] = {
+          title: title.trim() || undefined,
+          boutiqueId: boutiqueId || undefined,
+          sku: sku.trim() || null,
+          barcode: barcode.trim() || null,
+          active,
+        }
+        if (price.trim()) body.price = Number(price)
+        body.compareAtPrice = compareAt.trim() ? Number(compareAt) : null
+        if (!syncedReadonly) {
+          if (!components.length) {
+            setError(t('packs.needComponents'))
+            return
+          }
+          body.components = components.map((c) => ({
+            componentVariantId: c.componentVariantId,
+            qty: c.qty,
+          }))
+        }
+        await updatePack(token, editing.id, body)
       }
-      if (editing) await updatePack(token, editing.id, body)
-      else await createPack(token, body)
       setOpen(false)
       await reload()
     } catch (e) {
@@ -174,7 +296,15 @@ export function PacksPage() {
         header: t('packs.col.name'),
         primary: true,
         sortValue: (r) => r.title,
-        cell: (r) => r.title,
+        cell: (r) => (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate">{r.title}</span>
+            <span className="text-body-xs text-neutral-500">
+              {t('packs.badgeCount', { count: r.componentCount ?? r.components.length })}
+              {r.syncedFromShopify ? ` · ${t('packs.syncedFromShopify')}` : ''}
+            </span>
+          </span>
+        ),
       },
       {
         id: 'brand',
@@ -231,6 +361,154 @@ export function PacksPage() {
 
   if (loading && !items.length) return <WmsStationSkeleton withHeader={false} />
 
+  const empty = !loading && items.length === 0
+
+  const modalTitle =
+    mode === 'define' && !editing
+      ? t('packs.create')
+      : mode === 'manual' && !editing
+        ? t('packs.createManual')
+        : t('packs.edit')
+
+  const modalDesc =
+    mode === 'define' && !editing
+      ? t('packs.defineDesc')
+      : mode === 'manual' || (editing && !editing.hasChannelMapping)
+        ? t('packs.formDesc')
+        : syncedReadonly
+          ? t('packs.syncedReadonly')
+          : t('packs.defineDesc')
+
+  function renderComponentRows() {
+    return (
+      <div className="grid gap-2">
+        <ModalFieldLabel>{t('packs.field.components')}</ModalFieldLabel>
+        {syncedReadonly ? (
+          <p className="text-body-sm text-neutral-500">{t('packs.syncedReadonly')}</p>
+        ) : null}
+        <ul className="grid gap-1.5">
+          {components.map((c) => (
+            <li
+              key={c.componentVariantId}
+              className="flex items-center gap-2 rounded-lg border border-neutral-200 px-2 py-1.5 dark:border-neutral-800"
+            >
+              {c.imageUrl ? (
+                <img
+                  src={c.imageUrl}
+                  alt=""
+                  className="size-8 shrink-0 rounded-md object-cover"
+                />
+              ) : (
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-neutral-100 text-neutral-400 dark:bg-neutral-800">
+                  <Package className="size-3.5" />
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate text-heading-md">
+                {c.title || c.sku || c.componentVariantId.slice(-6)}
+              </span>
+              <input
+                type="number"
+                min={1}
+                disabled={syncedReadonly}
+                aria-label={t('packs.field.componentQty', { name: c.title || c.sku || '' })}
+                className="h-8 w-14 rounded-md border border-neutral-200 bg-white px-1.5 text-center dark:border-neutral-700 dark:bg-neutral-900 disabled:opacity-60"
+                value={c.qty}
+                onChange={(e) => {
+                  const qty = Math.max(1, Math.floor(Number(e.target.value) || 1))
+                  setComponents((prev) =>
+                    prev.map((x) =>
+                      x.componentVariantId === c.componentVariantId ? { ...x, qty } : x,
+                    ),
+                  )
+                }}
+              />
+              {!syncedReadonly ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t('common.remove')}
+                  onClick={() =>
+                    setComponents((prev) =>
+                      prev.filter((x) => x.componentVariantId !== c.componentVariantId),
+                    )
+                  }
+                >
+                  ×
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        {!syncedReadonly ? (
+          <Popover open={compSearchOpen && searchPanelOpen} onOpenChange={setCompSearchOpen}>
+            <PopoverAnchor asChild>
+              <input
+                type="search"
+                name="kit-component-search"
+                autoComplete="off"
+                className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-body-md dark:border-neutral-700 dark:bg-neutral-900"
+                placeholder={t('packs.searchProduct')}
+                aria-label={t('packs.searchProduct')}
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setCompSearchOpen(e.target.value.trim().length >= 2)
+                }}
+                onFocus={() => {
+                  if (search.trim().length >= 2) setCompSearchOpen(true)
+                }}
+              />
+            </PopoverAnchor>
+            <PopoverContent
+              align="start"
+              side="top"
+              collisionPadding={12}
+              className="w-[var(--radix-popover-trigger-width)] p-0"
+              onOpenAutoFocus={(e) => e.preventDefault()}
+            >
+              <SearchResults
+                query={search}
+                isPending={packSearch.isPending}
+                isFetching={packSearch.isFetching}
+                isFetched={packSearch.isFetched}
+                itemCount={hits.length}
+                isError={packSearch.isError}
+                onRetry={() => void packSearch.refetch()}
+                rowKind="product"
+                listProps={{ className: 'max-h-48 overflow-auto' }}
+              >
+                {hits.map((h) => (
+                  <li key={h.id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-button hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
+                      onClick={() => addComponent(h)}
+                    >
+                      {h.imageUrl || h.product.imageUrl ? (
+                        <img
+                          src={h.imageUrl || h.product.imageUrl || ''}
+                          alt=""
+                          className="size-8 shrink-0 rounded-md object-cover"
+                        />
+                      ) : (
+                        <span className="size-8 shrink-0 rounded-md bg-neutral-100 dark:bg-neutral-800" />
+                      )}
+                      <span className="min-w-0 truncate">
+                        {h.product.title}
+                        {h.title ? ` — ${h.title}` : ''}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </SearchResults>
+            </PopoverContent>
+          </Popover>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -240,214 +518,277 @@ export function PacksPage() {
           </h2>
           <p className="mt-0.5 text-button text-neutral-500">{t('packs.subtitle')}</p>
         </div>
-        <Button type="button" size="sm" onClick={openCreate}>
-          <Plus className="size-3.5" />
-          {t('packs.create')}
-        </Button>
+        {!empty ? (
+          <div className="flex items-center gap-1.5">
+            <Button type="button" size="sm" onClick={openDefine}>
+              <Plus className="size-3.5" />
+              {t('packs.create')}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="sm" variant="secondary" aria-label={t('uiChrome.kit.moreActions')}>
+                  <MoreHorizontal className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={openManual}>{t('packs.createManual')}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
       </div>
 
-      {error ? (
+      {error && !open ? (
         <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </p>
       ) : null}
 
-      <DataTable
-        rows={items}
-        columns={columns}
-        rowKey={(r) => r.id}
-        onRowClick={openEdit}
-        pageSize={100}
-        loading={loading}
-        emptyTitle={t('packs.empty')}
-        aria-label={t('packs.title')}
-      />
+      {empty ? (
+        <div className="flex flex-1 flex-col items-start justify-center gap-3 py-10">
+          <p className="max-w-md text-body-md text-neutral-600 dark:text-neutral-300">{t('packs.empty')}</p>
+          <Button type="button" size="sm" onClick={openDefine}>
+            <Plus className="size-3.5" />
+            {t('packs.emptyCta')}
+          </Button>
+        </div>
+      ) : (
+        <DataTable
+          rows={items}
+          columns={columns}
+          rowKey={(r) => r.id}
+          onRowClick={openEdit}
+          pageSize={100}
+          loading={loading}
+          emptyTitle={t('packs.empty')}
+          aria-label={t('packs.title')}
+        />
+      )}
 
       <Modal open={open} onOpenChange={setOpen}>
         <ModalContent size="md">
           <ModalHeader
             icon={<Package className="size-4" strokeWidth={2} />}
-            title={editing ? t('packs.edit') : t('packs.create')}
-            description={t('packs.formDesc')}
+            title={modalTitle}
+            description={modalDesc}
             onClose={() => setOpen(false)}
           />
           <ModalBody>
-            <div>
-              <ModalFieldLabel htmlFor="pack-title">{t('packs.field.title')}</ModalFieldLabel>
-              <input
-                id="pack-title"
-                className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </div>
-            <div>
-              <ModalFieldLabel>{t('packs.field.brand')}</ModalFieldLabel>
-              <Select value={boutiqueId || undefined} onValueChange={setBoutiqueId}>
-                <SelectTrigger className="h-9 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {boutiques.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <ModalFieldLabel htmlFor="pack-sku">{t('packs.field.sku')}</ModalFieldLabel>
-                <input
-                  id="pack-sku"
-                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
-                  value={sku}
-                  onChange={(e) => setSku(e.target.value)}
-                />
-              </div>
-              <div>
-                <ModalFieldLabel htmlFor="pack-barcode">{t('packs.field.barcode')}</ModalFieldLabel>
-                <input
-                  id="pack-barcode"
-                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
-                  value={barcode}
-                  onChange={(e) => setBarcode(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <ModalFieldLabel htmlFor="pack-price">{t('packs.field.price')}</ModalFieldLabel>
-                <input
-                  id="pack-price"
-                  type="number"
-                  step="0.001"
-                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-              </div>
-              <div>
-                <ModalFieldLabel htmlFor="pack-compare">{t('packs.field.compareAt')}</ModalFieldLabel>
-                <input
-                  id="pack-compare"
-                  type="number"
-                  step="0.001"
-                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
-                  value={compareAt}
-                  onChange={(e) => setCompareAt(e.target.value)}
-                />
-              </div>
-            </div>
-            <label className="flex items-center gap-2 text-label">
-              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-              {t('packs.active')}
-            </label>
+            {error && open ? (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+                {error}
+              </p>
+            ) : null}
 
-            <div className="grid gap-2">
-              <ModalFieldLabel>{t('packs.field.components')}</ModalFieldLabel>
-              <ul className="grid gap-1.5">
-                {components.map((c) => (
-                  <li
-                    key={c.componentVariantId}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-neutral-200 px-2.5 py-1.5 dark:border-neutral-800"
-                  >
+            {mode === 'define' && !editing && defineStep === 1 ? (
+              <div className="grid gap-2">
+                <ModalFieldLabel>{t('packs.defineStep1')}</ModalFieldLabel>
+                {hostVariant ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800">
                     <span className="min-w-0 truncate text-heading-md">
-                      {c.title || c.sku || c.componentVariantId.slice(-6)}
+                      {hostVariant.product.title}
+                      {hostVariant.title ? ` — ${hostVariant.title}` : ''}
                     </span>
-                    <input
-                      type="number"
-                      min={1}
-                      aria-label={t('packs.field.componentQty', { name: c.title || c.sku || '' })}
-                      className="h-8 w-16 rounded-md border border-neutral-200 bg-white px-1.5 text-center dark:border-neutral-700 dark:bg-neutral-900"
-                      value={c.qty}
-                      onChange={(e) => {
-                        const qty = Math.max(1, Math.floor(Number(e.target.value) || 1))
-                        setComponents((prev) =>
-                          prev.map((x) =>
-                            x.componentVariantId === c.componentVariantId ? { ...x, qty } : x,
-                          ),
-                        )
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={t('common.remove')}
-                      onClick={() =>
-                        setComponents((prev) =>
-                          prev.filter((x) => x.componentVariantId !== c.componentVariantId),
-                        )
-                      }
-                    >
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setHostVariant(null)}>
                       ×
                     </Button>
-                  </li>
-                ))}
-              </ul>
-              <div className="relative">
-                <input
-                  type="search"
-                  name="app-search"
-                  autoComplete="off"
-                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-body-md dark:border-neutral-700 dark:bg-neutral-900"
-                  placeholder={t('packs.searchProduct')}
-                  aria-label={t('packs.searchProduct')}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                {searchPanelOpen ? (
-                  <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-md dark:border-neutral-700 dark:bg-neutral-900">
-                    <SearchResults
-                      query={search}
-                      isPending={packSearch.isPending}
-                      isFetching={packSearch.isFetching}
-                      isFetched={packSearch.isFetched}
-                      itemCount={hits.length}
-                      isError={packSearch.isError}
-                      onRetry={() => void packSearch.refetch()}
-                      rowKind="product"
-                      listProps={{ className: 'max-h-48 overflow-auto' }}
-                    >
-                      {hits.map((h) => (
-                        <li key={h.id}>
-                          <button
-                            type="button"
-                            className="flex w-full px-3 py-2 text-left text-button hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
-                            onClick={() => {
-                              setComponents((prev) => [
-                                ...prev,
-                                {
-                                  componentVariantId: h.id,
-                                  variantId: h.id,
-                                  qty: 1,
-                                  title: h.product.title + (h.title ? ` — ${h.title}` : ''),
-                                  sku: h.sku,
-                                },
-                              ])
-                              setSearch('')
-                            }}
-                          >
-                            {h.product.title}
-                            {h.title ? ` — ${h.title}` : ''}
-                          </button>
-                        </li>
-                      ))}
-                    </SearchResults>
                   </div>
+                ) : (
+                  <div className="relative">
+                    <input
+                      type="search"
+                      autoComplete="off"
+                      className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-body-md dark:border-neutral-700 dark:bg-neutral-900"
+                      placeholder={t('packs.defineSearch')}
+                      aria-label={t('packs.defineSearch')}
+                      value={hostSearch}
+                      onChange={(e) => setHostSearch(e.target.value)}
+                      autoFocus
+                    />
+                    {hostSearch.trim().length >= 2 ? (
+                      <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-md dark:border-neutral-700 dark:bg-neutral-900">
+                        <SearchResults
+                          query={hostSearch}
+                          isPending={hostVariantSearch.isPending}
+                          isFetching={hostVariantSearch.isFetching}
+                          isFetched={hostVariantSearch.isFetched}
+                          itemCount={hostHits.length}
+                          isError={hostVariantSearch.isError}
+                          onRetry={() => void hostVariantSearch.refetch()}
+                          rowKind="product"
+                          listProps={{ className: 'max-h-56 overflow-auto' }}
+                        >
+                          {hostHits.map((h) => (
+                            <li key={h.id}>
+                              <button
+                                type="button"
+                                className="flex w-full px-3 py-2 text-left text-button hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
+                                onClick={() => {
+                                  setHostVariant(h)
+                                  setHostSearch('')
+                                }}
+                              >
+                                {h.product.title}
+                                {h.title ? ` — ${h.title}` : ''}
+                              </button>
+                            </li>
+                          ))}
+                        </SearchResults>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {mode === 'manual' || (mode === 'edit' && editing && !editing.hasChannelMapping) ? (
+              <>
+                <div>
+                  <ModalFieldLabel htmlFor="pack-title">{t('packs.field.title')}</ModalFieldLabel>
+                  <input
+                    id="pack-title"
+                    autoFocus={mode === 'manual'}
+                    className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel>{t('packs.field.brand')}</ModalFieldLabel>
+                  <Select value={boutiqueId || undefined} onValueChange={setBoutiqueId}>
+                    <SelectTrigger className="h-9 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {boutiques.map((b) => (
+                        <SelectItem key={b.id} value={b.id}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <ModalFieldLabel htmlFor="pack-sku">{t('packs.field.sku')}</ModalFieldLabel>
+                    <input
+                      id="pack-sku"
+                      className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                      value={sku}
+                      onChange={(e) => setSku(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <ModalFieldLabel htmlFor="pack-barcode">{t('packs.field.barcode')}</ModalFieldLabel>
+                    <input
+                      id="pack-barcode"
+                      className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                      value={barcode}
+                      onChange={(e) => setBarcode(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <ModalFieldLabel htmlFor="pack-price">{t('packs.field.price')}</ModalFieldLabel>
+                    <input
+                      id="pack-price"
+                      type="number"
+                      step="0.001"
+                      min={0}
+                      placeholder="—"
+                      className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <ModalFieldLabel htmlFor="pack-compare">{t('packs.field.compareAt')}</ModalFieldLabel>
+                    <input
+                      id="pack-compare"
+                      type="number"
+                      step="0.001"
+                      className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                      value={compareAt}
+                      onChange={(e) => setCompareAt(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-label">
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
+                  />
+                  {t('packs.active')}
+                </label>
+              </>
+            ) : null}
+
+            {mode === 'define' && !editing && defineStep === 2 && hostVariant ? (
+              <div className="rounded-lg border border-neutral-200 px-3 py-2 text-body-sm dark:border-neutral-800">
+                <span className="font-medium text-neutral-900 dark:text-neutral-100">
+                  {hostVariant.product.title}
+                  {hostVariant.title ? ` — ${hostVariant.title}` : ''}
+                </span>
+                {hostVariant.sku ? (
+                  <span className="ms-2 text-neutral-500">SKU {hostVariant.sku}</span>
                 ) : null}
               </div>
-            </div>
+            ) : null}
+
+            {mode === 'edit' && editing?.hasChannelMapping ? (
+              <div className="rounded-lg border border-neutral-200 px-3 py-2 text-body-sm dark:border-neutral-800">
+                <span className="font-medium">{editing.title}</span>
+                {editing.syncedFromShopify ? (
+                  <span className="ms-2 text-neutral-500">{t('packs.syncedFromShopify')}</span>
+                ) : null}
+              </div>
+            ) : null}
+
+            {(mode === 'manual' ||
+              mode === 'edit' ||
+              (mode === 'define' && defineStep === 2)) &&
+              renderComponentRows()}
           </ModalBody>
           <ModalFooter
-            cancelLabel={t('packs.cancel')}
-            onCancel={() => setOpen(false)}
-            confirmLabel={editing ? t('packs.save') : t('packs.create')}
-            confirmDisabled={busy || !title.trim()}
+            cancelLabel={
+              mode === 'define' && !editing && defineStep === 2
+                ? t('packs.defineBack')
+                : t('packs.cancel')
+            }
+            onCancel={() => {
+              if (mode === 'define' && !editing && defineStep === 2) {
+                setDefineStep(1)
+                return
+              }
+              setOpen(false)
+            }}
+            confirmLabel={
+              mode === 'define' && !editing && defineStep === 1
+                ? t('packs.defineContinue')
+                : mode === 'define' && !editing
+                  ? t('packs.defineSave')
+                  : t('packs.save')
+            }
+            confirmDisabled={
+              busy ||
+              (mode === 'define' && !editing && defineStep === 1 && !hostVariant) ||
+              (mode === 'manual' && !title.trim())
+            }
             confirmLoading={busy}
-            onConfirm={() => void onSave()}
+            onConfirm={() => {
+              if (mode === 'define' && !editing && defineStep === 1) {
+                if (!hostVariant) {
+                  setError(t('packs.needVariant'))
+                  return
+                }
+                setDefineStep(2)
+                setError(null)
+                return
+              }
+              void onSave()
+            }}
           />
         </ModalContent>
       </Modal>

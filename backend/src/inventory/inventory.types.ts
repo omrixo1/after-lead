@@ -70,6 +70,10 @@ export type CatalogVariantInput = {
   requiresShipping?: boolean
   /** Qty available Shopify (somme locations) — import seulement si demandé. */
   channelOnHand?: number | null
+  /** Shopify native bundle parent (ProductVariant.requiresComponents). */
+  requiresComponents?: boolean
+  /** Shopify ProductVariant.productVariantComponents → external variant ids. */
+  bundleComponents?: Array<{ externalVariantId: string; qty: number }>
 }
 
 /** Map a channel product status onto After Lead ProductStatus (ACTIVE | DRAFT | ARCHIVED). */

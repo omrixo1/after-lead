@@ -29,6 +29,9 @@ export type ProductVariantRow = {
   inventoryTracked?: boolean
   /** Quantity offer: no stock at all, only a pointer to its base product (« Offre ×N de <produit> »). */
   isQuantityOffer?: boolean
+  /** Commercial kit parent (not a quantity offer). */
+  isBundle?: boolean
+  kitComponentCount?: number
   offer?: { baseVariantId: string; qty: number; baseProductId: string; baseProductTitle: string } | null
   onHand: number | null
   reserved: number | null
@@ -60,6 +63,9 @@ export type ProductListItem = {
   /** Quantity offers of the product (catalog badge « Offres ×2 ×3 »). */
   offerCount?: number
   offerQuantities?: number[]
+  /** Commercial kit (mixed parcel) — badge « Kit · N produits ». */
+  isKit?: boolean
+  kitComponentCount?: number
   categoryId?: string | null
   category?: { id: string; name: string } | null
   channels: Array<{ id: string; name: string; provider: string }>

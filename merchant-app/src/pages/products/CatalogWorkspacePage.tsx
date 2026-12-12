@@ -27,7 +27,7 @@ import { SkuConflictsPage } from '@/pages/products/SkuConflictsPage'
 
 const TABS = ['produits', 'packs', 'categories', 'a-lier', 'offres', 'conflits'] as const
 
-/** Produits › Catalogue — products · packs · categories · unmapped · quantity offers · SKU conflicts. */
+/** Produits › Catalogue — products · kits · categories · unmapped · quantity offers · SKU conflicts. */
 export function CatalogWorkspacePage() {
   const { t } = useI18n()
   const { token, user } = useAuth()

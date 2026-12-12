@@ -30,6 +30,13 @@ query ProductsPage($cursor: String, $first: Int!) {
               barcode
               price
               image { url }
+              requiresComponents
+              productVariantComponents(first: 25) {
+                nodes {
+                  quantity
+                  productVariant { legacyResourceId }
+                }
+              }
               inventoryItem {
                 legacyResourceId
                 tracked
@@ -81,6 +88,13 @@ query ProductsPageLight($cursor: String, $first: Int!) {
               barcode
               price
               image { url }
+              requiresComponents
+              productVariantComponents(first: 25) {
+                nodes {
+                  quantity
+                  productVariant { legacyResourceId }
+                }
+              }
               inventoryItem {
                 legacyResourceId
                 tracked
@@ -229,6 +243,23 @@ export function mapGraphqlProductsPage(
       const costPrice =
         costRaw != null && Number.isFinite(Number(costRaw)) ? Number(costRaw) : null
       const requiresShipping = !isGiftCard && invItem?.requiresShipping !== false
+      const requiresComponents = Boolean(v.requiresComponents)
+      const bundleNodes =
+        (
+          v.productVariantComponents as {
+            nodes?: Array<{
+              quantity?: number
+              productVariant?: { legacyResourceId?: string } | null
+            }>
+          } | null
+        )?.nodes ?? []
+      const bundleComponents = bundleNodes
+        .map((n) => {
+          const ext = normalizeShopifyGidOrId(n.productVariant?.legacyResourceId)
+          const qty = Math.floor(Number(n.quantity) || 0)
+          return ext && qty > 0 ? { externalVariantId: ext, qty } : null
+        })
+        .filter((x): x is { externalVariantId: string; qty: number } => Boolean(x))
       variants.push({
         externalProductId: productId,
         externalVariantId: variantId,
@@ -252,6 +283,8 @@ export function mapGraphqlProductsPage(
         inventoryTracked: stock.tracked,
         requiresShipping,
         channelOnHand,
+        requiresComponents,
+        ...(bundleComponents.length || requiresComponents ? { bundleComponents } : {}),
       })
     }
   }

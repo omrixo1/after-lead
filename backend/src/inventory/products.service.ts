@@ -30,6 +30,7 @@ import {
 import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
 import { OffersService } from './offers.service'
+import { kitShopifyBarcode, KIT_SHOPIFY_BARCODE_PREFIX } from './kit-shopify-marker'
 
 const STATS_CACHE_MS = 60_000
 const SEARCH_SETTINGS_TTL_MS = 30_000
@@ -333,6 +334,7 @@ export class ProductsService {
       imageUrl: string | null
       inventoryTracked?: boolean
       requiresShipping?: boolean
+      isBundle?: boolean
       isQuantityOffer?: boolean
       bundleComponents?: Array<{ componentVariantId: string; qty: number }>
       levels: Array<{
@@ -481,6 +483,8 @@ export class ProductsService {
       const displayPrice = listing ? Number(listing.price) : price
       if (priceMin == null || displayPrice < priceMin) priceMin = displayPrice
       if (priceMax == null || displayPrice > priceMax) priceMax = displayPrice
+      const kitComponents =
+        !v.isQuantityOffer && v.isBundle ? (v.bundleComponents?.length ?? 0) : 0
       return {
         id: v.id,
         title: listing?.title ?? v.title,
@@ -490,6 +494,8 @@ export class ProductsService {
         costPrice: cost,
         imageUrl: listing?.imageUrl ?? v.imageUrl,
         inventoryTracked,
+        isBundle: Boolean(v.isBundle && !v.isQuantityOffer),
+        kitComponentCount: kitComponents || undefined,
         onHand: inventoryTracked ? vOnHand : null,
         reserved: inventoryTracked && !channelMode ? vReserved : inventoryTracked ? 0 : null,
         available: vAvailable,
@@ -510,6 +516,9 @@ export class ProductsService {
         ((available ?? 0) > 0 &&
           outVariants < trackedCount &&
           variants.some((v) => v.lowStock)))
+
+    const kitVariant = p.variants.find((v) => v.isBundle && !v.isQuantityOffer && (v.bundleComponents?.length ?? 0) > 0)
+    const kitComponentCount = kitVariant?.bundleComponents?.length ?? 0
 
     return {
       id: p.id,
@@ -538,6 +547,9 @@ export class ProductsService {
           p.variants.flatMap((v) => (v.isQuantityOffer && v.bundleComponents?.[0] ? [v.bundleComponents[0].qty] : [])),
         ),
       ].sort((a, b) => a - b),
+      /** Commercial kit (mixed parcel) — badge « Kit · N produits ». */
+      isKit: kitComponentCount > 0,
+      kitComponentCount: kitComponentCount || undefined,
       channels,
       brands: [
         ...new Map(
@@ -728,8 +740,39 @@ export class ProductsService {
     if (role === MembershipRole.AGENT) {
       throw new ForbiddenException(apiMessage('inventory.agentsCannotArchive'))
     }
-    const product = await this.prisma.product.findFirst({ where: { id, tenantId } })
+    const product = await this.prisma.product.findFirst({
+      where: { id, tenantId },
+      include: {
+        variants: {
+          select: {
+            id: true,
+            title: true,
+            usedInBundles: {
+              where: { bundleVariant: { isQuantityOffer: false, isBundle: true } },
+              take: 1,
+              include: {
+                bundleVariant: {
+                  select: { id: true, title: true, product: { select: { title: true } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    })
     if (!product) throw new NotFoundException(apiMessage('inventory.productNotFound'))
+    for (const v of product.variants) {
+      const use = v.usedInBundles[0]
+      if (use) {
+        const kitTitle = use.bundleVariant.title || use.bundleVariant.product.title || use.bundleVariant.id
+        throw new BadRequestException(
+          apiMessage('inventory.componentInKit', {
+            title: v.title || product.title,
+            kit: kitTitle,
+          }),
+        )
+      }
+    }
     return this.prisma.product.update({
       where: { id },
       data: { status: ProductStatus.ARCHIVED },
@@ -2003,13 +2046,30 @@ export class ProductsService {
     tenantId: string
     bundleVariantId: string
     components: Array<{ componentVariantId: string; qty: number }>
+    /** Shopify catalog sync owns the composition (read-only in the Kits UI). */
+    source?: 'MANUAL' | 'SHOPIFY'
+    /** Skip the Shopify read-only guard (used by catalog sync). */
+    allowShopifyOverwrite?: boolean
   }) {
     const bundle = await this.prisma.variant.findFirst({
       where: { id: args.bundleVariantId, tenantId: args.tenantId },
+      include: {
+        barcodes: {
+          where: { value: { startsWith: KIT_SHOPIFY_BARCODE_PREFIX } },
+          select: { id: true, value: true },
+          take: 1,
+        },
+        product: { select: { id: true, title: true } },
+      },
     })
     if (!bundle) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
-    // A quantity offer is configured through its own endpoint (base + N), never as a free-form pack.
+    // A quantity offer is configured through its own endpoint (base + N), never as a free-form kit.
     if (bundle.isQuantityOffer) throw new BadRequestException(apiMessage('inventory.offerEditViaOffers'))
+
+    const synced = bundle.barcodes.length > 0
+    if (synced && args.source !== 'SHOPIFY' && !args.allowShopifyOverwrite) {
+      throw new BadRequestException(apiMessage('inventory.bundleSyncedReadonly'))
+    }
 
     const cleaned = args.components
       .filter((c) => c.componentVariantId && c.qty > 0)
@@ -2024,12 +2084,28 @@ export class ProductsService {
       }
       const comp = await this.prisma.variant.findFirst({
         where: { id: c.componentVariantId, tenantId: args.tenantId },
+        select: {
+          id: true,
+          title: true,
+          isBundle: true,
+          isQuantityOffer: true,
+          productId: true,
+          product: { select: { title: true } },
+        },
       })
       if (!comp) throw new NotFoundException(apiMessage('inventory.componentNotFound', { id: c.componentVariantId }))
       if (comp.isQuantityOffer) {
         throw new BadRequestException(apiMessage('inventory.offerHasNoStock', { title: comp.title || comp.id }))
       }
+      // Kit cannot nest another commercial kit (quantity offers already blocked above).
+      if (comp.isBundle) {
+        throw new BadRequestException(
+          apiMessage('inventory.bundleNested', { title: comp.title || comp.product.title || comp.id }),
+        )
+      }
     }
+
+    const marker = kitShopifyBarcode(args.bundleVariantId)
 
     await this.prisma.$transaction(async (tx) => {
       await tx.bundleComponent.deleteMany({ where: { bundleVariantId: args.bundleVariantId } })
@@ -2044,8 +2120,29 @@ export class ProductsService {
       }
       await tx.variant.update({
         where: { id: args.bundleVariantId },
-        data: { isBundle: cleaned.length > 0 },
+        data: {
+          isBundle: cleaned.length > 0,
+          // Parent kit has no own shelf stock — components do.
+          ...(cleaned.length ? { inventoryTracked: false } : {}),
+        },
       })
+
+      if (args.source === 'SHOPIFY' && cleaned.length) {
+        await tx.variantBarcode.upsert({
+          where: { tenantId_value: { tenantId: args.tenantId, value: marker } },
+          create: {
+            tenantId: args.tenantId,
+            variantId: args.bundleVariantId,
+            value: marker,
+            kind: 'INTERNAL',
+          },
+          update: { variantId: args.bundleVariantId },
+        })
+      } else if (args.source === 'MANUAL' || !cleaned.length) {
+        await tx.variantBarcode.deleteMany({
+          where: { tenantId: args.tenantId, value: marker },
+        })
+      }
     })
 
     if (this.prepack) {
