@@ -16,7 +16,6 @@ import {
   Spinner,
   toast,
   useMotionEnabled,
-  useSkeletonExit,
 } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
@@ -995,7 +994,6 @@ export function ExpeditionPage() {
 
   // Frame + skeletons as soon as access is known — inventory runs in parallel with the page payload.
   const skeletonShown = !accessLoaded || (pageQ.isPending && !hasPageShell)
-  const skeletonExit = useSkeletonExit(skeletonShown)
   const sessionStarted = sessionStats.scanned + sessionStats.dup + sessionStats.err > 0
 
   // Keep the station usable after a failed refetch if we already have a shell; first-load failure → error panel (not « Connexion perdue »).
@@ -1308,15 +1306,6 @@ export function ExpeditionPage() {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col" onKeyDownCapture={onKeyDownCapture} onKeyUpCapture={onKeyUpCapture}>
-      {skeletonExit ? (
-        <div
-          aria-hidden
-          className="skeleton-crossfade-out absolute inset-0 z-40 bg-surface-1"
-          style={{ ['--skeleton-delay' as string]: '0ms' }}
-        >
-          <ExpeditionPageSkeleton />
-        </div>
-      ) : null}
       <StickyTableShell
         header={
           <PageHeaderRow actions={headerActions}>

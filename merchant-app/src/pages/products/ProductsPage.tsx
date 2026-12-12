@@ -1111,23 +1111,13 @@ export function ProductsPage() {
           ) : null}
 
           {loading ? (
-            <div className="min-h-0 flex-1">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="flex h-[52px] items-center gap-3 border-b border-neutral-100 px-3 dark:border-white/[0.06]"
-                >
-                  <div className="size-3.5 shrink-0 rounded bg-neutral-200 dark:bg-white/10" />
-                  <div className="size-10 shrink-0 animate-pulse rounded-lg bg-neutral-200 dark:bg-white/10" />
-                  <div className="flex flex-1 flex-col gap-1.5">
-                    <div className="h-3.5 w-2/5 animate-pulse rounded bg-neutral-200 dark:bg-white/10" />
-                    <div className="h-3 w-1/4 animate-pulse rounded bg-neutral-100 dark:bg-white/[0.06]" />
-                  </div>
-                  <div className="h-5 w-14 animate-pulse rounded-full bg-neutral-100 dark:bg-white/[0.06]" />
-                  <div className="h-3.5 w-12 animate-pulse rounded bg-neutral-100 dark:bg-white/[0.06]" />
-                </div>
-              ))}
-            </div>
+            <SkeletonTable
+              rows={8}
+              columnWidths={['48px', '28%', '100px', '18%', '120px', '12%', '72px', '48px']}
+              cellKinds={['icon', 'long', 'short', 'medium', 'money', 'short', 'icon', 'icon']}
+              doubleLineColumns={[1]}
+              className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+            />
           ) : trulyEmpty ? (
             <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-16', dt.secondary)}>
               <Package className="size-8 opacity-40" />

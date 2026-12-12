@@ -189,7 +189,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   }, [embedded])
 
   if (whLoading && warehouses.length === 0) {
-    return <WmsHandoutsSkeleton embedded={embedded} />
+    if (!embedded) return <WmsHandoutsSkeleton embedded={embedded} />
   }
 
   return (

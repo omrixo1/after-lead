@@ -752,6 +752,14 @@ export function StockInventorySkeleton() {
           />
         </div>
       </Card>
+      <div className="mt-2 flex shrink-0 items-center justify-between gap-2">
+        <SkeletonBar width={120} />
+        <div className="flex items-center gap-2">
+          <Field className="h-8 w-24" />
+          <SkeletonBar width={56} />
+          <Field className="h-8 w-24" />
+        </div>
+      </div>
     </Root>
   )
 }

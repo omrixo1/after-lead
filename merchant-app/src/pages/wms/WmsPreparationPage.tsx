@@ -32,45 +32,45 @@ export function WmsPreparationPage() {
   const { warehouseId } = useWmsWarehouse()
   const [params] = useSearchParams()
   const invQ = useInventorySettingsQuery(token, queryScope)
+  const settingsPending = invQ.isPending
   const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
-  if (invQ.isPending) {
-    return (
-      <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
-        <WmsPreparationSkeleton />
-      </div>
-    )
-  }
   const tabIds = parcelOnly ? PARCEL_TABS : CLASSIC_TABS
   const tabs = tabIds.map((id) => ({ id, label: t(TAB_LABEL[id]) }))
 
-  const tab = params.get('tab')
-  if (tab === 'etiquetage') return <Navigate to="/app/orders/expedition" replace />
-  if (parcelOnly && (tab === 'vagues' || tab === 'commande-seule')) {
+  const tab = settingsPending ? null : params.get('tab')
+  if (!settingsPending && tab === 'etiquetage') return <Navigate to="/app/orders/expedition" replace />
+  if (!settingsPending && parcelOnly && (tab === 'vagues' || tab === 'commande-seule')) {
     return <Navigate to="/app/wms/preparation?tab=emballage" replace />
   }
 
   const emballageTab = !tab || tab === 'emballage'
   // Emballage shows its own slim overdue notice on the page; keep the banner for other tabs / classic.
-  const showOverdueBanner = !(parcelOnly && emballageTab)
+  const showOverdueBanner = !settingsPending && !(parcelOnly && emballageTab)
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
-      {showOverdueBanner ? <OverdueHandoutsBanner warehouseId={warehouseId} inline /> : null}
-      <UrlTabs
-        tabs={tabs}
-      >
-        {(active) => {
-          if (parcelOnly) {
-            if (active === 'emballage') return <WmsHandoutsPage embedded />
-            if (active === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage showToPack />
-            return <WmsHandoutsPage embedded />
-          }
-          if (active === 'emballage') return <WmsPackPage />
-          if (active === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage />
-          if (active === 'commande-seule') return <WmsPickPage />
-          return <WmsWaveBoard parcelOnly={false} />
-        }}
-      </UrlTabs>
+      {settingsPending ? (
+        <WmsPreparationSkeleton />
+      ) : (
+        <>
+          {showOverdueBanner ? <OverdueHandoutsBanner warehouseId={warehouseId} inline /> : null}
+          <UrlTabs tabs={tabs}>
+            {(active) => {
+              if (parcelOnly) {
+                if (active === 'emballage') return <WmsHandoutsPage embedded />
+                if (active === 'colis-prets') {
+                  return <PrepackStockPanel warehouseId={warehouseId} canManage showToPack />
+                }
+                return <WmsHandoutsPage embedded />
+              }
+              if (active === 'emballage') return <WmsPackPage />
+              if (active === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage />
+              if (active === 'commande-seule') return <WmsPickPage />
+              return <WmsWaveBoard parcelOnly={false} />
+            }}
+          </UrlTabs>
+        </>
+      )}
     </div>
   )
 }

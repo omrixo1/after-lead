@@ -286,7 +286,7 @@ export function HomePage() {
   if (typeof roleLanding === 'string') return <Navigate to={roleLanding} replace />
 
   return (
-    <section className="flex w-full max-w-none flex-col gap-4 overflow-x-hidden">
+    <section className="flex h-full min-h-0 flex-1 w-full max-w-none flex-col gap-4 overflow-x-hidden">
       <div className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur min-[768px]:-mx-5 min-[768px]:px-5 min-[1280px]:-mx-6 min-[1280px]:px-6 min-[1920px]:-mx-8 min-[1920px]:px-8">
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] max-md:rtl:[mask-image:linear-gradient(to_left,black_calc(100%-1.25rem),transparent)]">

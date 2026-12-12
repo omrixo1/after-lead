@@ -134,7 +134,7 @@ function Control({ className }: { className?: string }) {
 /** Accueil: sticky period / filter bar, then the « à traiter » card and the three chart cards. */
 function HomeRouteSkeleton() {
   return (
-    <section className="flex w-full max-w-none flex-col gap-4 p-4 pb-10">
+    <section className="flex h-full min-h-0 flex-1 w-full max-w-none flex-col gap-4 overflow-x-hidden p-4 pb-10">
       <Root className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2">
         <div className="flex h-8 flex-nowrap items-center gap-2 overflow-hidden">
           <div className="flex shrink-0 items-center gap-6 px-3">
@@ -270,7 +270,9 @@ function PreparationRouteSkeleton() {
 /** POS: content-area skeleton only — never wraps the POS sidebar chrome. */
 function PosRouteSkeleton() {
   return (
-    <div className={cn(skeletonRootClass, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>
+    <div
+      className={cn(skeletonRootClass, 'flex min-h-0 flex-1 flex-col overflow-hidden [--skeleton-delay:0ms]')}
+    >
       <PosSellSkeleton />
     </div>
   )
