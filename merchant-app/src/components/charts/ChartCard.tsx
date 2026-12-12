@@ -27,6 +27,7 @@ import {
 import { formatChartCompact, formatChartCount, formatChartMoneyFull } from '@/components/charts/chart-format'
 import { ChartLegend } from '@/components/charts/ChartLegend'
 import { CHART_CSS_VARS, type ChartGroupBy } from '@/components/charts/chart-tokens'
+import { DataTable, DataTableMoney, type DataTableColumn } from '@/components/ui/data-table'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -339,33 +340,14 @@ export function ChartCard({
       ) : null}
 
       {showTable && !loading && !isEmpty ? (
-        <div className="mt-3 max-h-48 overflow-auto rounded-lg border border-surface-border">
-          <table className="w-full text-left text-body-sm">
-            <thead className="sticky top-0 bg-surface-secondary">
-              <tr>
-                <th className="px-2 py-1.5 font-medium text-content-secondary">{xKey}</th>
-                {series.map((s) => (
-                  <th key={s.key} className="px-2 py-1.5 font-medium text-content-secondary">
-                    {s.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((row, i) => (
-                <tr key={i} className="border-t border-surface-border-subtle">
-                  <td className="px-2 py-1 tabular-nums">{String(row[xKey] ?? '')}</td>
-                  {series.map((s) => (
-                    <td key={s.key} className="px-2 py-1 tabular-nums">
-                      {money
-                        ? formatChartMoneyFull(Number(row[s.key] ?? 0))
-                        : formatChartCount(Number(row[s.key] ?? 0), locale)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mt-3 max-h-48 overflow-auto">
+          <ChartDataTable
+            data={data}
+            series={series}
+            xKey={xKey}
+            money={money}
+            locale={locale}
+          />
         </div>
       ) : null}
     </>
@@ -383,6 +365,61 @@ export function ChartCard({
     >
       {body}
     </div>
+  )
+}
+
+type ChartRow = Record<string, unknown> & { __i: number }
+
+function ChartDataTable({
+  data,
+  series,
+  xKey,
+  money,
+  locale,
+}: {
+  data: Array<Record<string, unknown>>
+  series: ChartSeriesDef[]
+  xKey: string
+  money?: boolean
+  locale: string
+}) {
+  const rows = useMemo(
+    () => data.map((row, i) => ({ ...row, __i: i }) as ChartRow),
+    [data],
+  )
+  const columns = useMemo((): Array<DataTableColumn<ChartRow>> => {
+    return [
+      {
+        id: xKey,
+        header: xKey,
+        cell: (r) => <span className="tabular-nums">{String(r[xKey] ?? '')}</span>,
+        sortValue: (r) => String(r[xKey] ?? ''),
+      },
+      ...series.map((s) => ({
+        id: s.key,
+        header: s.label,
+        align: 'end' as const,
+        primary: true,
+        cell: (r: ChartRow) => {
+          const n = Number(r[s.key] ?? 0)
+          return money ? (
+            <DataTableMoney amount={n} />
+          ) : (
+            formatChartCount(n, locale)
+          )
+        },
+        sortValue: (r: ChartRow) => Number(r[s.key] ?? 0),
+      })),
+    ]
+  }, [locale, money, series, xKey])
+
+  return (
+    <DataTable
+      rows={rows}
+      columns={columns}
+      rowKey={(r) => String(r.__i)}
+      pageSize={Math.max(rows.length, 1)}
+    />
   )
 }
 
