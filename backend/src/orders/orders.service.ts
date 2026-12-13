@@ -869,7 +869,47 @@ export class OrdersService {
         }
         : null
 
-    const detailBase = this.toDetailRow(rest)
+    const rawDetailLines = (Array.isArray(rest.lines) ? rest.lines : []) as StoredOrderLine[]
+    const packUnitVids = [
+      ...new Set(rawDetailLines.map((l) => l.variantId).filter((id): id is string => Boolean(id))),
+    ]
+    const [qtyOfferRows, variantOfferRows] = packUnitVids.length
+      ? await Promise.all([
+          this.prisma.variant.findMany({
+            where: { tenantId, id: { in: packUnitVids }, isQuantityOffer: true },
+            select: {
+              id: true,
+              bundleComponents: { select: { qty: true }, take: 1 },
+            },
+          }),
+          this.prisma.variantOffer.findMany({
+            where: { tenantId, variantId: { in: packUnitVids } },
+            select: { variantId: true, units: true },
+            orderBy: { units: 'desc' },
+          }),
+        ])
+      : [[], []]
+    const packUnitsByVariant = new Map<string, number>()
+    for (const v of qtyOfferRows) {
+      const q = v.bundleComponents[0]?.qty
+      if (q && q > 1) packUnitsByVariant.set(v.id, q)
+    }
+    for (const o of variantOfferRows) {
+      if (o.units > 1 && !packUnitsByVariant.has(o.variantId)) {
+        packUnitsByVariant.set(o.variantId, o.units)
+      }
+    }
+    const linesWithPackQty = rawDetailLines.map((l) => {
+      if (Number(l.unitsPerItem) > 1) return l
+      const fromOffer = l.variantId ? packUnitsByVariant.get(l.variantId) : undefined
+      if (fromOffer && fromOffer > 1) return { ...l, unitsPerItem: fromOffer }
+      if (l.isBundle && l.bundleComponents?.length === 1) {
+        const q = Number(l.bundleComponents[0]?.qty) || 0
+        if (q > 1) return { ...l, unitsPerItem: q }
+      }
+      return l
+    })
+    const detailBase = this.toDetailRow({ ...rest, lines: linesWithPackQty })
     const statusHistoryOut = statusHistory.map((h) => ({
       ...h,
       createdAt: h.createdAt.toISOString(),

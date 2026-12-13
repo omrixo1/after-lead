@@ -26,8 +26,11 @@ export type PackRow = {
   hasChannelMapping?: boolean
   packTemplate: { id: string; code: string; name: string } | null
   available: number | null
+  kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
   prepackFree: number
-  marginHint: number
+  /** null when a component is missing costPrice. */
+  marginHint: number | null
+  marginMissingCost?: string | null
 }
 
 export function fetchPacks(

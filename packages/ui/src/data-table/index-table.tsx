@@ -442,7 +442,7 @@ export function IndexTable<T>({
                       key={col.id}
                       scope="col"
                       className={cn(
-                        'group/th whitespace-nowrap px-3',
+                        'group whitespace-nowrap px-3',
                         dataTableChrome.headerText,
                         col.align === 'end' ? 'text-end' : 'text-start',
                         sortable && 'cursor-pointer select-none',
@@ -464,7 +464,7 @@ export function IndexTable<T>({
                           <SortIcon
                             className={cn(
                               'size-3.5 shrink-0 transition-opacity',
-                              active ? 'opacity-70' : 'opacity-0 group-hover/th:opacity-50',
+                              active ? 'opacity-70' : 'opacity-0 group-hover:opacity-50',
                             )}
                             aria-hidden
                           />

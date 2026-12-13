@@ -31,6 +31,7 @@ import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
 import { OffersService } from './offers.service'
 import { kitAvailability } from './kit-availability'
+import { loadComponentAvailableMap } from './kit-component-stock'
 import { kitShopifyBarcode, KIT_SHOPIFY_BARCODE_PREFIX } from './kit-shopify-marker'
 
 const STATS_CACHE_MS = 60_000
@@ -358,48 +359,23 @@ export class ProductsService {
   private async componentFreeMap(
     tenantId: string,
     variantIds: string[],
-    channelMode: boolean,
-    bag: BagEngaged | undefined,
+    _channelMode: boolean,
+    _bag: BagEngaged | undefined,
+    warehouseId?: string | null,
   ) {
-    const free = new Map<string, number>()
     const titles = new Map<string, string>()
     const ids = [...new Set(variantIds.filter(Boolean))]
-    if (!ids.length) return { free, titles }
-    const [variants, levels] = await Promise.all([
+    if (!ids.length) return { free: new Map<string, number>(), titles }
+    const [variants, free] = await Promise.all([
       this.prisma.variant.findMany({
         where: { id: { in: ids }, tenantId },
         select: { id: true, title: true, sku: true, product: { select: { title: true } } },
       }),
-      this.prisma.inventoryLevel.findMany({
-        where: {
-          variantId: { in: ids },
-          warehouse: { tenantId, archivedAt: null },
-        },
-        select: {
-          variantId: true,
-          warehouseId: true,
-          onHand: true,
-          reserved: true,
-          qualityControl: true,
-          damaged: true,
-          safetyStock: true,
-          reorderPoint: true,
-        },
-      }),
+      // Same formula as Kits tab / PacksService: Σ max(0, onHand − reserved) on non-held levels.
+      loadComponentAvailableMap(this.prisma, { tenantId, variantIds: ids, warehouseId }),
     ])
     for (const v of variants) {
       titles.set(v.id, v.title?.trim() || v.product.title || v.sku || v.id)
-    }
-    for (const id of ids) free.set(id, 0)
-    const byVariant = new Map<string, typeof levels>()
-    for (const l of levels) {
-      const list = byVariant.get(l.variantId) ?? []
-      list.push(l)
-      byVariant.set(l.variantId, list)
-    }
-    for (const [variantId, vLevels] of byVariant) {
-      const summed = this.sumLevels(vLevels, channelMode, (wh) => bag?.opts(wh, variantId) ?? {})
-      free.set(variantId, Math.max(0, summed.available))
     }
     return { free, titles }
   }
@@ -2506,6 +2482,32 @@ export class ProductsService {
         })
       }
     })
+
+    // Dual-write kit columns when migration A is applied (markers remain until B).
+    try {
+      const { kitStateColumnsReady } = await import('./kit-state')
+      if (await kitStateColumnsReady(this.prisma)) {
+        const source =
+          args.source === 'SHOPIFY' && cleaned.length
+            ? 'SHOPIFY'
+            : cleaned.length
+              ? 'MANUAL'
+              : 'NONE'
+        await this.prisma.$executeRawUnsafe(
+          `UPDATE "Variant" SET
+             "kitSource" = $1::"VariantKitSource",
+             "kitPendingShopify" = false,
+             "kitIgnoredAt" = CASE WHEN $2::boolean THEN NULL ELSE "kitIgnoredAt" END
+           WHERE id = $3 AND "tenantId" = $4`,
+          source,
+          cleaned.length > 0,
+          args.bundleVariantId,
+          args.tenantId,
+        )
+      }
+    } catch {
+      /* columns not applied yet */
+    }
 
     if (this.prepack) {
       await this.prepack.upsertTemplateForBundle(args.tenantId, args.bundleVariantId)

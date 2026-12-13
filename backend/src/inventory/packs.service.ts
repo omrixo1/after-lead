@@ -10,8 +10,10 @@ import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { ProductsService } from './products.service'
 import { WmsPrepackService } from './wms-prepack.service'
-import { NOT_HELD_LEVEL } from './stock-position'
+import { kitsPossibleForComponents } from './kit-availability'
+import { loadComponentAvailableMap } from './kit-component-stock'
 import { KIT_SHOPIFY_BARCODE_PREFIX } from './kit-shopify-marker'
+import { isKitShopifyFromState, loadKitStateMap } from './kit-state'
 
 export type PackComponentInput = { componentVariantId: string; qty: number }
 
@@ -95,19 +97,18 @@ export class PacksService {
       },
     })
 
-    const availability = opts?.warehouseId
-      ? await this.availabilityMap(
-          tenantId,
-          opts.warehouseId,
-          rows.map((r) => ({
-            id: r.id,
-            components: r.bundleComponents.map((c) => ({
-              variantId: c.componentVariantId,
-              qty: c.qty,
-            })),
-          })),
-        )
-      : new Map<string, number>()
+    // Same scope + formula as Catalogue « N kits possibles » (all warehouses).
+    // warehouseId still scopes prepack stocks above; fabricables stay company-wide.
+    const componentIds = rows.flatMap((r) => r.bundleComponents.map((c) => c.componentVariantId))
+    const free = await loadComponentAvailableMap(this.prisma, {
+      tenantId,
+      variantIds: componentIds,
+    })
+    const kitState = await loadKitStateMap(
+      this.prisma,
+      tenantId,
+      rows.map((r) => r.id),
+    )
 
     return {
       items: rows.map((r) => {
@@ -116,12 +117,37 @@ export class PacksService {
           (s, x) => s + Math.max(0, x.qtyParcels - x.qtyReserved),
           0,
         )
-        const costSum = r.bundleComponents.reduce(
-          (s, c) => s + Number(c.componentVariant.costPrice ?? 0) * c.qty,
-          0,
+        const missingCost = r.bundleComponents.find(
+          (c) => c.componentVariant.costPrice == null || !Number.isFinite(Number(c.componentVariant.costPrice)),
         )
+        const missingCostTitle = missingCost
+          ? missingCost.componentVariant.title ||
+            missingCost.componentVariant.product.title ||
+            missingCost.componentVariant.sku ||
+            missingCost.componentVariantId
+          : null
+        const costSum = missingCostTitle
+          ? null
+          : r.bundleComponents.reduce(
+              (s, c) => s + Number(c.componentVariant.costPrice ?? 0) * c.qty,
+              0,
+            )
         const price = Number(listing?.price ?? r.price)
         const componentCount = r.bundleComponents.length
+        const kit = kitsPossibleForComponents(
+          r.bundleComponents.map((c) => ({
+            variantId: c.componentVariantId,
+            qty: c.qty,
+            title:
+              c.componentVariant.title ||
+              c.componentVariant.product.title ||
+              c.componentVariant.sku ||
+              null,
+            sku: c.componentVariant.sku,
+          })),
+          free,
+        )
+        const state = kitState.get(r.id)
         return {
           id: r.id,
           productId: r.productId,
@@ -153,14 +179,16 @@ export class PacksService {
             imageUrl: c.componentVariant.imageUrl || c.componentVariant.product.imageUrl,
           })),
           componentCount,
-          syncedFromShopify: r.barcodes.length > 0,
+          syncedFromShopify: isKitShopifyFromState(state) || r.barcodes.length > 0,
           hasChannelMapping: r.mappings.length > 0,
           packTemplate: r.packTemplate
             ? { id: r.packTemplate.id, code: r.packTemplate.code, name: r.packTemplate.name }
             : null,
-          available: availability.get(r.id) ?? null,
+          available: kit.kitsPossible,
+          kitLimiting: kit.limiting,
           prepackFree,
-          marginHint: price - costSum,
+          marginHint: costSum == null ? null : price - costSum,
+          marginMissingCost: missingCostTitle,
         }
       }),
     }
@@ -409,36 +437,4 @@ export class PacksService {
     return this.get(tenantId, variantId)
   }
 
-  private async availabilityMap(
-    tenantId: string,
-    warehouseId: string,
-    packs: Array<{ id: string; components: Array<{ variantId: string; qty: number }> }>,
-  ) {
-    const variantIds = [...new Set(packs.flatMap((p) => p.components.map((c) => c.variantId)))]
-    if (!variantIds.length) return new Map<string, number>()
-    const levels = await this.prisma.inventoryLevel.findMany({
-      where: {
-        warehouseId,
-        variantId: { in: variantIds },
-        warehouse: { tenantId },
-        ...NOT_HELD_LEVEL,
-      },
-      select: { variantId: true, onHand: true, reserved: true },
-    })
-    const free = new Map<string, number>()
-    for (const l of levels) {
-      free.set(l.variantId, (free.get(l.variantId) ?? 0) + Math.max(0, l.onHand - l.reserved))
-    }
-    const out = new Map<string, number>()
-    for (const p of packs) {
-      let min = Number.POSITIVE_INFINITY
-      for (const c of p.components) {
-        const avail = free.get(c.variantId) ?? 0
-        const n = Math.floor(avail / c.qty)
-        if (n < min) min = n
-      }
-      out.set(p.id, Number.isFinite(min) ? min : 0)
-    }
-    return out
-  }
 }

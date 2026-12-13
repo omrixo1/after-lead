@@ -24,6 +24,8 @@ import {
 } from '../tenant/tenant-seed'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { computeChangeDue, computePosDiscount, roundMoney, type PosDiscountKind } from './pos-math'
+import { kitsPossibleForComponents } from '../inventory/kit-availability'
+import { loadComponentAvailableMap } from '../inventory/kit-component-stock'
 import { NOT_HELD_LEVEL } from '../inventory/stock-position'
 
 export type PosPaymentMethod = 'CASH' | 'OTHER'
@@ -226,6 +228,8 @@ export class PosService {
         price: true,
         imageUrl: true,
         requiresShipping: true,
+        isBundle: true,
+        isQuantityOffer: true,
         product: {
           select: {
             id: true,
@@ -239,14 +243,38 @@ export class PosService {
           where: { warehouseId, ...NOT_HELD_LEVEL },
           select: { onHand: true, reserved: true },
         },
+        bundleComponents: {
+          select: { componentVariantId: true, qty: true },
+        },
       },
+    })
+
+    const kitComponentIds = variants.flatMap((v) =>
+      v.isBundle && !v.isQuantityOffer ? v.bundleComponents.map((c) => c.componentVariantId) : [],
+    )
+    const kitFree = await loadComponentAvailableMap(this.prisma, {
+      tenantId,
+      variantIds: kitComponentIds,
+      warehouseId,
     })
 
     return {
       items: variants.map((v) => {
-        const onHand = v.levels.reduce((n, l) => n + Number(l.onHand), 0)
-        const reserved = v.levels.reduce((n, l) => n + Number(l.reserved), 0)
-        const available = onHand - reserved
+        const isKit = Boolean(v.isBundle && !v.isQuantityOffer && v.bundleComponents.length > 0)
+        let available: number
+        if (isKit) {
+          available = kitsPossibleForComponents(
+            v.bundleComponents.map((c) => ({
+              variantId: c.componentVariantId,
+              qty: c.qty,
+            })),
+            kitFree,
+          ).kitsPossible
+        } else {
+          const onHand = v.levels.reduce((n, l) => n + Number(l.onHand), 0)
+          const reserved = v.levels.reduce((n, l) => n + Number(l.reserved), 0)
+          available = onHand - reserved
+        }
         return {
           variantId: v.id,
           productId: v.product.id,
@@ -261,6 +289,7 @@ export class PosService {
           requiresShipping: v.requiresShipping !== false,
           stockBadge: available <= 0 ? 'out' : available <= 3 ? 'low' : 'ok',
           categoryId: v.product.categoryId,
+          isBundle: isKit || undefined,
         }
       }),
     }

@@ -10,6 +10,7 @@ import {
   kitPendingBarcode,
   titleLooksLikeKit,
 } from './kit-shopify-marker'
+import { kitStateColumnsReady } from './kit-state'
 import type { StoredOrderLine } from './inventory.types'
 
 export type KitCandidateDto = {
@@ -135,6 +136,7 @@ export class KitCandidatesService {
       where: { tenantId, id: { in: ids } },
       select: { id: true },
     })
+    const columns = await kitStateColumnsReady(this.prisma)
     let n = 0
     for (const v of existing) {
       const value = kitIgnoreBarcode(v.id)
@@ -147,6 +149,14 @@ export class KitCandidatesService {
       await this.prisma.variantBarcode.deleteMany({
         where: { tenantId, value: kitPendingBarcode(v.id) },
       })
+      if (columns) {
+        await this.prisma.$executeRawUnsafe(
+          `UPDATE "Variant" SET "kitIgnoredAt" = COALESCE("kitIgnoredAt", NOW()), "kitPendingShopify" = false
+           WHERE id = $1 AND "tenantId" = $2`,
+          v.id,
+          tenantId,
+        )
+      }
       n += 1
     }
     return { ignored: n }
@@ -160,6 +170,15 @@ export class KitCandidatesService {
         value: { in: [kitPendingBarcode(variantId), kitIgnoreBarcode(variantId)] },
       },
     })
+    if (await kitStateColumnsReady(this.prisma)) {
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE "Variant" SET "kitPendingShopify" = false, "kitIgnoredAt" = NULL,
+           "kitSource" = CASE WHEN "kitSource" = 'NONE' THEN 'MANUAL'::"VariantKitSource" ELSE "kitSource" END
+         WHERE id = $1 AND "tenantId" = $2`,
+        variantId,
+        tenantId,
+      )
+    }
     await this.releaseOrdersWithVariant(tenantId, variantId)
   }
 
@@ -174,12 +193,26 @@ export class KitCandidatesService {
       create: { tenantId, variantId, value, kind: 'INTERNAL' },
       update: { variantId },
     })
+    if (await kitStateColumnsReady(this.prisma)) {
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE "Variant" SET "kitPendingShopify" = true WHERE id = $1 AND "tenantId" = $2`,
+        variantId,
+        tenantId,
+      )
+    }
   }
 
   async clearShopifyPending(tenantId: string, variantId: string) {
     await this.prisma.variantBarcode.deleteMany({
       where: { tenantId, value: kitPendingBarcode(variantId) },
     })
+    if (await kitStateColumnsReady(this.prisma)) {
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE "Variant" SET "kitPendingShopify" = false WHERE id = $1 AND "tenantId" = $2`,
+        variantId,
+        tenantId,
+      )
+    }
   }
 
   /**
@@ -274,19 +307,43 @@ export class KitCandidatesService {
   }
 
   private async ignoredIds(tenantId: string): Promise<Set<string>> {
-    const rows = await this.prisma.variantBarcode.findMany({
+    const fromMarkers = await this.prisma.variantBarcode.findMany({
       where: { tenantId, value: { startsWith: KIT_IGNORE_BARCODE_PREFIX } },
       select: { variantId: true },
     })
-    return new Set(rows.map((r) => r.variantId))
+    const out = new Set(fromMarkers.map((r) => r.variantId))
+    if (await kitStateColumnsReady(this.prisma)) {
+      try {
+        const rows = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(
+          `SELECT id FROM "Variant" WHERE "tenantId" = $1 AND "kitIgnoredAt" IS NOT NULL`,
+          tenantId,
+        )
+        for (const r of rows) out.add(r.id)
+      } catch {
+        /* columns race */
+      }
+    }
+    return out
   }
 
   private async pendingShopifyIds(tenantId: string): Promise<Set<string>> {
-    const rows = await this.prisma.variantBarcode.findMany({
+    const fromMarkers = await this.prisma.variantBarcode.findMany({
       where: { tenantId, value: { startsWith: KIT_PENDING_BARCODE_PREFIX } },
       select: { variantId: true },
     })
-    return new Set(rows.map((r) => r.variantId))
+    const out = new Set(fromMarkers.map((r) => r.variantId))
+    if (await kitStateColumnsReady(this.prisma)) {
+      try {
+        const rows = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(
+          `SELECT id FROM "Variant" WHERE "tenantId" = $1 AND "kitPendingShopify" = true`,
+          tenantId,
+        )
+        for (const r of rows) out.add(r.id)
+      } catch {
+        /* columns race */
+      }
+    }
+    return out
   }
 
   private async orderCounts(tenantId: string, variantIds: string[]): Promise<Map<string, number>> {

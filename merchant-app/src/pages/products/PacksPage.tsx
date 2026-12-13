@@ -46,6 +46,7 @@ import {
 import { fetchBoutiques } from '@/lib/sales-channels-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { VariantSearchHit } from '@/lib/inventory-api'
 
@@ -369,7 +370,28 @@ export function PacksPage() {
         header: t('packs.col.available'),
         align: 'end',
         sortValue: (r) => r.available ?? 0,
-        cell: (r) => r.available ?? '—',
+        cell: (r) => {
+          const n = r.available
+          if (n == null) return '—'
+          const tip = r.kitLimiting
+            ? t('packs.kitsPossibleTip', {
+                name: r.kitLimiting.title,
+                available: r.kitLimiting.available,
+                qty: r.kitLimiting.qty,
+              })
+            : null
+          const body = <span className="tabular-nums">{n}</span>
+          return tip ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="cursor-help">{body}</span>
+              </TooltipTrigger>
+              <TooltipContent>{tip}</TooltipContent>
+            </Tooltip>
+          ) : (
+            body
+          )
+        },
       },
       {
         id: 'prepack',
@@ -382,8 +404,20 @@ export function PacksPage() {
         id: 'margin',
         header: t('packs.col.margin'),
         align: 'end',
-        sortValue: (r) => r.marginHint,
-        cell: (r) => formatMoney(r.marginHint),
+        sortValue: (r) => r.marginHint ?? Number.NEGATIVE_INFINITY,
+        cell: (r) =>
+          r.marginHint == null ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="cursor-help text-neutral-400">—</span>
+              </TooltipTrigger>
+              <TooltipContent>
+                {t('packs.marginMissingCost', { name: r.marginMissingCost || '—' })}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            formatMoney(r.marginHint)
+          ),
       },
       {
         id: 'status',

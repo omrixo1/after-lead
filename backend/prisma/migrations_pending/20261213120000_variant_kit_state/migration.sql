@@ -1,17 +1,15 @@
--- Kit state currently stored as fake VariantBarcode values:
---   al:kit:shopify:<variantId>  → composition owned by Shopify sync
---   al:kit:pending:<variantId>  → Shopify requiresComponents, unresolved
---   al:kit:ignore:<variantId>   → merchant dismissed « À définir »
---
+-- Migration A — kit state columns (NO marker delete).
 -- PENDING REVIEW — do not apply from local (prod Supabase). After OK:
---   1) backup + migrate deploy (or apply by hand + prisma migrate resolve --applied)
---   2) only then commit schema.prisma + code that reads these columns
---   3) backfill from barcodes, then delete al:kit:* rows
+--   1) backup + apply by hand + prisma migrate resolve --applied 20261213120000_variant_kit_state
+--   2) then commit schema.prisma + regenerate client
+-- Marker barcodes (al:kit:*) stay until migration B.
 
--- Enum
-CREATE TYPE "VariantKitSource" AS ENUM ('NONE', 'MANUAL', 'SHOPIFY');
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'VariantKitSource') THEN
+    CREATE TYPE "VariantKitSource" AS ENUM ('NONE', 'MANUAL', 'SHOPIFY');
+  END IF;
+END $$;
 
--- Columns on Variant
 ALTER TABLE "Variant"
   ADD COLUMN IF NOT EXISTS "kitSource" "VariantKitSource" NOT NULL DEFAULT 'NONE',
   ADD COLUMN IF NOT EXISTS "kitPendingShopify" BOOLEAN NOT NULL DEFAULT false,
@@ -23,7 +21,7 @@ CREATE INDEX IF NOT EXISTS "Variant_tenantId_kitPendingShopify_idx" ON "Variant"
 CREATE INDEX IF NOT EXISTS "Variant_tenantId_kitIgnoredAt_idx" ON "Variant"("tenantId", "kitIgnoredAt")
   WHERE "kitIgnoredAt" IS NOT NULL;
 
--- Backfill from marker barcodes (idempotent)
+-- Backfill from marker barcodes (idempotent); markers kept for dual-read fallback
 UPDATE "Variant" v
 SET "kitSource" = 'SHOPIFY'
 FROM "VariantBarcode" b
@@ -56,6 +54,3 @@ WHERE v."isBundle" = true
     SELECT 1 FROM "VariantBarcode" b
     WHERE b."variantId" = v.id AND b.value LIKE 'al:kit:shopify:%'
   );
-
--- Remove marker barcodes after backfill (real EAN/SKU aliases stay)
-DELETE FROM "VariantBarcode" WHERE value LIKE 'al:kit:%';
