@@ -1,6 +1,6 @@
 import { motion } from 'motion/react'
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { MOTION_SPRING, RollingNumber, useMotionEnabled } from '@afterlead/ui'
+import { formatBadgeCount, MOTION_SPRING, RollingNumber, useMotionEnabled } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,8 @@ export type SegmentTabItem<T extends string = string> = {
   id: T
   label: string
   count?: number | null
+  /** Exact locale count for title / aria when the badge is capped. */
+  countLabel?: string
   /** Mute the count (e.g. 0). */
   countMuted?: boolean
   /** Emphasize the count in critical colour (e.g. errors > 0). */
@@ -65,6 +67,13 @@ export function SegmentTabs<T extends string>({
     >
       {items.map((tab) => {
         const on = tab.id === value
+        const badge = formatBadgeCount(tab.count)
+        const exact =
+          tab.countLabel ??
+          (tab.count != null && tab.count > 0
+            ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(tab.count)
+            : null)
+        const a11y = exact != null ? `${tab.label} · ${exact}` : tab.label
         return (
           <Button
             key={tab.id}
@@ -74,6 +83,8 @@ export function SegmentTabs<T extends string>({
             role="tab"
             data-tab-id={tab.id}
             aria-selected={on}
+            aria-label={a11y}
+            title={exact ?? undefined}
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(tab.id)}
             className={cn(
@@ -89,10 +100,12 @@ export function SegmentTabs<T extends string>({
                 transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
               />
             ) : null}
-            <span className="relative">{tab.label}</span>
-            {tab.count != null ? (
+            <span className="relative" aria-hidden>
+              {tab.label}
+            </span>
+            {badge ? (
               <RollingNumber
-                value={tab.count}
+                value={badge}
                 className={cn(
                   'relative text-erp-xs font-medium tabular-nums',
                   tab.countCritical

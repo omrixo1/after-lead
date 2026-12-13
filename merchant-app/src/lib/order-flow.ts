@@ -1,3 +1,5 @@
+import { formatBadgeCount } from '@afterlead/ui'
+
 import type { OrderStatusApi, OrdersCountsResponse } from '@/lib/orders-api'
 
 /**
@@ -29,8 +31,6 @@ export function flowStepCount(counts: OrdersCountsResponse | null | undefined, s
   return Math.max(0, total - held)
 }
 
-/** Badge text: hidden at 0, capped at « 99+ ». */
-export function badgeCount(n: number): string | null {
-  if (n <= 0) return null
-  return n > 99 ? '99+' : String(n)
-}
+/** @deprecated Prefer `formatBadgeCount` from `@afterlead/ui`. */
+export const badgeCount = formatBadgeCount
+export { formatBadgeCount }

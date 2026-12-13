@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { formatBadgeCount } from '@afterlead/ui'
+
 import { badgeCount, flowStepCount } from '@/lib/order-flow'
 import type { OrdersCountsResponse } from '@/lib/orders-api'
 
@@ -35,11 +37,12 @@ describe('flowStepCount', () => {
   })
 })
 
-describe('badgeCount', () => {
+describe('formatBadgeCount / badgeCount', () => {
   it('hides zero and caps at 99+', () => {
-    expect(badgeCount(0)).toBeNull()
-    expect(badgeCount(3)).toBe('3')
-    expect(badgeCount(99)).toBe('99')
-    expect(badgeCount(140)).toBe('99+')
+    expect(formatBadgeCount(0)).toBeNull()
+    expect(formatBadgeCount(3)).toBe('3')
+    expect(formatBadgeCount(99)).toBe('99')
+    expect(formatBadgeCount(140)).toBe('99+')
+    expect(badgeCount(1248)).toBe('99+')
   })
 })

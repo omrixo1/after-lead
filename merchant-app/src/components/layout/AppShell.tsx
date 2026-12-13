@@ -26,7 +26,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
-import { MotionPage, RollingNumber, useScrollRestoration } from '@afterlead/ui'
+import { formatBadgeCount, MotionPage, RollingNumber, useScrollRestoration } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -83,7 +83,7 @@ import { fetchConfirmationNavBadge } from '@/lib/confirmation-api'
 import { fetchExpeditionNavBadge } from '@/lib/expedition-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
 import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
-import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
+import { flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery, useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -479,14 +479,14 @@ export function AppShell() {
   const flowBadges = useMemo(() => {
     const step = (s: OrderFlowStep, key: MessageKey) => {
       const n = flowStepCount(countsQ.data, s)
-      return { value: badgeCount(n), label: n > 0 ? t(key, { n }) : undefined }
+      return { value: formatBadgeCount(n), label: n > 0 ? t(key, { n }) : undefined }
     }
     const none = { value: null as string | null, label: undefined as string | undefined }
     const b = shipBadgeQ.data
     const shipping =
       b && b.count > 0
         ? {
-            value: badgeCount(b.count),
+            value: formatBadgeCount(b.count),
             label: t('exp.badge.tooltip', {
               late: b.late,
               toPrint: b.toPrint,
@@ -502,7 +502,7 @@ export function AppShell() {
     const toConfirm =
       c != null
         ? {
-            value: badgeCount(c.dueNow),
+            value: formatBadgeCount(c.dueNow),
             label: t('nav.badge.confirmation.tooltip', {
               due: c.dueNow,
               later: c.scheduledLater,
@@ -518,7 +518,7 @@ export function AppShell() {
   }, [countsQ.data, parcelOnly, shipBadgeQ.data, confirmBadgeQ.data, t])
   const itemBadge = (item: MerchantNavItem): string | null =>
     item.badge === 'unmapped'
-      ? badgeCount(unmappedCount)
+      ? formatBadgeCount(unmappedCount)
       : item.id === 'orders.confirmation'
         ? flowBadges.toConfirm.value
         : item.id === 'warehouse.preparation'

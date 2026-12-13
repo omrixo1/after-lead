@@ -1,4 +1,5 @@
 export { cn } from './cn'
+export { formatBadgeCount } from './format-badge-count'
 export * from './motion/index'
 export * from './feedback/index'
 export {

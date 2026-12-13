@@ -45,7 +45,7 @@ import {
 } from '@/lib/packs-api'
 import { fetchBoutiques } from '@/lib/sales-channels-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
-import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
+import { formatBadgeCount, IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { VariantSearchHit } from '@/lib/inventory-api'
@@ -692,6 +692,11 @@ export function PacksPage() {
         </button>
         <button
           type="button"
+          aria-label={
+            candidateTotal > 0
+              ? `${t('packs.sub.todo')} · ${new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(candidateTotal)}`
+              : t('packs.sub.todo')
+          }
           className={cn(
             'inline-flex items-center gap-1.5 px-3 py-1.5 text-button',
             subTab === 'todo'
@@ -700,12 +705,23 @@ export function PacksPage() {
           )}
           onClick={() => setSubTab('todo')}
         >
-          {t('packs.sub.todo')}
-          {candidateTotal > 0 ? (
-            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-              {candidateTotal}
-            </span>
-          ) : null}
+          <span aria-hidden>{t('packs.sub.todo')}</span>
+          {(() => {
+            const badge = formatBadgeCount(candidateTotal)
+            if (!badge) return null
+            const exact = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(
+              candidateTotal,
+            )
+            return (
+              <span
+                title={exact}
+                aria-hidden
+                className="rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+              >
+                {badge}
+              </span>
+            )
+          })()}
         </button>
       </div>
 
@@ -741,10 +757,23 @@ export function PacksPage() {
         <div className="flex flex-1 flex-col items-start justify-center gap-3 py-10">
           <p className="max-w-md text-body-md text-neutral-600 dark:text-neutral-300">{t('packs.empty')}</p>
           <Button type="button" size="sm" variant="secondary" onClick={() => setSubTab('todo')}>
-            {t('packs.sub.todo')}
-            <span className="ms-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800">
-              {candidateTotal}
-            </span>
+            <span aria-hidden>{t('packs.sub.todo')}</span>
+            {(() => {
+              const badge = formatBadgeCount(candidateTotal)
+              if (!badge) return null
+              const exact = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(
+                candidateTotal,
+              )
+              return (
+                <span
+                  title={exact}
+                  aria-label={exact}
+                  className="ms-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800"
+                >
+                  {badge}
+                </span>
+              )
+            })()}
           </Button>
         </div>
       ) : (

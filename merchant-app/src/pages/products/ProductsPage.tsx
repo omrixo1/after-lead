@@ -35,6 +35,7 @@ import {
 import {
   AnimatedTabs,
   Button,
+  formatBadgeCount,
   MOTION_SPRING,
   SkeletonTable,
   StatusBadge,
@@ -804,11 +805,25 @@ export function ProductsPage() {
           <DropdownMenuItem onSelect={() => navigate('/app/products/catalog-sync')}>
             <Link2 className="size-3.5" />
             {t('productsUi.catalogSync')}
-            {(stats?.unmapped ?? 0) > 0 ? (
-              <span className={cn('ms-auto rounded-full bg-amber-100 px-1.5 text-body-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200', dt.nums)}>
-                {stats!.unmapped}
-              </span>
-            ) : null}
+            {(() => {
+              const badge = formatBadgeCount(stats?.unmapped)
+              if (!badge) return null
+              const exact = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(
+                stats!.unmapped,
+              )
+              return (
+                <span
+                  title={exact}
+                  aria-label={exact}
+                  className={cn(
+                    'ms-auto rounded-full bg-amber-100 px-1.5 text-body-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+                    dt.nums,
+                  )}
+                >
+                  {badge}
+                </span>
+              )
+            })()}
           </DropdownMenuItem>
           {stockSourceLabel ? (
             <>

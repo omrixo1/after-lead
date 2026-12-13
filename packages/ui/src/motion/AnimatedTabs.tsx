@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 
 import { cn } from '../cn'
+import { formatBadgeCount } from '../format-badge-count'
 import { useMotionEnabled } from './motion-env'
 import { MOTION_SPRING } from './tokens'
 
@@ -9,6 +10,8 @@ export type AnimatedTabItem = {
   id: string
   label: string
   count?: number
+  /** Exact count for title / aria when the visible badge is capped (e.g. « 1 248 »). */
+  countLabel?: string
 }
 
 /**
@@ -117,6 +120,14 @@ export function AnimatedTabs({
     >
       {items.map((item) => {
         const active = item.id === value
+        const badge = formatBadgeCount(item.count)
+        const exact =
+          item.countLabel ??
+          (item.count != null && item.count > 0
+            ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(item.count)
+            : null)
+        const a11y =
+          exact != null ? `${item.label} · ${exact}` : item.label
         return (
           <button
             key={item.id}
@@ -124,6 +135,8 @@ export function AnimatedTabs({
             role="tab"
             data-tab-id={item.id}
             aria-selected={active}
+            aria-label={a11y}
+            title={exact ?? undefined}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(item.id)}
             className={cn(
@@ -165,9 +178,12 @@ export function AnimatedTabs({
                 }
               />
             ) : null}
-            <span className="relative z-10">{item.label}</span>
-            {item.count != null ? (
+            <span className="relative z-10" aria-hidden>
+              {item.label}
+            </span>
+            {badge ? (
               <span
+                aria-hidden
                 className={cn(
                   'relative z-10 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-body-xs',
                   underline
@@ -177,7 +193,7 @@ export function AnimatedTabs({
                     : 'bg-black/10 dark:bg-white/15',
                 )}
               >
-                {item.count}
+                {badge}
               </span>
             ) : null}
           </button>

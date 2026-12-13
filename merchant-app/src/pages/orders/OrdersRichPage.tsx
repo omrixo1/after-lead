@@ -19,6 +19,7 @@ import type { StageNameI18n } from '@afterlead/shared'
 
 import {
   AnimatedTabs,
+  formatBadgeCount,
   hasOpenAlPop,
   MOTION_SPRING,
   PageShell,
@@ -1158,8 +1159,17 @@ function TabTip({ tip, children }: { tip: string | null; children: ReactElement 
   )
 }
 
-/** Compteur d’onglet : les chiffres qui changent roulent ; `null` tant que les compteurs du filtre arrivent. */
-function PulseCount({ value, className }: { value: number | null; className?: string }) {
+/** Compteur d’onglet : badge `formatBadgeCount` ; `null` tant que les compteurs du filtre arrivent. */
+function PulseCount({
+  value,
+  exactLabel,
+  className,
+}: {
+  value: number | null
+  /** Full locale count for title (e.g. « 1 248 ») when the badge is capped. */
+  exactLabel?: string
+  className?: string
+}) {
   if (value === null) {
     return (
       <span className={className} aria-hidden>
@@ -1167,7 +1177,13 @@ function PulseCount({ value, className }: { value: number | null; className?: st
       </span>
     )
   }
-  return <RollingNumber value={value} className={className} />
+  const badge = formatBadgeCount(value)
+  if (!badge) return null
+  return (
+    <span title={exactLabel} aria-hidden>
+      <RollingNumber value={badge} className={className} />
+    </span>
+  )
 }
 
 /** Orange badge: the printed label no longer matches the order's carrier. */
@@ -5218,6 +5234,7 @@ export function OrdersRichPage() {
             >
               {orderedTabs.map((step) => {
                 const count = tabCount(step)
+                const badge = count == null ? null : formatBadgeCount(count)
                 const pinned = isPinned(tabPrefs, step.id)
                 return (
                   <span
@@ -5229,7 +5246,9 @@ export function OrdersRichPage() {
                     {step.isFilter ? <ListFilter className="size-3 shrink-0" aria-hidden /> : null}
                     {step.color ? <span className="size-1.5 rounded-full" /> : null}
                     {step.label}
-                    <span className="text-erp-xs font-medium tabular-nums">{count}</span>
+                    {badge ? (
+                      <span className="text-erp-xs font-medium tabular-nums">{badge}</span>
+                    ) : null}
                   </span>
                 )
               })}
@@ -5246,12 +5265,25 @@ export function OrdersRichPage() {
                 const active = isTabActive(step)
                 const count = tabCount(step)
                 const zero = count === 0
+                const exact =
+                  count != null && count > 0
+                    ? new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(count)
+                    : null
+                const tip = tabTip(step)
+                const a11y =
+                  exact != null
+                    ? tip
+                      ? `${step.label} · ${exact} · ${tip}`
+                      : `${step.label} · ${exact}`
+                    : tip
+                      ? `${step.label} · ${tip}`
+                      : step.label
                 const pinned = isPinned(tabPrefs, step.id)
                 const movable = true
                 const lastPinned = pinned && !isPinned(tabPrefs, stripTabs[index + 1]?.id ?? '')
                 return (
                   <ContextMenu key={step.id}>
-                    <TabTip tip={tabTip(step)}>
+                    <TabTip tip={tip}>
                     <ContextMenuTrigger asChild disabled={!movable}>
                       <button
                         type="button"
@@ -5259,6 +5291,8 @@ export function OrdersRichPage() {
                         data-tab-chip
                         data-tab-id={step.id}
                         aria-selected={active}
+                        aria-label={a11y}
+                        title={exact ?? tip ?? undefined}
                         draggable={movable}
                         onClick={() => {
                           cancelTabPrefetch()
@@ -5308,9 +5342,10 @@ export function OrdersRichPage() {
                         {step.color ? (
                           <span className="size-1.5 rounded-full" style={{ background: step.color }} />
                         ) : null}
-                        {step.label}
+                        <span aria-hidden>{step.label}</span>
                         <PulseCount
                           value={count}
+                          exactLabel={exact ?? undefined}
                           className={cn(
                             'text-erp-xs font-medium tabular-nums text-muted-foreground',
                           )}
@@ -5363,7 +5398,14 @@ export function OrdersRichPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-auto">
                 <DropdownMenuLabel>{t('orders.tabsMore')}</DropdownMenuLabel>
-                {moreMenuTabs.map((step) => (
+                {moreMenuTabs.map((step) => {
+                  const count = tabCount(step)
+                  const badge = count == null ? null : formatBadgeCount(count)
+                  const exact =
+                    count != null && count > 0
+                      ? new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(count)
+                      : undefined
+                  return (
                   <DropdownMenuItem key={step.id} textValue={step.label} onSelect={() => openTab(step)}>
                     {step.color ? (
                       <span className="size-2 shrink-0 rounded-full" style={{ background: step.color }} />
@@ -5373,9 +5415,14 @@ export function OrdersRichPage() {
                     <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-medium')}>
                       {step.label}
                     </span>
-                    <RollingNumber value={tabCount(step)} className="ms-3 tabular-nums text-content-secondary" />
+                    {badge ? (
+                      <span title={exact} className="ms-3">
+                        <RollingNumber value={badge} className="tabular-nums text-content-secondary" />
+                      </span>
+                    ) : null}
                   </DropdownMenuItem>
-                ))}
+                  )
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}

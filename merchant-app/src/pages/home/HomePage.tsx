@@ -14,6 +14,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
   EmptyState,
+  formatBadgeCount,
   InfoTip,
   LinkButton,
   LoadingCrossfade,
@@ -621,20 +622,28 @@ export function HomePage() {
                 {t('home.filters.title')}
                 <InfoTip text={t('home.filters.tip')} />
               </span>
-              {filterChips.map((chip) => (
+              {filterChips.map((chip) => {
+                const badge = formatBadgeCount(chip.count)
+                const exact = chip.count > 0 ? numFmt.format(chip.count) : null
+                return (
                 <Link
                   key={chip.key}
                   to={chip.href}
+                  title={exact ?? undefined}
+                  aria-label={exact ? `${chip.label} · ${exact}` : chip.label}
                   className={cn(
                     'inline-flex h-8 items-center gap-2 rounded-full border-0 bg-fill px-2.5 text-body-sm text-content-secondary transition-opacity hover:bg-fill-hover',
                     chip.count === 0 && 'opacity-45',
                   )}
                 >
-                  <span>{chip.label}</span>
-                  <RollingNumber value={numFmt.format(chip.count)} className="tabular-nums text-content" />
+                  <span aria-hidden>{chip.label}</span>
+                  {badge ? (
+                    <RollingNumber value={badge} className="tabular-nums text-content" />
+                  ) : null}
                   {chip.tip ? <InfoTip text={chip.tip} /> : null}
                 </Link>
-              ))}
+                )
+              })}
             </div>
           </Card>
         ) : null}
