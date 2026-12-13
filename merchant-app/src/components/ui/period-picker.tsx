@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Calendar, Check } from 'lucide-react'
+import { Calendar, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 
 import { useBelowMd } from '@/components/layout/use-breakpoint'
 import { Button } from '@/components/ui/button'
@@ -465,6 +465,109 @@ export function PeriodPicker({
               </Button>
             </div>
           </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+const FR_MONTH = 'fr-TN'
+
+export function formatMonthPeriodLabel(ym: string, locale = FR_MONTH): string {
+  const [y, m] = ym.split('-').map(Number)
+  if (!y || !m) return ym
+  return new Date(y, m - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+}
+
+/** Month-only PeriodPicker (payroll). Labels in French; no native `<input type="month">`. */
+export function MonthPeriodPicker({
+  value,
+  onChange,
+  align = 'end',
+  size = 'sm',
+  className,
+  ariaLabel,
+}: {
+  /** YYYY-MM */
+  value: string
+  onChange: (ym: string) => void
+  align?: 'start' | 'end' | 'center'
+  size?: 'sm' | 'md'
+  className?: string
+  ariaLabel?: string
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const [y, m] = value.split('-').map(Number)
+  const year = y || new Date().getFullYear()
+  const month = m || 1
+  const [viewYear, setViewYear] = useState(year)
+
+  const triggerClass = size === 'sm' ? PERIOD_TRIGGER_SM : PERIOD_TRIGGER_MD
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) setViewYear(year)
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="secondary"
+          className={cn(triggerClass, className)}
+          aria-label={ariaLabel ?? t('hr.payroll.period')}
+        >
+          <Calendar className="size-3.5 text-content-secondary" aria-hidden />
+          <span className="capitalize">{formatMonthPeriodLabel(value)}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align={align} className="w-56 min-w-56 p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <Button
+            type="button"
+            variant="tertiary"
+            size="sm"
+            aria-label={t('period.prevYear')}
+            onClick={() => setViewYear((v) => v - 1)}
+          >
+            <ChevronLeft className="size-3.5" aria-hidden />
+          </Button>
+          <span className="text-body-sm font-medium tabular-nums text-content">{viewYear}</span>
+          <Button
+            type="button"
+            variant="tertiary"
+            size="sm"
+            aria-label={t('period.nextYear')}
+            onClick={() => setViewYear((v) => v + 1)}
+          >
+            <ChevronRight className="size-3.5" aria-hidden />
+          </Button>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {Array.from({ length: 12 }, (_, i) => {
+            const ym = `${viewYear}-${String(i + 1).padStart(2, '0')}`
+            const selected = i + 1 === month && viewYear === year
+            const label = new Date(viewYear, i, 1).toLocaleDateString(FR_MONTH, { month: 'short' })
+            return (
+              <button
+                key={ym}
+                type="button"
+                className={cn(
+                  'h-8 rounded-lg px-1 text-body-sm capitalize text-content hover:bg-surface-fill',
+                  selected && 'bg-primary/10 font-medium text-primary',
+                )}
+                onClick={() => {
+                  onChange(ym)
+                  setOpen(false)
+                }}
+              >
+                {label}
+              </button>
+            )
+          })}
         </div>
       </PopoverContent>
     </Popover>

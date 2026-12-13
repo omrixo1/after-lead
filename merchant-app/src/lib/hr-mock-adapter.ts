@@ -2,6 +2,7 @@
 import type { HrAdapter } from '@/lib/hr-adapter'
 import { detailFromRun, recomputeRunTotals, seedMockPayroll } from '@/lib/hr-mock-payroll'
 import { buildPayslipLine, sumVariablePrimesForMonth } from '@/lib/hr-payroll-calc'
+import { HR_PAYROLL_PARAMS_2026 } from '@/lib/hr-payroll-params'
 import type {
   CreateHrLeaveRequestInput,
   HrAdvance,
@@ -99,8 +100,8 @@ export function createHrMockAdapter(): HrAdapter {
       baseSalaryMillimes: 1_200_000,
       currency: 'TND',
       indemnities: [
-        { id: 'ind_sara_tr', label: 'Transport', amountMillimes: 50_000 },
-        { id: 'ind_sara_pr', label: 'Présence', amountMillimes: 30_000 },
+        { id: 'ind_sara_tr', label: 'Transport', amountMillimes: 50_000, cnssSubject: false, taxable: false },
+        { id: 'ind_sara_pr', label: 'Présence', amountMillimes: 30_000, cnssSubject: true, taxable: true },
       ],
       contractHistory: [
         {
@@ -118,8 +119,8 @@ export function createHrMockAdapter(): HrAdapter {
           endDate: null,
         },
       ],
-      isHeadOfHousehold: false,
-      childrenCount: 0,
+      isHeadOfHousehold: true,
+      childrenCount: 2,
       emergencyName: 'Amira Ben Ali',
       emergencyPhone: '+21698111222',
       bankName: 'BIAT',
@@ -153,7 +154,7 @@ export function createHrMockAdapter(): HrAdapter {
       workRegimeHours: 40,
       baseSalaryMillimes: 1_100_000,
       currency: 'TND',
-      indemnities: [{ id: 'ind_karim_tr', label: 'Transport', amountMillimes: 50_000 }],
+      indemnities: [{ id: 'ind_karim_tr', label: 'Transport', amountMillimes: 50_000, cnssSubject: false, taxable: false }],
       contractHistory: [
         {
           id: 'ch_karim_1',
@@ -198,7 +199,7 @@ export function createHrMockAdapter(): HrAdapter {
       workRegimeHours: 48,
       baseSalaryMillimes: 900_000,
       currency: 'TND',
-      indemnities: [{ id: 'ind_amine_tr', label: 'Transport', amountMillimes: 80_000 }],
+      indemnities: [{ id: 'ind_amine_tr', label: 'Transport', amountMillimes: 80_000, cnssSubject: false, taxable: false }],
       contractHistory: [
         {
           id: 'ch_amine_1',
@@ -713,6 +714,14 @@ export function createHrMockAdapter(): HrAdapter {
           advancesMillimes: 0,
           loanRepayMillimes: 0,
           status: 'DRAFT',
+          params: HR_PAYROLL_PARAMS_2026,
+          isHeadOfHousehold: e.isHeadOfHousehold,
+          childrenCount: e.childrenCount,
+          allowances: e.indemnities.map((i) => ({
+            amountMillimes: i.amountMillimes,
+            cnssSubject: i.cnssSubject,
+            taxable: i.taxable,
+          })),
         }),
       )
       const now = new Date().toISOString()
@@ -752,9 +761,9 @@ export function createHrMockAdapter(): HrAdapter {
       await delay()
       const run = requireRun(runId)
       if (run.status !== 'CALCULATED') throw new Error('Calculate first')
-      const lines = requireLines(runId).map((l) => ({ ...l, status: 'REVIEWED' as const }))
+      const lines = requireLines(runId).map((l) => ({ ...l, status: 'VERIFIED' as const }))
       linesByRun.set(runId, lines)
-      run.status = 'REVIEWED'
+      run.status = 'VERIFIED'
       run.updatedAt = new Date().toISOString()
       return detailFromRun(run, lines)
     },
@@ -762,7 +771,7 @@ export function createHrMockAdapter(): HrAdapter {
     async validatePayrollRun(runId) {
       await delay()
       const run = requireRun(runId)
-      if (run.status !== 'REVIEWED' && run.status !== 'CALCULATED') {
+      if (run.status !== 'VERIFIED' && run.status !== 'CALCULATED') {
         throw new Error('Review first')
       }
       const lines = requireLines(runId).map((l) => ({ ...l, status: 'VALIDATED' as const }))

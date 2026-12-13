@@ -1,32 +1,69 @@
 -- HR module (phases 1–3). Additive only. Not applied until product OK + deploy.
--- Money columns are millimes (Int): 1 TND = 1000.
--- Phase 1: directory, leave, settings, task-pay rules + earnings.
--- Phase 2: payslip periods / lines (fed by task earnings + base salary).
--- Phase 3: presence / attendance clocks.
+-- Money = millimes (Int): 1 TND = 1000.
+-- CIN / CNSS / RIB: ciphertext BYTEA (AES-256-GCM in the API, same as OrderScanToken)
+--   + mask columns for list/payslip display. Never store those identifiers in plaintext.
+-- CREATE TYPE is guarded (idempotent on re-run).
 
 -- ── Enums ───────────────────────────────────────────────────────────
-CREATE TYPE "HrContractType" AS ENUM ('CDI', 'CDD', 'INTERNSHIP', 'FREELANCE', 'OTHER');
-CREATE TYPE "HrLeaveRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED');
-CREATE TYPE "HrTaskPayEventType" AS ENUM (
-  'ORDER_CREATED',
-  'ORDER_CONFIRMED',
-  'ORDER_PACKED',
-  'ORDER_SHIPPED',
-  'ORDER_DELIVERED',
-  'ORDER_CANCELLED',
-  'DELIVERY_ATTEMPT_FAILED',
-  'RETURN_HANDLED'
-);
-CREATE TYPE "HrTaskEarningStatus" AS ENUM ('PENDING', 'INCLUDED', 'PAID', 'VOID');
-CREATE TYPE "HrPayslipStatus" AS ENUM ('DRAFT', 'APPROVED', 'PAID', 'VOID');
-CREATE TYPE "HrPresenceEventKind" AS ENUM ('CLOCK_IN', 'CLOCK_OUT', 'BREAK_START', 'BREAK_END');
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrContractType') THEN
+    CREATE TYPE "HrContractType" AS ENUM ('CDI', 'CDD', 'INTERNSHIP', 'FREELANCE', 'OTHER');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrEmployeeStatus') THEN
+    CREATE TYPE "HrEmployeeStatus" AS ENUM ('ACTIVE', 'ON_LEAVE', 'SUSPENDED', 'LEFT');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrWorkRegime') THEN
+    CREATE TYPE "HrWorkRegime" AS ENUM ('H40', 'H48');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrLeaveRequestStatus') THEN
+    CREATE TYPE "HrLeaveRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrLeaveLedgerKind') THEN
+    CREATE TYPE "HrLeaveLedgerKind" AS ENUM ('ACCRUAL', 'USAGE', 'ADJUSTMENT', 'CANCEL');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrTaskPayEventType') THEN
+    CREATE TYPE "HrTaskPayEventType" AS ENUM (
+      'ORDER_CREATED', 'ORDER_CONFIRMED', 'ORDER_PACKED', 'ORDER_SHIPPED',
+      'ORDER_DELIVERED', 'ORDER_CANCELLED', 'DELIVERY_ATTEMPT_FAILED', 'RETURN_HANDLED'
+    );
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrTaskEarningStatus') THEN
+    CREATE TYPE "HrTaskEarningStatus" AS ENUM ('PENDING', 'INCLUDED', 'PAID', 'VOID');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrPayrollRunStatus') THEN
+    CREATE TYPE "HrPayrollRunStatus" AS ENUM (
+      'DRAFT', 'CALCULATED', 'VERIFIED', 'VALIDATED', 'PAID'
+    );
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrPayrollParamStatus') THEN
+    CREATE TYPE "HrPayrollParamStatus" AS ENUM ('PENDING_ACCOUNTANT', 'VALIDATED');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrPaymentMode') THEN
+    CREATE TYPE "HrPaymentMode" AS ENUM ('TRANSFER', 'CASH', 'CHEQUE');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrAdvanceKind') THEN
+    CREATE TYPE "HrAdvanceKind" AS ENUM ('ADVANCE', 'LOAN');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrAdvanceStatus') THEN
+    CREATE TYPE "HrAdvanceStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'CLOSED');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrDocumentKind') THEN
+    CREATE TYPE "HrDocumentKind" AS ENUM ('CIN', 'CNSS', 'CONTRACT', 'RIB', 'OTHER');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrPayrollExportKind') THEN
+    CREATE TYPE "HrPayrollExportKind" AS ENUM ('TRANSFER_FILE', 'CNSS', 'WITHHOLDING');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrPresenceEventKind') THEN
+    CREATE TYPE "HrPresenceEventKind" AS ENUM ('CLOCK_IN', 'CLOCK_OUT', 'BREAK_START', 'BREAK_END');
+  END IF;
+END $$;
 
--- ── Phase 1: settings ───────────────────────────────────────────────
-CREATE TABLE "TenantHrSettings" (
+-- ── Settings ────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "TenantHrSettings" (
     "tenantId" TEXT NOT NULL,
     "leaveYearStartMonth" INTEGER NOT NULL DEFAULT 1,
     "defaultAnnualLeaveDays" INTEGER NOT NULL DEFAULT 18,
-    "taskPayEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "taskPayEnabled" BOOLEAN NOT NULL DEFAULT false,
     "payrollVisibleToAdmins" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -34,24 +71,37 @@ CREATE TABLE "TenantHrSettings" (
 );
 
 ALTER TABLE "TenantHrSettings"
+  DROP CONSTRAINT IF EXISTS "TenantHrSettings_tenantId_fkey";
+ALTER TABLE "TenantHrSettings"
   ADD CONSTRAINT "TenantHrSettings_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- ── Phase 1: employees ──────────────────────────────────────────────
-CREATE TABLE "HrEmployee" (
+-- ── Employees (identity; contract lives on HrEmploymentContract) ────
+CREATE TABLE IF NOT EXISTS "HrEmployee" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "userId" TEXT,
+    "firstName" TEXT NOT NULL,
+    "lastName" TEXT NOT NULL,
     "fullName" TEXT NOT NULL,
     "email" TEXT,
     "phone" TEXT,
-    "jobTitle" TEXT NOT NULL DEFAULT '',
-    "roleLabel" TEXT,
-    "contractType" "HrContractType" NOT NULL DEFAULT 'CDI',
-    "startDate" TIMESTAMP(3) NOT NULL,
-    "endDate" TIMESTAMP(3),
-    "baseSalaryMillimes" INTEGER NOT NULL DEFAULT 0,
-    "currency" TEXT NOT NULL DEFAULT 'TND',
+    "birthDate" DATE,
+    "address" TEXT,
+    "photoUrl" TEXT,
+    "cinEncrypted" BYTEA,
+    "cinMask" TEXT,
+    "cnssEncrypted" BYTEA,
+    "cnssMask" TEXT,
+    "ribEncrypted" BYTEA,
+    "ribMask" TEXT,
+    "bankName" TEXT,
+    "familySituation" TEXT,
+    "isHeadOfHousehold" BOOLEAN NOT NULL DEFAULT false,
+    "childrenCount" INTEGER NOT NULL DEFAULT 0,
+    "emergencyName" TEXT,
+    "emergencyPhone" TEXT,
+    "status" "HrEmployeeStatus" NOT NULL DEFAULT 'ACTIVE',
     "active" BOOLEAN NOT NULL DEFAULT true,
     "notes" TEXT,
     "deletedAt" TIMESTAMP(3),
@@ -60,20 +110,156 @@ CREATE TABLE "HrEmployee" (
     CONSTRAINT "HrEmployee_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "HrEmployee_tenantId_deletedAt_idx" ON "HrEmployee"("tenantId", "deletedAt");
-CREATE INDEX "HrEmployee_tenantId_userId_idx" ON "HrEmployee"("tenantId", "userId");
-CREATE INDEX "HrEmployee_tenantId_active_idx" ON "HrEmployee"("tenantId", "active");
+CREATE INDEX IF NOT EXISTS "HrEmployee_tenantId_deletedAt_idx" ON "HrEmployee"("tenantId", "deletedAt");
+CREATE INDEX IF NOT EXISTS "HrEmployee_tenantId_userId_idx" ON "HrEmployee"("tenantId", "userId");
+CREATE INDEX IF NOT EXISTS "HrEmployee_tenantId_active_idx" ON "HrEmployee"("tenantId", "active");
 
+ALTER TABLE "HrEmployee" DROP CONSTRAINT IF EXISTS "HrEmployee_tenantId_fkey";
 ALTER TABLE "HrEmployee"
   ADD CONSTRAINT "HrEmployee_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
+ALTER TABLE "HrEmployee" DROP CONSTRAINT IF EXISTS "HrEmployee_userId_fkey";
 ALTER TABLE "HrEmployee"
   ADD CONSTRAINT "HrEmployee_userId_fkey"
   FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- ── Phase 1: leave types / balances / requests ──────────────────────
-CREATE TABLE "HrLeaveType" (
+-- ── Contracts (one current + history) ───────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrEmploymentContract" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "employeeId" TEXT NOT NULL,
+    "contractType" "HrContractType" NOT NULL DEFAULT 'CDI',
+    "jobTitle" TEXT NOT NULL DEFAULT '',
+    "roleLabel" TEXT,
+    "teamLabel" TEXT,
+    "warehouseLabel" TEXT,
+    "category" TEXT NOT NULL DEFAULT 'Non-cadre',
+    "workRegime" "HrWorkRegime" NOT NULL DEFAULT 'H40',
+    "startDate" DATE NOT NULL,
+    "endDate" DATE,
+    "trialEndDate" DATE,
+    "baseSalaryMillimes" INTEGER NOT NULL DEFAULT 0,
+    "currency" TEXT NOT NULL DEFAULT 'TND',
+    "current" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "HrEmploymentContract_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "HrEmploymentContract_tenantId_employeeId_idx"
+  ON "HrEmploymentContract"("tenantId", "employeeId");
+CREATE UNIQUE INDEX IF NOT EXISTS "HrEmploymentContract_one_current"
+  ON "HrEmploymentContract"("employeeId") WHERE "current" = true;
+
+ALTER TABLE "HrEmploymentContract" DROP CONSTRAINT IF EXISTS "HrEmploymentContract_tenantId_fkey";
+ALTER TABLE "HrEmploymentContract"
+  ADD CONSTRAINT "HrEmploymentContract_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrEmploymentContract" DROP CONSTRAINT IF EXISTS "HrEmploymentContract_employeeId_fkey";
+ALTER TABLE "HrEmploymentContract"
+  ADD CONSTRAINT "HrEmploymentContract_employeeId_fkey"
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+CREATE TABLE IF NOT EXISTS "HrContractIndemnity" (
+    "id" TEXT NOT NULL,
+    "contractId" TEXT NOT NULL,
+    "label" TEXT NOT NULL,
+    "amountMillimes" INTEGER NOT NULL DEFAULT 0,
+    "cnssSubject" BOOLEAN NOT NULL DEFAULT true,
+    "taxable" BOOLEAN NOT NULL DEFAULT true,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT "HrContractIndemnity_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "HrContractIndemnity_contractId_idx" ON "HrContractIndemnity"("contractId");
+ALTER TABLE "HrContractIndemnity" DROP CONSTRAINT IF EXISTS "HrContractIndemnity_contractId_fkey";
+ALTER TABLE "HrContractIndemnity"
+  ADD CONSTRAINT "HrContractIndemnity_contractId_fkey"
+  FOREIGN KEY ("contractId") REFERENCES "HrEmploymentContract"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- ── Documents ───────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrEmployeeDocument" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "employeeId" TEXT NOT NULL,
+    "kind" "HrDocumentKind" NOT NULL,
+    "label" TEXT NOT NULL,
+    "storageKey" TEXT NOT NULL,
+    "mimeType" TEXT,
+    "uploadedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deletedAt" TIMESTAMP(3),
+    CONSTRAINT "HrEmployeeDocument_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "HrEmployeeDocument_employeeId_idx" ON "HrEmployeeDocument"("employeeId");
+ALTER TABLE "HrEmployeeDocument" DROP CONSTRAINT IF EXISTS "HrEmployeeDocument_tenantId_fkey";
+ALTER TABLE "HrEmployeeDocument"
+  ADD CONSTRAINT "HrEmployeeDocument_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrEmployeeDocument" DROP CONSTRAINT IF EXISTS "HrEmployeeDocument_employeeId_fkey";
+ALTER TABLE "HrEmployeeDocument"
+  ADD CONSTRAINT "HrEmployeeDocument_employeeId_fkey"
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- ── Payroll parameter sets (one per tenant + year; accountant validates) ─
+CREATE TABLE IF NOT EXISTS "HrPayrollParameterSet" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "year" INTEGER NOT NULL,
+    "status" "HrPayrollParamStatus" NOT NULL DEFAULT 'PENDING_ACCOUNTANT',
+    "disclaimer" TEXT NOT NULL DEFAULT 'À valider par votre comptable',
+    "validatedAt" TIMESTAMP(3),
+    "validatedByUserId" TEXT,
+    "cnssEmployeeBps" INTEGER NOT NULL,
+    "cnssEmployerBps" INTEGER NOT NULL,
+    "accidentBps" INTEGER NOT NULL,
+    "tfpBps" INTEGER NOT NULL,
+    "foprolosBps" INTEGER NOT NULL,
+    "cssBps" INTEGER NOT NULL,
+    "cssExemptAnnualNetMillimes" INTEGER NOT NULL,
+    "professionalExpensesBps" INTEGER NOT NULL,
+    "professionalExpensesAnnualCapMillimes" INTEGER NOT NULL,
+    "headOfFamilyDeductionAnnualMillimes" INTEGER NOT NULL,
+    "perChildDeductionAnnualMillimes" INTEGER NOT NULL,
+    "irppBracketsJson" JSONB NOT NULL,
+    "smig40Millimes" INTEGER NOT NULL,
+    "smig48Millimes" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "HrPayrollParameterSet_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "HrPayrollParameterSet_tenantId_year_key"
+  ON "HrPayrollParameterSet"("tenantId", "year");
+ALTER TABLE "HrPayrollParameterSet" DROP CONSTRAINT IF EXISTS "HrPayrollParameterSet_tenantId_fkey";
+ALTER TABLE "HrPayrollParameterSet"
+  ADD CONSTRAINT "HrPayrollParameterSet_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPayrollParameterSet" DROP CONSTRAINT IF EXISTS "HrPayrollParameterSet_validatedByUserId_fkey";
+ALTER TABLE "HrPayrollParameterSet"
+  ADD CONSTRAINT "HrPayrollParameterSet_validatedByUserId_fkey"
+  FOREIGN KEY ("validatedByUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- ── Public holidays ─────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrPublicHoliday" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "day" DATE NOT NULL,
+    "nameFr" TEXT NOT NULL,
+    "nameEn" TEXT,
+    "nameAr" TEXT,
+    "paid" BOOLEAN NOT NULL DEFAULT true,
+    CONSTRAINT "HrPublicHoliday_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "HrPublicHoliday_tenantId_day_key" ON "HrPublicHoliday"("tenantId", "day");
+ALTER TABLE "HrPublicHoliday" DROP CONSTRAINT IF EXISTS "HrPublicHoliday_tenantId_fkey";
+ALTER TABLE "HrPublicHoliday"
+  ADD CONSTRAINT "HrPublicHoliday_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- ── Leave types / requests ──────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrLeaveType" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "key" TEXT NOT NULL,
@@ -90,41 +276,13 @@ CREATE TABLE "HrLeaveType" (
     CONSTRAINT "HrLeaveType_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "HrLeaveType_tenantId_key_key" ON "HrLeaveType"("tenantId", "key");
-CREATE INDEX "HrLeaveType_tenantId_deletedAt_idx" ON "HrLeaveType"("tenantId", "deletedAt");
-
+CREATE UNIQUE INDEX IF NOT EXISTS "HrLeaveType_tenantId_key_key" ON "HrLeaveType"("tenantId", "key");
+ALTER TABLE "HrLeaveType" DROP CONSTRAINT IF EXISTS "HrLeaveType_tenantId_fkey";
 ALTER TABLE "HrLeaveType"
   ADD CONSTRAINT "HrLeaveType_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-CREATE TABLE "HrLeaveBalance" (
-    "id" TEXT NOT NULL,
-    "tenantId" TEXT NOT NULL,
-    "employeeId" TEXT NOT NULL,
-    "leaveTypeId" TEXT NOT NULL,
-    "year" INTEGER NOT NULL,
-    "entitledDays" DECIMAL(6,2) NOT NULL DEFAULT 0,
-    "usedDays" DECIMAL(6,2) NOT NULL DEFAULT 0,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    CONSTRAINT "HrLeaveBalance_pkey" PRIMARY KEY ("id")
-);
-
-CREATE UNIQUE INDEX "HrLeaveBalance_employee_type_year_key"
-  ON "HrLeaveBalance"("employeeId", "leaveTypeId", "year");
-CREATE INDEX "HrLeaveBalance_tenantId_year_idx" ON "HrLeaveBalance"("tenantId", "year");
-
-ALTER TABLE "HrLeaveBalance"
-  ADD CONSTRAINT "HrLeaveBalance_tenantId_fkey"
-  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "HrLeaveBalance"
-  ADD CONSTRAINT "HrLeaveBalance_employeeId_fkey"
-  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "HrLeaveBalance"
-  ADD CONSTRAINT "HrLeaveBalance_leaveTypeId_fkey"
-  FOREIGN KEY ("leaveTypeId") REFERENCES "HrLeaveType"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
-CREATE TABLE "HrLeaveRequest" (
+CREATE TABLE IF NOT EXISTS "HrLeaveRequest" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "employeeId" TEXT NOT NULL,
@@ -143,25 +301,113 @@ CREATE TABLE "HrLeaveRequest" (
     CONSTRAINT "HrLeaveRequest_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "HrLeaveRequest_tenantId_status_idx" ON "HrLeaveRequest"("tenantId", "status");
-CREATE INDEX "HrLeaveRequest_tenantId_employeeId_idx" ON "HrLeaveRequest"("tenantId", "employeeId");
-CREATE INDEX "HrLeaveRequest_tenantId_startDate_idx" ON "HrLeaveRequest"("tenantId", "startDate");
-
+CREATE INDEX IF NOT EXISTS "HrLeaveRequest_tenantId_status_idx" ON "HrLeaveRequest"("tenantId", "status");
+CREATE INDEX IF NOT EXISTS "HrLeaveRequest_tenantId_employeeId_idx" ON "HrLeaveRequest"("tenantId", "employeeId");
+ALTER TABLE "HrLeaveRequest" DROP CONSTRAINT IF EXISTS "HrLeaveRequest_tenantId_fkey";
 ALTER TABLE "HrLeaveRequest"
   ADD CONSTRAINT "HrLeaveRequest_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrLeaveRequest" DROP CONSTRAINT IF EXISTS "HrLeaveRequest_employeeId_fkey";
 ALTER TABLE "HrLeaveRequest"
   ADD CONSTRAINT "HrLeaveRequest_employeeId_fkey"
   FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrLeaveRequest" DROP CONSTRAINT IF EXISTS "HrLeaveRequest_leaveTypeId_fkey";
 ALTER TABLE "HrLeaveRequest"
   ADD CONSTRAINT "HrLeaveRequest_leaveTypeId_fkey"
   FOREIGN KEY ("leaveTypeId") REFERENCES "HrLeaveType"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "HrLeaveRequest" DROP CONSTRAINT IF EXISTS "HrLeaveRequest_decidedByUserId_fkey";
 ALTER TABLE "HrLeaveRequest"
   ADD CONSTRAINT "HrLeaveRequest_decidedByUserId_fkey"
   FOREIGN KEY ("decidedByUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- ── Phase 1: task pay (feeds phase-2 payslips) ──────────────────────
-CREATE TABLE "HrTaskPayRule" (
+-- Cached remaining days (derived from ledger; not the source of truth).
+CREATE TABLE IF NOT EXISTS "HrLeaveBalance" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "employeeId" TEXT NOT NULL,
+    "leaveTypeId" TEXT NOT NULL,
+    "year" INTEGER NOT NULL,
+    "entitledDays" DECIMAL(6,2) NOT NULL DEFAULT 0,
+    "usedDays" DECIMAL(6,2) NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "HrLeaveBalance_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "HrLeaveBalance_employee_type_year_key"
+  ON "HrLeaveBalance"("employeeId", "leaveTypeId", "year");
+ALTER TABLE "HrLeaveBalance" DROP CONSTRAINT IF EXISTS "HrLeaveBalance_tenantId_fkey";
+ALTER TABLE "HrLeaveBalance"
+  ADD CONSTRAINT "HrLeaveBalance_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrLeaveBalance" DROP CONSTRAINT IF EXISTS "HrLeaveBalance_employeeId_fkey";
+ALTER TABLE "HrLeaveBalance"
+  ADD CONSTRAINT "HrLeaveBalance_employeeId_fkey"
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrLeaveBalance" DROP CONSTRAINT IF EXISTS "HrLeaveBalance_leaveTypeId_fkey";
+ALTER TABLE "HrLeaveBalance"
+  ADD CONSTRAINT "HrLeaveBalance_leaveTypeId_fkey"
+  FOREIGN KEY ("leaveTypeId") REFERENCES "HrLeaveType"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Append-only leave ledger (source of truth for balances).
+CREATE TABLE IF NOT EXISTS "HrLeaveLedger" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "employeeId" TEXT NOT NULL,
+    "leaveTypeId" TEXT NOT NULL,
+    "year" INTEGER NOT NULL,
+    "kind" "HrLeaveLedgerKind" NOT NULL,
+    "days" DECIMAL(6,2) NOT NULL,
+    "requestId" TEXT,
+    "note" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdByUserId" TEXT,
+    CONSTRAINT "HrLeaveLedger_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "HrLeaveLedger_employee_type_year_idx"
+  ON "HrLeaveLedger"("employeeId", "leaveTypeId", "year");
+ALTER TABLE "HrLeaveLedger" DROP CONSTRAINT IF EXISTS "HrLeaveLedger_tenantId_fkey";
+ALTER TABLE "HrLeaveLedger"
+  ADD CONSTRAINT "HrLeaveLedger_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrLeaveLedger" DROP CONSTRAINT IF EXISTS "HrLeaveLedger_employeeId_fkey";
+ALTER TABLE "HrLeaveLedger"
+  ADD CONSTRAINT "HrLeaveLedger_employeeId_fkey"
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrLeaveLedger" DROP CONSTRAINT IF EXISTS "HrLeaveLedger_leaveTypeId_fkey";
+ALTER TABLE "HrLeaveLedger"
+  ADD CONSTRAINT "HrLeaveLedger_leaveTypeId_fkey"
+  FOREIGN KEY ("leaveTypeId") REFERENCES "HrLeaveType"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "HrLeaveLedger" DROP CONSTRAINT IF EXISTS "HrLeaveLedger_requestId_fkey";
+ALTER TABLE "HrLeaveLedger"
+  ADD CONSTRAINT "HrLeaveLedger_requestId_fkey"
+  FOREIGN KEY ("requestId") REFERENCES "HrLeaveRequest"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+CREATE OR REPLACE FUNCTION hr_leave_ledger_append_only()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'HrLeaveLedger is append-only: DELETE not allowed';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION 'HrLeaveLedger is append-only: UPDATE not allowed';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS hr_leave_ledger_no_update ON "HrLeaveLedger";
+DROP TRIGGER IF EXISTS hr_leave_ledger_no_delete ON "HrLeaveLedger";
+CREATE TRIGGER hr_leave_ledger_no_update
+  BEFORE UPDATE ON "HrLeaveLedger"
+  FOR EACH ROW EXECUTE FUNCTION hr_leave_ledger_append_only();
+CREATE TRIGGER hr_leave_ledger_no_delete
+  BEFORE DELETE ON "HrLeaveLedger"
+  FOR EACH ROW EXECUTE FUNCTION hr_leave_ledger_append_only();
+
+-- ── Variable primes (task pay) ──────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrTaskPayRule" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
@@ -176,17 +422,17 @@ CREATE TABLE "HrTaskPayRule" (
     CONSTRAINT "HrTaskPayRule_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "HrTaskPayRule_tenantId_active_idx" ON "HrTaskPayRule"("tenantId", "active");
-CREATE INDEX "HrTaskPayRule_tenantId_eventType_idx" ON "HrTaskPayRule"("tenantId", "eventType");
-
+CREATE INDEX IF NOT EXISTS "HrTaskPayRule_tenantId_active_idx" ON "HrTaskPayRule"("tenantId", "active");
+ALTER TABLE "HrTaskPayRule" DROP CONSTRAINT IF EXISTS "HrTaskPayRule_tenantId_fkey";
 ALTER TABLE "HrTaskPayRule"
   ADD CONSTRAINT "HrTaskPayRule_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrTaskPayRule" DROP CONSTRAINT IF EXISTS "HrTaskPayRule_employeeId_fkey";
 ALTER TABLE "HrTaskPayRule"
   ADD CONSTRAINT "HrTaskPayRule_employeeId_fkey"
   FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-CREATE TABLE "HrTaskEarning" (
+CREATE TABLE IF NOT EXISTS "HrTaskEarning" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "employeeId" TEXT NOT NULL,
@@ -205,100 +451,181 @@ CREATE TABLE "HrTaskEarning" (
     CONSTRAINT "HrTaskEarning_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "HrTaskEarning_tenantId_status_idx" ON "HrTaskEarning"("tenantId", "status");
-CREATE INDEX "HrTaskEarning_tenantId_employeeId_earnedAt_idx" ON "HrTaskEarning"("tenantId", "employeeId", "earnedAt");
-CREATE INDEX "HrTaskEarning_tenantId_payslipId_idx" ON "HrTaskEarning"("tenantId", "payslipId");
-
+CREATE INDEX IF NOT EXISTS "HrTaskEarning_tenantId_employeeId_earnedAt_idx"
+  ON "HrTaskEarning"("tenantId", "employeeId", "earnedAt");
+ALTER TABLE "HrTaskEarning" DROP CONSTRAINT IF EXISTS "HrTaskEarning_tenantId_fkey";
 ALTER TABLE "HrTaskEarning"
   ADD CONSTRAINT "HrTaskEarning_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrTaskEarning" DROP CONSTRAINT IF EXISTS "HrTaskEarning_employeeId_fkey";
 ALTER TABLE "HrTaskEarning"
   ADD CONSTRAINT "HrTaskEarning_employeeId_fkey"
   FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrTaskEarning" DROP CONSTRAINT IF EXISTS "HrTaskEarning_ruleId_fkey";
 ALTER TABLE "HrTaskEarning"
   ADD CONSTRAINT "HrTaskEarning_ruleId_fkey"
   FOREIGN KEY ("ruleId") REFERENCES "HrTaskPayRule"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- ── Phase 2: payslips ───────────────────────────────────────────────
-CREATE TABLE "HrPayslipPeriod" (
+-- ── Payroll runs + payslips ─────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrPayrollRun" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "periodMonth" DATE NOT NULL,
-    "status" "HrPayslipStatus" NOT NULL DEFAULT 'DRAFT',
+    "status" "HrPayrollRunStatus" NOT NULL DEFAULT 'DRAFT',
+    "parameterSetId" TEXT,
+    "parameterSnapshot" JSONB,
+    "employeeCount" INTEGER NOT NULL DEFAULT 0,
+    "grossTotalMillimes" INTEGER NOT NULL DEFAULT 0,
+    "employerChargesMillimes" INTEGER NOT NULL DEFAULT 0,
+    "netTotalMillimes" INTEGER NOT NULL DEFAULT 0,
+    "paidAt" TIMESTAMP(3),
+    "paymentMode" "HrPaymentMode",
     "lockedAt" TIMESTAMP(3),
     "note" TEXT,
     "deletedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "createdById" TEXT,
-    CONSTRAINT "HrPayslipPeriod_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "HrPayrollRun_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "HrPayslipPeriod_tenantId_periodMonth_key"
-  ON "HrPayslipPeriod"("tenantId", "periodMonth");
-CREATE INDEX "HrPayslipPeriod_tenantId_deletedAt_idx" ON "HrPayslipPeriod"("tenantId", "deletedAt");
-
-ALTER TABLE "HrPayslipPeriod"
-  ADD CONSTRAINT "HrPayslipPeriod_tenantId_fkey"
+CREATE UNIQUE INDEX IF NOT EXISTS "HrPayrollRun_tenantId_periodMonth_key"
+  ON "HrPayrollRun"("tenantId", "periodMonth");
+ALTER TABLE "HrPayrollRun" DROP CONSTRAINT IF EXISTS "HrPayrollRun_tenantId_fkey";
+ALTER TABLE "HrPayrollRun"
+  ADD CONSTRAINT "HrPayrollRun_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPayrollRun" DROP CONSTRAINT IF EXISTS "HrPayrollRun_parameterSetId_fkey";
+ALTER TABLE "HrPayrollRun"
+  ADD CONSTRAINT "HrPayrollRun_parameterSetId_fkey"
+  FOREIGN KEY ("parameterSetId") REFERENCES "HrPayrollParameterSet"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
-CREATE TABLE "HrPayslip" (
+CREATE TABLE IF NOT EXISTS "HrPayslip" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
-    "periodId" TEXT NOT NULL,
+    "runId" TEXT NOT NULL,
     "employeeId" TEXT NOT NULL,
-    "status" "HrPayslipStatus" NOT NULL DEFAULT 'DRAFT',
-    "baseSalaryMillimes" INTEGER NOT NULL DEFAULT 0,
-    "taskPayMillimes" INTEGER NOT NULL DEFAULT 0,
-    "bonusMillimes" INTEGER NOT NULL DEFAULT 0,
-    "deductionMillimes" INTEGER NOT NULL DEFAULT 0,
-    "netMillimes" INTEGER NOT NULL DEFAULT 0,
+    "contractId" TEXT,
+    "status" "HrPayrollRunStatus" NOT NULL DEFAULT 'DRAFT',
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "daysWorked" INTEGER NOT NULL DEFAULT 0,
+    "absenceDays" INTEGER NOT NULL DEFAULT 0,
+    "gross" INTEGER NOT NULL DEFAULT 0,
+    "cnssEmployee" INTEGER NOT NULL DEFAULT 0,
+    "taxable" INTEGER NOT NULL DEFAULT 0,
+    "irpp" INTEGER NOT NULL DEFAULT 0,
+    "css" INTEGER NOT NULL DEFAULT 0,
+    "net" INTEGER NOT NULL DEFAULT 0,
+    "advances" INTEGER NOT NULL DEFAULT 0,
+    "netToPay" INTEGER NOT NULL DEFAULT 0,
+    "cnssEmployer" INTEGER NOT NULL DEFAULT 0,
+    "accident" INTEGER NOT NULL DEFAULT 0,
+    "tfp" INTEGER NOT NULL DEFAULT 0,
+    "foprolos" INTEGER NOT NULL DEFAULT 0,
+    "contractSnapshot" JSONB,
+    "parameterSnapshot" JSONB NOT NULL DEFAULT '{}'::jsonb,
+    "pdfFileId" TEXT,
     "currency" TEXT NOT NULL DEFAULT 'TND',
-    "paidAt" TIMESTAMP(3),
-    "breakdownJson" JSONB,
-    "deletedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "HrPayslip_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "HrPayslip_periodId_employeeId_key" ON "HrPayslip"("periodId", "employeeId");
-CREATE INDEX "HrPayslip_tenantId_status_idx" ON "HrPayslip"("tenantId", "status");
-
+CREATE UNIQUE INDEX IF NOT EXISTS "HrPayslip_runId_employeeId_key" ON "HrPayslip"("runId", "employeeId");
+ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_tenantId_fkey";
 ALTER TABLE "HrPayslip"
   ADD CONSTRAINT "HrPayslip_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_runId_fkey";
 ALTER TABLE "HrPayslip"
-  ADD CONSTRAINT "HrPayslip_periodId_fkey"
-  FOREIGN KEY ("periodId") REFERENCES "HrPayslipPeriod"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  ADD CONSTRAINT "HrPayslip_runId_fkey"
+  FOREIGN KEY ("runId") REFERENCES "HrPayrollRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_employeeId_fkey";
 ALTER TABLE "HrPayslip"
   ADD CONSTRAINT "HrPayslip_employeeId_fkey"
   FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_contractId_fkey";
+ALTER TABLE "HrPayslip"
+  ADD CONSTRAINT "HrPayslip_contractId_fkey"
+  FOREIGN KEY ("contractId") REFERENCES "HrEmploymentContract"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- Optional link from earnings → payslip (phase 2 include).
+ALTER TABLE "HrTaskEarning" DROP CONSTRAINT IF EXISTS "HrTaskEarning_payslipId_fkey";
 ALTER TABLE "HrTaskEarning"
   ADD CONSTRAINT "HrTaskEarning_payslipId_fkey"
   FOREIGN KEY ("payslipId") REFERENCES "HrPayslip"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
-CREATE TABLE "HrPayslipLine" (
+-- ── Advances & loans ────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrAdvance" (
     "id" TEXT NOT NULL,
-    "payslipId" TEXT NOT NULL,
-    "kind" TEXT NOT NULL,
-    "label" TEXT NOT NULL,
-    "amountMillimes" INTEGER NOT NULL,
-    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "tenantId" TEXT NOT NULL,
+    "employeeId" TEXT NOT NULL,
+    "kind" "HrAdvanceKind" NOT NULL,
+    "status" "HrAdvanceStatus" NOT NULL DEFAULT 'PENDING',
+    "principalMillimes" INTEGER NOT NULL,
+    "remainingMillimes" INTEGER NOT NULL,
+    "monthlyRepayMillimes" INTEGER NOT NULL DEFAULT 0,
+    "approvedAt" TIMESTAMP(3),
+    "approvedByUserId" TEXT,
+    "note" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "HrPayslipLine_pkey" PRIMARY KEY ("id")
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "HrAdvance_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "HrPayslipLine_payslipId_idx" ON "HrPayslipLine"("payslipId");
+CREATE INDEX IF NOT EXISTS "HrAdvance_tenantId_employeeId_idx" ON "HrAdvance"("tenantId", "employeeId");
+ALTER TABLE "HrAdvance" DROP CONSTRAINT IF EXISTS "HrAdvance_tenantId_fkey";
+ALTER TABLE "HrAdvance"
+  ADD CONSTRAINT "HrAdvance_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrAdvance" DROP CONSTRAINT IF EXISTS "HrAdvance_employeeId_fkey";
+ALTER TABLE "HrAdvance"
+  ADD CONSTRAINT "HrAdvance_employeeId_fkey"
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-ALTER TABLE "HrPayslipLine"
-  ADD CONSTRAINT "HrPayslipLine_payslipId_fkey"
-  FOREIGN KEY ("payslipId") REFERENCES "HrPayslip"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+CREATE TABLE IF NOT EXISTS "HrAdvanceInstallment" (
+    "id" TEXT NOT NULL,
+    "advanceId" TEXT NOT NULL,
+    "periodMonth" DATE NOT NULL,
+    "amountMillimes" INTEGER NOT NULL,
+    "paid" BOOLEAN NOT NULL DEFAULT false,
+    "payslipId" TEXT,
+    CONSTRAINT "HrAdvanceInstallment_pkey" PRIMARY KEY ("id")
+);
 
--- ── Phase 3: presence ───────────────────────────────────────────────
-CREATE TABLE "HrPresenceDay" (
+CREATE INDEX IF NOT EXISTS "HrAdvanceInstallment_advanceId_idx" ON "HrAdvanceInstallment"("advanceId");
+ALTER TABLE "HrAdvanceInstallment" DROP CONSTRAINT IF EXISTS "HrAdvanceInstallment_advanceId_fkey";
+ALTER TABLE "HrAdvanceInstallment"
+  ADD CONSTRAINT "HrAdvanceInstallment_advanceId_fkey"
+  FOREIGN KEY ("advanceId") REFERENCES "HrAdvance"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrAdvanceInstallment" DROP CONSTRAINT IF EXISTS "HrAdvanceInstallment_payslipId_fkey";
+ALTER TABLE "HrAdvanceInstallment"
+  ADD CONSTRAINT "HrAdvanceInstallment_payslipId_fkey"
+  FOREIGN KEY ("payslipId") REFERENCES "HrPayslip"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- ── Exports (virement / CNSS / retenues) ────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrPayrollExport" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "runId" TEXT NOT NULL,
+    "kind" "HrPayrollExportKind" NOT NULL,
+    "storageKey" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdByUserId" TEXT,
+    CONSTRAINT "HrPayrollExport_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "HrPayrollExport_runId_idx" ON "HrPayrollExport"("runId");
+ALTER TABLE "HrPayrollExport" DROP CONSTRAINT IF EXISTS "HrPayrollExport_tenantId_fkey";
+ALTER TABLE "HrPayrollExport"
+  ADD CONSTRAINT "HrPayrollExport_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPayrollExport" DROP CONSTRAINT IF EXISTS "HrPayrollExport_runId_fkey";
+ALTER TABLE "HrPayrollExport"
+  ADD CONSTRAINT "HrPayrollExport_runId_fkey"
+  FOREIGN KEY ("runId") REFERENCES "HrPayrollRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- ── Presence (phase 3) ──────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "HrPresenceDay" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "employeeId" TEXT NOT NULL,
@@ -311,17 +638,17 @@ CREATE TABLE "HrPresenceDay" (
     CONSTRAINT "HrPresenceDay_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "HrPresenceDay_employeeId_day_key" ON "HrPresenceDay"("employeeId", "day");
-CREATE INDEX "HrPresenceDay_tenantId_day_idx" ON "HrPresenceDay"("tenantId", "day");
-
+CREATE UNIQUE INDEX IF NOT EXISTS "HrPresenceDay_employeeId_day_key" ON "HrPresenceDay"("employeeId", "day");
+ALTER TABLE "HrPresenceDay" DROP CONSTRAINT IF EXISTS "HrPresenceDay_tenantId_fkey";
 ALTER TABLE "HrPresenceDay"
   ADD CONSTRAINT "HrPresenceDay_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPresenceDay" DROP CONSTRAINT IF EXISTS "HrPresenceDay_employeeId_fkey";
 ALTER TABLE "HrPresenceDay"
   ADD CONSTRAINT "HrPresenceDay_employeeId_fkey"
   FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-CREATE TABLE "HrPresenceEvent" (
+CREATE TABLE IF NOT EXISTS "HrPresenceEvent" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "employeeId" TEXT NOT NULL,
@@ -333,12 +660,13 @@ CREATE TABLE "HrPresenceEvent" (
     CONSTRAINT "HrPresenceEvent_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "HrPresenceEvent_tenantId_employeeId_at_idx"
+CREATE INDEX IF NOT EXISTS "HrPresenceEvent_tenantId_employeeId_at_idx"
   ON "HrPresenceEvent"("tenantId", "employeeId", "at");
-
+ALTER TABLE "HrPresenceEvent" DROP CONSTRAINT IF EXISTS "HrPresenceEvent_tenantId_fkey";
 ALTER TABLE "HrPresenceEvent"
   ADD CONSTRAINT "HrPresenceEvent_tenantId_fkey"
   FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPresenceEvent" DROP CONSTRAINT IF EXISTS "HrPresenceEvent_employeeId_fkey";
 ALTER TABLE "HrPresenceEvent"
   ADD CONSTRAINT "HrPresenceEvent_employeeId_fkey"
   FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;

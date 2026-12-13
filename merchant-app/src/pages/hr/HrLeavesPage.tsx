@@ -13,7 +13,7 @@ import {
 import { useAuth } from '@/auth/auth-context'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { formatAppDateShort } from '@/lib/date-format'
+import { formatHrDate } from '@/lib/hr-format'
 import { getHrAdapter } from '@/lib/hr-adapter'
 import { hrLeaveStatusKey } from '@/lib/hr-format'
 import type { CreateHrLeaveRequestInput, HrLeaveBalance, HrLeaveRequest } from '@/lib/hr-types'
@@ -210,12 +210,12 @@ export function HrLeavesPage() {
       {
         id: 'from',
         header: t('hr.leaves.from'),
-        cell: (row) => formatAppDateShort(row.startDate),
+        cell: (row) => formatHrDate(row.startDate),
       },
       {
         id: 'to',
         header: t('hr.leaves.to'),
-        cell: (row) => formatAppDateShort(row.endDate),
+        cell: (row) => formatHrDate(row.endDate),
       },
       {
         id: 'days',

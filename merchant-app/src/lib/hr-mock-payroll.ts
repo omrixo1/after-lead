@@ -1,5 +1,6 @@
 // i18n-ignore-file — demo payroll fixtures.
 import { buildPayslipLine, summarizeLines, sumVariablePrimesForMonth } from '@/lib/hr-payroll-calc'
+import { HR_PAYROLL_PARAMS_2026 } from '@/lib/hr-payroll-params'
 import type {
   HrAdvance,
   HrEmployee,
@@ -92,6 +93,14 @@ function buildRunLines(
       advancesMillimes: x.advancesMillimes ?? 0,
       loanRepayMillimes: x.loanRepayMillimes ?? 0,
       status,
+      params: HR_PAYROLL_PARAMS_2026,
+      isHeadOfHousehold: e.isHeadOfHousehold,
+      childrenCount: e.childrenCount,
+      allowances: e.indemnities.map((i) => ({
+        amountMillimes: i.amountMillimes,
+        cnssSubject: i.cnssSubject,
+        taxable: i.taxable,
+      })),
     })
   })
 }

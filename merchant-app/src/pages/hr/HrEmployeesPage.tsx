@@ -1,8 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Users } from 'lucide-react'
+import { MoreHorizontal, Plus, Users } from 'lucide-react'
 import {
+  Avatar,
   Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   EmptyState,
   IndexTable as DataTable,
   SkeletonTable,
@@ -12,7 +17,7 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { getHrAdapter } from '@/lib/hr-adapter'
-import { hrContractKey, millimesToLabel } from '@/lib/hr-format'
+import { hrContractKey, hrSeniorityMonths, millimesToLabel } from '@/lib/hr-format'
 import type { HrEmployee } from '@/lib/hr-types'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
@@ -20,11 +25,15 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { HrEmployeeDrawer } from '@/pages/hr/HrEmployeeDrawer'
 import { HrPageChrome, HrSection, HrStatusPill } from '@/pages/hr/hr-ui'
 
-function formatMoney(
+function seniorityLabel(
   t: (key: MessageKey, vars?: Record<string, string | number>) => string,
-  millimes: number,
+  startDate: string,
 ) {
-  return t('hr.money', { amount: millimesToLabel(millimes) })
+  const months = hrSeniorityMonths(startDate)
+  const years = Math.floor(months / 12)
+  const rem = months % 12
+  if (years <= 0) return t('hr.employees.seniorityMonths', { months: rem })
+  return t('hr.employees.seniorityYears', { years, months: rem })
 }
 
 export function HrEmployeesPage() {
@@ -81,10 +90,14 @@ export function HrEmployeesPage() {
         header: t('hr.employees.name'),
         primary: true,
         hasSubtitle: true,
+        secondary: false,
         cell: (row) => (
-          <div className="min-w-0">
-            <div className="font-medium text-content">{row.fullName}</div>
-            <div className="truncate text-body-sm text-content-secondary">{row.email ?? '—'}</div>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Avatar name={row.fullName} src={row.photoUrl} size="sm" />
+            <div className="min-w-0">
+              <div className="font-medium text-content">{row.fullName}</div>
+              <div className="truncate text-body-sm text-content-secondary">{row.email ?? '—'}</div>
+            </div>
           </div>
         ),
       },
@@ -92,6 +105,7 @@ export function HrEmployeesPage() {
         id: 'job',
         header: t('hr.employees.job'),
         hasSubtitle: true,
+        secondary: false,
         cell: (row) => (
           <div className="min-w-0">
             <div className="text-content">{row.jobTitle}</div>
@@ -104,6 +118,7 @@ export function HrEmployeesPage() {
       {
         id: 'contract',
         header: t('hr.employees.contract'),
+        secondary: false,
         cell: (row) => (
           <span className="inline-flex h-5 items-center rounded-full bg-surface-secondary px-2 text-label-sm font-medium text-content-secondary">
             {t(hrContractKey(row.contractType))}
@@ -111,16 +126,29 @@ export function HrEmployeesPage() {
         ),
       },
       {
+        id: 'seniority',
+        header: t('hr.employees.seniority'),
+        secondary: false,
+        cell: (row) => (
+          <span className="text-body-sm text-content-secondary">{seniorityLabel(t, row.startDate)}</span>
+        ),
+      },
+      {
         id: 'salary',
         header: t('hr.employees.salary'),
         align: 'end',
+        secondary: false,
         cell: (row) => (
-          <span className="tabular-nums text-content">{formatMoney(t, row.baseSalaryMillimes)}</span>
+          <span className="tabular-nums text-content">
+            {millimesToLabel(row.baseSalaryMillimes)}{' '}
+            <span className="text-content-secondary">{t('hr.currency')}</span>
+          </span>
         ),
       },
       {
         id: 'status',
         header: t('hr.leaves.status'),
+        secondary: false,
         cell: (row) => (
           <HrStatusPill
             active={row.active}
@@ -133,20 +161,27 @@ export function HrEmployeesPage() {
         id: 'actions',
         header: '',
         align: 'end',
+        secondary: false,
         cell: (row) => (
-          <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-            <Button type="button" size="sm" variant="secondary" onClick={() => openEdit(row)}>
-              {t('hr.employees.edit')}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={row.active ? 'secondary' : 'primary'}
-              disabled={toggleActiveMutation.isPending}
-              onClick={() => toggleActiveMutation.mutate({ id: row.id, active: !row.active })}
-            >
-              {row.active ? t('hr.employees.deactivate') : t('hr.employees.activate')}
-            </Button>
+          <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="sm" variant="ghost" aria-label={t('hr.employees.rowMenu')}>
+                  <MoreHorizontal className="size-4" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onSelect={() => openEdit(row)}>
+                  {t('hr.employees.edit')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={toggleActiveMutation.isPending}
+                  onSelect={() => toggleActiveMutation.mutate({ id: row.id, active: !row.active })}
+                >
+                  {row.active ? t('hr.employees.deactivate') : t('hr.employees.activate')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         ),
       },
@@ -170,11 +205,16 @@ export function HrEmployeesPage() {
     >
       <HrSection>
         {showSkeleton ? (
-          <SkeletonTable rows={8} columns={6} />
+          <SkeletonTable rows={8} columns={7} />
         ) : employees.length === 0 ? (
           <EmptyState icon={Users} title={t('hr.employees.empty')} className="border-0 bg-transparent p-0 shadow-none" />
         ) : (
-          <DataTable columns={columns} rows={employees} rowKey={(row) => row.id} />
+          <DataTable
+            columns={columns}
+            rows={employees}
+            rowKey={(row) => row.id}
+            onRowClick={(row) => openEdit(row)}
+          />
         )}
       </HrSection>
 

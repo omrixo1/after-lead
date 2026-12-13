@@ -23,9 +23,9 @@ import { canViewHrPayroll } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { formatAppDateShort } from '@/lib/date-format'
+import { MonthPeriodPicker, formatMonthPeriodLabel } from '@/components/ui/period-picker'
 import { getHrAdapter } from '@/lib/hr-adapter'
-import { hrContractKey, millimesToLabel } from '@/lib/hr-format'
+import { formatHrDate, hrContractKey, millimesToLabel } from '@/lib/hr-format'
 import type {
   HrAdvance,
   HrPaymentMode,
@@ -58,7 +58,7 @@ function runStatusTone(s: HrPayrollRunStatus) {
       return 'bg-success-soft text-success-strong'
     case 'VALIDATED':
       return 'bg-primary/10 text-primary'
-    case 'REVIEWED':
+    case 'VERIFIED':
     case 'CALCULATED':
       return 'bg-caution-soft text-caution-strong'
     default:
@@ -341,7 +341,7 @@ function PayrollRunView({ runId }: { runId: string }) {
                 {t('hr.payroll.action.review')}
               </Button>
             ) : null}
-            {data.status === 'REVIEWED' || data.status === 'CALCULATED' ? (
+            {data.status === 'VERIFIED' || data.status === 'CALCULATED' ? (
               <Button
                 type="button"
                 disabled={validateMutation.isPending}
@@ -671,7 +671,7 @@ function PayrollListEmbedded() {
         id: 'paidAt',
         header: t('hr.payroll.col.paidAt'),
         cell: (r) =>
-          r.paidAt ? formatAppDateShort(r.paidAt) : <span className="text-content-secondary">—</span>,
+          r.paidAt ? formatHrDate(r.paidAt) : <span className="text-content-secondary">—</span>,
       },
     ],
     [t, locale],
@@ -680,21 +680,32 @@ function PayrollListEmbedded() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <input
-          type="month"
-          aria-label={t('hr.payroll.period')}
-          className={hrInputClass('h-8 w-[10.5rem]')}
+        <MonthPeriodPicker
           value={period}
-          onChange={(e) => setPeriod(e.target.value)}
+          onChange={setPeriod}
+          ariaLabel={t('hr.payroll.period')}
         />
-        <Button
-          type="button"
-          disabled={prepareMutation.isPending || !period}
-          onClick={() => prepareMutation.mutate()}
-        >
-          <Calculator className="size-3.5" aria-hidden />
-          {t('hr.payroll.prepare', { month: periodLabel(period, locale) })}
-        </Button>
+        {runs?.some((r) => r.periodMonth === period) ? (
+          <Button
+            type="button"
+            onClick={() => {
+              const run = runs.find((r) => r.periodMonth === period)
+              if (run) navigate(`/app/hr/payroll/${run.id}`)
+            }}
+          >
+            <Calculator className="size-3.5" aria-hidden />
+            {t('hr.payroll.open', { month: formatMonthPeriodLabel(period) })}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            disabled={prepareMutation.isPending || !period}
+            onClick={() => prepareMutation.mutate()}
+          >
+            <Calculator className="size-3.5" aria-hidden />
+            {t('hr.payroll.prepare', { month: formatMonthPeriodLabel(period) })}
+          </Button>
+        )}
       </div>
       <HrSection>
         {isPending && !runs ? (

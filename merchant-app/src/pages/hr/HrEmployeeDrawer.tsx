@@ -40,12 +40,13 @@ import {
 } from '@/components/ui/select'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
-import { currentAppDateLocale, formatAppDateShort } from '@/lib/date-format'
 import { getHrAdapter } from '@/lib/hr-adapter'
 import {
   HR_CONTRACT_OPTIONS,
   hrContractKey,
   hrEventKey,
+  formatHrDate,
+  formatHrPhone,
   millimesToLabel,
   parseMillimesInput,
 } from '@/lib/hr-format'
@@ -553,11 +554,7 @@ export function HrEmployeeDrawer({
   const since =
     (working.startDate || employee?.startDate) &&
     t('hr.employees.since', {
-      date: new Date(working.startDate || employee!.startDate).toLocaleDateString(currentAppDateLocale(), {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      }),
+      date: formatHrDate(working.startDate || employee!.startDate),
       tenure: tenureLabel(working.startDate || employee!.startDate, t),
     })
 
@@ -644,7 +641,7 @@ export function HrEmployeeDrawer({
           <ReadRow label={t('hr.employees.lastName')} value={draft.lastName} />
           <ReadRow
             label={t('hr.employees.birthDate')}
-            value={draft.birthDate ? formatAppDateShort(draft.birthDate) : '—'}
+            value={draft.birthDate ? formatHrDate(draft.birthDate) : '—'}
           />
           <ReadRow
             label={t('hr.employees.cin')}
@@ -698,7 +695,7 @@ export function HrEmployeeDrawer({
         </div>
       ) : (
         <div className="space-y-2">
-          <ReadRow label={t('hr.employees.phone')} value={draft.phone || '—'} />
+          <ReadRow label={t('hr.employees.phone')} value={formatHrPhone(draft.phone)} />
           {draft.phone ? (
             <div className="flex gap-2">
               <UiButton asChild size="sm" variant="secondary" className="h-[30px] flex-1 rounded-lg">
@@ -814,7 +811,7 @@ export function HrEmployeeDrawer({
       ) : (
         <div className="space-y-1">
           <ReadRow label={t('hr.employees.emergencyName')} value={draft.emergencyName || '—'} />
-          <ReadRow label={t('hr.employees.emergencyPhone')} value={draft.emergencyPhone || '—'} />
+          <ReadRow label={t('hr.employees.emergencyPhone')} value={formatHrPhone(draft.emergencyPhone)} />
         </div>
       )}
       {cardFooter('emergency')}
@@ -922,15 +919,15 @@ export function HrEmployeeDrawer({
           />
           <ReadRow
             label={t('hr.employees.startDate')}
-            value={draft.startDate ? formatAppDateShort(draft.startDate) : '—'}
+            value={draft.startDate ? formatHrDate(draft.startDate) : '—'}
           />
           <ReadRow
             label={t('hr.employees.endDate')}
-            value={draft.endDate ? formatAppDateShort(draft.endDate) : '—'}
+            value={draft.endDate ? formatHrDate(draft.endDate) : '—'}
           />
           <ReadRow
             label={t('hr.employees.trialEnd')}
-            value={draft.trialEndDate ? formatAppDateShort(draft.trialEndDate) : '—'}
+            value={draft.trialEndDate ? formatHrDate(draft.trialEndDate) : '—'}
           />
         </div>
       )}
@@ -976,6 +973,8 @@ export function HrEmployeeDrawer({
                       id: `ind_${Math.random().toString(36).slice(2, 8)}`,
                       label: '',
                       amountMillimes: 0,
+                      cnssSubject: true,
+                      taxable: true,
                     },
                   ])
                 }
@@ -1074,9 +1073,9 @@ export function HrEmployeeDrawer({
                 {t(hrContractKey(h.contractType))} · {h.jobTitle}
               </div>
               <div className="text-body-xs text-content-secondary">
-                {formatAppDateShort(h.startDate)}
+                {formatHrDate(h.startDate)}
                 {' → '}
-                {h.endDate ? formatAppDateShort(h.endDate) : t('hr.employees.contractPresent')}
+                {h.endDate ? formatHrDate(h.endDate) : t('hr.employees.contractPresent')}
               </div>
             </li>
           ))}
@@ -1171,7 +1170,7 @@ export function HrEmployeeDrawer({
                     {t(hrEventKey(e.eventType))}
                     {e.orderLabel ? ` · ${e.orderLabel}` : ''}
                     {' · '}
-                    {formatAppDateShort(e.earnedAt)}
+                    {formatHrDate(e.earnedAt)}
                   </span>
                   <span className="shrink-0 tabular-nums text-content">{money(t, e.amountMillimes)}</span>
                 </li>

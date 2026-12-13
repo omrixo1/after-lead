@@ -11,6 +11,8 @@ export type HrIndemnity = {
   id: string
   label: string
   amountMillimes: number
+  cnssSubject: boolean
+  taxable: boolean
 }
 
 export type HrContractHistoryEntry = {
@@ -204,11 +206,11 @@ export type PatchHrSettingsInput = Partial<HrSettings>
 export type HrPayrollRunStatus =
   | 'DRAFT'
   | 'CALCULATED'
-  | 'REVIEWED'
+  | 'VERIFIED'
   | 'VALIDATED'
   | 'PAID'
 
-export type HrPayslipLineStatus = 'DRAFT' | 'CALCULATED' | 'REVIEWED' | 'VALIDATED' | 'PAID'
+export type HrPayslipLineStatus = 'DRAFT' | 'CALCULATED' | 'VERIFIED' | 'VALIDATED' | 'PAID'
 
 export type HrPaymentMode = 'TRANSFER' | 'CASH' | 'CHEQUE'
 
@@ -265,8 +267,11 @@ export type HrPayslipLine = {
   tfpMillimes: number
   foprolosMillimes: number
   grossMillimes: number
+  taxableMillimes: number
+  statutoryNetMillimes: number
   netMillimes: number
   employerChargesMillimes: number
+  parameterSnapshot: import('@/lib/hr-payroll-params').HrPayrollParameterSet
   status: HrPayslipLineStatus
 }
 

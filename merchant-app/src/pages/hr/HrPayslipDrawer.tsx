@@ -3,7 +3,7 @@ import { Button, toast } from '@afterlead/ui'
 
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { hrContractKey, millimesToLabel } from '@/lib/hr-format'
+import { formatHrDate, hrContractKey, millimesToLabel } from '@/lib/hr-format'
 import type { HrPayslipLine } from '@/lib/hr-types'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -78,7 +78,7 @@ export function HrPayslipDrawer({
                 {t('hr.payslip.regime', { hours: line.profile.workRegimeHours })}
               </p>
               <p className="text-content-secondary">
-                {t('hr.payslip.entry')}: {line.startDate.slice(0, 10)}
+                {t('hr.payslip.entry')}: {formatHrDate(line.startDate)}
               </p>
             </div>
           </div>
@@ -109,6 +109,7 @@ export function HrPayslipDrawer({
                 />
               ) : null}
               <Row label={t('hr.payslip.gross')} value={money(t, line.grossMillimes)} strong />
+              <Row label={t('hr.payslip.taxable')} value={money(t, line.taxableMillimes)} />
             </div>
           </section>
 
@@ -132,6 +133,10 @@ export function HrPayslipDrawer({
                   value={money(t, line.unpaidAbsenceMillimes)}
                 />
               ) : null}
+              <Row
+                label={t('hr.payslip.statutoryNet')}
+                value={money(t, line.statutoryNetMillimes)}
+              />
               <Row label={t('hr.payslip.net')} value={money(t, line.netMillimes)} strong />
             </div>
           </section>
@@ -155,6 +160,12 @@ export function HrPayslipDrawer({
               />
             </div>
           </section>
+
+          {line.parameterSnapshot.status === 'PENDING_ACCOUNTANT' ? (
+            <p className="text-body-sm text-caution-strong">
+              {t('hr.payslip.paramsDisclaimer', { disclaimer: line.parameterSnapshot.disclaimer })}
+            </p>
+          ) : null}
 
           <Button
             type="button"
