@@ -19,6 +19,7 @@ import {
   ShoppingCart,
   Store,
   Truck,
+  Users,
   Wallet,
   Warehouse,
 } from 'lucide-react'
@@ -86,11 +87,13 @@ import { useOrderCountsQuery, useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
+import { HR_MODULE_ENABLED } from '@/lib/hr-features'
 import {
   ANALYTICS_NAV,
   filterNavByFlags,
   FINANCE_NAV,
   groupNavByHeading,
+  HR_NAV,
   ORDERS_NAV,
   PRODUCTS_NAV,
   SHIPPING_NAV,
@@ -431,6 +434,10 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filterMerchant, isPreparateur, access],
   )
+  const hrChildren = useMemo(
+    () => (HR_MODULE_ENABLED && !isPreparateur ? filterMerchant(HR_NAV) : []),
+    [filterMerchant, isPreparateur],
+  )
 
   const countsFilters = useMemo(
     () => (storeId ? { boutiqueId: storeId } : {}),
@@ -665,6 +672,17 @@ export function AppShell() {
               )
             ) : null}
 
+            {hrChildren.length > 0 ? (
+              rail ? (
+                <RailLink to="/app/hr" end icon={<Users />} label={t('nav.hr')} />
+              ) : (
+                <NavLink to="/app/hr" end className={({ isActive }) => shellNavClass({ isActive })}>
+                  <Users />
+                  <span className={sidebarFadeClass(false)}>{t('nav.hr')}</span>
+                </NavLink>
+              )
+            ) : null}
+
             {analyticsChildren.length > 0 ? (
               rail ? (
                 <RailLink to="/app/analytics" end icon={<BarChart3 />} label={t('nav.analytics')} />
@@ -748,6 +766,7 @@ export function AppShell() {
               location.pathname.startsWith('/app/orders/returns') ||
               location.pathname.startsWith('/app/orders/expedition') ||
               location.pathname.startsWith('/app/finance') ||
+              location.pathname.startsWith('/app/hr') ||
               location.pathname.startsWith('/app/wms') ||
               location.pathname.startsWith('/app/analytics') ||
               location.pathname.startsWith('/app/calendar') ||

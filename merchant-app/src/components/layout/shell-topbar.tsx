@@ -11,6 +11,7 @@ import {
   Store,
   Truck,
   Undo2,
+  Users,
   Wallet,
   Warehouse,
 } from 'lucide-react'
@@ -95,6 +96,7 @@ export function buildShellCrumbs(): Crumb[] {
     { prefix: '/app/products', moduleKey: 'nav.products', pageKey: 'nav.products.catalog', icon: Package },
     { prefix: '/app/analytics', moduleKey: 'nav.analytics', pageKey: 'nav.analytics', icon: BarChart3 },
     { prefix: '/app/finance', moduleKey: 'nav.finance', pageKey: 'nav.finance', icon: Wallet },
+    { prefix: '/app/hr', moduleKey: 'nav.hr', pageKey: 'nav.hr', icon: Users },
     { prefix: '/app/pos', moduleKey: 'nav.pos', pageKey: 'nav.pos', icon: Store },
     { prefix: '/app/settings', moduleKey: 'nav.settings', pageKey: 'nav.settings', icon: Settings },
   ]

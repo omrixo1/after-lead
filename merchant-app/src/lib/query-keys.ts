@@ -161,6 +161,17 @@ export const queryKeys = {
     settings: (scope: QueryScope) => ['finance', ...scopePrefix(scope), 'settings'] as const,
     categories: (scope: QueryScope) => ['finance', ...scopePrefix(scope), 'categories'] as const,
   },
+  /** HR staff / performance — memory only (mock or live). */
+  hr: {
+    all: (scope: QueryScope) => ['hr', ...scopePrefix(scope)] as const,
+    staff: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'staff'] as const,
+    tasks: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'tasks'] as const,
+    rules: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'rules'] as const,
+    teamPerformance: (scope: QueryScope, period: Record<string, unknown>) =>
+      ['hr', ...scopePrefix(scope), 'teamPerformance', period] as const,
+    userPerformance: (scope: QueryScope, userId: string, period: Record<string, unknown>) =>
+      ['hr', ...scopePrefix(scope), 'userPerformance', userId, period] as const,
+  },
   pos: {
     register: (scope: QueryScope, deviceKey: string) =>
       ['pos', ...scopePrefix(scope), 'register', deviceKey] as const,

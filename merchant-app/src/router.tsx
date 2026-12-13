@@ -9,8 +9,9 @@ import {
   type RouteObject,
 } from 'react-router-dom'
 
-import { homePathForUser, isPlatformUser } from '@/auth/access'
+import { canManageApps, homePathForUser, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { HR_MODULE_ENABLED } from '@/lib/hr-features'
 import { AuthProvider } from '@/auth/auth-provider'
 import { RequireAuth } from '@/auth/RequireAuth'
 import {
@@ -26,6 +27,7 @@ import {
   loadCatalogWorkspacePage,
   loadExpeditionPage,
   loadFinancePage,
+  loadHrPage,
   loadCalendarPage,
   loadHomePage,
   loadOrdersWorkspacePage,
@@ -214,6 +216,7 @@ const AnalyticsWorkspacePage = lazy(() =>
 const FinancePage = lazy(() =>
   loadFinancePage().then((m) => ({ default: m.FinancePage })),
 )
+const HrPage = lazy(() => loadHrPage().then((m) => ({ default: m.HrPage })))
 const SettingsAiAccessPage = lazy(() =>
   import('@/pages/settings/SettingsAiAccessPage').then((m) => ({
     default: m.SettingsAiAccessPage,
@@ -447,6 +450,14 @@ function AnalyticsReportPathRedirect() {
 function FinanceSectionRedirect() {
   const { section = 'vue-ensemble' } = useParams()
   return <RedirectToTab to="/app/finance" tab={section} />
+}
+
+/** HR module: feature-flag + managers only (mock or live API). */
+function HrRouteGate({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  if (!HR_MODULE_ENABLED) return <Navigate to="/app" replace />
+  if (!canManageApps(user)) return <Navigate to={homePathForUser(user)} replace />
+  return <>{children}</>
 }
 
 /** Ancienne URL /app/apps/:provider → Réglages → Livraison / {provider}. */
@@ -1033,6 +1044,16 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'finance/:section',
                 element: <FinanceSectionRedirect />,
+              },
+              {
+                path: 'hr',
+                element: (
+                  <HrRouteGate>
+                    <LazyOutlet>
+                      <HrPage />
+                    </LazyOutlet>
+                  </HrRouteGate>
+                ),
               },
               // Anciennes URL Applications : les boutiques vivent dans
               // Réglages → Canaux, les transporteurs dans Réglages → Livraison.

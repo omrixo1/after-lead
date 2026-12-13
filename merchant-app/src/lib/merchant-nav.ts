@@ -132,6 +132,17 @@ export const FINANCE_NAV: MerchantNavItem[] = [
   },
 ]
 
+/** RH & Employés — gated in AppShell by HR_MODULE_ENABLED (not a tenant module). */
+export const HR_NAV: MerchantNavItem[] = [
+  {
+    id: 'hr.home',
+    to: '/app/hr',
+    labelKey: 'nav.hr',
+    end: true,
+    managersOnly: true,
+  },
+]
+
 export const WMS_TEAM_VIEW = ['wms.team.view', 'wms.all_warehouses'] as const
 
 /** Analytique — one hub; reports are ?tab=. */
@@ -153,6 +164,7 @@ export const ALL_MERCHANT_NAV_GROUPS: readonly MerchantNavGroup[] = [
   { id: 'shipping', items: SHIPPING_NAV },
   { id: 'products', items: PRODUCTS_NAV },
   { id: 'finance', items: FINANCE_NAV },
+  { id: 'hr', items: HR_NAV },
   { id: 'analytics', items: ANALYTICS_NAV },
 ] as const
 

@@ -9,6 +9,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { SearchResults } from '@/components/ui/search-results'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { SEARCH_ARIA } from '@/lib/keyboard-shortcuts'
+import { HR_MODULE_ENABLED } from '@/lib/hr-features'
 import {
   ALL_MERCHANT_NAV_GROUPS,
   MERCHANT_TOP_NAV,
@@ -59,7 +60,7 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
         key: i.labelKey as MessageKey,
         viewPermission: i.viewPermission,
       })),
-      ...ALL_MERCHANT_NAV_GROUPS.flatMap((g) =>
+      ...ALL_MERCHANT_NAV_GROUPS.filter((g) => g.id !== 'hr' || HR_MODULE_ENABLED).flatMap((g) =>
         g.items.map((i) => ({
           to: i.to,
           key: i.labelKey as MessageKey,

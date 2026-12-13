@@ -71,6 +71,7 @@ const KNOWN_APP_ROUTES = [
   '/app/finance',
   '/app/finance/rapports',
   '/app/finance/:section',
+  '/app/hr',
   '/app/settings',
   '/app/settings/compte',
   '/app/settings/marques',
@@ -271,6 +272,7 @@ describe('merchant-nav', () => {
       'shipping',
       'products',
       'finance',
+      'hr',
       'analytics',
     ])
     const ids = (id: string) =>

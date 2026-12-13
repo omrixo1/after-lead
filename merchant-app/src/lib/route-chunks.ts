@@ -9,6 +9,7 @@ export const loadExpeditionPage = () => import('@/pages/expedition/ExpeditionPag
 export const loadReturnsPage = () => import('@/pages/orders/ReturnsPage')
 export const loadAnalyticsWorkspacePage = () => import('@/pages/analytics/AnalyticsWorkspacePage')
 export const loadFinancePage = () => import('@/pages/finance/FinancePage')
+export const loadHrPage = () => import('@/pages/hr/HrPage')
 export const loadCatalogWorkspacePage = () => import('@/pages/products/CatalogWorkspacePage')
 export const loadStockWorkspacePage = () => import('@/pages/products/StockWorkspacePage')
 export const loadPurchasingWorkspacePage = () => import('@/pages/products/PurchasingWorkspacePage')

@@ -25,6 +25,7 @@ import { ANALYTICS_PREP_I18N } from '@/lib/analytics-prep-messages'
 import { ANALYTICS_ENTREPOT_I18N } from '@/lib/analytics-entrepot-messages'
 import { AUTH_I18N } from '@/lib/auth-messages'
 import { EMPLOYEE_I18N } from '@/lib/employee-messages'
+import { HR_I18N } from '@/lib/hr-messages'
 import { GEO_I18N, PRINT_DOC_I18N } from '@afterlead/shared'
 import { STOCK_MOVEMENT_I18N } from '@/lib/stock-movement-messages'
 import { CONFIRMATION_TEAM_I18N } from '@/lib/confirmation-team-messages'
@@ -728,6 +729,7 @@ const messages = {
     ...STOCK_MOVEMENT_I18N.fr,
     ...AUTH_I18N.fr,
     ...EMPLOYEE_I18N.fr,
+    ...HR_I18N.fr,
     ...GEO_I18N.fr,
     ...PRINT_DOC_I18N.fr,
     ...CONFIRMATION_TEAM_I18N.fr,
@@ -4079,6 +4081,7 @@ const messages = {
     ...STOCK_MOVEMENT_I18N.en,
     ...AUTH_I18N.en,
     ...EMPLOYEE_I18N.en,
+    ...HR_I18N.en,
     ...GEO_I18N.en,
     ...PRINT_DOC_I18N.en,
     ...CONFIRMATION_TEAM_I18N.en,
@@ -7427,6 +7430,7 @@ const messages = {
     ...STOCK_MOVEMENT_I18N.ar,
     ...AUTH_I18N.ar,
     ...EMPLOYEE_I18N.ar,
+    ...HR_I18N.ar,
     ...GEO_I18N.ar,
     ...PRINT_DOC_I18N.ar,
     ...CONFIRMATION_TEAM_I18N.ar,

@@ -28,6 +28,7 @@ import { PAGE_GUTTER_X, PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { cn } from '@/lib/utils'
 import { AnalyticsReportSkeleton } from '@/pages/analytics/analytics-ui'
 import { FinanceSkeleton } from '@/pages/finance/finance-ui'
+import { HrPageSkeleton } from '@/pages/hr/hr-ui'
 import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 
 /**
@@ -46,6 +47,7 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path.startsWith('/app/orders/expedition/')) return <ExpeditionLotParcelsSkeleton />
   if (path === '/app/analytics') return <AnalyticsRouteSkeleton />
   if (path === '/app/finance') return <FinanceRouteSkeleton />
+  if (path === '/app/hr') return <HrRouteSkeleton />
   if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)
   if (path === '/app/wms/preparation') {
     return <PreparationRouteSkeleton />
@@ -260,6 +262,10 @@ function FinanceRouteSkeleton() {
       </div>
     </TabbedFrame>
   )
+}
+
+function HrRouteSkeleton() {
+  return <HrPageSkeleton />
 }
 
 /** Préparation: bannière + onglets + corps page-shaped dès la première image. */

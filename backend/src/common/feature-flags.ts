@@ -72,5 +72,25 @@ export function assertWmsVisualDesignerOn(): void {
   }
 }
 
+/**
+ * HR_MODULE_ENABLED — Employés + Performance (task earnings).
+ * Défaut : désactivé en prod ; on en local via NODE_ENV≠production ou HR_MODULE_ENABLED=true.
+ * Les routes Nest `/hr/*` (à venir après migration) doivent appeler assertHrModuleOn().
+ * Le front lit VITE_HR_MODULE_ENABLED / DEV et reste en mock tant que VITE_HR_API_LIVE≠true.
+ */
+export function isHrModuleEnabled(): boolean {
+  const v = (process.env.HR_MODULE_ENABLED ?? '').trim().toLowerCase()
+  if (v === '1' || v === 'true' || v === 'yes' || v === 'on') return true
+  if (v === '0' || v === 'false' || v === 'no' || v === 'off') return false
+  return process.env.NODE_ENV !== 'production'
+}
+
+/** 404 pour /hr/* — flag off. */
+export function assertHrModuleOn(): void {
+  if (!isHrModuleEnabled()) {
+    throw new NotFoundException()
+  }
+}
+
 /** Clé carrier pour le mode built-in sans compte transporteur. */
 export const CARRIER_NONE = 'none' as const
