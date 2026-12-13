@@ -56,6 +56,11 @@ export type TransitionContext = {
   /** Champs commande additionnels (callback, attempts…) appliqués dans la même TX. */
   orderPatch?: Record<string, unknown>
   /**
+   * Explicit callback when moving to POSTPONED (drawer Reporter sheet).
+   * If omitted on POSTPONED, the transition defaults to the next relance-plan slot.
+   */
+  callbackAt?: Date | string | null
+  /**
    * Optimistic concurrency: ISO timestamp of Order.updatedAt when the agent loaded the card.
    * Mismatch → ConflictException (confirmation.orderChangedByOther).
    */

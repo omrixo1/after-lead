@@ -17,6 +17,13 @@ import { ConfirmationQueueEventsService } from './confirmation-queue-events.serv
 import type { AgentPrioritySettings } from './agent-priority'
 import { resolveAgentPrioritySettings } from './agent-priority'
 import {
+  CLAIM_SQL_NOW,
+  claimableStatusDueSql,
+  claimableStatusDueWhere,
+  isStatusDueNow,
+  recallTaskSql,
+} from './confirmation-claimable'
+import {
   LOCK_TTL_MS,
   MATCHER_KEYS,
   PREFETCH_TTL_MS,
@@ -74,19 +81,15 @@ export class ConfirmationClaimService {
   private readonly logger = new Logger(ConfirmationClaimService.name)
 
   /**
-   * Prisma `DateTime` → Postgres `timestamp without time zone` (UTC wall clock).
-   * Bound `$2` is a JS Date (sent as timestamptz). Comparing timestamptz to
-   * `timestamp` uses the session TimeZone (e.g. Africa/Tunis) and shifts by +1h,
-   * which wrongly treats a “+60 min” callback as already due. Always compare in UTC.
-   */
-  /**
    * Bound as $2. Keep AT TIME ZONE 'UTC' for parity with historical claim SQL /
    * soft-prefer comparisons (callback stickiness e2e).
    */
-  private readonly sqlNow = `(($2)::timestamptz AT TIME ZONE 'UTC')`
+  private readonly sqlNow = CLAIM_SQL_NOW
 
   /** « Rappel avant envoi »: a confirmed order scheduled for later, its recall due (the day before release). */
-  private readonly recallTaskSql = `(o.status = 'CONFIRMED' AND o."deliveryNotBefore" IS NOT NULL AND o."scheduleReleasedAt" IS NULL AND o."recallBeforeShip" AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})`
+  private readonly recallTaskSql = recallTaskSql(this.sqlNow)
+
+  private readonly statusDueSql = claimableStatusDueSql(this.sqlNow)
 
   constructor(
     private readonly prisma: PrismaService,
@@ -400,7 +403,7 @@ export class ConfirmationClaimService {
         needsReviewAt: null,
         id: { not: primaryOrderId },
         ...this.boutiqueWhere(prefs),
-        OR: [{ status: OrderStatus.PENDING }, { status: OrderStatus.POSTPONED, callbackAt: { lte: new Date() } }],
+        AND: [claimableStatusDueWhere()],
         customerPhone: { contains: phoneNormalized.slice(-8) },
       },
       select: { id: true, customerPhone: true },
@@ -575,13 +578,7 @@ export class ConfirmationClaimService {
     })
     if (!prefOrder || prefOrder.unreachableAt || prefOrder.needsReviewAt) return false
     const now = new Date()
-    if (prefOrder.status === OrderStatus.PENDING) {
-      if (prefOrder.callbackAt && prefOrder.callbackAt > now) return false
-    } else if (prefOrder.status === OrderStatus.POSTPONED) {
-      if (!prefOrder.callbackAt || prefOrder.callbackAt > now) return false
-    } else {
-      return false
-    }
+    if (!isStatusDueNow(prefOrder, now)) return false
 
     const prefTier = computeClaimTier(prefOrder, args.settings)
     const poolTop = await this.peekBestTier({
@@ -624,11 +621,7 @@ export class ConfirmationClaimService {
         AND o."unreachableAt" IS NULL
         AND o."needsReviewAt" IS NULL
         AND o.status <> 'UNREACHABLE'::"OrderStatus"
-        AND (
-          (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
-          OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
-          OR ${this.recallTaskSql}
-        )
+        AND ${this.statusDueSql}
         AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
         AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
         AND NOT EXISTS (
@@ -769,11 +762,7 @@ export class ConfirmationClaimService {
               AND o."unreachableAt" IS NULL
               AND o."needsReviewAt" IS NULL
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
-              AND (
-                (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
-                OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
-                OR ${this.recallTaskSql}
-              )
+              AND ${this.statusDueSql}
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
               AND (o."confirmedAt" IS NULL OR ${this.recallTaskSql})
@@ -995,11 +984,7 @@ export class ConfirmationClaimService {
               AND o."unreachableAt" IS NULL
               AND o."needsReviewAt" IS NULL
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
-              AND (
-                (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
-                OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
-                OR ${this.recallTaskSql}
-              )
+              AND ${this.statusDueSql}
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
               AND (o."confirmedAt" IS NULL OR ${this.recallTaskSql})
@@ -1119,7 +1104,10 @@ export class ConfirmationClaimService {
                        AND s."needsReviewAt" IS NULL
                        AND s.id <> p.id
                        ${this.boutiqueSqlInline('s', args.prefs)}
-                       AND (s.status = 'PENDING' OR (s.status = 'POSTPONED' AND s."callbackAt" <= ${this.sqlNow}))
+                       AND (
+                         (s.status = 'PENDING' AND (s."callbackAt" IS NULL OR s."callbackAt" <= ${this.sqlNow}))
+                         OR (s.status = 'POSTPONED' AND (s."callbackAt" IS NULL OR s."callbackAt" <= ${this.sqlNow}))
+                       )
                        AND s."customerPhone" LIKE '%' || right(regexp_replace(p.customer_phone, '[^0-9]', '', 'g'), 8) || '%'
                      LIMIT 20
                    ) sb
@@ -1484,10 +1472,7 @@ export class ConfirmationClaimService {
         needsReviewAt: null,
         id: { not: args.primaryOrderId },
         ...this.boutiqueWhere(args.prefs),
-        OR: [
-          { status: OrderStatus.PENDING },
-          { status: OrderStatus.POSTPONED, callbackAt: { lte: new Date() } },
-        ],
+        AND: [claimableStatusDueWhere()],
         customerPhone: { contains: args.phoneNormalized.slice(-8) },
       },
       select: { id: true, customerPhone: true },

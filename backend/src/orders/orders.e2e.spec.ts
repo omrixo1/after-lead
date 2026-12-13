@@ -244,6 +244,65 @@ describe('Orders API', () => {
     expect(history[0]?.toStatus).toBe('CONFIRMED')
   })
 
+  it('PATCH status POSTPONED without callbackAt gets a default callbackAt', async () => {
+    const pending = await prisma.order.create({
+      data: {
+        tenantId: tenantA,
+        source: 'manual',
+        status: OrderStatus.PENDING,
+        total: 10,
+        customerName: 'Postpone',
+        customerPhone: '22111999',
+        lines: [],
+      },
+    })
+    try {
+      const res = await call(
+        'PATCH',
+        `/orders/${pending.id}/status`,
+        { status: 'POSTPONED' },
+        tokenA,
+      )
+      expect(res.status).toBe(200)
+      const row = await prisma.order.findUniqueOrThrow({ where: { id: pending.id } })
+      expect(row.status).toBe(OrderStatus.POSTPONED)
+      expect(row.callbackAt).not.toBeNull()
+      expect(row.callbackAt!.getTime()).toBeGreaterThan(Date.now() - 60_000)
+    } finally {
+      await prisma.order.delete({ where: { id: pending.id } }).catch(() => undefined)
+    }
+  })
+
+  it('PATCH status POSTPONED with callbackAt keeps clamped time', async () => {
+    const pending = await prisma.order.create({
+      data: {
+        tenantId: tenantA,
+        source: 'manual',
+        status: OrderStatus.PENDING,
+        total: 10,
+        customerName: 'PostponeCustom',
+        customerPhone: '22111998',
+        lines: [],
+      },
+    })
+    const target = new Date(Date.now() + 2 * 60 * 60_000)
+    try {
+      const res = await call(
+        'PATCH',
+        `/orders/${pending.id}/status`,
+        { status: 'POSTPONED', callbackAt: target.toISOString() },
+        tokenA,
+      )
+      expect(res.status).toBe(200)
+      const row = await prisma.order.findUniqueOrThrow({ where: { id: pending.id } })
+      expect(row.callbackAt).not.toBeNull()
+      // Clamped into call hours — still near the requested window (±3h slack).
+      expect(Math.abs(row.callbackAt!.getTime() - target.getTime())).toBeLessThan(3 * 60 * 60_000)
+    } finally {
+      await prisma.order.delete({ where: { id: pending.id } }).catch(() => undefined)
+    }
+  })
+
   it('address: délégation of the gouvernorat + details saved and read back; wrong pair and bad zip refused', async () => {
     const bad = await call('PATCH', `/orders/${orderA}/address`, { shippingGov: 'Ariana', shippingCity: 'La Marsa' }, tokenA)
     expect(bad.status).toBe(400)

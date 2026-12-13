@@ -990,6 +990,8 @@ export class OrdersService {
     reason?: string
     source?: TransitionSource
     returnDecisions?: ReturnLineDecision[]
+    /** ISO callback when postponing (Reporter sheet). */
+    callbackAt?: string | null
   }) {
     const result = await perfStep('status.transition', () => this.transitions.transition(args.id, args.toStatus, {
       tenantId: args.tenantId,
@@ -1002,6 +1004,7 @@ export class OrdersService {
       reason: args.reason,
       source: args.source ?? 'table',
       returnDecisions: args.returnDecisions,
+      callbackAt: args.callbackAt,
     }))
     const updated = await perfStep('status.reload', () => this.prisma.order.findFirstOrThrow({
       where: { id: result.orderId, tenantId: args.tenantId },
@@ -1027,6 +1030,8 @@ export class OrdersService {
     actorUserId: string
     actorRole?: MembershipRole | null
     reason?: string
+    /** Shared callback for bulk POSTPONED (Reporter sheet once for the batch). */
+    callbackAt?: string | null
   }): Promise<{ results: BulkStatusResult[]; ok: number; failed: number }> {
     const ids = [...new Set(args.ids.filter((id) => typeof id === 'string' && id))]
     if (!ids.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
@@ -1043,6 +1048,7 @@ export class OrdersService {
           reason: args.reason,
           source: 'bulk',
           stockSettings,
+          callbackAt: args.callbackAt,
         })
         return {
           id,

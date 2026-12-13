@@ -2195,6 +2195,45 @@ describe('Confirmation queue', () => {
     })
   })
 
+  it('POSTPONED with null callbackAt is claimable (safety net)', async () => {
+    const order = await seedOrder(tenantId)
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { status: OrderStatus.POSTPONED, callbackAt: null },
+    })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('POST', '/confirmation/release-locks', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    expect(next.status).toBeLessThan(300)
+    expect((next.body.order as { id: string } | null)?.id).toBe(order.id)
+  })
+
+  it('nav-badge dueNow matches claimable pool for the agent', async () => {
+    const due = await seedOrder(tenantId)
+    await prisma.order.update({
+      where: { id: due.id },
+      data: { status: OrderStatus.POSTPONED, callbackAt: null },
+    })
+    const later = await seedOrder(tenantId)
+    await prisma.order.update({
+      where: { id: later.id },
+      data: {
+        status: OrderStatus.POSTPONED,
+        callbackAt: new Date(Date.now() + 3 * 60 * 60_000),
+      },
+    })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('POST', '/confirmation/release-locks', undefined, agentAToken)
+
+    const badge = await call('GET', '/confirmation/nav-badge', undefined, agentAToken)
+    expect(badge.status).toBe(200)
+    expect(Number(badge.body.dueNow)).toBeGreaterThanOrEqual(1)
+    expect(Number(badge.body.scheduledLater)).toBeGreaterThanOrEqual(1)
+
+    const stats = await call('GET', '/confirmation/stats', undefined, agentAToken)
+    expect(Number(stats.body.waiting)).toBe(Number(badge.body.dueNow))
+  })
+
   // silence unused if tree-shaken
   void agentAId
   void agentBId

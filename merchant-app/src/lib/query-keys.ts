@@ -84,6 +84,8 @@ export const queryKeys = {
     expeditionPage: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'expeditionPage'] as const,
     /** Sidebar badge for Expédition (late + today's to-dos). */
     shipBadge: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'shipBadge'] as const,
+    /** Sidebar badge for Confirmation (dueNow / later / blocked). */
+    confirmBadge: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'confirmBadge'] as const,
     shipHistory: (scope: QueryScope, q: string, manifestId: string | null) =>
       ['orders', ...scopePrefix(scope), 'shipHistory', q, manifestId] as const,
     /** Orders waiting at the pack station; under `orders` so order SSE events refresh it. */
@@ -218,7 +220,14 @@ export const queryKeys = {
 export const PERSISTABLE_QUERY_ROOTS = new Set(['config', 'dashboard', 'stock', 'manifests', 'reports', 'finance'])
 
 /** `orders` is persisted per list view only: details and live pack queues stay in memory. */
-const PERSISTABLE_ORDER_VIEWS = new Set(['list', 'counts', 'pickBoard', 'expeditionPage', 'shipBadge'])
+const PERSISTABLE_ORDER_VIEWS = new Set([
+  'list',
+  'counts',
+  'pickBoard',
+  'expeditionPage',
+  'shipBadge',
+  'confirmBadge',
+])
 
 export function isPersistableQueryKey(queryKey: readonly unknown[]): boolean {
   const root = queryKey[0]

@@ -271,6 +271,20 @@ export function resolveRelanceDelayAt(
 }
 
 /**
+ * Default callback when status → POSTPONED without an explicit datetime
+ * (API / bulk / drawer safety net): first step of the relance plan, else +1h.
+ */
+export function defaultPostponeCallbackAt(
+  settings: TenantConfirmationSettingsDto,
+  now = new Date(),
+): Date {
+  const plan = normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan())
+  const first = plan.attempts.find((a) => a.attempt === 1) ?? plan.attempts[0]
+  if (first) return resolveRelanceDelayAt(first, now, settings)
+  return resolveRecallAt(undefined, undefined, now, settings)
+}
+
+/**
  * Apply outcome minimum delay: next call = max(plan delay, outcome minimum).
  */
 export function applyOutcomeMinimumDelay(

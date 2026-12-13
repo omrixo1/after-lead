@@ -93,6 +93,7 @@ import { scanLockCancelText, scanLockText } from '@/pages/orders/label-scan-view
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { CreateOrderDialog } from '@/pages/orders/CreateOrderDialog'
+import { PostponeSheet } from '@/pages/orders/PostponeSheet'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import {
@@ -1768,6 +1769,12 @@ export function OrdersRichPage() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [reloading, setReloading] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null)
+  /** Reporter sheet: one or many order ids + list/drawer/bulk source. */
+  const [postponeDraft, setPostponeDraft] = useState<{
+    ids: string[]
+    source: 'table' | 'drawer' | 'bulk'
+  } | null>(null)
+  const [postponeBusy, setPostponeBusy] = useState(false)
   const [updatedAtMs, setUpdatedAtMs] = useState(() => Date.now())
   const [autoAdvance] = useState(true)
   const [drawerNotes, setDrawerNotes] = useState('')
@@ -3092,8 +3099,12 @@ export function OrdersRichPage() {
   }
 
   /** Bulk status: rows leave the tab at once, one request, one list refresh; rollback + toast on error. */
-  async function runBulkStatus(ids: string[], apiStatus: OrderStatusApi) {
+  async function runBulkStatus(ids: string[], apiStatus: OrderStatusApi, callbackAt?: string | null) {
     if (!token || ids.length === 0) return
+    if (apiStatus === 'POSTPONED' && !callbackAt) {
+      setPostponeDraft({ ids, source: 'bulk' })
+      return
+    }
     const ui = API_TO_UI_STATUS[apiStatus] as Status | undefined
     if (!ui) return
     const previous = new Map(
@@ -3102,7 +3113,9 @@ export function OrdersRichPage() {
     const snapshot = moveRowsOptimistic(ids.map((id) => ({ id, from: previous.get(id) ?? null, to: apiStatus })))
     const toastId = toast.loading(t('ordersUi.bulkStatusRunning', { count: ids.length }))
     try {
-      const res = await bulkPatchOrderStatus(token, ids, apiStatus)
+      const res = await bulkPatchOrderStatus(token, ids, apiStatus, undefined, {
+        callbackAt: callbackAt ?? undefined,
+      })
       const applied = new Map<string, Status>()
       const refused: string[] = []
       for (const r of res.results) {
@@ -3169,6 +3182,7 @@ export function OrdersRichPage() {
     status: Status,
     source: 'table' | 'drawer' | 'bulk' = 'table',
     reason?: string,
+    callbackAt?: string | null,
   ) {
     if (!token) return
     const apiStatus = UI_TO_API_STATUS[status] as OrderStatusApi | undefined
@@ -3177,6 +3191,10 @@ export function OrdersRichPage() {
       const order = orders.find((o) => o.internalId === internalId)
       if (!order) return
       openReturnDialog([{ order }], 'single')
+      return
+    }
+    if (status === 'rescheduled' && !callbackAt) {
+      setPostponeDraft({ ids: [internalId], source })
       return
     }
     const shown = source === 'drawer' ? undefined : orders.find((o) => o.internalId === internalId)
@@ -3198,6 +3216,7 @@ export function OrdersRichPage() {
         source,
         ...cod,
         expectedStatus,
+        callbackAt: callbackAt ?? undefined,
       })
       if (res.appliedStatus && res.appliedStatus !== apiStatus) {
         // The server put the order elsewhere (« En attente de stock »): move it where it really is.
@@ -3225,10 +3244,27 @@ export function OrdersRichPage() {
     apiStatus: OrderStatusApi,
     source: 'table' | 'drawer' | 'bulk' = 'table',
     reason?: string,
+    callbackAt?: string | null,
   ) {
     const ui = API_TO_UI_STATUS[apiStatus] as Status | undefined
     if (!ui) return
-    await setStatus(internalId, ui, source, reason)
+    await setStatus(internalId, ui, source, reason, callbackAt)
+  }
+
+  async function confirmPostpone(callbackAtIso: string) {
+    if (!token || !postponeDraft?.ids.length) return
+    const { ids, source } = postponeDraft
+    setPostponeBusy(true)
+    try {
+      if (ids.length === 1) {
+        await applyApiStatus(ids[0]!, 'POSTPONED', source, undefined, callbackAtIso)
+      } else {
+        await runBulkStatus(ids, 'POSTPONED', callbackAtIso)
+      }
+      setPostponeDraft(null)
+    } finally {
+      setPostponeBusy(false)
+    }
   }
 
   function executeOrderAction(
@@ -3255,9 +3291,7 @@ export function OrdersRichPage() {
         if (source !== 'bulk' && autoAdvance) advancePending(orderId)
         return
       case 'postpone': {
-        const reason = window.prompt(t('ordersUi.postponeReasonPrompt')) ?? undefined
-        void applyApiStatus(orderId, 'POSTPONED', source, reason || undefined)
-        if (source !== 'bulk' && autoAdvance) advancePending(orderId)
+        setPostponeDraft({ ids: [orderId], source })
         return
       }
       case 'cancel': {
@@ -3338,6 +3372,10 @@ export function OrdersRichPage() {
         )
         return
       default:
+        if (action.toStatus === 'POSTPONED') {
+          setPostponeDraft({ ids: [orderId], source })
+          return
+        }
         if (action.toStatus) void applyApiStatus(orderId, action.toStatus, source)
         return
     }
@@ -3403,6 +3441,10 @@ export function OrdersRichPage() {
     }
     if (action.id === 'open_ship') {
       navigate('/app/orders/expedition')
+      return
+    }
+    if (action.id === 'postpone') {
+      setPostponeDraft({ ids, source: 'bulk' })
       return
     }
     const bulkStatus = bulkStatusForAction(action, {
@@ -4845,8 +4887,7 @@ export function OrdersRichPage() {
         if (autoAdvance) advancePending(current.internalId)
       } else if (event.key === 'r' || event.key === 'R') {
         event.preventDefault()
-        void setStatus(current.internalId, 'rescheduled')
-        if (autoAdvance) advancePending(current.internalId)
+        setPostponeDraft({ ids: [current.internalId], source: 'drawer' })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -6662,6 +6703,15 @@ export function OrdersRichPage() {
         onConfirm={() => pendingDelete && void removeIds(pendingDelete)}
       />
 
+      <PostponeSheet
+        open={postponeDraft != null}
+        onOpenChange={(open) => {
+          if (!open) setPostponeDraft(null)
+        }}
+        settings={confSettingsQ.data}
+        busy={postponeBusy}
+        onConfirm={(iso) => void confirmPostpone(iso)}
+      />
       <CreateOrderDialog
         open={createOpen}
         onOpenChange={setCreateOpen}

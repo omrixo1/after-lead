@@ -3368,6 +3368,7 @@ export function ConfirmationQueuePage() {
           idle={idle}
           waiting={stats.waiting}
           nextCallbackAt={stats.nextCallbackAt}
+          nextCallbackRef={stats.nextCallbackRef}
           hasConnectedStore={stats.hasConnectedStore}
           closedLabel={closedLabel}
           busy={busy}
@@ -4265,6 +4266,7 @@ function QueueIdlePanel({
   idle,
   waiting,
   nextCallbackAt,
+  nextCallbackRef,
   hasConnectedStore,
   closedLabel,
   busy,
@@ -4275,6 +4277,7 @@ function QueueIdlePanel({
   idle: QueueIdle | null
   waiting: number
   nextCallbackAt: string | null | undefined
+  nextCallbackRef?: string | null
   hasConnectedStore: boolean | undefined
   closedLabel: string
   busy: boolean
@@ -4349,6 +4352,7 @@ function QueueIdlePanel({
     )
   }
   const callbackAt = formatCallbackHint(nextCallbackAt)
+  const ref = nextCallbackRef?.trim() || null
   return (
     <div className={shell}>
       <Check className="mb-3 size-8 text-success-strong" />
@@ -4362,9 +4366,11 @@ function QueueIdlePanel({
         </p>
       ) : (
         <p className={cn(desc, dt.nums)}>
-          {callbackAt
-            ? t('confirmationQueue.empty.nextCallback', { time: callbackAt })
-            : t('confirmationQueue.empty.desc')}
+          {callbackAt && ref
+            ? t('confirmationQueue.empty.nextCallbackWithRef', { time: callbackAt, ref })
+            : callbackAt
+              ? t('confirmationQueue.empty.nextCallback', { time: callbackAt })
+              : t('confirmationQueue.empty.desc')}
         </p>
       )}
     </div>

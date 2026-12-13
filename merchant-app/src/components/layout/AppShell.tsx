@@ -79,6 +79,7 @@ import { markNavCommitted, usePendingLocation } from '@/lib/nav-pending'
 import { prefetchRoute } from '@/lib/route-prefetch'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchUnmappedCount } from '@/lib/inventory-api'
+import { fetchConfirmationNavBadge } from '@/lib/confirmation-api'
 import { fetchExpeditionNavBadge } from '@/lib/expedition-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
 import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
@@ -446,6 +447,8 @@ export function AppShell() {
   )
   const countsQ = useOrderCountsQuery(token, queryScope, countsFilters, canSee('orders.view'))
   const canExpeditionBadge = canSee('manifests.view') || canSee('delivery.manage') || canSee('orders.manage')
+  const canConfirmBadge =
+    canSee('confirmation.view') || canSee('confirmation.view_assigned') || canSee('supervision.view')
   const shipBadgeQ = useQuery({
     queryKey: queryScope
       ? [...queryKeys.orders.shipBadge(queryScope), storeId ?? 'all']
@@ -455,10 +458,23 @@ export function AppShell() {
     staleTime: 15_000,
     refetchOnWindowFocus: true,
   })
-  // Badges follow order changes from ANY page: recount + expedition badge only (never station/index storms).
+  const confirmBadgeQ = useQuery({
+    queryKey: queryScope
+      ? queryKeys.orders.confirmBadge(queryScope)
+      : ['orders', 'confirmBadge', 'idle'],
+    queryFn: () => fetchConfirmationNavBadge(token!),
+    enabled: Boolean(token && queryScope && canConfirmBadge),
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  })
+  // Badges follow order changes from ANY page: recount + expedition/confirm badges only (never station/index storms).
+  const softKeys = [
+    ...(canExpeditionBadge ? (['shipBadge'] as const) : []),
+    ...(canConfirmBadge ? (['confirmBadge'] as const) : []),
+  ]
   useOrdersSse(token, canSee('orders.view') ? queryScope : null, {
     countsOnly: true,
-    softKeys: canExpeditionBadge ? ['shipBadge'] : undefined,
+    softKeys: softKeys.length ? [...softKeys] : undefined,
   })
   const flowBadges = useMemo(() => {
     const step = (s: OrderFlowStep, key: MessageKey) => {
@@ -482,12 +498,24 @@ export function AppShell() {
         : b
           ? { value: null, label: t('exp.badge.tooltip.zero') }
           : none
+    const c = confirmBadgeQ.data
+    const toConfirm =
+      c != null
+        ? {
+            value: badgeCount(c.dueNow),
+            label: t('nav.badge.confirmation.tooltip', {
+              due: c.dueNow,
+              later: c.scheduledLater,
+              blocked: c.blocked,
+            }),
+          }
+        : step('toCall', 'nav.badge.toConfirm')
     return {
-      toConfirm: step('toCall', 'nav.badge.toConfirm'),
+      toConfirm,
       toPack: parcelOnly ? none : step('toPack', 'nav.badge.toPack'),
       shipping,
     }
-  }, [countsQ.data, parcelOnly, shipBadgeQ.data, t])
+  }, [countsQ.data, parcelOnly, shipBadgeQ.data, confirmBadgeQ.data, t])
   const itemBadge = (item: MerchantNavItem): string | null =>
     item.badge === 'unmapped'
       ? badgeCount(unmappedCount)
@@ -499,7 +527,11 @@ export function AppShell() {
             ? flowBadges.shipping.value
             : null
   const itemBadgeLabel = (item: MerchantNavItem): string | undefined =>
-    item.id === 'shipping.ship' ? flowBadges.shipping.label : undefined
+    item.id === 'shipping.ship'
+      ? flowBadges.shipping.label
+      : item.id === 'orders.confirmation'
+        ? flowBadges.toConfirm.label
+        : undefined
 
   const renderItems = (items: MerchantNavItem[]) =>
     items.map((item) => {

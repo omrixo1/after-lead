@@ -959,10 +959,27 @@ export class DashboardService {
         ) FROM filtered),
         'queue', (SELECT row_to_json(q) FROM (
           SELECT
-            json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'PENDING'),
-              'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'PENDING')) AT TIME ZONE 'UTC') AS "toConfirm",
-            json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'POSTPONED' AND o."callbackAt" <= ${endOfToday}),
-              'oldest', (MIN(o."callbackAt") FILTER (WHERE o."status" = 'POSTPONED' AND o."callbackAt" <= ${endOfToday})) AT TIME ZONE 'UTC') AS "rescheduled",
+            -- Due now (shared claimable predicate): NULL callbackAt counts as due.
+            json_build_object('n', COUNT(*) FILTER (
+                WHERE o."status" = 'PENDING'
+                  AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${now})
+                  AND o."unreachableAt" IS NULL AND o."needsReviewAt" IS NULL
+              ),
+              'oldest', (MIN(o."createdAt") FILTER (
+                WHERE o."status" = 'PENDING'
+                  AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${now})
+                  AND o."unreachableAt" IS NULL AND o."needsReviewAt" IS NULL
+              )) AT TIME ZONE 'UTC') AS "toConfirm",
+            json_build_object('n', COUNT(*) FILTER (
+                WHERE o."status" = 'POSTPONED'
+                  AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${endOfToday})
+                  AND o."unreachableAt" IS NULL AND o."needsReviewAt" IS NULL
+              ),
+              'oldest', (MIN(LEAST(o."callbackAt", o."updatedAt")) FILTER (
+                WHERE o."status" = 'POSTPONED'
+                  AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${endOfToday})
+                  AND o."unreachableAt" IS NULL AND o."needsReviewAt" IS NULL
+              )) AT TIME ZONE 'UTC') AS "rescheduled",
             json_build_object('n', COUNT(*) FILTER (WHERE o."status" IN ('AWAITING_STOCK', 'AWAITING_PARCEL')),
               'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" IN ('AWAITING_STOCK', 'AWAITING_PARCEL'))) AT TIME ZONE 'UTC') AS "awaitingStock",
             json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'READY_TO_SHIP'),

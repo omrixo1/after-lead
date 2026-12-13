@@ -41,6 +41,7 @@
     "dev:doctor": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/dev-doctor.ts",
     "backfill:pick-tasks": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/backfill-pick-tasks.ts",
     "repair:orphan-fulfillment": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/repair-orphan-fulfillment.ts",
+    "repair:postponed-null-callback": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/repair-postponed-null-callback.ts",
     "encrypt:scan-tokens": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/encrypt-order-scan-tokens.ts",
     "shipper:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/shipper-smoke.ts",
     "intigo:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/intigo-smoke.ts",

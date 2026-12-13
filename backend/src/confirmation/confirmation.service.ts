@@ -63,12 +63,21 @@ import {
   defaultRelancePlan,
   normalizeRelancePlan,
   packCallOutcomeStorage,
+  defaultPostponeCallbackAt,
   planClientReportCap,
   planNoContactFromRelance,
   unpackCallOutcomeStorage,
   type RelancePlan,
   type RelanceWho,
 } from './relance-plan'
+import {
+  blockedNeedsReviewWhere,
+  claimableBaseWhere,
+  claimableOrderWhere,
+  claimableStatusDueWhere,
+  isStatusDueNow,
+  scheduledLaterWhere,
+} from './confirmation-claimable'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { StoreAccessService } from '../common/tenant/store-access.service'
@@ -552,6 +561,7 @@ export class ConfirmationService {
           confirmedToday: number
           connectedStores: number
           nextCallbackAt: Date | null
+          nextCallbackRef: string | null
           callbacksOverdue: number
           callbacksDueNextHour: number
         }>
@@ -589,12 +599,26 @@ export class ConfirmationService {
             LIMIT 1
           ) AS "nextCallbackAt",
           (
+            SELECT o."externalNumber" FROM "Order" o
+            WHERE o."tenantId" = ${tenantId}
+              AND o."isCod" = true
+              AND o."unreachableAt" IS NULL
+              AND o."callbackAt" IS NOT NULL
+              AND o."callbackAt" > ${now}
+              AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+              ${storeCond}
+            ORDER BY o."callbackAt" ASC
+            LIMIT 1
+          ) AS "nextCallbackRef",
+          (
             SELECT COUNT(*)::int FROM "Order" o
             WHERE o."tenantId" = ${tenantId}
               AND o."isCod" = true
-              AND o."callbackAt" IS NOT NULL
-              AND o."callbackAt" <= ${now}
-              AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+              AND (
+                o."callbackAt" IS NULL AND o.status = 'POSTPONED'::"OrderStatus"
+                OR (o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${now}
+                    AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus"))
+              )
               ${storeCond}
           ) AS "callbacksOverdue",
           (
@@ -615,6 +639,7 @@ export class ConfirmationService {
       confirmedToday: 0,
       connectedStores: 0,
       nextCallbackAt: null,
+      nextCallbackRef: null,
       callbacksOverdue: 0,
       callbacksDueNextHour: 0,
     }
@@ -632,8 +657,67 @@ export class ConfirmationService {
       dailyGoal: membership.dailyConfirmationGoal,
       hasConnectedStore: (Number(row.connectedStores) || 0) > 0,
       nextCallbackAt: row.nextCallbackAt ? new Date(row.nextCallbackAt).toISOString() : null,
+      nextCallbackRef: row.nextCallbackRef ? String(row.nextCallbackRef) : null,
       callbacksOverdue: Number(row.callbacksOverdue) || 0,
       callbacksDueNextHour: Number(row.callbacksDueNextHour) || 0,
+    }
+  }
+
+  /**
+   * Sidebar confirmation badge for the current agent:
+   * dueNow (claimable) · scheduledLater · blocked (needsReview / live lock).
+   */
+  async navBadge(tenantId: string, agentUserId: string) {
+    const prefs = await this.getPrefsCached(tenantId, agentUserId)
+    await this.releaseExpiredLocksThrottled()
+    const now = new Date()
+    const boutiqueExtra: Prisma.OrderWhereInput[] = []
+    if (prefs.boutiqueIds) boutiqueExtra.push({ boutiqueId: { in: prefs.boutiqueIds } })
+    else if (prefs.boutiqueId) boutiqueExtra.push({ boutiqueId: prefs.boutiqueId })
+
+    const dueNow = await this.countEligible(tenantId, agentUserId, prefs, { skipSweep: true })
+
+    const laterWhere: Prisma.OrderWhereInput = {
+      AND: [
+        { tenantId },
+        { isCod: true },
+        claimableBaseWhere(),
+        scheduledLaterWhere(now),
+        ...boutiqueExtra,
+      ],
+    }
+    const blockedReviewWhere: Prisma.OrderWhereInput = {
+      AND: [{ tenantId }, { isCod: true }, blockedNeedsReviewWhere(), ...boutiqueExtra],
+    }
+    const lockedWhere: Prisma.OrderWhereInput = {
+      AND: [
+        claimableOrderWhere(tenantId, now, boutiqueExtra),
+        {
+          confirmationLock: {
+            is: { expiresAt: { gt: now }, agentUserId: { not: agentUserId } },
+          },
+        },
+      ],
+    }
+
+    const [scheduledLater, blockedReview, lockedByOther] = await Promise.all([
+      this.prisma.order.count({ where: laterWhere }),
+      this.prisma.order.count({ where: blockedReviewWhere }),
+      this.prisma.order.count({ where: lockedWhere }),
+    ])
+
+    const next = await this.prisma.order.findFirst({
+      where: laterWhere,
+      select: { callbackAt: true, externalNumber: true },
+      orderBy: { callbackAt: 'asc' },
+    })
+
+    return {
+      dueNow,
+      scheduledLater,
+      blocked: blockedReview + lockedByOther,
+      nextCallbackAt: next?.callbackAt?.toISOString() ?? null,
+      nextCallbackRef: next?.externalNumber ?? null,
     }
   }
 
@@ -2524,9 +2608,17 @@ export class ConfirmationService {
         if (target === 'AWAITING_STOCK') {
           nextStatus = OrderStatus.AWAITING_STOCK
           confirmedAt = now
-        } else if (target === 'POSTPONED') nextStatus = OrderStatus.POSTPONED
-        else nextStatus = OrderStatus.CONFIRMED
-        callbackAt = null
+          callbackAt = null
+        } else if (target === 'POSTPONED') {
+          nextStatus = OrderStatus.POSTPONED
+          callbackAt = resolveRecallAt(args.recallPreset, args.callbackAt, now, settings)
+          if (!args.recallPreset && !args.callbackAt) {
+            callbackAt = defaultPostponeCallbackAt(settings, now)
+          }
+        } else {
+          nextStatus = OrderStatus.CONFIRMED
+          callbackAt = null
+        }
         confirmed =
           nextStatus === OrderStatus.CONFIRMED || nextStatus === OrderStatus.AWAITING_STOCK
         break
@@ -3751,28 +3843,37 @@ export class ConfirmationService {
     const now = new Date()
     const hourAhead = new Date(now.getTime() + 60 * 60 * 1000)
     const take = Math.min(100, Math.max(1, opts?.take ?? 80))
+    const boutiqueExtra: Prisma.OrderWhereInput[] = []
+    if (opts?.boutiqueIds) boutiqueExtra.push({ boutiqueId: { in: opts.boutiqueIds } })
+    else if (opts?.boutiqueId) boutiqueExtra.push({ boutiqueId: opts.boutiqueId })
 
     const rows = await this.prisma.order.findMany({
       where: {
-        tenantId,
-        isCod: true,
-        unreachableAt: null,
-        callbackAt: { not: null },
-        status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
-        ...(opts?.boutiqueIds
-          ? { boutiqueId: { in: opts.boutiqueIds } }
-          : opts?.boutiqueId
-            ? { boutiqueId: opts.boutiqueId }
-            : {}),
-        ...(opts?.scheduledByUserId
-          ? {
-              confirmationAttempts: {
-                some: { agentUserId: opts.scheduledByUserId, undoneAt: null },
-              },
-            }
-          : {}),
+        AND: [
+          { tenantId },
+          { isCod: true },
+          claimableBaseWhere(),
+          {
+            status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
+            OR: [
+              { callbackAt: { not: null } },
+              // Stuck POSTPONED without callback — show as overdue on the calendar.
+              { status: OrderStatus.POSTPONED, callbackAt: null },
+            ],
+          },
+          ...boutiqueExtra,
+          ...(opts?.scheduledByUserId
+            ? [
+                {
+                  confirmationAttempts: {
+                    some: { agentUserId: opts.scheduledByUserId, undoneAt: null },
+                  },
+                } satisfies Prisma.OrderWhereInput,
+              ]
+            : []),
+        ],
       },
-      orderBy: { callbackAt: 'asc' },
+      orderBy: [{ callbackAt: 'asc' }, { updatedAt: 'asc' }],
       take,
       select: {
         id: true,
@@ -3814,7 +3915,8 @@ export class ConfirmationService {
       users.map((u) => [u.id, u.fullName?.trim() || u.email?.split('@')[0] || 'Agent']),
     )
 
-    const overdue = rows.filter((r) => r.callbackAt && r.callbackAt <= now).length
+    const isOverdue = (at: Date | null) => !at || at <= now
+    const overdue = rows.filter((r) => isOverdue(r.callbackAt)).length
     const dueNextHour = rows.filter(
       (r) => r.callbackAt && r.callbackAt > now && r.callbackAt <= hourAhead,
     ).length
@@ -3824,17 +3926,18 @@ export class ConfirmationService {
       dueNextHour,
       items: rows.map((r) => {
         const last = r.confirmationAttempts[0]
+        const at = r.callbackAt ?? now
         return {
           id: r.id,
           externalNumber: r.externalNumber,
           customerName: r.customerName,
           phone: formatTnPhoneDisplay(r.customerPhone),
-          callbackAt: r.callbackAt!.toISOString(),
+          callbackAt: at.toISOString(),
           attemptCount: r.attemptCount,
           total: Number(r.total),
           currency: r.currency,
           status: r.status,
-          overdue: r.callbackAt! <= now,
+          overdue: isOverdue(r.callbackAt),
           scheduledByUserId: last?.agentUserId ?? null,
           scheduledByName: last?.agentUserId
             ? nameById.get(last.agentUserId) ?? null
@@ -3882,15 +3985,7 @@ export class ConfirmationService {
           { boutique: { confirmationBy: { not: 'PROVIDER' } } },
         ],
       },
-      {
-        OR: [
-          {
-            status: OrderStatus.PENDING,
-            OR: [{ callbackAt: null }, { callbackAt: { lte: now } }],
-          },
-          { status: OrderStatus.POSTPONED, callbackAt: { lte: now } },
-        ],
-      },
+      claimableStatusDueWhere(now),
     ]
     if (lockedIds.length) and.push({ id: { notIn: lockedIds } })
 
@@ -4045,7 +4140,7 @@ export class ConfirmationService {
     await this.claim.releaseExpired()
   }
 
-  /** Même règle que eligibleWhere : PENDING sans rappel futur, ou rappel dû. */
+  /** Même règle que eligibleWhere : PENDING/POSTPONED sans rappel futur, ou rappel dû. */
   private isStillQueueEligible(order: {
     status: OrderStatus
     callbackAt: Date | null
@@ -4054,16 +4149,7 @@ export class ConfirmationService {
     scheduleReleasedAt?: Date | null
     recallBeforeShip?: boolean
   }): boolean {
-    if (order.needsReviewAt) return false
-    const now = new Date()
-    if (order.status === OrderStatus.CONFIRMED) return isRecallTask(order, now)
-    if (order.status === OrderStatus.PENDING) {
-      return !order.callbackAt || order.callbackAt <= now
-    }
-    if (order.status === OrderStatus.POSTPONED) {
-      return Boolean(order.callbackAt && order.callbackAt <= now)
-    }
-    return false
+    return isStatusDueNow(order)
   }
 
   /**

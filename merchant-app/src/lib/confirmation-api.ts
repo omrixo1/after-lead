@@ -257,10 +257,19 @@ export type ConfirmationSessionState = {
     dailyGoal: number
     hasConnectedStore: boolean
     nextCallbackAt: string | null
+    nextCallbackRef?: string | null
     callbacksOverdue?: number
     callbacksDueNextHour?: number
   }
   currentOrderId: string | null
+}
+
+export type ConfirmationNavBadge = {
+  dueNow: number
+  scheduledLater: number
+  blocked: number
+  nextCallbackAt: string | null
+  nextCallbackRef: string | null
 }
 
 export type ScheduledCallbackItem = {
@@ -428,6 +437,10 @@ export type OutcomeResponse = ConfirmationNextResponse & {
   prefetchedOrderId?: string | null
   /** True when clientMutationId matched a prior durable attempt. */
   replayed?: boolean
+}
+
+export function fetchConfirmationNavBadge(token: string) {
+  return apiFetch<ConfirmationNavBadge>('/confirmation/nav-badge', { token })
 }
 
 export function fetchConfirmationSession(token: string) {

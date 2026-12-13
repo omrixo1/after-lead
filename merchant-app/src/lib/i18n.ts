@@ -1734,6 +1734,8 @@ const messages = {
     'nav.openMenu': 'Ouvrir le menu',
     'nav.closeMenu': 'Fermer le menu',
     'nav.badge.toConfirm': '{n} à confirmer',
+    'nav.badge.confirmation.tooltip':
+      '{due} à appeler maintenant · {later} programmées plus tard · {blocked} bloquées (verrou / revue)',
     'nav.badge.toPack': '{n} à emballer',
     'nav.badge.toLabel': '{n} à étiqueter',
     'nav.badge.readyForCourier': '{n} prêtes pour le livreur',
@@ -5086,6 +5088,8 @@ const messages = {
     'nav.openMenu': 'Open menu',
     'nav.closeMenu': 'Close menu',
     'nav.badge.toConfirm': '{n} to confirm',
+    'nav.badge.confirmation.tooltip':
+      '{due} to call now · {later} scheduled later · {blocked} blocked (lock / review)',
     'nav.badge.toPack': '{n} to pack',
     'nav.badge.toLabel': '{n} to label',
     'nav.badge.readyForCourier': '{n} ready for the courier',
@@ -8434,6 +8438,8 @@ const messages = {
     'nav.openMenu': 'فتح القائمة',
     'nav.closeMenu': 'إغلاق القائمة',
     'nav.badge.toConfirm': '{n} بانتظار التأكيد',
+    'nav.badge.confirmation.tooltip':
+      '{due} للاتصال الآن · {later} مجدولة لاحقاً · {blocked} محظورة (قفل / مراجعة)',
     'nav.badge.toPack': '{n} بانتظار التغليف',
     'nav.badge.toLabel': '{n} بانتظار الملصق',
     'nav.badge.readyForCourier': '{n} جاهزة للمندوب',

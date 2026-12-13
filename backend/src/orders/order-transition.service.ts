@@ -22,6 +22,14 @@ import { InventorySettingsService } from '../inventory/inventory-settings.servic
 import { StockService } from '../inventory/stock.service'
 import { WmsPrepackService } from '../inventory/wms-prepack.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { DEFAULT_CONFIRMATION_SETTINGS } from '../confirmation/confirmation.types'
+import { normalizeCallHoursFields, toCallHours } from '../confirmation/confirmation-schedule'
+import {
+  defaultPostponeCallbackAt,
+  defaultRelancePlan,
+  normalizeRelancePlan,
+  unpackCallOutcomeStorage,
+} from '../confirmation/relance-plan'
 import { UpsellPointsService } from '../confirmation/upsell-points.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
 import { assertZoneComplete } from './delegation-guard'
@@ -807,6 +815,15 @@ export class OrderTransitionService implements OnModuleInit {
         patch.confirmedAt = new Date()
       }
     }
+    if (appliedStatus === OrderStatus.POSTPONED) {
+      const raw =
+        ctx.callbackAt !== undefined
+          ? ctx.callbackAt
+          : patch.callbackAt !== undefined
+            ? (patch.callbackAt as Date | string | null)
+            : undefined
+      patch.callbackAt = await this.resolvePostponeCallbackAt(tx, ctx.tenantId, raw)
+    }
     if (appliedStatus === OrderStatus.UNREACHABLE && patch.unreachableAt == null) {
       patch.unreachableAt = new Date()
     }
@@ -1381,5 +1398,35 @@ export class OrderTransitionService implements OnModuleInit {
       })
     }
     return null
+  }
+
+  /** POSTPONED must always carry a callbackAt (Reporter sheet or relance-plan default). */
+  private async resolvePostponeCallbackAt(
+    tx: Tx,
+    tenantId: string,
+    raw: Date | string | null | undefined,
+  ): Promise<Date> {
+    const row = await tx.tenantConfirmationSettings.findUnique({ where: { tenantId } })
+    const callHours = normalizeCallHoursFields({
+      workDays: row?.workDays,
+      closedDates: row?.closedDates,
+      exceptionOpenings: row?.exceptionOpenings,
+    })
+    const unpacked = row?.callOutcomeRules
+      ? unpackCallOutcomeStorage(row.callOutcomeRules)
+      : { relancePlan: defaultRelancePlan() }
+    const settings = {
+      ...DEFAULT_CONFIRMATION_SETTINGS,
+      workdayStart: row?.workdayStart ?? DEFAULT_CONFIRMATION_SETTINGS.workdayStart,
+      workdayEnd: row?.workdayEnd ?? DEFAULT_CONFIRMATION_SETTINGS.workdayEnd,
+      timezone: row?.timezone ?? DEFAULT_CONFIRMATION_SETTINGS.timezone,
+      ...callHours,
+      relancePlan: normalizeRelancePlan(unpacked.relancePlan),
+    }
+    if (raw != null && raw !== '') {
+      const at = raw instanceof Date ? raw : new Date(raw)
+      if (!Number.isNaN(at.getTime())) return toCallHours(at, settings)
+    }
+    return defaultPostponeCallbackAt(settings)
   }
 }

@@ -215,6 +215,14 @@ export class ConfirmationController {
     return this.confirmation.stats(tenantId, req.user.sub)
   }
 
+  /** Sidebar badge: due now / scheduled later / blocked for this agent. */
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'supervision.view')
+  @Get('nav-badge')
+  async navBadge(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.confirmation.navBadge(tenantId, req.user.sub)
+  }
+
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('next')
   async next(@Req() req: AuthedRequest) {

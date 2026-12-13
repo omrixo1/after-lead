@@ -466,11 +466,17 @@ export type BulkOrderStatusResult =
     }
 
 /** One request for many orders (no per-order prompt); server runs the transitions. */
-export function bulkPatchOrderStatus(token: string, ids: string[], status: OrderStatusApi, reason?: string) {
+export function bulkPatchOrderStatus(
+  token: string,
+  ids: string[],
+  status: OrderStatusApi,
+  reason?: string,
+  extra?: { callbackAt?: string | null },
+) {
   return apiFetch<{ results: BulkOrderStatusResult[]; ok: number; failed: number }>('/orders/bulk-status', {
     method: 'POST',
     token,
-    body: JSON.stringify({ ids, status, reason }),
+    body: JSON.stringify({ ids, status, reason, callbackAt: extra?.callbackAt }),
   })
 }
 
@@ -492,6 +498,8 @@ export function patchOrderStatus(
     }>
     /** Status the user saw: the API answers 409 STATUS_CHANGED if the order moved since. */
     expectedStatus?: OrderStatusApi
+    /** ISO callback when status is POSTPONED (Reporter sheet). */
+    callbackAt?: string | null
   },
 ) {
   return apiFetch<
@@ -511,6 +519,7 @@ export function patchOrderStatus(
       codReference: extra?.codReference,
       returnDecisions: extra?.returnDecisions,
       expectedStatus: extra?.expectedStatus,
+      callbackAt: extra?.callbackAt,
     }),
   })
 }

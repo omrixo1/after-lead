@@ -362,6 +362,8 @@ export class OrdersController {
       codAmount?: number
       codReference?: string
       source?: 'table' | 'drawer' | 'bulk'
+      /** ISO datetime when status is POSTPONED (Reporter). */
+      callbackAt?: string | null
       returnDecisions?: Array<{
         lineIndex?: number
         variantId?: string
@@ -388,6 +390,7 @@ export class OrdersController {
       reason: body.reason,
       source: body.source ?? 'table',
       returnDecisions: body.returnDecisions,
+      callbackAt: body.callbackAt,
     })
   }
 
@@ -396,7 +399,7 @@ export class OrdersController {
   @Post('bulk-status')
   async bulkStatus(
     @Req() req: AuthedRequest,
-    @Body() body: { ids: string[]; status: OrderStatus; reason?: string },
+    @Body() body: { ids: string[]; status: OrderStatus; reason?: string; callbackAt?: string | null },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.status) throw new BadRequestException(apiMessage('common.required', { field: 'status' }))
@@ -412,6 +415,7 @@ export class OrdersController {
       actorUserId: req.user.sub,
       actorRole: req.user.membershipRole as MembershipRole | undefined,
       reason: body.reason,
+      callbackAt: body.callbackAt,
     })
   }
 
