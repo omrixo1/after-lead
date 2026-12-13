@@ -29,7 +29,8 @@ describe('hr mock adapter', () => {
   it('upserts employees and task-pay rules in millimes', async () => {
     const hr = createHrMockAdapter()
     const created = await hr.upsertEmployee(null, {
-      fullName: 'Test Agent',
+      firstName: 'Test',
+      lastName: 'Agent',
       email: 'test@vea.test',
       jobTitle: 'Agent confirmation',
       contractType: 'CDI',

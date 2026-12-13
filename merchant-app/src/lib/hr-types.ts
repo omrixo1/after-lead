@@ -2,6 +2,25 @@
 
 export type HrContractType = 'CDI' | 'CDD' | 'INTERNSHIP' | 'FREELANCE' | 'OTHER'
 
+export type HrWorkRegime = 40 | 48
+
+/** Employment lifecycle shown on the employee sheet (Shopify-style badge). */
+export type HrEmployeeStatus = 'ACTIVE' | 'ON_LEAVE' | 'SUSPENDED' | 'LEFT'
+
+export type HrIndemnity = {
+  id: string
+  label: string
+  amountMillimes: number
+}
+
+export type HrContractHistoryEntry = {
+  id: string
+  contractType: HrContractType
+  jobTitle: string
+  startDate: string
+  endDate: string | null
+}
+
 export type HrLeaveRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 
 export type HrTaskPayEventType =
@@ -19,31 +38,72 @@ export type HrTaskEarningStatus = 'PENDING' | 'INCLUDED' | 'PAID' | 'VOID'
 export type HrEmployee = {
   id: string
   userId: string | null
+  firstName: string
+  lastName: string
+  /** Derived display name (`firstName lastName`). */
   fullName: string
   email: string | null
   phone: string | null
+  birthDate: string | null
+  /** Raw CIN; UI masks until « Afficher ». */
+  cin: string | null
+  address: string | null
+  photoUrl: string | null
   jobTitle: string
   roleLabel: string | null
+  teamLabel: string | null
+  warehouseLabel: string | null
   contractType: HrContractType
   startDate: string
   endDate: string | null
+  trialEndDate: string | null
+  category: string
+  workRegimeHours: HrWorkRegime
   baseSalaryMillimes: number
   currency: string
+  indemnities: HrIndemnity[]
+  contractHistory: HrContractHistoryEntry[]
+  isHeadOfHousehold: boolean
+  childrenCount: number
+  emergencyName: string | null
+  emergencyPhone: string | null
+  bankName: string | null
+  iban: string | null
+  /** Soft status for the sheet badge; `active` stays the list toggle. */
+  status: HrEmployeeStatus
   active: boolean
   notes: string | null
   createdAt: string
 }
 
 export type UpsertHrEmployeeInput = {
-  fullName: string
+  firstName: string
+  lastName: string
   email?: string | null
   phone?: string | null
+  birthDate?: string | null
+  cin?: string | null
+  address?: string | null
+  photoUrl?: string | null
   jobTitle: string
   roleLabel?: string | null
+  teamLabel?: string | null
+  warehouseLabel?: string | null
   contractType: HrContractType
   startDate: string
   endDate?: string | null
+  trialEndDate?: string | null
+  category?: string
+  workRegimeHours?: HrWorkRegime
   baseSalaryMillimes: number
+  indemnities?: HrIndemnity[]
+  isHeadOfHousehold?: boolean
+  childrenCount?: number
+  emergencyName?: string | null
+  emergencyPhone?: string | null
+  bankName?: string | null
+  iban?: string | null
+  status?: HrEmployeeStatus
   active?: boolean
   notes?: string | null
 }
@@ -151,8 +211,6 @@ export type HrPayrollRunStatus =
 export type HrPayslipLineStatus = 'DRAFT' | 'CALCULATED' | 'REVIEWED' | 'VALIDATED' | 'PAID'
 
 export type HrPaymentMode = 'TRANSFER' | 'CASH' | 'CHEQUE'
-
-export type HrWorkRegime = 40 | 48
 
 export type HrPayrollEmployeeProfile = {
   cinMasked: string
