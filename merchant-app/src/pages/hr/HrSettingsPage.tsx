@@ -11,6 +11,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 
 import { HrField, HrPageChrome, HrSection, hrInputClass } from '@/pages/hr/hr-ui'
+import { HrVariablePrimesSection } from '@/pages/hr/HrVariablePrimesSection'
 
 export function HrSettingsPage() {
   const { token } = useAuth()
@@ -114,12 +115,17 @@ export function HrSettingsPage() {
               />
             </HrField>
             <div className="flex items-center justify-between gap-4">
-              <span className="text-body-sm text-content">{t('hr.settings.taskPayEnabled')}</span>
+              <div className="min-w-0">
+                <p className="text-body-sm text-content">{t('hr.settings.primesEnabled')}</p>
+                <p className="mt-0.5 text-body-xs text-content-secondary">
+                  {t('hr.settings.primesEnabledHint')}
+                </p>
+              </div>
               <Switch
                 size="sm"
                 checked={draft.taskPayEnabled}
                 onCheckedChange={(v) => setDraft((d) => (d ? { ...d, taskPayEnabled: v } : d))}
-                aria-label={t('hr.settings.taskPayEnabled')}
+                aria-label={t('hr.settings.primesEnabled')}
               />
             </div>
             <div className="flex items-center justify-between gap-4">
@@ -144,6 +150,7 @@ export function HrSettingsPage() {
           </div>
         )}
       </HrSection>
+      <HrVariablePrimesSection enabled={Boolean(draft?.taskPayEnabled)} />
     </HrPageChrome>
   )
 }

@@ -133,8 +133,116 @@ export type HrTaskEarning = {
 export type HrSettings = {
   leaveYearStartMonth: number
   defaultAnnualLeaveDays: number
+  /** « Primes variables » (ex-task pay). Off by default in product; mock may seed on. */
   taskPayEnabled: boolean
   payrollVisibleToAdmins: boolean
 }
 
 export type PatchHrSettingsInput = Partial<HrSettings>
+
+/** Monthly payroll run lifecycle (employee salary, not per-order earnings). */
+export type HrPayrollRunStatus =
+  | 'DRAFT'
+  | 'CALCULATED'
+  | 'REVIEWED'
+  | 'VALIDATED'
+  | 'PAID'
+
+export type HrPayslipLineStatus = 'DRAFT' | 'CALCULATED' | 'REVIEWED' | 'VALIDATED' | 'PAID'
+
+export type HrPaymentMode = 'TRANSFER' | 'CASH' | 'CHEQUE'
+
+export type HrWorkRegime = 40 | 48
+
+export type HrPayrollEmployeeProfile = {
+  cinMasked: string
+  cnssMasked: string
+  category: string
+  workRegimeHours: HrWorkRegime
+  transportIndemnityMillimes: number
+  presenceBonusMillimes: number
+}
+
+export type HrPayrollRun = {
+  id: string
+  /** YYYY-MM */
+  periodMonth: string
+  status: HrPayrollRunStatus
+  employeeCount: number
+  grossTotalMillimes: number
+  employerChargesMillimes: number
+  netTotalMillimes: number
+  paidAt: string | null
+  paymentMode: HrPaymentMode | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type HrPayslipLine = {
+  id: string
+  runId: string
+  employeeId: string
+  employeeName: string
+  contractType: HrContractType
+  jobTitle: string
+  profile: HrPayrollEmployeeProfile
+  startDate: string
+  daysWorked: number
+  absenceDays: number
+  baseSalaryMillimes: number
+  transportMillimes: number
+  presenceMillimes: number
+  overtimeMillimes: number
+  /** Sum of variable primes (task pay) for the month — one line on the bulletin. */
+  variablePrimesMillimes: number
+  exceptionalBonusMillimes: number
+  unpaidAbsenceMillimes: number
+  advancesMillimes: number
+  loanRepayMillimes: number
+  cnssEmployeeMillimes: number
+  irppMillimes: number
+  cssMillimes: number
+  cnssEmployerMillimes: number
+  workplaceAccidentMillimes: number
+  tfpMillimes: number
+  foprolosMillimes: number
+  grossMillimes: number
+  netMillimes: number
+  employerChargesMillimes: number
+  status: HrPayslipLineStatus
+}
+
+export type HrPayrollRunDetail = HrPayrollRun & {
+  lines: HrPayslipLine[]
+  summary: {
+    grossMillimes: number
+    cnssEmployeeMillimes: number
+    irppCssMillimes: number
+    employerChargesMillimes: number
+    netMillimes: number
+  }
+}
+
+export type MarkHrPayrollPaidInput = {
+  paidAt: string
+  paymentMode: HrPaymentMode
+}
+
+export type HrAdvanceStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ACTIVE' | 'CLOSED'
+
+export type HrAdvanceKind = 'ADVANCE' | 'LOAN'
+
+export type HrAdvance = {
+  id: string
+  employeeId: string
+  employeeName: string
+  kind: HrAdvanceKind
+  status: HrAdvanceStatus
+  principalMillimes: number
+  remainingMillimes: number
+  monthlyRepayMillimes: number
+  approvedAt: string | null
+  note: string | null
+  createdAt: string
+  schedule: Array<{ month: string; amountMillimes: number; paid: boolean }>
+}

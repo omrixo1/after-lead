@@ -15,6 +15,17 @@ describe('hr mock adapter', () => {
     expect(balances.length).toBeGreaterThan(0)
   })
 
+  it('lists three payroll runs with millimes totals', async () => {
+    const hr = createHrMockAdapter()
+    const runs = await hr.listPayrollRuns()
+    expect(runs.length).toBe(3)
+    expect(runs.map((r) => r.status).sort()).toEqual(['DRAFT', 'PAID', 'VALIDATED'].sort())
+    const paid = await hr.getPayrollRun(runs.find((r) => r.status === 'PAID')!.id)
+    expect(paid.lines.length).toBeGreaterThanOrEqual(3)
+    expect(paid.summary.netMillimes).toBeGreaterThan(0)
+    expect(Number.isInteger(paid.summary.grossMillimes)).toBe(true)
+  })
+
   it('upserts employees and task-pay rules in millimes', async () => {
     const hr = createHrMockAdapter()
     const created = await hr.upsertEmployee(null, {

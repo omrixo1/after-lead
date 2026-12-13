@@ -100,6 +100,7 @@ export function buildShellCrumbs(): Crumb[] {
     { prefix: '/app/hr/leaves', moduleKey: 'nav.hr', pageKey: 'nav.hr.leaves', icon: Users },
     { prefix: '/app/hr/presence', moduleKey: 'nav.hr', pageKey: 'nav.hr.presence', icon: Users },
     { prefix: '/app/hr/payroll', moduleKey: 'nav.hr', pageKey: 'nav.hr.payroll', icon: Users },
+    // payroll/:runId shares the same breadcrumb prefix above
     { prefix: '/app/hr/parametres', moduleKey: 'nav.hr', pageKey: 'nav.hr.settings', icon: Users },
     { prefix: '/app/hr', moduleKey: 'nav.hr', pageKey: 'nav.hr', icon: Users },
     { prefix: '/app/pos', moduleKey: 'nav.pos', pageKey: 'nav.pos', icon: Store },

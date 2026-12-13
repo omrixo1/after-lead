@@ -15,6 +15,8 @@ export type MerchantNavItem = {
   viewPermission?: string | readonly string[]
   /** OWNER / TENANT_ADMIN only. */
   managersOnly?: boolean
+  /** Paie: Owner + RH/Paie (canViewHrPayroll) — hidden from other managers. */
+  hrPayrollOnly?: boolean
   /**
    * true  → only if wmsEnabled
    * false → only if !wmsEnabled
@@ -158,6 +160,8 @@ export const HR_NAV: MerchantNavItem[] = [
     to: '/app/hr/payroll',
     labelKey: 'nav.hr.payroll',
     managersOnly: true,
+    /** Narrower than other HR items — Owner / RH-Paie only (see canViewHrPayroll). */
+    hrPayrollOnly: true,
   },
   {
     id: 'hr.settings',

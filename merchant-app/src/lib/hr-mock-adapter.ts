@@ -1,14 +1,20 @@
 // i18n-ignore-file — in-memory demo seed fixtures, not UI chrome.
 import type { HrAdapter } from '@/lib/hr-adapter'
+import { detailFromRun, recomputeRunTotals, seedMockPayroll } from '@/lib/hr-mock-payroll'
+import { buildPayslipLine, sumVariablePrimesForMonth } from '@/lib/hr-payroll-calc'
 import type {
   CreateHrLeaveRequestInput,
+  HrAdvance,
   HrEmployee,
   HrLeaveBalance,
   HrLeaveRequest,
   HrLeaveType,
+  HrPayrollRun,
+  HrPayslipLine,
   HrSettings,
   HrTaskEarning,
   HrTaskPayRule,
+  MarkHrPayrollPaidInput,
   PatchHrSettingsInput,
   UpsertHrEmployeeInput,
   UpsertHrTaskPayRuleInput,
@@ -22,7 +28,7 @@ export function createHrMockAdapter(): HrAdapter {
   let settings: HrSettings = {
     leaveYearStartMonth: 1,
     defaultAnnualLeaveDays: 18,
-    taskPayEnabled: true,
+    taskPayEnabled: false,
     payrollVisibleToAdmins: false,
   }
 
@@ -214,43 +220,71 @@ export function createHrMockAdapter(): HrAdapter {
   ]
 
   const earnings: HrTaskEarning[] = []
-  const day = (d: number) => {
-    const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), Math.min(d, 28), 11, 0, 0).toISOString()
+  const dayIn = (year: number, monthIndex: number, d: number) =>
+    new Date(year, monthIndex, Math.min(d, 28), 11, 0, 0).toISOString()
+  // Spread across Oct / Nov / Dec so payroll runs show variable primes.
+  for (const [monthIndex, count, statusBias] of [
+    [9, 10, 8],
+    [10, 12, 9],
+    [11, 8, 5],
+  ] as const) {
+    for (let i = 1; i <= count; i++) {
+      earnings.push({
+        id: id('earn'),
+        employeeId: 'emp_karim',
+        employeeName: 'Karim Trabelsi',
+        ruleId: 'rule_agent_confirm',
+        eventType: 'ORDER_CONFIRMED',
+        amountMillimes: 350,
+        status: i <= statusBias ? 'INCLUDED' : 'PENDING',
+        orderId: `ord_k_${monthIndex}_${i}`,
+        orderLabel: `#10${monthIndex}${i}`,
+        earnedAt: dayIn(2026, monthIndex, i),
+        payslipId: null,
+      })
+    }
   }
-  for (let i = 1; i <= 14; i++) {
-    earnings.push({
-      id: id('earn'),
-      employeeId: 'emp_karim',
-      employeeName: 'Karim Trabelsi',
-      ruleId: 'rule_agent_confirm',
-      eventType: 'ORDER_CONFIRMED',
-      amountMillimes: 350,
-      status: i <= 9 ? 'PENDING' : 'PAID',
-      orderId: `ord_k_${i}`,
-      orderLabel: `#10${120 + i}`,
-      earnedAt: day(i),
-      payslipId: null,
-    })
-  }
-  for (let i = 1; i <= 6; i++) {
-    earnings.push({
-      id: id('earn'),
-      employeeId: 'emp_amine',
-      employeeName: 'Amine Gharbi',
-      ruleId: 'rule_amine_deliver',
-      eventType: 'ORDER_DELIVERED',
-      amountMillimes: 3500,
-      status: i <= 4 ? 'PENDING' : 'INCLUDED',
-      orderId: `ord_a_${i}`,
-      orderLabel: `#20${210 + i}`,
-      earnedAt: day(i + 3),
-      payslipId: null,
-    })
+  for (const [monthIndex, count] of [
+    [9, 5],
+    [10, 6],
+    [11, 4],
+  ] as const) {
+    for (let i = 1; i <= count; i++) {
+      earnings.push({
+        id: id('earn'),
+        employeeId: 'emp_amine',
+        employeeName: 'Amine Gharbi',
+        ruleId: 'rule_amine_deliver',
+        eventType: 'ORDER_DELIVERED',
+        amountMillimes: 3500,
+        status: 'INCLUDED',
+        orderId: `ord_a_${monthIndex}_${i}`,
+        orderLabel: `#20${monthIndex}${i}`,
+        earnedAt: dayIn(2026, monthIndex, i + 2),
+        payslipId: null,
+      })
+    }
   }
 
   const empName = (employeeId: string) =>
     employees.find((e) => e.id === employeeId)?.fullName ?? '—'
+
+  const seeded = seedMockPayroll(employees, earnings)
+  const runs: HrPayrollRun[] = seeded.runs
+  const linesByRun = seeded.linesByRun
+  const advances: HrAdvance[] = seeded.advances
+
+  function requireRun(runId: string): HrPayrollRun {
+    const run = runs.find((r) => r.id === runId)
+    if (!run) throw new Error('Payroll run not found')
+    return run
+  }
+
+  function requireLines(runId: string): HrPayslipLine[] {
+    const lines = linesByRun.get(runId)
+    if (!lines) throw new Error('Payroll lines not found')
+    return lines
+  }
 
   return {
     mode: 'mock',
@@ -442,11 +476,161 @@ export function createHrMockAdapter(): HrAdapter {
       return { ...row, employeeName: row.employeeId ? empName(row.employeeId) : null }
     },
 
-    async listTaskEarnings() {
+    async listTaskEarnings(employeeId) {
       await delay()
       return earnings
+        .filter((e) => (employeeId ? e.employeeId === employeeId : true))
         .map((e) => ({ ...e, employeeName: empName(e.employeeId) }))
         .sort((a, b) => b.earnedAt.localeCompare(a.earnedAt))
+    },
+
+    async listPayrollRuns() {
+      await delay()
+      return [...runs]
+        .map((r) => ({ ...r }))
+        .sort((a, b) => b.periodMonth.localeCompare(a.periodMonth))
+    },
+
+    async getPayrollRun(runId) {
+      await delay()
+      return detailFromRun(requireRun(runId), requireLines(runId))
+    },
+
+    async preparePayrollRun(periodMonth) {
+      await delay()
+      const existing = runs.find((r) => r.periodMonth === periodMonth)
+      if (existing) return detailFromRun(existing, requireLines(existing.id))
+      const runId = `run_${periodMonth.replace('-', '_')}`
+      const active = employees.filter((e) => e.active)
+      const lines = active.map((e) =>
+        buildPayslipLine({
+          id: `psl_${runId}_${e.id}`,
+          runId,
+          employeeId: e.id,
+          employeeName: e.fullName,
+          contractType: e.contractType,
+          jobTitle: e.jobTitle,
+          startDate: e.startDate,
+          profile: {
+            cinMasked: '••••• 0000',
+            cnssMasked: '•••-••-0000',
+            category: 'Non-cadre',
+            workRegimeHours: 40,
+            transportIndemnityMillimes: 50_000,
+            presenceBonusMillimes: 0,
+          },
+          baseSalaryMillimes: e.baseSalaryMillimes,
+          daysWorked: 22,
+          absenceDays: 0,
+          unpaidAbsenceMillimes: 0,
+          overtimeMillimes: 0,
+          variablePrimesMillimes: sumVariablePrimesForMonth(earnings, e.id, periodMonth),
+          exceptionalBonusMillimes: 0,
+          advancesMillimes: 0,
+          loanRepayMillimes: 0,
+          status: 'DRAFT',
+        }),
+      )
+      const now = new Date().toISOString()
+      const run: HrPayrollRun = {
+        id: runId,
+        periodMonth,
+        status: 'DRAFT',
+        employeeCount: lines.length,
+        grossTotalMillimes: 0,
+        employerChargesMillimes: 0,
+        netTotalMillimes: 0,
+        paidAt: null,
+        paymentMode: null,
+        createdAt: now,
+        updatedAt: now,
+      }
+      const next = recomputeRunTotals(run, lines)
+      runs.push(next)
+      linesByRun.set(runId, lines)
+      return detailFromRun(next, lines)
+    },
+
+    async calculatePayrollRun(runId) {
+      await delay()
+      const run = requireRun(runId)
+      if (run.status === 'VALIDATED' || run.status === 'PAID') {
+        throw new Error('Run is locked')
+      }
+      const lines = requireLines(runId).map((l) => ({ ...l, status: 'CALCULATED' as const }))
+      linesByRun.set(runId, lines)
+      const next = { ...recomputeRunTotals(run, lines), status: 'CALCULATED' as const }
+      Object.assign(run, next)
+      return detailFromRun(run, lines)
+    },
+
+    async reviewPayrollRun(runId) {
+      await delay()
+      const run = requireRun(runId)
+      if (run.status !== 'CALCULATED') throw new Error('Calculate first')
+      const lines = requireLines(runId).map((l) => ({ ...l, status: 'REVIEWED' as const }))
+      linesByRun.set(runId, lines)
+      run.status = 'REVIEWED'
+      run.updatedAt = new Date().toISOString()
+      return detailFromRun(run, lines)
+    },
+
+    async validatePayrollRun(runId) {
+      await delay()
+      const run = requireRun(runId)
+      if (run.status !== 'REVIEWED' && run.status !== 'CALCULATED') {
+        throw new Error('Review first')
+      }
+      const lines = requireLines(runId).map((l) => ({ ...l, status: 'VALIDATED' as const }))
+      linesByRun.set(runId, lines)
+      run.status = 'VALIDATED'
+      run.updatedAt = new Date().toISOString()
+      return detailFromRun(run, lines)
+    },
+
+    async markPayrollRunPaid(runId, input: MarkHrPayrollPaidInput) {
+      await delay()
+      const run = requireRun(runId)
+      if (run.status !== 'VALIDATED') throw new Error('Validate first')
+      const lines = requireLines(runId).map((l) => ({ ...l, status: 'PAID' as const }))
+      linesByRun.set(runId, lines)
+      run.status = 'PAID'
+      run.paidAt = input.paidAt
+      run.paymentMode = input.paymentMode
+      run.updatedAt = new Date().toISOString()
+      return detailFromRun(run, lines)
+    },
+
+    async listAdvances() {
+      await delay()
+      return advances.map((a) => ({
+        ...a,
+        employeeName: empName(a.employeeId),
+        schedule: a.schedule.map((s) => ({ ...s })),
+      }))
+    },
+
+    async decideAdvance(advanceId, status) {
+      await delay()
+      const row = advances.find((a) => a.id === advanceId)
+      if (!row) throw new Error('Advance not found')
+      if (row.status !== 'PENDING') throw new Error('Already decided')
+      row.status = status === 'APPROVED' ? 'ACTIVE' : 'REJECTED'
+      row.approvedAt = status === 'APPROVED' ? new Date().toISOString() : null
+      if (status === 'APPROVED' && row.schedule.length === 0) {
+        row.schedule = [
+          {
+            month: new Date().toISOString().slice(0, 7),
+            amountMillimes: row.monthlyRepayMillimes,
+            paid: false,
+          },
+        ]
+      }
+      return {
+        ...row,
+        employeeName: empName(row.employeeId),
+        schedule: row.schedule.map((s) => ({ ...s })),
+      }
     },
   }
 }

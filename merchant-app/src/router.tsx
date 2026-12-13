@@ -1110,6 +1110,14 @@ export const appRoutes: RouteObject[] = [
                     ),
                   },
                   {
+                    path: 'payroll/:runId',
+                    element: (
+                      <LazyOutlet>
+                        <HrPayrollPage />
+                      </LazyOutlet>
+                    ),
+                  },
+                  {
                     path: 'parametres',
                     element: (
                       <LazyOutlet>

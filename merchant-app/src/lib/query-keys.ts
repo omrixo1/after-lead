@@ -172,8 +172,13 @@ export const queryKeys = {
     leaveRequests: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'leaveRequests'] as const,
     leaveTypes: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'leaveTypes'] as const,
     taskPayRules: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'taskPayRules'] as const,
-    taskEarnings: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'taskEarnings'] as const,
+    taskEarnings: (scope: QueryScope, employeeId?: string) =>
+      ['hr', ...scopePrefix(scope), 'taskEarnings', employeeId ?? 'all'] as const,
     settings: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'settings'] as const,
+    payrollRuns: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'payrollRuns'] as const,
+    payrollRun: (scope: QueryScope, runId: string) =>
+      ['hr', ...scopePrefix(scope), 'payrollRun', runId] as const,
+    advances: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'advances'] as const,
   },
   pos: {
     register: (scope: QueryScope, deviceKey: string) =>

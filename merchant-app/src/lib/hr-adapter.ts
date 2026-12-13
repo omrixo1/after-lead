@@ -3,10 +3,14 @@ import { bindHrApiToken, createHrApiAdapter } from '@/lib/hr-api-adapter'
 import { createHrMockAdapter } from '@/lib/hr-mock-adapter'
 import type {
   CreateHrLeaveRequestInput,
+  HrAdvance,
   HrEmployee,
   HrLeaveBalance,
   HrLeaveRequest,
   HrLeaveType,
+  HrPayrollRun,
+  HrPayrollRunDetail,
+  MarkHrPayrollPaidInput,
   HrSettings,
   HrTaskEarning,
   HrTaskPayRule,
@@ -34,7 +38,16 @@ export type HrAdapter = {
   listTaskPayRules(): Promise<HrTaskPayRule[]>
   upsertTaskPayRule(id: string | null, input: UpsertHrTaskPayRuleInput): Promise<HrTaskPayRule>
   setTaskPayRuleActive(id: string, active: boolean): Promise<HrTaskPayRule>
-  listTaskEarnings(): Promise<HrTaskEarning[]>
+  listTaskEarnings(employeeId?: string): Promise<HrTaskEarning[]>
+  listPayrollRuns(): Promise<HrPayrollRun[]>
+  getPayrollRun(id: string): Promise<HrPayrollRunDetail>
+  preparePayrollRun(periodMonth: string): Promise<HrPayrollRunDetail>
+  calculatePayrollRun(id: string): Promise<HrPayrollRunDetail>
+  reviewPayrollRun(id: string): Promise<HrPayrollRunDetail>
+  validatePayrollRun(id: string): Promise<HrPayrollRunDetail>
+  markPayrollRunPaid(id: string, input: MarkHrPayrollPaidInput): Promise<HrPayrollRunDetail>
+  listAdvances(): Promise<HrAdvance[]>
+  decideAdvance(id: string, status: 'APPROVED' | 'REJECTED'): Promise<HrAdvance>
 }
 
 let cached: HrAdapter | null = null

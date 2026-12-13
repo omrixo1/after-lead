@@ -52,6 +52,16 @@ export function canManageTeam(
   return user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
 }
 
+/**
+ * Employee payroll (Équipe & RH › Paie): Owner always; TENANT_ADMIN stands in for
+ * RH/Paie until dedicated roles ship. Agents / couriers / preparateurs never see it.
+ */
+export function canViewHrPayroll(
+  user: Pick<AuthUser, 'membershipRole'> | null | undefined,
+): boolean {
+  return user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+}
+
 /** @deprecated Utiliser isNoWorkspaceUser */
 export const isPendingWorkspaceUser = isNoWorkspaceUser
 

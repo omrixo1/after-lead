@@ -28,7 +28,7 @@ import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOut
 
 import { formatBadgeCount, MotionPage, RollingNumber, useScrollRestoration } from '@afterlead/ui'
 
-import { canManageApps } from '@/auth/access'
+import { canManageApps, canViewHrPayroll } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ensureClientPrefsHydrated } from '@/lib/client-prefs-sync'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
@@ -436,10 +436,12 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filterMerchant, isPreparateur, access],
   )
-  const hrChildren = useMemo(
-    () => (HR_MODULE_ENABLED && !isPreparateur ? filterMerchant(HR_NAV) : []),
-    [filterMerchant, isPreparateur],
-  )
+  const hrChildren = useMemo(() => {
+    if (!HR_MODULE_ENABLED || isPreparateur) return []
+    return filterMerchant(HR_NAV).filter(
+      (item) => !item.hrPayrollOnly || canViewHrPayroll(user),
+    )
+  }, [filterMerchant, isPreparateur, user])
 
   const countsFilters = useMemo(
     () => (storeId ? { boutiqueId: storeId } : {}),

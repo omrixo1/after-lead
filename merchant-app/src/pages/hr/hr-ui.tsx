@@ -181,6 +181,9 @@ export function HrStatusPill({
   )
 }
 
-export function hrInputClass() {
-  return 'h-9 w-full rounded-lg border border-surface-border bg-surface-1 px-3 text-body-sm text-content outline-none focus-visible:ring-2 focus-visible:ring-primary/30'
+export function hrInputClass(extra?: string) {
+  return cn(
+    'h-9 w-full rounded-lg border border-surface-border bg-surface-1 px-3 text-body-sm text-content outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
+    extra,
+  )
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Users } from 'lucide-react'
 import {
+  AnimatedTabs,
   Button,
   EmptyState,
   IndexTable as DataTable,
@@ -14,10 +15,12 @@ import { useAuth } from '@/auth/auth-context'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { getHrAdapter } from '@/lib/hr-adapter'
+import { formatAppDateShort } from '@/lib/date-format'
 import {
   HR_CONTRACT_OPTIONS,
   HR_JOB_PRESETS,
   hrContractKey,
+  hrEventKey,
   millimesToLabel,
   parseMillimesInput,
 } from '@/lib/hr-format'
@@ -123,6 +126,34 @@ export function HrEmployeesPage() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<HrEmployee | null>(null)
   const [draft, setDraft] = useState<EmployeeDraft>(emptyDraft)
+  const [sheetTab, setSheetTab] = useState<'profile' | 'paie'>('profile')
+  const [primesOpen, setPrimesOpen] = useState(true)
+
+  const earningsKey = useMemo(
+    () =>
+      scope && editing
+        ? queryKeys.hr.taskEarnings(scope, editing.id)
+        : null,
+    [scope, editing],
+  )
+  const { data: earnings } = useQuery({
+    queryKey: earningsKey ?? ['hr', 'taskEarnings', 'idle'],
+    queryFn: () => adapter.listTaskEarnings(editing!.id),
+    enabled: Boolean(earningsKey && token && sheetOpen && sheetTab === 'paie' && editing),
+  })
+
+  const monthPrimes = useMemo(() => {
+    if (!earnings) return []
+    const now = new Date()
+    const y = now.getFullYear()
+    const m = now.getMonth()
+    return earnings.filter((e) => {
+      const d = new Date(e.earnedAt)
+      return d.getFullYear() === y && d.getMonth() === m && e.status !== 'VOID'
+    })
+  }, [earnings])
+
+  const monthPrimesTotal = monthPrimes.reduce((s, e) => s + e.amountMillimes, 0)
 
   const invalidate = () => {
     if (employeesKey) void qc.invalidateQueries({ queryKey: employeesKey })
@@ -155,12 +186,14 @@ export function HrEmployeesPage() {
   function openAdd() {
     setEditing(null)
     setDraft(emptyDraft())
+    setSheetTab('profile')
     setSheetOpen(true)
   }
 
   function openEdit(row: HrEmployee) {
     setEditing(row)
     setDraft(draftFromEmployee(row))
+    setSheetTab('profile')
     setSheetOpen(true)
   }
 
@@ -273,107 +306,164 @@ export function HrEmployeesPage() {
             title={editing ? t('hr.employees.edit') : t('hr.employees.add')}
             onClose={() => setSheetOpen(false)}
           />
-          <ModalBody className="space-y-4">
-            <HrField label={t('hr.employees.name')}>
-              <input
-                className={hrInputClass()}
-                value={draft.fullName}
-                onChange={(e) => setDraft((d) => ({ ...d, fullName: e.target.value }))}
+          {editing ? (
+            <div className="border-b border-surface-border px-4">
+              <AnimatedTabs
+                variant="underline"
+                ariaLabel={t('hr.employees.edit')}
+                value={sheetTab}
+                onChange={(id) => setSheetTab(id as 'profile' | 'paie')}
+                items={[
+                  { id: 'profile', label: t('hr.employees.tab.profile') },
+                  { id: 'paie', label: t('hr.employees.tab.paie') },
+                ]}
               />
-            </HrField>
-            <HrField label={t('hr.employees.email')}>
-              <input
-                className={hrInputClass()}
-                type="email"
-                value={draft.email}
-                onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
-              />
-            </HrField>
-            <HrField label={t('hr.employees.phone')}>
-              <input
-                className={hrInputClass()}
-                value={draft.phone}
-                onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))}
-              />
-            </HrField>
-            <HrField label={t('hr.employees.job')}>
-              <input
-                className={hrInputClass()}
-                list="hr-job-presets"
-                value={draft.jobTitle}
-                onChange={(e) => setDraft((d) => ({ ...d, jobTitle: e.target.value }))}
-              />
-              <datalist id="hr-job-presets">
-                {HR_JOB_PRESETS.map((p) => (
-                  <option key={p} value={p} />
-                ))}
-              </datalist>
-            </HrField>
-            <HrField label={t('hr.employees.role')}>
-              <input
-                className={hrInputClass()}
-                value={draft.roleLabel}
-                onChange={(e) => setDraft((d) => ({ ...d, roleLabel: e.target.value }))}
-              />
-            </HrField>
-            <HrField label={t('hr.employees.contract')}>
-              <select
-                className={hrInputClass()}
-                value={draft.contractType}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, contractType: e.target.value as HrContractType }))
-                }
-              >
-                {HR_CONTRACT_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {t(hrContractKey(c))}
-                  </option>
-                ))}
-              </select>
-            </HrField>
-            <div className="grid grid-cols-2 gap-3">
-              <HrField label={t('hr.employees.startDate')}>
-                <input
-                  className={hrInputClass()}
-                  type="date"
-                  value={draft.startDate}
-                  onChange={(e) => setDraft((d) => ({ ...d, startDate: e.target.value }))}
-                />
-              </HrField>
-              <HrField label={t('hr.employees.endDate')}>
-                <input
-                  className={hrInputClass()}
-                  type="date"
-                  value={draft.endDate}
-                  onChange={(e) => setDraft((d) => ({ ...d, endDate: e.target.value }))}
-                />
-              </HrField>
             </div>
-            <HrField label={t('hr.employees.salary')}>
-              <input
-                className={hrInputClass()}
-                inputMode="decimal"
-                value={draft.salaryInput}
-                onChange={(e) => setDraft((d) => ({ ...d, salaryInput: e.target.value }))}
+          ) : null}
+          {sheetTab === 'profile' || !editing ? (
+            <>
+              <ModalBody className="space-y-4">
+                <HrField label={t('hr.employees.name')}>
+                  <input
+                    className={hrInputClass()}
+                    value={draft.fullName}
+                    onChange={(e) => setDraft((d) => ({ ...d, fullName: e.target.value }))}
+                  />
+                </HrField>
+                <HrField label={t('hr.employees.email')}>
+                  <input
+                    className={hrInputClass()}
+                    type="email"
+                    value={draft.email}
+                    onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
+                  />
+                </HrField>
+                <HrField label={t('hr.employees.phone')}>
+                  <input
+                    className={hrInputClass()}
+                    value={draft.phone}
+                    onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))}
+                  />
+                </HrField>
+                <HrField label={t('hr.employees.job')}>
+                  <input
+                    className={hrInputClass()}
+                    list="hr-job-presets"
+                    value={draft.jobTitle}
+                    onChange={(e) => setDraft((d) => ({ ...d, jobTitle: e.target.value }))}
+                  />
+                  <datalist id="hr-job-presets">
+                    {HR_JOB_PRESETS.map((p) => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
+                </HrField>
+                <HrField label={t('hr.employees.role')}>
+                  <input
+                    className={hrInputClass()}
+                    value={draft.roleLabel}
+                    onChange={(e) => setDraft((d) => ({ ...d, roleLabel: e.target.value }))}
+                  />
+                </HrField>
+                <HrField label={t('hr.employees.contract')}>
+                  <select
+                    className={hrInputClass()}
+                    value={draft.contractType}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, contractType: e.target.value as HrContractType }))
+                    }
+                  >
+                    {HR_CONTRACT_OPTIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {t(hrContractKey(c))}
+                      </option>
+                    ))}
+                  </select>
+                </HrField>
+                <div className="grid grid-cols-2 gap-3">
+                  <HrField label={t('hr.employees.startDate')}>
+                    <input
+                      className={hrInputClass()}
+                      type="date"
+                      value={draft.startDate}
+                      onChange={(e) => setDraft((d) => ({ ...d, startDate: e.target.value }))}
+                    />
+                  </HrField>
+                  <HrField label={t('hr.employees.endDate')}>
+                    <input
+                      className={hrInputClass()}
+                      type="date"
+                      value={draft.endDate}
+                      onChange={(e) => setDraft((d) => ({ ...d, endDate: e.target.value }))}
+                    />
+                  </HrField>
+                </div>
+                <HrField label={t('hr.employees.salary')}>
+                  <input
+                    className={hrInputClass()}
+                    inputMode="decimal"
+                    value={draft.salaryInput}
+                    onChange={(e) => setDraft((d) => ({ ...d, salaryInput: e.target.value }))}
+                  />
+                </HrField>
+                <HrField label={t('hr.employees.notes')}>
+                  <textarea
+                    className={cnTextarea()}
+                    rows={3}
+                    value={draft.notes}
+                    onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
+                  />
+                </HrField>
+              </ModalBody>
+              <ModalFooter
+                cancelLabel={t('hr.employees.cancel')}
+                onCancel={() => setSheetOpen(false)}
+                confirmLabel={t('hr.employees.save')}
+                confirmLoading={upsertMutation.isPending}
+                confirmDisabled={!draftToInput(draft, true)}
+                onConfirm={() => upsertMutation.mutate()}
               />
-            </HrField>
-            <HrField label={t('hr.employees.notes')}>
-              <textarea
-                className={cnTextarea()}
-                rows={3}
-                value={draft.notes}
-                onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
-              />
-            </HrField>
-          </ModalBody>
-          <ModalFooter
-            cancelLabel={t('hr.employees.cancel')}
-            onCancel={() => setSheetOpen(false)}
-            confirmLabel={t('hr.employees.save')}
-            confirmLoading={upsertMutation.isPending}
-            confirmDisabled={!draftToInput(draft, true)}
-            onConfirm={() => upsertMutation.mutate()}
-          />
+            </>
+          ) : (
+            <ModalBody className="space-y-3">
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded-lg border border-surface-border px-3 py-2 text-start"
+                onClick={() => setPrimesOpen((v) => !v)}
+              >
+                <span className="text-body-sm font-medium text-content">
+                  {t('hr.employees.primesMonth')}
+                </span>
+                <span className="tabular-nums text-body-sm text-content">
+                  {formatMoney(t, monthPrimesTotal)}
+                </span>
+              </button>
+              {primesOpen ? (
+                monthPrimes.length === 0 ? (
+                  <p className="text-body-sm text-content-secondary">{t('hr.employees.primesEmpty')}</p>
+                ) : (
+                  <ul className="divide-y divide-surface-border rounded-lg border border-surface-border">
+                    {monthPrimes.map((e) => (
+                      <li
+                        key={e.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-body-sm"
+                      >
+                        <span className="min-w-0 truncate text-content-secondary">
+                          {t(hrEventKey(e.eventType))}
+                          {e.orderLabel ? ` · ${e.orderLabel}` : ''}
+                          {' · '}
+                          {formatAppDateShort(e.earnedAt)}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-content">
+                          {formatMoney(t, e.amountMillimes)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : null}
+            </ModalBody>
+          )}
         </SheetContent>
       </Sheet>
     </HrPageChrome>

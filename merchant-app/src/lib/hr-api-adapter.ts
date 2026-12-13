@@ -2,10 +2,14 @@ import { apiFetch } from '@/lib/api'
 import type { HrAdapter } from '@/lib/hr-adapter'
 import type {
   CreateHrLeaveRequestInput,
+  HrAdvance,
   HrEmployee,
   HrLeaveBalance,
   HrLeaveRequest,
   HrLeaveType,
+  HrPayrollRun,
+  HrPayrollRunDetail,
+  MarkHrPayrollPaidInput,
   HrSettings,
   HrTaskEarning,
   HrTaskPayRule,
@@ -94,7 +98,47 @@ export function createHrApiAdapter(): HrAdapter {
         token: auth(),
         body: JSON.stringify({ active }),
       }),
-    listTaskEarnings: () => apiFetch<HrTaskEarning[]>('/hr/task-pay/earnings', { token: auth() }),
+    listTaskEarnings: (employeeId) => {
+      const q = employeeId ? `?employeeId=${encodeURIComponent(employeeId)}` : ''
+      return apiFetch<HrTaskEarning[]>(`/hr/task-pay/earnings${q}`, { token: auth() })
+    },
+
+    listPayrollRuns: () => apiFetch<HrPayrollRun[]>('/hr/payroll/runs', { token: auth() }),
+    getPayrollRun: (id) => apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${id}`, { token: auth() }),
+    preparePayrollRun: (periodMonth) =>
+      apiFetch<HrPayrollRunDetail>('/hr/payroll/runs', {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify({ periodMonth }),
+      }),
+    calculatePayrollRun: (id) =>
+      apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${id}/calculate`, {
+        method: 'POST',
+        token: auth(),
+      }),
+    reviewPayrollRun: (id) =>
+      apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${id}/review`, {
+        method: 'POST',
+        token: auth(),
+      }),
+    validatePayrollRun: (id) =>
+      apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${id}/validate`, {
+        method: 'POST',
+        token: auth(),
+      }),
+    markPayrollRunPaid: (id, input: MarkHrPayrollPaidInput) =>
+      apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${id}/mark-paid`, {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify(input),
+      }),
+    listAdvances: () => apiFetch<HrAdvance[]>('/hr/advances', { token: auth() }),
+    decideAdvance: (id, status) =>
+      apiFetch<HrAdvance>(`/hr/advances/${id}/decide`, {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify({ status }),
+      }),
   }
 
   return adapter
