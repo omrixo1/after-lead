@@ -72,6 +72,11 @@ const KNOWN_APP_ROUTES = [
   '/app/finance/rapports',
   '/app/finance/:section',
   '/app/hr',
+  '/app/hr/employees',
+  '/app/hr/leaves',
+  '/app/hr/presence',
+  '/app/hr/payroll',
+  '/app/hr/parametres',
   '/app/settings',
   '/app/settings/compte',
   '/app/settings/marques',
@@ -121,6 +126,8 @@ const KNOWN_APP_ROUTES = [
 
 /** Pages atteignables hors sidebar (deep-link / redirect / détail). */
 const DEEP_LINK_WHITELIST = new Set<string>([
+  // Redirect only → /app/hr/employees
+  '/app/hr',
   // Redirect only (old « Vérification » bookmarks → orders list with the scan modal open).
   '/app/orders/verification',
   // Redirects only: the old « Expédier » and « Manifestes » pages were merged into « Expédition ».

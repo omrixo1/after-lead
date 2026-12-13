@@ -1,133 +1,140 @@
-/**
- * Shared HR API contract — mock adapter and future `/hr/*` HTTP client use
- * the same TypeScript types so screens do not change when flipping live.
- */
+/** Shared HR API contract (mock + future `/hr/*`). Money = millimes (Int). */
 
-export type HrSalaryPaymentType = 'monthly' | 'weekly' | 'per_task'
+export type HrContractType = 'CDI' | 'CDD' | 'INTERNSHIP' | 'FREELANCE' | 'OTHER'
 
-export type HrStaffKind = 'employee' | 'driver'
+export type HrLeaveRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 
-export type HrTaskEventType =
+export type HrTaskPayEventType =
   | 'ORDER_CREATED'
   | 'ORDER_CONFIRMED'
-  | 'ORDER_DELIVERED'
-  | 'ORDER_SHIPPED'
   | 'ORDER_PACKED'
+  | 'ORDER_SHIPPED'
+  | 'ORDER_DELIVERED'
   | 'ORDER_CANCELLED'
   | 'DELIVERY_ATTEMPT_FAILED'
   | 'RETURN_HANDLED'
 
-export type HrTaskEarningStatus = 'PENDING' | 'PAID' | 'VOID'
+export type HrTaskEarningStatus = 'PENDING' | 'INCLUDED' | 'PAID' | 'VOID'
 
-export type HrStaffRow = {
+export type HrEmployee = {
   id: string
-  userId: string
+  userId: string | null
   fullName: string
-  email: string
+  email: string | null
   phone: string | null
   jobTitle: string
-  kind: HrStaffKind
-  salaryTnd: number | null
-  salaryPaymentType: HrSalaryPaymentType
-  roleLabel: string
+  roleLabel: string | null
+  contractType: HrContractType
+  startDate: string
+  endDate: string | null
+  baseSalaryMillimes: number
+  currency: string
+  active: boolean
+  notes: string | null
+  createdAt: string
+}
+
+export type UpsertHrEmployeeInput = {
+  fullName: string
+  email?: string | null
+  phone?: string | null
+  jobTitle: string
+  roleLabel?: string | null
+  contractType: HrContractType
+  startDate: string
+  endDate?: string | null
+  baseSalaryMillimes: number
+  active?: boolean
+  notes?: string | null
+}
+
+export type HrLeaveType = {
+  id: string
+  key: string
+  nameFr: string
+  nameEn: string | null
+  nameAr: string | null
+  paid: boolean
+  requiresApproval: boolean
+  sortOrder: number
+  active: boolean
+}
+
+export type HrLeaveBalance = {
+  id: string
+  employeeId: string
+  leaveTypeId: string
+  year: number
+  entitledDays: number
+  usedDays: number
+  remainingDays: number
+  leaveTypeKey: string
+  employeeName: string
+}
+
+export type HrLeaveRequest = {
+  id: string
+  employeeId: string
+  employeeName: string
+  leaveTypeId: string
+  leaveTypeKey: string
+  startDate: string
+  endDate: string
+  days: number
+  status: HrLeaveRequestStatus
+  reason: string | null
+  createdAt: string
+}
+
+export type CreateHrLeaveRequestInput = {
+  employeeId: string
+  leaveTypeId: string
+  startDate: string
+  endDate: string
+  days: number
+  reason?: string | null
+}
+
+export type HrTaskPayRule = {
+  id: string
+  name: string
+  eventType: HrTaskPayEventType
+  amountMillimes: number
+  roleLabel: string | null
+  employeeId: string | null
+  employeeName: string | null
   active: boolean
   createdAt: string
 }
 
-export type HrTaskRow = {
-  id: string
+export type UpsertHrTaskPayRuleInput = {
   name: string
-  priceTnd: number
-}
-
-export type HrTaskRuleRow = {
-  id: string
-  staffId: string
-  hrTaskId: string
-  eventType: HrTaskEventType
-  priceTnd: number
-  isActive: boolean
-  createdAt: string
-  updatedAt: string
-  taskName: string
-  staffName: string
-}
-
-export type HrTaskEarningRow = {
-  id: string
-  userId: string
-  staffId: string
-  hrTaskId: string
-  hrTaskRuleId: string
-  orderId: string
-  orderLabel: string
-  eventType: HrTaskEventType
-  amountTnd: number
-  status: HrTaskEarningStatus
-  earnedAt: string
-  paidAt: string | null
-}
-
-export type TeamPerformanceMember = {
-  userId: string
-  staffId: string
-  fullName: string
-  email: string
-  roleLabel: string
-  tasksCount: number
-  successRatePercent: number
-  earningsTnd: number
-  pendingTnd: number
-}
-
-export type TeamPerformanceResponse = {
-  period: { from: string; to: string }
-  members: TeamPerformanceMember[]
-  totalEarningsTnd: number
-  pendingTnd: number
-}
-
-export type HrUserPerformanceResponse = {
-  period: { from: string; to: string }
-  byEvent: Array<{ eventType: HrTaskEventType; count: number; totalTnd: number }>
-  pendingTnd: number
-  paidTnd: number
-  timeline: Array<{
-    id: string
-    earnedAt: string
-    eventType: HrTaskEventType
-    amountTnd: number
-    status: HrTaskEarningStatus
-    orderLabel: string
-  }>
-}
-
-export type UpsertHrStaffInput = {
-  fullName: string
-  email: string
-  phone?: string | null
-  jobTitle: string
-  kind: HrStaffKind
-  salaryTnd: number | null
-  salaryPaymentType: HrSalaryPaymentType
-  roleLabel?: string
+  eventType: HrTaskPayEventType
+  amountMillimes: number
+  roleLabel?: string | null
+  employeeId?: string | null
   active?: boolean
 }
 
-export type UpsertHrTaskInput = {
-  name: string
-  priceTnd: number
+export type HrTaskEarning = {
+  id: string
+  employeeId: string
+  employeeName: string
+  ruleId: string | null
+  eventType: HrTaskPayEventType
+  amountMillimes: number
+  status: HrTaskEarningStatus
+  orderId: string | null
+  orderLabel: string | null
+  earnedAt: string
+  payslipId: string | null
 }
 
-export type UpsertHrTaskRuleInput = {
-  staffId: string
-  hrTaskId: string
-  eventType: HrTaskEventType
-  priceTnd: number
-  isActive?: boolean
+export type HrSettings = {
+  leaveYearStartMonth: number
+  defaultAnnualLeaveDays: number
+  taskPayEnabled: boolean
+  payrollVisibleToAdmins: boolean
 }
 
-export type HrPeriodParams = {
-  from?: string
-  to?: string
-}
+export type PatchHrSettingsInput = Partial<HrSettings>

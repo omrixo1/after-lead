@@ -161,16 +161,17 @@ export const queryKeys = {
     settings: (scope: QueryScope) => ['finance', ...scopePrefix(scope), 'settings'] as const,
     categories: (scope: QueryScope) => ['finance', ...scopePrefix(scope), 'categories'] as const,
   },
-  /** HR staff / performance — memory only (mock or live). */
+  /** Équipe & RH — memory only until VITE_HR_API_LIVE (mock or live). */
   hr: {
     all: (scope: QueryScope) => ['hr', ...scopePrefix(scope)] as const,
-    staff: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'staff'] as const,
-    tasks: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'tasks'] as const,
-    rules: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'rules'] as const,
-    teamPerformance: (scope: QueryScope, period: Record<string, unknown>) =>
-      ['hr', ...scopePrefix(scope), 'teamPerformance', period] as const,
-    userPerformance: (scope: QueryScope, userId: string, period: Record<string, unknown>) =>
-      ['hr', ...scopePrefix(scope), 'userPerformance', userId, period] as const,
+    employees: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'employees'] as const,
+    leaveBalances: (scope: QueryScope, year?: number) =>
+      ['hr', ...scopePrefix(scope), 'leaveBalances', year ?? 'current'] as const,
+    leaveRequests: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'leaveRequests'] as const,
+    leaveTypes: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'leaveTypes'] as const,
+    taskPayRules: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'taskPayRules'] as const,
+    taskEarnings: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'taskEarnings'] as const,
+    settings: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'settings'] as const,
   },
   pos: {
     register: (scope: QueryScope, deviceKey: string) =>

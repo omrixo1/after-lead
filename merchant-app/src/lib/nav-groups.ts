@@ -27,6 +27,7 @@ export type NavGroupId =
   | 'warehouse'
   | 'analytics'
   | 'finance'
+  | 'hr'
   | 'settings.channels'
   | 'settings.integrations'
   | 'settings.workflow'

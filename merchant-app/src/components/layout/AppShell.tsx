@@ -112,7 +112,7 @@ import { useMyAccess } from '@/lib/use-my-access'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-type NavSectionId = 'orders' | 'warehouse' | 'shipping' | 'products' | 'finance' | 'analytics'
+type NavSectionId = 'orders' | 'warehouse' | 'shipping' | 'products' | 'finance' | 'hr' | 'analytics'
 
 /** One sidebar section (collapsed rail: flyout). No Plus/Moins fold. */
 function SidebarSection({
@@ -306,6 +306,7 @@ export function AppShell() {
   const ordersActive = under('/app/orders') && !shippingActive
   const warehouseActive = under('/app/wms')
   const productsActive = under('/app/products')
+  const hrActive = under('/app/hr')
   const unmappedQ = useQuery({
     queryKey: queryScope ? queryKeys.stock.unmappedCount(queryScope) : ['stock', 'unmappedCount', 'disabled'],
     queryFn: () => fetchUnmappedCount(token!),
@@ -673,14 +674,19 @@ export function AppShell() {
             ) : null}
 
             {hrChildren.length > 0 ? (
-              rail ? (
-                <RailLink to="/app/hr" end icon={<Users />} label={t('nav.hr')} />
-              ) : (
-                <NavLink to="/app/hr" end className={({ isActive }) => shellNavClass({ isActive })}>
-                  <Users />
-                  <span className={sidebarFadeClass(false)}>{t('nav.hr')}</span>
-                </NavLink>
-              )
+              <SidebarSection
+                id="hr"
+                token={token}
+                collapsed={rail}
+                active={hrActive}
+                title={t('nav.hr')}
+                toggleLabel={t('nav.hr.toggle')}
+                icon={<Users />}
+                items={hrChildren}
+                renderItems={renderItems}
+                flyoutItems={flyout}
+                itemBadge={itemBadge}
+              />
             ) : null}
 
             {analyticsChildren.length > 0 ? (
@@ -783,6 +789,7 @@ export function AppShell() {
                 location.pathname.startsWith('/app/orders/returns') ||
                 location.pathname.startsWith('/app/orders/expedition') ||
                 location.pathname.startsWith('/app/finance') ||
+                location.pathname.startsWith('/app/hr') ||
                 location.pathname.startsWith('/app/wms') ||
                 location.pathname.startsWith('/app/analytics') ||
                 location.pathname.startsWith('/app/calendar') ||

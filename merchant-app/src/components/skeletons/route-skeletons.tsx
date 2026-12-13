@@ -47,7 +47,7 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path.startsWith('/app/orders/expedition/')) return <ExpeditionLotParcelsSkeleton />
   if (path === '/app/analytics') return <AnalyticsRouteSkeleton />
   if (path === '/app/finance') return <FinanceRouteSkeleton />
-  if (path === '/app/hr') return <HrRouteSkeleton />
+  if (path === '/app/hr' || path.startsWith('/app/hr/')) return <HrRouteSkeleton />
   if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)
   if (path === '/app/wms/preparation') {
     return <PreparationRouteSkeleton />

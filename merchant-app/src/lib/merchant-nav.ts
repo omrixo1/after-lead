@@ -132,13 +132,37 @@ export const FINANCE_NAV: MerchantNavItem[] = [
   },
 ]
 
-/** RH & Employés — gated in AppShell by HR_MODULE_ENABLED (not a tenant module). */
+/** Équipe & RH — gated in AppShell by HR_MODULE_ENABLED (not a tenant module). */
 export const HR_NAV: MerchantNavItem[] = [
   {
-    id: 'hr.home',
-    to: '/app/hr',
-    labelKey: 'nav.hr',
+    id: 'hr.employees',
+    to: '/app/hr/employees',
+    labelKey: 'nav.hr.employees',
     end: true,
+    managersOnly: true,
+  },
+  {
+    id: 'hr.leaves',
+    to: '/app/hr/leaves',
+    labelKey: 'nav.hr.leaves',
+    managersOnly: true,
+  },
+  {
+    id: 'hr.presence',
+    to: '/app/hr/presence',
+    labelKey: 'nav.hr.presence',
+    managersOnly: true,
+  },
+  {
+    id: 'hr.payroll',
+    to: '/app/hr/payroll',
+    labelKey: 'nav.hr.payroll',
+    managersOnly: true,
+  },
+  {
+    id: 'hr.settings',
+    to: '/app/hr/parametres',
+    labelKey: 'nav.hr.settings',
     managersOnly: true,
   },
 ]

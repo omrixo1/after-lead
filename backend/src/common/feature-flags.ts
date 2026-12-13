@@ -73,9 +73,9 @@ export function assertWmsVisualDesignerOn(): void {
 }
 
 /**
- * HR_MODULE_ENABLED — Employés + Performance (task earnings).
+ * HR_MODULE_ENABLED — Équipe & RH (employees, leave, task pay under Paie; presence/payslips later).
  * Défaut : désactivé en prod ; on en local via NODE_ENV≠production ou HR_MODULE_ENABLED=true.
- * Les routes Nest `/hr/*` (à venir après migration) doivent appeler assertHrModuleOn().
+ * Les routes Nest `/hr/*` (après migration) doivent appeler assertHrModuleOn().
  * Le front lit VITE_HR_MODULE_ENABLED / DEV et reste en mock tant que VITE_HR_API_LIVE≠true.
  */
 export function isHrModuleEnabled(): boolean {

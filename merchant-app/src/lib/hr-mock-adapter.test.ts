@@ -4,34 +4,53 @@ import { createHrMockAdapter } from '@/lib/hr-mock-adapter'
 import { resetHrAdapterForTests } from '@/lib/hr-adapter'
 
 describe('hr mock adapter', () => {
-  it('lists seed staff and never needs a token', async () => {
+  it('lists seed employees and leave data without a token', async () => {
     resetHrAdapterForTests()
     const hr = createHrMockAdapter()
     expect(hr.mode).toBe('mock')
-    const staff = await hr.listStaff()
-    expect(staff.length).toBeGreaterThanOrEqual(3)
-    expect(staff.some((s) => s.salaryPaymentType === 'per_task')).toBe(true)
+    const employees = await hr.listEmployees()
+    expect(employees.length).toBeGreaterThanOrEqual(3)
+    expect(employees.every((e) => Number.isInteger(e.baseSalaryMillimes))).toBe(true)
+    const balances = await hr.listLeaveBalances()
+    expect(balances.length).toBeGreaterThan(0)
   })
 
-  it('upserts staff in memory and marks earnings paid', async () => {
+  it('upserts employees and task-pay rules in millimes', async () => {
     const hr = createHrMockAdapter()
-    const created = await hr.upsertStaff(null, {
+    const created = await hr.upsertEmployee(null, {
       fullName: 'Test Agent',
       email: 'test@vea.test',
       jobTitle: 'Agent confirmation',
-      kind: 'employee',
-      salaryTnd: 0.4,
-      salaryPaymentType: 'per_task',
+      contractType: 'CDI',
+      startDate: '2026-01-01',
+      baseSalaryMillimes: 1_000_000,
+      roleLabel: 'Agent',
     })
     expect(created.id).toBeTruthy()
-    const team = await hr.getTeamPerformance()
-    expect(team.members.length).toBeGreaterThan(0)
-    const withPending = team.members.find((m) => m.pendingTnd > 0)
-    expect(withPending).toBeTruthy()
-    const before = withPending!.pendingTnd
-    const res = await hr.markEarningsPaid([withPending!.userId])
-    expect(res.updated).toBeGreaterThan(0)
-    const after = await hr.getUserPerformance(withPending!.userId)
-    expect(after.pendingTnd).toBeLessThan(before)
+    expect(created.baseSalaryMillimes).toBe(1_000_000)
+
+    const rule = await hr.upsertTaskPayRule(null, {
+      name: 'Confirm bonus',
+      eventType: 'ORDER_CONFIRMED',
+      amountMillimes: 350,
+      roleLabel: 'Agent',
+    })
+    expect(rule.amountMillimes).toBe(350)
+    expect(Number.isInteger(rule.amountMillimes)).toBe(true)
+
+    const earnings = await hr.listTaskEarnings()
+    expect(earnings.length).toBeGreaterThan(0)
+    expect(earnings.every((e) => Number.isInteger(e.amountMillimes))).toBe(true)
+  })
+
+  it('approves leave and updates balance used days', async () => {
+    const hr = createHrMockAdapter()
+    const pending = (await hr.listLeaveRequests()).find((r) => r.status === 'PENDING')
+    expect(pending).toBeTruthy()
+    const before = (await hr.listLeaveBalances()).find((b) => b.employeeId === pending!.employeeId)
+    expect(before).toBeTruthy()
+    await hr.decideLeaveRequest(pending!.id, 'APPROVED')
+    const after = (await hr.listLeaveBalances()).find((b) => b.employeeId === pending!.employeeId)
+    expect(after!.usedDays).toBeGreaterThan(before!.usedDays)
   })
 })

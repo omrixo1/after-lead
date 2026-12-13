@@ -317,6 +317,12 @@
                     return '<div>' + bar(W[i], '', 'max-width:140px') + bar(W[(i + 4) % 8], 'p-v', 'max-width:120px;margin-top:12px') + '</div>'
                   })) +
                   div('p-g4', '', rep(8, kpi))))
+            } else if (path === '/app/hr' || path.indexOf('/app/hr/') === 0) {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:16px',
+                div('', flex + 'justify-content:space-between;gap:16px',
+                  div('', '', bar('180px', 'p-v') + bar('240px', '', 'margin-top:8px;max-width:280px')) + pill(96)) +
+                div('p-card', 'overflow:hidden;margin-top:4px',
+                  table(8, ['1.6fr', '1.2fr', '96px', '120px', '88px', '140px'], 44)))
             } else if (path === '/app/wms/preparation') {
               body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
                 div('p-card', 'min-height:40px;padding:8px 12px', bar('72%', '', 'max-width:360px')) +

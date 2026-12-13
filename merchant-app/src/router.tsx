@@ -28,6 +28,11 @@ import {
   loadExpeditionPage,
   loadFinancePage,
   loadHrPage,
+  loadHrEmployeesPage,
+  loadHrLeavesPage,
+  loadHrPresencePage,
+  loadHrPayrollPage,
+  loadHrSettingsPage,
   loadCalendarPage,
   loadHomePage,
   loadOrdersWorkspacePage,
@@ -217,6 +222,17 @@ const FinancePage = lazy(() =>
   loadFinancePage().then((m) => ({ default: m.FinancePage })),
 )
 const HrPage = lazy(() => loadHrPage().then((m) => ({ default: m.HrPage })))
+const HrEmployeesPage = lazy(() =>
+  loadHrEmployeesPage().then((m) => ({ default: m.HrEmployeesPage })),
+)
+const HrLeavesPage = lazy(() => loadHrLeavesPage().then((m) => ({ default: m.HrLeavesPage })))
+const HrPresencePage = lazy(() =>
+  loadHrPresencePage().then((m) => ({ default: m.HrPresencePage })),
+)
+const HrPayrollPage = lazy(() => loadHrPayrollPage().then((m) => ({ default: m.HrPayrollPage })))
+const HrSettingsPage = lazy(() =>
+  loadHrSettingsPage().then((m) => ({ default: m.HrSettingsPage })),
+)
 const SettingsAiAccessPage = lazy(() =>
   import('@/pages/settings/SettingsAiAccessPage').then((m) => ({
     default: m.SettingsAiAccessPage,
@@ -1049,11 +1065,59 @@ export const appRoutes: RouteObject[] = [
                 path: 'hr',
                 element: (
                   <HrRouteGate>
-                    <LazyOutlet>
-                      <HrPage />
-                    </LazyOutlet>
+                    <Outlet />
                   </HrRouteGate>
                 ),
+                children: [
+                  {
+                    index: true,
+                    element: (
+                      <LazyOutlet>
+                        <HrPage />
+                      </LazyOutlet>
+                    ),
+                  },
+                  {
+                    path: 'employees',
+                    element: (
+                      <LazyOutlet>
+                        <HrEmployeesPage />
+                      </LazyOutlet>
+                    ),
+                  },
+                  {
+                    path: 'leaves',
+                    element: (
+                      <LazyOutlet>
+                        <HrLeavesPage />
+                      </LazyOutlet>
+                    ),
+                  },
+                  {
+                    path: 'presence',
+                    element: (
+                      <LazyOutlet>
+                        <HrPresencePage />
+                      </LazyOutlet>
+                    ),
+                  },
+                  {
+                    path: 'payroll',
+                    element: (
+                      <LazyOutlet>
+                        <HrPayrollPage />
+                      </LazyOutlet>
+                    ),
+                  },
+                  {
+                    path: 'parametres',
+                    element: (
+                      <LazyOutlet>
+                        <HrSettingsPage />
+                      </LazyOutlet>
+                    ),
+                  },
+                ],
               },
               // Anciennes URL Applications : les boutiques vivent dans
               // Réglages → Canaux, les transporteurs dans Réglages → Livraison.

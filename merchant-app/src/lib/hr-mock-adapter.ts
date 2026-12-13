@@ -1,438 +1,452 @@
 // i18n-ignore-file — in-memory demo seed fixtures, not UI chrome.
 import type { HrAdapter } from '@/lib/hr-adapter'
 import type {
-  HrStaffRow,
-  HrTaskEarningRow,
-  HrTaskEarningStatus,
-  HrTaskEventType,
-  HrTaskRow,
-  HrTaskRuleRow,
-  HrUserPerformanceResponse,
-  TeamPerformanceResponse,
-  UpsertHrStaffInput,
-  UpsertHrTaskInput,
-  UpsertHrTaskRuleInput,
+  CreateHrLeaveRequestInput,
+  HrEmployee,
+  HrLeaveBalance,
+  HrLeaveRequest,
+  HrLeaveType,
+  HrSettings,
+  HrTaskEarning,
+  HrTaskPayRule,
+  PatchHrSettingsInput,
+  UpsertHrEmployeeInput,
+  UpsertHrTaskPayRuleInput,
 } from '@/lib/hr-types'
 
-const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms))
+const delay = (ms = 100) => new Promise((r) => setTimeout(r, ms))
+const id = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`
+const yearNow = () => new Date().getFullYear()
 
-function id(prefix: string) {
-  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`
-}
+export function createHrMockAdapter(): HrAdapter {
+  let settings: HrSettings = {
+    leaveYearStartMonth: 1,
+    defaultAnnualLeaveDays: 18,
+    taskPayEnabled: true,
+    payrollVisibleToAdmins: false,
+  }
 
-function monthRange(from?: string, to?: string): { from: string; to: string } {
-  if (from && to) return { from, to }
-  const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0)
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999)
-  return { from: start.toISOString(), to: end.toISOString() }
-}
-
-function seedStaff(): HrStaffRow[] {
-  const now = new Date().toISOString()
-  return [
+  const leaveTypes: HrLeaveType[] = [
     {
-      id: 'staff_sara',
+      id: 'lt_annual',
+      key: 'annual',
+      nameFr: 'Congé annuel',
+      nameEn: 'Annual leave',
+      nameAr: 'إجازة سنوية',
+      paid: true,
+      requiresApproval: true,
+      sortOrder: 1,
+      active: true,
+    },
+    {
+      id: 'lt_sick',
+      key: 'sick',
+      nameFr: 'Maladie',
+      nameEn: 'Sick leave',
+      nameAr: 'مرض',
+      paid: true,
+      requiresApproval: true,
+      sortOrder: 2,
+      active: true,
+    },
+    {
+      id: 'lt_unpaid',
+      key: 'unpaid',
+      nameFr: 'Sans solde',
+      nameEn: 'Unpaid leave',
+      nameAr: 'بدون أجر',
+      paid: false,
+      requiresApproval: true,
+      sortOrder: 3,
+      active: true,
+    },
+  ]
+
+  const employees: HrEmployee[] = [
+    {
+      id: 'emp_sara',
       userId: 'user_sara',
       fullName: 'Sara Ben Ali',
       email: 'sara@vea.test',
       phone: '+21620111111',
       jobTitle: 'Agent confirmation',
-      kind: 'employee',
-      salaryTnd: 1200,
-      salaryPaymentType: 'monthly',
       roleLabel: 'Agent',
+      contractType: 'CDI',
+      startDate: '2024-03-01',
+      endDate: null,
+      baseSalaryMillimes: 1_200_000,
+      currency: 'TND',
       active: true,
-      createdAt: now,
+      notes: null,
+      createdAt: new Date().toISOString(),
     },
     {
-      id: 'staff_karim',
+      id: 'emp_karim',
       userId: 'user_karim',
       fullName: 'Karim Trabelsi',
       email: 'karim@vea.test',
       phone: '+21620222222',
       jobTitle: 'Agent confirmation',
-      kind: 'employee',
-      salaryTnd: 0.35,
-      salaryPaymentType: 'per_task',
       roleLabel: 'Agent',
+      contractType: 'CDI',
+      startDate: '2024-06-15',
+      endDate: null,
+      baseSalaryMillimes: 1_100_000,
+      currency: 'TND',
       active: true,
-      createdAt: now,
+      notes: null,
+      createdAt: new Date().toISOString(),
     },
     {
-      id: 'staff_amine',
+      id: 'emp_amine',
       userId: 'user_amine',
       fullName: 'Amine Gharbi',
       email: 'amine@vea.test',
       phone: '+21620333333',
       jobTitle: 'Livreur',
-      kind: 'driver',
-      salaryTnd: 3.5,
-      salaryPaymentType: 'per_task',
       roleLabel: 'Livreur',
+      contractType: 'CDD',
+      startDate: '2025-01-10',
+      endDate: '2026-01-09',
+      baseSalaryMillimes: 900_000,
+      currency: 'TND',
       active: true,
-      createdAt: now,
+      notes: null,
+      createdAt: new Date().toISOString(),
     },
     {
-      id: 'staff_ines',
-      userId: 'user_ines',
+      id: 'emp_ines',
+      userId: null,
       fullName: 'Inès Mansouri',
       email: 'ines@vea.test',
       phone: null,
       jobTitle: 'Préparateur',
-      kind: 'employee',
-      salaryTnd: 950,
-      salaryPaymentType: 'monthly',
       roleLabel: 'Préparateur',
+      contractType: 'CDI',
+      startDate: '2023-09-01',
+      endDate: null,
+      baseSalaryMillimes: 950_000,
+      currency: 'TND',
       active: false,
-      createdAt: now,
+      notes: null,
+      createdAt: new Date().toISOString(),
     },
   ]
-}
 
-function seedTasks(): HrTaskRow[] {
-  return [
-    { id: 'task_confirm', name: 'Confirmation commande', priceTnd: 0.35 },
-    { id: 'task_pack', name: 'Préparation colis', priceTnd: 0.25 },
-    { id: 'task_deliver', name: 'Livraison réussie', priceTnd: 3.5 },
-  ]
-}
+  const balances: HrLeaveBalance[] = employees
+    .filter((e) => e.active)
+    .map((e) => ({
+      id: id('bal'),
+      employeeId: e.id,
+      leaveTypeId: 'lt_annual',
+      year: yearNow(),
+      entitledDays: settings.defaultAnnualLeaveDays,
+      usedDays: e.id === 'emp_sara' ? 4 : e.id === 'emp_karim' ? 2 : 0,
+      remainingDays: 0,
+      leaveTypeKey: 'annual',
+      employeeName: e.fullName,
+    }))
+    .map((b) => ({ ...b, remainingDays: Math.round((b.entitledDays - b.usedDays) * 100) / 100 }))
 
-function seedRules(staff: HrStaffRow[], tasks: HrTaskRow[]): HrTaskRuleRow[] {
-  const now = new Date().toISOString()
-  const confirm = tasks.find((t) => t.id === 'task_confirm')!
-  const deliver = tasks.find((t) => t.id === 'task_deliver')!
-  const pack = tasks.find((t) => t.id === 'task_pack')!
-  const karim = staff.find((s) => s.id === 'staff_karim')!
-  const amine = staff.find((s) => s.id === 'staff_amine')!
-  const ines = staff.find((s) => s.id === 'staff_ines')!
-  return [
+  const requests: HrLeaveRequest[] = [
     {
-      id: 'rule_karim_confirm',
-      staffId: karim.id,
-      hrTaskId: confirm.id,
+      id: 'lr_1',
+      employeeId: 'emp_sara',
+      employeeName: 'Sara Ben Ali',
+      leaveTypeId: 'lt_annual',
+      leaveTypeKey: 'annual',
+      startDate: '2026-12-20',
+      endDate: '2026-12-24',
+      days: 3,
+      status: 'PENDING',
+      reason: 'Vacances de fin d’année',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'lr_2',
+      employeeId: 'emp_karim',
+      employeeName: 'Karim Trabelsi',
+      leaveTypeId: 'lt_sick',
+      leaveTypeKey: 'sick',
+      startDate: '2026-11-10',
+      endDate: '2026-11-11',
+      days: 2,
+      status: 'APPROVED',
+      reason: null,
+      createdAt: new Date().toISOString(),
+    },
+  ]
+
+  const rules: HrTaskPayRule[] = [
+    {
+      id: 'rule_agent_confirm',
+      name: 'Confirmation (agents)',
       eventType: 'ORDER_CONFIRMED',
-      priceTnd: confirm.priceTnd,
-      isActive: true,
-      createdAt: now,
-      updatedAt: now,
-      taskName: confirm.name,
-      staffName: karim.fullName,
+      amountMillimes: 350,
+      roleLabel: 'Agent',
+      employeeId: null,
+      employeeName: null,
+      active: true,
+      createdAt: new Date().toISOString(),
     },
     {
       id: 'rule_amine_deliver',
-      staffId: amine.id,
-      hrTaskId: deliver.id,
+      name: 'Livraison Amine',
       eventType: 'ORDER_DELIVERED',
-      priceTnd: deliver.priceTnd,
-      isActive: true,
-      createdAt: now,
-      updatedAt: now,
-      taskName: deliver.name,
-      staffName: amine.fullName,
+      amountMillimes: 3500,
+      roleLabel: null,
+      employeeId: 'emp_amine',
+      employeeName: 'Amine Gharbi',
+      active: true,
+      createdAt: new Date().toISOString(),
     },
     {
-      id: 'rule_ines_pack',
-      staffId: ines.id,
-      hrTaskId: pack.id,
+      id: 'rule_pack',
+      name: 'Emballage',
       eventType: 'ORDER_PACKED',
-      priceTnd: pack.priceTnd,
-      isActive: false,
-      createdAt: now,
-      updatedAt: now,
-      taskName: pack.name,
-      staffName: ines.fullName,
+      amountMillimes: 250,
+      roleLabel: 'Préparateur',
+      employeeId: null,
+      employeeName: null,
+      active: false,
+      createdAt: new Date().toISOString(),
     },
   ]
-}
 
-function seedEarnings(staff: HrStaffRow[], rules: HrTaskRuleRow[]): HrTaskEarningRow[] {
-  const karim = staff.find((s) => s.id === 'staff_karim')!
-  const amine = staff.find((s) => s.id === 'staff_amine')!
-  const ruleK = rules.find((r) => r.id === 'rule_karim_confirm')!
-  const ruleA = rules.find((r) => r.id === 'rule_amine_deliver')!
+  const earnings: HrTaskEarning[] = []
   const day = (d: number) => {
     const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), Math.min(d, 28), 10, 0, 0).toISOString()
+    return new Date(now.getFullYear(), now.getMonth(), Math.min(d, 28), 11, 0, 0).toISOString()
   }
-  const rows: HrTaskEarningRow[] = []
-  for (let i = 1; i <= 18; i++) {
-    rows.push({
+  for (let i = 1; i <= 14; i++) {
+    earnings.push({
       id: id('earn'),
-      userId: karim.userId,
-      staffId: karim.id,
-      hrTaskId: ruleK.hrTaskId,
-      hrTaskRuleId: ruleK.id,
-      orderId: `ord_k_${i}`,
-      orderLabel: `#10${100 + i}`,
+      employeeId: 'emp_karim',
+      employeeName: 'Karim Trabelsi',
+      ruleId: 'rule_agent_confirm',
       eventType: 'ORDER_CONFIRMED',
-      amountTnd: ruleK.priceTnd,
-      status: i <= 12 ? 'PENDING' : 'PAID',
+      amountMillimes: 350,
+      status: i <= 9 ? 'PENDING' : 'PAID',
+      orderId: `ord_k_${i}`,
+      orderLabel: `#10${120 + i}`,
       earnedAt: day(i),
-      paidAt: i <= 12 ? null : day(i + 1),
+      payslipId: null,
     })
   }
-  for (let i = 1; i <= 9; i++) {
-    rows.push({
+  for (let i = 1; i <= 6; i++) {
+    earnings.push({
       id: id('earn'),
-      userId: amine.userId,
-      staffId: amine.id,
-      hrTaskId: ruleA.hrTaskId,
-      hrTaskRuleId: ruleA.id,
-      orderId: `ord_a_${i}`,
-      orderLabel: `#20${200 + i}`,
+      employeeId: 'emp_amine',
+      employeeName: 'Amine Gharbi',
+      ruleId: 'rule_amine_deliver',
       eventType: 'ORDER_DELIVERED',
-      amountTnd: ruleA.priceTnd,
-      status: i <= 5 ? 'PENDING' : 'PAID',
-      earnedAt: day(i + 2),
-      paidAt: i <= 5 ? null : day(i + 3),
+      amountMillimes: 3500,
+      status: i <= 4 ? 'PENDING' : 'INCLUDED',
+      orderId: `ord_a_${i}`,
+      orderLabel: `#20${210 + i}`,
+      earnedAt: day(i + 3),
+      payslipId: null,
     })
   }
-  return rows
-}
 
-/** In-memory HR store — never touches the network or database. */
-export function createHrMockAdapter(): HrAdapter {
-  const staff = seedStaff()
-  const tasks = seedTasks()
-  const rules = seedRules(staff, tasks)
-  const earnings = seedEarnings(staff, rules)
-
-  const inPeriod = (iso: string, from: string, to: string) => {
-    const t = new Date(iso).getTime()
-    return t >= new Date(from).getTime() && t <= new Date(to).getTime()
-  }
+  const empName = (employeeId: string) =>
+    employees.find((e) => e.id === employeeId)?.fullName ?? '—'
 
   return {
     mode: 'mock',
 
-    async listStaff() {
+    async getSettings() {
       await delay()
-      return staff.map((s) => ({ ...s }))
+      return { ...settings }
     },
 
-    async upsertStaff(existingId, input: UpsertHrStaffInput) {
+    async patchSettings(input: PatchHrSettingsInput) {
+      await delay()
+      settings = { ...settings, ...input }
+      return { ...settings }
+    },
+
+    async listEmployees() {
+      await delay()
+      return employees.map((e) => ({ ...e }))
+    },
+
+    async upsertEmployee(existingId, input: UpsertHrEmployeeInput) {
       await delay()
       if (existingId) {
-        const i = staff.findIndex((s) => s.id === existingId)
-        if (i < 0) throw new Error('Staff not found')
-        const prev = staff[i]!
-        const next: HrStaffRow = {
-          ...prev,
+        const i = employees.findIndex((e) => e.id === existingId)
+        if (i < 0) throw new Error('Employee not found')
+        const next: HrEmployee = {
+          ...employees[i]!,
           fullName: input.fullName.trim(),
-          email: input.email.trim(),
+          email: input.email?.trim() || null,
           phone: input.phone?.trim() || null,
           jobTitle: input.jobTitle.trim(),
-          kind: input.kind,
-          salaryTnd: input.salaryTnd,
-          salaryPaymentType: input.salaryPaymentType,
-          roleLabel: input.roleLabel?.trim() || prev.roleLabel,
-          active: input.active ?? prev.active,
+          roleLabel: input.roleLabel?.trim() || null,
+          contractType: input.contractType,
+          startDate: input.startDate,
+          endDate: input.endDate || null,
+          baseSalaryMillimes: input.baseSalaryMillimes,
+          active: input.active ?? employees[i]!.active,
+          notes: input.notes ?? employees[i]!.notes,
         }
-        staff[i] = next
+        employees[i] = next
         return { ...next }
       }
-      const row: HrStaffRow = {
-        id: id('staff'),
-        userId: id('user'),
+      const row: HrEmployee = {
+        id: id('emp'),
+        userId: null,
         fullName: input.fullName.trim(),
-        email: input.email.trim(),
+        email: input.email?.trim() || null,
         phone: input.phone?.trim() || null,
         jobTitle: input.jobTitle.trim(),
-        kind: input.kind,
-        salaryTnd: input.salaryTnd,
-        salaryPaymentType: input.salaryPaymentType,
-        roleLabel: input.roleLabel?.trim() || 'Agent',
+        roleLabel: input.roleLabel?.trim() || null,
+        contractType: input.contractType,
+        startDate: input.startDate,
+        endDate: input.endDate || null,
+        baseSalaryMillimes: input.baseSalaryMillimes,
+        currency: 'TND',
         active: input.active ?? true,
+        notes: input.notes ?? null,
         createdAt: new Date().toISOString(),
       }
-      staff.push(row)
+      employees.push(row)
+      balances.push({
+        id: id('bal'),
+        employeeId: row.id,
+        leaveTypeId: 'lt_annual',
+        year: yearNow(),
+        entitledDays: settings.defaultAnnualLeaveDays,
+        usedDays: 0,
+        remainingDays: settings.defaultAnnualLeaveDays,
+        leaveTypeKey: 'annual',
+        employeeName: row.fullName,
+      })
       return { ...row }
     },
 
-    async setStaffActive(staffId, active) {
+    async setEmployeeActive(employeeId, active) {
       await delay()
-      const row = staff.find((s) => s.id === staffId)
-      if (!row) throw new Error('Staff not found')
+      const row = employees.find((e) => e.id === employeeId)
+      if (!row) throw new Error('Employee not found')
       row.active = active
       return { ...row }
     },
 
-    async listTasks() {
+    async listLeaveTypes() {
       await delay()
-      return tasks.map((t) => ({ ...t }))
+      return leaveTypes.filter((t) => t.active).map((t) => ({ ...t }))
     },
 
-    async upsertTask(existingId, input: UpsertHrTaskInput) {
+    async listLeaveBalances(year = yearNow()) {
       await delay()
-      if (existingId) {
-        const i = tasks.findIndex((t) => t.id === existingId)
-        if (i < 0) throw new Error('Task not found')
-        const next = { ...tasks[i]!, name: input.name.trim(), priceTnd: input.priceTnd }
-        tasks[i] = next
-        return { ...next }
+      return balances
+        .filter((b) => b.year === year)
+        .map((b) => ({
+          ...b,
+          employeeName: empName(b.employeeId),
+          remainingDays: Math.round((b.entitledDays - b.usedDays) * 100) / 100,
+        }))
+    },
+
+    async listLeaveRequests() {
+      await delay()
+      return requests.map((r) => ({ ...r, employeeName: empName(r.employeeId) }))
+    },
+
+    async createLeaveRequest(input: CreateHrLeaveRequestInput) {
+      await delay()
+      const lt = leaveTypes.find((t) => t.id === input.leaveTypeId)
+      if (!lt) throw new Error('Leave type not found')
+      const row: HrLeaveRequest = {
+        id: id('lr'),
+        employeeId: input.employeeId,
+        employeeName: empName(input.employeeId),
+        leaveTypeId: input.leaveTypeId,
+        leaveTypeKey: lt.key,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        days: input.days,
+        status: 'PENDING',
+        reason: input.reason ?? null,
+        createdAt: new Date().toISOString(),
       }
-      const row: HrTaskRow = { id: id('task'), name: input.name.trim(), priceTnd: input.priceTnd }
-      tasks.push(row)
+      requests.unshift(row)
       return { ...row }
     },
 
-    async deleteTask(taskId) {
+    async decideLeaveRequest(requestId, status, _note) {
       await delay()
-      const i = tasks.findIndex((t) => t.id === taskId)
-      if (i < 0) throw new Error('Task not found')
-      if (rules.some((r) => r.hrTaskId === taskId && r.isActive)) {
-        throw new Error('Task has active rules')
+      const row = requests.find((r) => r.id === requestId)
+      if (!row) throw new Error('Request not found')
+      if (row.status !== 'PENDING') throw new Error('Already decided')
+      row.status = status
+      if (status === 'APPROVED') {
+        const bal = balances.find(
+          (b) =>
+            b.employeeId === row.employeeId &&
+            b.leaveTypeId === row.leaveTypeId &&
+            b.year === yearNow(),
+        )
+        if (bal) bal.usedDays = Math.round((bal.usedDays + row.days) * 100) / 100
       }
-      tasks.splice(i, 1)
+      return { ...row, employeeName: empName(row.employeeId) }
     },
 
-    async listTaskRules() {
+    async listTaskPayRules() {
       await delay()
-      return rules.map((r) => ({ ...r }))
+      return rules.map((r) => ({
+        ...r,
+        employeeName: r.employeeId ? empName(r.employeeId) : null,
+      }))
     },
 
-    async upsertTaskRule(existingId, input: UpsertHrTaskRuleInput) {
+    async upsertTaskPayRule(existingId, input: UpsertHrTaskPayRuleInput) {
       await delay()
-      const st = staff.find((s) => s.id === input.staffId)
-      const task = tasks.find((t) => t.id === input.hrTaskId)
-      if (!st || !task) throw new Error('Staff or task not found')
-      const now = new Date().toISOString()
       if (existingId) {
         const i = rules.findIndex((r) => r.id === existingId)
         if (i < 0) throw new Error('Rule not found')
-        const next: HrTaskRuleRow = {
+        const next: HrTaskPayRule = {
           ...rules[i]!,
-          staffId: input.staffId,
-          hrTaskId: input.hrTaskId,
+          name: input.name.trim(),
           eventType: input.eventType,
-          priceTnd: input.priceTnd,
-          isActive: input.isActive ?? rules[i]!.isActive,
-          updatedAt: now,
-          taskName: task.name,
-          staffName: st.fullName,
+          amountMillimes: input.amountMillimes,
+          roleLabel: input.roleLabel?.trim() || null,
+          employeeId: input.employeeId || null,
+          employeeName: input.employeeId ? empName(input.employeeId) : null,
+          active: input.active ?? rules[i]!.active,
         }
         rules[i] = next
         return { ...next }
       }
-      const row: HrTaskRuleRow = {
+      const row: HrTaskPayRule = {
         id: id('rule'),
-        staffId: input.staffId,
-        hrTaskId: input.hrTaskId,
+        name: input.name.trim(),
         eventType: input.eventType,
-        priceTnd: input.priceTnd,
-        isActive: input.isActive ?? true,
-        createdAt: now,
-        updatedAt: now,
-        taskName: task.name,
-        staffName: st.fullName,
+        amountMillimes: input.amountMillimes,
+        roleLabel: input.roleLabel?.trim() || null,
+        employeeId: input.employeeId || null,
+        employeeName: input.employeeId ? empName(input.employeeId) : null,
+        active: input.active ?? true,
+        createdAt: new Date().toISOString(),
       }
       rules.push(row)
       return { ...row }
     },
 
-    async setTaskRuleActive(ruleId, isActive) {
+    async setTaskPayRuleActive(ruleId, active) {
       await delay()
       const row = rules.find((r) => r.id === ruleId)
       if (!row) throw new Error('Rule not found')
-      row.isActive = isActive
-      row.updatedAt = new Date().toISOString()
-      return { ...row }
+      row.active = active
+      return { ...row, employeeName: row.employeeId ? empName(row.employeeId) : null }
     },
 
-    async getTeamPerformance(params) {
+    async listTaskEarnings() {
       await delay()
-      const period = monthRange(params?.from, params?.to)
-      const members = staff
-        .filter((s) => s.active)
-        .map((s) => {
-          const mine = earnings.filter(
-            (e) => e.userId === s.userId && inPeriod(e.earnedAt, period.from, period.to),
-          )
-          const ok = mine.filter((e) => e.status !== 'VOID')
-          const cancelled = mine.filter((e) => e.eventType === 'ORDER_CANCELLED').length
-          const earningsTnd = ok.reduce((sum, e) => sum + e.amountTnd, 0)
-          const pendingTnd = ok
-            .filter((e) => e.status === 'PENDING')
-            .reduce((sum, e) => sum + e.amountTnd, 0)
-          const successRatePercent =
-            ok.length === 0 ? 100 : Math.round(((ok.length - cancelled) / ok.length) * 1000) / 10
-          return {
-            userId: s.userId,
-            staffId: s.id,
-            fullName: s.fullName,
-            email: s.email,
-            roleLabel: s.roleLabel,
-            tasksCount: ok.length,
-            successRatePercent,
-            earningsTnd: Math.round(earningsTnd * 1000) / 1000,
-            pendingTnd: Math.round(pendingTnd * 1000) / 1000,
-          }
-        })
-        .filter((m) => m.tasksCount > 0 || m.pendingTnd > 0 || true)
-      return {
-        period,
-        members,
-        totalEarningsTnd: Math.round(members.reduce((s, m) => s + m.earningsTnd, 0) * 1000) / 1000,
-        pendingTnd: Math.round(members.reduce((s, m) => s + m.pendingTnd, 0) * 1000) / 1000,
-      } satisfies TeamPerformanceResponse
-    },
-
-    async getUserPerformance(userId, params) {
-      await delay()
-      const period = monthRange(params?.from, params?.to)
-      const mine = earnings.filter(
-        (e) => e.userId === userId && inPeriod(e.earnedAt, period.from, period.to),
-      )
-      const byEventMap = new Map<HrTaskEventType, { count: number; totalTnd: number }>()
-      for (const e of mine) {
-        if (e.status === 'VOID') continue
-        const cur = byEventMap.get(e.eventType) ?? { count: 0, totalTnd: 0 }
-        cur.count += 1
-        cur.totalTnd += e.amountTnd
-        byEventMap.set(e.eventType, cur)
-      }
-      const byEvent = [...byEventMap.entries()].map(([eventType, v]) => ({
-        eventType,
-        count: v.count,
-        totalTnd: Math.round(v.totalTnd * 1000) / 1000,
-      }))
-      const pendingTnd = mine
-        .filter((e) => e.status === 'PENDING')
-        .reduce((s, e) => s + e.amountTnd, 0)
-      const paidTnd = mine.filter((e) => e.status === 'PAID').reduce((s, e) => s + e.amountTnd, 0)
-      const timeline = [...mine]
+      return earnings
+        .map((e) => ({ ...e, employeeName: empName(e.employeeId) }))
         .sort((a, b) => b.earnedAt.localeCompare(a.earnedAt))
-        .slice(0, 40)
-        .map((e) => ({
-          id: e.id,
-          earnedAt: e.earnedAt,
-          eventType: e.eventType,
-          amountTnd: e.amountTnd,
-          status: e.status as HrTaskEarningStatus,
-          orderLabel: e.orderLabel,
-        }))
-      return {
-        period,
-        byEvent,
-        pendingTnd: Math.round(pendingTnd * 1000) / 1000,
-        paidTnd: Math.round(paidTnd * 1000) / 1000,
-        timeline,
-      } satisfies HrUserPerformanceResponse
-    },
-
-    async markEarningsPaid(userIds, _month) {
-      await delay()
-      let updated = 0
-      const now = new Date().toISOString()
-      for (const e of earnings) {
-        if (e.status !== 'PENDING') continue
-        if (!userIds.includes(e.userId)) continue
-        e.status = 'PAID'
-        e.paidAt = now
-        updated += 1
-      }
-      return { updated }
     },
   }
 }
