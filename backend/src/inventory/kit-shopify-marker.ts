@@ -1,3 +1,13 @@
+import { Prisma } from '@prisma/client'
+
+/**
+ * Temporary kit-state markers stored as VariantBarcode values until the
+ * Variant.kitSource / kitPendingShopify / kitIgnoredAt migration is applied.
+ * Every barcode *read* path (scan, export, sync soft-match, labels, Shipper)
+ * must exclude these via `isKitMarkerBarcode` / `excludeKitMarkerBarcodes`.
+ */
+export const KIT_MARKER_BARCODE_PREFIX = 'al:kit:'
+
 /** Internal barcode marking a kit whose composition is owned by Shopify sync. */
 export const KIT_SHOPIFY_BARCODE_PREFIX = 'al:kit:shopify:'
 
@@ -19,6 +29,10 @@ export function kitIgnoreBarcode(variantId: string): string {
   return `${KIT_IGNORE_BARCODE_PREFIX}${variantId}`
 }
 
+export function isKitMarkerBarcode(value: string | null | undefined): boolean {
+  return Boolean(value && value.startsWith(KIT_MARKER_BARCODE_PREFIX))
+}
+
 export function isKitShopifyBarcode(value: string | null | undefined): boolean {
   return Boolean(value && value.startsWith(KIT_SHOPIFY_BARCODE_PREFIX))
 }
@@ -29,6 +43,15 @@ export function isKitPendingBarcode(value: string | null | undefined): boolean {
 
 export function isKitIgnoreBarcode(value: string | null | undefined): boolean {
   return Boolean(value && value.startsWith(KIT_IGNORE_BARCODE_PREFIX))
+}
+
+/** Prisma `where` fragment: drop fake kit-state barcodes from lookup lists. */
+export function excludeKitMarkerBarcodes(
+  where: Prisma.VariantBarcodeWhereInput = {},
+): Prisma.VariantBarcodeWhereInput {
+  return {
+    AND: [where, { NOT: { value: { startsWith: KIT_MARKER_BARCODE_PREFIX } } }],
+  }
 }
 
 /**

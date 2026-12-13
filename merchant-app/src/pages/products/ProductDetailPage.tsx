@@ -78,6 +78,8 @@ type VariantRow = {
   offer?: { baseVariantId: string; qty: number; baseProductId?: string; baseProductTitle?: string } | null
   /** Offer saved without merging: units still on the offer itself (never counted, never sellable). */
   ownStock?: { onHand: number; sellable: number }
+  kitComponentCount?: number
+  kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
   onHand?: number
   reserved?: number
   available?: number | null
@@ -320,6 +322,8 @@ export function ProductDetailSheet({
   const ordersSection = data?.ordersSection as OrdersSection | undefined
   const singleDefaultVariant =
     variants.length === 1 && isDefaultTitle(variants[0]?.title ?? '')
+  const kitVariant = variants.find((v) => v.isBundle && !v.isQuantityOffer)
+  const productIsKit = Boolean(kitVariant)
 
   const totals = useMemo(() => {
     let onHand = 0
@@ -612,6 +616,16 @@ export function ProductDetailSheet({
           const available = channelLocked ? onHand : (v.available ?? onHand - reserved)
           const reorder =
             v.reorderPoint ?? v.levels?.reduce((m, l) => Math.max(m, l.reorderPoint), 0) ?? 0
+          const isKit = Boolean(v.isBundle && !v.isQuantityOffer && (v.bundleComponents?.length ?? 0) > 0)
+          const tip = channelLocked
+            ? t('productsUi.detail.managedByStore')
+            : isKit && v.kitLimiting
+              ? t('packs.kitsPossibleTip', {
+                  name: v.kitLimiting.title,
+                  available: v.kitLimiting.available,
+                  qty: v.kitLimiting.qty,
+                })
+              : warehouseBreakdownTitle(v.byWarehouse) || t('productsUi.detail.available')
           return (
             <TooltipProvider delayDuration={300}>
               <Tooltip>
@@ -622,16 +636,12 @@ export function ProductDetailSheet({
                       availTone(available, reorder),
                       dt.nums,
                     )}
-                    title={warehouseBreakdownTitle(v.byWarehouse)}
+                    title={tip}
                   >
-                    {available}
+                    {isKit ? t('packs.kitsPossible', { count: available }) : available}
                   </span>
                 </TooltipTrigger>
-                <TooltipContent className="max-w-xs">
-                  {channelLocked
-                    ? t('productsUi.detail.managedByStore')
-                    : warehouseBreakdownTitle(v.byWarehouse) || t('productsUi.detail.available')}
-                </TooltipContent>
+                <TooltipContent className="max-w-xs">{tip}</TooltipContent>
               </Tooltip>
             </TooltipProvider>
           )
@@ -894,31 +904,51 @@ export function ProductDetailSheet({
                         )}
                       >
                         <div className={cn('text-body-sm tracking-wide', dt.secondary)}>
-                          {t('productsUi.detail.available')}
+                          {productIsKit ? t('packs.badge') : t('productsUi.detail.available')}
                         </div>
                         <div className="mt-1">
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <div
                                 className={cn(
-                                  'text-display-lg tracking-tight tabular-nums',
+                                  productIsKit
+                                    ? 'text-heading-lg tracking-tight'
+                                    : 'text-display-lg tracking-tight tabular-nums',
                                   availTone(totals.available, totals.maxReorder),
                                   dt.nums,
                                   'cursor-help',
                                 )}
-                                title={warehouseBreakdownTitle(totals.byWarehouse)}
+                                title={
+                                  productIsKit && kitVariant?.kitLimiting
+                                    ? t('packs.kitsPossibleTip', {
+                                        name: kitVariant.kitLimiting.title,
+                                        available: kitVariant.kitLimiting.available,
+                                        qty: kitVariant.kitLimiting.qty,
+                                      })
+                                    : warehouseBreakdownTitle(totals.byWarehouse)
+                                }
                               >
-                                {totals.available}
+                                {productIsKit
+                                  ? t('packs.kitsPossible', { count: totals.available })
+                                  : totals.available}
                               </div>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-xs">
                               {channelLocked
                                 ? t('productsUi.detail.managedByStore')
-                                : warehouseBreakdownTitle(totals.byWarehouse) ||
-                                  t('productsUi.detail.allWarehouses')}
+                                : productIsKit && kitVariant?.kitLimiting
+                                  ? t('packs.kitsPossibleTip', {
+                                      name: kitVariant.kitLimiting.title,
+                                      available: kitVariant.kitLimiting.available,
+                                      qty: kitVariant.kitLimiting.qty,
+                                    })
+                                  : warehouseBreakdownTitle(totals.byWarehouse) ||
+                                    t('productsUi.detail.allWarehouses')}
+                              {!productIsKit ? (
                               <p className="mt-1 text-body-xs opacity-80">
                                 {t('productsUi.detail.editFromInventory')}
                               </p>
+                              ) : null}
                             </TooltipContent>
                           </Tooltip>
                           <Link

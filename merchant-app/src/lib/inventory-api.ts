@@ -32,6 +32,8 @@ export type ProductVariantRow = {
   /** Commercial kit parent (not a quantity offer). */
   isBundle?: boolean
   kitComponentCount?: number
+  /** Component that caps « N kits possibles ». */
+  kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
   offer?: { baseVariantId: string; qty: number; baseProductId: string; baseProductTitle: string } | null
   onHand: number | null
   reserved: number | null
@@ -66,6 +68,7 @@ export type ProductListItem = {
   /** Commercial kit (mixed parcel) — badge « Kit · N produits ». */
   isKit?: boolean
   kitComponentCount?: number
+  kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
   categoryId?: string | null
   category?: { id: string; name: string } | null
   channels: Array<{ id: string; name: string; provider: string }>
@@ -1263,6 +1266,10 @@ export type StockVariantRow = {
   lastMovementAt: string | null
   inventoryTracked: boolean
   sellWithoutStock: boolean
+  /** Commercial kit — available = kits possibles. */
+  isBundle?: boolean
+  kitComponentCount?: number
+  kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
   brands?: Array<{ id: string; name: string; logo: string | null; color?: string | null }>
   byWarehouse?: WarehouseStockBreakdown[]
 }

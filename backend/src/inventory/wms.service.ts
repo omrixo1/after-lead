@@ -17,6 +17,10 @@ import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
 import { reasonWithCode } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
+import {
+  excludeKitMarkerBarcodes,
+  isKitMarkerBarcode,
+} from './kit-shopify-marker'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
 import { WmsLocationService } from './wms-location.service'
@@ -246,7 +250,8 @@ export class WmsService {
     const clash = await this.prisma.variantBarcode.findUnique({
       where: { tenantId_value: { tenantId, value: v } },
     })
-    if (clash && clash.variantId !== variantId) {
+    // Kit-state markers are internal — never treat as a real EAN clash for merchants.
+    if (clash && clash.variantId !== variantId && !isKitMarkerBarcode(clash.value)) {
       throw new BadRequestException(apiMessage('inventory.barcodeInUse'))
     }
     if (kind === 'EAN' || kind === 'INTERNAL') {
@@ -267,7 +272,7 @@ export class WmsService {
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     if (variant.barcode?.trim()) return { barcode: variant.barcode, created: false }
     const existing = await this.prisma.variantBarcode.findFirst({
-      where: { variantId, kind: 'INTERNAL' },
+      where: excludeKitMarkerBarcodes({ variantId, kind: 'INTERNAL' }),
     })
     if (existing) {
       await this.prisma.variant.update({
@@ -288,7 +293,7 @@ export class WmsService {
     })
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const aliases = await this.prisma.variantBarcode.findMany({
-      where: { tenantId, variantId },
+      where: excludeKitMarkerBarcodes({ tenantId, variantId }),
       orderBy: { createdAt: 'asc' },
     })
     return { variant, aliases }
@@ -301,6 +306,8 @@ export class WmsService {
   async resolveBarcode(tenantId: string, raw: string, opts?: { stockable?: boolean }) {
     const value = raw.trim()
     if (!value) return null
+    // Fake kit-state barcodes must never resolve as scannable product codes.
+    if (isKitMarkerBarcode(value)) return null
     const select = { id: true, title: true, sku: true, barcode: true, productId: true, isQuantityOffer: true } as const
     const strip = <T extends { isQuantityOffer: boolean }>(v: T | null) => {
       if (!v || (opts?.stockable && v.isQuantityOffer)) return null
@@ -311,7 +318,10 @@ export class WmsService {
       where: { tenantId_value: { tenantId, value } },
       include: { variant: { select } },
     })
-    if (alias) return strip(alias.variant)
+    if (alias) {
+      if (isKitMarkerBarcode(alias.value)) return null
+      return strip(alias.variant)
+    }
     const variant = await this.prisma.variant.findFirst({
       where: { tenantId, OR: [{ barcode: value }, { sku: value }] },
       select,

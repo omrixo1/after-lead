@@ -13,7 +13,15 @@ import {
   Upload,
 } from 'lucide-react'
 
-import { Button, SkeletonTable, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import {
+  Button,
+  IconButton,
+  SkeletonTable,
+  toast,
+  FilterSelect,
+  FilterSelectItem,
+} from '@afterlead/ui'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -639,8 +647,29 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         id: 'available',
         header: t('productsUi.inv.col.available'),
         align: 'end',
-        cell: (r) =>
-          r.inventoryTracked && !channelLocked && canManage && r.available != null ? (
+        cell: (r) => {
+          if (r.isBundle) {
+            const label = t('packs.kitsPossible', { count: r.available ?? 0 })
+            const tip = r.kitLimiting
+              ? t('packs.kitsPossibleTip', {
+                  name: r.kitLimiting.title,
+                  available: r.kitLimiting.available,
+                  qty: r.kitLimiting.qty,
+                })
+              : null
+            const body = <span className={cn('tabular-nums font-semibold', dt.nums)}>{label}</span>
+            return tip ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="cursor-help">{body}</span>
+                </TooltipTrigger>
+                <TooltipContent>{tip}</TooltipContent>
+              </Tooltip>
+            ) : (
+              body
+            )
+          }
+          return r.inventoryTracked && !channelLocked && canManage && r.available != null ? (
             <div className="inline-flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
               <WarehouseStockChevron
                 total={r.available}
@@ -649,23 +678,22 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 singleWarehouseId={warehouseId || null}
               />
               {countTargetOf(r) ? (
-                <Button
+                <IconButton
                   variant="ghost"
                   size="icon-sm"
                   className="text-neutral-500"
-                  title={t('productsUi.count.action')}
-                  aria-label={t('productsUi.count.action')}
+                  label={t('productsUi.count.action')}
+                  icon={<ClipboardCheck className="size-3.5" />}
                   onClick={() => setCountTarget(countTargetOf(r))}
-                >
-                  <ClipboardCheck className="size-3.5" />
-                </Button>
+                />
               ) : null}
             </div>
           ) : (
             <span className={cn('tabular-nums font-semibold', dt.nums)}>
               {r.inventoryTracked ? (r.available ?? '—') : t('productsUi.untracked')}
             </span>
-          ),
+          )
+        },
       },
       {
         id: 'reorder',
@@ -697,15 +725,18 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         header: t('products.inventory.history'),
         className: 'w-10',
         cell: (r) => (
-          <Link
-            to={`/app/products/inventory?tab=mouvements&variantId=${encodeURIComponent(r.variantId)}`}
-            className={cn(btnGhostIcon, 'size-8')}
+          <Button
+            asChild
+            size="icon-sm"
+            variant="ghost"
             aria-label={t('products.inventory.history')}
             title={t('products.inventory.history')}
             onClick={(e) => e.stopPropagation()}
           >
-            <History className="size-4" />
-          </Link>
+            <Link to={`/app/products/inventory?tab=mouvements&variantId=${encodeURIComponent(r.variantId)}`}>
+              <History className="size-4" />
+            </Link>
+          </Button>
         ),
       },
       {

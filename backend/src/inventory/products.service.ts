@@ -30,6 +30,7 @@ import {
 import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
 import { OffersService } from './offers.service'
+import { kitAvailability } from './kit-availability'
 import { kitShopifyBarcode, KIT_SHOPIFY_BARCODE_PREFIX } from './kit-shopify-marker'
 
 const STATS_CACHE_MS = 60_000
@@ -280,8 +281,33 @@ export class ProductsService {
         )
       }),
     )
+    const kitComponentIds = [
+      ...new Set(
+        rows.flatMap((p) =>
+          p.variants.flatMap((v) =>
+            v.isBundle && !v.isQuantityOffer
+              ? (v.bundleComponents ?? []).map((c) => c.componentVariantId)
+              : [],
+          ),
+        ),
+      ),
+    ]
+    const { free: componentFree, titles: componentTitles } = await this.componentFreeMap(
+      args.tenantId,
+      kitComponentIds,
+      channelMode,
+      bag,
+    )
     let items = rows.map((p) =>
-      this.mapListItem(p, { channelMode, masterConnectionId, boutiqueId: args.boutiqueId, externalBases, bag }),
+      this.mapListItem(p, {
+        channelMode,
+        masterConnectionId,
+        boutiqueId: args.boutiqueId,
+        externalBases,
+        bag,
+        componentFree,
+        componentTitles,
+      }),
     )
 
     if (args.lowStock) items = items.filter((i) => i.lowStock && (i.available ?? 0) > 0)
@@ -326,6 +352,56 @@ export class ProductsService {
     })
     for (const r of rows) out.set(r.id, { productId: r.product.id, productTitle: r.product.title })
     return out
+  }
+
+  /** Free sellable units per component variant (for kit « N kits possibles »). */
+  private async componentFreeMap(
+    tenantId: string,
+    variantIds: string[],
+    channelMode: boolean,
+    bag: BagEngaged | undefined,
+  ) {
+    const free = new Map<string, number>()
+    const titles = new Map<string, string>()
+    const ids = [...new Set(variantIds.filter(Boolean))]
+    if (!ids.length) return { free, titles }
+    const [variants, levels] = await Promise.all([
+      this.prisma.variant.findMany({
+        where: { id: { in: ids }, tenantId },
+        select: { id: true, title: true, sku: true, product: { select: { title: true } } },
+      }),
+      this.prisma.inventoryLevel.findMany({
+        where: {
+          variantId: { in: ids },
+          warehouse: { tenantId, archivedAt: null },
+        },
+        select: {
+          variantId: true,
+          warehouseId: true,
+          onHand: true,
+          reserved: true,
+          qualityControl: true,
+          damaged: true,
+          safetyStock: true,
+          reorderPoint: true,
+        },
+      }),
+    ])
+    for (const v of variants) {
+      titles.set(v.id, v.title?.trim() || v.product.title || v.sku || v.id)
+    }
+    for (const id of ids) free.set(id, 0)
+    const byVariant = new Map<string, typeof levels>()
+    for (const l of levels) {
+      const list = byVariant.get(l.variantId) ?? []
+      list.push(l)
+      byVariant.set(l.variantId, list)
+    }
+    for (const [variantId, vLevels] of byVariant) {
+      const summed = this.sumLevels(vLevels, channelMode, (wh) => bag?.opts(wh, variantId) ?? {})
+      free.set(variantId, Math.max(0, summed.available))
+    }
+    return { free, titles }
   }
 
   private mapListItem(p: {
@@ -382,6 +458,9 @@ export class ProductsService {
     externalBases?: Map<string, { productId: string; productTitle: string }>
     /** Units of ready bags reserved by orders (Colis prêts uniquement). */
     bag?: BagEngaged
+    /** Free sellable units of kit components (variantId → qty). */
+    componentFree?: Map<string, number>
+    componentTitles?: Map<string, string>
   }) {
     const channelMode = Boolean(opts?.channelMode)
     const masterId = opts?.masterConnectionId ?? null
@@ -471,9 +550,11 @@ export class ProductsService {
       const reorderPoint = summed.reorderPoint
       const price = Number(v.price)
       const cost = v.costPrice != null ? Number(v.costPrice) : null
-      if (!inventoryTracked) untracked += 1
+      const isKit = Boolean(v.isBundle && !v.isQuantityOffer && (v.bundleComponents?.length ?? 0) > 0)
+      const kitComponents = isKit ? (v.bundleComponents?.length ?? 0) : 0
+      if (!inventoryTracked && !isKit) untracked += 1
       if (v.sku) skus.push(v.sku)
-      if (inventoryTracked) {
+      if (inventoryTracked && !isKit) {
         onHand += vOnHand
         reserved += channelMode ? 0 : vReserved
         availableSum += vAvailable ?? 0
@@ -502,8 +583,26 @@ export class ProductsService {
       const displayPrice = listing ? Number(listing.price) : price
       if (priceMin == null || displayPrice < priceMin) priceMin = displayPrice
       if (priceMax == null || displayPrice > priceMax) priceMax = displayPrice
-      const kitComponents =
-        !v.isQuantityOffer && v.isBundle ? (v.bundleComponents?.length ?? 0) : 0
+      let available = vAvailable
+      let kitLimiting:
+        | { variantId: string; title: string; available: number; qty: number }
+        | undefined
+      if (isKit) {
+        const kit = kitAvailability(
+          (v.bundleComponents ?? []).map((c) => ({
+            variantId: c.componentVariantId,
+            qty: c.qty,
+            available: opts?.componentFree?.get(c.componentVariantId) ?? 0,
+            title: opts?.componentTitles?.get(c.componentVariantId) ?? null,
+          })),
+        )
+        available = kit.kitsPossible
+        kitLimiting = kit.limiting ?? undefined
+        availableSum += kit.kitsPossible
+        onHand += kit.kitsPossible
+        if (kit.kitsPossible <= 0) outVariants += 1
+        else if (kit.kitsPossible <= reorderPoint) lowVariants += 1
+      }
       return {
         id: v.id,
         title: listing?.title ?? v.title,
@@ -512,16 +611,17 @@ export class ProductsService {
         price: displayPrice,
         costPrice: cost,
         imageUrl: listing?.imageUrl ?? v.imageUrl,
-        inventoryTracked,
-        isBundle: Boolean(v.isBundle && !v.isQuantityOffer),
+        inventoryTracked: isKit ? true : inventoryTracked,
+        isBundle: isKit,
         kitComponentCount: kitComponents || undefined,
-        onHand: inventoryTracked ? vOnHand : null,
-        reserved: inventoryTracked && !channelMode ? vReserved : inventoryTracked ? 0 : null,
-        available: vAvailable,
+        kitLimiting,
+        onHand: isKit ? available : inventoryTracked ? vOnHand : null,
+        reserved: isKit ? 0 : inventoryTracked && !channelMode ? vReserved : inventoryTracked ? 0 : null,
+        available,
         reorderPoint,
-        byWarehouse: inventoryTracked ? summed.byWarehouse : [],
-        lowStock: vAvailable != null && vAvailable > 0 && vAvailable <= reorderPoint,
-        outOfStock: inventoryTracked && (vAvailable ?? 0) <= 0,
+        byWarehouse: inventoryTracked && !isKit ? summed.byWarehouse : [],
+        lowStock: available != null && available > 0 && available <= reorderPoint,
+        outOfStock: (isKit || inventoryTracked) && (available ?? 0) <= 0,
         brands,
       }
     })
@@ -569,6 +669,7 @@ export class ProductsService {
       /** Commercial kit (mixed parcel) — badge « Kit · N produits ». */
       isKit: kitComponentCount > 0,
       kitComponentCount: kitComponentCount || undefined,
+      kitLimiting: variants.find((v) => v.isBundle)?.kitLimiting ?? null,
       channels,
       brands: [
         ...new Map(
@@ -961,6 +1062,21 @@ export class ProductsService {
     const externalBases = await this.externalBaseTitles(
       [...offerInfo.values()].map((o) => o.baseVariantId).filter((id) => !summedById.has(id)),
     )
+    const kitComponentIds = [
+      ...new Set(
+        product.variants.flatMap((v) =>
+          v.isBundle && !v.isQuantityOffer
+            ? v.bundleComponents.map((c) => c.componentVariantId)
+            : [],
+        ),
+      ),
+    ]
+    const { free: componentFree, titles: componentTitles } = await this.componentFreeMap(
+      tenantId,
+      kitComponentIds,
+      channelMode,
+      bag,
+    )
     const variants = product.variants.map((v) => {
       const summed = summedById.get(v.id)!
       const offer = offerInfo.get(v.id)
@@ -992,6 +1108,30 @@ export class ProductsService {
           available: null,
           reorderPoint: 0,
           byWarehouse: [],
+        }
+      }
+      if (v.isBundle && !v.isQuantityOffer && v.bundleComponents.length > 0) {
+        const kit = kitAvailability(
+          v.bundleComponents.map((c) => ({
+            variantId: c.componentVariantId,
+            qty: c.qty,
+            available: componentFree.get(c.componentVariantId) ?? 0,
+            title:
+              c.componentVariant?.title ||
+              componentTitles.get(c.componentVariantId) ||
+              c.componentVariant?.sku ||
+              null,
+          })),
+        )
+        return {
+          ...v,
+          onHand: kit.kitsPossible,
+          reserved: 0,
+          available: kit.kitsPossible,
+          reorderPoint: summed.reorderPoint,
+          byWarehouse: [],
+          kitLimiting: kit.limiting,
+          kitComponentCount: v.bundleComponents.length,
         }
       }
       return {
@@ -1477,6 +1617,9 @@ export class ProductsService {
             boutique: { select: { id: true, name: true, logo: true, color: true } },
           },
         },
+        bundleComponents: {
+          select: { componentVariantId: true, qty: true },
+        },
       },
       take: 5000,
     })
@@ -1504,6 +1647,17 @@ export class ProductsService {
     }
 
     const bag = await loadBagEngaged(this.prisma, args.tenantId)
+    const kitComponentIds = variants.flatMap((v) =>
+      v.isBundle && !v.isQuantityOffer
+        ? v.bundleComponents.map((c) => c.componentVariantId)
+        : [],
+    )
+    const { free: componentFree, titles: componentTitles } = await this.componentFreeMap(
+      args.tenantId,
+      kitComponentIds,
+      channelMode,
+      bag,
+    )
     const ids = variants.map((v) => v.id)
     const lastMoves =
       ids.length === 0
@@ -1542,6 +1696,9 @@ export class ProductsService {
       lastMovementAt: string | null
       inventoryTracked: boolean
       sellWithoutStock: boolean
+      isBundle?: boolean
+      kitComponentCount?: number
+      kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
       brands: Array<{ id: string; name: string; logo: string | null }>
       byWarehouse: Array<{
         warehouseId: string
@@ -1563,16 +1720,32 @@ export class ProductsService {
         !channelMode ||
         !masterConnectionId ||
         v.mappings.some((m) => m.connectionId === masterConnectionId)
-      const inventoryTracked = isInventoryDisplayTracked({
-        inventoryTracked: v.inventoryTracked,
-        hasLocalLevel: v.levels.length > 0,
-        mappedToMaster,
-      })
+      const isKit = Boolean(v.isBundle && !v.isQuantityOffer && v.bundleComponents.length > 0)
+      const inventoryTracked =
+        isKit ||
+        isInventoryDisplayTracked({
+          inventoryTracked: v.inventoryTracked,
+          hasLocalLevel: v.levels.length > 0,
+          mappedToMaster,
+        })
       const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))
       const onHand = summed.onHand
       const reserved = channelMode ? 0 : summed.reserved
       const reorderPoint = summed.reorderPoint
-      const available = inventoryTracked ? summed.available : null
+      let available = inventoryTracked ? summed.available : null
+      let kitLimiting: Row['kitLimiting'] = null
+      if (isKit) {
+        const kit = kitAvailability(
+          v.bundleComponents.map((c) => ({
+            variantId: c.componentVariantId,
+            qty: c.qty,
+            available: componentFree.get(c.componentVariantId) ?? 0,
+            title: componentTitles.get(c.componentVariantId) ?? null,
+          })),
+        )
+        available = kit.kitsPossible
+        kitLimiting = kit.limiting
+      }
       const cost =
         v.costPrice != null && Number.isFinite(Number(v.costPrice)) ? Number(v.costPrice) : null
       const listings = v.brandListings ?? []
@@ -1595,21 +1768,24 @@ export class ProductsService {
         barcode: v.barcode,
         costPrice: cost,
         available,
-        reserved,
-        onHand,
-        inBags: summed.inBags,
-        inExpedition: summed.inExpedition,
-        withPacker: summed.withPacker,
-        reservedBags: summed.reservedBags,
-        qualityControl: summed.qualityControl,
-        damaged: summed.damaged,
+        reserved: isKit ? 0 : reserved,
+        onHand: isKit ? (available ?? 0) : onHand,
+        inBags: isKit ? 0 : summed.inBags,
+        inExpedition: isKit ? 0 : summed.inExpedition,
+        withPacker: isKit ? 0 : summed.withPacker,
+        reservedBags: isKit ? 0 : summed.reservedBags,
+        qualityControl: isKit ? 0 : summed.qualityControl,
+        damaged: isKit ? 0 : summed.damaged,
         reorderPoint,
         awaitingOrdersCount: awaitingByVariant.get(v.id) ?? 0,
         lastMovementAt: lastMoveMap.get(v.id)?.toISOString() ?? null,
         inventoryTracked,
         sellWithoutStock: v.product.sellWithoutStock,
+        isBundle: isKit || undefined,
+        kitComponentCount: isKit ? v.bundleComponents.length : undefined,
+        kitLimiting,
         brands,
-        byWarehouse: summed.byWarehouse,
+        byWarehouse: isKit ? [] : summed.byWarehouse,
       }
     })
 

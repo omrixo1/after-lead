@@ -66,7 +66,6 @@ import { VIRTUAL_ROWS_MIN, VirtualTableRows } from '@/components/data-table/virt
 import { FloatingBar } from '@/components/layout/FloatingBar'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { STICKY_SCROLL_ATTR, StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
-import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import {
@@ -97,6 +96,7 @@ import {
   type CatalogCompareResult,
   type CategoryRow,
   type ProductListItem,
+  type ProductVariantRow,
 } from '@/lib/inventory-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
@@ -184,11 +184,33 @@ function ChannelLogo({ provider, name }: { provider: string; name: string }) {
   )
 }
 
-function formatPriceRange(p: ProductListItem) {
+function formatPriceRange(
+  p: ProductListItem,
+  t?: (key: MessageKey, vars?: Record<string, string | number>) => string,
+) {
   const { priceMin, priceMax } = p
   if (priceMin == null) return '—'
   if (priceMax == null || priceMin === priceMax) return formatMoney(priceMin)
+  if (t) return t('productsUi.stock.fromPrice', { price: formatMoney(priceMin) })
   return `${formatMoney(priceMin)} – ${formatMoney(priceMax)}`
+}
+
+function kitStockLabel(
+  avail: number | null | undefined,
+  limiting: ProductListItem['kitLimiting'] | ProductVariantRow['kitLimiting'],
+  t: (key: MessageKey, vars?: Record<string, string | number>) => string,
+) {
+  const count = avail ?? 0
+  const label = t('packs.kitsPossible', { count })
+  if (!limiting) return { label, tip: null as string | null }
+  return {
+    label,
+    tip: t('packs.kitsPossibleTip', {
+      name: limiting.title,
+      available: limiting.available,
+      qty: limiting.qty,
+    }),
+  }
 }
 
 function priceMarginTipText(
@@ -667,7 +689,7 @@ export function ProductsPage() {
     const header = 'title,sku,status,available,price'
     const lines = rows.map((p) => {
       const sku = p.skus[0] ?? ''
-      const price = formatPriceRange(p)
+      const price = formatPriceRange(p, t)
       const esc = (s: string) => `"${s.replace(/"/g, '""')}"`
       return [esc(p.title), esc(sku), p.status, String(p.available ?? ''), esc(price)].join(',')
     })
@@ -920,18 +942,47 @@ export function ProductsPage() {
             </DataTableCell>
             <DataTableCell>
               <motion.div layout={false} className="flex flex-col gap-0.5">
-                <span
-                  className={cn(
-                    'text-body-sm',
-                    isOut && 'font-medium text-red-600 dark:text-red-400',
-                    isLow && 'font-medium text-amber-700 dark:text-amber-300',
-                    !isOut && !isLow && dt.primary,
-                  )}
-                >
-                  {t('productsUi.stock.inStock', { count: avail == null ? '—' : avail })}
-                  {isOut ? ` · ${t('productsUi.kpi.outOfStock')}` : isLow ? ` · ${t('productsUi.stock.low')}` : ''}
-                </span>
-                {p.variantsCount > 1 ? (
+                {p.isKit ? (
+                  (() => {
+                    const kit = kitStockLabel(avail, p.kitLimiting, t)
+                    const body = (
+                      <span
+                        className={cn(
+                          'text-body-sm',
+                          isOut && 'font-medium text-red-600 dark:text-red-400',
+                          isLow && 'font-medium text-amber-700 dark:text-amber-300',
+                          !isOut && !isLow && dt.primary,
+                        )}
+                      >
+                        {kit.label}
+                        {isOut ? ` · ${t('productsUi.kpi.outOfStock')}` : isLow ? ` · ${t('productsUi.stock.low')}` : ''}
+                      </span>
+                    )
+                    return kit.tip ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="cursor-help">{body}</span>
+                        </TooltipTrigger>
+                        <TooltipContent>{kit.tip}</TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      body
+                    )
+                  })()
+                ) : (
+                  <span
+                    className={cn(
+                      'text-body-sm',
+                      isOut && 'font-medium text-red-600 dark:text-red-400',
+                      isLow && 'font-medium text-amber-700 dark:text-amber-300',
+                      !isOut && !isLow && dt.primary,
+                    )}
+                  >
+                    {t('productsUi.stock.inStock', { count: avail == null ? '—' : avail })}
+                    {isOut ? ` · ${t('productsUi.kpi.outOfStock')}` : isLow ? ` · ${t('productsUi.stock.low')}` : ''}
+                  </span>
+                )}
+                {!p.isKit && p.variantsCount > 1 ? (
                   <span className={cn('text-body-xs', dt.tertiary)}>{t('productsUi.stock.forVariants', { count: p.variantsCount })}</span>
                 ) : null}
               </motion.div>
@@ -940,14 +991,32 @@ export function ProductsPage() {
               {marginTip ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className={cn('cursor-default tabular-nums text-body-sm', dt.nums, dt.primary)}>
-                      {formatPriceRange(p)}
+                    <span className={cn('block max-w-[9.5rem] cursor-default truncate tabular-nums text-body-sm', dt.nums, dt.primary)}>
+                      {formatPriceRange(p, t)}
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent>{marginTip}</TooltipContent>
+                  <TooltipContent>
+                    <span className="block">
+                      {p.priceMin != null && p.priceMax != null && p.priceMin !== p.priceMax
+                        ? `${formatMoney(p.priceMin)} – ${formatMoney(p.priceMax)}`
+                        : formatPriceRange(p)}
+                    </span>
+                    <span className="mt-0.5 block text-body-xs opacity-80">{marginTip}</span>
+                  </TooltipContent>
                 </Tooltip>
               ) : (
-                <span className={cn('tabular-nums text-body-sm', dt.nums, dt.primary)}>{formatPriceRange(p)}</span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className={cn('block max-w-[9.5rem] cursor-default truncate tabular-nums text-body-sm', dt.nums, dt.primary)}>
+                      {formatPriceRange(p, t)}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {p.priceMin != null && p.priceMax != null && p.priceMin !== p.priceMax
+                      ? `${formatMoney(p.priceMin)} – ${formatMoney(p.priceMax)}`
+                      : formatPriceRange(p)}
+                  </TooltipContent>
+                </Tooltip>
               )}
             </DataTableCell>
             {showCategoryColumn ? (
@@ -1004,10 +1073,13 @@ export function ProductsPage() {
               </DropdownMenu>
             </DataTableCell>
           </DataTableRow>
-          {canExpand ? (
-            <Collapsible open={open}>
-              <CollapsibleContent className="contents">
-                {realVariants.map((v) => (
+          {canExpand && open
+            ? realVariants.map((v) => {
+                const kit =
+                  v.isBundle && (v.kitComponentCount ?? 0) > 0
+                    ? kitStockLabel(v.available, v.kitLimiting, t)
+                    : null
+                return (
                   <DataTableRow key={v.id} className="h-11 bg-neutral-50/80 dark:bg-white/[0.02]">
                     <DataTableCell>{null}</DataTableCell>
                     <DataTableCell>{null}</DataTableCell>
@@ -1020,9 +1092,26 @@ export function ProductsPage() {
                       </div>
                     </DataTableCell>
                     <DataTableCell>
-                      <span className={cn('text-body-sm tabular-nums', dt.nums, dt.primary)}>
-                        {v.inventoryTracked === false ? t('productsUi.untracked') : t('productsUi.stock.inStock', { count: v.available ?? '—' })}
-                      </span>
+                      {kit ? (
+                        kit.tip ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className={cn('cursor-help text-body-sm tabular-nums', dt.nums, dt.primary)}>
+                                {kit.label}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent>{kit.tip}</TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <span className={cn('text-body-sm tabular-nums', dt.nums, dt.primary)}>{kit.label}</span>
+                        )
+                      ) : (
+                        <span className={cn('text-body-sm tabular-nums', dt.nums, dt.primary)}>
+                          {v.inventoryTracked === false
+                            ? t('productsUi.untracked')
+                            : t('productsUi.stock.inStock', { count: v.available ?? '—' })}
+                        </span>
+                      )}
                     </DataTableCell>
                     <DataTableCell>
                       <span className={cn('tabular-nums text-body-sm', dt.nums)}>{v.price == null ? '—' : formatMoney(v.price)}</span>
@@ -1032,10 +1121,9 @@ export function ProductsPage() {
                     <DataTableCell>{null}</DataTableCell>
                     <DataTableCell>{null}</DataTableCell>
                   </DataTableRow>
-                ))}
-              </CollapsibleContent>
-            </Collapsible>
-          ) : null}
+                )
+              })
+            : null}
         </Fragment>
       )
     })

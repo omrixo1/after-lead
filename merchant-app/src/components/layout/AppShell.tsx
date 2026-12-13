@@ -792,7 +792,7 @@ export function AppShell() {
                 }
               >
                 <MotionPage
-                  routeKey={location.pathname}
+                  routeKey={location.pathname.split('/').filter(Boolean).slice(0, 2).join('/') || location.pathname}
                   className="flex h-full min-h-0 flex-1 flex-col"
                 >
                   {outlet}

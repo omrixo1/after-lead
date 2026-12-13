@@ -173,7 +173,7 @@ export function PacksPage() {
     setOpen(true)
   }
 
-  function openDefineForCandidate(c: KitCandidate) {
+  const openDefineForCandidate = useCallback((c: KitCandidate) => {
     setEditing(null)
     setMode('define')
     resetForm()
@@ -187,20 +187,23 @@ export function PacksPage() {
     })
     setDefineStep(2)
     setOpen(true)
-  }
+  }, [])
 
-  async function onIgnoreCandidate(variantId: string) {
-    if (!token || busy) return
-    setBusy(true)
-    try {
-      await ignoreKitCandidates(token, [variantId])
-      await reload()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('packs.todo.error'))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const onIgnoreCandidate = useCallback(
+    async (variantId: string) => {
+      if (!token || busy) return
+      setBusy(true)
+      try {
+        await ignoreKitCandidates(token, [variantId])
+        await reload()
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t('packs.todo.error'))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [token, busy, reload, t],
+  )
 
   function openManual() {
     setEditing(null)
@@ -401,10 +404,6 @@ export function PacksPage() {
     [t],
   )
 
-  if (loading && !items.length) return <WmsStationSkeleton withHeader={false} />
-
-  const emptyDefined = !loading && items.length === 0
-
   const candidateColumns = useMemo<Array<DataTableColumn<KitCandidate>>>(
     () => [
       {
@@ -461,8 +460,11 @@ export function PacksPage() {
         ),
       },
     ],
-    [t, busy],
+    [t, busy, openDefineForCandidate, onIgnoreCandidate],
   )
+
+  const emptyDefined = !loading && items.length === 0
+  const showSkeleton = loading && !items.length
 
   const modalTitle =
     mode === 'define' && !editing
@@ -610,7 +612,9 @@ export function PacksPage() {
     )
   }
 
-  return (
+  return showSkeleton ? (
+    <WmsStationSkeleton withHeader={false} />
+  ) : (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { PackageCheck } from 'lucide-react'
 
+import { LinkButton } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 
 import { usePrepackStock } from './handout-queries'
@@ -23,11 +24,11 @@ export function PrepackStockPill({ warehouseId, linkable }: { warehouseId: strin
     </>
   )
   const cls =
-    'inline-flex items-center gap-1 rounded-md bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900 dark:bg-violet-950/50 dark:text-violet-200'
+    'inline-flex h-auto items-center gap-1 rounded-md bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900 no-underline hover:bg-violet-100 hover:underline dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950/50'
   return linkable ? (
-    <Link to="/app/wms/dotations?tab=parcels" className={`${cls} hover:underline`}>
-      {body}
-    </Link>
+    <LinkButton asChild className={cls}>
+      <Link to="/app/wms/dotations?tab=parcels">{body}</Link>
+    </LinkButton>
   ) : (
     <span className={cls}>{body}</span>
   )

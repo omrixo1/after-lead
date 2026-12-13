@@ -15,7 +15,13 @@ import {
 import { AnalyticsSegmented } from '@/components/analytics/AnalyticsSegmented'
 import { ChartLine, type ChartSeriesDef } from '@/components/charts'
 import { AnalyticsHubSkeleton } from '@/components/skeletons/page-skeletons'
-import { IndexTable as DataTable, DataTableIdentity, DataTableMoney, type DataTableColumn } from '@afterlead/ui'
+import {
+  IndexTable as DataTable,
+  DataTableIdentity,
+  DataTableMoney,
+  LinkButton,
+  type DataTableColumn,
+} from '@afterlead/ui'
 import { fetchAnalyticsHub, type AnalyticsHub } from '@/lib/analytics-api'
 import {
   formatCount,
@@ -542,12 +548,9 @@ export function AnalyticsHubPage({
                 className="min-w-0"
                 title={t('analyticsOverview.topProducts')}
                 titleAction={
-                  <Link
-                    to="/app/analytics?tab=produits"
-                    className="text-body-sm font-medium text-content-secondary hover:text-content"
-                  >
-                    {t('dataTable.seeAll')}
-                  </Link>
+                  <LinkButton asChild className="text-body-sm font-medium text-content-secondary hover:text-content">
+                    <Link to="/app/analytics?tab=produits">{t('dataTable.seeAll')}</Link>
+                  </LinkButton>
                 }
                 variant="top"
                 rows={topProducts}
@@ -565,12 +568,9 @@ export function AnalyticsHubPage({
                 className="min-w-0"
                 title={t('analyticsOverview.topAgents')}
                 titleAction={
-                  <Link
-                    to="/app/analytics?tab=agents"
-                    className="text-body-sm font-medium text-content-secondary hover:text-content"
-                  >
-                    {t('dataTable.seeAll')}
-                  </Link>
+                  <LinkButton asChild className="text-body-sm font-medium text-content-secondary hover:text-content">
+                    <Link to="/app/analytics?tab=agents">{t('dataTable.seeAll')}</Link>
+                  </LinkButton>
                 }
                 variant="top"
                 rows={topAgents}

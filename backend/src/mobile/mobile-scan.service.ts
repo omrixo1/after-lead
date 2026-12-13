@@ -3,6 +3,10 @@ import type { ScanAction, ScanResolveDto } from '@afterlead/shared'
 import { MembershipRole } from '@prisma/client'
 
 import { WAREHOUSE_FORBIDDEN_MESSAGE, type WarehouseScope } from '../inventory/warehouse-access.service'
+import {
+  excludeKitMarkerBarcodes,
+  isKitMarkerBarcode,
+} from '../inventory/kit-shopify-marker'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanResolveService } from '../scan/scan-resolve.service'
 
@@ -81,20 +85,23 @@ export class MobileScanService {
       }
     }
 
-    const alias = await this.prisma.variantBarcode.findFirst({
-      where: { tenantId: args.tenantId, value: raw },
-      select: {
-        value: true,
-        variant: {
+    // Kit-state markers are never scannable product codes.
+    const alias = isKitMarkerBarcode(raw)
+      ? null
+      : await this.prisma.variantBarcode.findFirst({
+          where: excludeKitMarkerBarcodes({ tenantId: args.tenantId, value: raw }),
           select: {
-            id: true,
-            sku: true,
-            productId: true,
-            product: { select: { title: true } },
+            value: true,
+            variant: {
+              select: {
+                id: true,
+                sku: true,
+                productId: true,
+                product: { select: { title: true } },
+              },
+            },
           },
-        },
-      },
-    })
+        })
     if (alias?.variant) {
       return {
         entityType: 'variant',

@@ -36,6 +36,7 @@ import {
 import { ActivityLogService } from '../activity/activity-log.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { conflictsForRemoval } from './warehouse-layout-removal'
+import { excludeKitMarkerBarcodes } from './kit-shopify-marker'
 import { WarehouseLayoutService } from './warehouse-layout.service'
 import { WmsLocationService } from './wms-location.service'
 
@@ -900,7 +901,13 @@ export class WmsStructureService {
             { barcode: { contains: q, mode: 'insensitive' } },
             { title: { contains: q, mode: 'insensitive' } },
             { product: { title: { contains: q, mode: 'insensitive' } } },
-            { barcodes: { some: { value: { contains: q, mode: 'insensitive' } } } },
+            {
+              barcodes: {
+                some: excludeKitMarkerBarcodes({
+                  value: { contains: q, mode: 'insensitive' },
+                }),
+              },
+            },
           ],
         },
         take: 50,

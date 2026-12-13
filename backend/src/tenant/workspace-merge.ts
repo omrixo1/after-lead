@@ -7,6 +7,7 @@ import {
 } from '../apps/core/webhook-pause'
 import { isTenantArchived, withTenantArchiveMeta } from '../common/tenant/tenant-archive'
 import { normalizeTunisianPhone } from '../common/tn-phone'
+import { excludeKitMarkerBarcodes } from '../inventory/kit-shopify-marker'
 import {
   estimateMergeDuration,
   formatDurationMs,
@@ -282,11 +283,11 @@ export async function mergeWorkspaces(
       },
     }),
     prisma.variantBarcode.findMany({
-      where: { tenantId: fromTenant.id },
+      where: excludeKitMarkerBarcodes({ tenantId: fromTenant.id }),
       select: { value: true },
     }),
     prisma.variantBarcode.findMany({
-      where: { tenantId: intoTenant.id },
+      where: excludeKitMarkerBarcodes({ tenantId: intoTenant.id }),
       select: { value: true },
     }),
     prisma.warehouse.findMany({

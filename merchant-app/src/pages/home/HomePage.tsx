@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   InfoTip,
+  LinkButton,
   LoadingCrossfade,
   RefreshIcon,
   RollingNumber,
@@ -760,12 +761,9 @@ export function HomePage() {
       )}
 
       <p className="text-body-sm text-content-secondary">
-        <Link
-          to="/app/analytics"
-          className="font-medium text-content underline-offset-2 hover:underline"
-        >
-          {t('home.moreInAnalytics')}
-        </Link>
+        <LinkButton asChild className="font-medium text-content">
+          <Link to="/app/analytics">{t('home.moreInAnalytics')}</Link>
+        </LinkButton>
       </p>
     </section>
   )

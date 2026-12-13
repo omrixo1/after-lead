@@ -16,6 +16,10 @@ import { normalizeShopifyGidOrId } from './shopify-id'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
 import { brandListingTitle, normalizeCatalogTitle } from './brand-listing.util'
+import {
+  excludeKitMarkerBarcodes,
+  isKitMarkerBarcode,
+} from './kit-shopify-marker'
 import { ProductsService } from './products.service'
 import { KitCandidatesService } from './kit-candidates.service'
 
@@ -405,7 +409,13 @@ export class CatalogSyncService {
     // Soft hints (barcode / title) with a different or missing SKU → « À lier » only.
     const softOr: Prisma.VariantWhereInput[] = []
     const barcode = rawBarcode?.trim() || null
-    if (barcode) softOr.push({ barcode }, { barcodes: { some: { tenantId, value: barcode } } })
+    // Soft barcode match never uses al:kit: markers (fake kit-state barcodes).
+    if (barcode && !isKitMarkerBarcode(barcode)) {
+      softOr.push(
+        { barcode },
+        { barcodes: { some: excludeKitMarkerBarcodes({ tenantId, value: barcode }) } },
+      )
+    }
     const productTrim = productTitle?.trim() || ''
     const variantTrim = variantTitle?.trim() || ''
     const listingTitle = brandListingTitle(productTitle, variantTitle)
