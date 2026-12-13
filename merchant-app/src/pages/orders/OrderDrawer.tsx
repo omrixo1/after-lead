@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { lineDiscountAmount, lineGross } from '@afterlead/shared'
+import { lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
 import { AnimatedTabs, toast } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
 import {
@@ -56,8 +56,11 @@ import { useInventorySettingsQuery, useShippingSettingsQuery, useWorkflowQuery }
 import { orderStatusText, useStageLabel } from '@/lib/stage-label'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { useVariantOffers } from '@/lib/use-variant-offers'
 import { cn } from '@/lib/utils'
 import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
+import { offerChoices } from '@/pages/orders/LineOfferControl'
+import { LinePackBadgesFromLine } from '@/pages/orders/LinePackBadges'
 import {
   getOrderActions,
   ORDER_ACTIVITY_ENTITY,
@@ -185,10 +188,6 @@ type Props = {
 function phoneDigits(phone: string) {
   const digits = phone.replace(/\D/g, '')
   return digits.length > 8 && digits.startsWith('216') ? digits.slice(3) : digits
-}
-
-function formatPct(pct: number) {
-  return String(Math.round(pct * 10) / 10).replace('.', ',')
 }
 
 function fmtShort(iso?: string | null) {
@@ -345,6 +344,12 @@ export function OrderDrawer({
     staleTime: 60_000,
   })
 
+  const lineVariantIds = useMemo(
+    () => (detail?.lines ?? []).map((l) => l.variantId).filter((id): id is string => Boolean(id)),
+    [detail?.lines],
+  )
+  const variantOffers = useVariantOffers(open ? token : null, lineVariantIds)
+
   const actions = useMemo(() => {
     if (!order) return []
     return getOrderActions(
@@ -408,13 +413,25 @@ export function OrderDrawer({
       const gross = lineGross(line)
       const disc = lineDiscountAmount(line, line.discountPct ?? 0)
       const net = gross - disc
+      const choices = offerChoices(variantOffers.offersOf(line.variantId), line.unitPrice)
       return {
         name: displayProductTitle(line.title, line.variantTitle, t('orders.productLine')),
         variant: line.variantTitle && !isDefaultVariantTitle(line.variantTitle) ? line.variantTitle : null,
         qty: line.quantity,
+        unitPrice: line.unitPrice,
         unitsPerItem: line.unitsPerItem && line.unitsPerItem > 1 ? line.unitsPerItem : null,
         channelQty: line.channelQuantity ?? null,
         discountPct: line.discountPct ?? 0,
+        choices,
+        packDisplay: linePackDisplay(
+          {
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            discountPct: line.discountPct ?? 0,
+            unitsPerItem: line.unitsPerItem,
+          },
+          choices,
+        ),
         grossLabel: moneyLabel(gross, currency),
         netLabel: moneyLabel(net, currency),
         imageUrl: line.imageUrl,
@@ -763,11 +780,40 @@ export function OrderDrawer({
                                   {t('orderDrawer.awaitingParcelTitle')}
                                   {' · '}
                                   {parcelWait
-                                    .map((w) =>
-                                      w.qty > 1
-                                        ? t('orderDrawer.bannerProductPack', { title: w.name, n: w.qty })
-                                        : w.name,
-                                    )
+                                    .map((w) => {
+                                      const match =
+                                        lines.find((l) => l.name === w.name) ??
+                                        lines.find(
+                                          (l) =>
+                                            w.name.includes(l.name) ||
+                                            l.name.includes(w.name),
+                                        )
+                                      const display =
+                                        match?.packDisplay ??
+                                        linePackDisplay(
+                                          {
+                                            quantity: Math.max(1, w.qty),
+                                            unitPrice: match?.unitPrice ?? 0,
+                                            discountPct: match?.discountPct ?? 0,
+                                            unitsPerItem: match?.unitsPerItem,
+                                          },
+                                          match?.choices,
+                                        )
+                                      const label = linePackBannerLabel(w.name, display, w.qty)
+                                      if (label.kind === 'pack') {
+                                        return t('orderDrawer.bannerProductPack', {
+                                          title: label.title,
+                                          n: label.n,
+                                        })
+                                      }
+                                      if (label.kind === 'qty') {
+                                        return t('orderDrawer.bannerProductQty', {
+                                          title: label.title,
+                                          n: label.n,
+                                        })
+                                      }
+                                      return w.name
+                                    })
                                     .join(', ')}
                                 </>
                               )
@@ -858,21 +904,20 @@ export function OrderDrawer({
                               <p className="truncate font-medium text-content">{p.name}</p>
                               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body-xs text-content-secondary">
                                 {p.variant ? <span>{p.variant}</span> : null}
-                                {p.unitsPerItem ? (
-                                  <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium">
-                                    {t('orderDrawer.packQty', { n: p.unitsPerItem })}
-                                  </span>
-                                ) : null}
+                                <LinePackBadgesFromLine
+                                  line={{
+                                    quantity: p.qty,
+                                    unitPrice: p.unitPrice,
+                                    discountPct: p.discountPct,
+                                    unitsPerItem: p.unitsPerItem,
+                                  }}
+                                  choices={p.choices}
+                                />
                                 {p.isBundle ? (
                                   <span className="inline-flex h-5 items-center rounded-md bg-caution-soft px-1.5 text-label-sm font-medium text-caution-strong">
                                     {p.bundleComponents?.length
                                       ? t('packs.badgeCount', { count: p.bundleComponents.length })
                                       : t('packs.badge')}
-                                  </span>
-                                ) : null}
-                                {p.discountPct > 0 ? (
-                                  <span className="inline-flex h-5 items-center rounded-md bg-success-soft px-1.5 text-label-sm font-medium text-success-strong">
-                                    {t('orderDrawer.lineDiscount', { pct: formatPct(p.discountPct) })}
                                   </span>
                                 ) : null}
                               </div>

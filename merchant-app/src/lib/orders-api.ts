@@ -87,6 +87,10 @@ export type OrderListItem = {
       unitPrice?: number
       imageUrl?: string | null
       nonPhysical?: boolean
+      /** Channel sold-as-N / quantity-offer variant → Pack ×N. */
+      unitsPerItem?: number
+      /** Line discount % (quantity rule / shop). */
+      discountPct?: number
     }>
   }
   status: OrderStatusApi

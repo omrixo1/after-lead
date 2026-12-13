@@ -870,43 +870,29 @@ export class OrdersService {
         : null
 
     const rawDetailLines = (Array.isArray(rest.lines) ? rest.lines : []) as StoredOrderLine[]
+    // Only stamp unitsPerItem from quantity-offer variants (Pack ×N). Never from
+    // workspace default % rules — those stay qty + discount via linePackDisplay.
     const packUnitVids = [
       ...new Set(rawDetailLines.map((l) => l.variantId).filter((id): id is string => Boolean(id))),
     ]
-    const [qtyOfferRows, variantOfferRows] = packUnitVids.length
-      ? await Promise.all([
-          this.prisma.variant.findMany({
-            where: { tenantId, id: { in: packUnitVids }, isQuantityOffer: true },
-            select: {
-              id: true,
-              bundleComponents: { select: { qty: true }, take: 1 },
-            },
-          }),
-          this.prisma.variantOffer.findMany({
-            where: { tenantId, variantId: { in: packUnitVids } },
-            select: { variantId: true, units: true },
-            orderBy: { units: 'desc' },
-          }),
-        ])
-      : [[], []]
+    const qtyOfferRows = packUnitVids.length
+      ? await this.prisma.variant.findMany({
+          where: { tenantId, id: { in: packUnitVids }, isQuantityOffer: true },
+          select: {
+            id: true,
+            bundleComponents: { select: { qty: true }, take: 1 },
+          },
+        })
+      : []
     const packUnitsByVariant = new Map<string, number>()
     for (const v of qtyOfferRows) {
       const q = v.bundleComponents[0]?.qty
       if (q && q > 1) packUnitsByVariant.set(v.id, q)
     }
-    for (const o of variantOfferRows) {
-      if (o.units > 1 && !packUnitsByVariant.has(o.variantId)) {
-        packUnitsByVariant.set(o.variantId, o.units)
-      }
-    }
     const linesWithPackQty = rawDetailLines.map((l) => {
       if (Number(l.unitsPerItem) > 1) return l
-      const fromOffer = l.variantId ? packUnitsByVariant.get(l.variantId) : undefined
-      if (fromOffer && fromOffer > 1) return { ...l, unitsPerItem: fromOffer }
-      if (l.isBundle && l.bundleComponents?.length === 1) {
-        const q = Number(l.bundleComponents[0]?.qty) || 0
-        if (q > 1) return { ...l, unitsPerItem: q }
-      }
+      const fromQtyOffer = l.variantId ? packUnitsByVariant.get(l.variantId) : undefined
+      if (fromQtyOffer && fromQtyOffer > 1) return { ...l, unitsPerItem: fromQtyOffer }
       return l
     })
     const detailBase = this.toDetailRow({ ...rest, lines: linesWithPackQty })
@@ -1593,19 +1579,29 @@ export class OrdersService {
         // Produits non physiques (carte cadeau…) présents / seuls dans la commande.
         hasNonPhysical: lines.some(isNonPhysical),
         nonPhysicalOnly: lines.length > 0 && lines.every(isNonPhysical),
-        items: lines.slice(0, LIST_LINE_ITEMS_MAX).map((l) => {
-          const rawVariant = (l.variantTitle ?? '').trim()
-          const variantTitle =
-            !rawVariant || /^(Default( Title)?|D[ée]faut)$/i.test(rawVariant) ? null : rawVariant
-          return {
-            title: displayProductTitle(l.catalogTitle || l.title),
-            variantTitle,
-            qty: Number(l.quantity) || 0,
-            unitPrice: Number(l.unitPrice) || 0,
-            imageUrl: l.catalogImageUrl || l.imageUrl || null,
-            nonPhysical: isNonPhysical(l),
-          }
-        }),
+        items: (() => {
+          const linePcts = effectiveLineDiscountPcts(lines, {
+            total: Number(row.total),
+            shippingFee: Number(row.shippingFee),
+          })
+          return lines.slice(0, LIST_LINE_ITEMS_MAX).map((l, i) => {
+            const rawVariant = (l.variantTitle ?? '').trim()
+            const variantTitle =
+              !rawVariant || /^(Default( Title)?|D[ée]faut)$/i.test(rawVariant) ? null : rawVariant
+            const unitsPerItem = Number(l.unitsPerItem) || 0
+            const discountPct = linePcts[i] ?? 0
+            return {
+              title: displayProductTitle(l.catalogTitle || l.title),
+              variantTitle,
+              qty: Number(l.quantity) || 0,
+              unitPrice: Number(l.unitPrice) || 0,
+              imageUrl: l.catalogImageUrl || l.imageUrl || null,
+              nonPhysical: isNonPhysical(l),
+              ...(unitsPerItem > 1 ? { unitsPerItem } : {}),
+              ...(discountPct > 0 ? { discountPct } : {}),
+            }
+          })
+        })(),
       },
       status: row.status,
       stageId: (row.stageId as string | null | undefined) ?? null,

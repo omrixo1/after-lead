@@ -14,7 +14,10 @@ jest.setTimeout(120_000)
 const prisma = new PrismaClient()
 const stamp = `${Date.now()}`
 
-/** Orders list badges « Non physique » and « Doublon probable » come from one extra query. */
+/**
+ * Orders list badges « Non physique » / « Doublon probable » share one raw query;
+ * undefined-kit detection may add a second (pending Shopify kit probe).
+ */
 describe('OrdersService.list enrichments', () => {
   let app: INestApplication
   let tenantId = ''
@@ -84,7 +87,8 @@ describe('OrdersService.list enrichments', () => {
     const db = app.get(PrismaService)
     const spy = jest.spyOn(db, '$queryRaw')
     const res = await app.get(OrdersService).list({ tenantId, pageSize: 50 })
-    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(1)
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(2)
     spy.mockRestore()
 
     const byId = new Map(res.items.map((i) => [i.id, i]))

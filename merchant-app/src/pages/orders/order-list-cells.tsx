@@ -28,6 +28,7 @@ import { whatsappUrl } from '@/lib/confirmation-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { OrderAction, OrderActionIcon } from '@/pages/orders/order-actions'
+import { LinePackBadgesFromLine } from '@/pages/orders/LinePackBadges'
 
 export const ORDER_ACTION_ICON: Record<OrderActionIcon, LucideIcon> = {
   eye: Eye,
@@ -215,7 +216,11 @@ export type OrderProductItem = {
   variant?: string
   /** Formatted unit price for the articles popover. */
   unitPrice?: string
+  /** Raw unit price for pack/qty badge helper. */
+  unitPriceNum?: number
   nonPhysical?: boolean
+  unitsPerItem?: number
+  discountPct?: number
 }
 
 function variantSuffix(variant?: string) {
@@ -278,11 +283,19 @@ export function OrderArticlesCell({
                 <span className={cn('block text-body-md line-clamp-2', dt.primary)}>
                   {p.name}
                 </span>
-                {variantSuffix(p.variant) ? (
-                  <span className={cn('mt-0.5 block text-body-xs', dt.truncate, dt.secondary)}>
-                    {variantSuffix(p.variant)}
-                  </span>
-                ) : null}
+                <span className={cn('mt-0.5 flex flex-wrap items-center gap-1.5 text-body-xs', dt.secondary)}>
+                  {variantSuffix(p.variant) ? (
+                    <span className={cn(dt.truncate)}>{variantSuffix(p.variant)}</span>
+                  ) : null}
+                  <LinePackBadgesFromLine
+                    line={{
+                      quantity: p.qty,
+                      unitPrice: p.unitPriceNum ?? 0,
+                      discountPct: p.discountPct,
+                      unitsPerItem: p.unitsPerItem,
+                    }}
+                  />
+                </span>
               </span>
               <span className="shrink-0 text-end">
                 <span className={cn('block text-body-sm font-semibold', dt.nums, dt.primary)}>×{p.qty}</span>

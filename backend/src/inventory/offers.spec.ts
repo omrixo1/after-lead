@@ -1,4 +1,11 @@
-import { computeOffer, lineDiscountAmount, matchLineOffer, offerDelta } from '@afterlead/shared'
+import {
+  computeOffer,
+  lineDiscountAmount,
+  linePackDisplay,
+  matchLineOffer,
+  offerDelta,
+  type OfferChoice,
+} from '@afterlead/shared'
 
 import { offerSizesOf } from './offer-sizes'
 
@@ -31,6 +38,39 @@ describe('quantity offers pricing', () => {
     expect(matchLineOffer({ quantity: 2, unitPrice: unit, discountPct: 15 }, offers).kind).toBe('SHOP')
     expect(matchLineOffer({ quantity: 2, unitPrice: unit, discountPct: 0 }, offers).kind).toBe('PLAIN')
     expect(matchLineOffer({ quantity: 1, unitPrice: unit, discountPct: 0 }, offers).kind).toBe('OFFER')
+  })
+
+  it('linePackDisplay: VariantOffer override → Pack ×N; default/SHOP → ×N + %', () => {
+    const defaults: OfferChoice[] = [
+      { ...computeOffer(unit, { units: 1, price: null, discountPct: null }), source: 'base' },
+      { ...x2, source: 'default' },
+      { ...x3, source: 'default' },
+    ]
+    // Workspace ×3 −30 % (no product VariantOffer)
+    expect(
+      linePackDisplay({ quantity: 3, unitPrice: unit, discountPct: x3.discountPct }, defaults),
+    ).toEqual({ packN: null, qtyN: 3, discountPct: x3.discountPct })
+    // Product VariantOffer override ×2
+    const override2 = { ...x2, source: 'override' as const }
+    expect(
+      linePackDisplay({ quantity: 2, unitPrice: unit, discountPct: x2.discountPct }, [
+        defaults[0]!,
+        override2,
+        { ...x3, source: 'default' },
+      ]),
+    ).toEqual({ packN: 2, qtyN: null, discountPct: x2.discountPct })
+    // Channel sold-as-N
+    expect(linePackDisplay({ quantity: 6, unitPrice: unit, unitsPerItem: 3, discountPct: 0 }, [])).toEqual({
+      packN: 3,
+      qtyN: null,
+      discountPct: null,
+    })
+    // Shop discount matching no offer
+    expect(linePackDisplay({ quantity: 3, unitPrice: unit, discountPct: 15 }, defaults)).toEqual({
+      packN: null,
+      qtyN: 3,
+      discountPct: 15,
+    })
   })
 })
 

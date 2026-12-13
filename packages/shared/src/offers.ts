@@ -106,3 +106,73 @@ export function matchLineOffer(line: OfferLineInput, offers: ComputedOffer[]): O
 export function offerDelta(line: OfferLineInput, offer: ComputedOffer): number {
   return round3(offer.price - lineNetPrice(line))
 }
+
+/** Where an offer size comes from (same as /offers/variants). */
+export type OfferSource = 'override' | 'default' | 'base'
+
+/** Computed offer plus its source, for pack vs quantity-discount display. */
+export type OfferChoice = ComputedOffer & { source: OfferSource }
+
+/**
+ * How to badge a line in the order drawer / list / banner:
+ * - real VariantOffer (`override`) or channel unitsPerItem → Pack ×N
+ * - workspace default % or shop quantity-discount → ×N + −%
+ */
+export type LinePackDisplay = {
+  /** « Pack ×N » — product VariantOffer or channel sold-as-N. */
+  packN: number | null
+  /** « ×N » — quantity-discount / multi-qty without a product pack. */
+  qtyN: number | null
+  /** « −30 % » when the line carries a discount. */
+  discountPct: number | null
+}
+
+export type LinePackDisplayInput = OfferLineInput & {
+  unitsPerItem?: number | null
+}
+
+export function linePackDisplay(
+  line: LinePackDisplayInput,
+  choices: OfferChoice[] = [],
+): LinePackDisplay {
+  const discountPct = (Number(line.discountPct) || 0) > 0 ? Number(line.discountPct) : null
+  const unitsPerItem = Math.floor(Number(line.unitsPerItem) || 0)
+  if (unitsPerItem > 1) {
+    return { packN: unitsPerItem, qtyN: null, discountPct }
+  }
+
+  const match = matchLineOffer(line, choices)
+  if (match.kind === 'OFFER' && match.offer && match.offer.units > 1) {
+    const choice = choices.find((c) => c.units === match.offer!.units)
+    const source = choice?.source ?? 'override'
+    const pct =
+      discountPct ??
+      (match.offer.discountPct > 0 ? match.offer.discountPct : null)
+    if (source === 'override') {
+      return { packN: match.offer.units, qtyN: null, discountPct: pct }
+    }
+    // Workspace default quantity rule — not a product VariantOffer.
+    return { packN: null, qtyN: match.offer.units, discountPct: pct }
+  }
+
+  if (match.kind === 'SHOP') {
+    const qty = Math.floor(Number(line.quantity) || 0)
+    return { packN: null, qtyN: qty > 1 ? qty : null, discountPct }
+  }
+
+  return { packN: null, qtyN: null, discountPct }
+}
+
+/** Banner / title fragment: « Title · pack ×N » or « Title · ×N ». */
+export function linePackBannerLabel(
+  title: string,
+  display: LinePackDisplay,
+  qtyFallback?: number,
+): { kind: 'pack' | 'qty' | 'plain'; title: string; n: number } {
+  if (display.packN && display.packN > 1) {
+    return { kind: 'pack', title, n: display.packN }
+  }
+  const n = display.qtyN && display.qtyN > 1 ? display.qtyN : qtyFallback && qtyFallback > 1 ? qtyFallback : 0
+  if (n > 1) return { kind: 'qty', title, n }
+  return { kind: 'plain', title, n: 1 }
+}

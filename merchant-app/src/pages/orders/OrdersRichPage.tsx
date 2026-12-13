@@ -158,6 +158,7 @@ import {
   RowQuickActions,
   type OrderFlag,
 } from '@/pages/orders/order-list-cells'
+import { LinePackBadgesFromLine } from '@/pages/orders/LinePackBadges'
 import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
@@ -334,10 +335,14 @@ type ProductLine = {
   qty: number
   /** Formatted unit price (articles popover). */
   price: string
+  /** Raw unit price for pack/qty badge helper. */
+  unitPrice?: number
   imageUrl?: string
   variantId?: string
   /** Non physique (carte cadeau / digital) : hors stock et hors expédition. */
   nonPhysical?: boolean
+  unitsPerItem?: number
+  discountPct?: number
 }
 
 type Attempt = {
@@ -935,9 +940,12 @@ function mapListItem(item: OrderListItem): OrderRow {
         variant: line.variantTitle ?? undefined,
         qty: line.qty || 1,
         price: line.unitPrice != null ? moneyLabel(line.unitPrice, item.currency) : '',
+        unitPrice: line.unitPrice,
         imageUrl: line.imageUrl ?? undefined,
         variantId: index === 0 ? item.linesSummary.variantId ?? undefined : undefined,
         nonPhysical: Boolean(line.nonPhysical),
+        unitsPerItem: line.unitsPerItem,
+        discountPct: line.discountPct,
       })
     }
     for (let i = lineItems.length; i < item.linesSummary.count; i++) {
@@ -1230,6 +1238,7 @@ function OrderMobileCard({
 }) {
   const money = splitMoney(order.total)
   const statusLabel = orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS)
+  const firstProduct = order.products.find((p) => p.name !== '…')
   return (
     <button
       type="button"
@@ -1265,6 +1274,19 @@ function OrderMobileCard({
         <span aria-hidden>·</span>
         <span className="shrink-0 tabular-nums">{derived.dateLabel}</span>
       </p>
+      {firstProduct ? (
+        <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm text-content-secondary">
+          <span className="truncate">{firstProduct.name}</span>
+          <LinePackBadgesFromLine
+            line={{
+              quantity: firstProduct.qty,
+              unitPrice: firstProduct.unitPrice ?? 0,
+              discountPct: firstProduct.discountPct,
+              unitsPerItem: firstProduct.unitsPerItem,
+            }}
+          />
+        </p>
+      ) : null}
     </button>
   )
 }
@@ -1309,7 +1331,10 @@ const OrderListRow = memo(function OrderListRow({
       imageUrl: p.imageUrl,
       variant: p.variant,
       unitPrice: p.price || undefined,
+      unitPriceNum: p.unitPrice,
       nonPhysical: p.nonPhysical,
+      unitsPerItem: p.unitsPerItem,
+      discountPct: p.discountPct,
     }))
   const articlesMixed = Boolean(order.hasNonPhysical && !order.nonPhysicalOnly)
   const rowExiting = exiting || leaving

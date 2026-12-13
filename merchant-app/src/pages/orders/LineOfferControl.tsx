@@ -1,4 +1,4 @@
-import { computeOffer, type ComputedOffer } from '@afterlead/shared'
+import { computeOffer, type OfferChoice } from '@afterlead/shared'
 
 import type { MessageKey } from '@/lib/i18n'
 import type { VariantOffers } from '@/lib/offers-api'
@@ -16,11 +16,11 @@ export function unitsLabel(t: T, units: number) {
  * Every offer a product can be added with (1 / 2 / 3 units and their prices). A product without offers
  * (bundle, legacy pack) is added as one unit at its price.
  */
-export function offerChoices(offers: VariantOffers | null | undefined, unitPrice: number): ComputedOffer[] {
+export function offerChoices(offers: VariantOffers | null | undefined, unitPrice: number): OfferChoice[] {
   const base = offers && offers.unitPrice > 0 ? offers.unitPrice : unitPrice
   return offers?.offers.length
-    ? offers.offers.map((spec) => computeOffer(base, spec))
-    : [computeOffer(unitPrice, { units: 1, price: null, discountPct: null })]
+    ? offers.offers.map((spec) => ({ ...computeOffer(base, spec), source: spec.source }))
+    : [{ ...computeOffer(unitPrice, { units: 1, price: null, discountPct: null }), source: 'base' }]
 }
 
 /** One look for the offer of every line: a grey chip, the discount in green inside it. */
