@@ -248,6 +248,7 @@ export function OrderArticlesCell({
           variant="ghost"
           size="sm"
           aria-expanded={open}
+          aria-label={t('ordersUi.list.viewArticles')}
           onClick={(e) => {
             e.stopPropagation()
             setOpen((v) => !v)

@@ -603,7 +603,7 @@ export function DataTableRow({
       }}
       style={style}
       className={cn(
-        'group relative cursor-pointer outline-none transition-colors duration-[150ms] ease-[cubic-bezier(0.25,0.1,0.25,1)] [&>td]:bg-card [&>td]:transition-colors [&>td]:duration-[150ms] hover:[&>td]:bg-surface-hover focus-visible:[&>td]:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:focus-visible:ring-neutral-600 [&>td:first-child]:group-hover:rounded-s-lg [&>td:last-child]:group-hover:rounded-e-lg [&>td:first-child]:group-focus-visible:rounded-s-lg [&>td:last-child]:group-focus-visible:rounded-e-lg',
+        'group relative cursor-pointer outline-none transition-colors duration-[150ms] ease-[var(--motion-ease-enter)] [&>td]:bg-card [&>td]:transition-colors [&>td]:duration-[150ms] hover:[&>td]:bg-surface-hover focus-visible:[&>td]:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:focus-visible:ring-neutral-600 [&>td:first-child]:group-hover:rounded-s-lg [&>td:last-child]:group-hover:rounded-e-lg [&>td:first-child]:group-focus-visible:rounded-s-lg [&>td:last-child]:group-focus-visible:rounded-e-lg',
         sizes.row,
         entering && !exiting && 'motion-row-enter motion-row-highlight',
         exiting && 'al-row-exit',

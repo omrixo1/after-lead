@@ -157,7 +157,7 @@ export function ExpeditionPipeline({
             aria-pressed={active === key || isNext}
             className={cn(
               'flex min-w-[7.5rem] flex-1 snap-start flex-col items-start gap-0.5 rounded-[10px] px-3.5 py-2.5 text-start transition-[background-color,box-shadow]',
-              motion && 'duration-[200ms] ease-[cubic-bezier(.2,.8,0,1)]',
+              motion && 'duration-[200ms] ease-[var(--motion-ease-enter)]',
               i > 0 && 'border-s border-surface-border-subtle',
               'hover:bg-surface-hover',
               (active === key || isNext) && 'bg-surface-hover',

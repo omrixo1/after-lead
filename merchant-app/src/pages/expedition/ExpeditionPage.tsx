@@ -1506,7 +1506,7 @@ export function ExpeditionPage() {
                     onFocus={() => setScanFocused(true)}
                     onBlur={() => setScanFocused(false)}
                     className={cn(
-                      'h-12 flex-1 font-mono text-base transition-[box-shadow,border-color] duration-150 ease-[cubic-bezier(.2,.8,0,1)]',
+                      'h-12 flex-1 font-mono text-base transition-[box-shadow,border-color] duration-150 ease-[var(--motion-ease-enter)]',
                       inputFlash === 'ok' && 'border-success-strong ring-2 ring-success-strong/35',
                       inputFlash === 'warn' && 'border-warning-strong ring-2 ring-warning-strong/35',
                       inputFlash === 'err' && 'border-critical-strong ring-2 ring-critical-strong/35',
@@ -1614,7 +1614,7 @@ export function ExpeditionPage() {
                       </div>
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-current/15">
                         <div
-                          className="h-full rounded-full bg-current transition-[width] duration-300 ease-[cubic-bezier(.2,.8,0,1)]"
+                          className="h-full rounded-full bg-current transition-[width] duration-300 ease-[var(--motion-ease-enter)]"
                           style={{
                             width: `${progress && progress.total ? (progress.done / progress.total) * 100 : 0}%`,
                           }}

@@ -36,7 +36,6 @@ import { usePosCatalogQuery, usePosRegisterQuery } from '@/lib/pos-queries'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { ContentFade } from '@/components/ui/content-fade'
 import { PosSellSkeleton } from '@/components/skeletons/page-skeletons'
 import { usePosDeviceKey } from '@/pages/pos/pos-device'
 
@@ -396,7 +395,7 @@ export function PosSellPage() {
   }
 
   return (
-    <ContentFade className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 flex-1">
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="shrink-0 border-b border-neutral-200/90 bg-surface-2 px-3 py-2.5 dark:border-neutral-800">
           <div className="flex items-center gap-3">
@@ -1105,7 +1104,7 @@ export function PosSellPage() {
           to { opacity: 1; transform: translateX(0); }
         }
       `}</style>
-    </ContentFade>
+    </div>
   )
 }
 

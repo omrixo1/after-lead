@@ -18,7 +18,16 @@ export {
   type AvatarHue,
 } from './theme/tokens'
 
-export { Button, IconButton, ButtonKbd, buttonVariants, type ButtonProps } from './components/button'
+export {
+  Button,
+  IconButton,
+  ButtonKbd,
+  LinkButton,
+  Chip,
+  FilterChip,
+  buttonVariants,
+  type ButtonProps,
+} from './components/button'
 export { Checkbox } from './components/checkbox'
 export { PageHeader } from './components/page-header'
 export { Pagination, paginationPages } from './components/pagination'

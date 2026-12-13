@@ -109,6 +109,8 @@ export const CALENDAR_I18N = {
     'calendar.closedHours': 'Hors horaires d’appel',
     'calendar.prev': 'Période précédente',
     'calendar.next': 'Période suivante',
+    'calendar.slotCreate': 'Créer un événement le {date} à {time}',
+    'calendar.miniDay': 'Aller au {date}',
   },
   en: {
     'nav.calendar': 'Calendar',
@@ -220,6 +222,8 @@ export const CALENDAR_I18N = {
     'calendar.closedHours': 'Outside call hours',
     'calendar.prev': 'Previous period',
     'calendar.next': 'Next period',
+    'calendar.slotCreate': 'Create an event on {date} at {time}',
+    'calendar.miniDay': 'Go to {date}',
   },
   ar: {
     'nav.calendar': 'التقويم',
@@ -331,5 +335,7 @@ export const CALENDAR_I18N = {
     'calendar.closedHours': 'خارج ساعات الاتصال',
     'calendar.prev': 'الفترة السابقة',
     'calendar.next': 'الفترة التالية',
+    'calendar.slotCreate': 'إنشاء حدث يوم {date} في {time}',
+    'calendar.miniDay': 'الانتقال إلى {date}',
   },
 } as const

@@ -1,6 +1,12 @@
-/* Calendrier — tokens + grid from docs/design/calendar-mockup.html */
+/* Calendrier — tokens + grid from docs/design/calendar-mockup.html.
+ * --cal-* live on the page AND on portaled surfaces (.cal-pop / .cal-pop-shell /
+ * [data-cal-surface]) so Radix portals outside .calendar-page stay styled. */
 
-.calendar-page {
+.calendar-page,
+.cal-pop-shell,
+.cal-pop,
+.ev-qc,
+[data-cal-surface] {
   --cal-panel: #f6f6f7;
   --cal-card: #fff;
   --cal-ink: #303030;
@@ -33,14 +39,26 @@
   --cal-neu-bar: #9a9a9a;
   --cal-neu-ink: #4a4a4a;
   --cal-row: 58px;
+  --cal-pop: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.25);
   color: var(--cal-ink);
-  background: var(--cal-panel);
   font-feature-settings: 'calt' 0;
   letter-spacing: -0.01em;
 }
 
+.calendar-page {
+  background: var(--cal-panel);
+}
+
 .dark .calendar-page,
-[data-theme='dark'] .calendar-page {
+.dark .cal-pop-shell,
+.dark .cal-pop,
+.dark .ev-qc,
+.dark [data-cal-surface],
+[data-theme='dark'] .calendar-page,
+[data-theme='dark'] .cal-pop-shell,
+[data-theme='dark'] .cal-pop,
+[data-theme='dark'] .ev-qc,
+[data-theme='dark'] [data-cal-surface] {
   --cal-panel: #141414;
   --cal-card: #1c1c1c;
   --cal-ink: #e8e8e8;
@@ -71,6 +89,7 @@
   --cal-neu-bg: rgba(255, 255, 255, 0.07);
   --cal-neu-bar: #8a8a8a;
   --cal-neu-ink: #cfcfcf;
+  --cal-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 40px -8px rgba(0, 0, 0, 0.7);
 }
 
 .calendar-page .cal-card {
@@ -79,7 +98,9 @@
   box-shadow: var(--cal-ring);
 }
 
-.calendar-page .cal-pill {
+.calendar-page .cal-pill,
+.cal-pop .cal-pill,
+[data-cal-surface] .cal-pill {
   white-space: nowrap;
   height: 28px;
   border-radius: 999px;
@@ -92,8 +113,20 @@
   background: var(--cal-card);
   box-shadow: var(--cal-ring);
   color: var(--cal-ink);
+  transition:
+    background-color var(--motion-duration-micro, 120ms) ease-out,
+    color var(--motion-duration-micro, 120ms) ease-out,
+    box-shadow var(--motion-duration-micro, 120ms) ease-out,
+    transform var(--motion-duration-press, 160ms) var(--motion-ease-enter);
 }
-.calendar-page .cal-pill.primary {
+.calendar-page .cal-pill:active,
+.cal-pop .cal-pill:active,
+[data-cal-surface] .cal-pill:active {
+  transform: scale(0.97);
+}
+.calendar-page .cal-pill.primary,
+.cal-pop .cal-pill.primary,
+[data-cal-surface] .cal-pill.primary {
   background: #101010;
   color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -192,6 +225,16 @@
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--cal-ink);
+  transition: background-color var(--motion-duration-hover, 120ms) var(--motion-ease-hover, ease-out);
+}
+.calendar-page .cal-mini-d:hover:not(.is-wk):not(.is-today) {
+  background: var(--cal-hover);
+}
+.calendar-page .cal-slot {
+  transition: background-color var(--motion-duration-hover, 120ms) var(--motion-ease-hover, ease-out);
+}
+.calendar-page .cal-slot:hover {
+  background: var(--cal-hover);
 }
 .calendar-page .cal-mini-d.is-out {
   color: var(--cal-ink3);
@@ -306,60 +349,88 @@ html[dir='rtl'] .calendar-page .cal-week-grid .cal-dcol {
   padding-bottom: 0;
 }
 
-.calendar-page .t-info {
+.calendar-page .t-info,
+.cal-pop .t-info,
+[data-cal-surface] .t-info {
   background: var(--cal-info-bg);
   color: var(--cal-info-ink);
 }
 .calendar-page .t-info::before,
-.calendar-page .b-info {
+.calendar-page .b-info,
+.cal-pop .b-info,
+[data-cal-surface] .b-info {
   background: var(--cal-info-bar);
 }
-.calendar-page .t-warn {
+.calendar-page .t-warn,
+.cal-pop .t-warn,
+[data-cal-surface] .t-warn {
   background: var(--cal-warn-bg);
   color: var(--cal-warn-ink);
 }
 .calendar-page .t-warn::before,
-.calendar-page .b-warn {
+.calendar-page .b-warn,
+.cal-pop .b-warn,
+[data-cal-surface] .b-warn {
   background: var(--cal-warn-bar);
 }
-.calendar-page .t-ok {
+.calendar-page .t-ok,
+.cal-pop .t-ok,
+[data-cal-surface] .t-ok {
   background: var(--cal-ok-bg);
   color: var(--cal-ok-ink);
 }
 .calendar-page .t-ok::before,
-.calendar-page .b-ok {
+.calendar-page .b-ok,
+.cal-pop .b-ok,
+[data-cal-surface] .b-ok {
   background: var(--cal-ok-bar);
 }
-.calendar-page .t-cau {
+.calendar-page .t-cau,
+.cal-pop .t-cau,
+[data-cal-surface] .t-cau {
   background: var(--cal-cau-bg);
   color: var(--cal-cau-ink);
 }
 .calendar-page .t-cau::before,
-.calendar-page .b-cau {
+.calendar-page .b-cau,
+.cal-pop .b-cau,
+[data-cal-surface] .b-cau {
   background: var(--cal-cau-bar);
 }
-.calendar-page .t-cri {
+.calendar-page .t-cri,
+.cal-pop .t-cri,
+[data-cal-surface] .t-cri {
   background: var(--cal-cri-bg);
   color: var(--cal-cri-ink);
 }
 .calendar-page .t-cri::before,
-.calendar-page .b-cri {
+.calendar-page .b-cri,
+.cal-pop .b-cri,
+[data-cal-surface] .b-cri {
   background: var(--cal-cri-bar);
 }
-.calendar-page .t-vio {
+.calendar-page .t-vio,
+.cal-pop .t-vio,
+[data-cal-surface] .t-vio {
   background: var(--cal-vio-bg);
   color: var(--cal-vio-ink);
 }
 .calendar-page .t-vio::before,
-.calendar-page .b-vio {
+.calendar-page .b-vio,
+.cal-pop .b-vio,
+[data-cal-surface] .b-vio {
   background: var(--cal-vio-bar);
 }
-.calendar-page .t-neu {
+.calendar-page .t-neu,
+.cal-pop .t-neu,
+[data-cal-surface] .t-neu {
   background: var(--cal-neu-bg);
   color: var(--cal-neu-ink);
 }
 .calendar-page .t-neu::before,
-.calendar-page .b-neu {
+.calendar-page .b-neu,
+.cal-pop .b-neu,
+[data-cal-surface] .b-neu {
   background: var(--cal-neu-bar);
 }
 
@@ -514,37 +585,27 @@ html[dir='rtl'] .calendar-page .cal-week-grid .cal-dcol {
   pointer-events: none;
 }
 
-.calendar-page .cal-pop {
-  position: absolute;
-  width: 340px;
+/* Portaled popover card — vars + tones come from .cal-pop / .cal-pop-shell above. */
+.cal-pop {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
   background: var(--cal-card);
   border-radius: 14px;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--cal-pop);
   padding: 14px;
   z-index: 20;
+  color: var(--cal-ink);
   transform-origin: top left;
-  animation: cal-pop-in 160ms cubic-bezier(0.2, 0.8, 0, 1) both;
+  /* Enter uses shared [data-al-pop] (200 ms); keep a short local pop for in-tree mounts. */
+  animation: cal-pop-in var(--motion-duration-pop, 200ms) var(--motion-ease-enter) both;
 }
-.dark .calendar-page .cal-pop,
-[data-theme='dark'] .calendar-page .cal-pop {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 40px -8px rgba(0, 0, 0, 0.7);
+.cal-pop .cal-chk {
+  display: inline-block;
+  flex-shrink: 0;
 }
 
 @keyframes cal-pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.calendar-event-enter {
-  animation: cal-ev-in 280ms cubic-bezier(0.2, 0.8, 0, 1) both;
-}
-@keyframes cal-ev-in {
   from {
     opacity: 0;
     transform: translateY(4px);
@@ -555,29 +616,12 @@ html[dir='rtl'] .calendar-page .cal-week-grid .cal-dcol {
   }
 }
 
-.calendar-week-slide {
-  animation: cal-week-slide 220ms cubic-bezier(0.2, 0.8, 0, 1) both;
-}
-@keyframes cal-week-slide {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-[data-motion='reduced'] .calendar-page .calendar-event-enter,
-[data-motion='reduced'] .calendar-page .calendar-week-slide,
-[data-motion='reduced'] .calendar-page .cal-pop {
+/* Week/event enter opacity animations removed — MotionPage owns route enter. */
+[data-motion='reduced'] .cal-pop {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .calendar-page .calendar-event-enter,
-  .calendar-page .calendar-week-slide,
-  .calendar-page .cal-pop {
+  .cal-pop {
     animation: none !important;
   }
 }

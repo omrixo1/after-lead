@@ -621,6 +621,101 @@ function livreurSentLocked(order: { status: string; trackingNumber?: string | nu
 
 const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) => c.id))
 
+function csvEscape(value: string | number | null | undefined): string {
+  const s = value == null ? '' : String(value)
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
+  return s
+}
+
+/** Flat cell value for CSV export (same columns as the visible table). */
+function orderCsvCell(
+  order: OrderRow,
+  colId: ToggleColId,
+  helpers: {
+    statusLabel: string
+    gov: string
+  },
+): string {
+  switch (colId) {
+    case 'ref':
+      return order.id
+    case 'created':
+      return order.date
+    case 'client':
+      return order.customer
+    case 'phone':
+      return order.phone
+    case 'products':
+      return String(order.unitsCount)
+    case 'productNames':
+      return order.products
+        .filter((p) => p.name !== '…')
+        .map((p) => (p.qty > 1 ? `${p.name} ×${p.qty}` : p.name))
+        .join('; ')
+    case 'gov':
+      return helpers.gov || order.city
+    case 'total':
+      return order.total
+    case 'status':
+      return helpers.statusLabel
+    case 'flags':
+      return [
+        order.probableDuplicate ? 'duplicate' : null,
+        order.hasUndefinedKit ? 'kit' : null,
+        order.scheduleHeld ? 'held' : null,
+      ]
+        .filter(Boolean)
+        .join('; ')
+    case 'stockHold':
+      return (
+        order.stockHoldReason ??
+        (order.parcelWait?.length ? `parcel:${order.parcelWait.length}` : '')
+      )
+    case 'assignedCarrier':
+      return order.assignedCarrier?.name ?? ''
+    case 'label':
+      return order.labelPrintedAt ? 'printed' : order.labelStale ? 'stale' : ''
+    case 'carrier':
+      return order.carrier
+    case 'lot':
+      return order.lotRef ?? order.lotId ?? ''
+    case 'brand':
+      return order.brand
+    case 'source':
+      return order.source
+    case 'createdBy':
+      return order.createdBy
+    case 'updatedAt':
+      return order.statusEnteredAt ?? ''
+    case 'confirmedBy':
+      return order.confirmedAt ?? ''
+    case 'country':
+      return 'TN'
+    case 'paid':
+      return order.isCod === false ? 'paid' : 'cod'
+    case 'paidAt':
+      return ''
+    case 'discount':
+      return order.discountLabel ?? String(order.discountAmount || '')
+    case 'transportCode':
+      return order.trackingNumber ?? ''
+    case 'comment':
+      return order.notes
+    case 'email':
+      return order.email
+    case 'vat':
+      return ''
+    case 'deliverAt':
+      return order.deliveryNotBefore ?? ''
+    case 'tracking':
+      return order.trackingNumber ?? ''
+    case 'age':
+      return `${order.agoCount} ${order.agoUnit}`
+    default:
+      return ''
+  }
+}
+
 /**
  * Colonnes par défaut par onglet (simplifiées). Each set fits a 1366px screen with the sidebar open
  * (no horizontal scroll); tabs showing the Colis column drop Gouvernorat to make room.
@@ -1152,7 +1247,6 @@ function OrderMobileCard({
             color={order.stageColor}
             status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
             next={[]}
-            onSelect={() => {}}
           />
         </span>
         <span className="ms-auto shrink-0">
@@ -4937,6 +5031,39 @@ export function OrdersRichPage() {
     [kpiPeriod, setKpiPeriod],
   )
 
+  const exportFilteredCsv = useCallback(() => {
+    if (!pageRows.length) {
+      toast.info(t('orders.exportEmpty'))
+      return
+    }
+    const toastId = toast.loading(t('orders.exporting'))
+    const cols = activeCols
+    const header = cols.map((c) => t(c.key)).join(',')
+    const lines = pageRows.map((order) =>
+      cols
+        .map((c) =>
+          csvEscape(
+            orderCsvCell(order, c.id, {
+              statusLabel: orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS),
+              gov: govLabel(order.governorate),
+            }),
+          ),
+        )
+        .join(','),
+    )
+    const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `commandes-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.update(toastId, {
+      tone: 'success',
+      message: t('orders.exportDone', { count: pageRows.length }),
+    })
+  }, [pageRows, activeCols, t, stageLabel, govLabel])
+
   return (
     <PageShell className={cn(dt.primary, 'h-auto min-h-0 gap-4 overflow-visible p-0')} style={dtFont}>
       <KpiStrip
@@ -4955,7 +5082,7 @@ export function OrdersRichPage() {
           }
           overflow={[
             { id: 'reload', label: t('orders.reload'), onSelect: () => reload() },
-            { id: 'export', label: t('orders.export'), onSelect: () => undefined },
+            { id: 'export', label: t('orders.export'), onSelect: () => exportFilteredCsv() },
           ]}
           desktop={
             <div className="flex items-center gap-1.5">
@@ -4975,7 +5102,7 @@ export function OrdersRichPage() {
                   <UpdatedAgo since={updatedAtMs} />
                 </TooltipContent>
               </Tooltip>
-              <Button type="button" variant="secondary" onClick={() => undefined}>
+              <Button type="button" variant="secondary" onClick={() => exportFilteredCsv()}>
                 {t('orders.export')}
               </Button>
               <Button type="button" onClick={() => setCreateOpen(true)}>

@@ -910,6 +910,7 @@ function MiniMonth({
   prevLabel: string
   nextLabel: string
 }) {
+  const { t } = useI18n()
   const monthStart = startOfTunisMonth(cursor)
   const gridStart = startOfTunisWeek(monthStart)
   const days = Array.from({ length: 42 }, (_, i) => addTunisDays(gridStart, i))
@@ -918,6 +919,17 @@ function MiniMonth({
   const today = tunisDateKey(new Date())
   const title = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: CALENDAR_TZ }).format(
     cursor,
+  )
+  const dayLabelFmt = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: CALENDAR_TZ,
+      }),
+    [locale],
   )
   const wd = Array.from({ length: 7 }, (_, i) =>
     new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
@@ -965,8 +977,9 @@ function MiniMonth({
               key={key}
               type="button"
               onClick={() => onSelect(d)}
+              aria-label={t('calendar.miniDay', { date: dayLabelFmt.format(d) })}
               className={cn(
-                'cal-mini-d',
+                'cal-mini-d motion-press',
                 !inMonth && 'is-out',
                 inWeek && 'is-wk',
                 inWeek && key === weekStartKey && 'is-wk-first',
@@ -1020,12 +1033,23 @@ function TimeGrid({
   allDayLabel: string
   ghost?: { startIso: string; endIso: string; title: string } | null
 }) {
+  const { t } = useI18n()
   const slots = ((GRID_END_H - GRID_START_H) * 60) / SLOT_MIN
   const slotPx = GRID_ROW_PX / 2
   const gridHeight = (GRID_END_H - GRID_START_H + 1) * GRID_ROW_PX
   const now = new Date()
   const nowMin = minutesFromGridStart(now)
   const nowKey = tunisDateKey(now)
+  const dayDateFmt = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        timeZone: CALENDAR_TZ,
+      }),
+    [locale],
+  )
 
   const parseHm = (hm: string) => {
     const [h, m] = hm.split(':').map(Number)
@@ -1205,8 +1229,13 @@ function TimeGrid({
                 <button
                   key={i}
                   type="button"
-                  className="absolute inset-x-0 z-0"
+                  data-no-press=""
+                  className="cal-slot absolute inset-x-0 z-0"
                   style={{ top: i * slotPx, height: slotPx }}
+                  aria-label={t('calendar.slotCreate', {
+                    date: dayDateFmt.format(d),
+                    time: formatTimeHm(new Date(tunisIsoAt(d, i * SLOT_MIN)), locale),
+                  })}
                   onPointerDown={(pe) => {
                     if (pe.button !== 0) return
                     pe.preventDefault()
@@ -1254,7 +1283,6 @@ function TimeGrid({
                     window.addEventListener('pointermove', onMove)
                     window.addEventListener('pointerup', onUp)
                   }}
-                  aria-label=""
                 />
               ))}
               {ghost && tunisDateKey(new Date(ghost.startIso)) === key

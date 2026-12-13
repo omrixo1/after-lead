@@ -369,8 +369,8 @@
 
   /* Motion tokens live in @afterlead/ui motion.css — merchant-only extras below. */
   --motion-duration-layout: 450ms;
-  --motion-ease-micro: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --motion-ease-layout: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-micro: var(--motion-ease-hover, ease-out);
+  --motion-ease-layout: var(--motion-ease-enter, cubic-bezier(0.2, 0.8, 0, 1));
 
   /* AppTopbar — erpShellChromeHeaderRowClass (min-h-[52px] + py-2) */
   --topbar-height: 52px;
@@ -974,13 +974,4 @@ svg.lucide[class*='lucide-loader'] circle {
   .search-results-crossfade { animation: none !important; }
 }
 
-@keyframes calendar-event-enter {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-.calendar-event-enter {
-  animation: calendar-event-enter 180ms ease-out both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .calendar-event-enter { animation: none !important; }
-}
+/* calendar-event-enter lives in components/calendar/calendar.css (single motion tokens). */

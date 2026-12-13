@@ -71,7 +71,7 @@ const BEZIER_K = 0.45
 const PILL_MS = 160
 const LINE_IN_MS = 180
 const LINE_OUT_MS = 120
-const LINE_EASE = 'cubic-bezier(0.2, 0, 0, 1)'
+const LINE_EASE = 'var(--motion-ease-enter)'
 
 const snapHalf = (v: number) => Math.round(v * 2) / 2
 const snapCenter = (v: number) => Math.round(v - 0.5) + 0.5
@@ -641,12 +641,12 @@ export const navTreeChildrenClass = 'navtree-children flex flex-col gap-[2px]'
  * classes `.navtree-child-*` de index.css (tokens de la maquette).
  */
 export const navTreeChildClass =
-  'text-nav-sub navtree-child-auto relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none'
+  'text-nav-sub navtree-child-auto relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] transition-[background-color,color,box-shadow] duration-150 ease-[var(--motion-ease-enter)] motion-reduce:transition-none'
 export const navTreeChildActiveClass = 'navtree-active'
 
 /** Enfant de groupe sur surface toujours sombre (sidebar principale). */
 export const navTreeChildDarkClass =
-  'text-nav-sub navtree-child-on-dark relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none'
+  'text-nav-sub navtree-child-on-dark relative flex h-[30px] items-center gap-2 rounded-[13px] px-[8px] transition-[background-color,color,box-shadow] duration-150 ease-[var(--motion-ease-enter)] motion-reduce:transition-none'
 export const navTreeChildDarkActiveClass = 'navtree-active'
 
 /** Small sub-heading between child rows on the dark sidebar; not registered, so no tree branch. */

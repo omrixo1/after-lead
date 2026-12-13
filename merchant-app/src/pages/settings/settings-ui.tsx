@@ -281,7 +281,7 @@ export function SettingsDirtyBar({
     <div
       className={cn(
         'sticky top-0 z-50 -mx-4 -mt-5 grid md:-mx-6 md:-mt-6 lg:-mx-8',
-        'transition-[grid-template-rows,margin] ease-[cubic-bezier(0.22,1,0.36,1)]',
+        'transition-[grid-template-rows,margin] ease-[var(--motion-ease-enter)]',
         'motion-reduce:transition-none',
         visible ? 'mb-5 grid-rows-[1fr]' : 'mb-0 grid-rows-[0fr]',
       )}
@@ -294,7 +294,7 @@ export function SettingsDirtyBar({
         <div
           className={cn(
             'border-b px-4 py-3 backdrop-blur-xl md:px-8',
-            'transition-[opacity,transform] ease-[cubic-bezier(0.22,1,0.36,1)]',
+            'transition-[opacity,transform] ease-[var(--motion-ease-enter)]',
             'motion-reduce:transition-none',
             visible ? 'translate-y-0 opacity-100' : '-translate-y-1.5 opacity-0',
             isError

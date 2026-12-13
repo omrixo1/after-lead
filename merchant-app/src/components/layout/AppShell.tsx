@@ -25,13 +25,14 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
-import { RollingNumber, useScrollRestoration } from '@afterlead/ui'
+import { MotionPage, RollingNumber, useScrollRestoration } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ensureClientPrefsHydrated } from '@/lib/client-prefs-sync'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
 import { useCardClipDevCheck } from '@/lib/card-clip-dev-check'
+import { useButtonPressDevCheck } from '@/lib/button-press-dev-check'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog'
 import { OfflineDrainDialog } from '@/components/offline/OfflineDrainDialog'
@@ -205,6 +206,7 @@ export function AppShell() {
   const { collapsed: collapsedPref, toggle } = useSidebarCollapsedState(user?.id)
   const layoutMode = useShellLayoutMode()
   useCardClipDevCheck()
+  useButtonPressDevCheck()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement | null>(null)
   const brandToggleRef = useRef<HTMLButtonElement | null>(null)
@@ -789,7 +791,12 @@ export function AppShell() {
                   />
                 }
               >
-                {outlet}
+                <MotionPage
+                  routeKey={location.pathname}
+                  className="flex h-full min-h-0 flex-1 flex-col"
+                >
+                  {outlet}
+                </MotionPage>
               </Suspense>
             </div>
           </main>

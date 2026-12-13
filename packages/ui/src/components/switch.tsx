@@ -48,7 +48,7 @@ function Switch({ className, size = 'default', disabledReason, disabled, ...prop
         className={cn(
           'pointer-events-none ms-0.5 block rounded-full bg-white',
           'shadow-[0_1px_3px_rgba(0,0,0,0.28),0_0_0_0.5px_rgba(0,0,0,0.04)]',
-          'transition-[transform,width] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+          'transition-[transform,width] duration-[220ms] ease-[var(--motion-ease-enter)] motion-reduce:transition-none',
           // Étirement au clic, sans le moindre saut de position (bord opposé fixe).
           sm
             ? 'size-3.5 group-active/switch:w-[18px] data-[state=checked]:translate-x-3.5 data-[state=checked]:group-active/switch:translate-x-2.5 rtl:data-[state=checked]:-translate-x-3.5 rtl:data-[state=checked]:group-active/switch:-translate-x-2.5'

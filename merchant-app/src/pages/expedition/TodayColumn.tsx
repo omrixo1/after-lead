@@ -117,7 +117,7 @@ function ProgressBar({
           className={cn(
             'block h-full rounded-[3px]',
             done ? 'bg-success-strong' : 'bg-info-strong',
-            motionOn && 'transition-[width] duration-300 ease-[cubic-bezier(.2,.8,0,1)]',
+            motionOn && 'transition-[width] duration-300 ease-[var(--motion-ease-enter)]',
           )}
           style={{ width: `${Math.min(100, Math.max(0, fillPct))}%` }}
         />
@@ -411,7 +411,7 @@ export function TodayColumn({
                 >
                   <ChevronRight
                     className={cn(
-                      'size-3.5 text-content-secondary transition-transform duration-[200ms] ease-[cubic-bezier(.2,.8,0,1)] rtl:rotate-180',
+                      'size-3.5 text-content-secondary transition-transform duration-[200ms] ease-[var(--motion-ease-enter)] rtl:rotate-180',
                       open && 'rotate-90 rtl:rotate-90',
                     )}
                     aria-hidden
@@ -483,7 +483,7 @@ export function TodayColumn({
                                   >
                                     <ChevronRight
                                       className={cn(
-                                        'size-3.5 shrink-0 transition-transform duration-[200ms] ease-[cubic-bezier(.2,.8,0,1)] rtl:rotate-180',
+                                        'size-3.5 shrink-0 transition-transform duration-[200ms] ease-[var(--motion-ease-enter)] rtl:rotate-180',
                                         handedExpanded && 'rotate-90 rtl:rotate-90',
                                       )}
                                       aria-hidden

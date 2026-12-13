@@ -24,7 +24,7 @@ type Props = {
   status: OrderStatusApi
   /** Allowed next statuses (see buildNextStatuses). Empty = read-only pill. */
   next: NextStatusEntry[]
-  onSelect: (entry: NextStatusEntry) => void
+  onSelect?: (entry: NextStatusEntry) => void
   disabled?: boolean
   title?: string
   color?: string | null
@@ -33,7 +33,7 @@ type Props = {
 /** Status badge with Shopify progress glyph; menu lists allowed next statuses. */
 export function OrderStatusPill({ label, tone, status, next, onSelect, disabled, title, color }: Props) {
   const { t } = useI18n()
-  const readonly = next.length === 0 || disabled
+  const readonly = next.length === 0 || disabled || !onSelect
   const resolvedTone = tone ?? statusTone(status)
   const progress = LIFECYCLE_PROGRESS[status] ?? 'incomplete'
   const muted = LIFECYCLE_MUTED.has(status)
@@ -57,7 +57,8 @@ export function OrderStatusPill({ label, tone, status, next, onSelect, disabled,
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="group/trigger inline-flex rounded-lg border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+          className="group/trigger motion-press inline-flex rounded-lg border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+          aria-label={t('ordersUi.status.change', { status: label })}
         >
           {pill}
         </button>

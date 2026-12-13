@@ -3,7 +3,6 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { AlertTriangle, XIcon } from "lucide-react"
-import { motion } from "motion/react"
 
 import { cn } from "../cn"
 import { deferEscapeIfFloatingOpen } from "../floating-layer"
@@ -24,11 +23,11 @@ const SIZE_MAX: Record<ModalSize, string> = {
   lg: "sm:max-w-[760px]",
 }
 
-/** Radix Content + Motion layout; omit React drag handlers that clash with Motion's. */
-type ModalContentProps = Omit<
-  React.ComponentProps<typeof DialogPrimitive.Content>,
-  "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart"
-> & {
+/**
+ * Radix Content only — CSS `[data-al-dialog]` plays enter/exit (data-state=closed must
+ * stay on the node; motion.create was unmounting before al-dialog-out could run).
+ */
+type ModalContentProps = React.ComponentProps<typeof DialogPrimitive.Content> & {
   size?: ModalSize
   /** @deprecated Always centred; kept for call-site compat. */
   anchor?: "center" | "top"
@@ -36,12 +35,11 @@ type ModalContentProps = Omit<
   animated?: boolean
 }
 
-const MotionDialogContent = motion.create(DialogPrimitive.Content)
-
 /**
  * Centered modal shell (Radix Dialog).
- * Desktop: horizontally + vertically centred, max 85 vh; height changes animate 200 ms (layout).
+ * Desktop: horizontally + vertically centred, max 85 vh.
  * Mobile &lt; 640px: bottom sheet, full width, max 90 vh. Header/footer stay put; body scrolls.
+ * Enter 220 ms / exit 160 ms via motion.css `[data-al-dialog]`.
  */
 function ModalContent({
   className,
@@ -64,13 +62,7 @@ function ModalContent({
         data-slot="modal-center"
         className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       >
-        <MotionDialogContent
-          layout={animated}
-          transition={
-            animated
-              ? { layout: { duration: 0.2, ease: [0.2, 0, 0, 1] } }
-              : undefined
-          }
+        <DialogPrimitive.Content
           data-slot="dialog-content"
           data-al-dialog={animated ? "" : undefined}
           data-modal-size={size}
@@ -109,7 +101,7 @@ function ModalContent({
           {...props}
         >
           {children}
-        </MotionDialogContent>
+        </DialogPrimitive.Content>
       </div>
     </DialogPortal>
   )

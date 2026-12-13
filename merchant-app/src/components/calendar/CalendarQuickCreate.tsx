@@ -119,6 +119,7 @@ export function CalendarQuickCreate({
       </PopoverAnchor>
       <PopoverContent
         className="ev-qc z-[70] border-0 p-0 shadow-none"
+        data-cal-surface=""
         align={placement.align}
         side={placement.side}
         sideOffset={COLLISION_PADDING}

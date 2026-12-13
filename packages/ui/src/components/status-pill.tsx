@@ -52,7 +52,8 @@ export function StatusPill({
         hasLeadingIcon ? 'ps-1.5' : 'ps-2',
         !color && soft.wrap,
         muted && 'text-content-secondary',
-        interactive && 'cursor-pointer',
+        interactive &&
+          'motion-press cursor-pointer transition-[filter,background-color] duration-[120ms] ease-out hover:brightness-[0.96] dark:hover:brightness-[1.12]',
         className,
       )}
       style={

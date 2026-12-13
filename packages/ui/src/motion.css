@@ -1,40 +1,72 @@
 /**
- * Mouvement After Lead — CSS partagé (marchand + admin).
- * Cas triviaux en CSS, le reste via Motion (voir ./motion/tokens.ts).
- * Durées : fast 120 ms · base 200 ms · slow 300 ms.
+ * After Lead motion — CSS mirror of motion/tokens.ts.
+ * Tokens:
+ *   hover 120 ms ease-out · press scale .97 / 160 ms enter
+ *   pop in 200 ms enter / out 100 ms · item stagger 15 ms (cap 165)
+ *   modal in 220 ms / out 160 ms ease-in
+ *   drawer in 280 ms drawer-ease / out 220 ms
+ *   page enter 180 ms (MotionPage)
+ * Documented exceptions: charts (chart-tokens), skeleton pulse, scan flash.
  */
 :root {
-  --motion-duration-micro: 120ms;
-  --motion-duration-fast: 150ms;
-  --motion-duration-base: 200ms;
-  --motion-duration-control: 400ms;
-  --motion-duration-slow: 450ms;
-  --motion-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --motion-duration-hover: 120ms;
+  --motion-duration-press: 160ms;
+  --motion-duration-pop: 200ms;
+  --motion-duration-pop-out: 100ms;
+  --motion-duration-modal: 220ms;
+  --motion-duration-modal-out: 160ms;
+  --motion-duration-drawer: 280ms;
+  --motion-duration-drawer-out: 220ms;
+  --motion-duration-page: 180ms;
+  /* Deprecated aliases → hover / pop / drawer */
+  --motion-duration-micro: var(--motion-duration-hover);
+  --motion-duration-fast: var(--motion-duration-hover);
+  --motion-duration-base: var(--motion-duration-pop);
+  --motion-duration-control: var(--motion-duration-press);
+  --motion-duration-slow: var(--motion-duration-drawer);
   --motion-ease-enter: cubic-bezier(0.2, 0.8, 0, 1);
-  --motion-ease-emphasized: cubic-bezier(0.2, 0.8, 0, 1);
-  --motion-ease-control: cubic-bezier(0.2, 0.8, 0, 1);
+  --motion-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-hover: ease-out;
+  --motion-ease-standard: var(--motion-ease-enter);
+  --motion-ease-emphasized: var(--motion-ease-enter);
+  --motion-ease-control: var(--motion-ease-enter);
   --motion-press-scale: 0.97;
 }
 
-/* Boutons: hover colours feel immediate (120ms); press scale alone on 160ms control curve. */
-.motion-press {
+/*
+ * Shared hover + press for Button / IconButton / Chip / LinkButton / pills.
+ * `.motion-press` is the explicit class; bare `button` / `[role=button]` get the
+ * same behaviour unless opted out with `data-no-press`.
+ */
+.motion-press,
+button:not([data-no-press]),
+[role='button']:not([data-no-press]) {
   transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out,
-    box-shadow 120ms ease-out,
-    transform 160ms var(--motion-ease-control, cubic-bezier(0.2, 0.8, 0, 1));
+    background-color var(--motion-duration-hover) var(--motion-ease-hover),
+    color var(--motion-duration-hover) var(--motion-ease-hover),
+    border-color var(--motion-duration-hover) var(--motion-ease-hover),
+    box-shadow var(--motion-duration-hover) var(--motion-ease-hover),
+    opacity var(--motion-duration-hover) var(--motion-ease-hover),
+    transform var(--motion-duration-press) var(--motion-ease-enter);
 }
 @media (hover: hover) {
-  .motion-press:hover {
-    transition-duration: 0ms, 0ms, 0ms, 160ms;
+  .motion-press:hover,
+  button:not([data-no-press]):hover,
+  [role='button']:not([data-no-press]):hover {
+    transition-duration:
+      0ms, 0ms, 0ms, 0ms, 0ms, var(--motion-duration-press);
   }
 }
-.motion-press:active:not(:disabled) {
-  transform: scale(var(--motion-press-scale, 0.97));
+.motion-press:active:not(:disabled):not([aria-disabled='true']),
+button:not([data-no-press]):active:not(:disabled):not([aria-disabled='true']),
+[role='button']:not([data-no-press]):active:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(var(--motion-press-scale));
 }
 @media (prefers-reduced-motion: reduce) {
-  .motion-press:active:not(:disabled) {
+  .motion-press:active:not(:disabled):not([aria-disabled='true']),
+  button:not([data-no-press]):active:not(:disabled):not([aria-disabled='true']),
+  [role='button']:not([data-no-press]):active:not(:disabled):not([aria-disabled='true']) {
     transform: none;
   }
 }
@@ -42,8 +74,7 @@
 /*
  * Primitives @afterlead/ui : chaque surface porte un attribut data-al-* et
  * Radix fournit data-state / data-side. Radix attend la fin de l’animation
- * `closed` avant de démonter. Couche `components` : une classe utilitaire
- * passée par une page garde la priorité.
+ * `closed` avant de démonter.
  */
 @layer components {
   /* Menus, selects, popovers, infobulles : fondu + 4 px depuis l’ancre. */
@@ -63,49 +94,44 @@
   [data-al-pop][data-side='right'] {
     --al-pop-x: -4px;
   }
-  /* Enter §7: 200ms ease-out from opacity 0 + translateY(4px) / scale(.98) */
   [data-al-pop]:not([data-state='closed']) {
-    animation: al-pop-in var(--motion-duration-base) var(--motion-ease-enter, var(--motion-ease-standard));
+    animation: al-pop-in var(--motion-duration-pop) var(--motion-ease-enter);
   }
   [data-al-pop][data-state='closed'] {
-    animation: al-pop-out 100ms var(--motion-ease-exit) forwards;
+    animation: al-pop-out var(--motion-duration-pop-out) var(--motion-ease-exit) forwards;
   }
 
-  /* Menu items: stagger via `--al-item-stagger` on each `[data-al-item]` (see use-al-item-stagger). */
+  /* Menu items: stagger via `--al-item-stagger` (15 ms, cap 11 → 165 ms). */
   [data-al-pop]:not([data-state='closed']) [data-al-item] {
-    animation: al-item-in var(--motion-duration-fast) var(--motion-ease-standard) both;
+    animation: al-item-in var(--motion-duration-hover) var(--motion-ease-enter) both;
     animation-delay: calc(min(var(--al-item-stagger, 0), 11) * 15ms);
   }
 
-  /*
-   * Menu boutique / compte (data-al-account-menu, en plus de data-al-pop) : 180 ms ease-enter,
-   * opacity 0→1 + scale .97→1 + 4 px depuis l’ancre ; fermeture 120 ms. L’origine est posée par la classe
-   * (bas-début) — le fondu seul des réglages « animations réduites » reste prioritaire.
-   */
+  /* Account menu uses the same pop tokens (no special 180/120). */
   [data-al-account-menu]:not([data-state='closed']) {
-    animation: al-account-menu-in 180ms var(--motion-ease-enter);
+    animation: al-pop-in var(--motion-duration-pop) var(--motion-ease-enter);
   }
   [data-al-account-menu][data-state='closed'] {
-    animation: al-account-menu-out var(--motion-duration-micro) var(--motion-ease-exit) forwards;
+    animation: al-pop-out var(--motion-duration-pop-out) var(--motion-ease-exit) forwards;
   }
 
-  /* Fond des modales et panneaux. */
+  /* Backdrop: follow modal enter/exit. */
   [data-al-backdrop]:not([data-state='closed']) {
-    animation: al-fade-in var(--motion-duration-base) var(--motion-ease-standard);
+    animation: al-fade-in var(--motion-duration-modal) var(--motion-ease-enter);
   }
   [data-al-backdrop][data-state='closed'] {
-    animation: al-fade-out var(--motion-duration-base) var(--motion-ease-exit) forwards;
+    animation: al-fade-out var(--motion-duration-modal-out) var(--motion-ease-exit) forwards;
   }
 
-  /* Modales §7 : 200ms ease-enter, opacity + scale(.98). */
+  /* Modals: 220 ms in / 160 ms out, opacity + scale .98. */
   [data-al-dialog]:not([data-state='closed']) {
-    animation: al-dialog-in var(--motion-duration-base) var(--motion-ease-enter, var(--motion-ease-standard));
+    animation: al-dialog-in var(--motion-duration-modal) var(--motion-ease-enter);
   }
   [data-al-dialog][data-state='closed'] {
-    animation: al-dialog-out 150ms var(--motion-ease-exit) forwards;
+    animation: al-dialog-out var(--motion-duration-modal-out) var(--motion-ease-exit) forwards;
   }
 
-  /* Panneaux latéraux : glissement depuis le bord (côté physique, RTL résolu en JS). */
+  /* Drawers / sheets. */
   [data-al-sheet] {
     --al-sheet-from: translate3d(100%, 0, 0);
   }
@@ -119,33 +145,30 @@
     --al-sheet-from: translate3d(0, 100%, 0);
   }
   [data-al-sheet]:not([data-state='closed']) {
-    animation: al-sheet-in 280ms cubic-bezier(0.32, 0.72, 0, 1);
+    animation: al-sheet-in var(--motion-duration-drawer) var(--motion-ease-drawer);
   }
   [data-al-sheet][data-state='closed'] {
-    animation: al-sheet-out 200ms var(--motion-ease-exit) forwards;
+    animation: al-sheet-out var(--motion-duration-drawer-out) var(--motion-ease-exit) forwards;
   }
 
-  /* Accordéons / collapsibles : hauteur mesurée par Radix, sans saut. */
   [data-slot='collapsible-content'] {
     overflow: hidden;
   }
   [data-slot='collapsible-content'][data-state='open'] {
-    animation: al-collapse-down var(--motion-duration-base) var(--motion-ease-standard);
+    animation: al-collapse-down var(--motion-duration-pop) var(--motion-ease-enter);
   }
   [data-slot='collapsible-content'][data-state='closed'] {
-    animation: al-collapse-up var(--motion-duration-fast) var(--motion-ease-exit);
+    animation: al-collapse-up var(--motion-duration-hover) var(--motion-ease-exit);
   }
 
-  /* Onglets : le contenu actif arrive en fondu. */
   [data-slot='tabs-content'][data-state='active'] {
-    animation: al-fade-in var(--motion-duration-base) var(--motion-ease-standard);
+    animation: al-fade-in var(--motion-duration-pop) var(--motion-ease-enter);
   }
 
-  /* Cartes cliquables : légère élévation (ombre en opacité, pas de repeinte). */
   .al-hover-lift {
     position: relative;
     cursor: pointer;
-    transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+    transition: transform var(--motion-duration-hover) var(--motion-ease-hover);
   }
   .al-hover-lift::after {
     content: '';
@@ -157,7 +180,7 @@
       inset 0 0 0 1px rgb(0 0 0 / 0.06),
       0 6px 18px rgb(0 0 0 / 0.08);
     opacity: 0;
-    transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+    transition: opacity var(--motion-duration-hover) var(--motion-ease-hover);
   }
   .dark .al-hover-lift::after {
     box-shadow:
@@ -171,37 +194,32 @@
     opacity: 1;
   }
 
-  /* Lignes de tableau retirées : fondu + glissement, puis repli (FLIP en JS). */
   .al-row-exit {
-    animation: al-row-exit var(--motion-duration-fast) var(--motion-ease-exit) forwards;
+    animation: al-row-exit var(--motion-duration-hover) var(--motion-ease-exit) forwards;
     pointer-events: none;
   }
 
-  /* Icône de bouton qui change (spinner → coche). */
   .al-icon-swap {
-    animation: al-icon-swap 180ms var(--motion-ease-emphasized);
+    animation: al-icon-swap var(--motion-duration-page) var(--motion-ease-enter);
   }
 
-  /* Illustration d’état vide. */
   .al-empty-in {
-    animation: al-empty-in var(--motion-duration-slow) var(--motion-ease-emphasized) both;
+    animation: al-empty-in var(--motion-duration-drawer) var(--motion-ease-enter) both;
   }
 }
 
-/* Page sortante (MotionPage, popLayout) : visible pendant son fondu mais jamais cliquable. */
 @layer base {
   [data-motion-pop-id] {
     pointer-events: none;
   }
 }
 
-/* Chevrons : toute rotation (classes rotate-*) devient fluide ; rotation auto des collapsibles. */
 @layer base {
   svg.lucide-chevron-down,
   svg.lucide-chevron-right,
   svg.lucide-chevron-up,
   svg.lucide-chevron-left {
-    transition: rotate var(--motion-duration-base) var(--motion-ease-standard);
+    transition: rotate var(--motion-duration-pop) var(--motion-ease-enter);
   }
   [aria-expanded='true'][data-state='open'] > svg.lucide-chevron-down,
   [aria-expanded='true'][data-state='open'] [data-al-chevron].lucide-chevron-down {
@@ -226,25 +244,13 @@
 @keyframes al-pop-in {
   from {
     opacity: 0;
-    transform: translate3d(var(--al-pop-x), calc(var(--al-pop-y) + 4px), 0) scale(0.98);
+    transform: translate3d(var(--al-pop-x), calc(var(--al-pop-y) + 4px), 0);
   }
 }
 @keyframes al-pop-out {
   to {
     opacity: 0;
-    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0) scale(0.98);
-  }
-}
-@keyframes al-account-menu-in {
-  from {
-    opacity: 0;
-    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0) scale(0.97);
-  }
-}
-@keyframes al-account-menu-out {
-  to {
-    opacity: 0;
-    transform: scale(0.97);
+    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0);
   }
 }
 @keyframes al-item-in {
@@ -265,7 +271,6 @@
     transform: scale(0.98);
   }
 }
-/* Pas de `from` en sortie : le panneau repart de sa position glissée au doigt. */
 @keyframes al-sheet-in {
   from {
     transform: var(--al-sheet-from);
@@ -315,17 +320,16 @@
   }
 }
 
-/* Animations réduites : fondu seulement (réglage Apparence ou préférence système). */
 @layer components {
   :root[data-motion='reduced'] [data-al-pop]:not([data-state='closed']),
   :root[data-motion='reduced'] [data-al-dialog]:not([data-state='closed']),
   :root[data-motion='reduced'] [data-al-sheet]:not([data-state='closed']) {
-    animation: al-fade-in var(--motion-duration-fast) linear;
+    animation: al-fade-in var(--motion-duration-hover) linear;
   }
   :root[data-motion='reduced'] [data-al-pop][data-state='closed'],
   :root[data-motion='reduced'] [data-al-dialog][data-state='closed'],
   :root[data-motion='reduced'] [data-al-sheet][data-state='closed'] {
-    animation: al-fade-out var(--motion-duration-fast) linear forwards;
+    animation: al-fade-out var(--motion-duration-hover) linear forwards;
   }
   :root[data-motion='reduced'] [data-al-item],
   :root[data-motion='reduced'] [data-slot='collapsible-content'],
@@ -342,12 +346,12 @@
     :root:not([data-motion='normal']) [data-al-pop]:not([data-state='closed']),
     :root:not([data-motion='normal']) [data-al-dialog]:not([data-state='closed']),
     :root:not([data-motion='normal']) [data-al-sheet]:not([data-state='closed']) {
-      animation: al-fade-in var(--motion-duration-fast) linear;
+      animation: al-fade-in var(--motion-duration-hover) linear;
     }
     :root:not([data-motion='normal']) [data-al-pop][data-state='closed'],
     :root:not([data-motion='normal']) [data-al-dialog][data-state='closed'],
     :root:not([data-motion='normal']) [data-al-sheet][data-state='closed'] {
-      animation: al-fade-out var(--motion-duration-fast) linear forwards;
+      animation: al-fade-out var(--motion-duration-hover) linear forwards;
     }
     :root:not([data-motion='normal']) [data-al-item],
     :root:not([data-motion='normal']) [data-slot='collapsible-content'],
@@ -363,7 +367,6 @@
   }
 }
 
-/* Nouvelle ligne (flux temps réel) : glissement + fondu, transform/opacity. */
 @keyframes motion-row-enter {
   from {
     opacity: 0;
@@ -375,10 +378,9 @@
   }
 }
 .motion-row-enter {
-  animation: motion-row-enter var(--motion-duration-base) var(--motion-ease-standard);
+  animation: motion-row-enter var(--motion-duration-pop) var(--motion-ease-enter);
 }
 
-/* Dépliage / repli d’un groupe lot (table commandes). */
 @keyframes lot-row-enter {
   from {
     opacity: 0;
@@ -400,10 +402,10 @@
   }
 }
 .lot-row-enter {
-  animation: lot-row-enter 180ms var(--motion-ease-standard) both;
+  animation: lot-row-enter var(--motion-duration-page) var(--motion-ease-enter) both;
 }
 .lot-row-exit {
-  animation: lot-row-exit 150ms var(--motion-ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+  animation: lot-row-exit var(--motion-duration-hover) var(--motion-ease-exit) both;
   pointer-events: none;
 }
 
@@ -412,11 +414,10 @@
 }
 .motion-row-enter.motion-row-highlight {
   animation:
-    motion-row-enter var(--motion-duration-base) var(--motion-ease-standard),
+    motion-row-enter var(--motion-duration-pop) var(--motion-ease-enter),
     motion-highlight 1.2s ease-out;
 }
 
-/* Pulsation douce d’arrière-plan (nouvelle ligne, 1,2 s). */
 @keyframes motion-highlight {
   0% {
     background-color: color-mix(in srgb, var(--brand-accent, #f05a28) 16%, transparent);
@@ -426,7 +427,7 @@
   }
 }
 
-/* Flash de zone de scan : vert (ok), orange (doublon/alerte), rouge (erreur). */
+/* Scan flash — documented exception (feedback, not UI chrome). */
 @keyframes motion-flash-ok {
   0% {
     box-shadow: inset 0 0 0 3px rgb(16 185 129 / 0.9);
@@ -458,25 +459,23 @@
   }
 }
 .motion-flash-ok {
-  animation: motion-flash-ok 600ms var(--motion-ease-standard);
+  animation: motion-flash-ok 600ms var(--motion-ease-enter);
 }
 .motion-flash-warn {
-  animation: motion-flash-warn 600ms var(--motion-ease-standard);
+  animation: motion-flash-warn 600ms var(--motion-ease-enter);
 }
 .motion-flash-err {
-  animation: motion-flash-err 600ms var(--motion-ease-standard);
+  animation: motion-flash-err 600ms var(--motion-ease-enter);
 }
 
-/* Coche de case à cocher : trait dessiné en 150 ms. */
 .motion-checkbox-check {
   stroke-dashoffset: 14;
-  transition: stroke-dashoffset 150ms var(--motion-ease-standard);
+  transition: stroke-dashoffset var(--motion-duration-hover) var(--motion-ease-enter);
 }
 [data-state='checked'] .motion-checkbox-check {
   stroke-dashoffset: 0;
 }
 
-/* Secousse d’erreur, courte (200 ms) et discrète. */
 @keyframes motion-shake {
   0%,
   100% {
@@ -490,24 +489,19 @@
   }
 }
 .motion-shake {
-  animation: motion-shake 200ms var(--motion-ease-standard);
+  animation: motion-shake var(--motion-duration-pop) var(--motion-ease-enter);
 }
 
-/* Barre de progression : largeur via scaleX (GPU), origine à gauche. */
 .motion-progress-fill {
   transform-origin: left;
-  transition: transform var(--motion-duration-slow) var(--motion-ease-emphasized);
+  transition: transform var(--motion-duration-drawer) var(--motion-ease-enter);
 }
 [dir='rtl'] .motion-progress-fill {
   transform-origin: right;
 }
 
 /*
- * Skeleton — docs/design/loading-spec-shopify.md : barres fines, pulsation d’opacité
- * .55 → 1 → .55 (1,6 s), aucun dégradé qui défile. En navigation / rechargement
- * dans l’app, rien n’est visible pendant les 250 premières ms (chargement rapide =
- * aucun skeleton). Au démarrage à froid (`html[data-boot]`, cf. motion/cold-boot.ts)
- * le skeleton est là dès la première image : jamais de panneau vide.
+ * Skeleton pulse — documented exception (loading-spec).
  */
 :root {
   --skeleton-bar: #f1f1f1;
@@ -543,7 +537,6 @@
     skeleton-hold var(--skeleton-delay) linear,
     skeleton-pulse 1.6s ease-in-out var(--skeleton-delay) infinite;
 }
-/* Chart plot area while loading: one soft block (radius 8), same hold + pulse as the bars. */
 .skeleton-block {
   background: var(--skeleton-block);
   border-radius: 8px;
@@ -551,14 +544,12 @@
     skeleton-hold var(--skeleton-delay) linear,
     skeleton-pulse 1.6s ease-in-out var(--skeleton-delay) infinite;
 }
-/* Same pulse on a real control that is still checking (e.g. « Confirmer » before the parcel check). */
 .skeleton-pulse {
   animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 .skeleton-root {
   animation: skeleton-hold var(--skeleton-delay) linear;
 }
-/* Dark-shell chrome: muted bars, never pulsing (sidebar is static, not a page skeleton). */
 .skeleton-on-dark {
   --skeleton-bar: rgb(255 255 255 / 0.09);
 }
@@ -572,7 +563,6 @@
   border-radius: 9999px;
 }
 
-/* Content reveal: opacity 0 → 1, 150 ms, no slide, no scale. */
 @keyframes motion-fade-in {
   from {
     opacity: 0;
@@ -583,10 +573,9 @@
 }
 .async-boundary-enter,
 .content-reveal {
-  animation: motion-fade-in 150ms ease-out both;
+  animation: motion-fade-in var(--motion-duration-hover) ease-out both;
 }
 
-/* Skeleton → content crossfade: the bars fade out in place (120 ms) over the content fading in. */
 @keyframes motion-fade-out {
   from {
     opacity: 1;
@@ -597,10 +586,9 @@
 }
 .skeleton-crossfade-out {
   pointer-events: none;
-  animation: motion-fade-out 120ms ease-out both;
+  animation: motion-fade-out var(--motion-duration-hover) ease-out both;
 }
 
-/* Rolling digits: a changed digit drops in from above, the old one leaves upwards. */
 @keyframes rolling-digit-in {
   from {
     opacity: 0;
@@ -635,7 +623,6 @@
   animation: rolling-digit-out 250ms ease-out both;
 }
 
-/* Top navigation progress bar (2 px, brand orange) — only after 400 ms of pending navigation. */
 @keyframes nav-progress-grow {
   0% {
     transform: scaleX(0);
@@ -652,13 +639,12 @@
 }
 .nav-progress-bar {
   transform-origin: left;
-  animation: nav-progress-grow 6s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  animation: nav-progress-grow 6s var(--motion-ease-enter) forwards;
 }
 [dir='rtl'] .nav-progress-bar {
   transform-origin: right;
 }
 
-/* Animations réduites : réglage Apparence ou préférence système. */
 [data-motion='reduced'] .motion-row-enter,
 [data-motion='reduced'] .lot-row-enter,
 [data-motion='reduced'] .lot-row-exit,

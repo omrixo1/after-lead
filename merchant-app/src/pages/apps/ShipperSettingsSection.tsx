@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Check } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
@@ -99,12 +100,20 @@ export function ShipperSettingsSection({
           <span className={sx.label}>{t('shippingUi.app.serviceMode')}</span>
         </p>
         {deliveryOnly ? (
-          <SettingsChoiceCard
-            selected
-            onSelect={() => undefined}
-            title={t('shippingUi.app.modeDelivery')}
-            tip={`${t('shippingUi.app.modeDeliveryHint')} ${t('shippingUi.app.carrierReady')}`}
-          />
+          <div
+            className="flex w-full items-start gap-3 rounded-xl border border-primary bg-orange-50 p-3.5 dark:border-primary dark:bg-primary/15"
+            aria-pressed
+          >
+            <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-primary text-primary-foreground">
+              <Check className="size-2.5" strokeWidth={3} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-body-md font-medium">{t('shippingUi.app.modeDelivery')}</span>
+              <span className="mt-0.5 block text-body-sm text-content-secondary">
+                {t('shippingUi.app.modeDeliveryHint')} {t('shippingUi.app.carrierReady')}
+              </span>
+            </span>
+          </div>
         ) : (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-body-md text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
             <p className="font-medium">{t('shippingUi.app.mode3plTitle')}</p>

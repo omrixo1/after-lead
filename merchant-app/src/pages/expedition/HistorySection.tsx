@@ -334,7 +334,7 @@ export function HistorySection({
       >
         <ChevronRight
           className={cn(
-            'size-4 transition-transform duration-[200ms] ease-[cubic-bezier(.2,.8,0,1)] rtl:rotate-180',
+            'size-4 transition-transform duration-[200ms] ease-[var(--motion-ease-enter)] rtl:rotate-180',
             expanded && 'rotate-90 rtl:rotate-90',
           )}
           aria-hidden

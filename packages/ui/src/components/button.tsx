@@ -247,4 +247,50 @@ function ButtonKbd({ children, className }: { children: React.ReactNode; classNa
   )
 }
 
-export { Button, IconButton, ButtonKbd, buttonVariants }
+/**
+ * Quiet text action (« Voir tout », « Modifier », « Jours précédents »).
+ * Same hover/press tokens as Button via motion-press.
+ */
+function LinkButton({
+  className,
+  size = "sm",
+  ...props
+}: Omit<ButtonProps, "variant">) {
+  return (
+    <Button
+      variant="link"
+      size={size}
+      className={cn("h-auto px-0 underline-offset-4", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Filter / status chip (Stock filters, « Plus », tab pills).
+ * Soft secondary surface + shared press.
+ */
+function Chip({
+  className,
+  selected,
+  ...props
+}: ButtonProps & { selected?: boolean }) {
+  return (
+    <Button
+      variant={selected ? "secondary" : "ghost"}
+      size="sm"
+      aria-pressed={selected}
+      className={cn(
+        "h-7 rounded-lg px-2.5 font-normal",
+        selected && "shadow-none",
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Alias — same chip used as a filter toggle. */
+const FilterChip = Chip
+
+export { Button, IconButton, ButtonKbd, LinkButton, Chip, FilterChip, buttonVariants }
