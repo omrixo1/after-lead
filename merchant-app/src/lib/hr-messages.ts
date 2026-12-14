@@ -317,6 +317,8 @@ export const HR_I18N = {
     'hr.contract.CDD': 'CDD',
     'hr.contract.INTERNSHIP': 'Stage',
     'hr.contract.FREELANCE': 'Freelance',
+    'hr.contract.SIVP': 'SIVP',
+    'hr.contract.KARAMA': 'Karama',
     'hr.contract.OTHER': 'Autre',
 
     'hr.event.ORDER_CREATED': 'Commande créée',
@@ -645,6 +647,8 @@ export const HR_I18N = {
     'hr.contract.CDD': 'Fixed-term',
     'hr.contract.INTERNSHIP': 'Internship',
     'hr.contract.FREELANCE': 'Freelance',
+    'hr.contract.SIVP': 'SIVP',
+    'hr.contract.KARAMA': 'Karama',
     'hr.contract.OTHER': 'Other',
 
     'hr.event.ORDER_CREATED': 'Order created',
@@ -971,6 +975,8 @@ export const HR_I18N = {
     'hr.contract.CDD': 'محدد المدة',
     'hr.contract.INTERNSHIP': 'تدريب',
     'hr.contract.FREELANCE': 'مستقل',
+    'hr.contract.SIVP': 'SIVP',
+    'hr.contract.KARAMA': 'كرامة',
     'hr.contract.OTHER': 'آخر',
 
     'hr.event.ORDER_CREATED': 'طلب أُنشئ',

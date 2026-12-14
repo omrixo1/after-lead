@@ -1,5 +1,5 @@
 // i18n-ignore-file — parameter-set payload (persisted snapshot), not UI chrome.
-/** Tenant payroll rates for a civil year. Engine must not hard-code these. */
+/** Tenant payroll rates keyed by effectiveFrom. Engine must not hard-code these. */
 
 export type HrIrppBracket = {
   /** Inclusive upper bound of the annual slice (millimes). Null = open-ended. */
@@ -7,11 +7,39 @@ export type HrIrppBracket = {
   rateBps: number
 }
 
+export type HrOvertimeBand = {
+  /** Hours above the regime before this band starts (0 = first overtime hour). */
+  fromHours: number
+  /** Exclusive upper bound; null = open-ended. */
+  toHours: number | null
+  /** Majoration on the hourly rate, in bps (e.g. 2500 = +25 %). */
+  majorationBps: number
+}
+
+export type HrLeaveAccrualAgeBand = {
+  /** Inclusive min age in years. */
+  fromAgeYears: number
+  /** Exclusive max age; null = open. */
+  toAgeYears: number | null
+  daysPerMonth: number
+}
+
+export type HrLeaveAccrualRules = {
+  ageBands: HrLeaveAccrualAgeBand[]
+  maxDaysPerYear: number
+  carryOverCapDays: number
+  /** Calendar month (1–12) when unused carry-over expires. */
+  expiryMonth: number
+}
+
+export type HrWorkingDay = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
 export type HrPayrollParamStatus = 'PENDING_ACCOUNTANT' | 'VALIDATED'
 
 export type HrPayrollParameterSet = {
   id: string
-  year: number
+  /** ISO date YYYY-MM-DD — set applies from this day (unique per tenant). */
+  effectiveFrom: string
   status: HrPayrollParamStatus
   /** Shown on mock / settings until an accountant validates. */
   disclaimer: string
@@ -27,17 +55,20 @@ export type HrPayrollParameterSet = {
   headOfFamilyDeductionAnnualMillimes: number
   perChildDeductionAnnualMillimes: number
   irppBrackets: HrIrppBracket[]
+  overtimeRules: HrOvertimeBand[]
+  leaveAccrual: HrLeaveAccrualRules
+  workingDays: HrWorkingDay[]
   smig40Millimes: number
   smig48Millimes: number
 }
 
 /**
- * Illustrative 2026 Tunisia-style set for mock review.
+ * Illustrative set effective 2026-01-01 (decree n° 67/2026 SMIG).
  * Marked pending accountant validation — not legal advice.
  */
 export const HR_PAYROLL_PARAMS_2026: HrPayrollParameterSet = {
   id: 'hr_params_2026',
-  year: 2026,
+  effectiveFrom: '2026-01-01',
   status: 'PENDING_ACCOUNTANT',
   disclaimer: 'À valider par votre comptable',
   cnssEmployeeBps: 918,
@@ -61,6 +92,21 @@ export const HR_PAYROLL_PARAMS_2026: HrPayrollParameterSet = {
     { upToAnnualMillimes: 70_000_000, rateBps: 3_800 },
     { upToAnnualMillimes: null, rateBps: 4_000 },
   ],
-  smig40Millimes: 459_264,
-  smig48Millimes: 528_320,
+  overtimeRules: [
+    { fromHours: 0, toHours: 8, majorationBps: 2_500 },
+    { fromHours: 8, toHours: null, majorationBps: 5_000 },
+  ],
+  leaveAccrual: {
+    ageBands: [
+      { fromAgeYears: 0, toAgeYears: 45, daysPerMonth: 1.5 },
+      { fromAgeYears: 45, toAgeYears: null, daysPerMonth: 2 },
+    ],
+    maxDaysPerYear: 30,
+    carryOverCapDays: 12,
+    expiryMonth: 3,
+  },
+  workingDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+  /** Decree n° 67/2026 from 1 Jan 2026. */
+  smig40Millimes: 470_251,
+  smig48Millimes: 554_736,
 }

@@ -50,6 +50,7 @@ import {
   millimesToLabel,
   parseMillimesInput,
 } from '@/lib/hr-format'
+import { HR_PAYROLL_PARAMS_2026 } from '@/lib/hr-payroll-params'
 import type {
   HrContractType,
   HrEmployee,
@@ -63,8 +64,8 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
-/** Tunisia SMIG 40 h mock reference (millimes). */
-const SMIG_MILLIMES = 528_320
+/** SMIG 48 h from the active parameter set (decree n° 67/2026). */
+const SMIG_MILLIMES = HR_PAYROLL_PARAMS_2026.smig48Millimes
 
 const SHEET_POS = 'top-2 bottom-2 end-2 right-2 h-auto max-h-[calc(100%-1rem)]'
 const SHEET_SIZE =

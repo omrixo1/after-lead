@@ -1,6 +1,13 @@
 /** Shared HR API contract (mock + future `/hr/*`). Money = millimes (Int). */
 
-export type HrContractType = 'CDI' | 'CDD' | 'INTERNSHIP' | 'FREELANCE' | 'OTHER'
+export type HrContractType =
+  | 'CDI'
+  | 'CDD'
+  | 'INTERNSHIP'
+  | 'FREELANCE'
+  | 'SIVP'
+  | 'KARAMA'
+  | 'OTHER'
 
 export type HrWorkRegime = 40 | 48
 
@@ -53,12 +60,21 @@ export type HrEmployee = {
   photoUrl: string | null
   jobTitle: string
   roleLabel: string | null
+  /** Display label until live API resolves WorkTeam. */
   teamLabel: string | null
+  /** Display label until live API resolves Warehouse. */
   warehouseLabel: string | null
+  warehouseId: string | null
+  workTeamId: string | null
   contractType: HrContractType
   startDate: string
   endDate: string | null
   trialEndDate: string | null
+  hireDate: string | null
+  seniorityDate: string | null
+  leftAt: string | null
+  leftReason: string | null
+  managerEmployeeId: string | null
   category: string
   workRegimeHours: HrWorkRegime
   baseSalaryMillimes: number
@@ -91,10 +107,17 @@ export type UpsertHrEmployeeInput = {
   roleLabel?: string | null
   teamLabel?: string | null
   warehouseLabel?: string | null
+  warehouseId?: string | null
+  workTeamId?: string | null
   contractType: HrContractType
   startDate: string
   endDate?: string | null
   trialEndDate?: string | null
+  hireDate?: string | null
+  seniorityDate?: string | null
+  leftAt?: string | null
+  leftReason?: string | null
+  managerEmployeeId?: string | null
   category?: string
   workRegimeHours?: HrWorkRegime
   baseSalaryMillimes: number
@@ -271,6 +294,17 @@ export type HrPayslipLine = {
   statutoryNetMillimes: number
   netMillimes: number
   employerChargesMillimes: number
+  /** Ordered bulletin rows for PDF / drawer (GAIN | RETENUE | PATRONAL). */
+  linesJson: Array<{
+    code: string
+    label: string
+    base: number | null
+    rate: number | null
+    amount: number
+    kind: 'GAIN' | 'RETENUE' | 'PATRONAL'
+    cnssSubject: boolean
+    taxable: boolean
+  }>
   parameterSnapshot: import('@/lib/hr-payroll-params').HrPayrollParameterSet
   status: HrPayslipLineStatus
 }

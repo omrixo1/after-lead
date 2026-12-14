@@ -218,6 +218,178 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     args.params,
   )
 
+  const linesJson: HrPayslipLine['linesJson'] = [
+    {
+      code: 'BASE',
+      label: 'Salaire de base',
+      base: args.baseSalaryMillimes,
+      rate: null,
+      amount: args.baseSalaryMillimes,
+      kind: 'GAIN',
+      cnssSubject: true,
+      taxable: true,
+    },
+  ]
+  for (const a of extra) {
+    if (!a.amountMillimes) continue
+    linesJson.push({
+      code: (a.kind ?? 'IND').toUpperCase(),
+      label: a.kind === 'transport' ? 'Indemnité transport' : a.kind === 'presence' ? 'Indemnité présence' : 'Indemnité',
+      base: a.amountMillimes,
+      rate: null,
+      amount: a.amountMillimes,
+      kind: 'GAIN',
+      cnssSubject: a.cnssSubject,
+      taxable: a.taxable,
+    })
+  }
+  if (args.overtimeMillimes) {
+    linesJson.push({
+      code: 'HS',
+      label: 'Heures supplémentaires',
+      base: args.overtimeMillimes,
+      rate: null,
+      amount: args.overtimeMillimes,
+      kind: 'GAIN',
+      cnssSubject: true,
+      taxable: true,
+    })
+  }
+  if (args.variablePrimesMillimes) {
+    linesJson.push({
+      code: 'PV',
+      label: 'Primes variables',
+      base: args.variablePrimesMillimes,
+      rate: null,
+      amount: args.variablePrimesMillimes,
+      kind: 'GAIN',
+      cnssSubject: true,
+      taxable: true,
+    })
+  }
+  if (args.exceptionalBonusMillimes) {
+    linesJson.push({
+      code: 'PE',
+      label: 'Prime exceptionnelle',
+      base: args.exceptionalBonusMillimes,
+      rate: null,
+      amount: args.exceptionalBonusMillimes,
+      kind: 'GAIN',
+      cnssSubject: true,
+      taxable: true,
+    })
+  }
+  if (args.unpaidAbsenceMillimes) {
+    linesJson.push({
+      code: 'ABS',
+      label: 'Absences non payées',
+      base: args.unpaidAbsenceMillimes,
+      rate: null,
+      amount: -args.unpaidAbsenceMillimes,
+      kind: 'RETENUE',
+      cnssSubject: true,
+      taxable: true,
+    })
+  }
+  linesJson.push(
+    {
+      code: 'CNSS_S',
+      label: 'CNSS salariale',
+      base: c.cnssBase,
+      rate: args.params.cnssEmployeeBps,
+      amount: -c.cnssEmployee,
+      kind: 'RETENUE',
+      cnssSubject: false,
+      taxable: false,
+    },
+    {
+      code: 'IRPP',
+      label: 'IRPP',
+      base: c.annualTaxable,
+      rate: null,
+      amount: -c.irpp,
+      kind: 'RETENUE',
+      cnssSubject: false,
+      taxable: false,
+    },
+    {
+      code: 'CSS',
+      label: 'CSS',
+      base: c.taxableMonthly,
+      rate: args.params.cssBps,
+      amount: -c.css,
+      kind: 'RETENUE',
+      cnssSubject: false,
+      taxable: false,
+    },
+  )
+  if (args.advancesMillimes) {
+    linesJson.push({
+      code: 'AV',
+      label: 'Avances',
+      base: args.advancesMillimes,
+      rate: null,
+      amount: -args.advancesMillimes,
+      kind: 'RETENUE',
+      cnssSubject: false,
+      taxable: false,
+    })
+  }
+  if (args.loanRepayMillimes) {
+    linesJson.push({
+      code: 'PRET',
+      label: 'Remboursement prêt',
+      base: args.loanRepayMillimes,
+      rate: null,
+      amount: -args.loanRepayMillimes,
+      kind: 'RETENUE',
+      cnssSubject: false,
+      taxable: false,
+    })
+  }
+  linesJson.push(
+    {
+      code: 'CNSS_P',
+      label: 'CNSS patronale',
+      base: c.cnssBase,
+      rate: args.params.cnssEmployerBps,
+      amount: c.cnssEmployer,
+      kind: 'PATRONAL',
+      cnssSubject: false,
+      taxable: false,
+    },
+    {
+      code: 'AT',
+      label: 'Accident du travail',
+      base: c.cnssBase,
+      rate: args.params.accidentBps,
+      amount: c.accident,
+      kind: 'PATRONAL',
+      cnssSubject: false,
+      taxable: false,
+    },
+    {
+      code: 'TFP',
+      label: 'TFP',
+      base: c.cnssBase,
+      rate: args.params.tfpBps,
+      amount: c.tfp,
+      kind: 'PATRONAL',
+      cnssSubject: false,
+      taxable: false,
+    },
+    {
+      code: 'FOPROLOS',
+      label: 'FOPROLOS',
+      base: c.cnssBase,
+      rate: args.params.foprolosBps,
+      amount: c.foprolos,
+      kind: 'PATRONAL',
+      cnssSubject: false,
+      taxable: false,
+    },
+  )
+
   return {
     id: args.id,
     runId: args.runId,
@@ -250,6 +422,7 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     statutoryNetMillimes: c.net,
     netMillimes: c.netToPay,
     employerChargesMillimes: c.employerCharges,
+    linesJson,
     parameterSnapshot: c.parameterSnapshot,
     status: args.status,
   }

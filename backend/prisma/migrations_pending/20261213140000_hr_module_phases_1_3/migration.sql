@@ -2,12 +2,14 @@
 -- Money = millimes (Int): 1 TND = 1000.
 -- CIN / CNSS / RIB: ciphertext BYTEA (AES-256-GCM in the API, same as OrderScanToken)
 --   + mask columns for list/payslip display. Never store those identifiers in plaintext.
--- CREATE TYPE is guarded (idempotent on re-run).
+-- CREATE TYPE is guarded (idempotent on re-run). Enum ADD VALUE also guarded.
 
 -- ── Enums ───────────────────────────────────────────────────────────
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrContractType') THEN
-    CREATE TYPE "HrContractType" AS ENUM ('CDI', 'CDD', 'INTERNSHIP', 'FREELANCE', 'OTHER');
+    CREATE TYPE "HrContractType" AS ENUM (
+      'CDI', 'CDD', 'INTERNSHIP', 'FREELANCE', 'SIVP', 'KARAMA', 'OTHER'
+    );
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrEmployeeStatus') THEN
     CREATE TYPE "HrEmployeeStatus" AS ENUM ('ACTIVE', 'ON_LEAVE', 'SUSPENDED', 'LEFT');
@@ -19,7 +21,9 @@ DO $$ BEGIN
     CREATE TYPE "HrLeaveRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED');
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrLeaveLedgerKind') THEN
-    CREATE TYPE "HrLeaveLedgerKind" AS ENUM ('ACCRUAL', 'USAGE', 'ADJUSTMENT', 'CANCEL');
+    CREATE TYPE "HrLeaveLedgerKind" AS ENUM (
+      'ACCRUAL', 'USAGE', 'ADJUSTMENT', 'CANCEL', 'CARRY_OVER', 'EXPIRY'
+    );
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrTaskPayEventType') THEN
     CREATE TYPE "HrTaskPayEventType" AS ENUM (
@@ -58,6 +62,12 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- Extra enum values if an older CREATE TYPE already ran without them.
+ALTER TYPE "HrContractType" ADD VALUE IF NOT EXISTS 'SIVP';
+ALTER TYPE "HrContractType" ADD VALUE IF NOT EXISTS 'KARAMA';
+ALTER TYPE "HrLeaveLedgerKind" ADD VALUE IF NOT EXISTS 'CARRY_OVER';
+ALTER TYPE "HrLeaveLedgerKind" ADD VALUE IF NOT EXISTS 'EXPIRY';
+
 -- ── Settings ────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS "TenantHrSettings" (
     "tenantId" TEXT NOT NULL,
@@ -81,12 +91,17 @@ CREATE TABLE IF NOT EXISTS "HrEmployee" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "userId" TEXT,
+    "managerEmployeeId" TEXT,
     "firstName" TEXT NOT NULL,
     "lastName" TEXT NOT NULL,
     "fullName" TEXT NOT NULL,
     "email" TEXT,
     "phone" TEXT,
     "birthDate" DATE,
+    "hireDate" DATE,
+    "seniorityDate" DATE,
+    "leftAt" DATE,
+    "leftReason" TEXT,
     "address" TEXT,
     "photoUrl" TEXT,
     "cinEncrypted" BYTEA,
@@ -113,6 +128,7 @@ CREATE TABLE IF NOT EXISTS "HrEmployee" (
 CREATE INDEX IF NOT EXISTS "HrEmployee_tenantId_deletedAt_idx" ON "HrEmployee"("tenantId", "deletedAt");
 CREATE INDEX IF NOT EXISTS "HrEmployee_tenantId_userId_idx" ON "HrEmployee"("tenantId", "userId");
 CREATE INDEX IF NOT EXISTS "HrEmployee_tenantId_active_idx" ON "HrEmployee"("tenantId", "active");
+CREATE INDEX IF NOT EXISTS "HrEmployee_managerEmployeeId_idx" ON "HrEmployee"("managerEmployeeId");
 
 ALTER TABLE "HrEmployee" DROP CONSTRAINT IF EXISTS "HrEmployee_tenantId_fkey";
 ALTER TABLE "HrEmployee"
@@ -122,6 +138,10 @@ ALTER TABLE "HrEmployee" DROP CONSTRAINT IF EXISTS "HrEmployee_userId_fkey";
 ALTER TABLE "HrEmployee"
   ADD CONSTRAINT "HrEmployee_userId_fkey"
   FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "HrEmployee" DROP CONSTRAINT IF EXISTS "HrEmployee_managerEmployeeId_fkey";
+ALTER TABLE "HrEmployee"
+  ADD CONSTRAINT "HrEmployee_managerEmployeeId_fkey"
+  FOREIGN KEY ("managerEmployeeId") REFERENCES "HrEmployee"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- ── Contracts (one current + history) ───────────────────────────────
 CREATE TABLE IF NOT EXISTS "HrEmploymentContract" (
@@ -131,8 +151,8 @@ CREATE TABLE IF NOT EXISTS "HrEmploymentContract" (
     "contractType" "HrContractType" NOT NULL DEFAULT 'CDI',
     "jobTitle" TEXT NOT NULL DEFAULT '',
     "roleLabel" TEXT,
-    "teamLabel" TEXT,
-    "warehouseLabel" TEXT,
+    "warehouseId" TEXT,
+    "workTeamId" TEXT,
     "category" TEXT NOT NULL DEFAULT 'Non-cadre',
     "workRegime" "HrWorkRegime" NOT NULL DEFAULT 'H40',
     "startDate" DATE NOT NULL,
@@ -150,6 +170,10 @@ CREATE INDEX IF NOT EXISTS "HrEmploymentContract_tenantId_employeeId_idx"
   ON "HrEmploymentContract"("tenantId", "employeeId");
 CREATE UNIQUE INDEX IF NOT EXISTS "HrEmploymentContract_one_current"
   ON "HrEmploymentContract"("employeeId") WHERE "current" = true;
+CREATE INDEX IF NOT EXISTS "HrEmploymentContract_warehouseId_idx"
+  ON "HrEmploymentContract"("warehouseId");
+CREATE INDEX IF NOT EXISTS "HrEmploymentContract_workTeamId_idx"
+  ON "HrEmploymentContract"("workTeamId");
 
 ALTER TABLE "HrEmploymentContract" DROP CONSTRAINT IF EXISTS "HrEmploymentContract_tenantId_fkey";
 ALTER TABLE "HrEmploymentContract"
@@ -159,6 +183,14 @@ ALTER TABLE "HrEmploymentContract" DROP CONSTRAINT IF EXISTS "HrEmploymentContra
 ALTER TABLE "HrEmploymentContract"
   ADD CONSTRAINT "HrEmploymentContract_employeeId_fkey"
   FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrEmploymentContract" DROP CONSTRAINT IF EXISTS "HrEmploymentContract_warehouseId_fkey";
+ALTER TABLE "HrEmploymentContract"
+  ADD CONSTRAINT "HrEmploymentContract_warehouseId_fkey"
+  FOREIGN KEY ("warehouseId") REFERENCES "Warehouse"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "HrEmploymentContract" DROP CONSTRAINT IF EXISTS "HrEmploymentContract_workTeamId_fkey";
+ALTER TABLE "HrEmploymentContract"
+  ADD CONSTRAINT "HrEmploymentContract_workTeamId_fkey"
+  FOREIGN KEY ("workTeamId") REFERENCES "WorkTeam"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 CREATE TABLE IF NOT EXISTS "HrContractIndemnity" (
     "id" TEXT NOT NULL,
@@ -201,11 +233,14 @@ ALTER TABLE "HrEmployeeDocument"
   ADD CONSTRAINT "HrEmployeeDocument_employeeId_fkey"
   FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- ── Payroll parameter sets (one per tenant + year; accountant validates) ─
+-- ── Payroll parameter sets (unique per tenant + effectiveFrom) ──────
+-- overtimeRulesJson: bands + majorations (bps).
+-- leaveAccrualJson: days/month by age band, max/year, carry-over cap, expiry month.
+-- workingDaysJson: default Mon–Sat.
 CREATE TABLE IF NOT EXISTS "HrPayrollParameterSet" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
-    "year" INTEGER NOT NULL,
+    "effectiveFrom" DATE NOT NULL,
     "status" "HrPayrollParamStatus" NOT NULL DEFAULT 'PENDING_ACCOUNTANT',
     "disclaimer" TEXT NOT NULL DEFAULT 'À valider par votre comptable',
     "validatedAt" TIMESTAMP(3),
@@ -222,6 +257,9 @@ CREATE TABLE IF NOT EXISTS "HrPayrollParameterSet" (
     "headOfFamilyDeductionAnnualMillimes" INTEGER NOT NULL,
     "perChildDeductionAnnualMillimes" INTEGER NOT NULL,
     "irppBracketsJson" JSONB NOT NULL,
+    "overtimeRulesJson" JSONB NOT NULL DEFAULT '[]'::jsonb,
+    "leaveAccrualJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
+    "workingDaysJson" JSONB NOT NULL DEFAULT '["mon","tue","wed","thu","fri","sat"]'::jsonb,
     "smig40Millimes" INTEGER NOT NULL,
     "smig48Millimes" INTEGER NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -229,8 +267,8 @@ CREATE TABLE IF NOT EXISTS "HrPayrollParameterSet" (
     CONSTRAINT "HrPayrollParameterSet_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS "HrPayrollParameterSet_tenantId_year_key"
-  ON "HrPayrollParameterSet"("tenantId", "year");
+CREATE UNIQUE INDEX IF NOT EXISTS "HrPayrollParameterSet_tenantId_effectiveFrom_key"
+  ON "HrPayrollParameterSet"("tenantId", "effectiveFrom");
 ALTER TABLE "HrPayrollParameterSet" DROP CONSTRAINT IF EXISTS "HrPayrollParameterSet_tenantId_fkey";
 ALTER TABLE "HrPayrollParameterSet"
   ADD CONSTRAINT "HrPayrollParameterSet_tenantId_fkey"
@@ -500,6 +538,7 @@ ALTER TABLE "HrPayrollRun"
   ADD CONSTRAINT "HrPayrollRun_parameterSetId_fkey"
   FOREIGN KEY ("parameterSetId") REFERENCES "HrPayrollParameterSet"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+-- linesJson: ordered bulletin rows { code, label, base, rate, amount, kind GAIN|RETENUE|PATRONAL, cnssSubject, taxable }
 CREATE TABLE IF NOT EXISTS "HrPayslip" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
@@ -522,6 +561,7 @@ CREATE TABLE IF NOT EXISTS "HrPayslip" (
     "accident" INTEGER NOT NULL DEFAULT 0,
     "tfp" INTEGER NOT NULL DEFAULT 0,
     "foprolos" INTEGER NOT NULL DEFAULT 0,
+    "linesJson" JSONB NOT NULL DEFAULT '[]'::jsonb,
     "contractSnapshot" JSONB,
     "parameterSnapshot" JSONB NOT NULL DEFAULT '{}'::jsonb,
     "pdfFileId" TEXT,
