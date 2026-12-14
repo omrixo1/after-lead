@@ -34,8 +34,8 @@ export type HrLeaveAccrualRules = {
 
 export type HrWorkingDay = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
 
-/** SIVP stipend / contribution coverage — pending accountant validation. */
-export type HrSivpRules = {
+/** CIVP stipend / contribution coverage — pending accountant validation. */
+export type HrCivpRules = {
   disclaimer: string
   /** Monthly stipend millimes (illustrative). */
   stipendMillimes: number
@@ -77,7 +77,7 @@ export type HrPayrollParameterSet = {
   overtimeRules: HrOvertimeBand[]
   leaveAccrual: HrLeaveAccrualRules
   workingDays: HrWorkingDay[]
-  sivpRules: HrSivpRules
+  civpRules: HrCivpRules
   stageRules: HrStageRules
   /** Default withholding at source for prestataire fees (bps). */
   feeWithholdingDefaultBps: number
@@ -129,7 +129,7 @@ export const HR_PAYROLL_PARAMS_2026: HrPayrollParameterSet = {
     expiryMonth: 3,
   },
   workingDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
-  sivpRules: {
+  civpRules: {
     disclaimer: 'À valider par votre comptable',
     stipendMillimes: 200_000,
     employerCoverageBps: 0,

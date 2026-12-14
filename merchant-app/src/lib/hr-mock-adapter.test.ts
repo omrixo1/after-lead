@@ -31,7 +31,7 @@ describe('hr mock adapter', () => {
   it('patches a draft payslip and reopens a validated run with versioning', async () => {
     const hr = createHrMockAdapter()
     const employees = await hr.listEmployees()
-    expect(employees.some((e) => e.payRegime === 'SIVP')).toBe(true)
+    expect(employees.some((e) => e.payRegime === 'CIVP')).toBe(true)
     expect(employees.some((e) => e.payRegime === 'PRESTATAIRE' && e.paymentMode === 'CASH')).toBe(
       true,
     )

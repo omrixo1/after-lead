@@ -8,7 +8,7 @@
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrContractType') THEN
     CREATE TYPE "HrContractType" AS ENUM (
-      'CDI', 'CDD', 'INTERNSHIP', 'FREELANCE', 'SIVP', 'KARAMA', 'OTHER'
+      'CDI', 'CDD', 'INTERNSHIP', 'FREELANCE', 'CIVP', 'KARAMA', 'OTHER'
     );
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrEmployeeStatus') THEN
@@ -46,7 +46,7 @@ DO $$ BEGIN
     CREATE TYPE "HrPaymentMode" AS ENUM ('TRANSFER', 'CASH', 'CHEQUE');
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrPayRegime') THEN
-    CREATE TYPE "HrPayRegime" AS ENUM ('SALARIE', 'SIVP', 'STAGE', 'PRESTATAIRE');
+    CREATE TYPE "HrPayRegime" AS ENUM ('SALARIE', 'CIVP', 'STAGE', 'PRESTATAIRE');
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrAdvanceKind') THEN
     CREATE TYPE "HrAdvanceKind" AS ENUM ('ADVANCE', 'LOAN');
@@ -66,7 +66,6 @@ DO $$ BEGIN
 END $$;
 
 -- Extra enum values if an older CREATE TYPE already ran without them.
-ALTER TYPE "HrContractType" ADD VALUE IF NOT EXISTS 'SIVP';
 ALTER TYPE "HrContractType" ADD VALUE IF NOT EXISTS 'KARAMA';
 ALTER TYPE "HrLeaveLedgerKind" ADD VALUE IF NOT EXISTS 'CARRY_OVER';
 ALTER TYPE "HrLeaveLedgerKind" ADD VALUE IF NOT EXISTS 'EXPIRY';
@@ -269,7 +268,7 @@ CREATE TABLE IF NOT EXISTS "HrPayrollParameterSet" (
     "overtimeRulesJson" JSONB NOT NULL DEFAULT '[]'::jsonb,
     "leaveAccrualJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
     "workingDaysJson" JSONB NOT NULL DEFAULT '["mon","tue","wed","thu","fri","sat"]'::jsonb,
-    "sivpRulesJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
+    "civpRulesJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
     "stageRulesJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
     "feeWithholdingDefaultBps" INTEGER NOT NULL DEFAULT 0,
     "smig40Millimes" INTEGER NOT NULL,

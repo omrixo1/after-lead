@@ -144,7 +144,7 @@ export function HrPayslipDrawer({
   if (!line) return null
   const display = viewVersion ?? line
   const isPrestataire = display.payRegime === 'PRESTATAIRE'
-  const showAccountantHint = display.payRegime === 'SIVP' || display.payRegime === 'STAGE'
+  const showAccountantHint = display.payRegime === 'CIVP' || display.payRegime === 'STAGE'
   const gains = display.linesJson.filter((l) => l.kind === 'GAIN')
   const retenues = display.linesJson.filter((l) => l.kind === 'RETENUE')
   const patronales = display.linesJson.filter((l) => l.kind === 'PATRONAL')

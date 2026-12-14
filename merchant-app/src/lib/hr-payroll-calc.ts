@@ -294,9 +294,9 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     })
   }
 
-  // ── SIVP / STAGE: stipend from parameter set (pending accountant) ──
-  if (regime === 'SIVP' || regime === 'STAGE') {
-    const rules = regime === 'SIVP' ? args.params.sivpRules : args.params.stageRules
+  // ── CIVP / STAGE: stipend from parameter set (pending accountant) ──
+  if (regime === 'CIVP' || regime === 'STAGE') {
+    const rules = regime === 'CIVP' ? args.params.civpRules : args.params.stageRules
     const stipend = Math.max(0, Math.round(args.baseSalaryMillimes || rules.stipendMillimes))
     const employerCov = roundBps(stipend, rules.employerCoverageBps)
     const advances = Math.max(0, Math.round(args.advancesMillimes) + Math.round(args.loanRepayMillimes))
@@ -304,7 +304,7 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     const linesJson: HrPayslipJsonLine[] = [
       {
         code: regime,
-        label: regime === 'SIVP' ? 'Allocation SIVP' : 'Gratification de stage',
+        label: regime === 'CIVP' ? 'Allocation CIVP' : 'Gratification de stage',
         base: stipend,
         rate: null,
         amount: stipend,
@@ -676,7 +676,7 @@ export function summarizeLines(lines: HrPayslipLine[]) {
 }
 
 export function defaultPayRegime(contractType: HrContractType): HrPayRegime {
-  if (contractType === 'SIVP') return 'SIVP'
+  if (contractType === 'CIVP') return 'CIVP'
   if (contractType === 'INTERNSHIP') return 'STAGE'
   if (contractType === 'FREELANCE') return 'PRESTATAIRE'
   return 'SALARIE'

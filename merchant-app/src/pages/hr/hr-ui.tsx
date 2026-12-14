@@ -187,7 +187,7 @@ function payRegimeTone(r: HrPayRegime) {
   switch (r) {
     case 'PRESTATAIRE':
       return 'bg-caution-soft text-caution-strong'
-    case 'SIVP':
+    case 'CIVP':
     case 'STAGE':
       return 'bg-primary/10 text-primary'
     default:

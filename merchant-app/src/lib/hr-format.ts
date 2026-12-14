@@ -88,7 +88,7 @@ export const HR_CONTRACT_OPTIONS: HrContractType[] = [
   'CDD',
   'INTERNSHIP',
   'FREELANCE',
-  'SIVP',
+  'CIVP',
   'KARAMA',
   'OTHER',
 ]

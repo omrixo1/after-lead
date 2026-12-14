@@ -5,14 +5,14 @@ export type HrContractType =
   | 'CDD'
   | 'INTERNSHIP'
   | 'FREELANCE'
-  | 'SIVP'
+  | 'CIVP'
   | 'KARAMA'
   | 'OTHER'
 
 export type HrWorkRegime = 40 | 48
 
 /** How the worker is paid / declared (independent of contract type). */
-export type HrPayRegime = 'SALARIE' | 'SIVP' | 'STAGE' | 'PRESTATAIRE'
+export type HrPayRegime = 'SALARIE' | 'CIVP' | 'STAGE' | 'PRESTATAIRE'
 
 export type HrPaymentMode = 'TRANSFER' | 'CASH' | 'CHEQUE'
 

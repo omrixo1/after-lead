@@ -60,8 +60,8 @@ const PROFILES: Record<string, HrPayrollEmployeeProfile> = {
   },
   emp_nour: {
     cinMasked: '••••• 4402',
-    cnssMasked: '•••-••-SIVP',
-    category: 'SIVP',
+    cnssMasked: '•••-••-CIVP',
+    category: 'CIVP',
     workRegimeHours: 40,
     transportIndemnityMillimes: 0,
     presenceBonusMillimes: 0,
