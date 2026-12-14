@@ -330,28 +330,28 @@ function PayrollRunView({ runId }: { runId: string }) {
       },
       {
         id: 'gross',
-        header: t('hr.payroll.col.grossTnd'),
+        header: t('hr.payroll.col.gross'),
         align: 'end',
         secondary: false,
         cell: (r) => <DataTableMoney amount={r.grossMillimes / 1000} />,
       },
       {
         id: 'irpp',
-        header: t('hr.payroll.col.irppTnd'),
+        header: t('hr.payroll.col.irpp'),
         align: 'end',
         secondary: false,
         cell: (r) => <DataTableMoney amount={r.irppMillimes / 1000} />,
       },
       {
         id: 'css',
-        header: t('hr.payroll.col.cssTnd'),
+        header: t('hr.payroll.col.css'),
         align: 'end',
         secondary: false,
         cell: (r) => <DataTableMoney amount={r.cssMillimes / 1000} />,
       },
       {
         id: 'net',
-        header: t('hr.payroll.col.netPayTnd'),
+        header: t('hr.payroll.col.netPay'),
         align: 'end',
         secondary: false,
         primary: true,
@@ -359,7 +359,7 @@ function PayrollRunView({ runId }: { runId: string }) {
       },
       {
         id: 'cnss',
-        header: t('hr.payroll.col.cnssTnd'),
+        header: t('hr.payroll.col.cnss'),
         align: 'end',
         secondary: false,
         cell: (r) => <DataTableMoney amount={r.cnssEmployeeMillimes / 1000} />,
@@ -542,7 +542,7 @@ function PayrollRunView({ runId }: { runId: string }) {
           columns={columns}
           rowKey={(r) => r.id}
           pageSize={50}
-          collapseBelow={1440}
+          collapseBelow={1600}
           onRowClick={(r) => setPayslip(r)}
           aria-label={t('hr.payroll.runTitle', { month })}
         />

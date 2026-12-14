@@ -10,7 +10,7 @@ import { Button } from '../components/button'
 import { Checkbox } from '../components/checkbox'
 import { SkeletonBar } from '../components/skeleton'
 import { useUiStrings } from '../components/ui-strings'
-import { useBelow1440, useBelow900 } from '../hooks/use-media-query'
+import { useBelow1440, useBelow1600, useBelow900 } from '../hooks/use-media-query'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../primitives/sheet'
 import { surface } from '../theme/tokens'
 
@@ -93,9 +93,9 @@ export type DataTableProps<T> = {
   rowClassName?: (row: T) => string | undefined
   /**
    * Viewport width at which `secondary` columns move into the row drawer.
-   * Default `900` (matches most IndexTables); use `1440` for wide payroll grids.
+   * Default `900` (matches most IndexTables); use `1600` for wide payroll grids.
    */
-  collapseBelow?: 900 | 1440
+  collapseBelow?: 900 | 1440 | 1600
 }
 
 type SortState = { id: string; dir: 'asc' | 'desc' } | null
@@ -264,7 +264,9 @@ export function IndexTable<T>({
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const below900 = useBelow900()
   const below1440 = useBelow1440()
-  const narrow = collapseBelow === 1440 ? below1440 : below900
+  const below1600 = useBelow1600()
+  const narrow =
+    collapseBelow === 1600 ? below1600 : collapseBelow === 1440 ? below1440 : below900
   const isTop = variant === 'top'
   const effectivePageSize = isTop && rows.length <= 10 ? Math.max(rows.length, 1) : pageSize
 

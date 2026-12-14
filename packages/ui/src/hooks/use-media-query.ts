@@ -22,3 +22,8 @@ export function useBelow900(): boolean {
 export function useBelow1440(): boolean {
   return useMediaQuery('(max-width: 1439px)')
 }
+
+/** Very wide grids (HR payroll) collapse secondary columns below 1600 px. */
+export function useBelow1600(): boolean {
+  return useMediaQuery('(max-width: 1599px)')
+}
