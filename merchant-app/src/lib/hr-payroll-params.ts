@@ -34,6 +34,25 @@ export type HrLeaveAccrualRules = {
 
 export type HrWorkingDay = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
 
+/** SIVP stipend / contribution coverage — pending accountant validation. */
+export type HrSivpRules = {
+  disclaimer: string
+  /** Monthly stipend millimes (illustrative). */
+  stipendMillimes: number
+  /** Employer contribution coverage bps of stipend (mock). */
+  employerCoverageBps: number
+  cnssEmployeeApplies: boolean
+  irppApplies: boolean
+}
+
+export type HrStageRules = {
+  disclaimer: string
+  stipendMillimes: number
+  employerCoverageBps: number
+  cnssEmployeeApplies: boolean
+  irppApplies: boolean
+}
+
 export type HrPayrollParamStatus = 'PENDING_ACCOUNTANT' | 'VALIDATED'
 
 export type HrPayrollParameterSet = {
@@ -58,6 +77,10 @@ export type HrPayrollParameterSet = {
   overtimeRules: HrOvertimeBand[]
   leaveAccrual: HrLeaveAccrualRules
   workingDays: HrWorkingDay[]
+  sivpRules: HrSivpRules
+  stageRules: HrStageRules
+  /** Default withholding at source for prestataire fees (bps). */
+  feeWithholdingDefaultBps: number
   smig40Millimes: number
   smig48Millimes: number
 }
@@ -106,6 +129,21 @@ export const HR_PAYROLL_PARAMS_2026: HrPayrollParameterSet = {
     expiryMonth: 3,
   },
   workingDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+  sivpRules: {
+    disclaimer: 'À valider par votre comptable',
+    stipendMillimes: 200_000,
+    employerCoverageBps: 0,
+    cnssEmployeeApplies: false,
+    irppApplies: false,
+  },
+  stageRules: {
+    disclaimer: 'À valider par votre comptable',
+    stipendMillimes: 150_000,
+    employerCoverageBps: 0,
+    cnssEmployeeApplies: false,
+    irppApplies: false,
+  },
+  feeWithholdingDefaultBps: 0,
   /** Decree n° 67/2026 from 1 Jan 2026. */
   smig40Millimes: 470_251,
   smig48Millimes: 554_736,

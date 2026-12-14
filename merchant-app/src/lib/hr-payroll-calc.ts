@@ -12,7 +12,10 @@
 import type { HrPayrollParameterSet } from '@/lib/hr-payroll-params'
 import type {
   HrContractType,
+  HrPayRegime,
+  HrPaymentMode,
   HrPayrollEmployeeProfile,
+  HrPayslipJsonLine,
   HrPayslipLine,
   HrPayslipLineStatus,
   HrTaskEarning,
@@ -170,6 +173,8 @@ export type BuildPayslipArgs = {
   employeeId: string
   employeeName: string
   contractType: HrContractType
+  payRegime: HrPayRegime
+  paymentMode: HrPaymentMode
   jobTitle: string
   startDate: string
   profile: HrPayrollEmployeeProfile
@@ -187,15 +192,143 @@ export type BuildPayslipArgs = {
   isHeadOfHousehold?: boolean
   childrenCount?: number
   allowances?: Array<{ amountMillimes: number; cnssSubject: boolean; taxable: boolean; kind?: string }>
+  manualLines?: HrPayslipJsonLine[]
+  fiscalId?: string | null
+  invoiceRef?: string | null
+  feeWithholdingBps?: number | null
+  version?: number
+  previousVersionId?: string | null
+  reopenReason?: string | null
+  isRegularisation?: boolean
+  excluded?: boolean
+  paidAt?: string | null
+  paidByName?: string | null
+  chequeNumber?: string | null
+  lastRecalc?: HrPayslipLine['lastRecalc']
+}
+
+function emptyModeTotals(): Record<HrPaymentMode, number> {
+  return { TRANSFER: 0, CASH: 0, CHEQUE: 0 }
 }
 
 export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
   const transport = args.profile.transportIndemnityMillimes
   const presence = args.profile.presenceBonusMillimes
+  const regime = args.payRegime
   const extra = args.allowances ?? [
     { amountMillimes: transport, cnssSubject: false, taxable: false, kind: 'transport' },
     { amountMillimes: presence, cnssSubject: true, taxable: true, kind: 'presence' },
   ]
+  const manual = args.manualLines ?? []
+
+  // ── Prestataire: honoraires only (no CNSS / IRPP / CSS from the engine) ──
+  if (regime === 'PRESTATAIRE') {
+    const fee = Math.max(0, Math.round(args.baseSalaryMillimes + args.variablePrimesMillimes + args.exceptionalBonusMillimes))
+    const rate =
+      args.feeWithholdingBps ?? args.params.feeWithholdingDefaultBps
+    const withholding = roundBps(fee, rate)
+    const advances = Math.max(0, Math.round(args.advancesMillimes) + Math.round(args.loanRepayMillimes))
+    const netToPay = Math.max(0, fee - withholding - advances)
+    const linesJson: HrPayslipJsonLine[] = [
+      {
+        code: 'HON',
+        label: 'Paiement d’honoraires',
+        base: fee,
+        rate: null,
+        amount: fee,
+        kind: 'GAIN',
+        cnssSubject: false,
+        taxable: false,
+      },
+    ]
+    if (withholding) {
+      linesJson.push({
+        code: 'RAS',
+        label: 'Retenue à la source',
+        base: fee,
+        rate,
+        amount: -withholding,
+        kind: 'RETENUE',
+        cnssSubject: false,
+        taxable: false,
+      })
+    }
+    for (const m of manual) linesJson.push(m)
+    return finish(args, {
+      gross: fee,
+      cnssEmployee: 0,
+      irpp: 0,
+      css: 0,
+      cnssEmployer: 0,
+      accident: 0,
+      tfp: 0,
+      foprolos: 0,
+      employerCharges: 0,
+      taxableMonthly: 0,
+      net: fee - withholding,
+      advances,
+      netToPay,
+      feeWithholding: withholding,
+      linesJson,
+      transport: 0,
+      presence: 0,
+    })
+  }
+
+  // ── SIVP / STAGE: stipend from parameter set (pending accountant) ──
+  if (regime === 'SIVP' || regime === 'STAGE') {
+    const rules = regime === 'SIVP' ? args.params.sivpRules : args.params.stageRules
+    const stipend = Math.max(0, Math.round(args.baseSalaryMillimes || rules.stipendMillimes))
+    const employerCov = roundBps(stipend, rules.employerCoverageBps)
+    const advances = Math.max(0, Math.round(args.advancesMillimes) + Math.round(args.loanRepayMillimes))
+    const netToPay = Math.max(0, stipend - advances)
+    const linesJson: HrPayslipJsonLine[] = [
+      {
+        code: regime,
+        label: regime === 'SIVP' ? 'Allocation SIVP' : 'Gratification de stage',
+        base: stipend,
+        rate: null,
+        amount: stipend,
+        kind: 'GAIN',
+        cnssSubject: false,
+        taxable: false,
+      },
+    ]
+    if (employerCov) {
+      linesJson.push({
+        code: 'COV',
+        label: 'Couverture employeur',
+        base: stipend,
+        rate: rules.employerCoverageBps,
+        amount: employerCov,
+        kind: 'PATRONAL',
+        cnssSubject: false,
+        taxable: false,
+      })
+    }
+    for (const m of manual) linesJson.push(m)
+    return finish(args, {
+      gross: stipend,
+      cnssEmployee: 0,
+      irpp: 0,
+      css: 0,
+      cnssEmployer: 0,
+      accident: 0,
+      tfp: 0,
+      foprolos: 0,
+      employerCharges: employerCov,
+      taxableMonthly: 0,
+      net: stipend,
+      advances,
+      netToPay,
+      feeWithholding: 0,
+      linesJson,
+      transport: 0,
+      presence: 0,
+    })
+  }
+
+  // ── SALARIE: full engine ──
   const items: HrPayItem[] = [
     { amountMillimes: args.baseSalaryMillimes, cnssSubject: true, taxable: true },
     ...extra.map((a) => ({
@@ -207,6 +340,16 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     { amountMillimes: args.variablePrimesMillimes, cnssSubject: true, taxable: true },
     { amountMillimes: args.exceptionalBonusMillimes, cnssSubject: true, taxable: true },
   ]
+  for (const m of manual) {
+    const signed = m.kind === 'RETENUE' ? -Math.abs(m.amount) : Math.abs(m.amount)
+    if (m.kind === 'GAIN' || m.kind === 'RETENUE') {
+      items.push({
+        amountMillimes: signed,
+        cnssSubject: m.cnssSubject,
+        taxable: m.taxable,
+      })
+    }
+  }
   const c = computePayslip(
     {
       items,
@@ -219,7 +362,7 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     args.params,
   )
 
-  const linesJson: HrPayslipLine['linesJson'] = [
+  const linesJson: HrPayslipJsonLine[] = [
     {
       code: 'BASE',
       label: 'Salaire de base',
@@ -235,7 +378,12 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     if (!a.amountMillimes) continue
     linesJson.push({
       code: (a.kind ?? 'IND').toUpperCase(),
-      label: a.kind === 'transport' ? 'Indemnité transport' : a.kind === 'presence' ? 'Indemnité présence' : 'Indemnité',
+      label:
+        a.kind === 'transport'
+          ? 'Indemnité transport'
+          : a.kind === 'presence'
+            ? 'Indemnité présence'
+            : 'Indemnité',
       base: a.amountMillimes,
       rate: null,
       amount: a.amountMillimes,
@@ -292,6 +440,7 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
       taxable: true,
     })
   }
+  for (const m of manual) linesJson.push(m)
   linesJson.push(
     {
       code: 'CNSS_S',
@@ -391,20 +540,65 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     },
   )
 
+  return finish(args, {
+    gross: c.gross,
+    cnssEmployee: c.cnssEmployee,
+    irpp: c.irpp,
+    css: c.css,
+    cnssEmployer: c.cnssEmployer,
+    accident: c.accident,
+    tfp: c.tfp,
+    foprolos: c.foprolos,
+    employerCharges: c.employerCharges,
+    taxableMonthly: c.taxableMonthly,
+    net: c.net,
+    advances: c.advances,
+    netToPay: c.netToPay,
+    feeWithholding: 0,
+    linesJson,
+    transport,
+    presence,
+  })
+}
+
+function finish(
+  args: BuildPayslipArgs,
+  c: {
+    gross: number
+    cnssEmployee: number
+    irpp: number
+    css: number
+    cnssEmployer: number
+    accident: number
+    tfp: number
+    foprolos: number
+    employerCharges: number
+    taxableMonthly: number
+    net: number
+    advances: number
+    netToPay: number
+    feeWithholding: number
+    linesJson: HrPayslipJsonLine[]
+    transport: number
+    presence: number
+  },
+): HrPayslipLine {
   return {
     id: args.id,
     runId: args.runId,
     employeeId: args.employeeId,
     employeeName: args.employeeName,
     contractType: args.contractType,
+    payRegime: args.payRegime,
+    paymentMode: args.paymentMode,
     jobTitle: args.jobTitle,
     profile: args.profile,
     startDate: args.startDate,
     daysWorked: args.daysWorked,
     absenceDays: args.absenceDays,
     baseSalaryMillimes: args.baseSalaryMillimes,
-    transportMillimes: transport,
-    presenceMillimes: presence,
+    transportMillimes: c.transport,
+    presenceMillimes: c.presence,
     overtimeMillimes: args.overtimeMillimes,
     variablePrimesMillimes: args.variablePrimesMillimes,
     exceptionalBonusMillimes: args.exceptionalBonusMillimes,
@@ -418,23 +612,50 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
     workplaceAccidentMillimes: c.accident,
     tfpMillimes: c.tfp,
     foprolosMillimes: c.foprolos,
+    feeWithholdingMillimes: c.feeWithholding,
+    fiscalId: args.fiscalId ?? null,
+    invoiceRef: args.invoiceRef ?? null,
     grossMillimes: c.gross,
     taxableMillimes: c.taxableMonthly,
     statutoryNetMillimes: c.net,
-    netMillimes: c.netToPay,
+    netMillimes: args.excluded ? 0 : c.netToPay,
     employerChargesMillimes: c.employerCharges,
-    linesJson,
-    parameterSnapshot: c.parameterSnapshot,
+    excluded: Boolean(args.excluded),
+    version: args.version ?? 1,
+    previousVersionId: args.previousVersionId ?? null,
+    reopenReason: args.reopenReason ?? null,
+    isRegularisation: Boolean(args.isRegularisation),
+    paidAt: args.paidAt ?? null,
+    paidByName: args.paidByName ?? null,
+    chequeNumber: args.chequeNumber ?? null,
+    lastRecalc: args.lastRecalc ?? null,
+    linesJson: c.linesJson,
+    parameterSnapshot: args.params,
     status: args.status,
   }
 }
 
 export function summarizeLines(lines: HrPayslipLine[]) {
+  const active = lines.filter((l) => !l.excluded)
+  const byPaymentMode = emptyModeTotals()
+  for (const l of active) byPaymentMode[l.paymentMode] += l.netMillimes
+  const salaried = active.filter((l) => l.payRegime !== 'PRESTATAIRE')
+  const prest = active.filter((l) => l.payRegime === 'PRESTATAIRE')
   return {
-    grossMillimes: lines.reduce((s, l) => s + l.grossMillimes, 0),
-    cnssEmployeeMillimes: lines.reduce((s, l) => s + l.cnssEmployeeMillimes, 0),
-    irppCssMillimes: lines.reduce((s, l) => s + l.irppMillimes + l.cssMillimes, 0),
-    employerChargesMillimes: lines.reduce((s, l) => s + l.employerChargesMillimes, 0),
-    netMillimes: lines.reduce((s, l) => s + l.netMillimes, 0),
+    grossMillimes: active.reduce((s, l) => s + l.grossMillimes, 0),
+    cnssEmployeeMillimes: active.reduce((s, l) => s + l.cnssEmployeeMillimes, 0),
+    irppCssMillimes: active.reduce((s, l) => s + l.irppMillimes + l.cssMillimes, 0),
+    employerChargesMillimes: active.reduce((s, l) => s + l.employerChargesMillimes, 0),
+    netMillimes: active.reduce((s, l) => s + l.netMillimes, 0),
+    salariedNetMillimes: salaried.reduce((s, l) => s + l.netMillimes, 0),
+    prestataireNetMillimes: prest.reduce((s, l) => s + l.netMillimes, 0),
+    byPaymentMode,
   }
+}
+
+export function defaultPayRegime(contractType: HrContractType): HrPayRegime {
+  if (contractType === 'SIVP') return 'SIVP'
+  if (contractType === 'INTERNSHIP') return 'STAGE'
+  if (contractType === 'FREELANCE') return 'PRESTATAIRE'
+  return 'SALARIE'
 }

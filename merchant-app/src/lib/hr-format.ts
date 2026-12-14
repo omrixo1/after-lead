@@ -67,6 +67,14 @@ export function hrContractKey(c: HrContractType): MessageKey {
   return `hr.contract.${c}` as MessageKey
 }
 
+export function hrPayRegimeKey(r: import('@/lib/hr-types').HrPayRegime): MessageKey {
+  return `hr.payRegime.${r}` as MessageKey
+}
+
+export function hrPaymentModeKey(m: import('@/lib/hr-types').HrPaymentMode): MessageKey {
+  return `hr.payroll.mode.${m}` as MessageKey
+}
+
 export function hrLeaveStatusKey(s: HrLeaveRequestStatus): MessageKey {
   return `hr.leave.status.${s}` as MessageKey
 }

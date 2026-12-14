@@ -7,6 +7,9 @@ import {
   Calculator,
   CheckCircle2,
   Lock,
+  Printer,
+  RotateCcw,
+  Trash2,
   Wallet,
 } from 'lucide-react'
 import {
@@ -24,14 +27,21 @@ import { useAuth } from '@/auth/auth-context'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { MonthPeriodPicker, formatMonthPeriodLabel } from '@/components/ui/period-picker'
+import { openCashPaymentEtatPdf } from '@/lib/hr-cash-pdf'
 import { getHrAdapter } from '@/lib/hr-adapter'
-import { formatHrDate, hrContractKey, millimesToLabel } from '@/lib/hr-format'
+import {
+  formatHrDate,
+  hrContractKey,
+  hrPaymentModeKey,
+  millimesToLabel,
+} from '@/lib/hr-format'
 import type {
   HrAdvance,
   HrPaymentMode,
   HrPayrollRun,
   HrPayrollRunStatus,
   HrPayslipLine,
+  PatchHrPayslipInput,
 } from '@/lib/hr-types'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
@@ -39,7 +49,7 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
 import { HrPayslipDrawer } from '@/pages/hr/HrPayslipDrawer'
-import { HrField, HrPageChrome, HrSection, hrInputClass } from '@/pages/hr/hr-ui'
+import { HrField, HrPageChrome, HrPayRegimeBadge, HrSection, hrInputClass } from '@/pages/hr/hr-ui'
 
 function money(
   t: (key: MessageKey, vars?: Record<string, string | number>) => string,
@@ -127,8 +137,11 @@ function PayrollRunView({ runId }: { runId: string }) {
   const adapter = useMemo(() => getHrAdapter(token), [token])
   const [payslip, setPayslip] = useState<HrPayslipLine | null>(null)
   const [payOpen, setPayOpen] = useState(false)
+  const [reopenOpen, setReopenOpen] = useState(false)
+  const [reopenReason, setReopenReason] = useState('')
   const [paidAt, setPaidAt] = useState(() => new Date().toISOString().slice(0, 10))
-  const [payMode, setPayMode] = useState<HrPaymentMode>('TRANSFER')
+  const [payMode, setPayMode] = useState<HrPaymentMode | 'ALL'>('ALL')
+  const [chequeNumber, setChequeNumber] = useState('')
 
   const runKey = useMemo(
     () => (scope ? queryKeys.hr.payrollRun(scope, runId) : null),
@@ -156,7 +169,7 @@ function PayrollRunView({ runId }: { runId: string }) {
       invalidate()
       toast.success(t('hr.payroll.calculated'))
     },
-    onError: () => toast.error(t('hr.payroll.error')),
+    onError: (e: Error) => toast.error(e.message || t('hr.payroll.error')),
   })
   const reviewMutation = useMutation({
     mutationFn: () => adapter.reviewPayrollRun(runId),
@@ -172,30 +185,86 @@ function PayrollRunView({ runId }: { runId: string }) {
       invalidate()
       toast.success(t('hr.payroll.validated'))
     },
-    onError: () => toast.error(t('hr.payroll.error')),
+    onError: (e: Error) => toast.error(e.message || t('hr.payroll.ribMissing')),
+  })
+  const reopenMutation = useMutation({
+    mutationFn: () => adapter.reopenPayrollRun(runId, { reason: reopenReason }),
+    onSuccess: () => {
+      setReopenOpen(false)
+      setReopenReason('')
+      invalidate()
+      toast.success(t('hr.payroll.reopened'))
+    },
+    onError: (e: Error) => toast.error(e.message || t('hr.payroll.error')),
+  })
+  const deleteMutation = useMutation({
+    mutationFn: () => adapter.deletePayrollRun(runId),
+    onSuccess: () => {
+      invalidate()
+      toast.success(t('hr.payroll.deleted'))
+      navigate('/app/hr/payroll')
+    },
+    onError: (e: Error) => toast.error(e.message || t('hr.payroll.error')),
   })
   const payMutation = useMutation({
     mutationFn: () =>
       adapter.markPayrollRunPaid(runId, {
         paidAt: new Date(paidAt).toISOString(),
-        paymentMode: payMode,
+        paymentMode: payMode === 'ALL' ? undefined : payMode,
+        chequeNumber: chequeNumber.trim() || null,
       }),
     onSuccess: () => {
       setPayOpen(false)
       invalidate()
       toast.success(t('hr.payroll.markedPaid'))
     },
-    onError: () => toast.error(t('hr.payroll.error')),
+    onError: (e: Error) => toast.error(e.message || t('hr.payroll.error')),
+  })
+  const patchMutation = useMutation({
+    mutationFn: ({ payslipId, patch }: { payslipId: string; patch: PatchHrPayslipInput }) =>
+      adapter.patchPayslip(runId, payslipId, patch),
+    onSuccess: (detail) => {
+      invalidate()
+      if (payslip) {
+        const next = detail.lines.find((l) => l.id === payslip.id)
+        if (next) setPayslip(next)
+      }
+    },
   })
 
   const locked = data?.status === 'VALIDATED' || data?.status === 'PAID'
+  const remaining = (data?.lines ?? []).filter((l) => !l.excluded && l.status !== 'PAID')
 
   const columns = useMemo<DataTableColumn<HrPayslipLine>[]>(
     () => [
       {
         id: 'employee',
         header: t('hr.payroll.col.employee'),
-        cell: (r) => r.employeeName,
+        cell: (r) => (
+          <div className="min-w-0">
+            <div className={cn('font-medium', r.excluded && 'line-through opacity-60')}>
+              {r.employeeName}
+            </div>
+            {r.lastRecalc && r.lastRecalc.beforeNet !== r.lastRecalc.afterNet ? (
+              <div className="text-label-sm text-caution-strong">
+                {t('hr.payroll.recalcBanner', {
+                  before: millimesToLabel(r.lastRecalc.beforeNet),
+                  after: millimesToLabel(r.lastRecalc.afterNet),
+                })}
+              </div>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        id: 'regime',
+        header: t('hr.payroll.col.regime'),
+        cell: (r) => <HrPayRegimeBadge regime={r.payRegime} />,
+      },
+      {
+        id: 'mode',
+        header: t('hr.payroll.col.mode'),
+        cell: (r) => t(hrPaymentModeKey(r.paymentMode)),
       },
       {
         id: 'contract',
@@ -229,28 +298,6 @@ function PayrollRunView({ runId }: { runId: string }) {
         ),
       },
       {
-        id: 'irpp',
-        header: t('hr.payroll.col.irpp'),
-        align: 'end',
-        cell: (r) => <span className="tabular-nums">{money(t, r.irppMillimes)}</span>,
-      },
-      {
-        id: 'css',
-        header: t('hr.payroll.col.css'),
-        align: 'end',
-        cell: (r) => <span className="tabular-nums">{money(t, r.cssMillimes)}</span>,
-      },
-      {
-        id: 'adv',
-        header: t('hr.payroll.col.advances'),
-        align: 'end',
-        cell: (r) => (
-          <span className="tabular-nums">
-            {money(t, r.advancesMillimes + r.loanRepayMillimes)}
-          </span>
-        ),
-      },
-      {
         id: 'net',
         header: t('hr.payroll.col.netPay'),
         align: 'end',
@@ -263,8 +310,36 @@ function PayrollRunView({ runId }: { runId: string }) {
         header: t('hr.payroll.col.status'),
         cell: (r) => <RunStatusBadge status={r.status} />,
       },
+      {
+        id: 'payPerson',
+        header: '',
+        cell: (r) =>
+          locked && r.status !== 'PAID' && !r.excluded ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={(e) => {
+                e.stopPropagation()
+                void adapter
+                  .markPayrollRunPaid(runId, {
+                    paidAt: new Date().toISOString(),
+                    payslipIds: [r.id],
+                    chequeNumber: r.paymentMode === 'CHEQUE' ? 'CHQ-DEMO' : null,
+                  })
+                  .then(() => {
+                    invalidate()
+                    toast.success(t('hr.payroll.markedPaid'))
+                  })
+                  .catch((err: Error) => toast.error(err.message || t('hr.payroll.error')))
+              }}
+            >
+              {t('hr.payroll.action.payPerson')}
+            </Button>
+          ) : null,
+      },
     ],
-    [t],
+    [t, locked, adapter, runId],
   )
 
   if (isPending && !data) {
@@ -279,6 +354,8 @@ function PayrollRunView({ runId }: { runId: string }) {
   }
 
   const month = periodLabel(data.periodMonth, locale)
+  const livePayslip =
+    payslip == null ? null : (data.lines.find((l) => l.id === payslip.id) ?? payslip)
 
   return (
     <HrPageChrome
@@ -294,28 +371,43 @@ function PayrollRunView({ runId }: { runId: string }) {
         </div>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+        <SummaryCard label={t('hr.payroll.kpi.gross')} value={money(t, data.summary.grossMillimes)} />
         <SummaryCard
-          label={t('hr.payroll.kpi.gross')}
-          value={money(t, data.summary.grossMillimes)}
+          label={t('hr.payroll.kpi.salaried')}
+          value={money(t, data.summary.salariedNetMillimes)}
         />
         <SummaryCard
-          label={t('hr.payroll.kpi.cnssEmployee')}
-          value={money(t, data.summary.cnssEmployeeMillimes)}
+          label={t('hr.payroll.kpi.prestataires')}
+          value={money(t, data.summary.prestataireNetMillimes)}
+        />
+        <SummaryCard label={t('hr.payroll.kpi.net')} value={money(t, data.summary.netMillimes)} />
+        <SummaryCard
+          label={t('hr.payroll.kpi.modeTransfer')}
+          value={money(t, data.summary.byPaymentMode.TRANSFER)}
         />
         <SummaryCard
-          label={t('hr.payroll.kpi.irppCss')}
-          value={money(t, data.summary.irppCssMillimes)}
+          label={t('hr.payroll.kpi.modeCash')}
+          value={money(t, data.summary.byPaymentMode.CASH)}
+        />
+        <SummaryCard
+          label={t('hr.payroll.kpi.modeCheque')}
+          value={money(t, data.summary.byPaymentMode.CHEQUE)}
         />
         <SummaryCard
           label={t('hr.payroll.kpi.employer')}
           value={money(t, data.summary.employerChargesMillimes)}
         />
-        <SummaryCard
-          label={t('hr.payroll.kpi.net')}
-          value={money(t, data.summary.netMillimes)}
-        />
       </div>
+
+      {data.lockedByName && data.lockedAt ? (
+        <p className="text-body-sm text-content-secondary">
+          {t('hr.payroll.lockedBy', {
+            name: data.lockedByName,
+            date: formatHrDate(data.lockedAt),
+          })}
+        </p>
+      ) : null}
 
       <HrSection
         title={t('hr.payroll.workflow')}
@@ -351,18 +443,45 @@ function PayrollRunView({ runId }: { runId: string }) {
                 {t('hr.payroll.action.validate')}
               </Button>
             ) : null}
-            {data.status === 'VALIDATED' ? (
+            {data.status === 'VALIDATED' || (data.status === 'PAID' && remaining.length > 0) ? (
               <Button type="button" onClick={() => setPayOpen(true)}>
                 <Banknote className="size-3.5" aria-hidden />
-                {t('hr.payroll.action.markPaid')}
+                {t('hr.payroll.action.execute')}
               </Button>
             ) : null}
             {locked ? (
-              <span className="inline-flex items-center gap-1 text-body-sm text-content-secondary">
-                <Lock className="size-3.5" aria-hidden />
-                {t('hr.payroll.lockedHint')}
-              </span>
+              <Button type="button" variant="outline" onClick={() => setReopenOpen(true)}>
+                <RotateCcw className="size-3.5" aria-hidden />
+                {t('hr.payroll.action.reopen')}
+              </Button>
             ) : null}
+            {data.status === 'DRAFT' ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate()}
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                {t('hr.payroll.action.delete')}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                openCashPaymentEtatPdf({
+                  title: t('hr.payroll.cashEtat'),
+                  periodLabel: month,
+                  companyName: t('hr.payslip.companyDemo'),
+                  signatureLabel: t('hr.payslip.signature'),
+                  lines: data.lines,
+                })
+              }
+            >
+              <Printer className="size-3.5" aria-hidden />
+              {t('hr.payroll.cashEtat')}
+            </Button>
             <Phase2Button label={t('hr.payroll.export.transfer')} />
             <Phase2Button label={t('hr.payroll.export.cnss')} />
             <Phase2Button label={t('hr.payroll.export.withholding')} />
@@ -379,20 +498,43 @@ function PayrollRunView({ runId }: { runId: string }) {
         />
       </HrSection>
 
+      <HrSection title={t('hr.payroll.activity')}>
+        {data.activityLog.length === 0 ? (
+          <p className="text-body-sm text-content-secondary">{t('hr.payroll.activityEmpty')}</p>
+        ) : (
+          <ul className="space-y-2">
+            {data.activityLog.slice(0, 20).map((a) => (
+              <li key={a.id} className="text-body-sm text-content-secondary">
+                <span className="font-medium text-content">{a.userName}</span>
+                {' · '}
+                {a.field}: {a.before} → {a.after}
+                {' · '}
+                {formatHrDate(a.at)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </HrSection>
+
       <HrPayslipDrawer
         open={payslip != null}
         onOpenChange={(next) => {
           if (!next) setPayslip(null)
         }}
-        line={payslip}
+        line={livePayslip}
         companyName={t('hr.payslip.companyDemo')}
         periodLabel={month}
+        editable={!locked}
+        versionHistory={livePayslip ? data.versionHistory[livePayslip.id] : undefined}
+        onSave={async (payslipId, patch) => {
+          await patchMutation.mutateAsync({ payslipId, patch })
+        }}
       />
 
       <Sheet open={payOpen} onOpenChange={setPayOpen}>
         <SheetContent showCloseButton={false} className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
           <ModalHeader
-            title={t('hr.payroll.action.markPaid')}
+            title={t('hr.payroll.action.execute')}
             onClose={() => setPayOpen(false)}
           />
           <ModalBody className="space-y-3">
@@ -408,20 +550,61 @@ function PayrollRunView({ runId }: { runId: string }) {
               <select
                 className={hrInputClass()}
                 value={payMode}
-                onChange={(e) => setPayMode(e.target.value as HrPaymentMode)}
+                onChange={(e) => setPayMode(e.target.value as HrPaymentMode | 'ALL')}
               >
+                <option value="ALL">{t('hr.payroll.action.execute')}</option>
                 <option value="TRANSFER">{t('hr.payroll.mode.TRANSFER')}</option>
                 <option value="CASH">{t('hr.payroll.mode.CASH')}</option>
                 <option value="CHEQUE">{t('hr.payroll.mode.CHEQUE')}</option>
               </select>
             </HrField>
+            {payMode === 'CHEQUE' || payMode === 'ALL' ? (
+              <HrField label={t('hr.payroll.chequeNumber')}>
+                <input
+                  className={hrInputClass()}
+                  value={chequeNumber}
+                  onChange={(e) => setChequeNumber(e.target.value)}
+                />
+              </HrField>
+            ) : null}
+            {remaining.length > 0 ? (
+              <p className="text-body-sm text-content-secondary">
+                {t('hr.payroll.remainingToPay')}: {remaining.length}
+              </p>
+            ) : null}
           </ModalBody>
           <ModalFooter
             cancelLabel={t('hr.payroll.cancel')}
             onCancel={() => setPayOpen(false)}
-            confirmLabel={t('hr.payroll.action.markPaid')}
+            confirmLabel={t('hr.payroll.action.execute')}
             confirmLoading={payMutation.isPending}
             onConfirm={() => payMutation.mutate()}
+          />
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={reopenOpen} onOpenChange={setReopenOpen}>
+        <SheetContent showCloseButton={false} className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+          <ModalHeader
+            title={t('hr.payroll.action.reopen')}
+            onClose={() => setReopenOpen(false)}
+          />
+          <ModalBody className="space-y-3">
+            <HrField label={t('hr.payroll.reopenReason')}>
+              <textarea
+                className={hrInputClass('min-h-24 py-2')}
+                value={reopenReason}
+                onChange={(e) => setReopenReason(e.target.value)}
+              />
+            </HrField>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('hr.payroll.cancel')}
+            onCancel={() => setReopenOpen(false)}
+            confirmLabel={t('hr.payroll.reopenConfirm')}
+            confirmLoading={reopenMutation.isPending}
+            confirmDisabled={!reopenReason.trim()}
+            onConfirm={() => reopenMutation.mutate()}
           />
         </SheetContent>
       </Sheet>

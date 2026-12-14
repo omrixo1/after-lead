@@ -3,6 +3,8 @@ import { CalendarClock } from 'lucide-react'
 import { EmptyState, SkeletonBar, SkeletonTable, skeletonRootClass } from '@afterlead/ui'
 
 import { HR_USE_MOCK } from '@/lib/hr-features'
+import { hrPayRegimeKey } from '@/lib/hr-format'
+import type { HrPayRegime } from '@/lib/hr-types'
 import { useI18n } from '@/lib/i18n'
 import { PAGE_GUTTER_X } from '@/lib/page-layout'
 import { cn } from '@/lib/utils'
@@ -177,6 +179,32 @@ export function HrStatusPill({
       )}
     >
       {active ? activeLabel : inactiveLabel}
+    </span>
+  )
+}
+
+function payRegimeTone(r: HrPayRegime) {
+  switch (r) {
+    case 'PRESTATAIRE':
+      return 'bg-caution-soft text-caution-strong'
+    case 'SIVP':
+    case 'STAGE':
+      return 'bg-primary/10 text-primary'
+    default:
+      return 'bg-surface-secondary text-content-secondary'
+  }
+}
+
+export function HrPayRegimeBadge({ regime }: { regime: HrPayRegime }) {
+  const { t } = useI18n()
+  return (
+    <span
+      className={cn(
+        'inline-flex h-5 items-center rounded-full px-2 text-label-sm font-medium',
+        payRegimeTone(regime),
+      )}
+    >
+      {t(hrPayRegimeKey(regime))}
     </span>
   )
 }

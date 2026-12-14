@@ -1,5 +1,10 @@
 // i18n-ignore-file — demo payroll fixtures.
-import { buildPayslipLine, summarizeLines, sumVariablePrimesForMonth } from '@/lib/hr-payroll-calc'
+import {
+  buildPayslipLine,
+  defaultPayRegime,
+  summarizeLines,
+  sumVariablePrimesForMonth,
+} from '@/lib/hr-payroll-calc'
 import { HR_PAYROLL_PARAMS_2026 } from '@/lib/hr-payroll-params'
 import type {
   HrAdvance,
@@ -45,10 +50,89 @@ const PROFILES: Record<string, HrPayrollEmployeeProfile> = {
     transportIndemnityMillimes: 50_000,
     presenceBonusMillimes: 20_000,
   },
+  emp_youssef: {
+    cinMasked: '••••• 6610',
+    cnssMasked: '—',
+    category: 'Prestataire',
+    workRegimeHours: 40,
+    transportIndemnityMillimes: 0,
+    presenceBonusMillimes: 0,
+  },
+  emp_nour: {
+    cinMasked: '••••• 4402',
+    cnssMasked: '•••-••-SIVP',
+    category: 'SIVP',
+    workRegimeHours: 40,
+    transportIndemnityMillimes: 0,
+    presenceBonusMillimes: 0,
+  },
 }
 
 function lineId(runId: string, employeeId: string) {
   return `psl_${runId}_${employeeId}`
+}
+
+export function payslipFromEmployee(
+  e: HrEmployee,
+  runId: string,
+  periodMonth: string,
+  status: HrPayrollRunStatus,
+  earnings: HrTaskEarning[],
+  extras: Partial<{
+    daysWorked: number
+    absenceDays: number
+    unpaidAbsenceMillimes: number
+    overtimeMillimes: number
+    exceptionalBonusMillimes: number
+    advancesMillimes: number
+    loanRepayMillimes: number
+    variablePrimesMillimes: number
+    invoiceRef: string | null
+  }> = {},
+): HrPayslipLine {
+  const profile = PROFILES[e.id] ?? {
+    cinMasked: '•••••',
+    cnssMasked: '•••',
+    category: e.category,
+    workRegimeHours: e.workRegimeHours,
+    transportIndemnityMillimes: 0,
+    presenceBonusMillimes: 0,
+  }
+  const payRegime = e.payRegime ?? defaultPayRegime(e.contractType)
+  return buildPayslipLine({
+    id: lineId(runId, e.id),
+    runId,
+    employeeId: e.id,
+    employeeName: e.fullName,
+    contractType: e.contractType,
+    payRegime,
+    paymentMode: e.paymentMode ?? (payRegime === 'PRESTATAIRE' ? 'CASH' : 'TRANSFER'),
+    jobTitle: e.jobTitle,
+    startDate: e.startDate,
+    profile,
+    baseSalaryMillimes: e.baseSalaryMillimes,
+    daysWorked: extras.daysWorked ?? 22,
+    absenceDays: extras.absenceDays ?? 0,
+    unpaidAbsenceMillimes: extras.unpaidAbsenceMillimes ?? 0,
+    overtimeMillimes: extras.overtimeMillimes ?? 0,
+    variablePrimesMillimes:
+      extras.variablePrimesMillimes ?? sumVariablePrimesForMonth(earnings, e.id, periodMonth),
+    exceptionalBonusMillimes: extras.exceptionalBonusMillimes ?? 0,
+    advancesMillimes: extras.advancesMillimes ?? 0,
+    loanRepayMillimes: extras.loanRepayMillimes ?? 0,
+    status,
+    params: HR_PAYROLL_PARAMS_2026,
+    isHeadOfHousehold: e.isHeadOfHousehold,
+    childrenCount: e.childrenCount,
+    allowances: e.indemnities.map((i) => ({
+      amountMillimes: i.amountMillimes,
+      cnssSubject: i.cnssSubject,
+      taxable: i.taxable,
+    })),
+    fiscalId: e.fiscalId,
+    invoiceRef: extras.invoiceRef ?? null,
+    feeWithholdingBps: e.feeWithholdingBps,
+  })
 }
 
 function buildRunLines(
@@ -57,52 +141,10 @@ function buildRunLines(
   status: HrPayrollRunStatus,
   employees: HrEmployee[],
   earnings: HrTaskEarning[],
-  extras: Record<
-    string,
-    Partial<{
-      daysWorked: number
-      absenceDays: number
-      unpaidAbsenceMillimes: number
-      overtimeMillimes: number
-      exceptionalBonusMillimes: number
-      advancesMillimes: number
-      loanRepayMillimes: number
-    }>
-  >,
+  extras: Record<string, Parameters<typeof payslipFromEmployee>[5]> = {},
 ): HrPayslipLine[] {
   const active = employees.filter((e) => e.active)
-  return active.map((e) => {
-    const x = extras[e.id] ?? {}
-    const profile = PROFILES[e.id] ?? PROFILES.emp_sara!
-    return buildPayslipLine({
-      id: lineId(runId, e.id),
-      runId,
-      employeeId: e.id,
-      employeeName: e.fullName,
-      contractType: e.contractType,
-      jobTitle: e.jobTitle,
-      startDate: e.startDate,
-      profile,
-      baseSalaryMillimes: e.baseSalaryMillimes,
-      daysWorked: x.daysWorked ?? 22,
-      absenceDays: x.absenceDays ?? 0,
-      unpaidAbsenceMillimes: x.unpaidAbsenceMillimes ?? 0,
-      overtimeMillimes: x.overtimeMillimes ?? 0,
-      variablePrimesMillimes: sumVariablePrimesForMonth(earnings, e.id, periodMonth),
-      exceptionalBonusMillimes: x.exceptionalBonusMillimes ?? 0,
-      advancesMillimes: x.advancesMillimes ?? 0,
-      loanRepayMillimes: x.loanRepayMillimes ?? 0,
-      status,
-      params: HR_PAYROLL_PARAMS_2026,
-      isHeadOfHousehold: e.isHeadOfHousehold,
-      childrenCount: e.childrenCount,
-      allowances: e.indemnities.map((i) => ({
-        amountMillimes: i.amountMillimes,
-        cnssSubject: i.cnssSubject,
-        taxable: i.taxable,
-      })),
-    })
-  })
+  return active.map((e) => payslipFromEmployee(e, runId, periodMonth, status, earnings, extras[e.id] ?? {}))
 }
 
 function toRun(
@@ -119,12 +161,17 @@ function toRun(
     id,
     periodMonth,
     status,
-    employeeCount: lines.length,
+    employeeCount: lines.filter((l) => !l.excluded).length,
     grossTotalMillimes: sum.grossMillimes,
     employerChargesMillimes: sum.employerChargesMillimes,
     netTotalMillimes: sum.netMillimes,
+    salariedNetMillimes: sum.salariedNetMillimes,
+    prestataireNetMillimes: sum.prestataireNetMillimes,
+    byPaymentMode: sum.byPaymentMode,
     paidAt,
     paymentMode,
+    lockedAt: status === 'VALIDATED' || status === 'PAID' ? createdAt : null,
+    lockedByName: status === 'VALIDATED' || status === 'PAID' ? 'Sara Ben Ali' : null,
     createdAt,
     updatedAt: createdAt,
   }
@@ -132,12 +179,15 @@ function toRun(
 
 export function seedMockPayroll(employees: HrEmployee[], earnings: HrTaskEarning[]) {
   const linesByRun = new Map<string, HrPayslipLine[]>()
+  const versionHistory = new Map<string, HrPayslipLine[]>()
+  const activityByRun = new Map<string, HrPayrollRunDetail['activityLog']>()
   const runs: HrPayrollRun[] = []
 
   const octLines = buildRunLines('run_2026_10', '2026-10', 'PAID', employees, earnings, {
     emp_karim: { daysWorked: 21, absenceDays: 1, loanRepayMillimes: 50_000 },
     emp_amine: { overtimeMillimes: 40_000, advancesMillimes: 100_000 },
     emp_sara: { exceptionalBonusMillimes: 50_000 },
+    emp_youssef: { variablePrimesMillimes: 420_000, invoiceRef: 'FAC-Y-10' },
   })
   linesByRun.set('run_2026_10', octLines)
   runs.push(
@@ -155,6 +205,7 @@ export function seedMockPayroll(employees: HrEmployee[], earnings: HrTaskEarning
   const novLines = buildRunLines('run_2026_11', '2026-11', 'VALIDATED', employees, earnings, {
     emp_karim: { daysWorked: 20, absenceDays: 2, unpaidAbsenceMillimes: 50_000, loanRepayMillimes: 50_000 },
     emp_amine: { overtimeMillimes: 20_000 },
+    emp_youssef: { variablePrimesMillimes: 380_000, invoiceRef: 'FAC-Y-11' },
   })
   linesByRun.set('run_2026_11', novLines)
   runs.push(
@@ -165,6 +216,8 @@ export function seedMockPayroll(employees: HrEmployee[], earnings: HrTaskEarning
     emp_sara: { daysWorked: 10, absenceDays: 0 },
     emp_karim: { daysWorked: 10, loanRepayMillimes: 50_000 },
     emp_amine: { daysWorked: 10 },
+    emp_youssef: { variablePrimesMillimes: 350_000, invoiceRef: 'FAC-Y-12' },
+    emp_nour: { daysWorked: 10 },
   })
   linesByRun.set('run_2026_12', decLines)
   runs.push(toRun('run_2026_12', '2026-12', 'DRAFT', decLines, null, null, '2026-12-01T09:00:00.000Z'))
@@ -224,16 +277,26 @@ export function seedMockPayroll(employees: HrEmployee[], earnings: HrTaskEarning
     },
   ]
 
-  return { runs, linesByRun, advances }
+  return { runs, linesByRun, advances, versionHistory, activityByRun }
 }
 
 export function detailFromRun(
   run: HrPayrollRun,
   lines: HrPayslipLine[],
+  versionHistory: Map<string, HrPayslipLine[]> = new Map(),
+  activity: HrPayrollRunDetail['activityLog'] = [],
 ): HrPayrollRunDetail {
+  const hist: Record<string, HrPayslipLine[]> = {}
+  for (const [k, v] of versionHistory) {
+    if (v.some((l) => l.runId === run.id) || lines.some((l) => l.id === k)) {
+      hist[k] = v.map((l) => ({ ...l }))
+    }
+  }
   return {
     ...run,
     lines: lines.map((l) => ({ ...l })),
+    versionHistory: hist,
+    activityLog: activity.map((a) => ({ ...a })),
     summary: summarizeLines(lines),
   }
 }
@@ -242,10 +305,15 @@ export function recomputeRunTotals(run: HrPayrollRun, lines: HrPayslipLine[]): H
   const sum = summarizeLines(lines)
   return {
     ...run,
-    employeeCount: lines.length,
+    employeeCount: lines.filter((l) => !l.excluded).length,
     grossTotalMillimes: sum.grossMillimes,
     employerChargesMillimes: sum.employerChargesMillimes,
     netTotalMillimes: sum.netMillimes,
+    salariedNetMillimes: sum.salariedNetMillimes,
+    prestataireNetMillimes: sum.prestataireNetMillimes,
+    byPaymentMode: sum.byPaymentMode,
     updatedAt: new Date().toISOString(),
   }
 }
+
+export { payslipFromEmployee as rebuildPayslipFromEmployee }

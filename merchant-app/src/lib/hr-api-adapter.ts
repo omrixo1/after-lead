@@ -10,6 +10,8 @@ import type {
   HrPayrollRun,
   HrPayrollRunDetail,
   MarkHrPayrollPaidInput,
+  PatchHrPayslipInput,
+  ReopenHrPayrollInput,
   HrSettings,
   HrTaskEarning,
   HrTaskPayRule,
@@ -125,6 +127,29 @@ export function createHrApiAdapter(): HrAdapter {
       apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${id}/validate`, {
         method: 'POST',
         token: auth(),
+      }),
+    reopenPayrollRun: (id, input: ReopenHrPayrollInput) =>
+      apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${id}/reopen`, {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify(input),
+      }),
+    deletePayrollRun: (id) =>
+      apiFetch<void>(`/hr/payroll/runs/${id}`, {
+        method: 'DELETE',
+        token: auth(),
+      }),
+    patchPayslip: (runId, payslipId, input: PatchHrPayslipInput) =>
+      apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${runId}/payslips/${payslipId}`, {
+        method: 'PATCH',
+        token: auth(),
+        body: JSON.stringify(input),
+      }),
+    addEmployeeToPayrollRun: (runId, employeeId) =>
+      apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${runId}/employees`, {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify({ employeeId }),
       }),
     markPayrollRunPaid: (id, input: MarkHrPayrollPaidInput) =>
       apiFetch<HrPayrollRunDetail>(`/hr/payroll/runs/${id}/mark-paid`, {

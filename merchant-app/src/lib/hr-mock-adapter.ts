@@ -10,16 +10,20 @@ import type {
   HrLeaveBalance,
   HrLeaveRequest,
   HrLeaveType,
+  HrPayrollActivityEntry,
   HrPayrollRun,
   HrPayslipLine,
   HrSettings,
   HrTaskEarning,
   HrTaskPayRule,
   MarkHrPayrollPaidInput,
+  PatchHrPayslipInput,
   PatchHrSettingsInput,
+  ReopenHrPayrollInput,
   UpsertHrEmployeeInput,
   UpsertHrTaskPayRuleInput,
 } from '@/lib/hr-types'
+import { defaultPayRegime } from '@/lib/hr-payroll-calc'
 
 const delay = (ms = 100) => new Promise((r) => setTimeout(r, ms))
 const id = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`
@@ -99,6 +103,10 @@ export function createHrMockAdapter(): HrAdapter {
       leftReason: null,
       managerEmployeeId: null,
       contractType: 'CDI',
+      payRegime: 'SALARIE',
+      paymentMode: 'TRANSFER',
+      fiscalId: null,
+      feeWithholdingBps: null,
       startDate: '2024-03-01',
       endDate: null,
       trialEndDate: '2024-06-01',
@@ -161,6 +169,10 @@ export function createHrMockAdapter(): HrAdapter {
       leftReason: null,
       managerEmployeeId: null,
       contractType: 'CDI',
+      payRegime: 'SALARIE',
+      paymentMode: 'TRANSFER',
+      fiscalId: null,
+      feeWithholdingBps: null,
       startDate: '2024-06-15',
       endDate: null,
       trialEndDate: '2024-09-15',
@@ -213,6 +225,10 @@ export function createHrMockAdapter(): HrAdapter {
       leftReason: null,
       managerEmployeeId: null,
       contractType: 'CDD',
+      payRegime: 'SALARIE',
+      paymentMode: 'CHEQUE',
+      fiscalId: null,
+      feeWithholdingBps: null,
       startDate: '2025-01-10',
       endDate: '2026-01-09',
       trialEndDate: '2025-04-10',
@@ -265,6 +281,10 @@ export function createHrMockAdapter(): HrAdapter {
       leftReason: 'Fin de contrat',
       managerEmployeeId: null,
       contractType: 'CDI',
+      payRegime: 'SALARIE',
+      paymentMode: 'TRANSFER',
+      fiscalId: null,
+      feeWithholdingBps: null,
       startDate: '2023-09-01',
       endDate: '2025-11-30',
       trialEndDate: null,
@@ -291,6 +311,118 @@ export function createHrMockAdapter(): HrAdapter {
       status: 'LEFT',
       active: false,
       notes: 'Départ volontaire.',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'emp_youssef',
+      userId: null,
+      firstName: 'Youssef',
+      lastName: 'Mansouri',
+      fullName: 'Youssef Mansouri',
+      email: 'youssef@vea.test',
+      phone: '+21655112233',
+      birthDate: '1992-07-04',
+      cin: '09126610',
+      address: 'Ariana',
+      photoUrl: null,
+      jobTitle: 'Coursier (à la livraison)',
+      roleLabel: 'Coursier',
+      teamLabel: 'Livraison',
+      warehouseLabel: 'Entrepôt Tunis',
+      warehouseId: null,
+      workTeamId: null,
+      hireDate: '2025-06-01',
+      seniorityDate: '2025-06-01',
+      leftAt: null,
+      leftReason: null,
+      managerEmployeeId: 'emp_amine',
+      contractType: 'FREELANCE',
+      payRegime: 'PRESTATAIRE',
+      paymentMode: 'CASH',
+      fiscalId: 'PAT-784512',
+      feeWithholdingBps: 0,
+      startDate: '2025-06-01',
+      endDate: null,
+      trialEndDate: null,
+      category: 'Prestataire',
+      workRegimeHours: 40,
+      baseSalaryMillimes: 0,
+      currency: 'TND',
+      indemnities: [],
+      contractHistory: [
+        {
+          id: 'ch_youssef_1',
+          contractType: 'FREELANCE',
+          jobTitle: 'Coursier (à la livraison)',
+          startDate: '2025-06-01',
+          endDate: null,
+        },
+      ],
+      isHeadOfHousehold: false,
+      childrenCount: 0,
+      emergencyName: null,
+      emergencyPhone: null,
+      bankName: null,
+      iban: null,
+      status: 'ACTIVE',
+      active: true,
+      notes: 'Honoraires par livraison, paiement espèces.',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'emp_nour',
+      userId: null,
+      firstName: 'Nour',
+      lastName: 'Jebali',
+      fullName: 'Nour Jebali',
+      email: 'nour@vea.test',
+      phone: '+21698770011',
+      birthDate: '2001-11-22',
+      cin: '12344402',
+      address: 'Ben Arous',
+      photoUrl: null,
+      jobTitle: 'Assistante préparation',
+      roleLabel: 'Préparateur',
+      teamLabel: 'Préparation',
+      warehouseLabel: 'Entrepôt Tunis',
+      warehouseId: null,
+      workTeamId: null,
+      hireDate: '2026-09-01',
+      seniorityDate: '2026-09-01',
+      leftAt: null,
+      leftReason: null,
+      managerEmployeeId: 'emp_sara',
+      contractType: 'SIVP',
+      payRegime: 'SIVP',
+      paymentMode: 'TRANSFER',
+      fiscalId: null,
+      feeWithholdingBps: null,
+      startDate: '2026-09-01',
+      endDate: '2027-08-31',
+      trialEndDate: null,
+      category: 'SIVP',
+      workRegimeHours: 40,
+      baseSalaryMillimes: 200_000,
+      currency: 'TND',
+      indemnities: [],
+      contractHistory: [
+        {
+          id: 'ch_nour_1',
+          contractType: 'SIVP',
+          jobTitle: 'Assistante préparation',
+          startDate: '2026-09-01',
+          endDate: '2027-08-31',
+        },
+      ],
+      isHeadOfHousehold: false,
+      childrenCount: 0,
+      emergencyName: 'Leila Jebali',
+      emergencyPhone: '+21622110022',
+      bankName: 'STB',
+      iban: 'TN59 2000 0000 0000 0000 0011',
+      status: 'ACTIVE',
+      active: true,
+      notes: 'Allocation SIVP — à valider par le comptable.',
       createdAt: new Date().toISOString(),
     },
   ]
@@ -429,6 +561,8 @@ export function createHrMockAdapter(): HrAdapter {
   const runs: HrPayrollRun[] = seeded.runs
   const linesByRun = seeded.linesByRun
   const advances: HrAdvance[] = seeded.advances
+  const versionHistory = seeded.versionHistory
+  const activityByRun = seeded.activityByRun
 
   function requireRun(runId: string): HrPayrollRun {
     const run = runs.find((r) => r.id === runId)
@@ -440,6 +574,112 @@ export function createHrMockAdapter(): HrAdapter {
     const lines = linesByRun.get(runId)
     if (!lines) throw new Error('Payroll lines not found')
     return lines
+  }
+
+  function pushActivity(
+    runId: string,
+    entry: Omit<HrPayrollActivityEntry, 'id' | 'at' | 'userName'> & {
+      userName?: string
+      at?: string
+    },
+  ) {
+    const list = activityByRun.get(runId) ?? []
+    list.unshift({
+      id: id('act'),
+      payslipId: entry.payslipId,
+      field: entry.field,
+      before: entry.before,
+      after: entry.after,
+      userName: entry.userName ?? 'Sara Ben Ali',
+      at: entry.at ?? new Date().toISOString(),
+    })
+    activityByRun.set(runId, list)
+  }
+
+  function detail(run: HrPayrollRun, lines: HrPayslipLine[]) {
+    return detailFromRun(run, lines, versionHistory, activityByRun.get(run.id) ?? [])
+  }
+
+  function rebuildLine(
+    prev: HrPayslipLine,
+    patch: PatchHrPayslipInput,
+    status: HrPayslipLine['status'] = prev.status,
+  ): HrPayslipLine {
+    const emp = employees.find((e) => e.id === prev.employeeId)
+    const manualLines = [...(prev.linesJson.filter((l) => l.manual) ?? [])]
+    if (patch.manualLine) {
+      const signed =
+        patch.manualLine.kind === 'RETENUE'
+          ? -Math.abs(patch.manualLine.amountMillimes)
+          : Math.abs(patch.manualLine.amountMillimes)
+      manualLines.push({
+        code: 'MAN',
+        label: patch.manualLine.label,
+        base: Math.abs(patch.manualLine.amountMillimes),
+        rate: null,
+        amount: signed,
+        kind: patch.manualLine.kind,
+        cnssSubject: patch.manualLine.cnssSubject,
+        taxable: patch.manualLine.taxable,
+        manual: true,
+      })
+    }
+    const beforeNet = prev.netMillimes
+    const next = buildPayslipLine({
+      id: prev.id,
+      runId: prev.runId,
+      employeeId: prev.employeeId,
+      employeeName: prev.employeeName,
+      contractType: prev.contractType,
+      payRegime: prev.payRegime,
+      paymentMode: patch.paymentMode ?? prev.paymentMode,
+      jobTitle: prev.jobTitle,
+      startDate: prev.startDate,
+      profile: prev.profile,
+      baseSalaryMillimes: prev.baseSalaryMillimes,
+      daysWorked: patch.daysWorked ?? prev.daysWorked,
+      absenceDays: patch.absenceDays ?? prev.absenceDays,
+      unpaidAbsenceMillimes: patch.unpaidAbsenceMillimes ?? prev.unpaidAbsenceMillimes,
+      overtimeMillimes: patch.overtimeMillimes ?? prev.overtimeMillimes,
+      variablePrimesMillimes: patch.variablePrimesMillimes ?? prev.variablePrimesMillimes,
+      exceptionalBonusMillimes: patch.exceptionalBonusMillimes ?? prev.exceptionalBonusMillimes,
+      advancesMillimes: patch.advancesMillimes ?? prev.advancesMillimes,
+      loanRepayMillimes: patch.loanRepayMillimes ?? prev.loanRepayMillimes,
+      status,
+      params: prev.parameterSnapshot,
+      isHeadOfHousehold: emp?.isHeadOfHousehold,
+      childrenCount: emp?.childrenCount,
+      allowances: emp?.indemnities.map((i) => ({
+        amountMillimes: i.amountMillimes,
+        cnssSubject: i.cnssSubject,
+        taxable: i.taxable,
+      })),
+      manualLines,
+      fiscalId: prev.fiscalId,
+      invoiceRef: patch.invoiceRef !== undefined ? patch.invoiceRef : prev.invoiceRef,
+      feeWithholdingBps: emp?.feeWithholdingBps,
+      version: prev.version,
+      previousVersionId: prev.previousVersionId,
+      reopenReason: prev.reopenReason,
+      isRegularisation: prev.isRegularisation,
+      excluded: patch.excluded ?? prev.excluded,
+      paidAt: prev.paidAt,
+      paidByName: prev.paidByName,
+      chequeNumber: prev.chequeNumber,
+      lastRecalc: {
+        beforeNet,
+        afterNet: 0,
+        at: new Date().toISOString(),
+      },
+    })
+    return {
+      ...next,
+      lastRecalc: {
+        beforeNet,
+        afterNet: next.netMillimes,
+        at: new Date().toISOString(),
+      },
+    }
   }
 
   return {
@@ -496,6 +736,8 @@ export function createHrMockAdapter(): HrAdapter {
           leftReason: input.leftReason ?? prev.leftReason,
           managerEmployeeId: input.managerEmployeeId ?? prev.managerEmployeeId,
           contractType: input.contractType,
+          payRegime: input.payRegime ?? prev.payRegime ?? defaultPayRegime(input.contractType),
+          paymentMode: input.paymentMode ?? prev.paymentMode ?? 'TRANSFER',
           startDate: input.startDate,
           endDate: input.endDate || null,
           trialEndDate: input.trialEndDate ?? prev.trialEndDate,
@@ -509,6 +751,9 @@ export function createHrMockAdapter(): HrAdapter {
           emergencyPhone: input.emergencyPhone ?? prev.emergencyPhone,
           bankName: input.bankName ?? prev.bankName,
           iban: input.iban ?? prev.iban,
+          fiscalId: input.fiscalId !== undefined ? input.fiscalId : prev.fiscalId,
+          feeWithholdingBps:
+            input.feeWithholdingBps !== undefined ? input.feeWithholdingBps : prev.feeWithholdingBps,
           status: status ?? prev.status,
           active: input.active ?? activeFromStatus ?? prev.active,
           notes: input.notes ?? prev.notes,
@@ -540,6 +785,8 @@ export function createHrMockAdapter(): HrAdapter {
         leftReason: input.leftReason ?? null,
         managerEmployeeId: input.managerEmployeeId ?? null,
         contractType: input.contractType,
+        payRegime: input.payRegime ?? defaultPayRegime(input.contractType),
+        paymentMode: input.paymentMode ?? 'TRANSFER',
         startDate: input.startDate,
         endDate: input.endDate || null,
         trialEndDate: input.trialEndDate ?? null,
@@ -563,6 +810,8 @@ export function createHrMockAdapter(): HrAdapter {
         emergencyPhone: input.emergencyPhone ?? null,
         bankName: input.bankName ?? null,
         iban: input.iban ?? null,
+        fiscalId: input.fiscalId ?? null,
+        feeWithholdingBps: input.feeWithholdingBps ?? null,
         status: status ?? 'ACTIVE',
         active: input.active ?? activeFromStatus ?? true,
         notes: input.notes ?? null,
@@ -718,27 +967,30 @@ export function createHrMockAdapter(): HrAdapter {
 
     async getPayrollRun(runId) {
       await delay()
-      return detailFromRun(requireRun(runId), requireLines(runId))
+      return detail(requireRun(runId), requireLines(runId))
     },
 
     async preparePayrollRun(periodMonth) {
       await delay()
       const existing = runs.find((r) => r.periodMonth === periodMonth)
-      if (existing) return detailFromRun(existing, requireLines(existing.id))
+      if (existing) return detail(existing, requireLines(existing.id))
       const runId = `run_${periodMonth.replace('-', '_')}`
       const active = employees.filter((e) => e.active)
-      const lines = active.map((e) =>
-        buildPayslipLine({
+      const lines = active.map((e) => {
+        const payRegime = e.payRegime ?? defaultPayRegime(e.contractType)
+        return buildPayslipLine({
           id: `psl_${runId}_${e.id}`,
           runId,
           employeeId: e.id,
           employeeName: e.fullName,
           contractType: e.contractType,
+          payRegime,
+          paymentMode: e.paymentMode ?? (payRegime === 'PRESTATAIRE' ? 'CASH' : 'TRANSFER'),
           jobTitle: e.jobTitle,
           startDate: e.startDate,
           profile: {
             cinMasked: maskCin(e.cin),
-            cnssMasked: '•••-••-0000',
+            cnssMasked: payRegime === 'PRESTATAIRE' ? '—' : '•••-••-0000',
             category: e.category,
             workRegimeHours: e.workRegimeHours,
             transportIndemnityMillimes:
@@ -764,8 +1016,10 @@ export function createHrMockAdapter(): HrAdapter {
             cnssSubject: i.cnssSubject,
             taxable: i.taxable,
           })),
-        }),
-      )
+          fiscalId: e.fiscalId,
+          feeWithholdingBps: e.feeWithholdingBps,
+        })
+      })
       const now = new Date().toISOString()
       const run: HrPayrollRun = {
         id: runId,
@@ -775,15 +1029,27 @@ export function createHrMockAdapter(): HrAdapter {
         grossTotalMillimes: 0,
         employerChargesMillimes: 0,
         netTotalMillimes: 0,
+        salariedNetMillimes: 0,
+        prestataireNetMillimes: 0,
+        byPaymentMode: { TRANSFER: 0, CASH: 0, CHEQUE: 0 },
         paidAt: null,
         paymentMode: null,
+        lockedAt: null,
+        lockedByName: null,
         createdAt: now,
         updatedAt: now,
       }
       const next = recomputeRunTotals(run, lines)
       runs.push(next)
       linesByRun.set(runId, lines)
-      return detailFromRun(next, lines)
+      activityByRun.set(runId, [])
+      pushActivity(runId, {
+        payslipId: null,
+        field: 'run',
+        before: '—',
+        after: 'DRAFT',
+      })
+      return detail(next, lines)
     },
 
     async calculatePayrollRun(runId) {
@@ -792,11 +1058,13 @@ export function createHrMockAdapter(): HrAdapter {
       if (run.status === 'VALIDATED' || run.status === 'PAID') {
         throw new Error('Run is locked')
       }
+      const before = run.status
       const lines = requireLines(runId).map((l) => ({ ...l, status: 'CALCULATED' as const }))
       linesByRun.set(runId, lines)
       const next = { ...recomputeRunTotals(run, lines), status: 'CALCULATED' as const }
       Object.assign(run, next)
-      return detailFromRun(run, lines)
+      pushActivity(runId, { payslipId: null, field: 'status', before, after: 'CALCULATED' })
+      return detail(run, lines)
     },
 
     async reviewPayrollRun(runId) {
@@ -805,9 +1073,11 @@ export function createHrMockAdapter(): HrAdapter {
       if (run.status !== 'CALCULATED') throw new Error('Calculate first')
       const lines = requireLines(runId).map((l) => ({ ...l, status: 'VERIFIED' as const }))
       linesByRun.set(runId, lines)
+      const before = run.status
       run.status = 'VERIFIED'
       run.updatedAt = new Date().toISOString()
-      return detailFromRun(run, lines)
+      pushActivity(runId, { payslipId: null, field: 'status', before, after: 'VERIFIED' })
+      return detail(run, lines)
     },
 
     async validatePayrollRun(runId) {
@@ -816,24 +1086,262 @@ export function createHrMockAdapter(): HrAdapter {
       if (run.status !== 'VERIFIED' && run.status !== 'CALCULATED') {
         throw new Error('Review first')
       }
+      const missingRib = requireLines(runId).filter(
+        (l) =>
+          !l.excluded &&
+          l.paymentMode === 'TRANSFER' &&
+          !employees.find((e) => e.id === l.employeeId)?.iban,
+      )
+      if (missingRib.length > 0) {
+        throw new Error(
+          `RIB manquant pour : ${missingRib.map((l) => l.employeeName).join(', ')}`,
+        )
+      }
+      const now = new Date().toISOString()
       const lines = requireLines(runId).map((l) => ({ ...l, status: 'VALIDATED' as const }))
       linesByRun.set(runId, lines)
+      const before = run.status
       run.status = 'VALIDATED'
-      run.updatedAt = new Date().toISOString()
-      return detailFromRun(run, lines)
+      run.lockedAt = now
+      run.lockedByName = 'Sara Ben Ali'
+      run.updatedAt = now
+      pushActivity(runId, { payslipId: null, field: 'status', before, after: 'VALIDATED' })
+      return detail(run, lines)
+    },
+
+    async reopenPayrollRun(runId, input: ReopenHrPayrollInput) {
+      await delay()
+      const run = requireRun(runId)
+      if (run.status !== 'VALIDATED' && run.status !== 'PAID') {
+        throw new Error('Only validated or paid runs can be reopened')
+      }
+      const reason = input.reason.trim()
+      if (!reason) throw new Error('Reason required')
+      const wasPaid = run.status === 'PAID'
+      const lines = requireLines(runId)
+      const nextLines = lines.map((l) => {
+        const oldId = `${l.id}_v${l.version}`
+        const archived: HrPayslipLine = {
+          ...l,
+          id: oldId,
+          status: l.status,
+        }
+        const hist = versionHistory.get(l.id) ?? []
+        hist.push(archived)
+        versionHistory.set(l.id, hist)
+        const rebuilt = rebuildLine(
+          {
+            ...l,
+            version: l.version + 1,
+            previousVersionId: oldId,
+            reopenReason: reason,
+            paidAt: null,
+            paidByName: null,
+            chequeNumber: null,
+            status: 'CALCULATED',
+          },
+          {},
+          'CALCULATED',
+        )
+        if (wasPaid) {
+          const diff = rebuilt.netMillimes - l.netMillimes
+          if (diff !== 0) {
+            const label =
+              diff > 0 ? 'Complément à payer' : 'Trop-perçu à retenir le mois prochain'
+            rebuilt.linesJson = [
+              ...rebuilt.linesJson,
+              {
+                code: 'REG',
+                label,
+                base: Math.abs(diff),
+                rate: null,
+                amount: diff,
+                kind: diff > 0 ? 'GAIN' : 'RETENUE',
+                cnssSubject: false,
+                taxable: false,
+                manual: true,
+              },
+            ]
+            rebuilt.netMillimes = Math.max(0, rebuilt.netMillimes)
+            rebuilt.isRegularisation = true
+          }
+        }
+        return rebuilt
+      })
+      linesByRun.set(runId, nextLines)
+      const before = run.status
+      Object.assign(run, {
+        ...recomputeRunTotals(run, nextLines),
+        status: 'CALCULATED' as const,
+        lockedAt: null,
+        lockedByName: null,
+        paidAt: null,
+        paymentMode: null,
+      })
+      pushActivity(runId, {
+        payslipId: null,
+        field: 'reopen',
+        before,
+        after: reason,
+      })
+      return detail(run, nextLines)
+    },
+
+    async deletePayrollRun(runId) {
+      await delay()
+      const run = requireRun(runId)
+      if (run.status !== 'DRAFT') throw new Error('Only draft runs can be deleted')
+      const i = runs.findIndex((r) => r.id === runId)
+      if (i >= 0) runs.splice(i, 1)
+      linesByRun.delete(runId)
+      activityByRun.delete(runId)
+    },
+
+    async patchPayslip(runId, payslipId, input: PatchHrPayslipInput) {
+      await delay()
+      const run = requireRun(runId)
+      if (run.status === 'VALIDATED' || run.status === 'PAID') {
+        throw new Error('Run is locked')
+      }
+      const lines = requireLines(runId)
+      const idx = lines.findIndex((l) => l.id === payslipId)
+      if (idx < 0) throw new Error('Payslip not found')
+      const prev = lines[idx]!
+      const next = rebuildLine(prev, input, run.status === 'DRAFT' ? 'DRAFT' : 'CALCULATED')
+      for (const key of Object.keys(input) as Array<keyof PatchHrPayslipInput>) {
+        if (input[key] === undefined) continue
+        pushActivity(runId, {
+          payslipId,
+          field: String(key),
+          before: String((prev as Record<string, unknown>)[key as string] ?? '—'),
+          after: String(
+            key === 'manualLine'
+              ? input.manualLine?.label
+              : (next as Record<string, unknown>)[key as string] ?? input[key],
+          ),
+        })
+      }
+      lines[idx] = next
+      linesByRun.set(runId, lines)
+      Object.assign(run, recomputeRunTotals(run, lines))
+      if (run.status === 'VERIFIED') run.status = 'CALCULATED'
+      return detail(run, lines)
+    },
+
+    async addEmployeeToPayrollRun(runId, employeeId) {
+      await delay()
+      const run = requireRun(runId)
+      if (run.status === 'VALIDATED' || run.status === 'PAID') {
+        throw new Error('Run is locked')
+      }
+      const e = employees.find((x) => x.id === employeeId)
+      if (!e) throw new Error('Employee not found')
+      const lines = requireLines(runId)
+      if (lines.some((l) => l.employeeId === employeeId && !l.excluded)) {
+        throw new Error('Employee already in run')
+      }
+      const payRegime = e.payRegime ?? defaultPayRegime(e.contractType)
+      const line = buildPayslipLine({
+        id: `psl_${runId}_${e.id}`,
+        runId,
+        employeeId: e.id,
+        employeeName: e.fullName,
+        contractType: e.contractType,
+        payRegime,
+        paymentMode: e.paymentMode ?? (payRegime === 'PRESTATAIRE' ? 'CASH' : 'TRANSFER'),
+        jobTitle: e.jobTitle,
+        startDate: e.startDate,
+        profile: {
+          cinMasked: maskCin(e.cin),
+          cnssMasked: payRegime === 'PRESTATAIRE' ? '—' : '•••-••-0000',
+          category: e.category,
+          workRegimeHours: e.workRegimeHours,
+          transportIndemnityMillimes:
+            e.indemnities.find((x) => /transport/i.test(x.label))?.amountMillimes ?? 0,
+          presenceBonusMillimes:
+            e.indemnities.find((x) => /présence|presence/i.test(x.label))?.amountMillimes ?? 0,
+        },
+        baseSalaryMillimes: e.baseSalaryMillimes,
+        daysWorked: 10,
+        absenceDays: 0,
+        unpaidAbsenceMillimes: 0,
+        overtimeMillimes: 0,
+        variablePrimesMillimes: sumVariablePrimesForMonth(earnings, e.id, run.periodMonth),
+        exceptionalBonusMillimes: 0,
+        advancesMillimes: 0,
+        loanRepayMillimes: 0,
+        status: run.status === 'DRAFT' ? 'DRAFT' : 'CALCULATED',
+        params: HR_PAYROLL_PARAMS_2026,
+        isHeadOfHousehold: e.isHeadOfHousehold,
+        childrenCount: e.childrenCount,
+        allowances: e.indemnities.map((i) => ({
+          amountMillimes: i.amountMillimes,
+          cnssSubject: i.cnssSubject,
+          taxable: i.taxable,
+        })),
+        fiscalId: e.fiscalId,
+        feeWithholdingBps: e.feeWithholdingBps,
+      })
+      lines.push(line)
+      linesByRun.set(runId, lines)
+      Object.assign(run, recomputeRunTotals(run, lines))
+      pushActivity(runId, {
+        payslipId: line.id,
+        field: 'employee',
+        before: '—',
+        after: e.fullName,
+      })
+      return detail(run, lines)
     },
 
     async markPayrollRunPaid(runId, input: MarkHrPayrollPaidInput) {
       await delay()
       const run = requireRun(runId)
-      if (run.status !== 'VALIDATED') throw new Error('Validate first')
-      const lines = requireLines(runId).map((l) => ({ ...l, status: 'PAID' as const }))
-      linesByRun.set(runId, lines)
-      run.status = 'PAID'
-      run.paidAt = input.paidAt
-      run.paymentMode = input.paymentMode
+      if (run.status !== 'VALIDATED' && run.status !== 'PAID') {
+        throw new Error('Validate first')
+      }
+      const lines = requireLines(runId)
+      const targetIds = input.payslipIds?.length
+        ? new Set(input.payslipIds)
+        : null
+      const next = lines.map((l) => {
+        if (l.excluded) return l
+        if (targetIds && !targetIds.has(l.id)) return l
+        if (input.paymentMode && l.paymentMode !== input.paymentMode) return l
+        if (l.paymentMode === 'TRANSFER') {
+          const emp = employees.find((e) => e.id === l.employeeId)
+          if (!emp?.iban) {
+            throw new Error(`RIB manquant pour ${l.employeeName}`)
+          }
+        }
+        if (l.paymentMode === 'CHEQUE' && !input.chequeNumber && !l.chequeNumber) {
+          throw new Error(`N° de chèque requis pour ${l.employeeName}`)
+        }
+        return {
+          ...l,
+          status: 'PAID' as const,
+          paidAt: input.paidAt,
+          paidByName: 'Sara Ben Ali',
+          chequeNumber:
+            l.paymentMode === 'CHEQUE' ? input.chequeNumber ?? l.chequeNumber : l.chequeNumber,
+        }
+      })
+      linesByRun.set(runId, next)
+      const allPaid = next.every((l) => l.excluded || l.status === 'PAID')
+      const before = run.status
+      run.status = allPaid ? 'PAID' : 'VALIDATED'
+      if (allPaid) {
+        run.paidAt = input.paidAt
+        run.paymentMode = input.paymentMode ?? run.paymentMode
+      }
       run.updatedAt = new Date().toISOString()
-      return detailFromRun(run, lines)
+      pushActivity(runId, {
+        payslipId: input.payslipIds?.[0] ?? null,
+        field: 'paid',
+        before,
+        after: allPaid ? 'PAID' : 'PARTIAL',
+      })
+      return detail(run, next)
     },
 
     async listAdvances() {

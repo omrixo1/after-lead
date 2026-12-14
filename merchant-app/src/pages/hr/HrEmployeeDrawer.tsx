@@ -63,6 +63,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
+import { HrPayRegimeBadge } from '@/pages/hr/hr-ui'
 
 /** SMIG 48 h from the active parameter set (decree n° 67/2026). */
 const SMIG_MILLIMES = HR_PAYROLL_PARAMS_2026.smig48Millimes
@@ -1250,6 +1251,9 @@ export function HrEmployeeDrawer({
                       <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-secondary">
                         {t(hrContractKey(employee?.contractType ?? 'CDI'))}
                       </span>
+                      {employee?.payRegime ? (
+                        <HrPayRegimeBadge regime={employee.payRegime} />
+                      ) : null}
                     </>
                   ) : null}
                 </div>

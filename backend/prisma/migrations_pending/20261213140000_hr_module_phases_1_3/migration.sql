@@ -45,6 +45,9 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrPaymentMode') THEN
     CREATE TYPE "HrPaymentMode" AS ENUM ('TRANSFER', 'CASH', 'CHEQUE');
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrPayRegime') THEN
+    CREATE TYPE "HrPayRegime" AS ENUM ('SALARIE', 'SIVP', 'STAGE', 'PRESTATAIRE');
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'HrAdvanceKind') THEN
     CREATE TYPE "HrAdvanceKind" AS ENUM ('ADVANCE', 'LOAN');
   END IF;
@@ -67,6 +70,7 @@ ALTER TYPE "HrContractType" ADD VALUE IF NOT EXISTS 'SIVP';
 ALTER TYPE "HrContractType" ADD VALUE IF NOT EXISTS 'KARAMA';
 ALTER TYPE "HrLeaveLedgerKind" ADD VALUE IF NOT EXISTS 'CARRY_OVER';
 ALTER TYPE "HrLeaveLedgerKind" ADD VALUE IF NOT EXISTS 'EXPIRY';
+-- HrPayRegime created above when missing; no extra ADD VALUE needed for a new enum.
 
 -- ── Settings ────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS "TenantHrSettings" (
@@ -149,6 +153,8 @@ CREATE TABLE IF NOT EXISTS "HrEmploymentContract" (
     "tenantId" TEXT NOT NULL,
     "employeeId" TEXT NOT NULL,
     "contractType" "HrContractType" NOT NULL DEFAULT 'CDI',
+    "payRegime" "HrPayRegime" NOT NULL DEFAULT 'SALARIE',
+    "paymentMode" "HrPaymentMode" NOT NULL DEFAULT 'TRANSFER',
     "jobTitle" TEXT NOT NULL DEFAULT '',
     "roleLabel" TEXT,
     "warehouseId" TEXT,
@@ -160,6 +166,9 @@ CREATE TABLE IF NOT EXISTS "HrEmploymentContract" (
     "trialEndDate" DATE,
     "baseSalaryMillimes" INTEGER NOT NULL DEFAULT 0,
     "currency" TEXT NOT NULL DEFAULT 'TND',
+    -- Prestataire: matricule fiscal / patente + optional withholding override (bps).
+    "fiscalId" TEXT,
+    "feeWithholdingBps" INTEGER,
     "current" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -260,6 +269,9 @@ CREATE TABLE IF NOT EXISTS "HrPayrollParameterSet" (
     "overtimeRulesJson" JSONB NOT NULL DEFAULT '[]'::jsonb,
     "leaveAccrualJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
     "workingDaysJson" JSONB NOT NULL DEFAULT '["mon","tue","wed","thu","fri","sat"]'::jsonb,
+    "sivpRulesJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
+    "stageRulesJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
+    "feeWithholdingDefaultBps" INTEGER NOT NULL DEFAULT 0,
     "smig40Millimes" INTEGER NOT NULL,
     "smig48Millimes" INTEGER NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -519,6 +531,9 @@ CREATE TABLE IF NOT EXISTS "HrPayrollRun" (
     "paidAt" TIMESTAMP(3),
     "paymentMode" "HrPaymentMode",
     "lockedAt" TIMESTAMP(3),
+    "lockedByUserId" TEXT,
+    "validatedAt" TIMESTAMP(3),
+    "validatedByUserId" TEXT,
     "note" TEXT,
     "deletedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -547,6 +562,15 @@ CREATE TABLE IF NOT EXISTS "HrPayslip" (
     "contractId" TEXT,
     "status" "HrPayrollRunStatus" NOT NULL DEFAULT 'DRAFT',
     "version" INTEGER NOT NULL DEFAULT 1,
+    "previousVersionId" TEXT,
+    "reopenReason" TEXT,
+    "isRegularisation" BOOLEAN NOT NULL DEFAULT false,
+    "excluded" BOOLEAN NOT NULL DEFAULT false,
+    "payRegime" "HrPayRegime" NOT NULL DEFAULT 'SALARIE',
+    "paymentMode" "HrPaymentMode" NOT NULL DEFAULT 'TRANSFER',
+    "paidAt" TIMESTAMP(3),
+    "paidByUserId" TEXT,
+    "chequeNumber" TEXT,
     "daysWorked" INTEGER NOT NULL DEFAULT 0,
     "absenceDays" INTEGER NOT NULL DEFAULT 0,
     "gross" INTEGER NOT NULL DEFAULT 0,
@@ -561,6 +585,10 @@ CREATE TABLE IF NOT EXISTS "HrPayslip" (
     "accident" INTEGER NOT NULL DEFAULT 0,
     "tfp" INTEGER NOT NULL DEFAULT 0,
     "foprolos" INTEGER NOT NULL DEFAULT 0,
+    -- Prestataire fee bulletin extras
+    "feeWithholding" INTEGER NOT NULL DEFAULT 0,
+    "fiscalId" TEXT,
+    "invoiceRef" TEXT,
     "linesJson" JSONB NOT NULL DEFAULT '[]'::jsonb,
     "contractSnapshot" JSONB,
     "parameterSnapshot" JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -571,7 +599,12 @@ CREATE TABLE IF NOT EXISTS "HrPayslip" (
     CONSTRAINT "HrPayslip_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS "HrPayslip_runId_employeeId_key" ON "HrPayslip"("runId", "employeeId");
+-- One *current* payslip per employee per run; older versions keep previousVersionId chain.
+CREATE UNIQUE INDEX IF NOT EXISTS "HrPayslip_runId_employeeId_current_key"
+  ON "HrPayslip"("runId", "employeeId")
+  WHERE "previousVersionId" IS NULL AND "excluded" = false;
+CREATE INDEX IF NOT EXISTS "HrPayslip_previousVersionId_idx" ON "HrPayslip"("previousVersionId");
+CREATE INDEX IF NOT EXISTS "HrPayslip_paymentMode_idx" ON "HrPayslip"("runId", "paymentMode");
 ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_tenantId_fkey";
 ALTER TABLE "HrPayslip"
   ADD CONSTRAINT "HrPayslip_tenantId_fkey"
@@ -588,6 +621,42 @@ ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_contractId_fkey";
 ALTER TABLE "HrPayslip"
   ADD CONSTRAINT "HrPayslip_contractId_fkey"
   FOREIGN KEY ("contractId") REFERENCES "HrEmploymentContract"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_previousVersionId_fkey";
+ALTER TABLE "HrPayslip"
+  ADD CONSTRAINT "HrPayslip_previousVersionId_fkey"
+  FOREIGN KEY ("previousVersionId") REFERENCES "HrPayslip"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_paidByUserId_fkey";
+ALTER TABLE "HrPayslip"
+  ADD CONSTRAINT "HrPayslip_paidByUserId_fkey"
+  FOREIGN KEY ("paidByUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- Payroll edit audit (field-level before → after).
+CREATE TABLE IF NOT EXISTS "HrPayslipEditLog" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "payslipId" TEXT NOT NULL,
+    "runId" TEXT NOT NULL,
+    "field" TEXT NOT NULL,
+    "beforeJson" JSONB,
+    "afterJson" JSONB,
+    "userId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "HrPayslipEditLog_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "HrPayslipEditLog_payslipId_idx" ON "HrPayslipEditLog"("payslipId");
+CREATE INDEX IF NOT EXISTS "HrPayslipEditLog_runId_idx" ON "HrPayslipEditLog"("runId");
+ALTER TABLE "HrPayslipEditLog" DROP CONSTRAINT IF EXISTS "HrPayslipEditLog_tenantId_fkey";
+ALTER TABLE "HrPayslipEditLog"
+  ADD CONSTRAINT "HrPayslipEditLog_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPayslipEditLog" DROP CONSTRAINT IF EXISTS "HrPayslipEditLog_payslipId_fkey";
+ALTER TABLE "HrPayslipEditLog"
+  ADD CONSTRAINT "HrPayslipEditLog_payslipId_fkey"
+  FOREIGN KEY ("payslipId") REFERENCES "HrPayslip"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "HrPayslipEditLog" DROP CONSTRAINT IF EXISTS "HrPayslipEditLog_runId_fkey";
+ALTER TABLE "HrPayslipEditLog"
+  ADD CONSTRAINT "HrPayslipEditLog_runId_fkey"
+  FOREIGN KEY ("runId") REFERENCES "HrPayrollRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "HrTaskEarning" DROP CONSTRAINT IF EXISTS "HrTaskEarning_payslipId_fkey";
 ALTER TABLE "HrTaskEarning"

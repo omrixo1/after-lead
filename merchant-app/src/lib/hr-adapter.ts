@@ -11,6 +11,8 @@ import type {
   HrPayrollRun,
   HrPayrollRunDetail,
   MarkHrPayrollPaidInput,
+  PatchHrPayslipInput,
+  ReopenHrPayrollInput,
   HrSettings,
   HrTaskEarning,
   HrTaskPayRule,
@@ -45,6 +47,14 @@ export type HrAdapter = {
   calculatePayrollRun(id: string): Promise<HrPayrollRunDetail>
   reviewPayrollRun(id: string): Promise<HrPayrollRunDetail>
   validatePayrollRun(id: string): Promise<HrPayrollRunDetail>
+  reopenPayrollRun(id: string, input: ReopenHrPayrollInput): Promise<HrPayrollRunDetail>
+  deletePayrollRun(id: string): Promise<void>
+  patchPayslip(
+    runId: string,
+    payslipId: string,
+    input: PatchHrPayslipInput,
+  ): Promise<HrPayrollRunDetail>
+  addEmployeeToPayrollRun(runId: string, employeeId: string): Promise<HrPayrollRunDetail>
   markPayrollRunPaid(id: string, input: MarkHrPayrollPaidInput): Promise<HrPayrollRunDetail>
   listAdvances(): Promise<HrAdvance[]>
   decideAdvance(id: string, status: 'APPROVED' | 'REJECTED'): Promise<HrAdvance>

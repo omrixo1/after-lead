@@ -11,6 +11,11 @@ export type HrContractType =
 
 export type HrWorkRegime = 40 | 48
 
+/** How the worker is paid / declared (independent of contract type). */
+export type HrPayRegime = 'SALARIE' | 'SIVP' | 'STAGE' | 'PRESTATAIRE'
+
+export type HrPaymentMode = 'TRANSFER' | 'CASH' | 'CHEQUE'
+
 /** Employment lifecycle shown on the employee sheet (Shopify-style badge). */
 export type HrEmployeeStatus = 'ACTIVE' | 'ON_LEAVE' | 'SUSPENDED' | 'LEFT'
 
@@ -67,6 +72,8 @@ export type HrEmployee = {
   warehouseId: string | null
   workTeamId: string | null
   contractType: HrContractType
+  payRegime: HrPayRegime
+  paymentMode: HrPaymentMode
   startDate: string
   endDate: string | null
   trialEndDate: string | null
@@ -87,6 +94,9 @@ export type HrEmployee = {
   emergencyPhone: string | null
   bankName: string | null
   iban: string | null
+  /** Prestataire: matricule fiscal / patente. */
+  fiscalId: string | null
+  feeWithholdingBps: number | null
   /** Soft status for the sheet badge; `active` stays the list toggle. */
   status: HrEmployeeStatus
   active: boolean
@@ -110,6 +120,8 @@ export type UpsertHrEmployeeInput = {
   warehouseId?: string | null
   workTeamId?: string | null
   contractType: HrContractType
+  payRegime?: HrPayRegime
+  paymentMode?: HrPaymentMode
   startDate: string
   endDate?: string | null
   trialEndDate?: string | null
@@ -128,6 +140,8 @@ export type UpsertHrEmployeeInput = {
   emergencyPhone?: string | null
   bankName?: string | null
   iban?: string | null
+  fiscalId?: string | null
+  feeWithholdingBps?: number | null
   status?: HrEmployeeStatus
   active?: boolean
   notes?: string | null
@@ -235,7 +249,20 @@ export type HrPayrollRunStatus =
 
 export type HrPayslipLineStatus = 'DRAFT' | 'CALCULATED' | 'VERIFIED' | 'VALIDATED' | 'PAID'
 
-export type HrPaymentMode = 'TRANSFER' | 'CASH' | 'CHEQUE'
+export type HrPayslipLineKind = 'GAIN' | 'RETENUE' | 'PATRONAL'
+
+export type HrPayslipJsonLine = {
+  code: string
+  label: string
+  base: number | null
+  rate: number | null
+  amount: number
+  kind: HrPayslipLineKind
+  cnssSubject: boolean
+  taxable: boolean
+  /** Manual lines added in an editable run. */
+  manual?: boolean
+}
 
 export type HrPayrollEmployeeProfile = {
   cinMasked: string
@@ -255,8 +282,13 @@ export type HrPayrollRun = {
   grossTotalMillimes: number
   employerChargesMillimes: number
   netTotalMillimes: number
+  salariedNetMillimes: number
+  prestataireNetMillimes: number
+  byPaymentMode: Record<HrPaymentMode, number>
   paidAt: string | null
   paymentMode: HrPaymentMode | null
+  lockedAt: string | null
+  lockedByName: string | null
   createdAt: string
   updatedAt: string
 }
@@ -267,6 +299,8 @@ export type HrPayslipLine = {
   employeeId: string
   employeeName: string
   contractType: HrContractType
+  payRegime: HrPayRegime
+  paymentMode: HrPaymentMode
   jobTitle: string
   profile: HrPayrollEmployeeProfile
   startDate: string
@@ -289,40 +323,81 @@ export type HrPayslipLine = {
   workplaceAccidentMillimes: number
   tfpMillimes: number
   foprolosMillimes: number
+  feeWithholdingMillimes: number
+  fiscalId: string | null
+  invoiceRef: string | null
   grossMillimes: number
   taxableMillimes: number
   statutoryNetMillimes: number
   netMillimes: number
   employerChargesMillimes: number
-  /** Ordered bulletin rows for PDF / drawer (GAIN | RETENUE | PATRONAL). */
-  linesJson: Array<{
-    code: string
-    label: string
-    base: number | null
-    rate: number | null
-    amount: number
-    kind: 'GAIN' | 'RETENUE' | 'PATRONAL'
-    cnssSubject: boolean
-    taxable: boolean
-  }>
+  excluded: boolean
+  version: number
+  previousVersionId: string | null
+  reopenReason: string | null
+  isRegularisation: boolean
+  paidAt: string | null
+  paidByName: string | null
+  chequeNumber: string | null
+  /** Last edit banner: net before → after. */
+  lastRecalc: { beforeNet: number; afterNet: number; at: string } | null
+  linesJson: HrPayslipJsonLine[]
   parameterSnapshot: import('@/lib/hr-payroll-params').HrPayrollParameterSet
   status: HrPayslipLineStatus
 }
 
 export type HrPayrollRunDetail = HrPayrollRun & {
   lines: HrPayslipLine[]
+  /** Older versions kept read-only (keyed by current payslip id). */
+  versionHistory: Record<string, HrPayslipLine[]>
+  activityLog: HrPayrollActivityEntry[]
   summary: {
     grossMillimes: number
     cnssEmployeeMillimes: number
     irppCssMillimes: number
     employerChargesMillimes: number
     netMillimes: number
+    salariedNetMillimes: number
+    prestataireNetMillimes: number
+    byPaymentMode: Record<HrPaymentMode, number>
   }
+}
+
+export type HrPayrollActivityEntry = {
+  id: string
+  payslipId: string | null
+  field: string
+  before: string
+  after: string
+  userName: string
+  at: string
+}
+
+export type PatchHrPayslipInput = {
+  daysWorked?: number
+  absenceDays?: number
+  unpaidAbsenceMillimes?: number
+  overtimeMillimes?: number
+  exceptionalBonusMillimes?: number
+  variablePrimesMillimes?: number
+  advancesMillimes?: number
+  loanRepayMillimes?: number
+  paymentMode?: HrPaymentMode
+  invoiceRef?: string | null
+  excluded?: boolean
+  manualLine?: { label: string; kind: 'GAIN' | 'RETENUE'; amountMillimes: number; cnssSubject: boolean; taxable: boolean }
 }
 
 export type MarkHrPayrollPaidInput = {
   paidAt: string
-  paymentMode: HrPaymentMode
+  paymentMode?: HrPaymentMode
+  /** Pay a subset of lines (partial). */
+  payslipIds?: string[]
+  chequeNumber?: string | null
+}
+
+export type ReopenHrPayrollInput = {
+  reason: string
 }
 
 export type HrAdvanceStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ACTIVE' | 'CLOSED'

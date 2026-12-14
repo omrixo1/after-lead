@@ -24,6 +24,35 @@ describe('hr mock adapter', () => {
     expect(paid.lines.length).toBeGreaterThanOrEqual(3)
     expect(paid.summary.netMillimes).toBeGreaterThan(0)
     expect(Number.isInteger(paid.summary.grossMillimes)).toBe(true)
+    expect(paid.lines.some((l) => l.payRegime === 'PRESTATAIRE')).toBe(true)
+    expect(paid.summary.byPaymentMode.CASH).toBeGreaterThan(0)
+  })
+
+  it('patches a draft payslip and reopens a validated run with versioning', async () => {
+    const hr = createHrMockAdapter()
+    const employees = await hr.listEmployees()
+    expect(employees.some((e) => e.payRegime === 'SIVP')).toBe(true)
+    expect(employees.some((e) => e.payRegime === 'PRESTATAIRE' && e.paymentMode === 'CASH')).toBe(
+      true,
+    )
+
+    const draft = await hr.getPayrollRun('run_2026_12')
+    const target = draft.lines.find((l) => l.payRegime === 'SALARIE')!
+    const before = target.netMillimes
+    const patched = await hr.patchPayslip(draft.id, target.id, {
+      exceptionalBonusMillimes: 80_000,
+    })
+    const afterLine = patched.lines.find((l) => l.id === target.id)!
+    expect(afterLine.lastRecalc).toBeTruthy()
+    expect(afterLine.netMillimes).not.toBe(before)
+    expect(patched.activityLog.length).toBeGreaterThan(0)
+
+    const validated = await hr.getPayrollRun('run_2026_11')
+    const reopened = await hr.reopenPayrollRun(validated.id, { reason: 'Correction heures' })
+    expect(reopened.status).toBe('CALCULATED')
+    expect(reopened.lines.every((l) => l.version === 2)).toBe(true)
+    const first = reopened.lines[0]!
+    expect(reopened.versionHistory[first.id]?.length).toBeGreaterThanOrEqual(1)
   })
 
   it('upserts employees and task-pay rules in millimes', async () => {

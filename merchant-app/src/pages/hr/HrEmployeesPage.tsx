@@ -23,7 +23,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { HrEmployeeDrawer } from '@/pages/hr/HrEmployeeDrawer'
-import { HrPageChrome, HrSection, HrStatusPill } from '@/pages/hr/hr-ui'
+import { HrPageChrome, HrPayRegimeBadge, HrSection, HrStatusPill } from '@/pages/hr/hr-ui'
 
 function seniorityLabel(
   t: (key: MessageKey, vars?: Record<string, string | number>) => string,
@@ -120,9 +120,12 @@ export function HrEmployeesPage() {
         header: t('hr.employees.contract'),
         secondary: false,
         cell: (row) => (
-          <span className="inline-flex h-5 items-center rounded-full bg-surface-secondary px-2 text-label-sm font-medium text-content-secondary">
-            {t(hrContractKey(row.contractType))}
-          </span>
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="inline-flex h-5 items-center rounded-full bg-surface-secondary px-2 text-label-sm font-medium text-content-secondary">
+              {t(hrContractKey(row.contractType))}
+            </span>
+            <HrPayRegimeBadge regime={row.payRegime} />
+          </div>
         ),
       },
       {
