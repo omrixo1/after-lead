@@ -64,6 +64,33 @@ export function formatAppDateTime(value: string | number | Date | null | undefin
   return d ? d.toLocaleString(currentAppDateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 }
 
+/** Calendar date with year (« 3 déc. 2026 »). */
+export function formatAppDateMedium(value: string | number | Date | null | undefined): string {
+  const d = toDate(value)
+  return d
+    ? d.toLocaleDateString(currentAppDateLocale(), {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '—'
+}
+
+/**
+ * Spoken date + time for tooltips (« 3 déc. 2026 à 18:09 » / « 3 Dec 2026 at 18:09 »).
+ * Always 24 h via {@link appDateLocale}.
+ */
+export function formatAppDateTimeAt(value: string | number | Date | null | undefined): string {
+  const d = toDate(value)
+  if (!d) return '—'
+  const date = formatAppDateMedium(d)
+  const time = formatAppTime(d)
+  const locale = readCachedLocale()
+  if (locale === 'en') return `${date} at ${time}`
+  if (locale === 'ar') return `${date} في ${time}`
+  return `${date} à ${time}`
+}
+
 /** Time of day without seconds (« 14:05 »). */
 export function formatAppTime(value: string | number | Date | null | undefined): string {
   const d = toDate(value)

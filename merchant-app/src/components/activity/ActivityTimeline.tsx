@@ -11,6 +11,7 @@ import {
 } from '@afterlead/ui'
 import {
   Box,
+  Bot,
   Copy,
   MessageSquare,
   Phone,
@@ -27,7 +28,12 @@ import type {
   ActivityTimelineFilter,
   ActivityTimelineItem,
 } from '@/lib/activity-timeline-types'
-import { getAppLocale, useI18n, type MessageKey } from '@/lib/i18n'
+import {
+  formatAppDateMedium,
+  formatAppDateTimeAt,
+  formatAppTime,
+} from '@/lib/date-format'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import { cn } from '@/lib/utils'
 import { OrderStatusIcon, statusTone } from '@/pages/orders/order-status-visuals'
@@ -42,20 +48,13 @@ const FILTERS_ORDER: ActivityTimelineFilter[] = [
   'note',
 ]
 
-function dayKey(iso: string, locale: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString(locale.startsWith('ar') ? 'ar-TN' : locale.startsWith('en') ? 'en-GB' : 'fr-TN', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
+function dayKey(iso: string): string {
+  return formatAppDateMedium(iso)
 }
 
 function dayHeaderLabel(
   iso: string,
   t: (key: MessageKey, vars?: Record<string, string | number>) => string,
-  locale: string,
 ): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
@@ -65,25 +64,7 @@ function dayHeaderLabel(
   const diffDays = Math.round((startToday.getTime() - startThat.getTime()) / 86_400_000)
   if (diffDays === 0) return t('activityTimeline.today')
   if (diffDays === 1) return t('activityTimeline.yesterday')
-  return dayKey(iso, locale)
-}
-
-function timeHm(iso: string, locale: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleTimeString(locale.startsWith('ar') ? 'ar-TN' : locale.startsWith('en') ? 'en-GB' : 'fr-TN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-function fullDateTime(iso: string, locale: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString(locale.startsWith('ar') ? 'ar-TN' : locale.startsWith('en') ? 'en-GB' : 'fr-TN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  return dayKey(iso)
 }
 
 function StatusBadgeRead({ status }: { status: string }) {
@@ -166,12 +147,19 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
   const { t } = useI18n()
   const count = item.count && item.count > 1 ? item.count : null
   const countSuffix = count ? ` ×${count}` : ''
+  const hasActor = Boolean(item.actorName?.trim())
 
   if (item.kind === 'status_change' && item.toStatus) {
     return (
       <div className="flex flex-wrap items-center gap-1.5 text-body-sm text-content">
-        {item.actorName ? <span className="font-medium">{item.actorName}</span> : null}
-        {item.actorName ? <span className="text-content-secondary">{t('activityTimeline.changedStatus')}</span> : null}
+        {hasActor ? (
+          <>
+            <span className="font-medium">{item.actorName}</span>
+            <span className="text-content-secondary">{t('activityTimeline.changedStatus')}</span>
+          </>
+        ) : (
+          <span className="text-content-secondary">{t('activityTimeline.statusChangedPassive')}</span>
+        )}
         {item.fromStatus ? (
           <>
             <StatusBadgeRead status={item.fromStatus} />
@@ -196,20 +184,26 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
     const duration = item.summaryParams.duration
     const outcome = String(item.summaryParams.outcome ?? '')
     const safeOutcome = confirmationOutcomeLabel(outcome, t)
+    const vars = {
+      outcome: safeOutcome,
+      attempt: attempt != null ? String(attempt) : '—',
+      duration: String(duration ?? ''),
+    }
     return (
       <p className="text-body-sm text-content">
-        <span className="font-medium">{item.actorName ?? t('activityTimeline.someone')}</span>
-        {' '}
-        {duration
-          ? t('activityTimeline.callSentenceDuration', {
-              outcome: safeOutcome,
-              attempt: attempt != null ? String(attempt) : '—',
-              duration: String(duration),
-            })
-          : t('activityTimeline.callSentence', {
-              outcome: safeOutcome,
-              attempt: attempt != null ? String(attempt) : '—',
-            })}
+        {hasActor ? (
+          <>
+            <span className="font-medium">{item.actorName}</span>
+            {' '}
+            {duration
+              ? t('activityTimeline.callSentenceDuration', vars)
+              : t('activityTimeline.callSentence', vars)}
+          </>
+        ) : duration ? (
+          t('activityTimeline.callSentenceDurationPassive', vars)
+        ) : (
+          t('activityTimeline.callSentencePassive', vars)
+        )}
         {countSuffix}
       </p>
     )
@@ -219,9 +213,15 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
     return (
       <div className="space-y-1">
         <p className="text-body-sm text-content">
-          <span className="font-medium">{item.actorName ?? t('activityTimeline.someone')}</span>
-          {' '}
-          {t('activityTimeline.addedNote')}
+          {hasActor ? (
+            <>
+              <span className="font-medium">{item.actorName}</span>
+              {' '}
+              {t('activityTimeline.addedNote')}
+            </>
+          ) : (
+            t('activityTimeline.noteAddedPassive')
+          )}
           {countSuffix}
         </p>
         {item.noteBody ? (
@@ -230,6 +230,40 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
           </p>
         ) : null}
       </div>
+    )
+  }
+
+  if (item.kind === 'label_printed') {
+    return (
+      <p className="text-body-sm text-content">
+        {hasActor ? (
+          <>
+            <span className="font-medium">{item.actorName}</span>
+            {' '}
+            {t('activityTimeline.printedLabel')}
+          </>
+        ) : (
+          t('activityTimeline.labelPrintedPassive')
+        )}
+        {countSuffix}
+      </p>
+    )
+  }
+
+  if (item.kind === 'manifest') {
+    return (
+      <p className="text-body-sm text-content">
+        {hasActor ? (
+          <>
+            <span className="font-medium">{item.actorName}</span>
+            {' '}
+            {t('activityTimeline.addedToManifest')}
+          </>
+        ) : (
+          t('activityTimeline.manifestPassive')
+        )}
+        {countSuffix}
+      </p>
     )
   }
 
@@ -307,19 +341,18 @@ export function ActivityTimeline({
   emptyKey?: MessageKey
 }) {
   const { t } = useI18n()
-  const locale = getAppLocale()
   const [noteFocus, setNoteFocus] = useState(false)
 
   const groups = useMemo(() => {
     const map = new Map<string, ActivityTimelineItem[]>()
     for (const item of items) {
-      const key = dayKey(item.at, locale)
+      const key = dayKey(item.at)
       const list = map.get(key) ?? []
       list.push(item)
       map.set(key, list)
     }
     return [...map.entries()]
-  }, [items, locale])
+  }, [items])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -398,7 +431,7 @@ export function ActivityTimeline({
             {groups.map(([day, dayItems]) => (
               <section key={day} className="space-y-3">
                 <h4 className="text-body-xs font-semibold uppercase tracking-wide text-content-secondary">
-                  {dayHeaderLabel(dayItems[0]!.at, t, locale)}
+                  {dayHeaderLabel(dayItems[0]!.at, t)}
                 </h4>
                 <ol className="relative space-y-0 ps-0">
                   {dayItems.map((item, i) => (
@@ -433,19 +466,27 @@ export function ActivityTimeline({
                             ) : null}
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            {item.actorName ? (
+                            {item.actorName?.trim() ? (
                               <Avatar name={item.actorName} size="sm" className="!size-6" />
-                            ) : null}
+                            ) : (
+                              <span
+                                className="grid size-6 shrink-0 place-items-center rounded-full border border-surface-border-subtle bg-surface-secondary text-content-secondary"
+                                title={t('activityTimeline.source.system')}
+                              >
+                                <Bot className="size-3.5" aria-hidden />
+                                <span className="sr-only">{t('activityTimeline.source.system')}</span>
+                              </span>
+                            )}
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <time
                                   dateTime={item.at}
                                   className="tabular-nums text-body-xs text-content-secondary"
                                 >
-                                  {timeHm(item.at, locale)}
+                                  {formatAppTime(item.at)}
                                 </time>
                               </TooltipTrigger>
-                              <TooltipContent>{fullDateTime(item.at, locale)}</TooltipContent>
+                              <TooltipContent>{formatAppDateTimeAt(item.at)}</TooltipContent>
                             </Tooltip>
                           </div>
                         </div>

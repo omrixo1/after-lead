@@ -424,6 +424,17 @@ export function buildOrderTimelineItems(input: {
       continue
     }
 
+    const passiveFallback =
+      s.kind === 'label_printed'
+        ? 'Étiquette imprimée'
+        : s.kind === 'manifest'
+          ? 'Ajoutée au manifeste'
+          : s.kind === 'synced'
+            ? 'Expédition synchronisée'
+            : s.detail
+              ? `${s.label} — ${s.detail}`
+              : s.label
+
     items.push({
       id: `ship:${s.kind}:${s.at}:${s.code ?? s.label}`,
       at: s.at,
@@ -440,7 +451,7 @@ export function buildOrderTimelineItems(input: {
         code: s.code ?? null,
         tracking: s.tracking ?? null,
       },
-      fallback: s.detail ? `${s.label} — ${s.detail}` : s.label,
+      fallback: passiveFallback,
       chips: chips.length ? chips : undefined,
       count: s.count,
     })

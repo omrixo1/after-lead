@@ -1,7 +1,7 @@
 import { formatDuration, formatMoney } from '@afterlead/shared'
 import { describe, expect, it } from 'vitest'
 
-import { formatAppDateTime, formatAppTime } from './date-format'
+import { formatAppDateTime, formatAppDateTimeAt, formatAppTime } from './date-format'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -40,6 +40,12 @@ describe('formatAppDateTime / formatAppTime — no seconds', () => {
   it('missing or invalid values read as a dash', () => {
     expect(formatAppDateTime(null)).toBe('—')
     expect(formatAppDateTime('not a date')).toBe('—')
+  })
+  it('spoken tooltip uses 24 h and a connector', () => {
+    const out = formatAppDateTimeAt(at)
+    expect(out).toMatch(/\d{1,2}:05/)
+    expect(out).not.toMatch(/AM|PM/i)
+    expect(out).toMatch(/ à | at | في /)
   })
 })
 

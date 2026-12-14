@@ -44,6 +44,7 @@ import { useI18n } from '@/lib/i18n'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import {
   fetchOrderPhoneStats,
+  fetchOrderTimeline,
   moneyLabel,
   UI_TO_API_STATUS,
   type OrderDetail,
@@ -341,6 +342,19 @@ export function OrderDrawer({
     staleTime: 60_000,
   })
 
+  const timelineCountsQ = useQuery({
+    queryKey:
+      queryScope && order?.internalId
+        ? queryKeys.orders.timelineCounts(queryScope, order.internalId)
+        : ['orders', 'timelineCounts', 'idle'],
+    queryFn: async () => {
+      const res = await fetchOrderTimeline(token!, order!.internalId, { filter: 'all', take: 1 })
+      return res.counts
+    },
+    enabled: Boolean(token && queryScope && order?.internalId && open),
+    staleTime: 30_000,
+  })
+
   const lineVariantIds = useMemo(
     () => (detail?.lines ?? []).map((l) => l.variantId).filter((id): id is string => Boolean(id)),
     [detail?.lines],
@@ -451,11 +465,7 @@ export function OrderDrawer({
   const parcelWait = order?.parcelWait ?? detail?.parcelWait ?? null
   const deliveryDay = detail?.deliveryNotBefore ?? null
 
-  const historyCount =
-    (detail?.statusHistory?.length ?? 0) +
-    (detail?.confirmationAttempts?.length ?? 0) +
-    (detail?.stockMovements?.length ?? 0) +
-    (detail?.shipmentEvents?.length ?? 0)
+  const historyCount = timelineCountsQ.data?.all ?? 0
 
   const confirmedBy = useMemo(() => {
     const conf = detail?.statusHistory?.find(

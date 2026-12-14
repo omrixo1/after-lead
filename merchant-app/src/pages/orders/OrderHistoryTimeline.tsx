@@ -63,6 +63,7 @@ export function OrderHistoryTimeline({
       if (scope) {
         void qc.invalidateQueries({ queryKey: queryKeys.orders.timeline(scope, orderId, apiFilter) })
         void qc.invalidateQueries({ queryKey: [...queryKeys.orders.all(scope), 'timeline', orderId] })
+        void qc.invalidateQueries({ queryKey: queryKeys.orders.timelineCounts(scope, orderId) })
       }
     },
     onError: (err: Error) => toast.error(err.message || t('common.error')),
