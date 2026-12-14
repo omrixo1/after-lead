@@ -49,6 +49,79 @@ export type HrTaskPayEventType =
 
 export type HrTaskEarningStatus = 'PENDING' | 'INCLUDED' | 'PAID' | 'VOID'
 
+/** App membership role (same set as Réglages › Équipe). */
+export type HrAppAccessRole = 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'PREPARATEUR' | 'COURIER'
+
+export type HrAppAccessState = 'NONE' | 'LINKED' | 'INVITED' | 'DISABLED'
+
+/** Linked / invited / disabled app account on an HR employee sheet. */
+export type HrAppAccess = {
+  state: HrAppAccessState
+  userId: string | null
+  membershipId: string | null
+  fullName: string | null
+  email: string | null
+  avatarUrl: string | null
+  role: HrAppAccessRole | null
+  /** true = toutes les boutiques (admins always all). */
+  allBrands: boolean
+  boutiqueIds: string[]
+  boutiqueLabels: string[]
+  lastActiveAt: string | null
+  invitedAt: string | null
+  invitationId: string | null
+  disabledAt: string | null
+}
+
+export type HrLinkableMember = {
+  userId: string
+  membershipId: string
+  fullName: string
+  email: string
+  avatarUrl: string | null
+  role: HrAppAccessRole
+  allBrands: boolean
+  boutiqueIds: string[]
+  boutiqueLabels: string[]
+  lastActiveAt: string | null
+}
+
+export type HrInviteAppAccessInput = {
+  email: string
+  role: Exclude<HrAppAccessRole, 'OWNER'>
+  allBrands: boolean
+  boutiqueIds: string[]
+}
+
+export type HrUpdateAppAccessInput = {
+  role: Exclude<HrAppAccessRole, 'OWNER'>
+  allBrands: boolean
+  boutiqueIds: string[]
+}
+
+export type HrEmployeeActivityKind =
+  | 'APP_LINKED'
+  | 'APP_UNLINKED'
+  | 'APP_INVITED'
+  | 'APP_INVITE_RESENT'
+  | 'APP_INVITE_CANCELLED'
+  | 'APP_ROLE_CHANGED'
+  | 'APP_BRANDS_CHANGED'
+  | 'APP_DISABLED'
+  | 'APP_ENABLED'
+  | 'STATUS_CHANGED'
+  | 'CREATED'
+  | 'UPDATED'
+
+export type HrEmployeeActivityEntry = {
+  id: string
+  at: string
+  kind: HrEmployeeActivityKind
+  actorName: string
+  /** Interpolation for `hr.employees.activity.<kind>`. */
+  meta?: Record<string, string | number>
+}
+
 export type HrEmployee = {
   id: string
   userId: string | null
@@ -101,7 +174,21 @@ export type HrEmployee = {
   status: HrEmployeeStatus
   active: boolean
   notes: string | null
+  /** App account link / invite (Réglages › Équipe membership). */
+  appAccess: HrAppAccess
+  /** Employee sheet Historique tab (access + profile events). */
+  activityLog: HrEmployeeActivityEntry[]
   createdAt: string
+}
+
+/** Thrown by HR access mutations (mock + future API). */
+export class HrAccessError extends Error {
+  readonly code: string
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'HrAccessError'
+    this.code = code
+  }
 }
 
 export type UpsertHrEmployeeInput = {

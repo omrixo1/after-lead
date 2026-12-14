@@ -94,4 +94,53 @@ describe('hr mock adapter', () => {
     const after = (await hr.listLeaveBalances()).find((b) => b.employeeId === pending!.employeeId)
     expect(after!.usedDays).toBeGreaterThan(before!.usedDays)
   })
+
+  it('links, invites, unlinks and disables app access in memory', async () => {
+    const { HR_MOCK_OTHER_COMPANY_EMAIL } = await import('@/lib/hr-mock-access')
+    const { HrAccessError } = await import('@/lib/hr-types')
+    const hr = createHrMockAdapter()
+    const nour = (await hr.listEmployees()).find((e) => e.id === 'emp_nour')!
+    expect(nour.appAccess.state).toBe('NONE')
+
+    const linkable = await hr.listLinkableMembers()
+    expect(linkable.some((m) => m.userId === 'user_hedi')).toBe(true)
+
+    const linked = await hr.linkEmployeeUser('emp_nour', 'user_hedi')
+    expect(linked.userId).toBe('user_hedi')
+    expect(linked.appAccess.state).toBe('LINKED')
+    expect(linked.activityLog[0]?.kind).toBe('APP_LINKED')
+    expect((await hr.listLinkableMembers()).some((m) => m.userId === 'user_hedi')).toBe(false)
+
+    await expect(hr.linkEmployeeUser('emp_youssef', 'user_hedi')).rejects.toBeInstanceOf(HrAccessError)
+
+    const unlinked = await hr.unlinkEmployeeUser('emp_nour')
+    expect(unlinked.userId).toBeNull()
+    expect(unlinked.appAccess.state).toBe('NONE')
+
+    await expect(
+      hr.inviteEmployeeAppAccess('emp_nour', {
+        email: HR_MOCK_OTHER_COMPANY_EMAIL,
+        role: 'AGENT',
+        allBrands: true,
+        boutiqueIds: [],
+      }),
+    ).rejects.toMatchObject({ code: 'team.belongsToOtherCompany' })
+
+    const invited = await hr.inviteEmployeeAppAccess('emp_nour', {
+      email: 'nour@vea.test',
+      role: 'PREPARATEUR',
+      allBrands: false,
+      boutiqueIds: ['boutique_vea'],
+    })
+    expect(invited.appAccess.state).toBe('INVITED')
+    expect(invited.appAccess.role).toBe('PREPARATEUR')
+
+    const cancelled = await hr.cancelEmployeeInvite('emp_nour')
+    expect(cancelled.appAccess.state).toBe('NONE')
+
+    const sara = await hr.linkEmployeeUser('emp_nour', 'user_rim')
+    expect(sara.appAccess.state).toBe('LINKED')
+    const disabled = await hr.disableEmployeeAppAccess('emp_nour')
+    expect(disabled.appAccess.state).toBe('DISABLED')
+  })
 })

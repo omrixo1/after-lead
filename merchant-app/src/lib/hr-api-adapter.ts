@@ -4,11 +4,14 @@ import type {
   CreateHrLeaveRequestInput,
   HrAdvance,
   HrEmployee,
+  HrInviteAppAccessInput,
   HrLeaveBalance,
   HrLeaveRequest,
   HrLeaveType,
+  HrLinkableMember,
   HrPayrollRun,
   HrPayrollRunDetail,
+  HrUpdateAppAccessInput,
   MarkHrPayrollPaidInput,
   PatchHrPayslipInput,
   ReopenHrPayrollInput,
@@ -60,6 +63,47 @@ export function createHrApiAdapter(): HrAdapter {
         method: 'PATCH',
         token: auth(),
         body: JSON.stringify({ active }),
+      }),
+
+    listLinkableMembers: () =>
+      apiFetch<HrLinkableMember[]>('/hr/employees/linkable-members', { token: auth() }),
+    linkEmployeeUser: (employeeId, userId) =>
+      apiFetch<HrEmployee>(`/hr/employees/${employeeId}/link-user`, {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify({ userId }),
+      }),
+    unlinkEmployeeUser: (employeeId) =>
+      apiFetch<HrEmployee>(`/hr/employees/${employeeId}/unlink-user`, {
+        method: 'POST',
+        token: auth(),
+      }),
+    inviteEmployeeAppAccess: (employeeId, input: HrInviteAppAccessInput) =>
+      apiFetch<HrEmployee>(`/hr/employees/${employeeId}/invite`, {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify(input),
+      }),
+    resendEmployeeInvite: (employeeId) =>
+      apiFetch<HrEmployee>(`/hr/employees/${employeeId}/invite/resend`, {
+        method: 'POST',
+        token: auth(),
+      }),
+    cancelEmployeeInvite: (employeeId) =>
+      apiFetch<HrEmployee>(`/hr/employees/${employeeId}/invite/cancel`, {
+        method: 'POST',
+        token: auth(),
+      }),
+    updateEmployeeAppAccess: (employeeId, input: HrUpdateAppAccessInput) =>
+      apiFetch<HrEmployee>(`/hr/employees/${employeeId}/app-access`, {
+        method: 'PATCH',
+        token: auth(),
+        body: JSON.stringify(input),
+      }),
+    disableEmployeeAppAccess: (employeeId) =>
+      apiFetch<HrEmployee>(`/hr/employees/${employeeId}/disable-access`, {
+        method: 'POST',
+        token: auth(),
       }),
 
     listLeaveTypes: () => apiFetch<HrLeaveType[]>('/hr/leave-types', { token: auth() }),

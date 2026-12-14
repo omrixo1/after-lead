@@ -167,6 +167,8 @@ export const queryKeys = {
   hr: {
     all: (scope: QueryScope) => ['hr', ...scopePrefix(scope)] as const,
     employees: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'employees'] as const,
+    linkableMembers: (scope: QueryScope) =>
+      ['hr', ...scopePrefix(scope), 'linkableMembers'] as const,
     leaveBalances: (scope: QueryScope, year?: number) =>
       ['hr', ...scopePrefix(scope), 'leaveBalances', year ?? 'current'] as const,
     leaveRequests: (scope: QueryScope) => ['hr', ...scopePrefix(scope), 'leaveRequests'] as const,

@@ -1,12 +1,24 @@
 // i18n-ignore-file — in-memory demo seed fixtures, not UI chrome.
 import type { HrAdapter } from '@/lib/hr-adapter'
+import {
+  accessFromMember,
+  applySeedAppAccess,
+  assertEmailNotOtherCompany,
+  emptyAppAccess,
+  HR_MOCK_BOUTIQUES,
+  pushActivity as pushEmployeeActivity,
+  seedMockDirectory,
+  type MockDirectoryMember,
+} from '@/lib/hr-mock-access'
 import { detailFromRun, recomputeRunTotals, seedMockPayroll } from '@/lib/hr-mock-payroll'
 import { buildPayslipLine, sumVariablePrimesForMonth } from '@/lib/hr-payroll-calc'
 import { HR_PAYROLL_PARAMS_2026 } from '@/lib/hr-payroll-params'
 import type {
   CreateHrLeaveRequestInput,
   HrAdvance,
+  HrAppAccessRole,
   HrEmployee,
+  HrInviteAppAccessInput,
   HrLeaveBalance,
   HrLeaveRequest,
   HrLeaveType,
@@ -16,6 +28,7 @@ import type {
   HrSettings,
   HrTaskEarning,
   HrTaskPayRule,
+  HrUpdateAppAccessInput,
   MarkHrPayrollPaidInput,
   PatchHrPayslipInput,
   PatchHrSettingsInput,
@@ -23,6 +36,7 @@ import type {
   UpsertHrEmployeeInput,
   UpsertHrTaskPayRuleInput,
 } from '@/lib/hr-types'
+import { HrAccessError } from '@/lib/hr-types'
 import { defaultPayRegime } from '@/lib/hr-payroll-calc'
 
 const delay = (ms = 100) => new Promise((r) => setTimeout(r, ms))
@@ -78,7 +92,22 @@ export function createHrMockAdapter(): HrAdapter {
     },
   ]
 
-  const employees: HrEmployee[] = [
+  const directory: MockDirectoryMember[] = seedMockDirectory()
+  const pendingInvites = new Map<
+    string,
+    {
+      id: string
+      employeeId: string
+      email: string
+      role: Exclude<HrAppAccessRole, 'OWNER'>
+      allBrands: boolean
+      boutiqueIds: string[]
+      boutiqueLabels: string[]
+      createdAt: string
+    }
+  >()
+
+  const employeesRaw = [
     {
       id: 'emp_sara',
       userId: 'user_sara',
@@ -427,6 +456,15 @@ export function createHrMockAdapter(): HrAdapter {
     },
   ]
 
+  const employees: HrEmployee[] = (employeesRaw as Omit<HrEmployee, 'appAccess' | 'activityLog'>[]).map(
+    (e) => ({
+      ...e,
+      appAccess: emptyAppAccess(),
+      activityLog: [] as HrEmployee['activityLog'],
+    }),
+  )
+  applySeedAppAccess(employees, directory)
+
   const balances: HrLeaveBalance[] = employees
     .filter((e) => e.active)
     .map((e) => ({
@@ -556,6 +594,26 @@ export function createHrMockAdapter(): HrAdapter {
 
   const empName = (employeeId: string) =>
     employees.find((e) => e.id === employeeId)?.fullName ?? '—'
+
+  function requireEmployee(employeeId: string): HrEmployee {
+    const row = employees.find((e) => e.id === employeeId)
+    if (!row) throw new Error('Employee not found')
+    return row
+  }
+
+  function cloneEmployee(row: HrEmployee): HrEmployee {
+    return {
+      ...row,
+      indemnities: row.indemnities.map((i) => ({ ...i })),
+      contractHistory: row.contractHistory.map((h) => ({ ...h })),
+      appAccess: {
+        ...row.appAccess,
+        boutiqueIds: [...row.appAccess.boutiqueIds],
+        boutiqueLabels: [...row.appAccess.boutiqueLabels],
+      },
+      activityLog: row.activityLog.map((a) => ({ ...a, meta: a.meta ? { ...a.meta } : undefined })),
+    }
+  }
 
   const seeded = seedMockPayroll(employees, earnings)
   const runs: HrPayrollRun[] = seeded.runs
@@ -699,7 +757,7 @@ export function createHrMockAdapter(): HrAdapter {
 
     async listEmployees() {
       await delay()
-      return employees.map((e) => ({ ...e }))
+      return employees.map((e) => cloneEmployee(e))
     },
 
     async upsertEmployee(existingId, input: UpsertHrEmployeeInput) {
@@ -758,9 +816,16 @@ export function createHrMockAdapter(): HrAdapter {
           status: status ?? prev.status,
           active: input.active ?? activeFromStatus ?? prev.active,
           notes: input.notes ?? prev.notes,
+          appAccess: prev.appAccess,
+          activityLog: prev.activityLog,
+        }
+        if (status && status !== prev.status) {
+          pushEmployeeActivity(next, 'STATUS_CHANGED', { status })
+        } else {
+          pushEmployeeActivity(next, 'UPDATED')
         }
         employees[i] = next
-        return { ...next }
+        return cloneEmployee(next)
       }
       const row: HrEmployee = {
         id: id('emp'),
@@ -816,8 +881,11 @@ export function createHrMockAdapter(): HrAdapter {
         status: status ?? 'ACTIVE',
         active: input.active ?? activeFromStatus ?? true,
         notes: input.notes ?? null,
+        appAccess: emptyAppAccess(),
+        activityLog: [],
         createdAt: new Date().toISOString(),
       }
+      pushEmployeeActivity(row, 'CREATED')
       employees.push(row)
       balances.push({
         id: id('bal'),
@@ -830,16 +898,210 @@ export function createHrMockAdapter(): HrAdapter {
         leaveTypeKey: 'annual',
         employeeName: row.fullName,
       })
-      return { ...row }
+      return cloneEmployee(row)
     },
 
     async setEmployeeActive(employeeId, active) {
       await delay()
-      const row = employees.find((e) => e.id === employeeId)
-      if (!row) throw new Error('Employee not found')
+      const row = requireEmployee(employeeId)
       row.active = active
       row.status = active ? 'ACTIVE' : 'LEFT'
-      return { ...row }
+      pushEmployeeActivity(row, 'STATUS_CHANGED', { status: row.status })
+      return cloneEmployee(row)
+    },
+
+    async listLinkableMembers() {
+      await delay(180)
+      return directory
+        .filter((m) => !m.linkedEmployeeId && !m.disabledAt)
+        .map((m) => ({
+          userId: m.userId,
+          membershipId: m.membershipId,
+          fullName: m.fullName,
+          email: m.email,
+          avatarUrl: m.avatarUrl,
+          role: m.role,
+          allBrands: m.allBrands,
+          boutiqueIds: [...m.boutiqueIds],
+          boutiqueLabels: [...m.boutiqueLabels],
+          lastActiveAt: m.lastActiveAt,
+        }))
+    },
+
+    async linkEmployeeUser(employeeId, userId) {
+      await delay()
+      const row = requireEmployee(employeeId)
+      if (row.userId || row.appAccess.state === 'LINKED' || row.appAccess.state === 'INVITED') {
+        throw new HrAccessError(
+          'hr.alreadyLinked',
+          'Cet employé a déjà un compte lié ou une invitation en cours.',
+        )
+      }
+      const member = directory.find((m) => m.userId === userId)
+      if (!member) throw new HrAccessError('hr.memberNotFound', 'Membre introuvable.')
+      if (member.linkedEmployeeId) {
+        throw new HrAccessError(
+          'hr.userAlreadyLinked',
+          'Ce compte est déjà lié à un autre employé.',
+        )
+      }
+      if (member.disabledAt) {
+        throw new HrAccessError('hr.memberDisabled', 'Ce compte est désactivé.')
+      }
+      member.linkedEmployeeId = employeeId
+      row.userId = member.userId
+      row.appAccess = accessFromMember(member, 'LINKED')
+      pendingInvites.delete(employeeId)
+      pushEmployeeActivity(row, 'APP_LINKED', { email: member.email, name: member.fullName })
+      return cloneEmployee(row)
+    },
+
+    async unlinkEmployeeUser(employeeId) {
+      await delay()
+      const row = requireEmployee(employeeId)
+      if (!row.userId) {
+        throw new HrAccessError('hr.notLinked', 'Aucun compte lié.')
+      }
+      const member = directory.find((m) => m.userId === row.userId)
+      if (member) member.linkedEmployeeId = null
+      const email = row.appAccess.email ?? ''
+      row.userId = null
+      row.appAccess = emptyAppAccess()
+      pushEmployeeActivity(row, 'APP_UNLINKED', { email })
+      return cloneEmployee(row)
+    },
+
+    async inviteEmployeeAppAccess(employeeId, input: HrInviteAppAccessInput) {
+      await delay()
+      const row = requireEmployee(employeeId)
+      if (row.userId || row.appAccess.state === 'LINKED') {
+        throw new HrAccessError('hr.alreadyLinked', 'Cet employé a déjà un compte lié.')
+      }
+      const email = input.email.trim().toLowerCase()
+      if (!email) throw new HrAccessError('hr.emailRequired', 'E-mail obligatoire.')
+      assertEmailNotOtherCompany(email)
+      if (directory.some((m) => m.email.toLowerCase() === email && m.linkedEmployeeId)) {
+        throw new HrAccessError(
+          'team.alreadyMember',
+          'Cet utilisateur est déjà membre de l’espace.',
+        )
+      }
+      if ([...pendingInvites.values()].some((p) => p.email === email && p.employeeId !== employeeId)) {
+        throw new HrAccessError(
+          'team.invitePending',
+          'Une invitation est déjà en attente pour cet email.',
+        )
+      }
+      const isAdmin = input.role === 'TENANT_ADMIN'
+      const allBrands = isAdmin ? true : input.allBrands
+      const boutiqueIds = allBrands ? [] : [...input.boutiqueIds]
+      const boutiqueLabels = boutiqueIds.map(
+        (bid) => HR_MOCK_BOUTIQUES.find((b) => b.id === bid)?.name ?? bid,
+      )
+      const inviteId = id('inv')
+      const createdAt = new Date().toISOString()
+      pendingInvites.set(employeeId, {
+        id: inviteId,
+        employeeId,
+        email,
+        role: input.role,
+        allBrands,
+        boutiqueIds,
+        boutiqueLabels,
+        createdAt,
+      })
+      row.appAccess = {
+        ...emptyAppAccess(),
+        state: 'INVITED',
+        email,
+        role: input.role,
+        allBrands,
+        boutiqueIds,
+        boutiqueLabels,
+        invitedAt: createdAt,
+        invitationId: inviteId,
+      }
+      pushEmployeeActivity(row, 'APP_INVITED', { email, role: input.role })
+      return cloneEmployee(row)
+    },
+
+    async resendEmployeeInvite(employeeId) {
+      await delay()
+      const row = requireEmployee(employeeId)
+      const invite = pendingInvites.get(employeeId)
+      if (!invite || row.appAccess.state !== 'INVITED') {
+        throw new HrAccessError('team.inviteNotFound', 'Invitation introuvable')
+      }
+      invite.createdAt = new Date().toISOString()
+      row.appAccess = {
+        ...row.appAccess,
+        invitedAt: invite.createdAt,
+      }
+      pushEmployeeActivity(row, 'APP_INVITE_RESENT', { email: invite.email })
+      return cloneEmployee(row)
+    },
+
+    async cancelEmployeeInvite(employeeId) {
+      await delay()
+      const row = requireEmployee(employeeId)
+      const invite = pendingInvites.get(employeeId)
+      if (!invite || row.appAccess.state !== 'INVITED') {
+        throw new HrAccessError('team.inviteNotFound', 'Invitation introuvable')
+      }
+      const email = invite.email
+      pendingInvites.delete(employeeId)
+      row.appAccess = emptyAppAccess()
+      pushEmployeeActivity(row, 'APP_INVITE_CANCELLED', { email })
+      return cloneEmployee(row)
+    },
+
+    async updateEmployeeAppAccess(employeeId, input: HrUpdateAppAccessInput) {
+      await delay()
+      const row = requireEmployee(employeeId)
+      if (row.appAccess.state !== 'LINKED' && row.appAccess.state !== 'DISABLED') {
+        throw new HrAccessError('hr.notLinked', 'Aucun compte lié.')
+      }
+      const member = directory.find((m) => m.userId === row.userId)
+      if (!member) throw new HrAccessError('hr.memberNotFound', 'Membre introuvable.')
+      if (member.role === 'OWNER') {
+        throw new HrAccessError('hr.ownerReadonly', 'Le rôle Propriétaire ne peut pas être modifié ici.')
+      }
+      const prevRole = member.role
+      const isAdmin = input.role === 'TENANT_ADMIN'
+      member.role = input.role
+      member.allBrands = isAdmin ? true : input.allBrands
+      member.boutiqueIds = member.allBrands ? [] : [...input.boutiqueIds]
+      member.boutiqueLabels = member.boutiqueIds.map(
+        (bid) => HR_MOCK_BOUTIQUES.find((b) => b.id === bid)?.name ?? bid,
+      )
+      row.appAccess = accessFromMember(
+        member,
+        row.appAccess.state === 'DISABLED' ? 'DISABLED' : 'LINKED',
+      )
+      if (prevRole !== input.role) {
+        pushEmployeeActivity(row, 'APP_ROLE_CHANGED', { role: input.role })
+      } else {
+        pushEmployeeActivity(row, 'APP_BRANDS_CHANGED')
+      }
+      return cloneEmployee(row)
+    },
+
+    async disableEmployeeAppAccess(employeeId) {
+      await delay()
+      const row = requireEmployee(employeeId)
+      if (row.appAccess.state !== 'LINKED' && row.appAccess.state !== 'DISABLED') {
+        throw new HrAccessError('hr.notLinked', 'Aucun compte lié.')
+      }
+      const member = directory.find((m) => m.userId === row.userId)
+      if (!member) throw new HrAccessError('hr.memberNotFound', 'Membre introuvable.')
+      if (member.role === 'OWNER') {
+        throw new HrAccessError('hr.ownerReadonly', 'Le compte Propriétaire ne peut pas être désactivé ici.')
+      }
+      const at = new Date().toISOString()
+      member.disabledAt = at
+      row.appAccess = accessFromMember(member, 'DISABLED')
+      pushEmployeeActivity(row, 'APP_DISABLED', { email: member.email })
+      return cloneEmployee(row)
     },
 
     async listLeaveTypes() {

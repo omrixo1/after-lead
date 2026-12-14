@@ -63,6 +63,10 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
+import {
+  HrDisableAccessOnLeftDialog,
+  HrEmployeeAccessCard,
+} from '@/pages/hr/HrEmployeeAccessCard'
 import { HrPayRegimeBadge } from '@/pages/hr/hr-ui'
 
 /** SMIG 48 h from the active parameter set (decree n° 67/2026). */
@@ -415,8 +419,11 @@ export function HrEmployeeDrawer({
   const [confirmClose, setConfirmClose] = useState(false)
   const [primesOpen, setPrimesOpen] = useState(true)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof Draft, string>>>({})
+  const [liveEmployee, setLiveEmployee] = useState<HrEmployee | null>(null)
+  const [proposeDisableAccess, setProposeDisableAccess] = useState(false)
 
   const isCreate = mode === 'create'
+  const sheetEmployee = liveEmployee ?? employee
   const dirty =
     isCreate || editingCard != null
       ? JSON.stringify(cardDraft ?? draft) !== JSON.stringify(baseline)
@@ -430,6 +437,8 @@ export function HrEmployeeDrawer({
     setCardDraft(null)
     setShowCin(false)
     setFieldErrors({})
+    setProposeDisableAccess(false)
+    setLiveEmployee(employee ?? null)
     if (mode === 'create') {
       const d = emptyDraft()
       setDraft(d)
@@ -478,11 +487,21 @@ export function HrEmployeeDrawer({
       if (isCreate) {
         onOpenChange(false)
       } else {
+        const prevStatus = sheetEmployee?.status
         const d = draftFromEmployee(row)
         setDraft(d)
         setBaseline(d)
         setEditingCard(null)
         setCardDraft(null)
+        setLiveEmployee(row)
+        if (
+          prevStatus !== 'LEFT' &&
+          row.status === 'LEFT' &&
+          (row.appAccess.state === 'LINKED' || row.appAccess.state === 'DISABLED') &&
+          row.appAccess.state !== 'DISABLED'
+        ) {
+          setProposeDisableAccess(true)
+        }
       }
     },
     onError: () => toast.error(t('hr.employees.error')),
@@ -777,18 +796,16 @@ export function HrEmployeeDrawer({
   )
 
   const accessCard = (
-    <Card title={t('hr.employees.card.access')} action={editLink('access')}>
-      {employee?.userId ? (
-        <p className="text-body-sm text-content">{t('hr.employees.appLinked')}</p>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-body-sm text-content-secondary">{t('hr.employees.appNone')}</p>
-          <UiButton type="button" size="sm" variant="secondary" disabled>
-            {t('hr.employees.appInvite')}
-          </UiButton>
-        </div>
-      )}
-    </Card>
+    <HrEmployeeAccessCard
+      employee={sheetEmployee}
+      editing={editingCard === 'access'}
+      onStartEdit={() => startEdit('access')}
+      onCancelEdit={cancelEdit}
+      onEmployeeChange={(row) => {
+        setLiveEmployee(row)
+        invalidate()
+      }}
+    />
   )
 
   const emergencyCard = (
@@ -1061,11 +1078,11 @@ export function HrEmployeeDrawer({
 
   const historyCard = (
     <Card title={t('hr.employees.card.history')}>
-      {!employee || employee.contractHistory.length === 0 ? (
+      {!sheetEmployee || sheetEmployee.contractHistory.length === 0 ? (
         <p className="text-body-sm text-content-secondary">{t('hr.employees.contractHistoryEmpty')}</p>
       ) : (
         <ol className="relative space-y-3 border-s border-surface-border-subtle ps-4">
-          {employee.contractHistory.map((h) => (
+          {sheetEmployee.contractHistory.map((h) => (
             <li key={h.id} className="relative">
               <span
                 aria-hidden
@@ -1084,6 +1101,53 @@ export function HrEmployeeDrawer({
         </ol>
       )}
     </Card>
+  )
+
+  const activityCard = (
+    <Card title={t('hr.employees.tab.history')}>
+      {!sheetEmployee || sheetEmployee.activityLog.length === 0 ? (
+        <p className="text-body-sm text-content-secondary">{t('hr.employees.activity.empty')}</p>
+      ) : (
+        <ol className="relative space-y-3 border-s border-surface-border-subtle ps-4">
+          {sheetEmployee.activityLog.map((a) => {
+            const meta = { ...(a.meta ?? {}) }
+            if (typeof meta.role === 'string') {
+              meta.role = t(`hr.employees.access.role.${meta.role}` as MessageKey)
+            }
+            if (typeof meta.status === 'string') {
+              meta.status = t(`hr.employees.status.${meta.status}` as MessageKey)
+            }
+            return (
+              <li key={a.id} className="relative">
+                <span
+                  aria-hidden
+                  className="absolute -start-[1.3rem] top-1.5 size-2 rounded-full bg-content-secondary"
+                />
+                <div className="text-body-sm font-medium text-content">
+                  {t(`hr.employees.activity.${a.kind}` as MessageKey, meta)}
+                </div>
+                <div className="text-body-xs text-content-secondary">
+                  {formatHrDate(a.at)} · {a.actorName}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </Card>
+  )
+
+  const historyBody = (
+    <div
+      className={cn(
+        'min-h-0 flex-1 overflow-y-auto p-4',
+        'grid gap-3',
+        narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px] items-start',
+      )}
+    >
+      <div className="space-y-3">{activityCard}</div>
+      <div className="space-y-3">{historyCard}</div>
+    </div>
   )
 
   const bankFields = (
@@ -1391,7 +1455,7 @@ export function HrEmployeeDrawer({
           ) : tab === 'leaves' ? (
             placeholderBody('hr.employees.leaves.placeholder')
           ) : (
-            placeholderBody('hr.employees.history.placeholder')
+            historyBody
           )}
 
           {isCreate ? (
@@ -1470,6 +1534,13 @@ export function HrEmployeeDrawer({
           setCardDraft(null)
           onOpenChange(false)
         }}
+      />
+
+      <HrDisableAccessOnLeftDialog
+        open={proposeDisableAccess}
+        onOpenChange={setProposeDisableAccess}
+        employeeId={sheetEmployee?.id ?? null}
+        onDone={(row) => setLiveEmployee(row)}
       />
     </>
   )

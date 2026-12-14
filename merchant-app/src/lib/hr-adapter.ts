@@ -5,11 +5,14 @@ import type {
   CreateHrLeaveRequestInput,
   HrAdvance,
   HrEmployee,
+  HrInviteAppAccessInput,
   HrLeaveBalance,
   HrLeaveRequest,
   HrLeaveType,
+  HrLinkableMember,
   HrPayrollRun,
   HrPayrollRunDetail,
+  HrUpdateAppAccessInput,
   MarkHrPayrollPaidInput,
   PatchHrPayslipInput,
   ReopenHrPayrollInput,
@@ -28,6 +31,15 @@ export type HrAdapter = {
   listEmployees(): Promise<HrEmployee[]>
   upsertEmployee(id: string | null, input: UpsertHrEmployeeInput): Promise<HrEmployee>
   setEmployeeActive(id: string, active: boolean): Promise<HrEmployee>
+  /** Company members not yet linked to an HR employee. */
+  listLinkableMembers(): Promise<HrLinkableMember[]>
+  linkEmployeeUser(employeeId: string, userId: string): Promise<HrEmployee>
+  unlinkEmployeeUser(employeeId: string): Promise<HrEmployee>
+  inviteEmployeeAppAccess(employeeId: string, input: HrInviteAppAccessInput): Promise<HrEmployee>
+  resendEmployeeInvite(employeeId: string): Promise<HrEmployee>
+  cancelEmployeeInvite(employeeId: string): Promise<HrEmployee>
+  updateEmployeeAppAccess(employeeId: string, input: HrUpdateAppAccessInput): Promise<HrEmployee>
+  disableEmployeeAppAccess(employeeId: string): Promise<HrEmployee>
   listLeaveTypes(): Promise<HrLeaveType[]>
   listLeaveBalances(year?: number): Promise<HrLeaveBalance[]>
   listLeaveRequests(): Promise<HrLeaveRequest[]>
