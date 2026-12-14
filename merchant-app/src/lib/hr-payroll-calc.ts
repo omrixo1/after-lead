@@ -1,3 +1,4 @@
+// i18n-ignore-file — engine + persisted payslip linesJson labels (snapshot), not UI chrome.
 /**
  * Employee payroll engine (integer millimes).
  *
