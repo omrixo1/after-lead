@@ -71,6 +71,8 @@ export const queryKeys = {
       ['orders', ...scopePrefix(scope), 'counts', filters] as const,
     detail: (scope: QueryScope, id: string) =>
       ['orders', ...scopePrefix(scope), 'detail', id] as const,
+    timeline: (scope: QueryScope, id: string, filter: string) =>
+      ['orders', ...scopePrefix(scope), 'timeline', id, filter] as const,
     phoneStats: (scope: QueryScope, phone: string) =>
       ['orders', ...scopePrefix(scope), 'phoneStats', phone] as const,
     /** « Scanner les colis » draft batch (per user); under `orders` so order SSE events refresh it. */

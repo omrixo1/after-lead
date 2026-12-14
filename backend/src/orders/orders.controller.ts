@@ -343,6 +343,48 @@ export class OrdersController {
   }
 
 @RequirePermission('orders.view', 'orders.view_assigned', 'returns.view')
+  @Get(':id/timeline')
+  async getTimeline(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('cursor') cursor?: string,
+    @Query('take') take?: string,
+    @Query('filter') filter?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    const allowed = new Set(['all', 'status', 'call', 'shipping', 'stock', 'note'])
+    const f = filter && allowed.has(filter) ? (filter as 'all' | 'status' | 'call' | 'shipping' | 'stock' | 'note') : 'all'
+    const n = take != null ? Number(take) : 30
+    return this.orders.getTimeline(tenantId, id, {
+      cursor: cursor || null,
+      take: Number.isFinite(n) ? n : 30,
+      filter: f,
+    })
+  }
+
+@RequirePermission('orders.manage', 'orders.view', 'orders.view_assigned', 'returns.manage')
+  @Post(':id/timeline/notes')
+  async postTimelineNote(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { body?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    return this.orders.addTimelineNote({
+      tenantId,
+      orderId: id,
+      body: body?.body ?? '',
+      actorUserId: req.user.sub,
+      actorName: req.user.email ?? null,
+      actorRole: req.user.membershipRole ?? null,
+      ip: req.ip,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
+    })
+  }
+
+@RequirePermission('orders.view', 'orders.view_assigned', 'returns.view')
   @Get(':id')
   async getOne(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

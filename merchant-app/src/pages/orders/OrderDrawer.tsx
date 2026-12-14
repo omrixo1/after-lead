@@ -51,10 +51,8 @@ import {
 import { carrierDisplay, orderCarrierName } from '@/lib/carrier-label'
 import { queryKeys } from '@/lib/query-keys'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
-import { shipmentEventText } from '@/lib/shipment-events'
 import { useInventorySettingsQuery, useShippingSettingsQuery, useWorkflowQuery } from '@/lib/config-queries'
 import { orderStatusText, useStageLabel } from '@/lib/stage-label'
-import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useVariantOffers } from '@/lib/use-variant-offers'
 import { cn } from '@/lib/utils'
@@ -63,13 +61,13 @@ import { offerChoices } from '@/pages/orders/LineOfferControl'
 import { LinePackBadgesFromLine } from '@/pages/orders/LinePackBadges'
 import {
   getOrderActions,
-  ORDER_ACTIVITY_ENTITY,
   notesEditable,
   openManifestIdOf,
   showStockIndicators,
   type OrderAction,
   type OrderUiStatus,
 } from '@/pages/orders/order-actions'
+import { OrderHistoryTimeline } from '@/pages/orders/OrderHistoryTimeline'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import { ScheduledDeliveryCard } from '@/pages/orders/ScheduledDeliveryCard'
 import { buildNextStatuses } from '@/pages/orders/order-status-menu'
@@ -78,7 +76,6 @@ import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { preparedStockForLine, summarizePreparedStock } from '@/pages/orders/order-prepared-stock'
 import { OrderPrepackChip } from '@/pages/wms/handouts/OrderPrepackChip'
-import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { partitionFooterActions } from '@/components/ui/action-footer'
 
 export type OrderDrawerRow = {
@@ -1219,110 +1216,9 @@ export function OrderDrawer({
                 </div>
               </div>
             ) : (
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
-                <section className="space-y-2">
-                  <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
-                    {t('orderDrawer.activityLog')}
-                  </h3>
-                  {order.internalId ? (
-                    <ActivityHistoryPanel entityType={ORDER_ACTIVITY_ENTITY} entityId={order.internalId} />
-                  ) : null}
-                </section>
-                <section className="space-y-2">
-                  <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
-                    {t('orderDrawer.statuses')}
-                  </h3>
-                  <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm">
-                    {(detail?.statusHistory ?? []).length === 0 ? (
-                      <li className="text-content-secondary">{t('orderDrawer.noHistory')}</li>
-                    ) : (
-                      detail!.statusHistory.map((h) => (
-                        <li key={h.id}>
-                          <span className={cn(dt.nums, dt.secondary)}>{fmtShort(h.createdAt)}</span>
-                          {' · '}
-                          <span className="font-medium">
-                            {orderStatusText(h.toStatus, t, h.toStatusLabel)}
-                          </span>
-                          {h.actorName ? (
-                            <span className="text-content-secondary"> · {h.actorName}</span>
-                          ) : null}
-                          {h.reason ? (
-                            <span className="text-content-secondary"> — {localizeStoredReason(h, t)}</span>
-                          ) : null}
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </section>
-                <section className="space-y-2">
-                  <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
-                    {t('orderDrawer.confirmation')}
-                  </h3>
-                  <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm">
-                    {(detail?.confirmationAttempts ?? []).length === 0 ? (
-                      <li className="text-content-secondary">{t('orderDrawer.noAttempts')}</li>
-                    ) : (
-                      detail!.confirmationAttempts!.map((a) => (
-                        <li key={a.id}>
-                          <span className={cn(dt.nums, dt.secondary)}>{fmtShort(a.createdAt)}</span>
-                          {' · '}
-                          <span className="font-medium">{confirmationOutcomeLabel(a.outcome, t)}</span>
-                          <span className="text-content-secondary"> · {a.agentName}</span>
-                          {a.reason ? (
-                            <span className="text-content-secondary"> — {a.reason}</span>
-                          ) : null}
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </section>
-                <section className="space-y-2">
-                  <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
-                    {t('orderDrawer.stockMovements')}
-                  </h3>
-                  <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm">
-                    {(detail?.stockMovements ?? []).length === 0 ? (
-                      <li className="text-content-secondary">{t('products.movements.empty')}</li>
-                    ) : (
-                      detail!.stockMovements!.map((m) => (
-                        <li key={m.id}>
-                          <span className={cn(dt.nums, dt.secondary)}>{fmtShort(m.createdAt)}</span>
-                          {' · '}
-                          <span className="font-medium">{movementTypeLabel(t, m.type)}</span>
-                          <span> {m.qty > 0 ? `+${m.qty}` : m.qty}</span>
-                          {m.variant?.title || m.variant?.sku ? (
-                            <span className="text-content-secondary">
-                              {' '}
-                              · {m.variant.title || m.variant.sku}
-                            </span>
-                          ) : null}
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </section>
-                {(detail?.shipmentEvents?.length ?? 0) > 0 ? (
-                  <section className="space-y-2">
-                    <h3 className="text-body-xs uppercase tracking-wide text-content-secondary">
-                      {t('orderDrawer.tracking')}
-                    </h3>
-                    <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-surface-border-subtle p-2 text-body-sm">
-                      {detail!.shipmentEvents!.map((e, i) => {
-                        const text = shipmentEventText(e, t)
-                        return (
-                          <li key={`${e.at}-${i}`} className="flex gap-2">
-                            <span className={cn('shrink-0', dt.nums, dt.secondary)}>{fmtShort(e.at)}</span>
-                            <span>
-                              <span className="font-medium">{text.label}</span>
-                              {text.detail ? (
-                                <span className="text-content-secondary"> — {text.detail}</span>
-                              ) : null}
-                            </span>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </section>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+                {order.internalId ? (
+                  <OrderHistoryTimeline orderId={order.internalId} canAddNote />
                 ) : null}
               </div>
             )}

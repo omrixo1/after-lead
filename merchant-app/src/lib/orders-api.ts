@@ -378,6 +378,31 @@ export function fetchOrderDetail(token: string, id: string) {
   return apiFetch<OrderDetail>(`/orders/${id}`, { token })
 }
 
+export type OrderTimelineFilter = 'all' | 'status' | 'call' | 'shipping' | 'stock' | 'note'
+
+export function fetchOrderTimeline(
+  token: string,
+  id: string,
+  opts: { cursor?: string | null; take?: number; filter?: OrderTimelineFilter } = {},
+) {
+  const q = new URLSearchParams()
+  if (opts.cursor) q.set('cursor', opts.cursor)
+  if (opts.take != null) q.set('take', String(opts.take))
+  if (opts.filter) q.set('filter', opts.filter)
+  const qs = q.toString()
+  return apiFetch<import('@/lib/activity-timeline-types').OrderTimelineResponse>(
+    `/orders/${id}/timeline${qs ? `?${qs}` : ''}`,
+    { token },
+  )
+}
+
+export function postOrderTimelineNote(token: string, id: string, body: string) {
+  return apiFetch<import('@/lib/activity-timeline-types').OrderTimelineResponse>(
+    `/orders/${id}/timeline/notes`,
+    { method: 'POST', token, body: JSON.stringify({ body }) },
+  )
+}
+
 export type OrderPhoneStats = { orders: number; delivered: number; returns: number }
 
 /** Aggregated counts for a customer phone (drawer Client card) — one query. */

@@ -63,6 +63,8 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
+import { ActivityTimeline } from '@/components/activity/ActivityTimeline'
+import type { ActivityTimelineItem } from '@/lib/activity-timeline-types'
 import {
   HrDisableAccessOnLeftDialog,
   HrEmployeeAccessCard,
@@ -1103,39 +1105,36 @@ export function HrEmployeeDrawer({
     </Card>
   )
 
-  const activityCard = (
-    <Card title={t('hr.employees.tab.history')}>
-      {!sheetEmployee || sheetEmployee.activityLog.length === 0 ? (
-        <p className="text-body-sm text-content-secondary">{t('hr.employees.activity.empty')}</p>
-      ) : (
-        <ol className="relative space-y-3 border-s border-surface-border-subtle ps-4">
-          {sheetEmployee.activityLog.map((a) => {
-            const meta = { ...(a.meta ?? {}) }
-            if (typeof meta.role === 'string') {
-              meta.role = t(`hr.employees.access.role.${meta.role}` as MessageKey)
-            }
-            if (typeof meta.status === 'string') {
-              meta.status = t(`hr.employees.status.${meta.status}` as MessageKey)
-            }
-            return (
-              <li key={a.id} className="relative">
-                <span
-                  aria-hidden
-                  className="absolute -start-[1.3rem] top-1.5 size-2 rounded-full bg-content-secondary"
-                />
-                <div className="text-body-sm font-medium text-content">
-                  {t(`hr.employees.activity.${a.kind}` as MessageKey, meta)}
-                </div>
-                <div className="text-body-xs text-content-secondary">
-                  {formatHrDate(a.at)} · {a.actorName}
-                </div>
-              </li>
-            )
-          })}
-        </ol>
-      )}
-    </Card>
-  )
+  const hrTimelineItems: ActivityTimelineItem[] = useMemo(() => {
+    if (!sheetEmployee) return []
+    return sheetEmployee.activityLog.map((a) => {
+      const meta: Record<string, string | number | boolean | null> = { ...(a.meta ?? {}) }
+      if (typeof meta.role === 'string') {
+        meta.role = t(`hr.employees.access.role.${meta.role}` as MessageKey)
+      }
+      if (typeof meta.status === 'string') {
+        meta.status = t(`hr.employees.status.${meta.status}` as MessageKey)
+      }
+      const tVars: Record<string, string | number> = {}
+      for (const [k, v] of Object.entries(meta)) {
+        if (v == null) continue
+        tVars[k] = typeof v === 'boolean' ? String(v) : v
+      }
+      const fallback = t(`hr.employees.activity.${a.kind}` as MessageKey, tVars)
+      return {
+        id: a.id,
+        at: a.at,
+        filter: 'hr' as const,
+        kind: a.kind,
+        icon: 'user' as const,
+        actorName: a.actorName,
+        actorUserId: null,
+        summaryKey: `hr.employees.activity.${a.kind}`,
+        summaryParams: meta,
+        fallback,
+      }
+    })
+  }, [sheetEmployee, t])
 
   const historyBody = (
     <div
@@ -1145,7 +1144,15 @@ export function HrEmployeeDrawer({
         narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px] items-start',
       )}
     >
-      <div className="space-y-3">{activityCard}</div>
+      <div className="min-h-0 rounded-xl bg-card p-3.5 shadow-[0_0_0_1px_rgba(0,0,0,0.07),0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
+        <ActivityTimeline
+          items={hrTimelineItems}
+          filter="hr"
+          onFilterChange={() => undefined}
+          filters={['hr']}
+          emptyKey="hr.employees.activity.empty"
+        />
+      </div>
       <div className="space-y-3">{historyCard}</div>
     </div>
   )

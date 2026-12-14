@@ -39,6 +39,7 @@ export const ACTIVITY_ACTION_CODES = [
   'order.lines_updated',
   'order.created',
   'order.label_printed',
+  'order.timeline_note',
   'shipping.label_scan',
   'stock.adjusted',
   'lot.closed',

@@ -49,8 +49,16 @@ import { SalesChannelsService } from '../sales-channels/sales-channels.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
 import { firstEnabledStageId } from './order-stages'
 import { dayOf, NOT_SCHEDULE_HELD } from './scheduled-delivery'
+import { ActivityLogService } from '../activity/activity-log.service'
 import { OrderTransitionService } from './order-transition.service'
 import type { ReturnLineDecision, TransitionSource } from './order-transition.types'
+import {
+  buildOrderTimelineItems,
+  countTimelineFilters,
+  filterTimelineItems,
+  paginateTimeline,
+  type TimelineFilter,
+} from './order-timeline'
 import { TN_GOVERNORATES } from './tn-governorates'
 
 const PAGE_SIZES = new Set([25, 50, 100])
@@ -261,6 +269,7 @@ export class OrdersService {
     @Optional()
     @Inject(forwardRef(() => KitCandidatesService))
     private readonly kitCandidates?: KitCandidatesService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   /**
@@ -764,6 +773,7 @@ export class OrdersService {
             callbackAt: true,
             nextStatus: true,
             agentUserId: true,
+            handleTimeMs: true,
             createdAt: true,
           },
         }),
@@ -948,6 +958,7 @@ export class OrdersService {
         nextStatus: a.nextStatus,
         agentUserId: a.agentUserId,
         agentName: actorName.get(a.agentUserId) ?? a.agentUserId.slice(0, 8),
+        handleTimeMs: a.handleTimeMs,
         createdAt: a.createdAt.toISOString(),
       })),
       manifest,
@@ -977,6 +988,183 @@ export class OrdersService {
         ),
       ],
     }
+  }
+
+  /**
+   * Unified Historique feed (status + calls + shipping + stock + notes),
+   * deduped / collapsed, cursor-paginated.
+   */
+  async getTimeline(
+    tenantId: string,
+    orderId: string,
+    opts: { cursor?: string | null; take?: number; filter?: TimelineFilter } = {},
+  ) {
+    const exists = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: { id: true, externalNumber: true },
+    })
+    if (!exists) throw new NotFoundException('Commande introuvable')
+
+    const detail = await this.getById(tenantId, orderId)
+
+    const activityNotes: Array<{
+      id: string
+      occurredAt: string
+      action: string
+      actorUserId: string | null
+      actorName: string | null
+      description: string
+      summaryKey: string | null
+      summaryParams: Record<string, unknown> | null
+      metadata?: unknown
+    }> = []
+    const activityStatus: typeof activityNotes = []
+
+    if (this.activity) {
+      const listed = await this.activity.list(tenantId, {
+        entityType: 'Order',
+        entityId: orderId,
+        take: 100,
+        page: 1,
+      })
+      for (const row of listed.items) {
+        const mapped = {
+          id: row.id,
+          occurredAt: row.occurredAt,
+          action: row.action,
+          actorUserId: row.actorUserId,
+          actorName: row.actorName,
+          description: row.description,
+          summaryKey: row.summaryKey,
+          summaryParams: (row.summaryParams as Record<string, unknown> | null) ?? null,
+          metadata: (row as { metadata?: unknown }).metadata,
+        }
+        if (row.action === 'order.timeline_note') activityNotes.push(mapped)
+        else if (row.action === 'order.status_changed') activityStatus.push(mapped)
+      }
+    }
+
+    const attempts = (detail.confirmationAttempts ?? []) as Array<{
+      id: string
+      outcome: string
+      reason: string | null
+      callbackAt: string | null
+      nextStatus: string | null
+      agentUserId: string
+      agentName: string
+      handleTimeMs?: number | null
+      createdAt: string
+    }>
+    const chronological = [...attempts].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    )
+    const indexById = new Map(chronological.map((a, i) => [a.id, i + 1]))
+
+    const merged = buildOrderTimelineItems({
+      statusHistory: (detail.statusHistory ?? []).map((h) => ({
+        id: h.id,
+        fromStatus: h.fromStatus,
+        toStatus: h.toStatus,
+        actorUserId: h.actorUserId,
+        actorName: h.actorName,
+        reason: h.reason,
+        reasonCode: h.reasonCode ?? null,
+        createdAt: h.createdAt,
+      })),
+      confirmationAttempts: attempts.map((a) => ({
+        ...a,
+        handleTimeMs: a.handleTimeMs ?? null,
+        attemptIndex: indexById.get(a.id) ?? null,
+      })),
+      stockMovements: (detail.stockMovements ?? []).map((m) => ({
+        id: m.id,
+        type: m.type,
+        qty: m.qty,
+        actorUserId: m.actorUserId,
+        actorName: m.actorName,
+        createdAt: m.createdAt,
+        warehouse: m.warehouse,
+        variant: m.variant,
+      })),
+      shipmentEvents: (detail.shipmentEvents ?? []).map((e) => ({
+        at: e.at,
+        kind: e.kind,
+        label: e.label,
+        detail: e.detail ?? null,
+        status: e.status,
+        code: e.code,
+        count: e.count,
+        tracking: e.tracking,
+      })),
+      activityNotes,
+      activityStatus,
+    })
+
+    const counts = countTimelineFilters(merged)
+    const filter = opts.filter ?? 'all'
+    const filtered = filterTimelineItems(merged, filter)
+    const page = paginateTimeline(filtered, { cursor: opts.cursor, take: opts.take ?? 30 })
+
+    return {
+      items: page.items,
+      nextCursor: page.nextCursor,
+      counts,
+      filter,
+      take: opts.take ?? 30,
+    }
+  }
+
+  async addTimelineNote(args: {
+    tenantId: string
+    orderId: string
+    body: string
+    actorUserId: string
+    actorName?: string | null
+    actorRole?: string | null
+    ip?: string | null
+    userAgent?: string | null
+  }) {
+    const text = args.body.trim()
+    if (!text) throw new BadRequestException(apiMessage('common.required', { field: 'body' }))
+    if (text.length > 2000) {
+      throw new BadRequestException(apiMessage('common.invalid', { field: 'body' }))
+    }
+    const order = await this.prisma.order.findFirst({
+      where: { id: args.orderId, tenantId: args.tenantId },
+      select: { id: true, externalNumber: true },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!this.activity) {
+      throw new BadRequestException('Journal d’activité indisponible')
+    }
+    let actorName = args.actorName ?? null
+    if (!actorName) {
+      const u = await this.prisma.user.findUnique({
+        where: { id: args.actorUserId },
+        select: { fullName: true, email: true },
+      })
+      actorName = u?.fullName?.trim() || u?.email || null
+    }
+    await this.activity.record({
+      tenantId: args.tenantId,
+      action: 'order.timeline_note',
+      actorUserId: args.actorUserId,
+      actorName,
+      actorRole: args.actorRole ?? null,
+      entityType: 'Order',
+      entityId: order.id,
+      entityRef: order.externalNumber,
+      category: 'orders',
+      summaryKey: 'activity.action.order.timeline_note',
+      summaryParams: { body: text },
+      description: text,
+      metadata: { body: text },
+      ip: args.ip,
+      userAgent: args.userAgent,
+      method: 'POST',
+      path: `/orders/${order.id}/timeline/notes`,
+    })
+    return this.getTimeline(args.tenantId, args.orderId, { take: 30, filter: 'all' })
   }
 
   async updateStatus(args: {
