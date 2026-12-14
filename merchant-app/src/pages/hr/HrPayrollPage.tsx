@@ -15,6 +15,7 @@ import {
 import {
   AnimatedTabs,
   Button,
+  DataTableMoney,
   EmptyState,
   IndexTable as DataTable,
   SkeletonTable,
@@ -283,13 +284,27 @@ function PayrollRunView({ runId }: { runId: string }) {
         id: 'employee',
         header: t('hr.payroll.col.employee'),
         secondary: false,
+        hasSubtitle: true,
+        className: 'max-w-[12rem]',
         cell: (r) => (
-          <div className="min-w-0">
-            <div className={cn('font-medium', r.excluded && 'line-through opacity-60')}>
+          <div className="min-w-0 max-w-[12rem]">
+            <div
+              className={cn(
+                'truncate font-medium',
+                r.excluded && 'line-through opacity-60',
+              )}
+              title={r.employeeName}
+            >
               {r.employeeName}
             </div>
             {r.lastRecalc && r.lastRecalc.beforeNet !== r.lastRecalc.afterNet ? (
-              <div className="text-label-sm text-caution-strong">
+              <div
+                className="truncate text-label-sm text-caution-strong"
+                title={t('hr.payroll.recalcBanner', {
+                  before: millimesToLabel(r.lastRecalc.beforeNet),
+                  after: millimesToLabel(r.lastRecalc.afterNet),
+                })}
+              >
                 {t('hr.payroll.recalcBanner', {
                   before: millimesToLabel(r.lastRecalc.beforeNet),
                   after: millimesToLabel(r.lastRecalc.afterNet),
@@ -309,37 +324,51 @@ function PayrollRunView({ runId }: { runId: string }) {
         id: 'mode',
         header: t('hr.payroll.col.mode'),
         secondary: false,
-        cell: (r) => t(hrPaymentModeKey(r.paymentMode)),
+        cell: (r) => (
+          <span className="whitespace-nowrap">{t(hrPaymentModeKey(r.paymentMode))}</span>
+        ),
       },
       {
         id: 'gross',
-        header: t('hr.payroll.col.gross'),
+        header: t('hr.payroll.col.grossTnd'),
         align: 'end',
         secondary: false,
-        cell: (r) => <span className="tabular-nums">{money(t, r.grossMillimes)}</span>,
+        cell: (r) => <DataTableMoney amount={r.grossMillimes / 1000} />,
       },
       {
         id: 'irpp',
-        header: t('hr.payroll.col.irpp'),
+        header: t('hr.payroll.col.irppTnd'),
         align: 'end',
         secondary: false,
-        cell: (r) => <span className="tabular-nums">{money(t, r.irppMillimes)}</span>,
+        cell: (r) => <DataTableMoney amount={r.irppMillimes / 1000} />,
       },
       {
         id: 'css',
-        header: t('hr.payroll.col.css'),
+        header: t('hr.payroll.col.cssTnd'),
         align: 'end',
         secondary: false,
-        cell: (r) => <span className="tabular-nums">{money(t, r.cssMillimes)}</span>,
+        cell: (r) => <DataTableMoney amount={r.cssMillimes / 1000} />,
       },
       {
         id: 'net',
-        header: t('hr.payroll.col.netPay'),
+        header: t('hr.payroll.col.netPayTnd'),
         align: 'end',
         secondary: false,
-        cell: (r) => (
-          <span className="tabular-nums font-medium">{money(t, r.netMillimes)}</span>
-        ),
+        primary: true,
+        cell: (r) => <DataTableMoney amount={r.netMillimes / 1000} className="font-medium" />,
+      },
+      {
+        id: 'cnss',
+        header: t('hr.payroll.col.cnssTnd'),
+        align: 'end',
+        secondary: false,
+        cell: (r) => <DataTableMoney amount={r.cnssEmployeeMillimes / 1000} />,
+      },
+      {
+        id: 'status',
+        header: t('hr.payroll.col.status'),
+        secondary: false,
+        cell: (r) => <RunStatusBadge status={r.status} />,
       },
       {
         id: 'contract',
@@ -352,61 +381,17 @@ function PayrollRunView({ runId }: { runId: string }) {
         header: t('hr.payroll.col.daysWorked'),
         align: 'end',
         secondary: true,
-        cell: (r) => <span className="tabular-nums">{r.daysWorked}</span>,
+        cell: (r) => <span className="tabular-nums whitespace-nowrap">{r.daysWorked}</span>,
       },
       {
         id: 'abs',
         header: t('hr.payroll.col.absences'),
         align: 'end',
         secondary: true,
-        cell: (r) => <span className="tabular-nums">{r.absenceDays}</span>,
-      },
-      {
-        id: 'cnss',
-        header: t('hr.payroll.col.cnss'),
-        align: 'end',
-        secondary: true,
-        cell: (r) => (
-          <span className="tabular-nums">{money(t, r.cnssEmployeeMillimes)}</span>
-        ),
-      },
-      {
-        id: 'status',
-        header: t('hr.payroll.col.status'),
-        secondary: true,
-        cell: (r) => <RunStatusBadge status={r.status} />,
-      },
-      {
-        id: 'payPerson',
-        header: '',
-        secondary: true,
-        cell: (r) =>
-          locked && r.status !== 'PAID' && !r.excluded ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={(e) => {
-                e.stopPropagation()
-                void adapter
-                  .markPayrollRunPaid(runId, {
-                    paidAt: new Date().toISOString(),
-                    payslipIds: [r.id],
-                    chequeNumber: r.paymentMode === 'CHEQUE' ? 'CHQ-DEMO' : null,
-                  })
-                  .then(() => {
-                    invalidate()
-                    toast.success(t('hr.payroll.markedPaid'))
-                  })
-                  .catch((err: Error) => toast.error(err.message || t('hr.payroll.error')))
-              }}
-            >
-              {t('hr.payroll.action.payPerson')}
-            </Button>
-          ) : null,
+        cell: (r) => <span className="tabular-nums whitespace-nowrap">{r.absenceDays}</span>,
       },
     ],
-    [t, locked, adapter, runId],
+    [t],
   )
 
   if (isPending && !data) {
@@ -557,6 +542,7 @@ function PayrollRunView({ runId }: { runId: string }) {
           columns={columns}
           rowKey={(r) => r.id}
           pageSize={50}
+          collapseBelow={1440}
           onRowClick={(r) => setPayslip(r)}
           aria-label={t('hr.payroll.runTitle', { month })}
         />
@@ -595,19 +581,15 @@ function PayrollRunView({ runId }: { runId: string }) {
         }}
         onMarkPaid={
           locked
-            ? (payslipId) => {
-                const row = data.lines.find((l) => l.id === payslipId)
-                void adapter
-                  .markPayrollRunPaid(runId, {
-                    paidAt: new Date().toISOString(),
-                    payslipIds: [payslipId],
-                    chequeNumber: row?.paymentMode === 'CHEQUE' ? 'CHQ-DEMO' : null,
-                  })
-                  .then(() => {
-                    invalidate()
-                    toast.success(t('hr.payroll.markedPaid'))
-                  })
-                  .catch((err: Error) => toast.error(err.message || t('hr.payroll.error')))
+            ? async (payslipId, input) => {
+                await adapter.markPayrollRunPaid(runId, {
+                  paidAt: input.paidAt,
+                  paymentMode: input.paymentMode,
+                  payslipIds: [payslipId],
+                  chequeNumber: input.chequeNumber ?? null,
+                })
+                invalidate()
+                toast.success(t('hr.payroll.markedPaid'))
               }
             : undefined
         }

@@ -88,12 +88,17 @@ export function HrPayslipDrawer({
   editable?: boolean
   versionHistory?: HrPayslipLine[]
   onSave?: (payslipId: string, patch: PatchHrPayslipInput) => Promise<void>
-  onMarkPaid?: (payslipId: string) => void
+  onMarkPaid?: (
+    payslipId: string,
+    input: { paidAt: string; paymentMode: HrPaymentMode; chequeNumber?: string | null },
+  ) => Promise<void> | void
 }) {
   const { t } = useI18n()
   const narrow = useBelow900()
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [paying, setPaying] = useState(false)
+  const [payFormOpen, setPayFormOpen] = useState(false)
   const [viewVersion, setViewVersion] = useState<HrPayslipLine | null>(null)
   const [daysWorked, setDaysWorked] = useState('')
   const [absenceDays, setAbsenceDays] = useState('')
@@ -110,10 +115,14 @@ export function HrPayslipDrawer({
   const [manualAmount, setManualAmount] = useState('')
   const [manualCnss, setManualCnss] = useState(false)
   const [manualTaxable, setManualTaxable] = useState(false)
+  const [paidAt, setPaidAt] = useState(() => new Date().toISOString().slice(0, 10))
+  const [payMode, setPayMode] = useState<HrPaymentMode>('TRANSFER')
+  const [chequeNumber, setChequeNumber] = useState('')
 
   useEffect(() => {
     if (!line) return
     setEditing(false)
+    setPayFormOpen(false)
     setViewVersion(null)
     setDaysWorked(String(line.daysWorked))
     setAbsenceDays(String(line.absenceDays))
@@ -124,7 +133,10 @@ export function HrPayslipDrawer({
     setAdvances(millimesToLabel(line.advancesMillimes))
     setLoan(millimesToLabel(line.loanRepayMillimes))
     setPaymentMode(line.paymentMode)
+    setPayMode(line.paymentMode)
     setInvoiceRef(line.invoiceRef ?? '')
+    setChequeNumber(line.chequeNumber ?? '')
+    setPaidAt(new Date().toISOString().slice(0, 10))
     setManualLabel('')
     setManualAmount('')
   }, [line])
@@ -184,6 +196,27 @@ export function HrPayslipDrawer({
       return
     }
     toast.success(t('hr.payroll.phase2Tooltip'))
+  }
+
+  async function confirmMarkPaid() {
+    if (!onMarkPaid || !line) return
+    if (payMode === 'CHEQUE' && !chequeNumber.trim()) {
+      toast.error(t('hr.payroll.chequeNumber'))
+      return
+    }
+    setPaying(true)
+    try {
+      await onMarkPaid(line.id, {
+        paidAt: new Date(paidAt).toISOString(),
+        paymentMode: payMode,
+        chequeNumber: payMode === 'CHEQUE' ? chequeNumber.trim() : null,
+      })
+      setPayFormOpen(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('hr.payroll.error'))
+    } finally {
+      setPaying(false)
+    }
   }
 
   return (
@@ -422,6 +455,59 @@ export function HrPayslipDrawer({
           ) : null}
         </div>
 
+        {payFormOpen && onMarkPaid && line.status !== 'PAID' && !line.excluded ? (
+          <div className="shrink-0 space-y-3 border-t border-surface-border-subtle bg-card px-4 py-3 sm:px-6">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <HrField label={t('hr.payroll.paidDate')}>
+                <input
+                  type="date"
+                  className={hrInputClass()}
+                  value={paidAt}
+                  onChange={(e) => setPaidAt(e.target.value)}
+                />
+              </HrField>
+              <HrField label={t('hr.payroll.paymentMode')}>
+                <select
+                  className={hrInputClass()}
+                  value={payMode}
+                  onChange={(e) => setPayMode(e.target.value as HrPaymentMode)}
+                >
+                  <option value="TRANSFER">{t('hr.payroll.mode.TRANSFER')}</option>
+                  <option value="CASH">{t('hr.payroll.mode.CASH')}</option>
+                  <option value="CHEQUE">{t('hr.payroll.mode.CHEQUE')}</option>
+                </select>
+              </HrField>
+              {payMode === 'CHEQUE' ? (
+                <HrField label={t('hr.payroll.chequeNumber')} className="sm:col-span-2">
+                  <input
+                    className={hrInputClass()}
+                    value={chequeNumber}
+                    onChange={(e) => setChequeNumber(e.target.value)}
+                  />
+                </HrField>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <UiButton
+                type="button"
+                variant="secondary"
+                className="rounded-full"
+                onClick={() => setPayFormOpen(false)}
+              >
+                {t('hr.payroll.cancel')}
+              </UiButton>
+              <UiButton
+                type="button"
+                className="rounded-full"
+                disabled={paying}
+                onClick={() => void confirmMarkPaid()}
+              >
+                {t('hr.payroll.action.payPerson')}
+              </UiButton>
+            </div>
+          </div>
+        ) : null}
+
         <footer className="flex h-auto min-h-14 shrink-0 flex-wrap items-center gap-2 border-t border-surface-border-subtle bg-card px-4 py-3 sm:px-6">
           {!readOnly ? (
             <UiButton
@@ -456,7 +542,7 @@ export function HrPayslipDrawer({
             <UiButton
               type="button"
               className="rounded-full"
-              onClick={() => onMarkPaid(line.id)}
+              onClick={() => setPayFormOpen(true)}
             >
               {t('hr.payroll.action.payPerson')}
             </UiButton>

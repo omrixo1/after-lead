@@ -17,3 +17,8 @@ export function useMediaQuery(query: string): boolean {
 export function useBelow900(): boolean {
   return useMediaQuery('(max-width: 899px)')
 }
+
+/** Wider lists (e.g. HR payroll) collapse secondary columns below 1440 px. */
+export function useBelow1440(): boolean {
+  return useMediaQuery('(max-width: 1439px)')
+}

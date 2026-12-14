@@ -10,7 +10,7 @@ import { Button } from '../components/button'
 import { Checkbox } from '../components/checkbox'
 import { SkeletonBar } from '../components/skeleton'
 import { useUiStrings } from '../components/ui-strings'
-import { useBelow900 } from '../hooks/use-media-query'
+import { useBelow1440, useBelow900 } from '../hooks/use-media-query'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../primitives/sheet'
 import { surface } from '../theme/tokens'
 
@@ -41,8 +41,9 @@ export type DataTableColumn<T> = {
   /** Bold / primary metric column. */
   primary?: boolean
   /**
-   * Below 900 px this column leaves the table and appears in the expandable row / drawer.
-   * Defaults to true for columns after the first three when unset.
+   * Below the table `collapseBelow` breakpoint this column leaves the table and
+   * appears in the expandable row / drawer. Defaults to true for columns after
+   * the first three when unset.
    */
   secondary?: boolean
   /** When true, row uses 52 px height if any cell in the row has a subtitle layout. */
@@ -90,6 +91,11 @@ export type DataTableProps<T> = {
   onSortChange?: (next: { id: string; dir: 'asc' | 'desc' } | null) => void
   /** Per-row `<tr>` class (e.g. scan verification tones). */
   rowClassName?: (row: T) => string | undefined
+  /**
+   * Viewport width at which `secondary` columns move into the row drawer.
+   * Default `900` (matches most IndexTables); use `1440` for wide payroll grids.
+   */
+  collapseBelow?: 900 | 1440
 }
 
 type SortState = { id: string; dir: 'asc' | 'desc' } | null
@@ -119,7 +125,12 @@ export function DataTableMoney({
   const parts = formatMoneyParts(amount, currency)
   if (!parts) return <span className={cn('tabular-nums text-content-secondary', className)}>—</span>
   return (
-    <span className={cn('inline-flex items-baseline justify-end gap-1 tabular-nums', className)}>
+    <span
+      className={cn(
+        'inline-flex items-baseline justify-end gap-1 whitespace-nowrap tabular-nums',
+        className,
+      )}
+    >
       <span className="text-content">{parts.body}</span>
       <span className="text-body-xs text-content-secondary">{parts.currency}</span>
     </span>
@@ -239,6 +250,7 @@ export function IndexTable<T>({
   sort: sortControlled,
   onSortChange,
   rowClassName,
+  collapseBelow = 900,
 }: DataTableProps<T>) {
   const strings = useUiStrings()
   const [sortLocal, setSortLocal] = useState<SortState>(null)
@@ -250,7 +262,9 @@ export function IndexTable<T>({
   const [page, setPage] = useState(0)
   const [openRow, setOpenRow] = useState<T | null>(null)
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
-  const narrow = useBelow900()
+  const below900 = useBelow900()
+  const below1440 = useBelow1440()
+  const narrow = collapseBelow === 1440 ? below1440 : below900
   const isTop = variant === 'top'
   const effectivePageSize = isTop && rows.length <= 10 ? Math.max(rows.length, 1) : pageSize
 
@@ -530,13 +544,13 @@ export function IndexTable<T>({
                         <td
                           key={col.id}
                           className={cn(
-                            'px-3 tabular-nums',
+                            'px-3 tabular-nums whitespace-nowrap',
                             col.align === 'end' ? 'text-end' : 'text-start',
                             isPrimary && 'font-medium',
                             col.className,
                           )}
                         >
-                          <span className="block">{col.cell(row)}</span>
+                          <span className="block min-w-0 max-w-full">{col.cell(row)}</span>
                           {showShare ? <ShareBar share={share!} /> : null}
                         </td>
                       )
