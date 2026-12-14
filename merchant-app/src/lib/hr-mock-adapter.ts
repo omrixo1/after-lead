@@ -650,6 +650,7 @@ export function createHrMockAdapter(): HrAdapter {
       isHeadOfHousehold: emp?.isHeadOfHousehold,
       childrenCount: emp?.childrenCount,
       allowances: emp?.indemnities.map((i) => ({
+        label: i.label,
         amountMillimes: i.amountMillimes,
         cnssSubject: i.cnssSubject,
         taxable: i.taxable,
@@ -1012,6 +1013,7 @@ export function createHrMockAdapter(): HrAdapter {
           isHeadOfHousehold: e.isHeadOfHousehold,
           childrenCount: e.childrenCount,
           allowances: e.indemnities.map((i) => ({
+            label: i.label,
             amountMillimes: i.amountMillimes,
             cnssSubject: i.cnssSubject,
             taxable: i.taxable,
@@ -1275,6 +1277,7 @@ export function createHrMockAdapter(): HrAdapter {
         isHeadOfHousehold: e.isHeadOfHousehold,
         childrenCount: e.childrenCount,
         allowances: e.indemnities.map((i) => ({
+          label: i.label,
           amountMillimes: i.amountMillimes,
           cnssSubject: i.cnssSubject,
           taxable: i.taxable,

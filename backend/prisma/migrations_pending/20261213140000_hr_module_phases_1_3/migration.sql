@@ -191,7 +191,7 @@ ALTER TABLE "HrEmploymentContract"
 ALTER TABLE "HrEmploymentContract" DROP CONSTRAINT IF EXISTS "HrEmploymentContract_employeeId_fkey";
 ALTER TABLE "HrEmploymentContract"
   ADD CONSTRAINT "HrEmploymentContract_employeeId_fkey"
-  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "HrEmploymentContract" DROP CONSTRAINT IF EXISTS "HrEmploymentContract_warehouseId_fkey";
 ALTER TABLE "HrEmploymentContract"
   ADD CONSTRAINT "HrEmploymentContract_warehouseId_fkey"
@@ -240,7 +240,7 @@ ALTER TABLE "HrEmployeeDocument"
 ALTER TABLE "HrEmployeeDocument" DROP CONSTRAINT IF EXISTS "HrEmployeeDocument_employeeId_fkey";
 ALTER TABLE "HrEmployeeDocument"
   ADD CONSTRAINT "HrEmployeeDocument_employeeId_fkey"
-  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- ── Payroll parameter sets (unique per tenant + effectiveFrom) ──────
 -- overtimeRulesJson: bands + majorations (bps).
@@ -360,7 +360,7 @@ ALTER TABLE "HrLeaveRequest"
 ALTER TABLE "HrLeaveRequest" DROP CONSTRAINT IF EXISTS "HrLeaveRequest_employeeId_fkey";
 ALTER TABLE "HrLeaveRequest"
   ADD CONSTRAINT "HrLeaveRequest_employeeId_fkey"
-  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "HrLeaveRequest" DROP CONSTRAINT IF EXISTS "HrLeaveRequest_leaveTypeId_fkey";
 ALTER TABLE "HrLeaveRequest"
   ADD CONSTRAINT "HrLeaveRequest_leaveTypeId_fkey"
@@ -424,7 +424,7 @@ ALTER TABLE "HrLeaveLedger"
 ALTER TABLE "HrLeaveLedger" DROP CONSTRAINT IF EXISTS "HrLeaveLedger_employeeId_fkey";
 ALTER TABLE "HrLeaveLedger"
   ADD CONSTRAINT "HrLeaveLedger_employeeId_fkey"
-  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "HrLeaveLedger" DROP CONSTRAINT IF EXISTS "HrLeaveLedger_leaveTypeId_fkey";
 ALTER TABLE "HrLeaveLedger"
   ADD CONSTRAINT "HrLeaveLedger_leaveTypeId_fkey"
@@ -510,7 +510,7 @@ ALTER TABLE "HrTaskEarning"
 ALTER TABLE "HrTaskEarning" DROP CONSTRAINT IF EXISTS "HrTaskEarning_employeeId_fkey";
 ALTER TABLE "HrTaskEarning"
   ADD CONSTRAINT "HrTaskEarning_employeeId_fkey"
-  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "HrTaskEarning" DROP CONSTRAINT IF EXISTS "HrTaskEarning_ruleId_fkey";
 ALTER TABLE "HrTaskEarning"
   ADD CONSTRAINT "HrTaskEarning_ruleId_fkey"
@@ -612,7 +612,7 @@ ALTER TABLE "HrPayslip"
 ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_runId_fkey";
 ALTER TABLE "HrPayslip"
   ADD CONSTRAINT "HrPayslip_runId_fkey"
-  FOREIGN KEY ("runId") REFERENCES "HrPayrollRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("runId") REFERENCES "HrPayrollRun"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "HrPayslip" DROP CONSTRAINT IF EXISTS "HrPayslip_employeeId_fkey";
 ALTER TABLE "HrPayslip"
   ADD CONSTRAINT "HrPayslip_employeeId_fkey"
@@ -689,7 +689,7 @@ ALTER TABLE "HrAdvance"
 ALTER TABLE "HrAdvance" DROP CONSTRAINT IF EXISTS "HrAdvance_employeeId_fkey";
 ALTER TABLE "HrAdvance"
   ADD CONSTRAINT "HrAdvance_employeeId_fkey"
-  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("employeeId") REFERENCES "HrEmployee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 CREATE TABLE IF NOT EXISTS "HrAdvanceInstallment" (
     "id" TEXT NOT NULL,

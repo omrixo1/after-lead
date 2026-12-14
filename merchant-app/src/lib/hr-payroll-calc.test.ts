@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { computePayslip } from '@/lib/hr-payroll-calc'
+import { buildPayslipLine, computePayslip } from '@/lib/hr-payroll-calc'
 import { HR_PAYROLL_PARAMS_2026 } from '@/lib/hr-payroll-params'
 
 const P = HR_PAYROLL_PARAMS_2026
@@ -197,5 +197,64 @@ describe('hr payroll calc (2026 parameter set)', () => {
     expect(r.foprolos).toBe(8_308)
     expect(r.employerCharges).toBe(158_428)
     expect(r.parameterSnapshot.effectiveFrom).toBe('2026-01-01')
+  })
+
+  it('linesJson uses unique codes and real indemnity labels (no generic Indemnité)', () => {
+    const line = buildPayslipLine({
+      id: 'psl_test',
+      runId: 'run_test',
+      employeeId: 'emp_test',
+      employeeName: 'Test',
+      contractType: 'CDI',
+      payRegime: 'SALARIE',
+      paymentMode: 'TRANSFER',
+      jobTitle: 'Agent',
+      startDate: '2024-01-01',
+      profile: {
+        cinMasked: '••••',
+        cnssMasked: '•••',
+        category: 'Non-cadre',
+        workRegimeHours: 40,
+        transportIndemnityMillimes: 50_000,
+        presenceBonusMillimes: 30_000,
+      },
+      baseSalaryMillimes: 1_200_000,
+      daysWorked: 22,
+      absenceDays: 0,
+      unpaidAbsenceMillimes: 0,
+      overtimeMillimes: 0,
+      variablePrimesMillimes: 0,
+      exceptionalBonusMillimes: 0,
+      advancesMillimes: 0,
+      loanRepayMillimes: 0,
+      status: 'CALCULATED',
+      params: P,
+      isHeadOfHousehold: true,
+      childrenCount: 2,
+      allowances: [
+        {
+          label: 'Transport',
+          amountMillimes: 50_000,
+          cnssSubject: false,
+          taxable: false,
+          kind: 'transport',
+        },
+        {
+          label: 'Présence',
+          amountMillimes: 30_000,
+          cnssSubject: true,
+          taxable: true,
+          kind: 'presence',
+        },
+      ],
+    })
+    const codes = line.linesJson.map((l) => l.code)
+    expect(new Set(codes).size).toBe(codes.length)
+    expect(line.linesJson.some((l) => /indemnité/i.test(l.label))).toBe(false)
+    expect(line.linesJson.some((l) => l.label === 'Transport')).toBe(true)
+    expect(line.linesJson.some((l) => l.label === 'Présence')).toBe(true)
+    const retenueCodes = line.linesJson.filter((l) => l.kind === 'RETENUE').map((l) => l.code)
+    expect(retenueCodes).toEqual(expect.arrayContaining(['CNSS_S', 'IRPP', 'CSS']))
+    expect(new Set(retenueCodes).size).toBe(retenueCodes.length)
   })
 })

@@ -107,8 +107,50 @@ function currentPeriodMonth() {
 function SummaryCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
-      <p className="text-body-sm text-content-secondary">{label}</p>
+      <p className="truncate whitespace-nowrap text-body-sm text-content-secondary" title={label}>
+        {label}
+      </p>
       <p className="mt-1 text-heading-md tabular-nums text-content">{value}</p>
+    </div>
+  )
+}
+
+function ModeSummaryCard({
+  label,
+  transfer,
+  cash,
+  cheque,
+  transferLabel,
+  cashLabel,
+  chequeLabel,
+}: {
+  label: string
+  transfer: string
+  cash: string
+  cheque: string
+  transferLabel: string
+  cashLabel: string
+  chequeLabel: string
+}) {
+  return (
+    <div className="rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+      <p className="truncate whitespace-nowrap text-body-sm text-content-secondary" title={label}>
+        {label}
+      </p>
+      <ul className="mt-1 space-y-0.5 text-body-sm tabular-nums text-content">
+        <li className="flex justify-between gap-2 whitespace-nowrap">
+          <span className="text-content-secondary">{transferLabel}</span>
+          <span>{transfer}</span>
+        </li>
+        <li className="flex justify-between gap-2 whitespace-nowrap">
+          <span className="text-content-secondary">{cashLabel}</span>
+          <span>{cash}</span>
+        </li>
+        <li className="flex justify-between gap-2 whitespace-nowrap">
+          <span className="text-content-secondary">{chequeLabel}</span>
+          <span>{cheque}</span>
+        </li>
+      </ul>
     </div>
   )
 }
@@ -240,6 +282,7 @@ function PayrollRunView({ runId }: { runId: string }) {
       {
         id: 'employee',
         header: t('hr.payroll.col.employee'),
+        secondary: false,
         cell: (r) => (
           <div className="min-w-0">
             <div className={cn('font-medium', r.excluded && 'line-through opacity-60')}>
@@ -259,60 +302,84 @@ function PayrollRunView({ runId }: { runId: string }) {
       {
         id: 'regime',
         header: t('hr.payroll.col.regime'),
+        secondary: false,
         cell: (r) => <HrPayRegimeBadge regime={r.payRegime} />,
       },
       {
         id: 'mode',
         header: t('hr.payroll.col.mode'),
+        secondary: false,
         cell: (r) => t(hrPaymentModeKey(r.paymentMode)),
+      },
+      {
+        id: 'gross',
+        header: t('hr.payroll.col.gross'),
+        align: 'end',
+        secondary: false,
+        cell: (r) => <span className="tabular-nums">{money(t, r.grossMillimes)}</span>,
+      },
+      {
+        id: 'irpp',
+        header: t('hr.payroll.col.irpp'),
+        align: 'end',
+        secondary: false,
+        cell: (r) => <span className="tabular-nums">{money(t, r.irppMillimes)}</span>,
+      },
+      {
+        id: 'css',
+        header: t('hr.payroll.col.css'),
+        align: 'end',
+        secondary: false,
+        cell: (r) => <span className="tabular-nums">{money(t, r.cssMillimes)}</span>,
+      },
+      {
+        id: 'net',
+        header: t('hr.payroll.col.netPay'),
+        align: 'end',
+        secondary: false,
+        cell: (r) => (
+          <span className="tabular-nums font-medium">{money(t, r.netMillimes)}</span>
+        ),
       },
       {
         id: 'contract',
         header: t('hr.payroll.col.contract'),
+        secondary: true,
         cell: (r) => t(hrContractKey(r.contractType)),
       },
       {
         id: 'days',
         header: t('hr.payroll.col.daysWorked'),
         align: 'end',
+        secondary: true,
         cell: (r) => <span className="tabular-nums">{r.daysWorked}</span>,
       },
       {
         id: 'abs',
         header: t('hr.payroll.col.absences'),
         align: 'end',
+        secondary: true,
         cell: (r) => <span className="tabular-nums">{r.absenceDays}</span>,
-      },
-      {
-        id: 'gross',
-        header: t('hr.payroll.col.gross'),
-        align: 'end',
-        cell: (r) => <span className="tabular-nums">{money(t, r.grossMillimes)}</span>,
       },
       {
         id: 'cnss',
         header: t('hr.payroll.col.cnss'),
         align: 'end',
+        secondary: true,
         cell: (r) => (
           <span className="tabular-nums">{money(t, r.cnssEmployeeMillimes)}</span>
         ),
       },
       {
-        id: 'net',
-        header: t('hr.payroll.col.netPay'),
-        align: 'end',
-        cell: (r) => (
-          <span className="tabular-nums font-medium">{money(t, r.netMillimes)}</span>
-        ),
-      },
-      {
         id: 'status',
         header: t('hr.payroll.col.status'),
+        secondary: true,
         cell: (r) => <RunStatusBadge status={r.status} />,
       },
       {
         id: 'payPerson',
         header: '',
+        secondary: true,
         cell: (r) =>
           locked && r.status !== 'PAID' && !r.excluded ? (
             <Button
@@ -371,7 +438,7 @@ function PayrollRunView({ runId }: { runId: string }) {
         </div>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <SummaryCard label={t('hr.payroll.kpi.gross')} value={money(t, data.summary.grossMillimes)} />
         <SummaryCard
           label={t('hr.payroll.kpi.salaried')}
@@ -381,22 +448,19 @@ function PayrollRunView({ runId }: { runId: string }) {
           label={t('hr.payroll.kpi.prestataires')}
           value={money(t, data.summary.prestataireNetMillimes)}
         />
-        <SummaryCard label={t('hr.payroll.kpi.net')} value={money(t, data.summary.netMillimes)} />
-        <SummaryCard
-          label={t('hr.payroll.kpi.modeTransfer')}
-          value={money(t, data.summary.byPaymentMode.TRANSFER)}
-        />
-        <SummaryCard
-          label={t('hr.payroll.kpi.modeCash')}
-          value={money(t, data.summary.byPaymentMode.CASH)}
-        />
-        <SummaryCard
-          label={t('hr.payroll.kpi.modeCheque')}
-          value={money(t, data.summary.byPaymentMode.CHEQUE)}
-        />
         <SummaryCard
           label={t('hr.payroll.kpi.employer')}
           value={money(t, data.summary.employerChargesMillimes)}
+        />
+        <SummaryCard label={t('hr.payroll.kpi.net')} value={money(t, data.summary.netMillimes)} />
+        <ModeSummaryCard
+          label={t('hr.payroll.kpi.byMode')}
+          transferLabel={t('hr.payroll.mode.TRANSFER')}
+          cashLabel={t('hr.payroll.mode.CASH')}
+          chequeLabel={t('hr.payroll.mode.CHEQUE')}
+          transfer={money(t, data.summary.byPaymentMode.TRANSFER)}
+          cash={money(t, data.summary.byPaymentMode.CASH)}
+          cheque={money(t, data.summary.byPaymentMode.CHEQUE)}
         />
       </div>
 
@@ -529,6 +593,24 @@ function PayrollRunView({ runId }: { runId: string }) {
         onSave={async (payslipId, patch) => {
           await patchMutation.mutateAsync({ payslipId, patch })
         }}
+        onMarkPaid={
+          locked
+            ? (payslipId) => {
+                const row = data.lines.find((l) => l.id === payslipId)
+                void adapter
+                  .markPayrollRunPaid(runId, {
+                    paidAt: new Date().toISOString(),
+                    payslipIds: [payslipId],
+                    chequeNumber: row?.paymentMode === 'CHEQUE' ? 'CHQ-DEMO' : null,
+                  })
+                  .then(() => {
+                    invalidate()
+                    toast.success(t('hr.payroll.markedPaid'))
+                  })
+                  .catch((err: Error) => toast.error(err.message || t('hr.payroll.error')))
+              }
+            : undefined
+        }
       />
 
       <Sheet open={payOpen} onOpenChange={setPayOpen}>

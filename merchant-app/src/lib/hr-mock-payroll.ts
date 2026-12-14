@@ -125,6 +125,7 @@ export function payslipFromEmployee(
     isHeadOfHousehold: e.isHeadOfHousehold,
     childrenCount: e.childrenCount,
     allowances: e.indemnities.map((i) => ({
+      label: i.label,
       amountMillimes: i.amountMillimes,
       cnssSubject: i.cnssSubject,
       taxable: i.taxable,

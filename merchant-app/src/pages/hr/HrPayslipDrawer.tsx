@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
-import { Download } from 'lucide-react'
-import { Button, toast } from '@afterlead/ui'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Download, X } from 'lucide-react'
+import { Avatar, Button, toast } from '@afterlead/ui'
 
-import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Button as UiButton, IconButton } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { useBelow900 } from '@/components/layout/use-breakpoint'
 import { openCashReceiptPdf } from '@/lib/hr-cash-pdf'
 import {
   formatHrDate,
@@ -16,6 +17,18 @@ import type { HrPaymentMode, HrPayslipLine, PatchHrPayslipInput } from '@/lib/hr
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { HrField, HrPayRegimeBadge, hrInputClass } from '@/pages/hr/hr-ui'
+
+const SHEET_POS = 'top-2 bottom-2 end-2 right-2 h-auto max-h-[calc(100%-1rem)]'
+const SHEET_SIZE =
+  'w-[clamp(640px,62vw,920px)] max-w-none sm:max-w-none max-[899px]:inset-x-2 max-[899px]:right-2 max-[899px]:left-2 max-[899px]:w-auto'
+const SHEET_LOOK =
+  'rounded-2xl border-0 bg-surface-secondary p-0 data-[state=open]:[animation-duration:280ms] data-[state=closed]:[animation-duration:220ms] dark:bg-surface-secondary'
+const SHEET_SHADOW =
+  'shadow-[0_0_0_1px_rgba(0,0,0,0.07),0_24px_60px_-12px_rgba(0,0,0,0.35)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.55)]'
+const OVERLAY_CLASS =
+  'bg-[rgba(20,20,20,0.28)] backdrop-blur-none supports-backdrop-filter:backdrop-blur-none dark:bg-black/50'
+const MOBILE_SHEET =
+  'inset-x-0 bottom-0 top-2 h-auto max-h-[calc(100%-0.5rem)] w-full max-w-none rounded-t-2xl rounded-b-none border-0'
 
 function money(
   t: (key: MessageKey, vars?: Record<string, string | number>) => string,
@@ -45,6 +58,17 @@ function Row({
   )
 }
 
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="rounded-xl border border-surface-border-subtle bg-card p-3 shadow-card">
+      <h3 className="mb-1 text-label-sm font-medium uppercase tracking-wide text-content-secondary">
+        {title}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
 export function HrPayslipDrawer({
   open,
   onOpenChange,
@@ -54,6 +78,7 @@ export function HrPayslipDrawer({
   editable,
   versionHistory,
   onSave,
+  onMarkPaid,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -63,8 +88,10 @@ export function HrPayslipDrawer({
   editable?: boolean
   versionHistory?: HrPayslipLine[]
   onSave?: (payslipId: string, patch: PatchHrPayslipInput) => Promise<void>
+  onMarkPaid?: (payslipId: string) => void
 }) {
   const { t } = useI18n()
+  const narrow = useBelow900()
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [viewVersion, setViewVersion] = useState<HrPayslipLine | null>(null)
@@ -105,8 +132,11 @@ export function HrPayslipDrawer({
   if (!line) return null
   const display = viewVersion ?? line
   const isPrestataire = display.payRegime === 'PRESTATAIRE'
-  const showAccountantHint =
-    display.payRegime === 'SIVP' || display.payRegime === 'STAGE'
+  const showAccountantHint = display.payRegime === 'SIVP' || display.payRegime === 'STAGE'
+  const gains = display.linesJson.filter((l) => l.kind === 'GAIN')
+  const retenues = display.linesJson.filter((l) => l.kind === 'RETENUE')
+  const patronales = display.linesJson.filter((l) => l.kind === 'PATRONAL')
+  const readOnly = Boolean(viewVersion) || !editable
 
   async function handleSave() {
     if (!onSave || !line) return
@@ -143,37 +173,71 @@ export function HrPayslipDrawer({
     }
   }
 
+  function downloadPdf() {
+    if (display.paymentMode === 'CASH') {
+      openCashReceiptPdf({
+        title: t('hr.payroll.cashReceipt'),
+        companyName,
+        periodLabel,
+        line: display,
+      })
+      return
+    }
+    toast.success(t('hr.payroll.phase2Tooltip'))
+  }
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-        <ModalHeader title={t('hr.payslip.title')} onClose={() => onOpenChange(false)} />
-        <ModalBody className="space-y-5 overflow-y-auto">
-          {line.lastRecalc && line.lastRecalc.beforeNet !== line.lastRecalc.afterNet ? (
-            <p className="rounded-lg bg-caution-soft px-3 py-2 text-body-sm text-caution-strong">
-              {t('hr.payroll.recalcBanner', {
-                before: millimesToLabel(line.lastRecalc.beforeNet),
-                after: millimesToLabel(line.lastRecalc.afterNet),
-              })}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <HrPayRegimeBadge regime={display.payRegime} />
-            <span className="inline-flex h-5 items-center rounded-full bg-surface-secondary px-2 text-label-sm text-content-secondary">
-              {t(hrPaymentModeKey(display.paymentMode))}
-            </span>
-            <span className="inline-flex h-5 items-center rounded-full bg-surface-secondary px-2 text-label-sm text-content-secondary">
-              {t('hr.payroll.version', { n: display.version })}
-            </span>
-            {display.excluded ? (
-              <span className="inline-flex h-5 items-center rounded-full bg-caution-soft px-2 text-label-sm text-caution-strong">
-                {t('hr.payroll.excluded')}
-              </span>
-            ) : null}
+      <SheetContent
+        side={narrow ? 'bottom' : 'right'}
+        showCloseButton={false}
+        overlayClassName={OVERLAY_CLASS}
+        className={cn(
+          'flex flex-col gap-0 overflow-hidden',
+          narrow ? MOBILE_SHEET : cn(SHEET_POS, SHEET_SIZE),
+          SHEET_LOOK,
+          SHEET_SHADOW,
+        )}
+      >
+        <header className="shrink-0 border-b border-surface-border-subtle bg-card px-4 pb-3 pt-3.5 sm:px-6">
+          <div className="flex items-start gap-2.5">
+            <Avatar name={display.employeeName} size="lg" className="!size-10 [&_*]:!size-10" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* typography-ignore — order-drawer sheet title size (20 px semibold) */}
+                <h2 className="text-[20px] font-semibold tracking-tight text-content">
+                  {display.employeeName}
+                </h2>
+                <HrPayRegimeBadge regime={display.payRegime} />
+                <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-secondary">
+                  {t(hrPaymentModeKey(display.paymentMode))}
+                </span>
+                <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-secondary">
+                  {t('hr.payroll.version', { n: display.version })}
+                </span>
+                {display.excluded ? (
+                  <span className="inline-flex h-[22px] items-center rounded-md bg-caution-soft px-2 text-body-xs font-medium text-caution-strong">
+                    {t('hr.payroll.excluded')}
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-1 text-body-sm text-content-secondary">
+                {companyName} · {t('hr.payslip.period', { period: periodLabel })}
+              </p>
+            </div>
+            <IconButton
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="size-[30px] rounded-lg"
+              icon={<X className="size-4" />}
+              label={t('common.close')}
+              onClick={() => onOpenChange(false)}
+            />
           </div>
 
           {(versionHistory?.length ?? 0) > 0 ? (
-            <div className="flex flex-wrap gap-1">
+            <div className="mt-3 flex flex-wrap gap-1">
               <Button
                 type="button"
                 size="sm"
@@ -195,14 +259,20 @@ export function HrPayslipDrawer({
               ))}
             </div>
           ) : null}
+        </header>
 
-          <div className="rounded-lg border border-surface-border bg-surface-1 p-3">
-            <p className="text-body-md font-medium text-content">{companyName}</p>
-            <p className="mt-0.5 text-body-sm text-content-secondary">
-              {t('hr.payslip.period', { period: periodLabel })}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
+          {line.lastRecalc && line.lastRecalc.beforeNet !== line.lastRecalc.afterNet ? (
+            <p className="rounded-xl bg-caution-soft px-3 py-2 text-body-sm text-caution-strong">
+              {t('hr.payroll.recalcBanner', {
+                before: millimesToLabel(line.lastRecalc.beforeNet),
+                after: millimesToLabel(line.lastRecalc.afterNet),
+              })}
             </p>
-            <div className="mt-3 grid gap-1 text-body-sm">
-              <p className="font-medium text-content">{display.employeeName}</p>
+          ) : null}
+
+          <Card title={t('hr.payslip.title')}>
+            <div className="grid gap-1 text-body-sm">
               <p className="text-content-secondary">
                 {t('hr.payslip.cin')}: {display.profile.cinMasked}
               </p>
@@ -232,37 +302,10 @@ export function HrPayslipDrawer({
                 {t('hr.payslip.entry')}: {formatHrDate(display.startDate)}
               </p>
             </div>
-          </div>
+          </Card>
 
-          {editable && !viewVersion ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setEditing((v) => !v)}
-              >
-                {t('hr.payslip.edit')}
-              </Button>
-              {onSave ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void onSave(line.id, { excluded: !line.excluded }).then(() =>
-                      toast.success(t('hr.payroll.editSaved')),
-                    )
-                  }
-                >
-                  {line.excluded ? t('hr.payslip.include') : t('hr.payslip.exclude')}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {editing && editable && !viewVersion ? (
-            <div className="space-y-3 rounded-lg border border-surface-border p-3">
+          {editing && !readOnly ? (
+            <Card title={t('hr.payslip.edit')}>
               <div className="grid gap-3 sm:grid-cols-2">
                 <HrField label={t('hr.payslip.daysWorked')}>
                   <input className={hrInputClass()} value={daysWorked} onChange={(e) => setDaysWorked(e.target.value)} />
@@ -305,8 +348,10 @@ export function HrPayslipDrawer({
                   </HrField>
                 ) : null}
               </div>
-              <p className="text-label-sm font-medium text-content-secondary">{t('hr.payslip.manualLine')}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <p className="mt-3 text-label-sm font-medium text-content-secondary">
+                {t('hr.payslip.manualLine')}
+              </p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <HrField label={t('hr.payslip.manualLabel')}>
                   <input className={hrInputClass()} value={manualLabel} onChange={(e) => setManualLabel(e.target.value)} />
                 </HrField>
@@ -334,124 +379,89 @@ export function HrPayslipDrawer({
                   </label>
                 </div>
               </div>
-              <Button type="button" disabled={saving} onClick={() => void handleSave()}>
-                {t('hr.payslip.saveEdit')}
-              </Button>
-            </div>
+              <div className="mt-3">
+                <UiButton type="button" className="rounded-full" disabled={saving} onClick={() => void handleSave()}>
+                  {t('hr.payslip.saveEdit')}
+                </UiButton>
+              </div>
+            </Card>
           ) : null}
 
-          <section>
-            <h3 className="mb-1 text-label-sm font-medium uppercase tracking-wide text-content-secondary">
-              {isPrestataire ? t('hr.payslip.honoraires') : t('hr.payslip.earnings')}
-            </h3>
-            <div className="rounded-lg border border-surface-border px-3 py-1">
-              {display.linesJson
-                .filter((l) => l.kind === 'GAIN')
-                .map((l) => (
-                  <Row key={`${l.code}-${l.label}`} label={l.label} value={money(t, l.amount)} />
-                ))}
-              {!isPrestataire ? (
-                <>
-                  <Row label={t('hr.payslip.gross')} value={money(t, display.grossMillimes)} strong />
-                  <Row label={t('hr.payslip.taxable')} value={money(t, display.taxableMillimes)} />
-                </>
-              ) : (
-                <Row label={t('hr.payslip.gross')} value={money(t, display.grossMillimes)} strong />
-              )}
-            </div>
-          </section>
+          <Card title={isPrestataire ? t('hr.payslip.honoraires') : t('hr.payslip.earnings')}>
+            {gains.map((l) => (
+              <Row key={l.code} label={l.label} value={money(t, l.amount)} />
+            ))}
+            <Row label={t('hr.payslip.gross')} value={money(t, display.grossMillimes)} strong />
+            {!isPrestataire ? (
+              <Row label={t('hr.payslip.taxable')} value={money(t, display.taxableMillimes)} />
+            ) : null}
+          </Card>
 
-          <section>
-            <h3 className="mb-1 text-label-sm font-medium uppercase tracking-wide text-content-secondary">
-              {t('hr.payslip.deductions')}
-            </h3>
-            <div className="rounded-lg border border-surface-border px-3 py-1">
-              {display.linesJson
-                .filter((l) => l.kind === 'RETENUE')
-                .map((l) => (
-                  <Row
-                    key={`${l.code}-${l.label}`}
-                    label={l.label}
-                    value={money(t, Math.abs(l.amount))}
-                  />
-                ))}
-              {!isPrestataire ? (
-                <>
-                  <Row label={t('hr.payslip.cnssEmployee')} value={money(t, display.cnssEmployeeMillimes)} />
-                  <Row label={t('hr.payslip.irpp')} value={money(t, display.irppMillimes)} />
-                  <Row label={t('hr.payslip.css')} value={money(t, display.cssMillimes)} />
-                </>
-              ) : display.feeWithholdingMillimes > 0 ? (
-                <Row
-                  label={t('hr.payslip.feeWithholding')}
-                  value={money(t, display.feeWithholdingMillimes)}
-                />
-              ) : null}
-              {display.advancesMillimes > 0 ? (
-                <Row label={t('hr.payslip.advances')} value={money(t, display.advancesMillimes)} />
-              ) : null}
-              {display.loanRepayMillimes > 0 ? (
-                <Row label={t('hr.payslip.loans')} value={money(t, display.loanRepayMillimes)} />
-              ) : null}
-              <Row label={t('hr.payslip.net')} value={money(t, display.netMillimes)} strong />
-            </div>
-          </section>
+          <Card title={t('hr.payslip.deductions')}>
+            {retenues.map((l) => (
+              <Row key={l.code} label={l.label} value={money(t, Math.abs(l.amount))} />
+            ))}
+            <Row label={t('hr.payslip.net')} value={money(t, display.netMillimes)} strong />
+          </Card>
 
-          {!isPrestataire ? (
-            <section>
-              <h3 className="mb-1 text-label-sm font-medium uppercase tracking-wide text-content-secondary">
-                {t('hr.payslip.employerCharges')}
-              </h3>
-              <div className="rounded-lg border border-dashed border-surface-border px-3 py-1">
-                <Row label={t('hr.payslip.cnssEmployer')} value={money(t, display.cnssEmployerMillimes)} />
-                <Row
-                  label={t('hr.payslip.accident')}
-                  value={money(t, display.workplaceAccidentMillimes)}
-                />
-                <Row label={t('hr.payslip.tfp')} value={money(t, display.tfpMillimes)} />
-                <Row label={t('hr.payslip.foprolos')} value={money(t, display.foprolosMillimes)} />
-                <Row
-                  label={t('hr.payslip.employerTotal')}
-                  value={money(t, display.employerChargesMillimes)}
-                  strong
-                />
-              </div>
-            </section>
+          {patronales.length > 0 ? (
+            <Card title={t('hr.payslip.employerCharges')}>
+              {patronales.map((l) => (
+                <Row key={l.code} label={l.label} value={money(t, l.amount)} />
+              ))}
+              <Row
+                label={t('hr.payslip.employerTotal')}
+                value={money(t, display.employerChargesMillimes)}
+                strong
+              />
+            </Card>
           ) : null}
 
           {showAccountantHint ? (
             <p className="text-body-sm text-caution-strong">{t('hr.payRegime.accountantHint')}</p>
           ) : null}
+        </div>
 
-          {display.paymentMode === 'CASH' ? (
-            <Button
+        <footer className="flex h-auto min-h-14 shrink-0 flex-wrap items-center gap-2 border-t border-surface-border-subtle bg-card px-4 py-3 sm:px-6">
+          {!readOnly ? (
+            <UiButton
               type="button"
               variant="secondary"
-              className="w-full"
+              className="rounded-full"
+              onClick={() => setEditing((v) => !v)}
+            >
+              {t('hr.payslip.edit')}
+            </UiButton>
+          ) : null}
+          {!readOnly && onSave ? (
+            <UiButton
+              type="button"
+              variant="secondary"
+              className="rounded-full"
               onClick={() =>
-                openCashReceiptPdf({
-                  title: t('hr.payroll.cashReceipt'),
-                  companyName,
-                  periodLabel,
-                  line: display,
-                })
+                void onSave(line.id, { excluded: !line.excluded }).then(() =>
+                  toast.success(t('hr.payroll.editSaved')),
+                )
               }
             >
-              <Download className="size-3.5" aria-hidden />
-              {t('hr.payroll.cashReceipt')}
-            </Button>
-          ) : (
-            <Button
+              {line.excluded ? t('hr.payslip.include') : t('hr.payslip.exclude')}
+            </UiButton>
+          ) : null}
+          <div className="flex-1" />
+          <UiButton type="button" variant="secondary" className="rounded-full" onClick={downloadPdf}>
+            <Download className="size-3.5" aria-hidden />
+            {t('hr.payslip.downloadPdf')}
+          </UiButton>
+          {onMarkPaid && line.status !== 'PAID' && !line.excluded ? (
+            <UiButton
               type="button"
-              variant="secondary"
-              className="w-full"
-              onClick={() => toast.success(t('hr.payroll.phase2Tooltip'))}
+              className="rounded-full"
+              onClick={() => onMarkPaid(line.id)}
             >
-              <Download className="size-3.5" aria-hidden />
-              {t('hr.payslip.downloadPdf')}
-            </Button>
-          )}
-        </ModalBody>
+              {t('hr.payroll.action.payPerson')}
+            </UiButton>
+          ) : null}
+        </footer>
       </SheetContent>
     </Sheet>
   )

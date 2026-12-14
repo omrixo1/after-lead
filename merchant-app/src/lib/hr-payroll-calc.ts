@@ -191,7 +191,14 @@ export type BuildPayslipArgs = {
   params: HrPayrollParameterSet
   isHeadOfHousehold?: boolean
   childrenCount?: number
-  allowances?: Array<{ amountMillimes: number; cnssSubject: boolean; taxable: boolean; kind?: string }>
+  allowances?: Array<{
+    amountMillimes: number
+    cnssSubject: boolean
+    taxable: boolean
+    kind?: string
+    /** Real indemnity label from the contract (e.g. « Transport », « Présence »). */
+    label?: string
+  }>
   manualLines?: HrPayslipJsonLine[]
   fiscalId?: string | null
   invoiceRef?: string | null
@@ -216,8 +223,20 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
   const presence = args.profile.presenceBonusMillimes
   const regime = args.payRegime
   const extra = args.allowances ?? [
-    { amountMillimes: transport, cnssSubject: false, taxable: false, kind: 'transport' },
-    { amountMillimes: presence, cnssSubject: true, taxable: true, kind: 'presence' },
+    {
+      amountMillimes: transport,
+      cnssSubject: false,
+      taxable: false,
+      kind: 'transport',
+      label: 'Transport',
+    },
+    {
+      amountMillimes: presence,
+      cnssSubject: true,
+      taxable: true,
+      kind: 'presence',
+      label: 'Présence',
+    },
   ]
   const manual = args.manualLines ?? []
 
@@ -376,14 +395,17 @@ export function buildPayslipLine(args: BuildPayslipArgs): HrPayslipLine {
   ]
   for (const a of extra) {
     if (!a.amountMillimes) continue
+    const label =
+      a.label?.trim() ||
+      (a.kind === 'transport' ? 'Transport' : a.kind === 'presence' ? 'Présence' : a.kind?.trim() || '—')
+    const code = (a.kind ?? label)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 16) || 'ALLW'
     linesJson.push({
-      code: (a.kind ?? 'IND').toUpperCase(),
-      label:
-        a.kind === 'transport'
-          ? 'Indemnité transport'
-          : a.kind === 'presence'
-            ? 'Indemnité présence'
-            : 'Indemnité',
+      code,
+      label,
       base: a.amountMillimes,
       rate: null,
       amount: a.amountMillimes,
