@@ -359,10 +359,17 @@ export class DashboardService {
     return out
   }
 
+  /** Sync peek — never hits the DB (Accueil overview budget). */
+  peekTimezone(tenantId: string): string | null {
+    const hit = this.tzCache.get(tenantId)
+    if (!hit || Date.now() - hit.at >= 60_000) return null
+    return hit.value
+  }
+
   /** Tenant confirmation timezone, else Africa/Tunis. Cached 60s. */
   async tenantTimezone(tenantId: string): Promise<string> {
-    const hit = this.tzCache.get(tenantId)
-    if (hit && Date.now() - hit.at < 60_000) return hit.value
+    const hit = this.peekTimezone(tenantId)
+    if (hit) return hit
     const row = await this.prisma.tenantConfirmationSettings.findUnique({
       where: { tenantId },
       select: { timezone: true },

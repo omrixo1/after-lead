@@ -13,10 +13,12 @@ import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import {
   DashboardService,
+  DEFAULT_DASHBOARD_TZ,
   resolvePeriod,
   type DateBase,
   type PeriodPreset,
 } from './dashboard.service'
+import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -102,7 +104,8 @@ export class DashboardController {
     const preset = PRESETS.includes(presetRaw as PeriodPreset)
       ? (presetRaw as PeriodPreset)
       : '30d'
-    const timeZone = await this.dashboard.tenantTimezone(tenantId)
+    // Overview budget ≤3 SQL: never spend a fourth RTT on timezone (memory / Africa/Tunis).
+    const timeZone = this.dashboard.peekTimezone(tenantId) ?? DEFAULT_DASHBOARD_TZ
     const period = resolvePeriod(
       preset,
       fromRaw ? new Date(fromRaw) : null,
@@ -110,7 +113,9 @@ export class DashboardController {
       new Date(),
       timeZone,
     )
-    return this.dashboard.getOverview({
+    const boutiqueIds =
+      this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId) ?? null
+    const data = await this.dashboard.getOverview({
       tenantId,
       filters: {
         preset,
@@ -126,10 +131,15 @@ export class DashboardController {
           .filter(Boolean),
         connectionId: connectionId || null,
         provider: provider || null,
-        boutiqueIds: this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId) ?? null,
+        boutiqueIds,
       },
       actorUserId: req.user.sub,
       actorRole: req.user.membershipRole ?? null,
     })
+    if (!this.dashboard.peekTimezone(tenantId)) {
+      dbTrafficMeter.freezeRequest()
+      void this.dashboard.tenantTimezone(tenantId).catch(() => undefined)
+    }
+    return data
   }
 }

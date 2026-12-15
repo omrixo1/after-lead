@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLocation } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { queryKeys } from '@/lib/query-keys'
@@ -12,6 +13,15 @@ import {
 } from '@/lib/wms-handout-api'
 
 import { timedPrepFetch } from './prep-timing'
+
+function useOnPrepOrExpedition(): boolean {
+  const { pathname } = useLocation()
+  return (
+    pathname.startsWith('/app/wms/preparation') ||
+    pathname.startsWith('/app/wms/pack') ||
+    pathname.startsWith('/app/orders/expedition')
+  )
+}
 
 export function useHandoutDetail(
   id: string | null,
@@ -69,12 +79,14 @@ export function usePrepackWaiting(warehouseId: string | null, enabled = true) {
 export function useOrderPrepack(orderId: string | null | undefined, enabled = true) {
   const { token } = useAuth()
   const scope = useQueryScope()
+  const onPrepOrExpedition = useOnPrepOrExpedition()
   const q = useQuery({
     queryKey: scope && orderId ? queryKeys.orders.wmsHandouts(scope, 'orders', orderId) : ['orders', 'handouts', 'orders', 'off'],
     queryFn: () => fetchOrdersPrepack(token!, [orderId!]),
-    enabled: Boolean(enabled && token && scope && orderId),
+    // Poll only on Préparation / Expédition — never on Commandes.
+    enabled: Boolean(enabled && token && scope && orderId && onPrepOrExpedition),
     staleTime: 60_000,
-    refetchInterval: 60_000,
+    refetchInterval: onPrepOrExpedition ? 60_000 : false,
     refetchIntervalInBackground: false,
   })
   return orderId ? (q.data?.items[orderId] ?? null) : null

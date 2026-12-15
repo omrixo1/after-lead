@@ -114,6 +114,7 @@ class DbTrafficMeter {
     if (path.includes('/dashboard') || path.includes('/analytics/hub')) return 3
     if (path.includes('/inventory/stock/variants') || path.includes('/stock/variants')) return 3
     if (path.includes('/finance/overview')) return 3
+    if (path.includes('/handouts/overdue')) return 1
     return null
   }
 

@@ -32,12 +32,13 @@ export function useOverdueHandouts(warehouseId: string | null = null) {
   const { loaded, can } = useMyAccess(token)
   const snoozeVersion = useBannerSnoozeVersion()
   const allowed = loaded && (can('wms.view') || can('inventory.view'))
-  // Only poll on surfaces that show the overdue banner / Emballage handouts.
+  // Accueil banner + Préparation / Expédition only — never poll on Commandes.
   const onOverdueSurface =
     pathname === '/app' ||
     pathname === '/app/' ||
-    pathname.startsWith('/app/wms') ||
-    pathname.startsWith('/app/orders')
+    pathname.startsWith('/app/wms/preparation') ||
+    pathname.startsWith('/app/wms/pack') ||
+    pathname.startsWith('/app/orders/expedition')
   const q = useQuery({
     queryKey: scope
       ? queryKeys.orders.wmsHandouts(scope, 'overdue', warehouseId ?? 'all')
@@ -45,7 +46,7 @@ export function useOverdueHandouts(warehouseId: string | null = null) {
     queryFn: () => fetchOverdueHandouts(token!, warehouseId),
     enabled: Boolean(token && scope && allowed && onOverdueSurface),
     staleTime: 60_000,
-    refetchInterval: 60_000,
+    refetchInterval: onOverdueSurface ? 60_000 : false,
     refetchIntervalInBackground: false,
     retry: false,
   })

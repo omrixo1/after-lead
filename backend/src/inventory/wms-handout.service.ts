@@ -420,48 +420,106 @@ export class WmsHandoutService {
   /**
    * Dotations still open after the end of their shift (or from a previous day), with the units the packer still holds.
    * Alert only: a dotation is never closed automatically.
+   * Budget ≤1 SQL (timezone + open handouts + held + worker names).
    */
   async overdue(tenantId: string, warehouseIds: string[] | null) {
-    const { day, tz } = await this.shiftNow(tenantId)
-    const nowHm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
-      new Date(),
-    )
-    const rows = await this.prisma.wmsHandout.findMany({
-      where: {
-        tenantId,
-        status: WmsHandoutStatus.OPEN,
-        ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
-      },
-      orderBy: { shiftDate: 'asc' },
-      include: { lines: true, warehouse: { select: { id: true, name: true } } },
-    })
-    const late = rows
-      .map((h) => {
-        const date = h.shiftDate.toISOString().slice(0, 10)
-        const shift = h.shift === 'afternoon' ? 'afternoon' : 'morning'
-        return { h, date, shift: shift as 'morning' | 'afternoon' }
-      })
-      .filter(({ date, shift }) => date < day || (date === day && nowHm >= WMS_TEAM_DEFAULTS.shifts[shift].end))
-    const users = await this.prisma.user.findMany({
-      where: { id: { in: [...new Set(late.map(({ h }) => h.workerUserId))] } },
-      select: { id: true, fullName: true, email: true, phone: true },
-    })
-    const names = new Map(users.map((u) => [u.id, u.fullName?.trim() || u.email || u.phone || '']))
+    const morningEnd = WMS_TEAM_DEFAULTS.shifts.morning.end
+    const afternoonEnd = WMS_TEAM_DEFAULTS.shifts.afternoon.end
+    const whFilter = warehouseIds?.length
+      ? Prisma.sql`AND h."warehouseId" = ANY(${warehouseIds}::text[])`
+      : Prisma.empty
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        handoutId: string
+        workerUserId: string
+        workerName: string
+        warehouseId: string
+        warehouseName: string
+        date: string
+        shift: string
+        shiftEnd: string
+        previousDay: boolean
+        daysAgo: number
+        held: number
+        openedAt: Date
+      }>
+    >`
+      WITH tz AS (
+        SELECT COALESCE(
+          (SELECT NULLIF(trim(s.timezone), '') FROM "TenantConfirmationSettings" s WHERE s."tenantId" = ${tenantId}),
+          'Africa/Tunis'
+        ) AS tz
+      ),
+      clock AS (
+        SELECT
+          to_char((CURRENT_TIMESTAMP AT TIME ZONE tz.tz), 'YYYY-MM-DD') AS day,
+          to_char((CURRENT_TIMESTAMP AT TIME ZONE tz.tz), 'HH24:MI') AS hm
+        FROM tz
+      ),
+      open_h AS (
+        SELECT
+          h.id,
+          h."workerUserId",
+          h."warehouseId",
+          h.shift::text AS shift,
+          h."openedAt",
+          to_char(h."shiftDate", 'YYYY-MM-DD') AS date,
+          COALESCE(SUM(GREATEST(
+            l."qtyTaken" - l."qtyPrepacked" - l."qtyReturnedGood" - l."qtyReturnedDamaged" - l."qtyLost",
+            0
+          )), 0)::int AS held
+        FROM "WmsHandout" h
+        LEFT JOIN "WmsHandoutLine" l ON l."handoutId" = h.id
+        WHERE h."tenantId" = ${tenantId}
+          AND h.status = 'OPEN'::"WmsHandoutStatus"
+          ${whFilter}
+        GROUP BY h.id
+      ),
+      late AS (
+        SELECT
+          o.*,
+          CASE WHEN o.shift = 'afternoon' THEN ${afternoonEnd} ELSE ${morningEnd} END AS "shiftEnd",
+          (o.date < c.day) AS "previousDay",
+          GREATEST(0, (DATE(c.day) - DATE(o.date)))::int AS "daysAgo"
+        FROM open_h o
+        CROSS JOIN clock c
+        WHERE o.held > 0
+          AND (
+            o.date < c.day
+            OR (o.date = c.day AND c.hm >= CASE WHEN o.shift = 'afternoon' THEN ${afternoonEnd} ELSE ${morningEnd} END)
+          )
+      )
+      SELECT
+        l.id AS "handoutId",
+        l."workerUserId",
+        COALESCE(NULLIF(trim(u."fullName"), ''), NULLIF(trim(u.email), ''), NULLIF(trim(u.phone), ''), '') AS "workerName",
+        w.id AS "warehouseId",
+        w.name AS "warehouseName",
+        l.date,
+        CASE WHEN l.shift = 'afternoon' THEN 'afternoon' ELSE 'morning' END AS shift,
+        l."shiftEnd",
+        l."previousDay",
+        l."daysAgo",
+        l.held,
+        l."openedAt"
+      FROM late l
+      JOIN "Warehouse" w ON w.id = l."warehouseId"
+      LEFT JOIN "User" u ON u.id = l."workerUserId"
+      ORDER BY l.date ASC, l."openedAt" ASC
+    `
     return {
-      items: late
-        .map(({ h, date, shift }) => ({
-          handoutId: h.id,
-          worker: { userId: h.workerUserId, name: names.get(h.workerUserId) ?? '' },
-          warehouse: h.warehouse,
-          date,
-          shift,
-          shiftEnd: WMS_TEAM_DEFAULTS.shifts[shift].end,
-          previousDay: date < day,
-          daysAgo: Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000),
-          held: h.lines.reduce((s, l) => s + Math.max(0, heldOf(l)), 0),
-          openedAt: h.openedAt,
-        }))
-        .filter((i) => i.held > 0),
+      items: rows.map((r) => ({
+        handoutId: r.handoutId,
+        worker: { userId: r.workerUserId, name: r.workerName },
+        warehouse: { id: r.warehouseId, name: r.warehouseName },
+        date: r.date,
+        shift: (r.shift === 'afternoon' ? 'afternoon' : 'morning') as 'morning' | 'afternoon',
+        shiftEnd: r.shiftEnd,
+        previousDay: r.previousDay,
+        daysAgo: r.daysAgo,
+        held: r.held,
+        openedAt: r.openedAt,
+      })),
     }
   }
 

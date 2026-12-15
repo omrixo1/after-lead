@@ -196,7 +196,6 @@ import {
   type OrderFlowTabId,
 } from '@/lib/order-flow-tabs'
 import { buildStageFlow, flowStepParts, type FlowStep } from '@/lib/order-flow-stages'
-import { fetchOrdersPrepack } from '@/lib/wms-handout-api'
 import { buildColisChip, OrderColisStockChip } from '@/pages/orders/order-stock-colis-chip'
 import {
   pickExpected,
@@ -219,7 +218,7 @@ import { NewOrdersBanner } from '@/pages/orders/NewOrdersBanner'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { resolveCodTotal } from '@/lib/money'
 import { type ChannelOptions } from '@/lib/sales-channels-api'
 import { isPermissionDenied } from '@/lib/api'
@@ -2797,18 +2796,8 @@ export function OrdersRichPage() {
   const visibleIds = pageRows.map((o) => o.internalId)
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id))
   const openOrder = openId ? orders.find((o) => o.internalId === openId) ?? null : null
-  const pageOrderIdsKey = visibleIds.join(',')
-  const prepackQ = useQuery({
-    queryKey: queryScope
-      ? queryKeys.orders.wmsHandouts(queryScope, 'orders', pageOrderIdsKey || 'empty')
-      : ['orders', 'handouts', 'orders', 'off'],
-    queryFn: () => fetchOrdersPrepack(token!, visibleIds),
-    enabled: Boolean(parcelOnly && token && queryScope && visibleIds.length),
-    staleTime: 60_000,
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
-  })
-  const prepackByOrderId = prepackQ.data?.items ?? {}
+  // Colis-prêt list chips: no /prepack/orders on Commandes (drawer embeds; Préparation owns polling).
+  const prepackByOrderId: Record<string, import('@/lib/wms-handout-api').OrderPrepack | null> = {}
 
   function toActionContext(order: OrderRow): OrderActionContext {
     return {
