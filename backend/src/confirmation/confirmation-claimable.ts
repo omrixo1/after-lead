@@ -113,6 +113,16 @@ export function scheduledLaterWhere(now = new Date()): Prisma.OrderWhereInput {
   }
 }
 
+/** SQL: scheduled later (alias `o`, now bound as `$2`). */
+export function scheduledLaterSql(sqlNow = CLAIM_SQL_NOW): string {
+  return `(o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus") AND o."callbackAt" IS NOT NULL AND o."callbackAt" > ${sqlNow})`
+}
+
+/** SQL: blocked needs-review queue slice (alias `o`). */
+export function blockedNeedsReviewSql(): string {
+  return `(o."needsReviewAt" IS NOT NULL AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus"))`
+}
+
 /** Blocked from the queue: needs review, or live order lock (caller may add phone locks). */
 export function blockedNeedsReviewWhere(): Prisma.OrderWhereInput {
   return { needsReviewAt: { not: null }, status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] } }

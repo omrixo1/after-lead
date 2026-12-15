@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
 import { AnimatedTabs, toast } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
@@ -323,7 +323,23 @@ export function OrderDrawer({
   const stageLabel = useStageLabel()
   const { token } = useAuth()
   const queryScope = useQueryScope()
+  const queryClient = useQueryClient()
   const narrow = useBelow900()
+
+  const prefetchHistory = () => {
+    if (!token || !queryScope || !order?.internalId) return
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: queryKeys.orders.timeline(queryScope, order.internalId, 'all'),
+      queryFn: ({ pageParam }) =>
+        fetchOrderTimeline(token, order.internalId, {
+          filter: 'all',
+          take: 30,
+          cursor: (pageParam as string | null) ?? null,
+        }),
+      initialPageParam: null as string | null,
+      staleTime: 30_000,
+    })
+  }
   const workflowQ = useWorkflowQuery(token, queryScope)
   const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
   const shippingSettingsQ = useShippingSettingsQuery(token, queryScope)
@@ -335,24 +351,26 @@ export function OrderDrawer({
   const [tab, setTab] = useState<TabId>('summary')
 
   const phoneKey = order?.phone ? phoneDigits(order.phone) : ''
+  // Prefer embedded GET /orders/:id payload; fall back to cache only (no waterfall fetch).
+  const phoneStatsEmbedded = detail?.phoneStats ?? null
   const phoneStatsQ = useQuery({
     queryKey: queryScope && phoneKey ? queryKeys.orders.phoneStats(queryScope, phoneKey) : ['orders', 'phoneStats', 'idle'],
     queryFn: () => fetchOrderPhoneStats(token!, order!.phone),
-    enabled: Boolean(token && queryScope && phoneKey && open),
+    enabled: Boolean(token && queryScope && phoneKey && open && !phoneStatsEmbedded),
     staleTime: 60_000,
+    initialData: phoneStatsEmbedded ?? undefined,
   })
 
+  const timelineCountsEmbedded = detail?.timelineCounts ?? null
   const timelineCountsQ = useQuery({
     queryKey:
       queryScope && order?.internalId
         ? queryKeys.orders.timelineCounts(queryScope, order.internalId)
         : ['orders', 'timelineCounts', 'idle'],
-    queryFn: async () => {
-      const res = await fetchOrderTimeline(token!, order!.internalId, { filter: 'all', take: 1 })
-      return res.counts
-    },
-    enabled: Boolean(token && queryScope && order?.internalId && open),
+    queryFn: async () => timelineCountsEmbedded!,
+    enabled: Boolean(timelineCountsEmbedded),
     staleTime: 30_000,
+    initialData: timelineCountsEmbedded ?? undefined,
   })
 
   const lineVariantIds = useMemo(
@@ -744,22 +762,29 @@ export function OrderDrawer({
                 </div>
               ) : null}
 
-              <AnimatedTabs
-                variant="underline"
-                ariaLabel={t('orderDrawer.tab.summary')}
-                value={tab}
-                onChange={(id) => setTab(id as TabId)}
-                className="gap-1"
-                itemClassName="h-[34px] px-2.5 text-button font-medium"
-                items={[
-                  { id: 'summary', label: t('orderDrawer.tab.summary') },
-                  {
-                    id: 'history',
-                    label: t('orderDrawer.tab.history'),
-                    count: historyCount > 0 ? historyCount : undefined,
-                  },
-                ]}
-              />
+              <div
+                onMouseOver={(e) => {
+                  const el = e.target as HTMLElement | null
+                  if (el?.closest?.('[data-tab-id="history"]')) prefetchHistory()
+                }}
+              >
+                <AnimatedTabs
+                  variant="underline"
+                  ariaLabel={t('orderDrawer.tab.summary')}
+                  value={tab}
+                  onChange={(id) => setTab(id as TabId)}
+                  className="gap-1"
+                  itemClassName="h-[34px] px-2.5 text-button font-medium"
+                  items={[
+                    { id: 'summary', label: t('orderDrawer.tab.summary') },
+                    {
+                      id: 'history',
+                      label: t('orderDrawer.tab.history'),
+                      count: historyCount > 0 ? historyCount : undefined,
+                    },
+                  ]}
+                />
+              </div>
             </header>
 
             {detailLoading && !detail ? (

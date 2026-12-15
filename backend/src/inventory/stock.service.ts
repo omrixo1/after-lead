@@ -2834,8 +2834,158 @@ export class StockService {
   }
 
   /**
+   * Drawer Résumé stock strip — ≤1 DB round-trip (settings from TenantMetaCache).
+   * Approximate (no bundle expand); confirmation queue still uses full previewOrderLines.
+   */
+  async previewOrderLinesDrawer(
+    tenantId: string,
+    lines: StoredOrderLine[],
+    _opts?: { shippingGov?: string | null },
+  ) {
+    const settings = await this.getSettings(tenantId)
+    const defaultReorder = settings.defaultReorderPoint ?? 0
+    const allowConfirmUnmapped = settings.allowConfirmUnmapped
+    const vids = [
+      ...new Set(
+        lines
+          .filter(
+            (l) =>
+              l.lineType !== 'CUSTOM' &&
+              l.mappingStatus !== 'CUSTOM' &&
+              l.mappingStatus !== 'UNMAPPED' &&
+              Boolean(l.variantId),
+          )
+          .map((l) => l.variantId as string),
+      ),
+    ]
+    const levelRows = vids.length
+      ? await this.prisma.$queryRaw<
+          Array<{ variantId: string; available: number; reorderPoint: number }>
+        >`
+          SELECT il."variantId",
+            GREATEST(0,
+              COALESCE(SUM(il."onHand"), 0)
+              - COALESCE(SUM(il."reserved"), 0)
+              - COALESCE(SUM(il."qualityControl"), 0)
+              - COALESCE(SUM(il."damaged"), 0)
+              - COALESCE(SUM(il."safetyStock"), 0)
+            )::int AS available,
+            COALESCE(MAX(il."reorderPoint"), 0)::int AS "reorderPoint"
+          FROM "InventoryLevel" il
+          LEFT JOIN "WarehouseLocation" loc ON loc.id = il."locationId"
+          WHERE il."variantId" = ANY(${vids}::text[])
+            AND loc."heldByUserId" IS NULL
+          GROUP BY il."variantId"
+        `
+      : []
+    const byVariant = new Map(levelRows.map((r) => [r.variantId, r]))
+    const linePreviews: Array<{
+      index: number
+      variantId: string | null
+      mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN'
+      tone: 'green' | 'orange' | 'red'
+      available: number | null
+      need: number
+      reorderPoint: number | null
+      label: string
+      warehouseId: string | null
+      byWarehouse: Array<{ warehouseId: string; warehouseName: string; available: number }>
+    }> = []
+    let willAwaitStock = false
+    const shortages: StockShortage[] = []
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index]!
+      if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') {
+        linePreviews.push({
+          index,
+          variantId: null,
+          mappingStatus: 'UNMAPPED',
+          tone: 'orange',
+          available: null,
+          need: line.quantity,
+          reorderPoint: null,
+          label: 'Custom',
+          warehouseId: null,
+          byWarehouse: [],
+        })
+        continue
+      }
+      const mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN' =
+        line.mappingStatus === 'MAPPED'
+          ? 'MAPPED'
+          : line.mappingStatus === 'UNMAPPED' || !line.variantId
+            ? 'UNMAPPED'
+            : 'UNKNOWN'
+      if (mappingStatus === 'UNMAPPED') {
+        if (!allowConfirmUnmapped) willAwaitStock = true
+        linePreviews.push({
+          index,
+          variantId: line.variantId ?? null,
+          mappingStatus,
+          tone: 'red',
+          available: null,
+          need: line.quantity,
+          reorderPoint: null,
+          label: 'Non lié',
+          warehouseId: null,
+          byWarehouse: [],
+        })
+        continue
+      }
+      const need = Math.trunc(Number(line.quantity) || 0)
+      const pos = line.variantId ? byVariant.get(line.variantId) : undefined
+      const available = pos?.available ?? 0
+      const reorderPoint = pos?.reorderPoint ?? defaultReorder
+      let tone: 'green' | 'orange' | 'red' = 'green'
+      let label = 'OK'
+      if (available < need) {
+        tone = 'red'
+        label = 'Insuffisant'
+        willAwaitStock = true
+        if (line.variantId) {
+          shortages.push({
+            variantId: line.variantId,
+            title: line.title ?? '',
+            sku: null,
+            need,
+            available,
+          })
+        }
+      } else if (available <= reorderPoint) {
+        tone = 'orange'
+        label = 'Stock bas'
+      }
+      linePreviews.push({
+        index,
+        variantId: line.variantId ?? null,
+        mappingStatus: 'MAPPED',
+        tone,
+        available,
+        need,
+        reorderPoint,
+        label,
+        warehouseId: null,
+        byWarehouse: [],
+      })
+    }
+    return {
+      lines: linePreviews,
+      willAwaitStock,
+      shortages,
+      holdReason: shortages.length ? formatStockHoldReason(shortages) : null,
+      warehouseId: null,
+      warehouseName: null,
+      allowConfirmUnmapped,
+      reservationMode:
+        settings.reservationMode === 'PARCEL_ONLY'
+          ? ('PARCEL_ONLY' as const)
+          : ('SHELF' as const),
+    }
+  }
+
+  /**
    * Indicateurs stock par ligne commande (vert / orange / rouge) + willAwaitStock.
-   * Pas de lock — lecture seule pour l’UI.
+   * Batched: settings + expandDemand + warehouses + levels + pick — no per-line DB RTT.
    */
   async previewOrderLines(
     tenantId: string,
@@ -2847,18 +2997,39 @@ export class StockService {
       return this.previewParcelOrderLines(tenantId, lines, settings)
     }
     const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
-    const fullDemand = await this.expandDemand(tenantId, lines)
-    // Preview confirmation : stock physique (Confirmées = toujours réservé).
+    // One catalog load for whole-order + per-line demand maps.
+    const [demandMaps, warehouses, bag] = await Promise.all([
+      this.expandDemandMany(tenantId, [lines, ...lines.map((l) => [l])]),
+      this.warehouses.listActiveOrdered(tenantId),
+      this.bagEngagedFor(tenantId, channelMode),
+    ])
+    const fullDemand = demandMaps[0]!
+    const perLineDemands = demandMaps.slice(1)
+    const variantIds = [...fullDemand.keys()]
+    const warehouseIds = warehouses.map((w) => w.id)
+    const levels = await this.warehouseSelection.loadLevels(warehouseIds, variantIds)
     const pick = await this.warehouseSelection.pickForDemand({
       tenantId,
       demand: fullDemand,
       shippingGov: opts?.shippingGov,
       channelMode,
       requirePhysicalStock: true,
+      preloaded: { settings, candidates: warehouses, levels, bag },
     })
     const pickedWhId = pick.ok ? pick.warehouseId : null
-    const warehouses = await this.warehouses.listActiveOrdered(tenantId)
-    const bag = await this.bagEngagedFor(tenantId, channelMode)
+    const defaultReorder = settings.defaultReorderPoint ?? 0
+
+    const availAt = (warehouseId: string, variantId: string): number => {
+      const level = levels.get(warehouseId)?.get(variantId)
+      const bagUnits = bag && !channelMode ? bag.of(warehouseId, variantId) : 0
+      if (channelMode) {
+        return Math.max(0, (level?.onHand ?? 0) - (level?.reserved ?? 0))
+      }
+      return Math.max(
+        0,
+        (level?.onHand ?? 0) - (level?.reserved ?? 0) - bagUnits - (level?.unavailable ?? 0),
+      )
+    }
 
     const linePreviews: Array<{
       index: number
@@ -2919,9 +3090,8 @@ export class StockService {
         continue
       }
 
-      const demand = await this.expandDemand(tenantId, [line])
+      const demand = perLineDemands[index] ?? new Map()
       let minAvail: number | null = null
-      let maxReorder = 0
       let insufficient = false
       let totalNeed = 0
       const byWarehouseAgg = new Map<string, { warehouseName: string; available: number }>()
@@ -2929,22 +3099,16 @@ export class StockService {
       for (const [variantId, need] of demand) {
         totalNeed += need.qty
         for (const wh of warehouses) {
-          const pos = await this.positionAt(variantId, wh.id, channelMode, bag)
-          const available = pos.hasLevel ? pos.available : 0
+          const available = availAt(wh.id, variantId)
           const prev = byWarehouseAgg.get(wh.id)
           byWarehouseAgg.set(wh.id, {
             warehouseName: wh.name,
             available: Math.min(prev?.available ?? available, available),
           })
         }
-        const atPick = pickedWhId ? await this.positionAt(variantId, pickedWhId, channelMode, bag) : null
-        const available = atPick?.hasLevel ? atPick.available : 0
-        const reorderPoint = atPick?.hasLevel ? atPick.reorderPoint : (settings.defaultReorderPoint ?? 0)
+        const available = pickedWhId ? availAt(pickedWhId, variantId) : 0
         if (minAvail == null || available < minAvail) minAvail = available
-        if (reorderPoint > maxReorder) maxReorder = reorderPoint
-        if (available < need.qty) {
-          insufficient = true
-        }
+        if (available < need.qty) insufficient = true
       }
 
       const byWarehouse = [...byWarehouseAgg.entries()].map(([warehouseId, v]) => ({
@@ -2952,6 +3116,7 @@ export class StockService {
         warehouseName: v.warehouseName,
         available: v.available,
       }))
+      const maxReorder = defaultReorder
 
       if (!pick.ok || insufficient) {
         willAwaitStock = true

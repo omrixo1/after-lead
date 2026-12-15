@@ -26,6 +26,7 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { runWithPollingPrisma } from '../prisma/polling-prisma.context'
 import { AgentScoreService } from './agent-score.service'
 import { AssignmentService } from './assignment.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
@@ -220,7 +221,7 @@ export class ConfirmationController {
   @Get('nav-badge')
   async navBadge(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.confirmation.navBadge(tenantId, req.user.sub)
+    return runWithPollingPrisma(() => this.confirmation.navBadge(tenantId, req.user.sub))
   }
 
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')

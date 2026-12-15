@@ -73,7 +73,9 @@ export function useOrderPrepack(orderId: string | null | undefined, enabled = tr
     queryKey: scope && orderId ? queryKeys.orders.wmsHandouts(scope, 'orders', orderId) : ['orders', 'handouts', 'orders', 'off'],
     queryFn: () => fetchOrdersPrepack(token!, [orderId!]),
     enabled: Boolean(enabled && token && scope && orderId),
-    staleTime: 15_000,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   })
   return orderId ? (q.data?.items[orderId] ?? null) : null
 }

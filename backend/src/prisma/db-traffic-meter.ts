@@ -101,26 +101,51 @@ class DbTrafficMeter {
     return this.als.getStore()?.requestQueryMs ?? 0
   }
 
+  /**
+   * Dev budgets (query COUNT). Local → Supabase RTT ≈ 0.4 s, so COUNT is the lever.
+   * Matched against the Express route label (`METHOD /path`).
+   */
+  private queryBudget(label: string): number | null {
+    const path = label.replace(/^[A-Z]+\s+/, '')
+    if (/^\/orders\/[^/]+$/.test(path) && !path.includes('?')) return 3 // GET /orders/:id
+    if (path === '/orders' || path.startsWith('/orders?')) return 3
+    if (/\/orders\/[^/]+\/timeline/.test(path)) return 3
+    if (path.includes('/confirmation/nav-badge')) return 1
+    if (path.includes('/dashboard') || path.includes('/analytics/hub')) return 3
+    if (path.includes('/inventory/stock/variants') || path.includes('/stock/variants')) return 3
+    if (path.includes('/finance/overview')) return 3
+    return null
+  }
+
   logRequestSummary(label: string, durationMs: number): void {
     if (!this.perRequestLogEnabled()) return
     const store = this.als.getStore()
     const n = store?.requestQueries ?? 0
     const dbMs = Math.round(store?.requestQueryMs ?? 0)
+    const budget = this.queryBudget(label)
+    const over =
+      budget != null && n > budget
+        ? ` ⚠ over budget ${n}>${budget}`
+        : ''
+    if (over && (process.env.NODE_ENV || 'development') !== 'production') {
+      this.logger.warn(`${label} → ${n} queries (budget ${budget})${over}`)
+    }
     const detailRoute =
       /\/confirmation\/(next|outcome)/i.test(label) ||
       /\/shipping\/scan-dispatch(\/page|\/missing)?$/i.test(label) ||
-      /\/shipping\/accounts$/i.test(label)
+      /\/shipping\/accounts$/i.test(label) ||
+      /\/orders\/[^/]+$/.test(label)
     if (detailRoute && store?.queryTimings?.length) {
       const detail = store.queryTimings
         .map((t, i) => `#${i + 1} ${Math.round(t.ms)}ms ${t.sql.slice(0, 80).replace(/\s+/g, ' ')}`)
         .join(' | ')
       this.logger.log(
-        `${label} → ${n} queries (db=${dbMs}ms) wall=${Math.round(durationMs)}ms :: ${detail}`,
+        `${label} → ${n} queries (db=${dbMs}ms) wall=${Math.round(durationMs)}ms${over} :: ${detail}`,
       )
       return
     }
     this.logger.log(
-      `${label} → ${n} queries (db=${dbMs}ms) in ${Math.round(durationMs)}ms`,
+      `${label} → ${n} queries (db=${dbMs}ms) in ${Math.round(durationMs)}ms${over}`,
     )
   }
 

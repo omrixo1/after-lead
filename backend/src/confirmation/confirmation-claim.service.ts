@@ -18,10 +18,14 @@ import type { AgentPrioritySettings } from './agent-priority'
 import { resolveAgentPrioritySettings } from './agent-priority'
 import {
   CLAIM_SQL_NOW,
+  blockedNeedsReviewSql,
+  claimableBaseExclusionsSql,
   claimableStatusDueSql,
   claimableStatusDueWhere,
+  claimableWhereSql,
   isStatusDueNow,
   recallTaskSql,
+  scheduledLaterSql,
 } from './confirmation-claimable'
 import {
   LOCK_TTL_MS,
@@ -1507,6 +1511,138 @@ export class ConfirmationClaimService {
           expiresAt,
         },
       })
+    }
+  }
+
+  /**
+   * One round trip for confirmation sidebar nav-badge (due / later / blocked / next callback).
+   * Matches ConfirmationService.countEligible + legacy Prisma counts.
+   */
+  async aggregateNavBadge(args: {
+    tenantId: string
+    agentUserId: string
+    prefs: ConfirmationPrefs
+    settings: TenantConfirmationSettingsDto
+    now?: Date
+  }): Promise<{
+    dueNow: number
+    scheduledLater: number
+    blocked: number
+    nextCallbackAt: string | null
+    nextCallbackRef: string | null
+  }> {
+    const now = args.now ?? new Date()
+    const filters = this.buildSqlFilters(args.prefs, args.settings, undefined, undefined, 4)
+    const boutique = this.boutiqueSqlInline('o', args.prefs)
+    const laterBoutique = boutique
+    const claimable = claimableWhereSql(this.sqlNow)
+    const exclusions = claimableBaseExclusionsSql()
+    const statusDue = claimableStatusDueSql(this.sqlNow)
+    const laterSql = scheduledLaterSql(this.sqlNow)
+    const blockedReviewSql = blockedNeedsReviewSql()
+
+    const dueLockSql = `AND NOT EXISTS (
+          SELECT 1 FROM "ConfirmationLock" cl
+          WHERE cl."orderId" = o.id AND cl."expiresAt" > ${this.sqlNow}
+        )`
+    const duePhoneSql = `AND NOT EXISTS (
+          SELECT 1 FROM "ConfirmationPhoneLock" pl
+          WHERE pl."tenantId" = $1
+            AND pl."expiresAt" > ${this.sqlNow}
+            AND pl."agentUserId" <> $3
+            AND length(right(regexp_replace(pl."phoneNormalized", '[^0-9]', '', 'g'), 8)) = 8
+            AND o."customerPhone" LIKE '%' || right(regexp_replace(pl."phoneNormalized", '[^0-9]', '', 'g'), 8)
+        )`
+
+    const rows = await this.prisma.$queryRawUnsafe<
+      Array<{
+        dueNow: number
+        scheduledLater: number
+        blockedReview: number
+        lockedByOther: number
+        nextCallbackAt: Date | null
+        nextCallbackRef: string | null
+      }>
+    >(
+      `
+      SELECT
+        (
+          SELECT COUNT(*)::int FROM "Order" o
+          LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
+          WHERE o."isCod" = true
+            AND ${claimable}
+            ${filters.sql}
+            ${dueLockSql}
+            ${duePhoneSql}
+        ) AS "dueNow",
+        (
+          SELECT COUNT(*)::int FROM "Order" o
+          LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
+          WHERE o."tenantId" = $1
+            AND o."isCod" = true
+            ${exclusions}
+            AND ${laterSql}
+            ${laterBoutique}
+        ) AS "scheduledLater",
+        (
+          SELECT COUNT(*)::int FROM "Order" o
+          WHERE o."tenantId" = $1
+            AND o."isCod" = true
+            AND ${blockedReviewSql}
+            ${boutique}
+        ) AS "blockedReview",
+        (
+          SELECT COUNT(*)::int FROM "Order" o
+          LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
+          WHERE o."isCod" = true
+            AND o."tenantId" = $1
+            ${exclusions}
+            AND ${statusDue}
+            AND EXISTS (
+              SELECT 1 FROM "ConfirmationLock" cl
+              WHERE cl."orderId" = o.id
+                AND cl."expiresAt" > ${this.sqlNow}
+                AND cl."agentUserId" <> $3
+            )
+            ${boutique}
+        ) AS "lockedByOther",
+        (
+          SELECT o."callbackAt" FROM "Order" o
+          LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
+          WHERE o."tenantId" = $1
+            AND o."isCod" = true
+            ${exclusions}
+            AND ${laterSql}
+            ${laterBoutique}
+          ORDER BY o."callbackAt" ASC
+          LIMIT 1
+        ) AS "nextCallbackAt",
+        (
+          SELECT o."externalNumber" FROM "Order" o
+          LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
+          WHERE o."tenantId" = $1
+            AND o."isCod" = true
+            ${exclusions}
+            AND ${laterSql}
+            ${laterBoutique}
+          ORDER BY o."callbackAt" ASC
+          LIMIT 1
+        ) AS "nextCallbackRef"
+      `,
+      args.tenantId,
+      now,
+      args.agentUserId,
+      ...filters.params,
+    )
+    const row = rows[0]!
+    const blockedReview = Number(row.blockedReview) || 0
+    const lockedByOther = Number(row.lockedByOther) || 0
+    return {
+      dueNow: Number(row.dueNow) || 0,
+      scheduledLater: Number(row.scheduledLater) || 0,
+      blocked: blockedReview + lockedByOther,
+      nextCallbackAt: row.nextCallbackAt ? new Date(row.nextCallbackAt).toISOString() : null,
+      nextCallbackRef: row.nextCallbackRef ? String(row.nextCallbackRef) : null,
     }
   }
 

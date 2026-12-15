@@ -87,6 +87,12 @@ const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
 @UseGuards(TenantRoleGuard)
 @TenantRoles(...ALL)
 export class ShippingController {
+  private readonly defaultFeeCache = new Map<
+    string,
+    { at: number; value: { fee: number; source: 'store' | 'livreur' | 'workspace'; livreur: string | null } }
+  >()
+  private static readonly DEFAULT_FEE_TTL_MS = 5 * 60_000
+
   constructor(
     private readonly settings: ShippingSettingsService,
     private readonly accounts: CarrierAccountsService,
@@ -376,6 +382,21 @@ export class ShippingController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const gov = governorate?.trim() || null
     const deleg = delegation?.trim() || null
+    const cacheKey = `${tenantId}|${boutiqueId ?? ''}|${gov ?? ''}|${deleg ?? ''}`
+    const hit = this.defaultFeeCache.get(cacheKey)
+    if (hit && Date.now() - hit.at < ShippingController.DEFAULT_FEE_TTL_MS) return hit.value
+
+    const value = await this.resolveDefaultManualFee(tenantId, boutiqueId, gov, deleg)
+    this.defaultFeeCache.set(cacheKey, { at: Date.now(), value })
+    return value
+  }
+
+  private async resolveDefaultManualFee(
+    tenantId: string,
+    boutiqueId: string | undefined,
+    gov: string | null,
+    deleg: string | null,
+  ) {
     const store = boutiqueId
       ? await this.prisma.boutique.findFirst({
           where: { id: boutiqueId, tenantId },

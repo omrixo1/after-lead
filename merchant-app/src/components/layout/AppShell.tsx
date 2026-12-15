@@ -329,6 +329,7 @@ export function AppShell() {
   useEffect(() => {
     if (!token) return
     const beat = () => {
+      if (document.visibilityState === 'hidden') return
       void sendHeartbeat(token).catch(() => undefined)
     }
     beat()
@@ -468,7 +469,9 @@ export function AppShell() {
       : ['orders', 'confirmBadge', 'idle'],
     queryFn: () => fetchConfirmationNavBadge(token!),
     enabled: Boolean(token && queryScope && canConfirmBadge),
-    staleTime: 15_000,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   })
   // Badges follow order changes from ANY page: recount + expedition/confirm badges only (never station/index storms).

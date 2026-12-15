@@ -1,12 +1,13 @@
 import { Global, Module } from '@nestjs/common'
 
 import { isJobsPrismaContext } from './jobs-prisma.context'
+import { isPollingPrismaContext } from './polling-prisma.context'
 import { PrismaService } from './prisma.service'
 
 /**
- * Jobs body (`runWithJobsPrisma`) must hit the tiny jobs pool, not the HTTP pool.
- * Nest injects this Proxy so every `this.prisma.*` call inside a job is routed correctly
- * without rewriting each cron service.
+ * Jobs body (`runWithJobsPrisma`) and polling/badge (`runWithPollingPrisma`) hit the
+ * tiny jobs pool (connection_limit=2), not the HTTP pool.
+ * Nest injects this Proxy so every `this.prisma.*` call is routed correctly.
  */
 function createJobsAwarePrisma(): PrismaService {
   const svc = new PrismaService()
@@ -16,7 +17,7 @@ function createJobsAwarePrisma(): PrismaService {
         const v = Reflect.get(target, prop, receiver)
         return typeof v === 'function' ? v.bind(target) : v
       }
-      if (isJobsPrismaContext()) {
+      if (isJobsPrismaContext() || isPollingPrismaContext()) {
         const jobs = target.ensureJobsClient()
         const v = Reflect.get(jobs, prop)
         return typeof v === 'function' ? v.bind(jobs) : v

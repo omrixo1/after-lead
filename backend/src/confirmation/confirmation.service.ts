@@ -143,6 +143,21 @@ export class ConfirmationService {
   private static readonly SESSION_TTL_MS = 5_000
   /** Throttle lock sweep on hot paths (session poll) — cron still sweeps via claim.releaseExpired. */
   private static readonly SWEEP_TTL_MS = 5_000
+  private static readonly NAV_BADGE_TTL_MS = 15_000
+
+  private readonly navBadgeCache = new Map<
+    string,
+    {
+      at: number
+      value: {
+        dueNow: number
+        scheduledLater: number
+        blocked: number
+        nextCallbackAt: string | null
+        nextCallbackRef: string | null
+      }
+    }
+  >()
   private lastLockSweepAt = 0
 
   constructor(
@@ -668,57 +683,22 @@ export class ConfirmationService {
    * dueNow (claimable) · scheduledLater · blocked (needsReview / live lock).
    */
   async navBadge(tenantId: string, agentUserId: string) {
-    const prefs = await this.getPrefsCached(tenantId, agentUserId)
-    await this.releaseExpiredLocksThrottled()
-    const now = new Date()
-    const boutiqueExtra: Prisma.OrderWhereInput[] = []
-    if (prefs.boutiqueIds) boutiqueExtra.push({ boutiqueId: { in: prefs.boutiqueIds } })
-    else if (prefs.boutiqueId) boutiqueExtra.push({ boutiqueId: prefs.boutiqueId })
+    const key = `${tenantId}:${agentUserId}`
+    const hit = this.navBadgeCache.get(key)
+    if (hit && Date.now() - hit.at < ConfirmationService.NAV_BADGE_TTL_MS) return hit.value
 
-    const dueNow = await this.countEligible(tenantId, agentUserId, prefs, { skipSweep: true })
-
-    const laterWhere: Prisma.OrderWhereInput = {
-      AND: [
-        { tenantId },
-        { isCod: true },
-        claimableBaseWhere(),
-        scheduledLaterWhere(now),
-        ...boutiqueExtra,
-      ],
-    }
-    const blockedReviewWhere: Prisma.OrderWhereInput = {
-      AND: [{ tenantId }, { isCod: true }, blockedNeedsReviewWhere(), ...boutiqueExtra],
-    }
-    const lockedWhere: Prisma.OrderWhereInput = {
-      AND: [
-        claimableOrderWhere(tenantId, now, boutiqueExtra),
-        {
-          confirmationLock: {
-            is: { expiresAt: { gt: now }, agentUserId: { not: agentUserId } },
-          },
-        },
-      ],
-    }
-
-    const [scheduledLater, blockedReview, lockedByOther] = await Promise.all([
-      this.prisma.order.count({ where: laterWhere }),
-      this.prisma.order.count({ where: blockedReviewWhere }),
-      this.prisma.order.count({ where: lockedWhere }),
+    const [prefs, settings] = await Promise.all([
+      this.getPrefsCached(tenantId, agentUserId),
+      this.getSettingsCached(tenantId),
     ])
-
-    const next = await this.prisma.order.findFirst({
-      where: laterWhere,
-      select: { callbackAt: true, externalNumber: true },
-      orderBy: { callbackAt: 'asc' },
+    const value = await this.claim.aggregateNavBadge({
+      tenantId,
+      agentUserId,
+      prefs,
+      settings,
     })
-
-    return {
-      dueNow,
-      scheduledLater,
-      blocked: blockedReview + lockedByOther,
-      nextCallbackAt: next?.callbackAt?.toISOString() ?? null,
-      nextCallbackRef: next?.externalNumber ?? null,
-    }
+    this.navBadgeCache.set(key, { at: Date.now(), value })
+    return value
   }
 
   /** After skip: same as next but never re-claims `excludeOrderId` on this call. */

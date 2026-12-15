@@ -121,7 +121,7 @@ export class FinanceService {
     tenantId: string,
     filters: { from: Date; to: Date; boutiqueId?: string | null; boutiqueIds?: string[] },
   ) {
-    await this.ensureDefaults(tenantId)
+    // Skip ensureDefaults on the hot path (categories/settings seeded on first finance visit).
     const boutiqueFilter = filters.boutiqueIds
       ? { boutiqueId: { in: filters.boutiqueIds } }
       : filters.boutiqueId
@@ -132,23 +132,52 @@ export class FinanceService {
       createdAt: { gte: filters.from, lte: filters.to },
       ...boutiqueFilter,
     }
-    const orders = await this.prisma.order.findMany({
-      where: orderWhere,
-      select: {
-        id: true,
-        status: true,
-        total: true,
-        codCollectedAmount: true,
-        deliveryFee: true,
-        returnFee: true,
-        relanceFees: true,
-        otherFees: true,
-        shippingTotalCost: true,
-        boutiqueId: true,
-        source: true,
-        lines: true,
-      },
-    })
+    const expenseBoutiqueSql = filters.boutiqueIds?.length
+      ? Prisma.sql`AND "boutiqueId" IN (${Prisma.join(filters.boutiqueIds)})`
+      : filters.boutiqueId
+        ? Prisma.sql`AND "boutiqueId" = ${filters.boutiqueId}`
+        : Prisma.empty
+
+    // ≤3 queries: orders · expenses+payroll scalars · variant costs (joined via DISTINCT ids in SQL when possible).
+    const [orders, periodScalars] = await Promise.all([
+      this.prisma.order.findMany({
+        where: orderWhere,
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          total: true,
+          codCollectedAmount: true,
+          deliveryFee: true,
+          returnFee: true,
+          relanceFees: true,
+          otherFees: true,
+          shippingTotalCost: true,
+          boutiqueId: true,
+          source: true,
+          lines: true,
+        },
+      }),
+      this.prisma.$queryRaw<Array<{ expensesMillimes: bigint; payrollMillimes: bigint }>>`
+        SELECT
+          (
+            SELECT COALESCE(SUM("amountMillimes"), 0)::bigint FROM "FinanceExpense"
+            WHERE "tenantId" = ${tenantId}
+              AND "deletedAt" IS NULL
+              AND date >= ${filters.from}
+              AND date <= ${filters.to}
+              ${expenseBoutiqueSql}
+          ) AS "expensesMillimes",
+          (
+            SELECT COALESCE(SUM(l."netMillimes"), 0)::bigint FROM "FinancePayrollLine" l
+            INNER JOIN "FinancePayrollRun" r ON r.id = l."payrollRunId"
+            WHERE r."tenantId" = ${tenantId}
+              AND r."deletedAt" IS NULL
+              AND r."paidAt" >= ${filters.from}
+              AND r."paidAt" <= ${filters.to}
+          ) AS "payrollMillimes"
+      `,
+    ])
 
     const variantIds = new Set<string>()
     for (const o of orders) {
@@ -158,10 +187,13 @@ export class FinanceService {
         if (line.variantId) variantIds.add(line.variantId)
       }
     }
-    const variants = await this.prisma.variant.findMany({
-      where: { id: { in: [...variantIds] } },
-      select: { id: true, costPrice: true },
-    })
+    const variants =
+      variantIds.size > 0
+        ? await this.prisma.variant.findMany({
+            where: { id: { in: [...variantIds] } },
+            select: { id: true, costPrice: true },
+          })
+        : []
     const costByVariant = new Map(
       variants.map((v) => [v.id, dinarsToMillimes(v.costPrice)]),
     )
@@ -190,39 +222,13 @@ export class FinanceService {
       }
     })
 
-    const expensesAgg = await this.prisma.financeExpense.aggregate({
-      where: {
-        tenantId,
-        deletedAt: null,
-        date: { gte: filters.from, lte: filters.to },
-        ...boutiqueFilter,
-      },
-      _sum: { amountMillimes: true },
-    })
-    const expensesMillimes = expensesAgg._sum.amountMillimes ?? 0
-
-    const payrollAgg = await this.prisma.financePayrollLine.aggregate({
-      where: {
-        payrollRun: {
-          tenantId,
-          deletedAt: null,
-          paidAt: { gte: filters.from, lte: filters.to },
-        },
-      },
-      _sum: { netMillimes: true },
-    })
-    const payrollMillimes = payrollAgg._sum.netMillimes ?? 0
+    const scalarRow = periodScalars[0]
+    const expensesMillimes = Number(scalarRow?.expensesMillimes ?? 0)
+    const payrollMillimes = Number(scalarRow?.payrollMillimes ?? 0)
 
     const pl = computePl({ orders: plOrders, expensesMillimes, payrollMillimes })
 
-    // Série mensuelle (12 mois glissants bornés à la période)
-    const byMonth = new Map<string, { revenue: number; costs: number; net: number }>()
-    for (const o of orders) {
-      if (!DELIVERED_STATUSES.has(o.status)) continue
-      // createdAt not in select — reload light: use filter month from total only via id skip
-    }
-    // Recalcul mensuel via requête dédiée
-    const monthly = await this.monthlySeries(tenantId, filters)
+    const monthly = this.monthlySeriesFromOrders(orders)
 
     const byBoutique = new Map<string, number>()
     const byChannel = new Map<string, number>()
@@ -261,34 +267,26 @@ export class FinanceService {
     }
   }
 
-  private async monthlySeries(
-    tenantId: string,
-    filters: { from: Date; to: Date; boutiqueId?: string | null; boutiqueIds?: string[] },
+  private monthlySeriesFromOrders(
+    orders: Array<{
+      status: OrderStatus
+      createdAt: Date
+      total: Prisma.Decimal | number
+      deliveryFee: Prisma.Decimal | number | null
+      returnFee: Prisma.Decimal | number | null
+      relanceFees: Prisma.Decimal | number | null
+      otherFees: Prisma.Decimal | number | null
+      shippingTotalCost: Prisma.Decimal | number | null
+    }>,
   ) {
-    const boutiqueFilter = filters.boutiqueIds
-      ? { boutiqueId: { in: filters.boutiqueIds } }
-      : filters.boutiqueId
-        ? { boutiqueId: filters.boutiqueId }
-        : {}
-    const orders = await this.prisma.order.findMany({
-      where: {
-        tenantId,
-        createdAt: { gte: filters.from, lte: filters.to },
-        status: { in: [OrderStatus.DELIVERED, OrderStatus.PAID, OrderStatus.PARTIALLY_DELIVERED] },
-        ...boutiqueFilter,
-      },
-      select: {
-        createdAt: true,
-        total: true,
-        deliveryFee: true,
-        returnFee: true,
-        relanceFees: true,
-        otherFees: true,
-        shippingTotalCost: true,
-      },
-    })
+    const delivered = new Set<OrderStatus>([
+      OrderStatus.DELIVERED,
+      OrderStatus.PAID,
+      OrderStatus.PARTIALLY_DELIVERED,
+    ])
     const map = new Map<string, { revenue: number; shipping: number }>()
     for (const o of orders) {
+      if (!delivered.has(o.status)) continue
       const key = `${o.createdAt.getUTCFullYear()}-${String(o.createdAt.getUTCMonth() + 1).padStart(2, '0')}`
       const row = map.get(key) ?? { revenue: 0, shipping: 0 }
       row.revenue += dinarsToMillimes(o.total)

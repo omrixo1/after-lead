@@ -260,6 +260,19 @@ export type OrderDetail = OrderListItem & {
     stageNameI18n?: StageNameI18n | null
     stageStatus?: OrderStatusApi | null
   } | null
+  /** Embedded by GET /orders/:id — no follow-up /orders/phone-stats. */
+  phoneStats?: { orders: number; delivered: number; returns: number } | null
+  /** Embedded drawer stock strip — no follow-up /inventory/stock/preview. */
+  stockPreview?: import('@/lib/inventory-api').StockPreviewResult | null
+  /** Historique tab badge counts — no timeline fetch on Résumé open. */
+  timelineCounts?: {
+    all: number
+    status: number
+    call: number
+    shipping: number
+    stock: number
+    note: number
+  } | null
 }
 
 export type OrdersListResponse = {

@@ -258,7 +258,6 @@ import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
 import {
   fetchWarehouses,
   forcePrepareStock,
-  previewOrderStock,
   previewPrepareWarehouses,
   type PreparePreviewOrderRow,
   type StockPreviewResult,
@@ -1807,8 +1806,10 @@ export function OrdersRichPage() {
   } | null>(null)
   const hoverTimer = useRef<number | null>(null)
 
+  const detailPrefetchTimer = useRef<number | null>(null)
   function armHoverPreview(order: OrderRow, event: React.MouseEvent<HTMLTableRowElement>) {
     if (hoverTimer.current) window.clearTimeout(hoverTimer.current)
+    if (detailPrefetchTimer.current) window.clearTimeout(detailPrefetchTimer.current)
     const rect = event.currentTarget.getBoundingClientRect()
     hoverTimer.current = window.setTimeout(() => {
       setHoverPreview({
@@ -1817,10 +1818,25 @@ export function OrdersRichPage() {
         left: Math.max(8, Math.min(rect.left + 56, window.innerWidth - 308)),
       })
     }, 400)
+    // 150 ms intent delay — warm GET /orders/:id so the drawer opens from cache.
+    if (token && queryScope) {
+      const id = order.internalId
+      detailPrefetchTimer.current = window.setTimeout(() => {
+        void queryClient.prefetchQuery({
+          queryKey: queryKeys.orders.detail(queryScope, id),
+          queryFn: () => fetchOrderDetail(token, id),
+          staleTime: 30_000,
+        })
+      }, 150)
+    }
   }
   function clearHoverPreview() {
     if (hoverTimer.current) window.clearTimeout(hoverTimer.current)
     hoverTimer.current = null
+    if (detailPrefetchTimer.current) {
+      window.clearTimeout(detailPrefetchTimer.current)
+      detailPrefetchTimer.current = null
+    }
     setHoverPreview(null)
   }
   const [createOpen, setCreateOpen] = useState(false)
@@ -2465,89 +2481,105 @@ export function OrdersRichPage() {
       return
     }
     let cancelled = false
-    setDetailLoading(true)
-    setStockPreviewLoading(true)
+    // Prefer TanStack cache (row-hover prefetch) so the drawer paints instantly.
+    const cached =
+      queryScope != null
+        ? queryClient.getQueryData<OrderDetail>(queryKeys.orders.detail(queryScope, openId))
+        : undefined
+    if (cached?.id === openId) {
+      setDetail(cached)
+      setStockPreview(cached.stockPreview ?? null)
+      setStockPreviewLoading(false)
+      setDetailLoading(false)
+      setDrawerNotes(cached.deliveryNote?.trim() || cached.shippingNotes?.trim() || '')
+      setDrawerInternalNote(cached.internalNote?.trim() || '')
+    } else {
+      setDetailLoading(true)
+      setStockPreviewLoading(true)
+    }
+    const applyDetail = (res: OrderDetail) => {
+      if (cancelled) return
+      setDetail(res)
+      setStockPreview(res.stockPreview ?? null)
+      setStockPreviewLoading(false)
+      setDrawerNotes(res.deliveryNote?.trim() || res.shippingNotes?.trim() || '')
+      setDrawerInternalNote(res.internalNote?.trim() || '')
+      if (queryScope) {
+        queryClient.setQueryData(queryKeys.orders.detail(queryScope, openId), res)
+        if (res.timelineCounts) {
+          queryClient.setQueryData(
+            queryKeys.orders.timelineCounts(queryScope, openId),
+            res.timelineCounts,
+          )
+        }
+        if (res.phoneStats && res.phone) {
+          const digits = res.phone.replace(/\D/g, '')
+          if (digits) {
+            queryClient.setQueryData(queryKeys.orders.phoneStats(queryScope, digits), res.phoneStats)
+          }
+        }
+      }
+      setOrders((current) =>
+        current.map((item) => {
+          if (item.internalId !== res.id) return item
+          return {
+            ...item,
+            email: res.customerEmail ?? '',
+            notes: res.deliveryNote?.trim() || res.shippingNotes?.trim() || '',
+            internalNote: res.internalNote?.trim() || '',
+            packageOpen: res.packageOpen ?? null,
+            products: res.lines.map((line) => ({
+              name: line.title,
+              variant:
+                line.variantTitle &&
+                !/^default(\s*title)?$/i.test(line.variantTitle.trim())
+                  ? line.variantTitle
+                  : undefined,
+              qty: line.quantity,
+              price: moneyLabel(line.unitPrice, res.currency).replace(` ${res.currency}`, ''),
+              imageUrl: line.imageUrl ?? undefined,
+              variantId: line.variantId ?? undefined,
+            })),
+            attempts: (res.confirmationAttempts?.length
+              ? res.confirmationAttempts.map((a) => ({
+                  at: formatListDate(a.createdAt),
+                  agent: a.agentName,
+                  result: a.reason
+                    ? `${a.outcome}${a.reason ? ` (${a.reason})` : ''}`
+                    : a.outcome,
+                  callbackAt: a.callbackAt,
+                }))
+              : res.statusHistory.map((h) => {
+                  const ui = API_TO_UI_STATUS[h.toStatus] as Status | undefined
+                  return {
+                    at: formatListDate(h.createdAt),
+                    agent: h.actorUserId ? h.actorUserId.slice(0, 8) : '—',
+                    result: ui ? t(STATUS_KEY[ui]) : h.toStatus,
+                  }
+                })),
+            externalChangeSummary:
+              res.externalChangeSummary && typeof res.externalChangeSummary === 'object'
+                ? (res.externalChangeSummary as Record<string, unknown>)
+                : null,
+          }
+        }),
+      )
+    }
     fetchOrderDetail(token, openId)
-      .then((res) => {
-        if (cancelled) return
-        setDetail(res)
-        void previewOrderStock(
-          token,
-          res.lines.map((line) => ({
-            title: line.title,
-            quantity: line.quantity,
-            unitPrice: line.unitPrice,
-            variantId: line.variantId,
-            mappingStatus: line.mappingStatus,
-          })),
-        )
-          .then((preview) => {
-            if (!cancelled) setStockPreview(preview)
-          })
-          .catch(() => {
-            if (!cancelled) setStockPreview(null)
-          })
-          .finally(() => {
-            if (!cancelled) setStockPreviewLoading(false)
-          })
-        setDrawerNotes(res.deliveryNote?.trim() || res.shippingNotes?.trim() || '')
-        setDrawerInternalNote(res.internalNote?.trim() || '')
-        setOrders((current) =>
-          current.map((item) => {
-            if (item.internalId !== res.id) return item
-            return {
-              ...item,
-              email: res.customerEmail ?? '',
-              notes: res.deliveryNote?.trim() || res.shippingNotes?.trim() || '',
-              internalNote: res.internalNote?.trim() || '',
-              packageOpen: res.packageOpen ?? null,
-              products: res.lines.map((line) => ({
-                name: line.title,
-                variant:
-                  line.variantTitle &&
-                  !/^default(\s*title)?$/i.test(line.variantTitle.trim())
-                    ? line.variantTitle
-                    : undefined,
-                qty: line.quantity,
-                price: moneyLabel(line.unitPrice, res.currency).replace(` ${res.currency}`, ''),
-                imageUrl: line.imageUrl ?? undefined,
-                variantId: line.variantId ?? undefined,
-              })),
-              attempts: (res.confirmationAttempts?.length
-                ? res.confirmationAttempts.map((a) => ({
-                    at: formatListDate(a.createdAt),
-                    agent: a.agentName,
-                    result: a.reason
-                      ? `${a.outcome}${a.reason ? ` (${a.reason})` : ''}`
-                      : a.outcome,
-                    callbackAt: a.callbackAt,
-                  }))
-                : res.statusHistory.map((h) => {
-                    const ui = API_TO_UI_STATUS[h.toStatus] as Status | undefined
-                    return {
-                      at: formatListDate(h.createdAt),
-                      agent: h.actorUserId ? h.actorUserId.slice(0, 8) : '—',
-                      result: ui ? t(STATUS_KEY[ui]) : h.toStatus,
-                    }
-                  })),
-              externalChangeSummary:
-                res.externalChangeSummary && typeof res.externalChangeSummary === 'object'
-                  ? (res.externalChangeSummary as Record<string, unknown>)
-                  : null,
-            }
-          }),
-        )
-      })
+      .then(applyDetail)
       .catch(() => {
-        if (!cancelled) setDetail(null)
+        if (!cancelled && !cached) setDetail(null)
       })
       .finally(() => {
-        if (!cancelled) setDetailLoading(false)
+        if (!cancelled) {
+          setDetailLoading(false)
+          setStockPreviewLoading(false)
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [token, openId])
+  }, [token, openId, queryScope, queryClient, t])
 
   const pageRows = useMemo(() => (rowsReady ? orders : []), [orders, rowsReady])
   /** The page rows plus the ones fading out, at the place they were. */
@@ -2758,7 +2790,9 @@ export function OrdersRichPage() {
       : ['orders', 'handouts', 'orders', 'off'],
     queryFn: () => fetchOrdersPrepack(token!, visibleIds),
     enabled: Boolean(parcelOnly && token && queryScope && visibleIds.length),
-    staleTime: 15_000,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   })
   const prepackByOrderId = prepackQ.data?.items ?? {}
 

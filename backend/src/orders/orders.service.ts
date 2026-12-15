@@ -331,11 +331,19 @@ export class OrdersService {
     )
     const enrichPromise = (async () => {
       if (!pageVariantIds.length && !pagePhones.length) {
-        return { nonPhysicalRows: [] as Array<{ id: string }>, phonePeers: [] as Array<{ id: string; customerPhone: string }> }
+        return {
+          nonPhysicalRows: [] as Array<{ id: string }>,
+          phonePeers: [] as Array<{ id: string; customerPhone: string }>,
+          undefinedKitIds: [] as string[],
+        }
       }
       const since = new Date(Date.now() - 48 * 60 * 60 * 1000)
       const [extra] = await this.prisma.$queryRaw<
-        Array<{ nonPhysical: Array<{ id: string }>; peers: Array<{ id: string; customerPhone: string }> }>
+        Array<{
+          nonPhysical: Array<{ id: string }>
+          peers: Array<{ id: string; customerPhone: string }>
+          undefinedKits: Array<{ id: string }>
+        }>
       >`
         SELECT
           COALESCE((
@@ -349,21 +357,31 @@ export class OrdersService {
                 AND o."createdAt" >= ${since}
               LIMIT 1000
             ) p
-          ), '[]'::json) AS peers
+          ), '[]'::json) AS peers,
+          COALESCE((
+            SELECT json_agg(json_build_object('id', v.id)) FROM "Variant" v
+            WHERE v."tenantId" = ${args.tenantId}
+              AND v.id = ANY(${pageVariantIds}::text[])
+              AND v."isQuantityOffer" = false
+              AND v."isBundle" = true
+              AND NOT EXISTS (SELECT 1 FROM "BundleComponent" bc WHERE bc."bundleVariantId" = v.id)
+          ), '[]'::json) AS "undefinedKits"
       `
-      return { nonPhysicalRows: extra?.nonPhysical ?? [], phonePeers: extra?.peers ?? [] }
+      return {
+        nonPhysicalRows: extra?.nonPhysical ?? [],
+        phonePeers: extra?.peers ?? [],
+        undefinedKitIds: (extra?.undefinedKits ?? []).map((r) => r.id),
+      }
     })()
-    const undefinedKitsPromise = this.kitCandidates
-      ? this.kitCandidates.undefinedKitVariantIds(args.tenantId, pageVariantIds)
-      : Promise.resolve(new Set<string>())
-    const [locks, carriers, enrich, undefinedKitIds] = await Promise.all([
+    // Wave 2 ≤2 queries when locks empty: enrich CTE + carriers resolve.
+    const [locks, carriers, enrich] = await Promise.all([
       locksPromise,
       carriersPromise,
       enrichPromise,
-      undefinedKitsPromise,
     ])
     const nonPhysicalRows = enrich.nonPhysicalRows
     const phonePeers = enrich.phonePeers
+    const undefinedKitIds = new Set(enrich.undefinedKitIds)
     const nonPhysicalVariantIds = new Set(nonPhysicalRows.map((v) => v.id))
     const peersByPhone = new Map<string, Set<string>>()
     for (const peer of phonePeers) {
@@ -724,31 +742,486 @@ export class OrdersService {
     })
   }
 
+  /**
+   * Drawer / Résumé payload. Budget ≤3 Prisma round-trips for the order itself;
+   * stock preview + phone stats + timeline counts run in the same parallel wave
+   * so the client never waterfalls /inventory/stock/preview or /orders/phone-stats.
+   * Full Historique stays on GET /orders/:id/timeline (loaded only when that tab opens).
+   */
   async getById(tenantId: string, id: string) {
-    // Everything keyed by order id loads in one parallel batch; nothing is returned
-    // unless the tenant-scoped order read below succeeds.
-    const [row, statusHistory, confirmationAttempts, manifestItem, movements, latestCarrierEvent, carrierEvents] =
-      await Promise.all([
-        this.prisma.order.findFirst({
-          where: { id, tenantId },
-          select: {
-            ...LIST_SELECT,
-            deliveryFeeSource: true,
-            returnFeeSource: true,
-            relanceFeesSource: true,
-            otherFeesSource: true,
-            tariffVersionId: true,
-            apiFetchedAt: true,
-            costDiscrepancy: true,
-            costDiscrepancyAmount: true,
-            carrierDistrictFallback: true,
-            attemptCount: true,
-            callbackAt: true,
-            unreachableAt: true,
+    const row = await this.prisma.order.findFirst({
+      where: { id, tenantId },
+      select: {
+        ...LIST_SELECT,
+        deliveryFeeSource: true,
+        returnFeeSource: true,
+        relanceFeesSource: true,
+        otherFeesSource: true,
+        tariffVersionId: true,
+        apiFetchedAt: true,
+        costDiscrepancy: true,
+        costDiscrepancyAmount: true,
+        carrierDistrictFallback: true,
+        attemptCount: true,
+        callbackAt: true,
+        unreachableAt: true,
+      },
+    })
+    if (!row) throw new NotFoundException('Commande introuvable')
+    const { attemptCount, callbackAt, unreachableAt, ...rest } = row
+
+    const rawDetailLines = (Array.isArray(rest.lines) ? rest.lines : []) as StoredOrderLine[]
+    const packUnitVids = [
+      ...new Set(rawDetailLines.map((l) => l.variantId).filter((vid): vid is string => Boolean(vid))),
+    ]
+    const phoneVariants = this.phoneVariants(rest.customerPhone)
+    const since48h = new Date(Date.now() - 48 * 60 * 60 * 1000)
+
+    // Wave 2 — exactly 2 round-trips (extras CTE + drawer stock lite) → total ≤3 with order read.
+    const [extras, stockPreview] = await Promise.all([
+      this.drawerExtrasCte({
+        tenantId,
+        orderId: id,
+        packUnitVids,
+        phones: phoneVariants,
+        since48h,
+      }),
+      this.stock.previewOrderLinesDrawer(tenantId, rawDetailLines, {
+        shippingGov: rest.shippingGov,
+      }),
+    ])
+
+    const actorName = extras.actorName
+    const packUnitsByVariant = extras.packUnitsByVariant
+    const linesWithPackQty = rawDetailLines.map((l) => {
+      if (Number(l.unitsPerItem) > 1) return l
+      const fromQtyOffer = l.variantId ? packUnitsByVariant.get(l.variantId) : undefined
+      if (fromQtyOffer && fromQtyOffer > 1) return { ...l, unitsPerItem: fromQtyOffer }
+      return l
+    })
+    const detailBase = this.toDetailRow({ ...rest, lines: linesWithPackQty })
+
+    const courierLabel =
+      extras.manifest?.courierLabel?.trim() ||
+      (extras.manifest?.courierUserId
+        ? actorName.get(extras.manifest.courierUserId) ?? null
+        : null)
+    const manifest = extras.manifest
+      ? {
+          id: extras.manifest.id,
+          code: extras.manifest.code,
+          status: extras.manifest.status,
+          createdAt: extras.manifest.createdAt,
+          closedAt: extras.manifest.closedAt,
+          validatedAt: extras.manifest.validatedAt,
+          scannedAt: extras.manifest.scannedAt,
+          courierLabel,
+        }
+      : null
+
+    const currentStage = row.stageId ? row.stage : null
+    const hasUndefinedKit = Boolean(extras.hasUndefinedKit)
+
+    const confirmedHist = extras.confirmedHist
+    const lastCallbackAttempt = extras.lastCallbackAttempt
+
+    const statusHistoryOut = confirmedHist
+      ? [
+          {
+            ...confirmedHist,
+            actorName: confirmedHist.actorUserId
+              ? actorName.get(confirmedHist.actorUserId) ?? null
+              : null,
+            fromStatusLabel: confirmedHist.fromStatus
+              ? ORDER_STATUS_LABEL_FR[confirmedHist.fromStatus as OrderStatus] ??
+                confirmedHist.fromStatus
+              : null,
+            toStatusLabel:
+              ORDER_STATUS_LABEL_FR[confirmedHist.toStatus as OrderStatus] ?? confirmedHist.toStatus,
           },
-        }),
+        ]
+      : []
+
+    const confirmationAttemptsOut = lastCallbackAttempt
+      ? [
+          {
+            ...lastCallbackAttempt,
+            agentName:
+              actorName.get(lastCallbackAttempt.agentUserId) ??
+              lastCallbackAttempt.agentUserId.slice(0, 8),
+          },
+        ]
+      : []
+
+    return {
+      ...detailBase,
+      carrierStatus: {
+        raw: extras.carrier?.rawStatus ?? null,
+        status: extras.carrier?.status ?? null,
+        stageId: currentStage?.id ?? null,
+        stageName: currentStage?.name ?? null,
+        stageNameI18n: currentStage ? sanitizeStageNameI18n(currentStage.nameI18n) : null,
+        stageStatus: currentStage?.globalStatus ?? null,
+      },
+      attemptCount,
+      callbackAt: callbackAt?.toISOString() ?? null,
+      callbackScheduledByUserId: lastCallbackAttempt?.agentUserId ?? null,
+      callbackScheduledByName: lastCallbackAttempt
+        ? actorName.get(lastCallbackAttempt.agentUserId) ?? null
+        : null,
+      unreachableAt: unreachableAt?.toISOString() ?? null,
+      allowedNextStatuses: allowedNextStatusesForOrder(row.status, row.holdResumeStatus),
+      probableDuplicate: extras.probableDuplicate,
+      hasUndefinedKit,
+      /** Slim résumé only — full feed is GET /orders/:id/timeline. */
+      statusHistory: statusHistoryOut,
+      confirmationAttempts: confirmationAttemptsOut,
+      manifest,
+      stockMovements: [] as Array<unknown>,
+      shipmentEvents: buildShipmentTimeline(
+        { ...detailBase, statusHistory: statusHistoryOut },
+        manifest,
+      ),
+      phoneStats: extras.phoneStats,
+      stockPreview,
+      timelineCounts: extras.timelineCounts,
+    }
+  }
+
+  private phoneVariants(phone: string | null | undefined): string[] {
+    if (!phone) return []
+    const digits = phoneSearchDigits(phone)
+    if (!digits) return []
+    const variants = new Set<string>()
+    variants.add(digits)
+    const normalized = normalizeTnPhone(phone)
+    if (normalized) variants.add(normalized)
+    if (digits.length === 8) variants.add(`+216${digits}`)
+    if (digits.startsWith('216') && digits.length >= 11) {
+      variants.add(`+${digits}`)
+      variants.add(digits.slice(-8))
+    }
+    return [...variants].filter(Boolean)
+  }
+
+  /** Single CTE: phone stats, timeline counts, pack units, Intigo, résumé actors, duplicate, kits. */
+  private async drawerExtrasCte(args: {
+    tenantId: string
+    orderId: string
+    packUnitVids: string[]
+    phones: string[]
+    since48h: Date
+  }) {
+    const phones = args.phones.length ? args.phones : ['__none__']
+    const vids = args.packUnitVids.length ? args.packUnitVids : ['__none__']
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        phone_orders: number
+        phone_delivered: number
+        phone_returns: number
+        tl_status: number
+        tl_call: number
+        tl_shipping: number
+        tl_stock: number
+        tl_note: number
+        carrier_raw: string | null
+        carrier_status: string | null
+        hist_id: string | null
+        hist_from: string | null
+        hist_to: string | null
+        hist_actor: string | null
+        hist_reason: string | null
+        hist_reason_code: string | null
+        hist_reason_params: unknown
+        hist_at: Date | null
+        att_id: string | null
+        att_outcome: string | null
+        att_reason: string | null
+        att_callback: Date | null
+        att_next: string | null
+        att_agent: string | null
+        att_handle: number | null
+        att_at: Date | null
+        man_id: string | null
+        man_code: string | null
+        man_status: string | null
+        man_created: Date | null
+        man_closed: Date | null
+        man_validated: Date | null
+        man_scanned: Date | null
+        man_courier_label: string | null
+        man_courier_user: string | null
+        dup_id: string | null
+        pack_units: Array<{ id: string; qty: number }> | null
+        actors: Array<{ id: string; fullName: string | null; email: string | null }> | null
+        undefined_kit: boolean
+      }>
+    >`
+      WITH
+      phone AS (
+        SELECT
+          COUNT(*)::int AS orders,
+          COUNT(*) FILTER (
+            WHERE o.status::text IN ('DELIVERED', 'PAID', 'PARTIALLY_DELIVERED')
+          )::int AS delivered,
+          COUNT(*) FILTER (
+            WHERE o.status::text IN ('RETURNED', 'RETURN_IN_TRANSIT')
+          )::int AS returns
+        FROM "Order" o
+        WHERE o."tenantId" = ${args.tenantId}
+          AND o."customerPhone" = ANY(${phones}::text[])
+      ),
+      counts AS (
+        SELECT
+          (SELECT COUNT(*)::int FROM "OrderStatusHistory" WHERE "orderId" = ${args.orderId}) AS status,
+          (SELECT COUNT(*)::int FROM "ConfirmationAttempt" WHERE "orderId" = ${args.orderId} AND "undoneAt" IS NULL) AS call,
+          (SELECT COUNT(*)::int FROM "ShipmentEvent" WHERE "orderId" = ${args.orderId}) AS shipping,
+          (SELECT COUNT(*)::int FROM "InventoryMovement" WHERE "orderId" = ${args.orderId}) AS stock,
+          (SELECT COUNT(*)::int FROM "AuditLog"
+            WHERE "entityType" = 'Order' AND "entityId" = ${args.orderId}
+              AND "action" = 'order.timeline_note') AS note
+      ),
+      carrier AS (
+        SELECT "rawStatus", status::text AS status
+        FROM "ShipmentEvent"
+        WHERE "orderId" = ${args.orderId} AND source IN ('shipper', 'intigo')
+        ORDER BY "createdAt" DESC
+        LIMIT 1
+      ),
+      hist AS (
+        SELECT id, "fromStatus"::text AS "fromStatus", "toStatus"::text AS "toStatus",
+               "actorUserId", reason, "reasonCode", "reasonParams", "createdAt"
+        FROM "OrderStatusHistory"
+        WHERE "orderId" = ${args.orderId} AND "toStatus" = 'CONFIRMED'::"OrderStatus" AND "actorUserId" IS NOT NULL
+        ORDER BY "createdAt" DESC
+        LIMIT 1
+      ),
+      att AS (
+        SELECT id, outcome::text AS outcome, reason, "callbackAt", "nextStatus"::text AS "nextStatus",
+               "agentUserId", "handleTimeMs", "createdAt"
+        FROM "ConfirmationAttempt"
+        WHERE "orderId" = ${args.orderId} AND "undoneAt" IS NULL
+        ORDER BY "createdAt" DESC
+        LIMIT 1
+      ),
+      man AS (
+        SELECT m.id, m.code, m.status::text AS status, m."createdAt", m."closedAt", m."validatedAt",
+               i."scannedAt", m."courierLabel", m."courierUserId"
+        FROM "ShippingManifestItem" i
+        JOIN "ShippingManifest" m ON m.id = i."manifestId"
+        WHERE i."orderId" = ${args.orderId} AND m."tenantId" = ${args.tenantId}
+        ORDER BY i."scannedAt" DESC
+        LIMIT 1
+      ),
+      dup AS (
+        SELECT o.id FROM "Order" o
+        WHERE o."tenantId" = ${args.tenantId}
+          AND o.id <> ${args.orderId}
+          AND o."customerPhone" = ANY(${phones}::text[])
+          AND o."createdAt" >= ${args.since48h}
+        LIMIT 1
+      ),
+      packs AS (
+        SELECT COALESCE(json_agg(json_build_object('id', v.id, 'qty', bc.qty)), '[]'::json) AS rows
+        FROM "Variant" v
+        JOIN "BundleComponent" bc ON bc."bundleVariantId" = v.id
+        WHERE v."tenantId" = ${args.tenantId}
+          AND v.id = ANY(${vids}::text[])
+          AND v."isQuantityOffer" = true
+          AND bc.qty > 1
+      ),
+      actor_ids AS (
+        SELECT DISTINCT uid FROM (
+          SELECT "actorUserId" AS uid FROM hist WHERE "actorUserId" IS NOT NULL
+          UNION ALL
+          SELECT "agentUserId" FROM att WHERE "agentUserId" IS NOT NULL
+          UNION ALL
+          SELECT "courierUserId" FROM man WHERE "courierUserId" IS NOT NULL
+        ) u
+      ),
+      actors AS (
+        SELECT COALESCE(json_agg(json_build_object(
+          'id', u.id, 'fullName', u."fullName", 'email', u.email
+        )), '[]'::json) AS rows
+        FROM "User" u
+        WHERE u.id IN (SELECT uid FROM actor_ids)
+      )
+      SELECT
+        COALESCE((SELECT orders FROM phone), 0) AS phone_orders,
+        COALESCE((SELECT delivered FROM phone), 0) AS phone_delivered,
+        COALESCE((SELECT returns FROM phone), 0) AS phone_returns,
+        (SELECT status FROM counts) AS tl_status,
+        (SELECT call FROM counts) AS tl_call,
+        (SELECT shipping FROM counts) AS tl_shipping,
+        (SELECT stock FROM counts) AS tl_stock,
+        (SELECT note FROM counts) AS tl_note,
+        (SELECT "rawStatus" FROM carrier) AS carrier_raw,
+        (SELECT status FROM carrier) AS carrier_status,
+        (SELECT id FROM hist) AS hist_id,
+        (SELECT "fromStatus" FROM hist) AS hist_from,
+        (SELECT "toStatus" FROM hist) AS hist_to,
+        (SELECT "actorUserId" FROM hist) AS hist_actor,
+        (SELECT reason FROM hist) AS hist_reason,
+        (SELECT "reasonCode" FROM hist) AS hist_reason_code,
+        (SELECT "reasonParams" FROM hist) AS hist_reason_params,
+        (SELECT "createdAt" FROM hist) AS hist_at,
+        (SELECT id FROM att) AS att_id,
+        (SELECT outcome FROM att) AS att_outcome,
+        (SELECT reason FROM att) AS att_reason,
+        (SELECT "callbackAt" FROM att) AS att_callback,
+        (SELECT "nextStatus" FROM att) AS att_next,
+        (SELECT "agentUserId" FROM att) AS att_agent,
+        (SELECT "handleTimeMs" FROM att) AS att_handle,
+        (SELECT "createdAt" FROM att) AS att_at,
+        (SELECT id FROM man) AS man_id,
+        (SELECT code FROM man) AS man_code,
+        (SELECT status FROM man) AS man_status,
+        (SELECT "createdAt" FROM man) AS man_created,
+        (SELECT "closedAt" FROM man) AS man_closed,
+        (SELECT "validatedAt" FROM man) AS man_validated,
+        (SELECT "scannedAt" FROM man) AS man_scanned,
+        (SELECT "courierLabel" FROM man) AS man_courier_label,
+        (SELECT "courierUserId" FROM man) AS man_courier_user,
+        (SELECT id FROM dup) AS dup_id,
+        (SELECT rows FROM packs)::json AS pack_units,
+        (SELECT rows FROM actors)::json AS actors,
+        false AS undefined_kit
+    `
+
+    const packUnitsByVariant = new Map<string, number>()
+    for (const p of row?.pack_units ?? []) {
+      if (p.qty > 1) packUnitsByVariant.set(p.id, p.qty)
+    }
+    const actorName = new Map<string, string>()
+    for (const a of row?.actors ?? []) {
+      actorName.set(a.id, a.fullName?.trim() || a.email || a.id.slice(0, 8))
+    }
+    const tlStatus = row?.tl_status ?? 0
+    const tlCall = row?.tl_call ?? 0
+    const tlShipping = row?.tl_shipping ?? 0
+    const tlStock = row?.tl_stock ?? 0
+    const tlNote = row?.tl_note ?? 0
+
+    return {
+      phoneStats: {
+        orders: row?.phone_orders ?? 0,
+        delivered: row?.phone_delivered ?? 0,
+        returns: row?.phone_returns ?? 0,
+      },
+      timelineCounts: {
+        all: tlStatus + tlCall + tlShipping + tlStock + tlNote,
+        status: tlStatus,
+        call: tlCall,
+        shipping: tlShipping,
+        stock: tlStock,
+        note: tlNote,
+      },
+      carrier: row?.carrier_raw
+        ? { rawStatus: row.carrier_raw, status: row.carrier_status }
+        : row?.carrier_status
+          ? { rawStatus: null, status: row.carrier_status }
+          : null,
+      confirmedHist: row?.hist_id
+        ? {
+            id: row.hist_id,
+            fromStatus: row.hist_from as OrderStatus | null,
+            toStatus: row.hist_to as OrderStatus,
+            actorUserId: row.hist_actor,
+            reason: row.hist_reason,
+            reasonCode: row.hist_reason_code,
+            reasonParams: row.hist_reason_params as Record<string, string | number> | null,
+            createdAt: row.hist_at!.toISOString(),
+          }
+        : null,
+      lastCallbackAttempt: row?.att_id && row.att_agent
+        ? {
+            id: row.att_id,
+            outcome: row.att_outcome!,
+            reason: row.att_reason,
+            callbackAt: row.att_callback?.toISOString() ?? null,
+            nextStatus: row.att_next as OrderStatus | null,
+            agentUserId: row.att_agent,
+            handleTimeMs: row.att_handle,
+            createdAt: row.att_at!.toISOString(),
+          }
+        : null,
+      manifest: row?.man_id
+        ? {
+            id: row.man_id,
+            code: row.man_code!,
+            status: row.man_status!,
+            createdAt: row.man_created!.toISOString(),
+            closedAt: row.man_closed?.toISOString() ?? null,
+            validatedAt: row.man_validated?.toISOString() ?? null,
+            scannedAt: row.man_scanned!.toISOString(),
+            courierLabel: row.man_courier_label,
+            courierUserId: row.man_courier_user,
+          }
+        : null,
+      probableDuplicate: Boolean(row?.dup_id),
+      packUnitsByVariant,
+      actorName,
+      hasUndefinedKit: Boolean(row?.undefined_kit),
+    }
+  }
+
+  /** One round-trip for Historique tab badge counts (no full timeline build). */
+  private async timelineCountsLite(orderId: string) {
+    const [row] = await this.prisma.$queryRaw<
+      Array<{ status: number; call: number; shipping: number; stock: number; note: number }>
+    >`
+      SELECT
+        (SELECT COUNT(*)::int FROM "OrderStatusHistory" WHERE "orderId" = ${orderId}) AS status,
+        (SELECT COUNT(*)::int FROM "ConfirmationAttempt" WHERE "orderId" = ${orderId} AND "undoneAt" IS NULL) AS call,
+        (SELECT COUNT(*)::int FROM "ShipmentEvent" WHERE "orderId" = ${orderId}) AS shipping,
+        (SELECT COUNT(*)::int FROM "InventoryMovement" WHERE "orderId" = ${orderId}) AS stock,
+          (SELECT COUNT(*)::int FROM "AuditLog"
+            WHERE "entityType" = 'Order' AND "entityId" = ${orderId}
+              AND "action" = 'order.timeline_note') AS note
+    `
+    const status = row?.status ?? 0
+    const call = row?.call ?? 0
+    const shipping = row?.shipping ?? 0
+    const stock = row?.stock ?? 0
+    const note = row?.note ?? 0
+    return {
+      all: status + call + shipping + stock + note,
+      status,
+      call,
+      shipping,
+      stock,
+      note,
+    }
+  }
+
+  /**
+   * Unified Historique feed (status + calls + shipping + stock + notes).
+   * Budget ≤3: order existence+header · parallel history feeds · activity notes.
+   * Does NOT call getById (drawer résumé is separate).
+   */
+  async getTimeline(
+    tenantId: string,
+    orderId: string,
+    opts: { cursor?: string | null; take?: number; filter?: TimelineFilter } = {},
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        externalNumber: true,
+        status: true,
+        createdAt: true,
+        labelPrintedAt: true,
+        shipmentSyncedAt: true,
+        trackingNumber: true,
+      },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable')
+
+    const [statusHistory, confirmationAttempts, movements, carrierEvents, manifestItem] =
+      await Promise.all([
         this.prisma.orderStatusHistory.findMany({
-          where: { orderId: id },
+          where: { orderId },
           orderBy: { createdAt: 'desc' },
           take: 50,
           select: {
@@ -763,7 +1236,7 @@ export class OrdersService {
           },
         }),
         this.prisma.confirmationAttempt.findMany({
-          where: { orderId: id, undoneAt: null },
+          where: { orderId, undoneAt: null },
           orderBy: { createdAt: 'desc' },
           take: 50,
           select: {
@@ -777,8 +1250,28 @@ export class OrdersService {
             createdAt: true,
           },
         }),
+        this.prisma.inventoryMovement.findMany({
+          where: { tenantId, orderId },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: {
+            id: true,
+            type: true,
+            qty: true,
+            actorUserId: true,
+            createdAt: true,
+            warehouse: { select: { id: true, name: true, code: true } },
+            variant: { select: { id: true, sku: true, title: true } },
+          },
+        }),
+        this.prisma.shipmentEvent.findMany({
+          where: { orderId },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+          select: { createdAt: true, message: true, rawStatus: true, status: true },
+        }),
         this.prisma.shippingManifestItem.findFirst({
-          where: { orderId: id, manifest: { tenantId } },
+          where: { orderId, manifest: { tenantId } },
           orderBy: { scannedAt: 'desc' },
           select: {
             scannedAt: true,
@@ -796,76 +1289,51 @@ export class OrdersService {
             },
           },
         }),
-        this.prisma.inventoryMovement.findMany({
-          where: { tenantId, orderId: id },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-          select: {
-            id: true,
-            type: true,
-            qty: true,
-            reason: true,
-            reasonCode: true,
-            reasonParams: true,
-            actorUserId: true,
-            createdAt: true,
-            warehouse: { select: { id: true, name: true, code: true } },
-            variant: { select: { id: true, sku: true, title: true } },
-          },
-        }),
-        this.prisma.shipmentEvent.findFirst({
-          where: { orderId: id, source: { in: ['shipper', 'intigo'] } },
-          orderBy: { createdAt: 'desc' },
-          select: { rawStatus: true, status: true },
-        }),
-        this.prisma.shipmentEvent.findMany({
-          where: { orderId: id },
-          orderBy: { createdAt: 'desc' },
-          take: 30,
-          select: { createdAt: true, message: true, rawStatus: true },
-        }),
       ])
-    if (!row) throw new NotFoundException('Commande introuvable')
-    const { attemptCount, callbackAt, unreachableAt, ...rest } = row
 
     const actorIds = [
-      ...confirmationAttempts.map((a) => a.agentUserId),
       ...statusHistory.map((h) => h.actorUserId),
+      ...confirmationAttempts.map((a) => a.agentUserId),
       ...movements.map((m) => m.actorUserId),
       manifestItem?.manifest.courierUserId ?? null,
     ]
     const uniqueActorIds = [...new Set(actorIds.filter((x): x is string => Boolean(x)))]
-    const [actors, duplicatePeer] = await Promise.all([
+
+    const [actors, activityListed] = await Promise.all([
       uniqueActorIds.length
         ? this.prisma.user.findMany({
             where: { id: { in: uniqueActorIds } },
             select: { id: true, fullName: true, email: true },
           })
-        : Promise.resolve([]),
-      rest.customerPhone
-        ? this.prisma.order.findFirst({
-            where: {
-              tenantId,
-              id: { not: id },
-              customerPhone: rest.customerPhone,
-              createdAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
-            },
-            select: { id: true },
+        : Promise.resolve([] as Array<{ id: string; fullName: string | null; email: string | null }>),
+      this.activity
+        ? this.activity.list(tenantId, {
+            entityType: 'Order',
+            entityId: orderId,
+            take: 100,
+            page: 1,
           })
-        : Promise.resolve(null),
+        : Promise.resolve({ items: [] as Array<{
+            id: string
+            occurredAt: string
+            action: string
+            actorUserId: string | null
+            actorName: string | null
+            description: string
+            summaryKey: string | null
+            summaryParams: unknown
+            metadata?: unknown
+          }> }),
     ])
+
     const actorName = new Map(
       actors.map((a) => [a.id, a.fullName?.trim() || a.email || a.id.slice(0, 8)]),
     )
-    const lastCallbackAttempt =
-      confirmationAttempts.find((a) => a.callbackAt != null) ?? confirmationAttempts[0] ?? null
-
     const courierLabel =
       manifestItem?.manifest.courierLabel?.trim() ||
       (manifestItem?.manifest.courierUserId
         ? actorName.get(manifestItem.manifest.courierUserId) ?? null
         : null)
-
     const manifest = manifestItem
       ? {
           id: manifestItem.manifest.id,
@@ -877,135 +1345,34 @@ export class OrdersService {
           scannedAt: manifestItem.scannedAt.toISOString(),
           courierLabel,
         }
-        : null
+      : null
 
-    const rawDetailLines = (Array.isArray(rest.lines) ? rest.lines : []) as StoredOrderLine[]
-    // Only stamp unitsPerItem from quantity-offer variants (Pack ×N). Never from
-    // workspace default % rules — those stay qty + discount via linePackDisplay.
-    const packUnitVids = [
-      ...new Set(rawDetailLines.map((l) => l.variantId).filter((id): id is string => Boolean(id))),
-    ]
-    const qtyOfferRows = packUnitVids.length
-      ? await this.prisma.variant.findMany({
-          where: { tenantId, id: { in: packUnitVids }, isQuantityOffer: true },
-          select: {
-            id: true,
-            bundleComponents: { select: { qty: true }, take: 1 },
-          },
-        })
-      : []
-    const packUnitsByVariant = new Map<string, number>()
-    for (const v of qtyOfferRows) {
-      const q = v.bundleComponents[0]?.qty
-      if (q && q > 1) packUnitsByVariant.set(v.id, q)
-    }
-    const linesWithPackQty = rawDetailLines.map((l) => {
-      if (Number(l.unitsPerItem) > 1) return l
-      const fromQtyOffer = l.variantId ? packUnitsByVariant.get(l.variantId) : undefined
-      if (fromQtyOffer && fromQtyOffer > 1) return { ...l, unitsPerItem: fromQtyOffer }
-      return l
-    })
-    const detailBase = this.toDetailRow({ ...rest, lines: linesWithPackQty })
     const statusHistoryOut = statusHistory.map((h) => ({
-      ...h,
-      createdAt: h.createdAt.toISOString(),
+      id: h.id,
+      fromStatus: h.fromStatus,
+      toStatus: h.toStatus,
+      actorUserId: h.actorUserId,
       actorName: h.actorUserId ? actorName.get(h.actorUserId) ?? null : null,
-      fromStatusLabel: h.fromStatus
-        ? ORDER_STATUS_LABEL_FR[h.fromStatus] ?? h.fromStatus
-          : null,
-      toStatusLabel: ORDER_STATUS_LABEL_FR[h.toStatus] ?? h.toStatus,
+      reason: h.reason,
+      reasonCode: h.reasonCode ?? null,
+      createdAt: h.createdAt.toISOString(),
     }))
 
-    const currentStage = row.stageId ? row.stage : null
-    const detailLines = (Array.isArray(rest.lines) ? rest.lines : []) as StoredOrderLine[]
-    const detailVids = detailLines
-      .filter((l) => l.variantId && !(l.isBundle && l.bundleComponents?.length) && l.lineType !== 'CUSTOM')
-      .map((l) => l.variantId!)
-    const undefinedKitIds = this.kitCandidates
-      ? await this.kitCandidates.undefinedKitVariantIds(tenantId, detailVids)
-      : new Set<string>()
-    const hasUndefinedKit = detailLines.some(
-      (l) => l.variantId && undefinedKitIds.has(l.variantId),
+    const attempts = confirmationAttempts.map((a) => ({
+      id: a.id,
+      outcome: a.outcome,
+      reason: a.reason,
+      callbackAt: a.callbackAt?.toISOString() ?? null,
+      nextStatus: a.nextStatus,
+      agentUserId: a.agentUserId,
+      agentName: actorName.get(a.agentUserId) ?? a.agentUserId.slice(0, 8),
+      handleTimeMs: a.handleTimeMs ?? null,
+      createdAt: a.createdAt.toISOString(),
+    }))
+    const chronological = [...attempts].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
     )
-
-    return {
-      ...detailBase,
-      // Logistique : statut brut du transporteur + étape marchande correspondante.
-      carrierStatus: {
-        raw: latestCarrierEvent?.rawStatus ?? null,
-        status: latestCarrierEvent?.status ?? null,
-        stageId: currentStage?.id ?? null,
-        stageName: currentStage?.name ?? null,
-        stageNameI18n: currentStage ? sanitizeStageNameI18n(currentStage.nameI18n) : null,
-        stageStatus: currentStage?.globalStatus ?? null,
-      },
-      attemptCount,
-      callbackAt: callbackAt?.toISOString() ?? null,
-      callbackScheduledByUserId: lastCallbackAttempt?.agentUserId ?? null,
-      callbackScheduledByName: lastCallbackAttempt
-        ? actorName.get(lastCallbackAttempt.agentUserId) ?? null
-        : null,
-      unreachableAt: unreachableAt?.toISOString() ?? null,
-      allowedNextStatuses: allowedNextStatusesForOrder(row.status, row.holdResumeStatus),
-      probableDuplicate: Boolean(duplicatePeer),
-      hasUndefinedKit,
-      statusHistory: statusHistoryOut,
-      confirmationAttempts: confirmationAttempts.map((a) => ({
-        id: a.id,
-        outcome: a.outcome,
-        reason: a.reason,
-        callbackAt: a.callbackAt?.toISOString() ?? null,
-        nextStatus: a.nextStatus,
-        agentUserId: a.agentUserId,
-        agentName: actorName.get(a.agentUserId) ?? a.agentUserId.slice(0, 8),
-        handleTimeMs: a.handleTimeMs,
-        createdAt: a.createdAt.toISOString(),
-      })),
-      manifest,
-      stockMovements: movements.map((m) => ({
-        id: m.id,
-        type: m.type,
-        qty: m.qty,
-        reason: m.reason,
-        actorUserId: m.actorUserId,
-        actorName: m.actorUserId ? actorName.get(m.actorUserId) ?? null : null,
-        createdAt: m.createdAt.toISOString(),
-        warehouse: m.warehouse,
-        variant: m.variant,
-      })),
-      shipmentEvents: [
-        ...buildShipmentTimeline(
-          { ...detailBase, statusHistory: statusHistoryOut },
-          manifest,
-        ),
-        ...carrierEvents.map(
-          (ev): ShipmentTimelineEvent => ({
-            at: ev.createdAt.toISOString(),
-            kind: 'carrier_event',
-            label: ev.message || ev.rawStatus,
-            detail: ev.rawStatus,
-          }),
-        ),
-      ],
-    }
-  }
-
-  /**
-   * Unified Historique feed (status + calls + shipping + stock + notes),
-   * deduped / collapsed, cursor-paginated.
-   */
-  async getTimeline(
-    tenantId: string,
-    orderId: string,
-    opts: { cursor?: string | null; take?: number; filter?: TimelineFilter } = {},
-  ) {
-    const exists = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId },
-      select: { id: true, externalNumber: true },
-    })
-    if (!exists) throw new NotFoundException('Commande introuvable')
-
-    const detail = await this.getById(tenantId, orderId)
+    const indexById = new Map(chronological.map((a, i) => [a.id, i + 1]))
 
     const activityNotes: Array<{
       id: string
@@ -1019,74 +1386,60 @@ export class OrdersService {
       metadata?: unknown
     }> = []
     const activityStatus: typeof activityNotes = []
-
-    if (this.activity) {
-      const listed = await this.activity.list(tenantId, {
-        entityType: 'Order',
-        entityId: orderId,
-        take: 100,
-        page: 1,
-      })
-      for (const row of listed.items) {
-        const mapped = {
-          id: row.id,
-          occurredAt: row.occurredAt,
-          action: row.action,
-          actorUserId: row.actorUserId,
-          actorName: row.actorName,
-          description: row.description,
-          summaryKey: row.summaryKey,
-          summaryParams: (row.summaryParams as Record<string, unknown> | null) ?? null,
-          metadata: (row as { metadata?: unknown }).metadata,
-        }
-        if (row.action === 'order.timeline_note') activityNotes.push(mapped)
-        else if (row.action === 'order.status_changed') activityStatus.push(mapped)
+    for (const row of activityListed.items) {
+      const mapped = {
+        id: row.id,
+        occurredAt: row.occurredAt,
+        action: row.action,
+        actorUserId: row.actorUserId,
+        actorName: row.actorName,
+        description: row.description,
+        summaryKey: row.summaryKey,
+        summaryParams: (row.summaryParams as Record<string, unknown> | null) ?? null,
+        metadata: (row as { metadata?: unknown }).metadata,
       }
+      if (row.action === 'order.timeline_note') activityNotes.push(mapped)
+      else if (row.action === 'order.status_changed') activityStatus.push(mapped)
     }
 
-    const attempts = (detail.confirmationAttempts ?? []) as Array<{
-      id: string
-      outcome: string
-      reason: string | null
-      callbackAt: string | null
-      nextStatus: string | null
-      agentUserId: string
-      agentName: string
-      handleTimeMs?: number | null
-      createdAt: string
-    }>
-    const chronological = [...attempts].sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    )
-    const indexById = new Map(chronological.map((a, i) => [a.id, i + 1]))
+    const detailLite = {
+      id: order.id,
+      status: order.status,
+      createdAt: order.createdAt.toISOString(),
+      labelPrintedAt: order.labelPrintedAt?.toISOString() ?? null,
+      shipmentSyncedAt: order.shipmentSyncedAt?.toISOString() ?? null,
+      trackingNumber: order.trackingNumber,
+      statusHistory: statusHistoryOut,
+    }
+    const shipmentEvents = [
+      ...buildShipmentTimeline(detailLite, manifest),
+      ...carrierEvents.map(
+        (ev): ShipmentTimelineEvent => ({
+          at: ev.createdAt.toISOString(),
+          kind: 'carrier_event',
+          label: ev.message || ev.rawStatus,
+          detail: ev.rawStatus,
+        }),
+      ),
+    ]
 
     const merged = buildOrderTimelineItems({
-      statusHistory: (detail.statusHistory ?? []).map((h) => ({
-        id: h.id,
-        fromStatus: h.fromStatus,
-        toStatus: h.toStatus,
-        actorUserId: h.actorUserId,
-        actorName: h.actorName,
-        reason: h.reason,
-        reasonCode: h.reasonCode ?? null,
-        createdAt: h.createdAt,
-      })),
+      statusHistory: statusHistoryOut,
       confirmationAttempts: attempts.map((a) => ({
         ...a,
-        handleTimeMs: a.handleTimeMs ?? null,
         attemptIndex: indexById.get(a.id) ?? null,
       })),
-      stockMovements: (detail.stockMovements ?? []).map((m) => ({
+      stockMovements: movements.map((m) => ({
         id: m.id,
         type: m.type,
         qty: m.qty,
         actorUserId: m.actorUserId,
-        actorName: m.actorName,
-        createdAt: m.createdAt,
+        actorName: m.actorUserId ? actorName.get(m.actorUserId) ?? null : null,
+        createdAt: m.createdAt.toISOString(),
         warehouse: m.warehouse,
         variant: m.variant,
       })),
-      shipmentEvents: (detail.shipmentEvents ?? []).map((e) => ({
+      shipmentEvents: shipmentEvents.map((e) => ({
         at: e.at,
         kind: e.kind,
         label: e.label,

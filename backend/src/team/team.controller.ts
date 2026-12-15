@@ -22,6 +22,7 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { runWithPollingPrisma } from '../prisma/polling-prisma.context'
 import { getClientIp } from '../common/http/client-ip.util'
 
 import {
@@ -126,7 +127,7 @@ export class TeamController {
   @Post('heartbeat')
   async heartbeat(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.team.heartbeat(req.user.sub, tenantId)
+    return runWithPollingPrisma(() => this.team.heartbeat(req.user.sub, tenantId))
   }
 
   @Get('my-access')

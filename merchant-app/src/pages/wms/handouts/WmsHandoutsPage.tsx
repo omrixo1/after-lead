@@ -139,6 +139,8 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
     queryFn: () => timedPrepFetch('overdue', () => fetchOverdueHandouts(token!, warehouseId)),
     enabled: Boolean(token && scope && !whLoading && embedded),
     staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   })
 
   function refreshed(h: HandoutDetail) {
