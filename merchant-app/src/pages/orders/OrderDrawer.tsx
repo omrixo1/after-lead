@@ -689,9 +689,14 @@ export function OrderDrawer({
                     <span>{t('orderDrawer.confirmedBy', { name: confirmedBy })}</span>
                   </>
                 ) : null}
+                {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
+                  <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-body-xs text-content-secondary">
+                    {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
+                  </span>
+                ) : null}
               </div>
 
-              <div className="mb-2 flex min-h-[22px] flex-wrap gap-1.5">
+              <div className="mb-2 flex min-h-[22px] flex-wrap gap-1.5 empty:hidden">
                 {order.externalChangedAt || detail?.externalChangedAt ? (
                   <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-body-xs text-warning-strong">
                     {t('orderDrawer.changedOnShop')}
@@ -705,11 +710,6 @@ export function OrderDrawer({
                 {order.hasUndefinedKit || detail?.hasUndefinedKit ? (
                   <span className="rounded-md bg-critical-soft px-1.5 py-0.5 text-body-xs text-critical-strong">
                     {t('ordersUi.flag.undefinedKit')}
-                  </span>
-                ) : null}
-                {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
-                  <span className="rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs text-info-strong">
-                    {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
                   </span>
                 ) : null}
                 {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
@@ -1226,7 +1226,7 @@ export function OrderDrawer({
                 </div>
               </div>
             ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
                 {order.internalId ? (
                   <OrderHistoryTimeline orderId={order.internalId} canAddNote />
                 ) : null}

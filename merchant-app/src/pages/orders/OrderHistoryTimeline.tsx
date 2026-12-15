@@ -31,7 +31,7 @@ export function OrderHistoryTimeline({
   canAddNote: boolean
 }) {
   const { t } = useI18n()
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const scope = useQueryScope()
   const qc = useQueryClient()
   const [filter, setFilter] = useState<ActivityTimelineFilter>('all')
@@ -87,6 +87,7 @@ export function OrderHistoryTimeline({
               onChange: setNote,
               onSubmit: () => noteMutation.mutate(),
               pending: noteMutation.isPending,
+              avatarName: user?.fullName || user?.phone || undefined,
             }
           : null
       }
