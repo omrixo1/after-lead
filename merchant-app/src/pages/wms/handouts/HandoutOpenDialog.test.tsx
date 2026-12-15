@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { VariantSearchHit } from '@/lib/inventory-api'
@@ -72,17 +73,21 @@ vi.mock('@tanstack/react-query', () => ({
       return {
         data: [{ userId: 'u1', name: 'Ali', worker: true, phone: null }],
         isLoading: false,
+        isPending: false,
+        isFetched: true,
         refetch: vi.fn(),
       }
     }
-    if (kind === 'waiting') return { data: { orders: [], formats: [] }, isLoading: false, refetch: vi.fn() }
-    if (kind === 'overdue') return { data: { items: [] }, isLoading: false, refetch: vi.fn() }
-    return { data: undefined, isLoading: false, refetch: vi.fn() }
+    if (kind === 'waiting') {
+      return { data: { orders: [], formats: [] }, isLoading: false, isPending: false, isFetched: true, refetch: vi.fn() }
+    }
+    if (kind === 'overdue') return { data: { items: [] }, isLoading: false, isPending: false, isFetched: true, refetch: vi.fn() }
+    return { data: undefined, isLoading: false, isPending: false, isFetched: false, refetch: vi.fn() }
   },
 }))
 vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => ({}) }))
 vi.mock('@/auth/auth-context', () => ({
-  useAuth: () => ({ token: 'tok', user: { membershipRole: state.role } }),
+  useAuth: () => ({ token: 'tok', user: { id: 'u1', membershipRole: state.role } }),
 }))
 vi.mock('./use-return-locations', () => ({
   useLocationsOff: () => state.locationsOff,
@@ -142,16 +147,18 @@ function mount() {
   document.body.appendChild(host)
   act(() =>
     createRoot(host).render(
-      <TooltipProvider delayDuration={0}>
-        <HandoutOpenDialog
-          open
-          onClose={() => undefined}
-          warehouses={[{ id: 'w1', name: 'Main' }]}
-          defaultWarehouseId="w1"
-          openHandouts={[]}
-          onDone={() => undefined}
-        />
-      </TooltipProvider>,
+      <MemoryRouter>
+        <TooltipProvider delayDuration={0}>
+          <HandoutOpenDialog
+            open
+            onClose={() => undefined}
+            warehouses={[{ id: 'w1', name: 'Main' }]}
+            defaultWarehouseId="w1"
+            openHandouts={[]}
+            onDone={() => undefined}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
     ),
   )
   return host
@@ -164,34 +171,26 @@ function typeInto(el: HTMLInputElement, value: string) {
   })
 }
 
-function installPointerCapture() {
-  const proto = HTMLElement.prototype as HTMLElement & {
-    hasPointerCapture?: (id: number) => boolean
-    setPointerCapture?: (id: number) => void
-    releasePointerCapture?: (id: number) => void
-  }
-  if (!proto.hasPointerCapture) proto.hasPointerCapture = () => false
-  if (!proto.setPointerCapture) proto.setPointerCapture = () => undefined
-  if (!proto.releasePointerCapture) proto.releasePointerCapture = () => undefined
+async function pickWorker() {
+  const card = document.body.querySelector<HTMLButtonElement>('[data-testid="handout-worker-u1"]')
+  if (!card) throw new Error('worker card missing')
+  await act(async () => card.click())
 }
 
-async function pickWorker() {
-  installPointerCapture()
-  const trigger = document.body.querySelector<HTMLButtonElement>('[aria-label="wmsHandout.open.worker"]')
-  if (!trigger) throw new Error('worker select missing')
-  await act(async () => {
-    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }))
-    trigger.click()
-  })
-  const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find((el) => el.textContent?.includes('Ali'))
-  if (!option) throw new Error('worker option missing')
-  await act(async () => option.click())
+async function switchToScan() {
+  const tab = [...document.body.querySelectorAll('button')].find((b) =>
+    (b.textContent ?? '').includes('wmsHandout.open.mode.scan'),
+  )
+  if (!tab) throw new Error('scan mode tab missing')
+  await act(async () => tab.click())
 }
 
 const input = (label: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
 
 const submitBtn = () =>
-  [...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('wmsHandout.open.submit'))!
+  [...document.body.querySelectorAll('button')].find((b) =>
+    (b.textContent ?? '').includes('wmsHandout.open.submitBags'),
+  )!
 
 describe('HandoutOpenDialog', () => {
   beforeEach(() => {
@@ -210,20 +209,21 @@ describe('HandoutOpenDialog', () => {
   it('hands out two products with qty and packPlan from bag counts', async () => {
     mount()
     await pickWorker()
+    await switchToScan()
     await act(async () => {
       document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v1"]')!.click()
     })
     await act(async () => {
       document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v2"]')!.click()
     })
-    typeInto(input('wmsHandout.plan.size|n=3'), '40')
-    typeInto(input('wmsHandout.plan.size|n=2'), '50')
-    // No-pack product uses a stepper: bump loose qty to 10.
-    const plus = [...document.body.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '+')
-    expect(plus).toBeTruthy()
-    for (let i = 0; i < 10; i++) {
-      await act(async () => plus!.click())
-    }
+    typeInto(input('wmsHandout.bag.pack|n=3'), '40')
+    typeInto(input('wmsHandout.bag.pack|n=2'), '50')
+    // No-pack product (v2) uses Sac ×1 — last matching stepper after v1’s optional unit row.
+    const sacInputs = [
+      ...document.body.querySelectorAll<HTMLInputElement>('input[aria-label="wmsHandout.open.sacSize|n=1"]'),
+    ]
+    expect(sacInputs.length).toBeGreaterThanOrEqual(1)
+    typeInto(sacInputs[sacInputs.length - 1]!, '10')
     expect(submitBtn()!.disabled).toBe(false)
     await act(async () => submitBtn()!.click())
     expect(openHandout).toHaveBeenCalledTimes(1)
@@ -250,18 +250,28 @@ describe('HandoutOpenDialog', () => {
     state.sources.v1 = [{ locationId: 'loc1', code: 'A-01', physical: 5 }]
     mount()
     await pickWorker()
+    await switchToScan()
     await act(async () => {
       document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v1"]')!.click()
     })
-    typeInto(input('wmsHandout.plan.size|n=3'), '2')
+    typeInto(input('wmsHandout.bag.pack|n=3'), '2')
     expect(submitBtn()!.disabled).toBe(true)
     expect(document.querySelector('[title*="wmsHandout.open.stockInsufficient"]')).toBeTruthy()
   })
 
   it('shows define packs in the row menu when the product has no pack formats', async () => {
-    installPointerCapture()
+    const proto = HTMLElement.prototype as HTMLElement & {
+      hasPointerCapture?: (id: number) => boolean
+      setPointerCapture?: (id: number) => void
+      releasePointerCapture?: (id: number) => void
+    }
+    if (!proto.hasPointerCapture) proto.hasPointerCapture = () => false
+    if (!proto.setPointerCapture) proto.setPointerCapture = () => undefined
+    if (!proto.releasePointerCapture) proto.releasePointerCapture = () => undefined
+
     mount()
     await pickWorker()
+    await switchToScan()
     await act(async () => {
       document.body.querySelector<HTMLButtonElement>('[data-testid="pick-nopack"]')!.click()
     })
@@ -276,16 +286,11 @@ describe('HandoutOpenDialog', () => {
     expect(link).not.toBeNull()
   })
 
-  it('shows one Remplir selon les commandes button for the whole list', async () => {
+  it('shows orders mode as the default segmented control', async () => {
     mount()
     await pickWorker()
-    expect(document.body.textContent).toContain('wmsHandout.open.fillAll')
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v1"]')!.click()
-    })
-    const fills = [...document.body.querySelectorAll('button')].filter((b) =>
-      (b.textContent ?? '').includes('wmsHandout.open.fillAll'),
-    )
-    expect(fills.length).toBe(1)
+    expect(document.body.textContent).toContain('wmsHandout.open.mode.orders')
+    expect(document.body.textContent).toContain('wmsHandout.open.mode.scan')
+    expect(document.body.textContent).toContain('wmsHandout.open.emptyOrdersTitle')
   })
 })
