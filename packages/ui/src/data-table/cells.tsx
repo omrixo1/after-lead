@@ -110,7 +110,7 @@ export function CellDate({ label, title, urgent = false }: { label: string; titl
   return (
     <span
       title={title}
-      className={cn('inline-flex items-center gap-1.5 text-body-sm font-normal', dt.secondary, dt.nums, dt.nowrap)}
+      className={cn('inline-flex items-center gap-1.5 text-body-md font-normal', dt.secondary, dt.nums, dt.nowrap)}
     >
       {urgent ? <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden /> : null}
       {label}

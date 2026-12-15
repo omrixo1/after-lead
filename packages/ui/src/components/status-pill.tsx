@@ -82,7 +82,7 @@ export function StatusPill({
       {interactive ? (
         // Reserve width so hover ▾ does not widen the badge.
         <span className="inline-flex size-3 shrink-0 items-center justify-center" aria-hidden>
-          <ChevronDown className="size-3 opacity-0 transition-opacity duration-[120ms] group-hover/pill:opacity-70 group-focus-within/pill:opacity-70 group-hover/trigger:opacity-70 group-focus-within/trigger:opacity-70 group-data-[state=open]/trigger:opacity-70" />
+          <ChevronDown className="size-3 !opacity-0 transition-opacity duration-[120ms] group-hover:!opacity-70 group-hover/pill:!opacity-70 group-focus-within/pill:!opacity-70 group-hover/trigger:!opacity-70 group-focus-within/trigger:!opacity-70 group-data-[state=open]/trigger:!opacity-70 group-hover/cell-trigger:!opacity-70 group-data-[state=open]/cell-trigger:!opacity-70" />
         </span>
       ) : null}
     </span>

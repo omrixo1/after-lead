@@ -30,6 +30,11 @@ export function useBelow900() {
   return useMatchMedia('(max-width: 899px)')
 }
 
+/** At / below 1280 px: orders list hides Tél. / Gouvernorat (shown in the row drawer). */
+export function useBelow1280() {
+  return useMatchMedia('(max-width: 1280px)')
+}
+
 export type ShellLayoutMode = 'desktop' | 'tablet' | 'phone'
 
 export function useShellLayoutMode(): ShellLayoutMode {

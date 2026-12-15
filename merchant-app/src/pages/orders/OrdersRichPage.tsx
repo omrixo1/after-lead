@@ -73,7 +73,7 @@ import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { FloatingBar } from '@/components/layout/FloatingBar'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
-import { useBelowLg, useBelowMd } from '@/components/layout/use-breakpoint'
+import { useBelow1280, useBelowLg, useBelowMd } from '@/components/layout/use-breakpoint'
 import { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
@@ -544,9 +544,8 @@ type ToggleColId =
 
 /** Columns that stretch with the screen (weight) and the least width they keep (px). The rest keep their own width. */
 const FLEX_COLUMNS: Record<string, { weight: number; min: number }> = {
-  client: { weight: 18, min: 120 },
-  products: { weight: 14, min: 108 },
-  gov: { weight: 13, min: 96 },
+  client: { weight: 18, min: 140 },
+  products: { weight: 20, min: 220 },
 }
 
 const MOCKUP_DEFAULT_COLS: ToggleColId[] = [
@@ -586,15 +585,15 @@ const TOGGLE_COLS: Array<{
   defaultOn: boolean
 }> = [
   { id: 'ref', key: 'orders.col.order', width: '96px', sticky: true, defaultOn: true },
-  { id: 'created', key: 'orders.col.date', width: '132px', defaultOn: true },
+  { id: 'created', key: 'orders.col.date', width: '140px', defaultOn: true },
   { id: 'client', key: 'orders.col.client', width: '14%', defaultOn: true },
-  { id: 'phone', key: 'orders.col.phone', width: '108px', defaultOn: true },
+  { id: 'phone', key: 'orders.col.phone', width: '120px', defaultOn: true },
   { id: 'products', key: 'orders.col.articles', width: '14%', defaultOn: true },
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
-  { id: 'gov', key: 'orders.col.governorate', width: '12%', defaultOn: true },
-  { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
-  { id: 'status', key: 'orders.col.status', width: '148px', defaultOn: true },
-  { id: 'flags', key: 'ordersUi.col.flags', width: '168px', defaultOn: true },
+  { id: 'gov', key: 'orders.col.governorate', width: '120px', defaultOn: true },
+  { id: 'total', key: 'orders.col.total', width: '120px', align: 'end', defaultOn: true },
+  { id: 'status', key: 'orders.col.status', width: '150px', defaultOn: true },
+  { id: 'flags', key: 'ordersUi.col.flags', width: '140px', defaultOn: true },
   { id: 'stockHold', key: 'orders.col.stockHold', width: '136px', defaultOn: false },
   { id: 'assignedCarrier', key: 'livreur.col', width: '188px', defaultOn: false },
   { id: 'label', key: 'ship.col.label', width: '130px', defaultOn: false },
@@ -1199,8 +1198,8 @@ function StaleLabelBadge({ label }: { label: string }) {
   )
 }
 
-/** Estimated height of an order row before it is measured (density « list »). */
-const ORDER_ROW_ESTIMATE_PX = 44
+/** Estimated height of an order row before it is measured (density « list » = 48 px). */
+const ORDER_ROW_ESTIMATE_PX = 48
 
 /** Row handlers: stable identities (they read the page's latest closures through a ref). */
 type OrderRowApi = {
@@ -1515,7 +1514,7 @@ const OrderListRow = memo(function OrderListRow({
             })()
           ) : col.id === 'gov' ? (
             <span
-              className={cn('block max-w-full truncate text-label', dt.primary)}
+              className={cn('block max-w-full truncate text-body-md font-normal', dt.secondary)}
               title={[govLabel(order.governorate), order.city !== '—' ? order.city : null].filter(Boolean).join(' · ')}
             >
               {govLabel(order.governorate) || order.city}
@@ -1531,11 +1530,13 @@ const OrderListRow = memo(function OrderListRow({
             articlesMixed ? (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="inline-flex min-w-0">
+                  <span className="inline-flex min-w-0 max-w-full">
                     <OrderArticlesCell
                       items={productItems}
                       count={order.unitsCount}
                       lineCount={order.products.length}
+                      totalAmount={money.amount}
+                      currency={money.currency || 'TND'}
                     />
                   </span>
                 </TooltipTrigger>
@@ -1546,10 +1547,12 @@ const OrderListRow = memo(function OrderListRow({
                 items={productItems}
                 count={order.unitsCount}
                 lineCount={order.products.length}
+                totalAmount={money.amount}
+                currency={money.currency || 'TND'}
               />
             )
           ) : col.id === 'productNames' ? (
-            <span className={cn('text-heading-md', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
+            <span className={cn('text-body-md font-normal', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
               {order.products.length ? order.products.filter((p) => p.name !== '…').map((p) => p.name).join(', ') : '—'}
             </span>
           ) : col.id === 'status' ? (
@@ -1683,6 +1686,7 @@ export function OrdersRichPage() {
   const navigate = useNavigate()
   /** Tablet only: strip = Toutes + active; rest in « Plus ». Phone: horizontal scroller, all tabs. */
   const belowMd = useBelowMd()
+  const below1280 = useBelow1280()
   const compactTabs = useBelowLg() && !belowMd
   const manageApps = canManageApps(user)
   const canForcePrepare = canManageTeam(user)
@@ -2911,10 +2915,13 @@ export function OrdersRichPage() {
   // « À étiqueter »: only what the packer needs, in this order, so the table fits a 1366 px screen with no sideways
   // scroll. The livreur column is always there: every confirmed order has one.
   const toLabelTab = parcelOnly && (stage === 'toLabel' || stage === 'confirmed')
-  const activeCols = toLabelTab
-    ? (['client', 'stockHold', 'gov', 'total', 'label', 'assignedCarrier'] as ToggleColId[])
-        .map((id) => TOGGLE_COLS.find((c) => c.id === id)!)
-    : TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
+  const hidePhoneGov = below1280
+  const activeCols = (
+    toLabelTab
+      ? (['client', 'stockHold', 'gov', 'total', 'label', 'assignedCarrier'] as ToggleColId[])
+          .map((id) => TOGGLE_COLS.find((c) => c.id === id)!)
+      : TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
+  ).filter((c) => !(hidePhoneGov && (c.id === 'phone' || c.id === 'gov')))
   // Width of the table area: the flexible columns share what the fixed ones leave, never below their minimum
   // (more columns than fit = horizontal scroll, never a crushed client or product column).
   const tableBoxRef = useRef<HTMLDivElement | null>(null)

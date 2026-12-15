@@ -12,6 +12,7 @@ export {
   ImageThumb,
   FlagIcons,
   formatPhoneGroups,
+  CellTrigger,
   DataTable,
   DataTableCell,
   DataTableRow,

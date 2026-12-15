@@ -16,8 +16,8 @@ export const dtDensity = {
   comfortable: { row: 'h-12', cell: 'h-12', header: 'h-9' },
   /** Two-line cells (name + subtitle) — 52px. */
   relaxed: { row: 'h-[52px]', cell: 'h-[52px]', header: 'h-9' },
-  /** Orders list — same IndexTable chrome as compact. */
-  list: { row: 'h-11', cell: 'h-11', header: 'h-9' },
+  /** Orders list — 48 px rows (Shopify admin tables). */
+  list: { row: 'h-12', cell: 'h-12', header: 'h-9' },
 } as const
 
 export const dt = {

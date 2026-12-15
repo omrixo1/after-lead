@@ -595,7 +595,12 @@ export function DataTableRow({
       onMouseLeave={onMouseLeave}
       onMouseOver={onMouseOver}
       onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, label')) return
+        if (
+          event.target instanceof Element &&
+          event.target.closest('button, a, input, select, textarea, label, [data-cell-trigger]')
+        ) {
+          return
+        }
         onOpen?.()
       }}
       onKeyDown={(event) => {

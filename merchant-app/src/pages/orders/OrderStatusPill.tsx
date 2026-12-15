@@ -5,6 +5,7 @@ import {
   type SoftTone,
 } from '@afterlead/ui'
 
+import { CellTrigger } from '@/components/data-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,13 +56,12 @@ export function OrderStatusPill({ label, tone, status, next, onSelect, disabled,
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="group/trigger motion-press inline-flex rounded-lg border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+        <CellTrigger
           aria-label={t('ordersUi.status.change', { status: label })}
+          className="motion-press group/trigger"
         >
           {pill}
-        </button>
+        </CellTrigger>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[280px]">
         <DropdownMenuLabel>{t('ordersUi.next.title')}</DropdownMenuLabel>

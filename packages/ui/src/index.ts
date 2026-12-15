@@ -177,6 +177,7 @@ export {
   FlagIcons,
   formatPhoneGroups,
 } from './data-table/cells'
+export { CellTrigger } from './data-table/cell-trigger'
 export {
   dt,
   dtDensity,
