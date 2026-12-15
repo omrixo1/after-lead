@@ -1160,6 +1160,8 @@ model Order {
   @@index([externalChangedAt])
   @@index([warehouseId])
   @@index([tenantId, confirmedAt])
+  /// Stock list: AWAITING_STOCK + confirmedAt IS NOT NULL (listStockVariants).
+  @@index([tenantId, status, confirmedAt])
   @@index([tenantId, needsReviewAt])
   @@index([tenantId, carrier])
   @@index([lotId])
@@ -2425,6 +2427,8 @@ model InventoryMovement {
 
   @@index([tenantId, createdAt])
   @@index([variantId, createdAt])
+  /// Stock list last-movement groupBy (tenantId + variantId IN …).
+  @@index([tenantId, variantId])
   @@index([orderId])
   @@index([warehouseId, createdAt])
   @@index([locationFromId])

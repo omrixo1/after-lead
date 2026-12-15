@@ -95,35 +95,37 @@ function withWmsPad(node: ReactNode) {
   return withPurchasingPad(node)
 }
 
-/** Calendrier: left rail + main grid chrome. */
+/** Calendrier: same gutters as CalendarPage (`p-4 px-5 pb-5`, rail 252). */
 function CalendarRouteSkeleton() {
   return (
-    <div className="flex h-full min-h-0 flex-1 overflow-hidden">
-      <aside className="hidden w-[260px] shrink-0 flex-col gap-3 border-e border-surface-border p-4 md:flex">
-        <div className="h-9 rounded-full bg-surface-secondary/60" />
-        <div className="grid grid-cols-7 gap-1">
-          {Array.from({ length: 35 }).map((_, i) => (
-            <div key={i} className="h-6 rounded bg-surface-secondary/40" />
+    <div className="calendar-page flex h-full min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 gap-4 p-4 px-5 pb-5">
+        <aside className="hidden w-[252px] shrink-0 flex-col gap-3 md:flex">
+          <div className="h-[34px] rounded-full bg-surface-secondary/60" />
+          <div className="grid grid-cols-7 gap-1 rounded-[20px] border border-surface-border p-3">
+            {Array.from({ length: 35 }).map((_, i) => (
+              <div key={i} className="h-6 rounded bg-surface-secondary/40" />
+            ))}
+          </div>
+          <SkeletonBar width={120} />
+          {Array.from({ length: 6 }).map((_, i) => (
+            <SkeletonBar key={i} width={180} />
           ))}
-        </div>
-        <SkeletonBar width={120} />
-        {Array.from({ length: 6 }).map((_, i) => (
-          <SkeletonBar key={i} width={180} />
-        ))}
-      </aside>
-      <Root className="m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] border border-surface-border">
-        <div className="flex h-12 items-center gap-2 border-b border-surface-border px-4">
-          <SkeletonBar width={28} />
-          <SkeletonBar width={28} />
-          <SkeletonBar width={160} />
-          <SkeletonBar width={88} className="ms-auto" />
-        </div>
-        <div className="grid flex-1 gap-1 p-3" style={{ gridTemplateColumns: '56px repeat(7, 1fr)' }}>
-          {Array.from({ length: 8 * 10 }).map((_, i) => (
-            <div key={i} className="h-7 rounded bg-surface-secondary/40" />
-          ))}
-        </div>
-      </Root>
+        </aside>
+        <Root className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[20px] border border-surface-border">
+          <div className="flex h-12 items-center gap-2 border-b border-surface-border px-4">
+            <SkeletonBar width={28} />
+            <SkeletonBar width={28} />
+            <SkeletonBar width={160} />
+            <SkeletonBar width={88} className="ms-auto" />
+          </div>
+          <div className="grid flex-1 gap-1 p-3" style={{ gridTemplateColumns: '56px repeat(7, 1fr)' }}>
+            {Array.from({ length: 8 * 10 }).map((_, i) => (
+              <div key={i} className="h-7 rounded bg-surface-secondary/40" />
+            ))}
+          </div>
+        </Root>
+      </div>
     </div>
   )
 }
@@ -133,11 +135,11 @@ function Control({ className }: { className?: string }) {
   return <div className={cn('h-8 rounded-full border border-input', className)} />
 }
 
-/** Accueil: sticky period / filter bar, then the « à traiter » card and the three chart cards. */
+/** Accueil: same root as HomePage (no outer p-4 — AppShell PAGE_SCROLL_PAD owns gutters). */
 function HomeRouteSkeleton() {
   return (
-    <section className="flex h-full min-h-0 flex-1 w-full max-w-none flex-col gap-4 overflow-x-hidden p-4 pb-10">
-      <Root className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2">
+    <section className="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-4 overflow-x-hidden">
+      <Root className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2 min-[768px]:-mx-5 min-[768px]:px-5 min-[1280px]:-mx-6 min-[1280px]:px-6 min-[1920px]:-mx-8 min-[1920px]:px-8">
         <div className="flex h-8 flex-nowrap items-center gap-2 overflow-hidden">
           <div className="flex shrink-0 items-center gap-6 px-3">
             {[72, 48, 56, 64, 80, 72].map((w, i) => (
@@ -161,16 +163,18 @@ const ORDER_CELLS: SkeletonCellKind[] = ['icon', 'short', 'short', 'medium', 'sh
 function OrdersRouteSkeleton() {
   return (
     <Root className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="flex h-12 shrink-0 items-center gap-6 border-b border-surface-border-subtle bg-surface-1 px-5">
-        <SkeletonBar width={40} className="ms-2" />
-        <SkeletonBar width={104} />
-        <div className="ms-auto flex items-center gap-2">
-          <Control className="w-8" />
-          <Control className="w-20" />
-          <Control className="w-36" />
+      <div className="shrink-0 border-b border-surface-border-subtle bg-surface-1">
+        <div className="flex h-12 items-center gap-2 px-5 max-md:px-3">
+          <SkeletonBar width={40} />
+          <SkeletonBar width={104} />
+          <div className="ms-auto flex items-center gap-1.5">
+            <Control className="w-8" />
+            <Control className="w-20" />
+            <Control className="w-36" />
+          </div>
         </div>
       </div>
-      <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
+      <div className={cn('flex flex-col gap-4', PAGE_SCROLL_PAD)}>
         <div className="flex items-stretch overflow-hidden rounded-xl bg-card p-2 shadow-card">
           <div className="me-2 flex w-28 shrink-0 items-center justify-center rounded-lg bg-surface-secondary">
             <SkeletonBar width={64} />

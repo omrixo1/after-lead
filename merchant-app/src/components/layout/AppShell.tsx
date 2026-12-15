@@ -34,6 +34,7 @@ import { ensureClientPrefsHydrated } from '@/lib/client-prefs-sync'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
 import { useCardClipDevCheck } from '@/lib/card-clip-dev-check'
 import { useButtonPressDevCheck } from '@/lib/button-press-dev-check'
+import { useSkeletonAlignDevCheck } from '@/lib/skeleton-align-dev-check'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog'
 import { OfflineDrainDialog } from '@/components/offline/OfflineDrainDialog'
@@ -211,6 +212,7 @@ export function AppShell() {
   const layoutMode = useShellLayoutMode()
   useCardClipDevCheck()
   useButtonPressDevCheck()
+  useSkeletonAlignDevCheck()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement | null>(null)
   const brandToggleRef = useRef<HTMLButtonElement | null>(null)
@@ -841,23 +843,28 @@ export function AppShell() {
               Same root chrome for fallback and content — an extra wrapper only on one
               side was shifting layout ~0.012 CLS on every navigation.
             */}
+            {/*
+              MotionPage wraps Suspense so route skeleton and content share the same
+              flex chrome — adding the wrapper only around content shifted Accueil ~0.012 CLS.
+            */}
             <div className="flex h-full min-h-0 flex-1 flex-col">
-              <Suspense
-                key={location.key}
-                fallback={
-                  <RouteSkeleton
-                    pathname={pendingLocation?.pathname ?? location.pathname}
-                    search={pendingLocation?.search ?? location.search}
-                  />
-                }
+              <MotionPage
+                routeKey={location.pathname.split('/').filter(Boolean).slice(0, 2).join('/') || location.pathname}
+                className="flex h-full min-h-0 flex-1 flex-col"
+                data-route-frame=""
               >
-                <MotionPage
-                  routeKey={location.pathname.split('/').filter(Boolean).slice(0, 2).join('/') || location.pathname}
-                  className="flex h-full min-h-0 flex-1 flex-col"
+                <Suspense
+                  key={location.key}
+                  fallback={
+                    <RouteSkeleton
+                      pathname={pendingLocation?.pathname ?? location.pathname}
+                      search={pendingLocation?.search ?? location.search}
+                    />
+                  }
                 >
                   {outlet}
-                </MotionPage>
-              </Suspense>
+                </Suspense>
+              </MotionPage>
             </div>
           </main>
           <AskAiPanel />

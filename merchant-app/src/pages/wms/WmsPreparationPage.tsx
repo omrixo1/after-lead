@@ -50,7 +50,8 @@ export function WmsPreparationPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
       {settingsPending ? (
-        <WmsPreparationSkeleton />
+        // Default Emballage frame (2 tabs); classic tenants swap after settings without a second body phase.
+        <WmsPreparationSkeleton banner={false} tabs={2} />
       ) : (
         <>
           {showOverdueBanner ? <OverdueHandoutsBanner warehouseId={warehouseId} inline /> : null}

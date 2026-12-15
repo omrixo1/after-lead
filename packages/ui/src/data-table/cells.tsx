@@ -1,5 +1,5 @@
 import { Copy } from 'lucide-react'
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { cn } from '../cn'
 import { StatusPill } from '../components/status-pill'
@@ -235,6 +235,12 @@ export function ImageThumb({
   style?: CSSProperties
 }) {
   const dim = size === 28 ? 'size-7' : size === 36 ? 'size-9' : 'size-8'
+  const trimmed = src?.trim() || null
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [trimmed])
+  const showImg = Boolean(trimmed) && !failed
   return (
     <span
       style={style}
@@ -245,7 +251,11 @@ export function ImageThumb({
         className,
       )}
     >
-      {src ? <img src={src} alt="" className="size-full object-cover" /> : initialsOf(name).slice(0, 2)}
+      {showImg ? (
+        <img src={trimmed!} alt="" className="size-full object-cover" onError={() => setFailed(true)} />
+      ) : (
+        initialsOf(name).slice(0, 2)
+      )}
     </span>
   )
 }

@@ -20,7 +20,10 @@ import {
   LoadingCrossfade,
   RefreshIcon,
   RollingNumber,
+  SkeletonBar,
 } from '@afterlead/ui'
+
+import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
 
 import { PeriodPicker, type PeriodPresetKey, type PeriodValue } from '@/components/ui/period-picker'
 
@@ -286,6 +289,30 @@ export function HomePage() {
   if (roleLanding === 'packer') return <PackerStationsHome />
   if (roleLanding === 'agent') return <Navigate to="/app/orders/confirmation" replace />
   if (typeof roleLanding === 'string') return <Navigate to={roleLanding} replace />
+
+  // One first-paint skeleton (sticky + body) until attention + charts resolve — avoids shell CLS
+  // when real PeriodPicker / banners mount at different heights than the route skeleton.
+  const firstPaintPending =
+    !skipDashboard && cardsLoading && chartLoading && !attention && !data && !error
+  if (firstPaintPending) {
+    return (
+      <section className="flex h-full min-h-0 flex-1 w-full max-w-none flex-col gap-4 overflow-x-hidden">
+        <div className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur min-[768px]:-mx-5 min-[768px]:px-5 min-[1280px]:-mx-6 min-[1280px]:px-6 min-[1920px]:-mx-8 min-[1920px]:px-8">
+          <div className="flex h-8 flex-nowrap items-center gap-2 overflow-hidden">
+            <div className="flex shrink-0 items-center gap-6 px-3">
+              {[72, 48, 56, 64, 80, 72].map((w, i) => (
+                <SkeletonBar key={i} width={w} />
+              ))}
+            </div>
+            <div className="h-8 w-28 shrink-0 rounded-full border border-input" />
+            <div className="h-8 w-20 shrink-0 rounded-full border border-input" />
+            <div className="size-8 shrink-0 rounded-full border border-input" />
+          </div>
+        </div>
+        <HomePageSkeleton />
+      </section>
+    )
+  }
 
   return (
     <section className="flex h-full min-h-0 flex-1 w-full max-w-none flex-col gap-4 overflow-x-hidden">

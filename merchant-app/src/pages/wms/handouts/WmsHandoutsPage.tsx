@@ -177,6 +177,9 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   }, [formats, items, openItems, closedItems, waitingQ.data])
 
   const listPending = Boolean(!listQ.data && listQ.isPending)
+  const waitingPending = Boolean(embedded && waitingQ.isPending && !waitingQ.data)
+  const firstPaintPending =
+    (whLoading && warehouses.length === 0) || listPending || waitingPending
   const pageDate = date || listQ.data?.date || tunisToday()
 
   useEffect(() => {
@@ -188,8 +191,9 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
     }
   }, [embedded])
 
-  if (whLoading && warehouses.length === 0) {
-    if (!embedded) return <WmsHandoutsSkeleton embedded={embedded} />
+  // One skeleton phase matching the final Emballage layout until list + À emballer resolve.
+  if (firstPaintPending) {
+    return <WmsHandoutsSkeleton embedded={embedded} />
   }
 
   return (

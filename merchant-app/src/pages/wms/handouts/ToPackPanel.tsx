@@ -44,6 +44,7 @@ export function ToPackPanel({
   const [expanded, setExpanded] = useState<string | null>(null)
 
   if (q.isPending && !q.data) {
+    // Match empty-state height (header + one body line) so swap to content does not shift.
     return (
       <section
         className={cn(skeletonRootClass, 'shrink-0 rounded-xl border border-surface-border bg-surface-2 shadow-card')}
@@ -55,10 +56,8 @@ export function ToPackPanel({
           <h3 className="text-body-md font-medium text-foreground">{t('wmsHandout.toPack.title')}</h3>
           <SkeletonBar width={48} />
         </header>
-        <div className="space-y-2 px-3 py-3">
-          <SkeletonBar width="100%" />
-          <SkeletonBar width="92%" />
-          <SkeletonBar width="88%" />
+        <div className="px-3 py-3">
+          <SkeletonBar width="72%" className="max-w-sm" />
         </div>
       </section>
     )

@@ -37,7 +37,9 @@ import {
   Button,
   formatBadgeCount,
   MOTION_SPRING,
+  SkeletonBar,
   SkeletonTable,
+  skeletonBarWidth,
   StatusBadge,
   SurfaceCard,
   toast,
@@ -50,6 +52,7 @@ import {
 
 import { canManageApps } from '@/auth/access'
 import { BrandChipsList } from '@/components/BrandChipsList'
+import { CatalogBodySkeleton } from '@/components/skeletons/page-skeletons'
 import { notifyCatalogSynced } from '@/lib/catalog-events'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -147,16 +150,32 @@ function statusLabel(status: string, t: (key: MessageKey, vars?: Record<string, 
 }
 
 function ProductThumb({ url, label }: { url: string | null; label: string }) {
-  const [loaded, setLoaded] = useState(false)
+  const src = url?.trim() || null
+  const [phase, setPhase] = useState<'pulse' | 'ready' | 'empty'>(() => (src ? 'pulse' : 'empty'))
+  useEffect(() => {
+    setPhase(src ? 'pulse' : 'empty')
+    if (!src) return
+    // Broken or hanging URLs must not pulse forever — fall back to the product icon.
+    const t = window.setTimeout(() => {
+      setPhase((p) => (p === 'pulse' ? 'empty' : p))
+    }, 2500)
+    return () => window.clearTimeout(t)
+  }, [src])
   return (
     <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-100 dark:bg-white/10">
-      {!loaded ? <span className="absolute inset-0 animate-pulse bg-neutral-200 dark:bg-white/10" /> : null}
-      {url ? (
+      {phase === 'pulse' ? (
+        <span className="absolute inset-0 animate-pulse bg-neutral-200 dark:bg-white/10" />
+      ) : null}
+      {src && phase !== 'empty' ? (
         <img
-          src={url}
+          src={src}
           alt=""
-          onLoad={() => setLoaded(true)}
-          className={cn('size-full object-cover transition-opacity duration-200', loaded ? 'opacity-100' : 'opacity-0')}
+          onLoad={() => setPhase('ready')}
+          onError={() => setPhase('empty')}
+          className={cn(
+            'size-full object-cover transition-opacity duration-200',
+            phase === 'ready' ? 'opacity-100' : 'opacity-0',
+          )}
         />
       ) : (
         <Package className="size-4 opacity-40" aria-hidden />
@@ -372,7 +391,7 @@ export function ProductsPage() {
   const connections = useMemo(() => {
     const res = orderSourcesQ.data
     if (!res) return [] as Array<{ id: string; name: string; provider: string }>
-    return res.connections
+    return (res.connections ?? [])
       .filter((c) => c.provider === 'shopify' || c.provider === 'woocommerce')
       .map((c) => ({ id: c.id, name: c.name, provider: c.provider }))
   }, [orderSourcesQ.data])
@@ -1156,6 +1175,14 @@ export function ProductsPage() {
     return rowElements
   }
 
+  if (loading) {
+    return (
+      <div className={cn('relative min-h-0 flex-1 antialiased', dt.primary)} style={dtFont} aria-busy="true">
+        <CatalogBodySkeleton />
+      </div>
+    )
+  }
+
   return (
     <>
       <CatalogHeaderCount>
@@ -1167,6 +1194,7 @@ export function ProductsPage() {
         className={cn('relative min-h-0 flex-1 bg-surface-1 antialiased', dt.primary)}
         contentClassName="gap-3"
         style={dtFont}
+        padded={false}
       >
         <SurfaceCard className="shrink-0 overflow-hidden p-0 shadow-card">
           <div className="grid grid-cols-2 divide-x divide-surface-border-subtle overflow-x-auto lg:grid-cols-4 max-md:flex max-md:snap-x max-md:snap-mandatory max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
@@ -1197,20 +1225,30 @@ export function ProductsPage() {
                   onClick: () => applyKpiFilter('unmapped'),
                 },
               ] as const
-            ).map((k) => {
-              const muted = typeof k.value === 'number' && k.value === 0
+            ).map((k, i) => {
+              const muted = !loading && typeof k.value === 'number' && k.value === 0
               return (
                 <button
                   key={k.key}
                   type="button"
-                  onClick={k.onClick}
+                  onClick={loading ? undefined : k.onClick}
+                  disabled={loading}
                   className={cn(
-                    'min-w-[8.5rem] shrink-0 snap-start px-4 py-3 text-start transition-colors hover:bg-surface-hover max-md:flex-[0_0_auto] md:min-w-0 md:flex-1',
+                    'min-w-[8.5rem] shrink-0 snap-start space-y-2 px-4 py-3 text-start transition-colors hover:bg-surface-hover max-md:flex-[0_0_auto] md:min-w-0 md:flex-1',
                     muted && 'opacity-50',
                   )}
                 >
-                  <div className={cn('text-body-xs', dt.secondary)}>{k.label}</div>
-                  <div className={cn('mt-0.5 text-heading-lg tabular-nums', dt.primary, dt.nums)}>{k.value}</div>
+                  {loading ? (
+                    <>
+                      <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
+                      <SkeletonBar value width={40} />
+                    </>
+                  ) : (
+                    <>
+                      <div className={cn('text-body-xs', dt.secondary)}>{k.label}</div>
+                      <div className={cn('mt-0.5 text-heading-lg tabular-nums', dt.primary, dt.nums)}>{k.value}</div>
+                    </>
+                  )}
                 </button>
               )
             })}
@@ -1240,13 +1278,20 @@ export function ProductsPage() {
           ) : null}
 
           {loading ? (
-            <SkeletonTable
-              rows={8}
-              columnWidths={['48px', '28%', '100px', '18%', '120px', '12%', '16%', '72px', '48px']}
-              cellKinds={['icon', 'long', 'short', 'medium', 'money', 'short', 'short', 'icon', 'icon']}
-              doubleLineColumns={[1]}
-              className="min-h-0 flex-1 rounded-none border-0 shadow-none"
-            />
+            <>
+              <div className="flex h-11 shrink-0 items-center gap-2 border-b border-surface-border-subtle px-3">
+                <div className="h-8 min-w-[12rem] flex-1 rounded-lg border border-input" />
+                <div className="h-8 w-32 rounded-lg border border-input" />
+                <div className="h-8 w-28 rounded-lg border border-input" />
+              </div>
+              <SkeletonTable
+                rows={8}
+                columnWidths={['48px', '28%', '100px', '18%', '120px', '12%', '16%', '72px', '48px']}
+                cellKinds={['icon', 'long', 'short', 'medium', 'money', 'short', 'short', 'icon', 'icon']}
+                doubleLineColumns={[1]}
+                className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+              />
+            </>
           ) : trulyEmpty ? (
             <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-16', dt.secondary)}>
               <Package className="size-8 opacity-40" />

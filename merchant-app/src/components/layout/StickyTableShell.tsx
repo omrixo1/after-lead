@@ -28,6 +28,8 @@ export function StickyTableShell({
   contentClassName,
   style,
   scrollRef: scrollRefProp,
+  /** When false, skip PAGE_SCROLL_PAD (parent workspace already owns gutters). */
+  padded = true,
 }: {
   /** Sticky row under the shell topbar (e.g. workspace tabs). */
   header?: ReactNode
@@ -37,6 +39,7 @@ export function StickyTableShell({
   style?: CSSProperties
   /** Optional ref to the shell scrollport (`[data-sticky-scroll]`). */
   scrollRef?: RefObject<HTMLDivElement | null>
+  padded?: boolean
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const headerRef = useRef<HTMLElement | null>(null)
@@ -76,7 +79,10 @@ export function StickyTableShell({
           </header>
         ) : null}
         {/* Pad INSIDE the overflow scroller so card soft shadows never clip at edges. */}
-        <div data-page-scroll="" className={cn('flex min-h-0 flex-col', PAGE_SCROLL_PAD, contentClassName)}>
+        <div
+          data-page-scroll=""
+          className={cn('flex min-h-0 flex-col', padded && PAGE_SCROLL_PAD, contentClassName)}
+        >
           {children}
         </div>
       </div>

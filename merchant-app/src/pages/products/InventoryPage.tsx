@@ -16,11 +16,14 @@ import {
 import {
   Button,
   IconButton,
+  SkeletonBar,
   SkeletonTable,
+  skeletonBarWidth,
   toast,
   FilterSelect,
   FilterSelectItem,
 } from '@afterlead/ui'
+import { StockInventoryBodySkeleton } from '@/components/skeletons/page-skeletons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 import { canManageApps } from '@/auth/access'
@@ -192,7 +195,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     if (invSettingsQ.data) setInvSettings(invSettingsQ.data)
   }, [invSettingsQ.data])
   useEffect(() => {
-    if (!sourcesQ.data) return
+    if (!sourcesQ.data?.connections) return
     setConnections(
       sourcesQ.data.connections.map((c) => ({
         id: c.id,
@@ -202,7 +205,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   }, [sourcesQ.data])
   useEffect(() => {
     if (!warehousesQ.data) return
-    setWarehouses(warehousesQ.data.filter((w) => !w.archivedAt))
+    setWarehouses((Array.isArray(warehousesQ.data) ? warehousesQ.data : []).filter((w) => !w.archivedAt))
   }, [warehousesQ.data])
 
   const variantFilters = useMemo(
@@ -796,11 +799,21 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     warehouseId,
   ])
 
+  // Keep one final-shaped skeleton until the first stock page paints (avoids StickyTableShell remount CLS).
+  if (loading && !hasPaintedRowsRef.current && stockFilter !== 'qc') {
+    return (
+      <div className={cn('relative min-h-0 flex-1 antialiased', dt.primary)} style={dtFont} aria-busy="true">
+        <StockInventoryBodySkeleton />
+      </div>
+    )
+  }
+
   return (
     <StickyTableShell
       className={cn('relative min-h-0 flex-1 bg-surface-1 antialiased', dt.primary)}
       contentClassName="gap-0"
       style={dtFont}
+      padded={false}
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
@@ -941,18 +954,27 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             { label: t('productsUi.kpi.lowStock'), value: stats?.lowStock ?? '—', hint: null },
             { label: t('productsUi.kpi.outOfStock'), value: stats?.outOfStock ?? '—', hint: null },
           ] as const
-        ).map((k) => (
+        ).map((k, i) => (
           <div
             key={k.label}
             className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2.5"
           >
-            <p className={cn('text-body-xs', dt.secondary)}>{k.label}</p>
-            <p className={cn('mt-0.5 text-heading-lg tabular-nums', dt.primary, dt.nums)}>
-              {k.value}
-            </p>
-            {k.hint ? (
-              <p className="mt-0.5 text-body-xs text-amber-700 dark:text-amber-300">{k.hint}</p>
-            ) : null}
+            {loading && !hasPaintedRowsRef.current ? (
+              <>
+                <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
+                <SkeletonBar value width={48} className="mt-2" />
+              </>
+            ) : (
+              <>
+                <p className={cn('text-body-xs', dt.secondary)}>{k.label}</p>
+                <p className={cn('mt-0.5 text-heading-lg tabular-nums', dt.primary, dt.nums)}>
+                  {k.value}
+                </p>
+                {k.hint ? (
+                  <p className="mt-0.5 text-body-xs text-amber-700 dark:text-amber-300">{k.hint}</p>
+                ) : null}
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -1018,15 +1040,22 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               </StickyChromeFrame>
             </>
           )
-        ) : loading ? (
-          <div className="p-3">
-            <SkeletonTable
-              rows={8}
-              columnWidths={['40px', '2fr', '1fr', '140px', '90px', '90px', '90px', '90px', '80px', '40px', '40px']}
-              cellKinds={['icon', 'long', 'medium', 'money', 'money', 'money', 'money', 'short', 'icon', 'icon']}
-              doubleLineColumns={[1]}
-            />
-          </div>
+        ) : loading && !hasPaintedRowsRef.current ? (
+          <>
+            <div className={cn('flex flex-wrap items-center gap-2 px-3 py-2.5', tableToolbarBorder)}>
+              <div className="h-9 min-w-[200px] flex-1 rounded-lg border border-input" />
+              <div className="h-8 w-32 rounded-lg border border-input" />
+              <div className="h-8 w-28 rounded-lg border border-input" />
+            </div>
+            <div className="p-3">
+              <SkeletonTable
+                rows={8}
+                columnWidths={['40px', '2fr', '1fr', '140px', '90px', '90px', '90px', '90px', '80px', '40px', '40px']}
+                cellKinds={['icon', 'long', 'medium', 'money', 'money', 'money', 'money', 'short', 'icon', 'icon']}
+                doubleLineColumns={[1]}
+              />
+            </div>
+          </>
         ) : (
           <>
             <StickyChromeFrame
@@ -1149,31 +1178,44 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       </div>
 
       {stockFilter !== 'qc' ? (
-      <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-body-sm">
-        <span className={dt.secondary}>
-          {t('productsUi.inv.variantsTotal', { count: total })}
-        </span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={btnSecondary}
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-          >
-            {t('productsUi.inv.previous')}
-          </button>
-          <span className={cn('tabular-nums', dt.nums)}>
-            {page} / {pageCount}
-          </span>
-          <button
-            type="button"
-            className={btnSecondary}
-            disabled={page >= pageCount}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            {t('productsUi.inv.next')}
-          </button>
-        </div>
+      <div className="mt-2 flex h-8 shrink-0 items-center justify-between gap-2 text-body-sm">
+        {loading && !hasPaintedRowsRef.current ? (
+          <>
+            <SkeletonBar width={120} />
+            <div className="flex items-center gap-2">
+              <span className="inline-block h-8 w-24 rounded-lg border border-input" />
+              <SkeletonBar width={56} />
+              <span className="inline-block h-8 w-24 rounded-lg border border-input" />
+            </div>
+          </>
+        ) : (
+          <>
+            <span className={dt.secondary}>
+              {t('productsUi.inv.variantsTotal', { count: total })}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className={btnSecondary}
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                {t('productsUi.inv.previous')}
+              </button>
+              <span className={cn('tabular-nums', dt.nums)}>
+                {page} / {pageCount}
+              </span>
+              <button
+                type="button"
+                className={btnSecondary}
+                disabled={page >= pageCount}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                {t('productsUi.inv.next')}
+              </button>
+            </div>
+          </>
+        )}
       </div>
       ) : null}
 

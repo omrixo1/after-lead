@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { PackageX, ScanLine } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -6,10 +7,13 @@ import { KpiStrip } from '@/components/charts'
 import { CompactEmpty } from '@/components/layout/CompactEmpty'
 import { PageHeaderRow, SegmentTabs } from '@/components/layout/PageHeaderRow'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
+import { ReturnsPageSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
+import { fetchOrders } from '@/lib/orders-api'
 import { useI18n } from '@/lib/i18n'
 import type { MessageKey } from '@/lib/i18n'
 import { useOrderExactCountQuery } from '@/lib/orders-queries'
+import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 
@@ -39,6 +43,24 @@ export function ReturnsPage() {
   const byStatus = countsQ.data?.byStatus
   const countOf = (status: ReturnStatus) => (byStatus ? (byStatus[status] ?? 0) : null)
   const allCount = byStatus ? RETURN_STATUSES.reduce((sum, s) => sum + (byStatus[s] ?? 0), 0) : null
+
+  // First paint: keep the route-shaped skeleton until counts + first list page resolve (one phase).
+  const listBootstrapQ = useQuery({
+    queryKey: scope
+      ? queryKeys.orders.list(scope, {
+          status: RETURN_STATUSES.join(','),
+          page: 1,
+          pageSize: 50,
+        } as Record<string, unknown>)
+      : ['orders', 'list', 'returns-boot'],
+    queryFn: () =>
+      fetchOrders(token!, { status: RETURN_STATUSES.join(','), page: 1, pageSize: 50 }),
+    enabled: Boolean(token && scope),
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+  })
+  const firstPaintPending =
+    (countsQ.isPending && !countsQ.data) || (listBootstrapQ.isPending && !listBootstrapQ.data)
 
   const scanButton = canReceive ? (
     <Button type="button" variant="primary" onClick={() => setScanOpen(true)}>
@@ -88,6 +110,10 @@ export function ReturnsPage() {
     ) : (
       <CompactEmpty icon={PackageX} title={t('returnsUi.empty.noMatch')} line={t('returnsUi.empty.noMatchLine')} />
     )
+
+  if (firstPaintPending) {
+    return <ReturnsPageSkeleton />
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface-1">
