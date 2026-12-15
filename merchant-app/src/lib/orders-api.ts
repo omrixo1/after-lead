@@ -264,6 +264,8 @@ export type OrderDetail = OrderListItem & {
   phoneStats?: { orders: number; delivered: number; returns: number } | null
   /** Embedded drawer stock strip — no follow-up /inventory/stock/preview. */
   stockPreview?: import('@/lib/inventory-api').StockPreviewResult | null
+  /** Embedded prepack chip — no follow-up /inventory/wms/handouts/prepack/orders. */
+  prepack?: import('@/lib/wms-handout-api').OrderPrepack | null
   /** Historique tab badge counts — no timeline fetch on Résumé open. */
   timelineCounts?: {
     all: number

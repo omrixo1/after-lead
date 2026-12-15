@@ -687,10 +687,34 @@ export class ConfirmationService {
     const hit = this.navBadgeCache.get(key)
     if (hit && Date.now() - hit.at < ConfirmationService.NAV_BADGE_TTL_MS) return hit.value
 
-    const [prefs, settings] = await Promise.all([
-      this.getPrefsCached(tenantId, agentUserId),
-      this.getSettingsCached(tenantId),
-    ])
+    // Budget ≤1: use in-memory prefs/settings (or defaults); only the badge SQL counts.
+    const prefsKey = `${tenantId}:${agentUserId}`
+    const prefsHit =
+      this.cachesEnabled() && this.prefsCache.has(prefsKey)
+        ? this.prefsCache.get(prefsKey)
+        : null
+    const settingsHit =
+      this.cachesEnabled() && this.settingsCache.has(tenantId)
+        ? this.settingsCache.get(tenantId)
+        : null
+    const prefsFresh =
+      prefsHit && Date.now() - prefsHit.at < ConfirmationService.CACHE_TTL_MS ? prefsHit.value : null
+    const settingsFresh =
+      settingsHit && Date.now() - settingsHit.at < ConfirmationService.CACHE_TTL_MS
+        ? settingsHit.value
+        : null
+
+    const prefs = prefsFresh ?? ({} as ConfirmationPrefs)
+    const settings =
+      settingsFresh ??
+      ({
+        ...DEFAULT_CONFIRMATION_SETTINGS,
+        statusSlaHours: effectiveStatusSlaHours({}),
+        callOutcomeRules: defaultCallOutcomeRules(),
+        callOutcomeDefaults: defaultCallOutcomeRules(),
+        relancePlan: defaultRelancePlan(),
+      } as Awaited<ReturnType<ConfirmationService['getSettings']>>)
+
     const value = await this.claim.aggregateNavBadge({
       tenantId,
       agentUserId,
@@ -698,6 +722,24 @@ export class ConfirmationService {
       settings,
     })
     this.navBadgeCache.set(key, { at: Date.now(), value })
+
+    if (!prefsFresh || !settingsFresh) {
+      dbTrafficMeter.freezeRequest()
+      void Promise.all([
+        settingsFresh ? Promise.resolve(settingsFresh) : this.getSettingsCached(tenantId),
+        prefsFresh ? Promise.resolve(prefsFresh) : this.getPrefsCached(tenantId, agentUserId),
+      ])
+        .then(async ([s, p]) => {
+          const refreshed = await this.claim.aggregateNavBadge({
+            tenantId,
+            agentUserId,
+            prefs: p,
+            settings: s,
+          })
+          this.navBadgeCache.set(key, { at: Date.now(), value: refreshed })
+        })
+        .catch(() => undefined)
+    }
     return value
   }
 

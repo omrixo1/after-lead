@@ -175,58 +175,71 @@ export class OrderCarrierService implements OnModuleInit {
     const boutiqueIds = [
       ...new Set(orders.map((o) => o.boutiqueId).filter((id): id is string => Boolean(id))),
     ]
-    const [rows, rules, settings, boutiqueDefaults] = await Promise.all([
-      this.prisma.carrierAccount.findMany({
-        where: { tenantId, active: true },
-        select: {
-          id: true,
-          name: true,
-          carrierKey: true,
-          settingsJson: true,
-          credentialsEnc: true,
-          warehouseId: true,
-          isDefault: true,
-          createdAt: true,
-          active: true,
-        },
-        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-      }),
-      needInfer
-        ? this.prisma.carrierAssignmentRule
-            .findMany({
-              where: { tenantId, active: true },
-              orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
-              select: {
-                governorate: true,
-                delegation: true,
-                warehouseId: true,
-                boutiqueId: true,
-                targetNone: true,
-                carrierAccountId: true,
-              },
-            })
-            .catch(() => [])
-        : Promise.resolve([]),
-      needInfer
-        ? this.prisma.tenantShippingSettings.findUnique({
-            where: { tenantId },
-            select: { defaultCarrierAccountId: true },
-          })
-        : Promise.resolve(null),
-      needInfer && boutiqueIds.length
-        ? this.prisma.boutique.findMany({
-            where: { tenantId, id: { in: boutiqueIds } },
-            select: { id: true, defaultCarrierAccountId: true },
-          })
-        : Promise.resolve([] as Array<{ id: string; defaultCarrierAccountId: string | null }>),
-    ])
+    // One SQL for accounts + rules + defaults (was 3–4 Prisma finds).
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        rows: Array<{
+          id: string
+          name: string
+          carrierKey: string
+          settingsJson: Prisma.JsonValue | null
+          credentialsEnc: string | null
+          warehouseId: string | null
+          isDefault: boolean
+          createdAt: string | Date
+          active: boolean
+        }>
+        rules: Array<{
+          governorate: string | null
+          delegation: string | null
+          warehouseId: string | null
+          boutiqueId: string | null
+          targetNone: boolean
+          carrierAccountId: string | null
+        }>
+        defaultCarrierAccountId: string | null
+        boutiqueDefaults: Array<{ id: string; defaultCarrierAccountId: string | null }>
+      }>
+    >`
+      SELECT
+        COALESCE((
+          SELECT json_agg(json_build_object(
+            'id', c.id, 'name', c.name, 'carrierKey', c."carrierKey",
+            'settingsJson', c."settingsJson", 'credentialsEnc', c."credentialsEnc",
+            'warehouseId', c."warehouseId", 'isDefault', c."isDefault",
+            'createdAt', c."createdAt", 'active', c.active
+          ) ORDER BY c."isDefault" DESC, c."createdAt" ASC)
+          FROM "CarrierAccount" c WHERE c."tenantId" = ${tenantId} AND c.active = true
+        ), '[]'::json) AS rows,
+        COALESCE((
+          SELECT json_agg(json_build_object(
+            'governorate', r.governorate, 'delegation', r.delegation,
+            'warehouseId', r."warehouseId", 'boutiqueId', r."boutiqueId",
+            'targetNone', r."targetNone", 'carrierAccountId', r."carrierAccountId"
+          ) ORDER BY r.priority ASC, r."createdAt" ASC)
+          FROM "CarrierAssignmentRule" r WHERE r."tenantId" = ${tenantId} AND r.active = true
+        ), '[]'::json) AS rules,
+        (SELECT s."defaultCarrierAccountId" FROM "TenantShippingSettings" s WHERE s."tenantId" = ${tenantId}) AS "defaultCarrierAccountId",
+        COALESCE((
+          SELECT json_agg(json_build_object('id', b.id, 'defaultCarrierAccountId', b."defaultCarrierAccountId"))
+          FROM "Boutique" b WHERE b."tenantId" = ${tenantId}
+            AND b.id = ANY(${boutiqueIds.length ? boutiqueIds : ['__none__']}::text[])
+        ), '[]'::json) AS "boutiqueDefaults"
+    `
+    const rows = (row?.rows ?? []).map((r) => ({
+      ...r,
+      credentialsEnc: r.credentialsEnc ?? '',
+      createdAt: r.createdAt instanceof Date ? r.createdAt : new Date(r.createdAt),
+    }))
+    const rules = needInfer ? (row?.rules ?? []) : []
+    const boutiqueDefaults = needInfer ? (row?.boutiqueDefaults ?? []) : []
     const byId = new Map(rows.map((r) => [r.id, r]))
     const boutiqueDefault = new Map(
       boutiqueDefaults.map((b) => [b.id, b.defaultCarrierAccountId]),
     )
     const usableFallback = rows.find((r) => isUsableCarrierAccount(r)) ?? null
-    const tenantDefault = settings?.defaultCarrierAccountId
-      ? byId.get(settings.defaultCarrierAccountId)
+    const tenantDefault = row?.defaultCarrierAccountId
+      ? byId.get(row.defaultCarrierAccountId)
       : null
     const internal = rows.find((r) => r.carrierKey === 'internal') ?? null
 

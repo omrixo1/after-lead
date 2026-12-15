@@ -21,8 +21,8 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
 - The DB is Supabase Postgres (prod). Runtime = transaction pooler :6543 (pgbouncer=true, connection_limit); DIRECT_URL = session pooler :5432 for migrations/backups only.
 - Local dev API points at the PROD Supabase DB (by my choice), with DISABLE_BACKGROUND_JOBS=true and the external-webhook guard on. So:
   - Never run prisma migrate deploy/dev/reset, db push, seeds, cleanup scripts or raw SQL writes against Supabase from local.
-  - Migrations: create them, show me the SQL, commit; the GitHub deploy applies them (backup + migrate deploy). Additive only unless I explicitly approve (DESTRUCTIVE_APPROVED).
-  - Never apply anything from backend/prisma/migrations_pending/.
+  - Migrations: every new SQL goes to `backend/prisma/migrations_pending/` first — never directly into `prisma/migrations/`. Show me the SQL, wait for OK, then move + apply (or GitHub deploy after move). Additive only unless I explicitly approve (DESTRUCTIVE_APPROVED). Keep matching `@@index` / columns out of `schema.prisma` until the DB has them.
+  - Never apply anything from backend/prisma/migrations_pending/ until explicitly approved and moved.
   - Tests (jest/e2e/npm run verify) run ONLY on the local Postgres.app (127.0.0.1/*_test).
   - Run only the normal dev servers from main: API on 5001 (`npm run dev:api`) and merchant app on 3003. No review/test servers (no 5099/3005/3007). Make sure both are up when you finish.
   - Our own test workspaces (on the prod DB, test data only): tenant slugs `vea` and `wms-demo-test`. These are the ONLY tenants local work may write to (manual UI tests, screenshots, test data, local background jobs).

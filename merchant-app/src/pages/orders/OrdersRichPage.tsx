@@ -543,8 +543,9 @@ type ToggleColId =
 
 /** Columns that stretch with the screen (weight) and the least width they keep (px). The rest keep their own width. */
 const FLEX_COLUMNS: Record<string, { weight: number; min: number }> = {
-  client: { weight: 18, min: 140 },
-  products: { weight: 20, min: 220 },
+  // Shrink first at ~1440 so fixed cols (Alertes, etc.) never force horizontal scroll.
+  client: { weight: 18, min: 96 },
+  products: { weight: 20, min: 120 },
 }
 
 const MOCKUP_DEFAULT_COLS: ToggleColId[] = [
@@ -568,9 +569,17 @@ function flexibleColumnWidths(cols: Array<{ id: string; width: string }>, boxW: 
   const fixed = cols.filter((c) => !FLEX_COLUMNS[c.id]).reduce((n, c) => n + (c.width.endsWith('px') ? Number.parseInt(c.width, 10) : 0), 0)
   const room = Math.max(0, boxW - fixed - reservedPx)
   const weights = flex.reduce((n, c) => n + FLEX_COLUMNS[c.id]!.weight, 0)
-  for (const c of flex) {
+  const ideals = flex.map((c) => {
     const { weight, min } = FLEX_COLUMNS[c.id]!
-    out.set(c.id, `${Math.max(min, Math.floor((room * weight) / weights))}px`)
+    return { id: c.id, px: Math.max(min, Math.floor((room * weight) / weights)) }
+  })
+  const idealSum = ideals.reduce((n, x) => n + x.px, 0)
+  if (idealSum > room && idealSum > 0) {
+    for (const x of ideals) {
+      out.set(x.id, `${Math.max(64, Math.floor((x.px * room) / idealSum))}px`)
+    }
+  } else {
+    for (const x of ideals) out.set(x.id, `${x.px}px`)
   }
   return out
 }
@@ -2517,6 +2526,11 @@ export function OrdersRichPage() {
           if (digits) {
             queryClient.setQueryData(queryKeys.orders.phoneStats(queryScope, digits), res.phoneStats)
           }
+        }
+        if (res.prepack !== undefined) {
+          queryClient.setQueryData(queryKeys.orders.wmsHandouts(queryScope, 'orders', openId), {
+            items: res.prepack ? { [openId]: res.prepack } : {},
+          })
         }
       }
       setOrders((current) =>

@@ -182,8 +182,14 @@ function InlineCodeChip({ chip }: { chip: ActivityTimelineChip }) {
 function statusVerb(
   status: string,
   t: (key: MessageKey, vars?: Record<string, string | number>) => string,
+  fromStatus?: string | null,
 ): string {
   const api = status as OrderStatusApi
+  // Only the real creation event may say « Créée »; a later return to PENDING is a reopen.
+  if (api === 'PENDING' && fromStatus) {
+    const reopen = t('activityTimeline.statusVerb.PENDING_REOPEN')
+    if (reopen !== 'activityTimeline.statusVerb.PENDING_REOPEN') return reopen
+  }
   const key = STATUS_VERB_KEYS[api]
   if (key) {
     const v = t(key)
@@ -197,7 +203,7 @@ function itemHasDetails(item: ActivityTimelineItem): boolean {
     return true
   }
   if (item.kind === 'label_printed' && item.count && item.count > 1) return true
-  if (item.kind === 'status_change' && item.fromStatus) return true
+  // fromStatus alone is already on the sentence title — do not show an empty « Détails ».
   if (item.kind !== 'note' && item.noteBody) return true
   return false
 }
@@ -223,13 +229,6 @@ function EventDetails({ item }: { item: ActivityTimelineItem }) {
       </button>
       {open ? (
         <div className="mt-1.5 rounded-lg bg-surface-secondary px-2.5 py-2 text-body-xs text-content-secondary">
-          {item.kind === 'status_change' && item.fromStatus ? (
-            <p>
-              {t('activityTimeline.previousStatus', {
-                status: orderStatusText(item.fromStatus, t),
-              })}
-            </p>
-          ) : null}
           {item.kind === 'call' && item.summaryParams.duration ? (
             <p>{t('activityTimeline.detail.duration', { duration: String(item.summaryParams.duration) })}</p>
           ) : null}
@@ -261,7 +260,7 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
       : null
 
   if (item.kind === 'status_change' && item.toStatus) {
-    const verb = statusVerb(item.toStatus, t)
+    const verb = statusVerb(item.toStatus, t, item.fromStatus)
     const title =
       item.fromStatus
         ? t('activityTimeline.previousStatus', {

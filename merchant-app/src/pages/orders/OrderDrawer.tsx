@@ -43,7 +43,6 @@ import { translateDiscountLabel } from '@/lib/discount-label'
 import { useI18n } from '@/lib/i18n'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import {
-  fetchOrderPhoneStats,
   fetchOrderTimeline,
   moneyLabel,
   UI_TO_API_STATUS,
@@ -350,16 +349,8 @@ export function OrderDrawer({
   const parcelOnly = reservationMode === 'PARCEL_ONLY'
   const [tab, setTab] = useState<TabId>('summary')
 
-  const phoneKey = order?.phone ? phoneDigits(order.phone) : ''
-  // Prefer embedded GET /orders/:id payload; fall back to cache only (no waterfall fetch).
-  const phoneStatsEmbedded = detail?.phoneStats ?? null
-  const phoneStatsQ = useQuery({
-    queryKey: queryScope && phoneKey ? queryKeys.orders.phoneStats(queryScope, phoneKey) : ['orders', 'phoneStats', 'idle'],
-    queryFn: () => fetchOrderPhoneStats(token!, order!.phone),
-    enabled: Boolean(token && queryScope && phoneKey && open && !phoneStatsEmbedded),
-    staleTime: 60_000,
-    initialData: phoneStatsEmbedded ?? undefined,
-  })
+  // Embedded by GET /orders/:id — no /orders/phone-stats on drawer open.
+  const phoneStats = detail?.phoneStats ?? null
 
   const timelineCountsEmbedded = detail?.timelineCounts ?? null
   const timelineCountsQ = useQuery({
@@ -731,7 +722,11 @@ export function OrderDrawer({
                   </span>
                 ) : null}
                 {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
-                  <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
+                  <OrderPrepackChip
+                    orderId={order.internalId}
+                    canBeAvailable={order.status !== 'ready'}
+                    prepack={detail?.prepack ?? null}
+                  />
                 ) : null}
               </div>
 
@@ -1092,32 +1087,32 @@ export function OrderDrawer({
                         </Button>
                       </div>
                     ) : null}
-                    {phoneStatsQ.data && phoneStatsQ.data.orders > 0 ? (
+                    {phoneStats && phoneStats.orders > 0 ? (
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
                         <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium text-content-secondary">
                           {t(
-                            phoneStatsQ.data.orders === 1
+                            phoneStats.orders === 1
                               ? 'orderDrawer.ordersCount_one'
                               : 'orderDrawer.ordersCount',
-                            { count: phoneStatsQ.data.orders },
+                            { count: phoneStats.orders },
                           )}
                         </span>
                         <span className="inline-flex h-5 items-center rounded-md bg-success-soft px-1.5 text-label-sm font-medium text-success-strong">
                           {t(
-                            phoneStatsQ.data.delivered === 1
+                            phoneStats.delivered === 1
                               ? 'orderDrawer.deliveredCount_one'
                               : 'orderDrawer.deliveredCount',
-                            { count: phoneStatsQ.data.delivered },
+                            { count: phoneStats.delivered },
                           )}
                         </span>
                         <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium text-content-secondary">
                           {t(
-                            phoneStatsQ.data.returns === 0
+                            phoneStats.returns === 0
                               ? 'orders.returns.count.zero'
-                              : phoneStatsQ.data.returns === 1
+                              : phoneStats.returns === 1
                                 ? 'orders.returns.count.one'
                                 : 'orders.returns.count.other',
-                            { count: phoneStatsQ.data.returns },
+                            { count: phoneStats.returns },
                           )}
                         </span>
                       </div>

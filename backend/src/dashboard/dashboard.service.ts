@@ -347,6 +347,7 @@ export class DashboardService {
   private readonly logger = new Logger(DashboardService.name)
   private readonly cache = new Map<string, { at: number; data: unknown }>()
   private readonly attentionShared = new Map<string, { at: number; promise: Promise<DashboardAttention> }>()
+  private readonly tzCache = new Map<string, { at: number; value: string }>()
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -358,14 +359,17 @@ export class DashboardService {
     return out
   }
 
-  /** Tenant confirmation timezone, else Africa/Tunis. */
+  /** Tenant confirmation timezone, else Africa/Tunis. Cached 60s. */
   async tenantTimezone(tenantId: string): Promise<string> {
+    const hit = this.tzCache.get(tenantId)
+    if (hit && Date.now() - hit.at < 60_000) return hit.value
     const row = await this.prisma.tenantConfirmationSettings.findUnique({
       where: { tenantId },
       select: { timezone: true },
     })
-    const tz = row?.timezone?.trim()
-    return tz || DEFAULT_DASHBOARD_TZ
+    const tz = row?.timezone?.trim() || DEFAULT_DASHBOARD_TZ
+    this.tzCache.set(tenantId, { at: Date.now(), value: tz })
+    return tz
   }
 
   /**
@@ -407,11 +411,10 @@ export class DashboardService {
         : resolvePeriod(filters.preset, from, to, to, filters.timeZone || DEFAULT_DASHBOARD_TZ)
     const prevFrom = resolved.prevFrom
     const prevTo = resolved.prevTo
-    // Sequential periods: parallel computePeriod fan-out (6+ queries each × 2 + attention)
-    // exhausted Supabase session/txn pools (Accueil → pool timeout / EMAXCONNSESSION).
-    // Attention is also available via GET /dashboard/attention for fast Accueil cards.
-    const period = await this.computePeriod(args.tenantId, filters, from, to)
-    const [previous, attention] = await Promise.all([
+    // Budget ≤3: current period (1) + previous light (1) + attention (1), all parallel.
+    // Each path is a single SQL round-trip after light-merge (counts+spark in one).
+    const [period, previous, attention] = await Promise.all([
+      this.computePeriod(args.tenantId, filters, from, to),
       this.computePeriod(args.tenantId, filters, prevFrom, prevTo, true),
       this.sharedAttention(args.tenantId, filters),
     ])
@@ -727,14 +730,28 @@ export class DashboardService {
   }
 
   /**
-   * Compteurs seuls (période précédente, pour les deltas) : tout est agrégé en SQL en UN aller-retour,
-   * aucune ligne de commande n'est rapatriée — c'est le chemin qui tient la cible perf.
+   * Compteurs seuls (période précédente, pour les deltas) : tout est agrégé en SQL en UN aller-retour.
+   * When `withSpark`, also returns spark order rows in the same statement.
    */
+  private async computeCountsWithSpark(
+    tenantId: string,
+    f: DashboardFilters,
+    from: Date,
+    to: Date,
+  ) {
+    const out = await this.computeCountsOnly(tenantId, f, from, to, true)
+    return out as {
+      counts: Exclude<typeof out, { sparkOrders: unknown }>
+      sparkOrders: Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null; total: number }>
+    }
+  }
+
   private async computeCountsOnly(
     tenantId: string,
     f: DashboardFilters,
     from: Date,
     to: Date,
+    withSpark = false,
   ) {
     const shippedIn = this.statusIn(SHIPPED_STATUSES)
     const deliveredIn = this.statusIn(DELIVERED_STATUSES)
@@ -784,8 +801,30 @@ export class DashboardService {
         )`
       : Prisma.sql`NULL::json`
 
+    const sparkJson = withSpark
+      ? Prisma.sql`(
+          SELECT COALESCE(json_agg(json_build_object(
+            'createdAt', o."createdAt",
+            'status', o."status",
+            'confirmedAt', o."confirmedAt",
+            'total', o."total"::float8
+          )), '[]'::json)
+          FROM "Order" o
+          WHERE o."tenantId" = ${tenantId}
+            AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
+            ${this.filterSql(f)}
+        )`
+      : Prisma.sql`NULL::json`
+
     const [row] = await this.prisma.$queryRaw<
-      Array<{ b: { agg: Agg; flags: Array<{ id: string; kind: string }>; sums: ActionSums | null } }>
+      Array<{
+        b: {
+          agg: Agg
+          flags: Array<{ id: string; kind: string }>
+          sums: ActionSums | null
+          spark: Array<{ createdAt: string | Date; status: OrderStatus; confirmedAt: string | Date | null; total: number }> | null
+        }
+      }>
     >(Prisma.sql`
       WITH agg AS (
         SELECT COUNT(*)::int AS "orders",
@@ -813,10 +852,11 @@ export class DashboardService {
       SELECT json_build_object(
         'agg', (SELECT row_to_json(agg) FROM agg),
         'flags', (SELECT COALESCE(json_agg(flags), '[]'::json) FROM flags),
-        'sums', ${sumsJson}
+        'sums', ${sumsJson},
+        'spark', ${sparkJson}
       ) AS "b"
     `)
-    const { agg, flags, sums } = row!.b
+    const { agg, flags, sums, spark } = row!.b
     const dupIds = new Set<string>()
     const testIds = new Set<string>()
     for (const r of flags) (r.kind === 'duplicate' ? dupIds : testIds).add(r.id)
@@ -841,7 +881,7 @@ export class DashboardService {
     const pending = Number(agg.pending ?? 0)
     const duplicates = dupIds.size
     const testOrders = [...testIds].filter((id) => !dupIds.has(id)).length
-    return {
+    const counts = {
       orders: agg.orders,
       ordersAmount: agg.ordersAmount,
       duplicates,
@@ -866,6 +906,18 @@ export class DashboardService {
       deliveryCostEstimated: deliveryCostEstimated ?? 0,
       deliveryCostPerSale: shipped ? deliveryCost / shipped : 0,
     }
+    if (!withSpark) return counts
+    const sparkOrders = (spark ?? []).map((o) => ({
+      createdAt: o.createdAt instanceof Date ? o.createdAt : new Date(o.createdAt),
+      status: o.status,
+      confirmedAt: o.confirmedAt
+        ? o.confirmedAt instanceof Date
+          ? o.confirmedAt
+          : new Date(o.confirmedAt)
+        : null,
+      total: Number(o.total ?? 0),
+    }))
+    return { counts, sparkOrders }
   }
 
   /**
@@ -1129,11 +1181,8 @@ export class DashboardService {
     light = false,
   ) {
     if (light) {
-      // Previous period: SQL aggregates + light sparkline series.
-      const [counts, sparkOrders] = await Promise.all([
-        this.computeCountsOnly(tenantId, f, from, to),
-        this.fetchSparkOrders(tenantId, f, from, to),
-      ])
+      // Previous period: counts + spark rows in ONE round-trip.
+      const { counts, sparkOrders } = await this.computeCountsWithSpark(tenantId, f, from, to)
       const series = this.buildSparkSeries(sparkOrders, from, to, f)
       return {
         counts,
