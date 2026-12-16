@@ -780,6 +780,44 @@ export function StockInventorySkeleton() {
   )
 }
 
+/** Stock › Mouvements — day-grouped history (header + chips + rows). */
+export function StockMovementsSkeleton() {
+  return (
+    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <div className="flex shrink-0 items-center justify-between gap-3">
+        <SkeletonBar value width={180} />
+        <Field className="h-8 w-28" />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <Field key={i} className="h-7 w-28" />
+        ))}
+      </div>
+      <SkeletonBar width={220} />
+      <Card className="min-h-0 flex-1 overflow-hidden p-0">
+        <div className="border-b border-surface-border-subtle px-3 py-2">
+          <SkeletonBar width={100} />
+        </div>
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex items-center gap-3 border-b border-surface-border-subtle px-3 py-2.5 last:border-b-0"
+          >
+            <SkeletonBar width={40} />
+            <span className="skeleton-bar size-7 shrink-0 rounded-md" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[40%]" />
+              <SkeletonBar width={skeletonBarWidth(i, 2)} className="max-w-[55%]" />
+            </div>
+            <SkeletonBar width={72} />
+            <SkeletonBar width={48} />
+          </div>
+        ))}
+      </Card>
+    </Root>
+  )
+}
+
 /** Catalogue body under workspace tabs (4 KPI + filter + table). */
 export function CatalogBodySkeleton() {
   return (

@@ -1213,6 +1213,27 @@ export function linkMapping(token: string, mappingId: string, variantId: string)
   })
 }
 
+export type MovementDisplayKind =
+  | 'RECEIVE_SUPPLIER'
+  | 'SHIP_SALE'
+  | 'RETURN_CUSTOMER'
+  | 'HANDOUT_OUT'
+  | 'HANDOUT_RETURN'
+  | 'PREPACK'
+  | 'ADJUST'
+  | 'DAMAGE_LOSS'
+  | 'INTERNAL_TRANSFER'
+  | 'OTHER'
+
+export type MovementLocationRef = {
+  id: string
+  code: string
+  label: string
+  heldByUserId: string | null
+  heldByFirstName?: string | null
+  kind?: 'preparer' | 'prepack' | 'staging' | 'warehouse' | 'bin'
+}
+
 export type InventoryMovementRow = {
   id: string
   type: string
@@ -1225,7 +1246,9 @@ export type InventoryMovementRow = {
   orderRef?: string | null
   actorUserId?: string | null
   actorName?: string | null
+  /** @deprecated Wrong backward approx removed — always null until balanceAfter lands. */
   stockAfter?: number | null
+  balanceAfter?: number | null
 }
 
 export function fetchMovements(token: string, variantId: string, type?: string) {
@@ -1338,12 +1361,29 @@ export type TenantMovementRow = InventoryMovementRow & {
   warehouseId?: string
   warehouseName?: string | null
   warehouseCode?: string | null
+  displayKind?: MovementDisplayKind
+  scopeQty?: number
+  locationFrom?: MovementLocationRef | null
+  locationTo?: MovementLocationRef | null
+  handoutId?: string | null
+  handoutRef?: string | null
+  handoutWorkerName?: string | null
+}
+
+export type TenantMovementsResult = {
+  items: TenantMovementRow[]
+  total: number
+  page: number
+  pageSize: number
+  balanceAfterAvailable?: boolean
+  summary?: { inbound: number; outbound: number; adjustments: number }
 }
 
 export function fetchTenantMovements(
   token: string,
   params?: {
     type?: string
+    kinds?: string[]
     q?: string
     from?: string
     to?: string
@@ -1357,6 +1397,7 @@ export function fetchTenantMovements(
 ) {
   const q = new URLSearchParams()
   if (params?.type) q.set('type', params.type)
+  if (params?.kinds?.length) q.set('kinds', params.kinds.join(','))
   if (params?.q) q.set('q', params.q)
   if (params?.from) q.set('from', params.from)
   if (params?.to) q.set('to', params.to)
@@ -1367,10 +1408,7 @@ export function fetchTenantMovements(
   if (params?.page) q.set('page', String(params.page))
   if (params?.pageSize) q.set('pageSize', String(params.pageSize))
   const qs = q.toString()
-  return apiFetch<{ items: TenantMovementRow[]; total: number; page: number; pageSize: number }>(
-    `/inventory/movements${qs ? `?${qs}` : ''}`,
-    { token },
-  )
+  return apiFetch<TenantMovementsResult>(`/inventory/movements${qs ? `?${qs}` : ''}`, { token })
 }
 
 export type CatalogCompareResult = {

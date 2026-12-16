@@ -35,7 +35,7 @@
   "fulfillment/shipper/shipper.service.ts::order.findMany": 1,
   "fulfillment/shipper/shipper.service.ts::order.updateMany": 2,
   "fulfillment/shipper/shipper.service.ts::user.findMany": 1,
-  "inventory/products.service.ts::user.findMany": 2,
+  "inventory/products.service.ts::user.findMany": 3,
   "inventory/products.service.ts::variant.findMany": 1,
   "inventory/reservation-mode.service.ts::order.findMany": 1,
   "inventory/stock-layer.service.ts::warehouseLocation.findFirst": 1,

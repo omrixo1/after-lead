@@ -20,6 +20,18 @@ psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/migrations_pending/2026121515000
 
 Then `prisma migrate resolve --applied 20261215150000_stock_variants_indexes` after moving the folder into `migrations/`, and add the `@@index` lines back to `schema.prisma`.
 
+## `20261215180000_inventory_movement_balance_after`
+
+Adds `InventoryMovement.balanceAfter` (warehouse-available after the row) and forward-backfills it.
+
+Scope = locations with `heldByUserId IS NULL` and code not in `COLIS-PRETS` / `STAGING-OUT`. Internal moves between in-scope locations are ⇄ (delta 0).
+
+```bash
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/migrations_pending/20261215180000_inventory_movement_balance_after/migration.sql
+```
+
+Then uncomment/run the negative-balance report SELECT in that file, review, move folder → `migrations/`, `prisma migrate resolve --applied`, then add `balanceAfter Int?` to `schema.prisma` and wire write-path. Until applied the UI hides « Disponible après ».
+
 ## WMS `20261031170300_wms_enforce_location_not_null`
 
 Pose `InventoryLevel.locationId NOT NULL` (renamed from `…170200…` to avoid collision with `wms_pack_missing_reason`).

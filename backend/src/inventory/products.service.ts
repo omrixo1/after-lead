@@ -29,6 +29,11 @@ import {
 } from './stock-position'
 import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
+import {
+  classifyMovementDisplayKind,
+  warehouseAvailableScopeDelta,
+  type MovementDisplayKind,
+} from './movement-scope'
 import { OffersService } from './offers.service'
 import { kitAvailability } from './kit-availability'
 import { loadComponentAvailableMap } from './kit-component-stock'
@@ -1434,31 +1439,15 @@ export class ProductsService {
   async listMovements(tenantId: string, variantId: string, type?: string) {
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
-    const wh = await this.warehouses.getDefaultWarehouse(tenantId)
-    const [rows, level] = await Promise.all([
-      this.prisma.inventoryMovement.findMany({
-        where: {
-          tenantId,
-          variantId,
-          ...(type ? { type: type as never } : {}),
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      }),
-      wh
-        ? this.prisma.inventoryLevel.findMany({
-            where: { variantId, warehouseId: wh.id },
-          }).then((rows) => {
-            if (rows.length === 0) return null
-            if (rows.length === 1) return rows[0]
-            return {
-              ...rows[0]!,
-              onHand: rows.reduce((s, r) => s + r.onHand, 0),
-              reserved: rows.reduce((s, r) => s + r.reserved, 0),
-            }
-          })
-        : Promise.resolve(null),
-    ])
+    const rows = await this.prisma.inventoryMovement.findMany({
+      where: {
+        tenantId,
+        variantId,
+        ...(type ? { type: type as never } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    })
 
     const actorIds = [...new Set(rows.map((r) => r.actorUserId).filter(Boolean))] as string[]
     const orderIds = [...new Set(rows.map((r) => r.orderId).filter(Boolean))] as string[]
@@ -1479,26 +1468,23 @@ export class ProductsService {
     const actorMap = new Map(actors.map((a) => [a.id, a.fullName || a.email || a.id]))
     const orderMap = new Map(orders.map((o) => [o.id, o.externalNumber ?? o.id]))
 
-    // stockAfter : remonter depuis onHand actuel (mouvements desc).
-    let running = level?.onHand ?? 0
-    return rows.map((r) => {
-      const stockAfter = running
-      running -= r.qty
-      return {
-        id: r.id,
-        type: r.type,
-        qty: r.qty,
-        reason: r.reason,
-        reasonCode: r.reasonCode,
-        reasonParams: r.reasonParams,
-        createdAt: r.createdAt.toISOString(),
-        orderId: r.orderId,
-        orderRef: r.orderId ? orderMap.get(r.orderId) ?? null : null,
-        actorUserId: r.actorUserId,
-        actorName: r.actorUserId ? actorMap.get(r.actorUserId) ?? null : null,
-        stockAfter,
-      }
-    })
+    // balanceAfter lives on InventoryMovement after migrations_pending/20261215180000…
+    // Until applied, never invent stockAfter by walking current onHand backwards.
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      qty: r.qty,
+      reason: r.reason,
+      reasonCode: r.reasonCode,
+      reasonParams: r.reasonParams,
+      createdAt: r.createdAt.toISOString(),
+      orderId: r.orderId,
+      orderRef: r.orderId ? orderMap.get(r.orderId) ?? null : null,
+      actorUserId: r.actorUserId,
+      actorName: r.actorUserId ? actorMap.get(r.actorUserId) ?? null : null,
+      stockAfter: null as number | null,
+      balanceAfter: null as number | null,
+    }))
   }
 
   async setReorderPoint(tenantId: string, variantId: string, reorderPoint: number) {
@@ -1884,6 +1870,8 @@ export class ProductsService {
   async listTenantMovements(args: {
     tenantId: string
     type?: string
+    /** Comma-separated MovementDisplayKind values. */
+    kinds?: string
     q?: string
     from?: string
     to?: string
@@ -1899,6 +1887,19 @@ export class ProductsService {
     const q = args.q?.trim()
     const from = args.from ? new Date(args.from) : null
     const to = args.to ? new Date(args.to) : null
+    const kinds = (args.kinds ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean) as MovementDisplayKind[]
+
+    const empty = {
+      items: [] as never[],
+      total: 0,
+      page,
+      pageSize,
+      balanceAfterAvailable: false,
+      summary: { inbound: 0, outbound: 0, adjustments: 0 },
+    }
 
     let variantIds: string[] | undefined
     if (q) {
@@ -1915,9 +1916,7 @@ export class ProductsService {
         take: 500,
       })
       variantIds = matched.map((v) => v.id)
-      if (!variantIds.length) {
-        return { items: [], total: 0, page, pageSize }
-      }
+      if (!variantIds.length) return empty
     }
     if (args.categoryId) {
       const inCategory = await this.prisma.variant.findMany({
@@ -1929,22 +1928,22 @@ export class ProductsService {
       variantIds = variantIds
         ? variantIds.filter((id) => categoryIds.includes(id))
         : categoryIds
-      if (!variantIds.length) {
-        return { items: [], total: 0, page, pageSize }
-      }
+      if (!variantIds.length) return empty
     }
     if (args.variantId) {
       variantIds = variantIds
         ? variantIds.filter((id) => id === args.variantId)
         : [args.variantId]
-      if (!variantIds.length) {
-        return { items: [], total: 0, page, pageSize }
-      }
+      if (!variantIds.length) return empty
     }
+
+    const kindWhere = kinds.length ? this.movementKindWhere(kinds) : null
+    if (kinds.length && !kindWhere) return empty
 
     const where: Prisma.InventoryMovementWhereInput = {
       tenantId: args.tenantId,
       ...(args.type ? { type: args.type as never } : {}),
+      ...(kindWhere ? kindWhere : {}),
       ...(args.actorUserId ? { actorUserId: args.actorUserId } : {}),
       ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
       ...(variantIds ? { variantId: { in: variantIds } } : {}),
@@ -1958,15 +1957,23 @@ export class ProductsService {
         : {}),
     }
 
-    const [total, rows] = await Promise.all([
+    const locSelect = {
+      id: true,
+      code: true,
+      heldByUserId: true,
+    } as const
+
+    const [total, rows, summaryRows] = await Promise.all([
       this.prisma.inventoryMovement.count({ where }),
       this.prisma.inventoryMovement.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: {
           warehouse: { select: { id: true, name: true, code: true } },
+          locationFrom: { select: locSelect },
+          locationTo: { select: locSelect },
           variant: {
             select: {
               id: true,
@@ -1977,85 +1984,301 @@ export class ProductsService {
           },
         },
       }),
+      this.prisma.inventoryMovement.findMany({
+        where,
+        select: {
+          type: true,
+          qty: true,
+          locationFrom: { select: locSelect },
+          locationTo: { select: locSelect },
+        },
+        take: 20_000,
+      }),
     ])
 
-    const actorIds = [...new Set(rows.map((r) => r.actorUserId).filter(Boolean))] as string[]
-    const orderIds = [...new Set(rows.map((r) => r.orderId).filter(Boolean))] as string[]
-    const [actors, orders] = await Promise.all([
-      actorIds.length
+    const actorIds = new Set<string>()
+    const orderIds = new Set<string>()
+    const handoutIds = new Set<string>()
+    const holderIds = new Set<string>()
+    for (const r of rows) {
+      if (r.actorUserId) actorIds.add(r.actorUserId)
+      if (r.orderId) orderIds.add(r.orderId)
+      if (r.handoutId) handoutIds.add(r.handoutId)
+      if (r.locationFrom?.heldByUserId) holderIds.add(r.locationFrom.heldByUserId)
+      if (r.locationTo?.heldByUserId) holderIds.add(r.locationTo.heldByUserId)
+    }
+    const userIds = [...new Set([...actorIds, ...holderIds])]
+    const [actors, orders, handouts] = await Promise.all([
+      userIds.length
         ? this.prisma.user.findMany({
-            where: { id: { in: actorIds } },
+            where: { id: { in: userIds } },
             select: { id: true, fullName: true, email: true },
           })
         : [],
-      orderIds.length
+      orderIds.size
         ? this.prisma.order.findMany({
-            where: { id: { in: orderIds }, tenantId: args.tenantId },
+            where: { id: { in: [...orderIds] }, tenantId: args.tenantId },
             select: { id: true, externalNumber: true },
           })
         : [],
-    ])
-    const actorMap = new Map(actors.map((a) => [a.id, a.fullName || a.email || a.id]))
-    const orderMap = new Map(orders.map((o) => [o.id, o.externalNumber ?? o.id]))
-
-    // stockAfter approx: per-(variant,warehouse) running from current onHand
-    const pageKeys = [
-      ...new Set(rows.map((r) => `${r.variantId}:${r.warehouseId}`)),
-    ]
-    const pageVariantIds = [...new Set(rows.map((r) => r.variantId))]
-    const levels =
-      pageVariantIds.length === 0
-        ? []
-        : await this.prisma.inventoryLevel.findMany({
-            where: {
-              variantId: { in: pageVariantIds },
-              ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
+      handoutIds.size
+        ? this.prisma.wmsHandout.findMany({
+            where: { id: { in: [...handoutIds] }, tenantId: args.tenantId },
+            select: {
+              id: true,
+              workerUserId: true,
+              openedAt: true,
+              shiftDate: true,
             },
           })
-    const onHandMap = new Map(
-      levels.map((l) => [`${l.variantId}:${l.warehouseId}`, l.onHand]),
-    )
-    const running = new Map(onHandMap)
-    for (const key of pageKeys) {
-      if (!running.has(key)) running.set(key, 0)
+        : [],
+    ])
+    const nameOf = (u: { fullName: string | null; email: string | null; id: string }) =>
+      u.fullName || u.email || u.id
+    const firstNameOf = (name: string) => {
+      const part = name.trim().split(/\s+/)[0]
+      return part || name
     }
-    const stockAfterById = new Map<string, number | null>()
-    for (const r of rows) {
-      const key = `${r.variantId}:${r.warehouseId}`
-      const cur = running.get(key)
-      if (cur == null) {
-        stockAfterById.set(r.id, null)
-        continue
+    const actorMap = new Map(actors.map((a) => [a.id, nameOf(a)]))
+    const orderMap = new Map(orders.map((o) => [o.id, o.externalNumber ?? o.id]))
+    const handoutMap = new Map(handouts.map((h) => [h.id, h]))
+    const missingWorkerIds = [
+      ...new Set(
+        handouts
+          .map((h) => h.workerUserId)
+          .filter((id): id is string => Boolean(id) && !actorMap.has(id)),
+      ),
+    ]
+    if (missingWorkerIds.length) {
+      const extra = await this.prisma.user.findMany({
+        where: { id: { in: missingWorkerIds } },
+        select: { id: true, fullName: true, email: true },
+      })
+      for (const u of extra) actorMap.set(u.id, nameOf(u))
+    }
+
+    const labelLoc = (
+      loc: { id: string; code: string; heldByUserId: string | null } | null,
+      warehouseName: string | null,
+    ): {
+      id: string
+      code: string
+      label: string
+      heldByUserId: string | null
+      heldByFirstName: string | null
+      kind: 'preparer' | 'prepack' | 'staging' | 'warehouse' | 'bin'
+    } | null => {
+      if (!loc) return null
+      if (loc.heldByUserId) {
+        const n = actorMap.get(loc.heldByUserId)
+        const first = n ? firstNameOf(n) : null
+        return {
+          id: loc.id,
+          code: loc.code,
+          label: first ? `Chez ${first}` : loc.code,
+          heldByUserId: loc.heldByUserId,
+          heldByFirstName: first,
+          kind: 'preparer',
+        }
       }
-      stockAfterById.set(r.id, cur)
-      running.set(key, cur - r.qty)
+      if (loc.code === PREPACK_LOCATION_CODE) {
+        return {
+          id: loc.id,
+          code: loc.code,
+          label: 'Colis prêts',
+          heldByUserId: null,
+          heldByFirstName: null,
+          kind: 'prepack',
+        }
+      }
+      if (loc.code === STAGING_LOCATION_CODE) {
+        return {
+          id: loc.id,
+          code: loc.code,
+          label: 'Staging sortie',
+          heldByUserId: null,
+          heldByFirstName: null,
+          kind: 'staging',
+        }
+      }
+      if (loc.code === 'STOCK-GENERAL' || loc.code === 'RECV-IN') {
+        return {
+          id: loc.id,
+          code: loc.code,
+          label: warehouseName || loc.code,
+          heldByUserId: null,
+          heldByFirstName: null,
+          kind: 'warehouse',
+        }
+      }
+      return {
+        id: loc.id,
+        code: loc.code,
+        label: loc.code,
+        heldByUserId: null,
+        heldByFirstName: null,
+        kind: 'bin',
+      }
     }
 
-    const items = rows.map((r) => ({
-      id: r.id,
-      type: r.type,
-      qty: r.qty,
-      reason: r.reason,
-      reasonCode: r.reasonCode,
-      reasonParams: r.reasonParams,
-      createdAt: r.createdAt.toISOString(),
-      orderId: r.orderId,
-      orderRef: r.orderId ? orderMap.get(r.orderId) ?? null : null,
-      actorUserId: r.actorUserId,
-      actorName: r.actorUserId ? actorMap.get(r.actorUserId) ?? null : null,
-      stockAfter: stockAfterById.get(r.id) ?? null,
-      warehouseId: r.warehouseId,
-      warehouseName: r.warehouse?.name ?? null,
-      warehouseCode: r.warehouse?.code ?? null,
-      variantId: r.variant.id,
-      variantTitle: r.variant.title,
-      sku: r.variant.sku,
-      productId: r.variant.product.id,
-      productTitle: r.variant.product.title,
-      imageUrl: r.variant.product.imageUrl,
-    }))
+    let inbound = 0
+    let outbound = 0
+    let adjustments = 0
+    for (const r of summaryRows) {
+      const scopeQty = warehouseAvailableScopeDelta({
+        type: r.type,
+        qty: r.qty,
+        locationFrom: r.locationFrom,
+        locationTo: r.locationTo,
+      })
+      if (r.type === 'ADJUST' || r.type === 'DAMAGED') {
+        adjustments += scopeQty
+      } else if (scopeQty > 0) {
+        inbound += scopeQty
+      } else if (scopeQty < 0) {
+        outbound += scopeQty
+      }
+    }
 
-    return { items, total, page, pageSize }
+    const items = rows.map((r) => {
+      const from = labelLoc(r.locationFrom, r.warehouse?.name ?? null)
+      const to = labelLoc(r.locationTo, r.warehouse?.name ?? null)
+      const scopeQty = warehouseAvailableScopeDelta({
+        type: r.type,
+        qty: r.qty,
+        locationFrom: r.locationFrom,
+        locationTo: r.locationTo,
+      })
+      const displayKind = classifyMovementDisplayKind({
+        type: r.type,
+        handoutId: r.handoutId,
+        locationFrom: r.locationFrom,
+        locationTo: r.locationTo,
+        scopeQty,
+      })
+      const handout = r.handoutId ? handoutMap.get(r.handoutId) : null
+      const handoutWorkerName = handout?.workerUserId
+        ? actorMap.get(handout.workerUserId) ?? null
+        : null
+      // Short id for i18n « Dotation #{id} » — not a pre-localized string.
+      const handoutRef = handout ? handout.id.slice(-4).toUpperCase() : null
+
+      return {
+        id: r.id,
+        type: r.type,
+        displayKind,
+        qty: r.qty,
+        scopeQty,
+        reason: r.reason,
+        reasonCode: r.reasonCode,
+        reasonParams: r.reasonParams,
+        createdAt: r.createdAt.toISOString(),
+        orderId: r.orderId,
+        orderRef: r.orderId ? orderMap.get(r.orderId) ?? null : null,
+        handoutId: r.handoutId,
+        handoutRef,
+        handoutWorkerName,
+        actorUserId: r.actorUserId,
+        actorName: r.actorUserId ? actorMap.get(r.actorUserId) ?? null : null,
+        // Hidden until balanceAfter migration is applied (do not approx).
+        stockAfter: null as number | null,
+        balanceAfter: null as number | null,
+        warehouseId: r.warehouseId,
+        warehouseName: r.warehouse?.name ?? null,
+        warehouseCode: r.warehouse?.code ?? null,
+        locationFrom: from,
+        locationTo: to,
+        variantId: r.variant.id,
+        variantTitle: r.variant.title,
+        sku: r.variant.sku,
+        productId: r.variant.product.id,
+        productTitle: r.variant.product.title,
+        imageUrl: r.variant.product.imageUrl,
+      }
+    })
+
+    return {
+      items,
+      total,
+      page,
+      pageSize,
+      balanceAfterAvailable: false,
+      summary: { inbound, outbound, adjustments },
+    }
+  }
+
+  /** Prisma where fragment for UI display kinds (approximate; refined client-side if needed). */
+  private movementKindWhere(
+    kinds: MovementDisplayKind[],
+  ): Prisma.InventoryMovementWhereInput | null {
+    const or: Prisma.InventoryMovementWhereInput[] = []
+    const prepackCodes = [PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE]
+    for (const k of kinds) {
+      switch (k) {
+        case 'RECEIVE_SUPPLIER':
+          or.push({ type: 'RECEIVE' })
+          break
+        case 'SHIP_SALE':
+          or.push({ type: 'SHIP' })
+          break
+        case 'RETURN_CUSTOMER':
+          or.push({ type: 'RETURN_IN' })
+          break
+        case 'ADJUST':
+          or.push({ type: 'ADJUST' })
+          break
+        case 'DAMAGE_LOSS':
+          or.push({ type: 'DAMAGED' })
+          or.push({
+            type: 'ADJUST',
+            handoutId: { not: null },
+            locationFrom: { heldByUserId: { not: null } },
+            locationToId: null,
+          })
+          break
+        case 'HANDOUT_OUT':
+          or.push({
+            type: 'MOVE',
+            handoutId: { not: null },
+            locationTo: { heldByUserId: { not: null } },
+          })
+          break
+        case 'HANDOUT_RETURN':
+          or.push({
+            type: 'MOVE',
+            handoutId: { not: null },
+            locationFrom: { heldByUserId: { not: null } },
+            locationTo: { heldByUserId: null, code: { notIn: prepackCodes } },
+          })
+          break
+        case 'PREPACK':
+          or.push({
+            type: { in: ['MOVE', 'PICK', 'PUTAWAY'] },
+            OR: [
+              { locationTo: { code: { in: prepackCodes } } },
+              { locationFrom: { code: { in: prepackCodes } } },
+            ],
+          })
+          break
+        case 'INTERNAL_TRANSFER':
+          or.push({
+            type: { in: ['MOVE', 'PICK', 'PUTAWAY', 'TRANSFER', 'TRANSFER_IN', 'TRANSFER_OUT'] },
+            handoutId: null,
+            locationFrom: { heldByUserId: null, code: { notIn: prepackCodes } },
+            locationTo: { heldByUserId: null, code: { notIn: prepackCodes } },
+          })
+          break
+        case 'OTHER':
+          or.push({
+            type: { in: ['RESERVE', 'RELEASE'] },
+          })
+          break
+        default:
+          break
+      }
+    }
+    if (!or.length) return null
+    return { OR: or }
   }
 
   /**

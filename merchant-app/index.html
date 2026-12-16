@@ -344,6 +344,14 @@
                 div('', flex + 'flex-wrap:wrap;gap:8px', pill(224) + pill(96) + pill(96)) +
                 div('p-card', 'overflow:hidden',
                   table(8, ['40px', '2fr', '1fr', '90px', '90px', '90px', '90px', '80px', '40px'], 44)))
+            } else if (path === '/app/products/movements') {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
+                div('', flex + 'justify-content:space-between;align-items:center', bar('180px', 'p-v') + pill(112)) +
+                div('', flex + 'flex-wrap:wrap;gap:8px', pill(120) + pill(100) + pill(110) + pill(90) + pill(100) + pill(96)) +
+                bar('220px') +
+                div('p-card', 'overflow:hidden',
+                  div('p-bb', 'padding:8px 12px', bar('100px')) +
+                  table(8, ['56px', '2fr', '1.2fr', '1.4fr', '64px', '1fr', '40px'], 44)))
             } else if (path === '/app/products/achats') {
               body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
                 tabs(2) +

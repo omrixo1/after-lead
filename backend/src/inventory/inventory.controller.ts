@@ -2372,6 +2372,7 @@ export class InventoryController {
   async listMovementsLedger(
     @Req() req: AuthedRequest,
     @Query('type') type?: string,
+    @Query('kinds') kinds?: string,
     @Query('q') q?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -2386,6 +2387,7 @@ export class InventoryController {
     return this.products.listTenantMovements({
       tenantId,
       type,
+      kinds,
       q,
       from,
       to,

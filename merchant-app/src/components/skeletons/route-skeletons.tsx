@@ -18,6 +18,7 @@ import {
   PurchasingWorkspaceSkeleton,
   ReturnsPageSkeleton,
   StockInventorySkeleton,
+  StockMovementsSkeleton,
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
   WmsPreparationSkeleton,
@@ -57,7 +58,14 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   }
   if (path.startsWith('/app/wms/')) return withPagePad(<WmsStationSkeleton />)
   if (path === '/app/products') return withCatalogPad(<CatalogWorkspaceSkeleton />)
-  if (path === '/app/products/inventory') return withStockPad(<StockInventorySkeleton />)
+  if (path === '/app/products/inventory') {
+    const tab = new URLSearchParams(_search).get('tab')
+    if (tab === 'mouvements' || tab === 'historique') {
+      return withStockPad(<StockMovementsSkeleton />)
+    }
+    return withStockPad(<StockInventorySkeleton />)
+  }
+  if (path === '/app/products/movements') return withStockPad(<StockMovementsSkeleton />)
   if (path === '/app/products/achats') return withPurchasingPad(<PurchasingWorkspaceSkeleton />)
   if (path.startsWith('/app/pos')) return <PosRouteSkeleton />
   return withPagePad(<TablePageSkeleton />)
