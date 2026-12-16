@@ -38,6 +38,8 @@ jobs:
           cache: npm
       - name: Install deps
         run: npm ci
+      - name: Lint guardrails on changed TS/TSX (hooks, JSX comment textnodes, native date input)
+        run: npm run lint:guardrails:ci
       - name: Prepare test database (generate + migrate)
         working-directory: backend
         run: |

@@ -46,12 +46,22 @@
     "db:cleanup-test-pollution": "npm run db:cleanup-test-pollution -w erp-backend",
     "user:set-password": "npm run user:set-password -w erp-backend",
     "lint:apps": "npm run lint -w merchant-app && npm run lint -w admin-dashboard",
+    "lint:guardrails": "eslint -c eslint.guardrails.config.mjs --no-error-on-unmatched-pattern \"merchant-app/src/**/*.{ts,tsx}\" \"admin-dashboard/src/**/*.{ts,tsx}\" \"packages/ui/src/**/*.{ts,tsx}\"",
+    "lint:guardrails:ci": "node scripts/lint-guardrails-ci.mjs",
     "lint:ui-tokens": "node scripts/check-ui-tokens.mjs",
     "test:no-platform-in-merchant": "node scripts/check-no-platform-in-merchant.mjs",
     "shipper:order-test": "npm run shipper:order-test -w erp-backend",
-    "intigo:order-test": "npm run intigo:order-test -w erp-backend"
+    "intigo:order-test": "npm run intigo:order-test -w erp-backend",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "merchant-app/**/*.{ts,tsx}": "eslint -c eslint.guardrails.config.mjs",
+    "admin-dashboard/**/*.{ts,tsx}": "eslint -c eslint.guardrails.config.mjs",
+    "packages/ui/**/*.{ts,tsx}": "eslint -c eslint.guardrails.config.mjs"
   },
   "devDependencies": {
-    "concurrently": "^9.2.5"
+    "concurrently": "^9.2.5",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0"
   }
 }
