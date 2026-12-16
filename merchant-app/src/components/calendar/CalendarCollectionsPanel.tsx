@@ -1,5 +1,5 @@
-import { toast } from '@afterlead/ui'
-import { GripVertical, MoreHorizontal, Plus } from 'lucide-react'
+import { Button, Input, toast } from '@afterlead/ui'
+import { Check, GripVertical, MoreHorizontal, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -10,7 +10,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+} from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { getCalendarCollectionsAdapter } from '@/lib/calendar-collections-adapter'
 import type {
@@ -79,7 +85,7 @@ function ColorSwatches({
           />
         ))}
       </div>
-      // typography-ignore — calendar mockup
+      {/* typography-ignore — calendar mockup */}
       <label className="flex items-center gap-2 text-[12px] text-[color:var(--cal-ink2)]">
         <span>{t('calendar.collections.customHex')}</span>
         <input
@@ -273,7 +279,7 @@ export function CalendarCollectionsPanel({
           className="absolute start-0 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-60"
           aria-hidden
         >
-          // typography-ignore — calendar mockup
+          {/* typography-ignore — calendar mockup */}
           <GripVertical className="size-3.5 text-[color:var(--cal-ink3)]" />
         </span>
         <button
@@ -323,7 +329,7 @@ export function CalendarCollectionsPanel({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <div className="px-2 py-1.5">
-                    // typography-ignore — calendar mockup
+                    {/* typography-ignore — calendar mockup */}
                     <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
                       {t('calendar.collections.color')}
                     </p>
@@ -340,7 +346,7 @@ export function CalendarCollectionsPanel({
         )}
       </div>
 
-      // typography-ignore — calendar mockup
+      {/* typography-ignore — calendar mockup */}
       <h4 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--cal-ink3)]">
         {t('calendar.collections.myGroup')}
       </h4>
@@ -371,7 +377,7 @@ export function CalendarCollectionsPanel({
                 <DropdownMenuContent align="end" className="w-56">
                   {c.canEdit ? (
                     <div className="px-2 py-1.5">
-                      // typography-ignore — calendar mockup
+                      {/* typography-ignore — calendar mockup */}
                       <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
                         {t('calendar.collections.color')}
                       </p>
@@ -433,7 +439,7 @@ export function CalendarCollectionsPanel({
         </PopoverTrigger>
         <PopoverContent className="w-[280px] space-y-3 p-3" align="start">
           <div>
-            // typography-ignore — calendar mockup
+            {/* typography-ignore — calendar mockup */}
             <label className="mb-1 block text-[12px] font-medium">{t('calendar.collections.name')}</label>
             <input
               // typography-ignore — calendar mockup
@@ -445,17 +451,20 @@ export function CalendarCollectionsPanel({
             />
           </div>
           <div>
-            // typography-ignore — calendar mockup
+            {/* typography-ignore — calendar mockup */}
             <p className="mb-1.5 text-[12px] font-medium">{t('calendar.collections.color')}</p>
             <ColorSwatches value={draftColor} onChange={setDraftColor} />
           </div>
           <div>
-            // typography-ignore — calendar mockup
+            {/* typography-ignore — calendar mockup */}
             <p className="mb-1.5 text-[12px] font-medium">{t('calendar.collections.visibility')}</p>
             <div className="flex flex-col gap-1">
               {(['PRIVATE', 'TEAM', 'MEMBERS'] as const).map((v) => (
-                // typography-ignore — calendar mockup
-                <label key={v} className="flex items-center gap-2 text-[13px]">
+                <label
+                  key={v}
+                  // typography-ignore — calendar mockup
+                  className="flex items-center gap-2 text-[13px]"
+                >
                   <input
                     type="radio"
                     name="cal-vis"
@@ -478,8 +487,11 @@ export function CalendarCollectionsPanel({
                   const uid = m.user.id
                   const checked = draftMembers.includes(uid)
                   return (
-                    // typography-ignore — calendar mockup
-                    <label key={m.id} className="flex items-center gap-2 text-[12px]">
+                    <label
+                      key={m.id}
+                      // typography-ignore — calendar mockup
+                      className="flex items-center gap-2 text-[12px]"
+                    >
                       <input
                         type="checkbox"
                         checked={checked}
@@ -508,65 +520,69 @@ export function CalendarCollectionsPanel({
         </PopoverContent>
       </Popover>
 
-      <Dialog open={Boolean(renameId)} onOpenChange={(o) => !o && setRenameId(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('calendar.collections.rename')}</DialogTitle>
-          </DialogHeader>
-          <input
-            className="h-9 w-full rounded-md border border-surface-border bg-transparent px-3"
-            value={renameValue}
-            onChange={(e) => setRenameValue(e.target.value)}
-            autoFocus
+      <Modal open={Boolean(renameId)} onOpenChange={(o) => !o && setRenameId(null)}>
+        <ModalContent size="sm">
+          <ModalHeader
+            title={t('calendar.collections.rename')}
+            onClose={() => setRenameId(null)}
           />
-          <DialogFooter>
-            <button type="button" className="cal-pill" onClick={() => setRenameId(null)}>
-              {t('calendar.modal.cancel')}
-            </button>
-            <button
-              type="button"
-              className="cal-pill primary"
-              onClick={() => {
-                if (!renameId) return
-                void adapter
-                  .patch(
-                    { tenantId, userId, membershipRole: user?.membershipRole },
-                    renameId,
-                    { name: renameValue },
-                  )
-                  .then(() => {
-                    toast.success(t('calendar.collections.renamed'))
-                    setRenameId(null)
-                    return reload()
-                  })
-              }}
-            >
-              {t('calendar.modal.save')}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <ModalBody>
+            <Input
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              autoFocus
+            />
+          </ModalBody>
+          <ModalFooter
+            secondaryLabel={t('calendar.modal.cancel')}
+            onSecondary={() => setRenameId(null)}
+            confirmLabel={t('calendar.modal.save')}
+            onConfirm={() => {
+              if (!renameId) return
+              void adapter
+                .patch(
+                  { tenantId, userId, membershipRole: user?.membershipRole },
+                  renameId,
+                  { name: renameValue },
+                )
+                .then(() => {
+                  toast.success(t('calendar.collections.renamed'))
+                  setRenameId(null)
+                  return reload()
+                })
+            }}
+          />
+        </ModalContent>
+      </Modal>
 
-      <Dialog open={Boolean(shareId)} onOpenChange={(o) => !o && setShareId(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('calendar.collections.share')}</DialogTitle>
-          </DialogHeader>
-          {shareId
-            ? (() => {
-                const row = custom.find((c) => c.id === shareId)
-                if (!row) return null
-                return (
-                  <div className="space-y-3">
-                    <div className="flex flex-col gap-1">
-                      {(['PRIVATE', 'TEAM', 'MEMBERS'] as const).map((v) => (
-                        // typography-ignore — calendar mockup
-                        <label key={v} className="flex items-center gap-2 text-[13px]">
-                          <input
-                            type="radio"
-                            name="share-vis"
-                            checked={row.visibility === v}
-                            onChange={() =>
+      <Modal open={Boolean(shareId)} onOpenChange={(o) => !o && setShareId(null)}>
+        <ModalContent size="sm">
+          <ModalHeader
+            title={t('calendar.collections.share')}
+            onClose={() => setShareId(null)}
+          />
+          <ModalBody>
+            {shareId
+              ? (() => {
+                  const row = custom.find((c) => c.id === shareId)
+                  if (!row) return null
+                  return (
+                    <div className="space-y-3" role="radiogroup">
+                      {(['PRIVATE', 'TEAM', 'MEMBERS'] as const).map((v) => {
+                        const selected = row.visibility === v
+                        return (
+                          <div
+                            key={v}
+                            role="radio"
+                            aria-checked={selected}
+                            tabIndex={0}
+                            className={cn(
+                              'flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-start transition-colors',
+                              selected
+                                ? 'border-2 border-primary bg-primary/10'
+                                : 'border border-surface-border hover:bg-surface-secondary/60',
+                            )}
+                            onClick={() =>
                               void adapter
                                 .patch(
                                   { tenantId, userId, membershipRole: user?.membershipRole },
@@ -575,99 +591,171 @@ export function CalendarCollectionsPanel({
                                 )
                                 .then(reload)
                             }
-                          />
-                          {t(
-                            v === 'PRIVATE'
-                              ? 'calendar.collections.visibility.private'
-                              : v === 'TEAM'
-                                ? 'calendar.collections.visibility.team'
-                                : 'calendar.collections.visibility.members',
-                          )}
-                        </label>
-                      ))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                void adapter
+                                  .patch(
+                                    { tenantId, userId, membershipRole: user?.membershipRole },
+                                    shareId,
+                                    { visibility: v },
+                                  )
+                                  .then(reload)
+                              }
+                            }}
+                          >
+                            <span
+                              className={cn(
+                                'flex size-4 shrink-0 items-center justify-center rounded-full border',
+                                selected
+                                  ? 'border-primary bg-primary text-primary-foreground'
+                                  : 'border-surface-border',
+                              )}
+                            >
+                              {selected ? <Check className="size-2.5" strokeWidth={3} /> : null}
+                            </span>
+                            <span className="text-body-md">
+                              {t(
+                                v === 'PRIVATE'
+                                  ? 'calendar.collections.visibility.private'
+                                  : v === 'TEAM'
+                                    ? 'calendar.collections.visibility.team'
+                                    : 'calendar.collections.visibility.members',
+                              )}
+                            </span>
+                          </div>
+                        )
+                      })}
+                      {row.visibility === 'MEMBERS' ? (
+                        <div className="max-h-40 space-y-1 overflow-auto rounded-xl border border-surface-border p-2">
+                          {members.map((m) => {
+                            const uid = m.user.id
+                            const checked = row.memberUserIds.includes(uid)
+                            return (
+                              <label
+                                key={m.id}
+                                className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-body-sm hover:bg-surface-secondary/60"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    const next = checked
+                                      ? row.memberUserIds.filter((x) => x !== uid)
+                                      : [...row.memberUserIds, uid]
+                                    void adapter
+                                      .patch(
+                                        { tenantId, userId, membershipRole: user?.membershipRole },
+                                        shareId,
+                                        { memberUserIds: next },
+                                      )
+                                      .then(reload)
+                                  }}
+                                />
+                                <span className="truncate">{m.user.fullName || m.user.email}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      ) : null}
                     </div>
-                    {row.visibility === 'MEMBERS' ? (
-                      <div className="max-h-40 space-y-1 overflow-auto rounded-md border border-surface-border p-2">
-                        {members.map((m) => {
-                          const uid = m.user.id
-                          const checked = row.memberUserIds.includes(uid)
-                          return (
-                            // typography-ignore — calendar mockup
-                            <label key={m.id} className="flex items-center gap-2 text-[12px]">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => {
-                                  const next = checked
-                                    ? row.memberUserIds.filter((x) => x !== uid)
-                                    : [...row.memberUserIds, uid]
-                                  void adapter
-                                    .patch(
-                                      { tenantId, userId, membershipRole: user?.membershipRole },
-                                      shareId,
-                                      { memberUserIds: next },
-                                    )
-                                    .then(reload)
-                                }}
-                              />
-                              <span className="truncate">{m.user.fullName || m.user.email}</span>
-                            </label>
-                          )
-                        })}
-                      </div>
-                    ) : null}
+                  )
+                })()
+              : null}
+          </ModalBody>
+          <ModalFooter
+            secondaryLabel={t('calendar.modal.cancel')}
+            onSecondary={() => setShareId(null)}
+          />
+        </ModalContent>
+      </Modal>
+
+      <Modal open={Boolean(deleteRow)} onOpenChange={(o) => !o && setDeleteRow(null)}>
+        <ModalContent size="sm">
+          <ModalHeader
+            tone="danger"
+            title={t('calendar.collections.deleteTitle', { name: deleteRow?.name ?? '' })}
+            onClose={() => setDeleteRow(null)}
+          />
+          <ModalBody>
+            <p className="text-body-md text-content-secondary">
+              {t('calendar.collections.deleteBody', { n: deleteRow?.eventCount ?? 0 })}
+            </p>
+            <div className="flex flex-col gap-2" role="radiogroup">
+              {(
+                [
+                  { mode: 'move' as const, danger: false },
+                  { mode: 'purge' as const, danger: true },
+                ] as const
+              ).map(({ mode, danger }) => {
+                const selected = deleteMode === mode
+                const n = deleteRow?.eventCount ?? 0
+                return (
+                  <div
+                    key={mode}
+                    role="radio"
+                    aria-checked={selected}
+                    tabIndex={0}
+                    className={cn(
+                      'flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2.5 text-start transition-colors',
+                      selected
+                        ? danger
+                          ? 'border-2 border-critical-strong bg-critical-soft'
+                          : 'border-2 border-primary bg-primary/10'
+                        : 'border border-surface-border hover:bg-surface-secondary/60',
+                    )}
+                    onClick={() => setDeleteMode(mode)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setDeleteMode(mode)
+                      }
+                    }}
+                  >
+                    <span
+                      className={cn(
+                        'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
+                        selected
+                          ? danger
+                            ? 'border-critical-strong bg-critical-strong text-white'
+                            : 'border-primary bg-primary text-primary-foreground'
+                          : 'border-surface-border',
+                      )}
+                    >
+                      {selected ? <Check className="size-2.5" strokeWidth={3} /> : null}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-body-md text-content">
+                        {mode === 'move'
+                          ? t('calendar.collections.deleteMove', { n })
+                          : t('calendar.collections.deletePurge', { n })}
+                      </span>
+                      {danger ? (
+                        <span className="mt-0.5 block text-body-sm text-critical-strong">
+                          {t('calendar.collections.deletePurgeHint')}
+                        </span>
+                      ) : null}
+                    </span>
                   </div>
                 )
-              })()
-            : null}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={Boolean(deleteRow)} onOpenChange={(o) => !o && setDeleteRow(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>
-              {t('calendar.collections.deleteTitle', { name: deleteRow?.name ?? '' })}
-            </DialogTitle>
-          </DialogHeader>
-          // typography-ignore — calendar mockup
-          <p className="text-[13px] text-muted-foreground">
-            {t('calendar.collections.deleteBody', { n: deleteRow?.eventCount ?? 0 })}
-          </p>
-          <div className="flex flex-col gap-2">
-            // typography-ignore — calendar mockup
-            <label className="flex items-start gap-2 text-[13px]">
-              <input
-                type="radio"
-                name="del-mode"
-                checked={deleteMode === 'move'}
-                onChange={() => setDeleteMode('move')}
-              />
-              <span>
-                {t('calendar.collections.deleteMove', { n: deleteRow?.eventCount ?? 0 })}
-              </span>
-            </label>
-            // typography-ignore — calendar mockup
-            <label className="flex items-start gap-2 text-[13px]">
-              <input
-                type="radio"
-                name="del-mode"
-                checked={deleteMode === 'purge'}
-                onChange={() => setDeleteMode('purge')}
-              />
-              <span>{t('calendar.collections.deletePurge')}</span>
-            </label>
-          </div>
-          <DialogFooter>
-            <button type="button" className="cal-pill" onClick={() => setDeleteRow(null)}>
+              })}
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button type="button" variant="secondary" size="md" onClick={() => setDeleteRow(null)}>
               {t('calendar.modal.cancel')}
-            </button>
-            <button type="button" className="cal-pill primary" onClick={() => void confirmDelete()}>
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="md"
+              onClick={() => void confirmDelete()}
+            >
               {t('calendar.collections.deleteConfirm')}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </div>
   )
 }

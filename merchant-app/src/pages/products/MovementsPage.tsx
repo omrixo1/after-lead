@@ -495,9 +495,6 @@ export function MovementsPage() {
                   adjustments: signedLabel(summary.adjustments),
                 })}
               </span>
-              {!balanceAfterAvailable ? (
-                <span className="text-body-xs opacity-70">· {t('products.movements.balancePending')}</span>
-              ) : null}
             </div>
 
             <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
