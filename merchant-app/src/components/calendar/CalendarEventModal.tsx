@@ -33,7 +33,9 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { useAuth } from '@/auth/auth-context'
 import { DatePicker } from '@/components/ui/date-picker'
 import '@/components/calendar/event-modal.css'
+import { useWritableCalendars } from '@/components/calendar/CalendarCollectionsPanel'
 import { COLOUR_HEX_FOR_TONE } from '@/components/calendar/calendar-event-colours'
+import { CALENDAR_COLLECTIONS_ENABLED } from '@/lib/calendar-collections-features'
 import type { CalendarEventDto, CalendarTone } from '@/lib/calendar-api'
 import {
   applySmartTitlePatch,
@@ -61,6 +63,8 @@ export type EventDraft = {
   endAt: string
   allDay: boolean
   calendar: 'personal' | 'team'
+  /** User collection id when calendar collections UI is on (mock/API). */
+  collectionId?: string | null
   recurrenceFreq: 'none' | 'daily' | 'weekly' | 'monthly' | 'weekdays'
   reminderMinutes: number[]
   colour: CalendarTone
@@ -129,6 +133,7 @@ function emptyDraft(startIso?: string, endIso?: string): EventDraft {
     endAt: joinLocal(ep.dateYmd, ep.hm),
     allDay: false,
     calendar: 'personal',
+    collectionId: null,
     recurrenceFreq: 'none',
     reminderMinutes: [15],
     colour: 'info',
@@ -211,6 +216,7 @@ export function CalendarEventModal({
   const dateLocale = locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN'
   const loc = (locale === 'ar' || locale === 'en' ? locale : 'fr') as 'fr' | 'en' | 'ar'
 
+  const writableCalendars = useWritableCalendars()
   const [draft, setDraft] = useState<EventDraft>(() => emptyDraft(initialStart, initialEnd))
   const [forKey, setForKey] = useState(
     `${open}:${editing?.id ?? initialStart ?? ''}:${initialEnd ?? ''}:${initialTitle ?? ''}`,
@@ -247,6 +253,7 @@ export function CalendarEventModal({
         endAt,
         allDay: editing.allDay,
         calendar: editing.calendar ?? 'personal',
+        collectionId: null,
         recurrenceFreq: editing.recurrence?.includes('BYDAY=MO,TU,WE,TH,FR')
           ? 'weekdays'
           : editing.recurrence?.includes('DAILY')
@@ -274,6 +281,19 @@ export function CalendarEventModal({
       setRawTitle(initialTitle ?? '')
     }
   }
+
+  useEffect(() => {
+    if (!CALENDAR_COLLECTIONS_ENABLED || !open || !writableCalendars.length) return
+    setDraft((d) => {
+      if (d.collectionId) return d
+      const match =
+        writableCalendars.find((c) => c.legacyKey === d.calendar) ??
+        writableCalendars.find((c) => c.legacyKey === 'personal') ??
+        writableCalendars[0]
+      if (!match) return d
+      return { ...d, collectionId: match.id, calendar: match.legacyKey === 'team' ? 'team' : 'personal' }
+    })
+  }, [open, writableCalendars])
 
   const teamQ = useQuery({
     queryKey: ['team', scope?.tenantId ?? ''],
@@ -928,29 +948,81 @@ export function CalendarEventModal({
                 <Popover>
                   <PopoverTrigger asChild>
                     <button type="button" className="ev-chip">
-                      <span className="ev-dot" style={{ background: COLOUR_HEX[draft.colour] }} />
-                      {draft.calendar === 'team'
-                        ? t('calendar.source.team')
-                        : t('calendar.source.personal')}
+                      <span
+                        className="ev-dot"
+                        style={{
+                          background:
+                            (CALENDAR_COLLECTIONS_ENABLED &&
+                              writableCalendars.find((c) => c.id === draft.collectionId)?.color) ||
+                            COLOUR_HEX[draft.colour],
+                        }}
+                      />
+                      {CALENDAR_COLLECTIONS_ENABLED && draft.collectionId
+                        ? writableCalendars.find((c) => c.id === draft.collectionId)?.name ??
+                          (draft.calendar === 'team'
+                            ? t('calendar.source.team')
+                            : t('calendar.source.personal'))
+                        : draft.calendar === 'team'
+                          ? t('calendar.source.team')
+                          : t('calendar.source.personal')}
                       <ChevronDown className="size-3.5 opacity-60" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent className="ev-pop w-[220px] p-0" align="start">
                     <div className="ev-pop">
-                      <button
-                        type="button"
-                        className={cn(draft.calendar === 'personal' && 'on')}
-                        onClick={() => setDraft((d) => ({ ...d, calendar: 'personal' }))}
-                      >
-                        {t('calendar.source.personal')}
-                      </button>
-                      <button
-                        type="button"
-                        className={cn(draft.calendar === 'team' && 'on')}
-                        onClick={() => setDraft((d) => ({ ...d, calendar: 'team' }))}
-                      >
-                        {t('calendar.source.team')}
-                      </button>
+                      {CALENDAR_COLLECTIONS_ENABLED && writableCalendars.length
+                        ? writableCalendars.map((c) => {
+                            const label =
+                              c.legacyKey === 'personal'
+                                ? t('calendar.source.personal')
+                                : c.legacyKey === 'team'
+                                  ? t('calendar.source.team')
+                                  : c.name
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                className={cn(draft.collectionId === c.id && 'on')}
+                                onClick={() =>
+                                  setDraft((d) => ({
+                                    ...d,
+                                    collectionId: c.id,
+                                    calendar: c.legacyKey === 'team' ? 'team' : 'personal',
+                                    visibility:
+                                      c.visibility === 'PRIVATE'
+                                        ? 'private'
+                                        : d.visibility === 'private'
+                                          ? 'team'
+                                          : d.visibility,
+                                  }))
+                                }
+                              >
+                                <span
+                                  className="me-2 inline-block size-2.5 rounded-full"
+                                  style={{ background: c.color }}
+                                />
+                                {label}
+                              </button>
+                            )
+                          })
+                        : (
+                          <>
+                            <button
+                              type="button"
+                              className={cn(draft.calendar === 'personal' && 'on')}
+                              onClick={() => setDraft((d) => ({ ...d, calendar: 'personal' }))}
+                            >
+                              {t('calendar.source.personal')}
+                            </button>
+                            <button
+                              type="button"
+                              className={cn(draft.calendar === 'team' && 'on')}
+                              onClick={() => setDraft((d) => ({ ...d, calendar: 'team' }))}
+                            >
+                              {t('calendar.source.team')}
+                            </button>
+                          </>
+                          )}
                     </div>
                   </PopoverContent>
                 </Popover>

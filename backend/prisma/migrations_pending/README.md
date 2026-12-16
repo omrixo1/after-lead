@@ -32,6 +32,16 @@ psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/migrations_pending/2026121518000
 
 Then uncomment/run the negative-balance report SELECT in that file, review, move folder → `migrations/`, `prisma migrate resolve --applied`, then add `balanceAfter Int?` to `schema.prisma` and wire write-path. Until applied the UI hides « Disponible après ».
 
+## `20261216190000_calendar_collections`
+
+Adds `CalendarCollection`, `CalendarUserPref`, and nullable `CalendarEvent.calendarId` (legacy `calendar` string kept). Seeds « Mes événements » per user and one « Équipe » per tenant; backfills `calendarId` from personal/team.
+
+```bash
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/migrations_pending/20261216190000_calendar_collections/migration.sql
+```
+
+Until applied: UI behind `VITE_CALENDAR_COLLECTIONS_ENABLED` + mock adapter (`VITE_CALENDAR_COLLECTIONS_API_LIVE≠true`). Do not add models to `schema.prisma` or Nest write-path until applied.
+
 ## WMS `20261031170300_wms_enforce_location_not_null`
 
 Pose `InventoryLevel.locationId NOT NULL` (renamed from `…170200…` to avoid collision with `wms_pack_missing_reason`).

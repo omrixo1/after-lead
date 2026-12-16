@@ -1,12 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatedTabs, SkeletonBar, toast } from '@afterlead/ui'
 import { ChevronLeft, ChevronRight, Filter, Search } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { CalendarCollectionsPanel } from '@/components/calendar/CalendarCollectionsPanel'
 import { CalendarAllDayChip, CalendarEventBlock } from '@/components/calendar/CalendarEventBlock'
 import { CalendarEventModal, type EventDraft } from '@/components/calendar/CalendarEventModal'
+import { getCalendarCollectionsAdapter } from '@/lib/calendar-collections-adapter'
+import { CALENDAR_COLLECTIONS_ENABLED } from '@/lib/calendar-collections-features'
 import {
   CalendarQuickCreate,
   type QuickCreateGhostBounds,
@@ -342,9 +345,23 @@ export function CalendarPage() {
         taskDone: draft.taskDone,
       }
       if (editing?.href?.kind === 'event') {
-        return updateCalendarEvent(token, eventRawId(editing.href.id || editing.id), body)
+        const updated = await updateCalendarEvent(token, eventRawId(editing.href.id || editing.id), body)
+        if (CALENDAR_COLLECTIONS_ENABLED && draft.collectionId) {
+          getCalendarCollectionsAdapter(token).bindEvent(
+            eventRawId(updated.href?.id || updated.id),
+            draft.collectionId,
+          )
+        }
+        return updated
       }
-      return createCalendarEvent(token, body)
+      const created = await createCalendarEvent(token, body)
+      if (CALENDAR_COLLECTIONS_ENABLED && draft.collectionId) {
+        getCalendarCollectionsAdapter(token).bindEvent(
+          eventRawId(created.href?.id || created.id),
+          draft.collectionId,
+        )
+      }
+      return created
     },
     onMutate: async (draft) => {
       await qc.cancelQueries({ queryKey: qKey })
@@ -427,6 +444,11 @@ export function CalendarPage() {
     setSources(next)
   }
 
+  const onCollectionsVisibility = useCallback((next: CalendarSource[]) => {
+    localStorage.setItem('calendarSources', JSON.stringify(next))
+    setSources(next)
+  }, [])
+
   function toggleSource(s: CalendarSource) {
     setSources((prev) => {
       const next = prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]
@@ -507,39 +529,43 @@ export function CalendarPage() {
         prevLabel={t('calendar.prev')}
         nextLabel={t('calendar.next')}
       />
-      <div className="cal-card sect p-3">
-        {/* typography-ignore — calendar mockup */}
-        <h4 className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-semibold text-[color:var(--cal-ink2)]">
-          {t('calendar.calendars')}
-          <button
-            type="button"
-            className="font-medium text-[color:var(--cal-ink3)]"
-            onClick={() =>
-              allSourcesVisible ? persistSources([]) : persistSources([...ALL_CALENDAR_SOURCES])
-            }
-          >
-            {allSourcesVisible ? t('calendar.hideAll') : t('calendar.showAll')}
-          </button>
-        </h4>
-        <div className="flex flex-col">
-          {ALL_CALENDAR_SOURCES.map((s) => {
-            const on = sources.includes(s)
-            return (
-              <button
-                key={s}
-                type="button"
-                className={cn('cal-src', !on && 'is-off')}
-                onClick={() => toggleSource(s)}
-              >
-                <span className={cn('cal-chk', sourceChkClass(s), !on && 'off')}>
-                  {on ? <CalCheckSvg /> : null}
-                </span>
-                {t(SOURCE_LABEL[s])}
-              </button>
-            )
-          })}
+      {CALENDAR_COLLECTIONS_ENABLED ? (
+        <CalendarCollectionsPanel onVisibilityChange={onCollectionsVisibility} />
+      ) : (
+        <div className="cal-card sect p-3">
+          {/* typography-ignore — calendar mockup */}
+          <h4 className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-semibold text-[color:var(--cal-ink2)]">
+            {t('calendar.calendars')}
+            <button
+              type="button"
+              className="font-medium text-[color:var(--cal-ink3)]"
+              onClick={() =>
+                allSourcesVisible ? persistSources([]) : persistSources([...ALL_CALENDAR_SOURCES])
+              }
+            >
+              {allSourcesVisible ? t('calendar.hideAll') : t('calendar.showAll')}
+            </button>
+          </h4>
+          <div className="flex flex-col">
+            {ALL_CALENDAR_SOURCES.map((s) => {
+              const on = sources.includes(s)
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  className={cn('cal-src', !on && 'is-off')}
+                  onClick={() => toggleSource(s)}
+                >
+                  <span className={cn('cal-chk', sourceChkClass(s), !on && 'off')}>
+                    {on ? <CalCheckSvg /> : null}
+                  </span>
+                  {t(SOURCE_LABEL[s])}
+                </button>
+              )
+            })}
+          </div>
         </div>
-      </div>
+      )}
     </aside>
   )
 
