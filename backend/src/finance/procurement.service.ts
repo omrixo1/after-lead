@@ -20,6 +20,7 @@ import { apiMessage } from '../common/api-text'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from '../inventory/stock.service'
+import { excludeOpeningOffsetMovementsWhere } from '../inventory/movement-opening-offset'
 import { isGiftCardProduct } from '../inventory/gift-card'
 import { auditFinanceWrite } from './finance-audit'
 import {
@@ -1580,9 +1581,14 @@ export class ProcurementService {
     const shipped = await this.prisma.inventoryMovement.groupBy({
       by: ['variantId'],
       where: {
-        tenantId,
-        type: 'SHIP',
-        createdAt: { gte: since },
+        AND: [
+          excludeOpeningOffsetMovementsWhere(),
+          {
+            tenantId,
+            type: 'SHIP',
+            createdAt: { gte: since },
+          },
+        ],
       },
       _sum: { qty: true },
     })

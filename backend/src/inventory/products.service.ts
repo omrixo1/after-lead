@@ -29,6 +29,7 @@ import {
 } from './stock-position'
 import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
+import { excludeOpeningOffsetMovementsWhere } from './movement-opening-offset'
 import {
   classifyMovementDisplayKind,
   warehouseAvailableScopeDelta,
@@ -1441,9 +1442,14 @@ export class ProductsService {
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const rows = await this.prisma.inventoryMovement.findMany({
       where: {
-        tenantId,
-        variantId,
-        ...(type ? { type: type as never } : {}),
+        AND: [
+          excludeOpeningOffsetMovementsWhere(),
+          {
+            tenantId,
+            variantId,
+            ...(type ? { type: type as never } : {}),
+          },
+        ],
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
@@ -1624,7 +1630,12 @@ export class ProductsService {
         ? Promise.resolve([] as Array<{ variantId: string; _max: { createdAt: Date | null } }>)
         : this.prisma.inventoryMovement.groupBy({
             by: ['variantId'],
-            where: { tenantId: args.tenantId, variantId: { in: ids } },
+            where: {
+              AND: [
+                excludeOpeningOffsetMovementsWhere(),
+                { tenantId: args.tenantId, variantId: { in: ids } },
+              ],
+            },
             _max: { createdAt: true },
           }),
     ])
@@ -1941,20 +1952,25 @@ export class ProductsService {
     if (kinds.length && !kindWhere) return empty
 
     const where: Prisma.InventoryMovementWhereInput = {
-      tenantId: args.tenantId,
-      ...(args.type ? { type: args.type as never } : {}),
-      ...(kindWhere ? kindWhere : {}),
-      ...(args.actorUserId ? { actorUserId: args.actorUserId } : {}),
-      ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
-      ...(variantIds ? { variantId: { in: variantIds } } : {}),
-      ...(from || to
-        ? {
-            createdAt: {
-              ...(from && !Number.isNaN(from.getTime()) ? { gte: from } : {}),
-              ...(to && !Number.isNaN(to.getTime()) ? { lte: to } : {}),
-            },
-          }
-        : {}),
+      AND: [
+        excludeOpeningOffsetMovementsWhere(),
+        {
+          tenantId: args.tenantId,
+          ...(args.type ? { type: args.type as never } : {}),
+          ...(kindWhere ? kindWhere : {}),
+          ...(args.actorUserId ? { actorUserId: args.actorUserId } : {}),
+          ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
+          ...(variantIds ? { variantId: { in: variantIds } } : {}),
+          ...(from || to
+            ? {
+                createdAt: {
+                  ...(from && !Number.isNaN(from.getTime()) ? { gte: from } : {}),
+                  ...(to && !Number.isNaN(to.getTime()) ? { lte: to } : {}),
+                },
+              }
+            : {}),
+        },
+      ],
     }
 
     const locSelect = {

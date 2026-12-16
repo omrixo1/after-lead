@@ -25,6 +25,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { perfStep } from '../common/perf-trace'
 import { loadOfferInfo } from './quantity-offers'
+import { excludeOpeningOffsetMovementsWhere } from './movement-opening-offset'
 import { planBags } from './pack-allocation'
 import { StockPushService } from './stock-push.service'
 import {
@@ -1563,8 +1564,13 @@ export class StockService {
     const mov = await this.prisma.inventoryMovement.groupBy({
       by: ['type'],
       where: {
-        variantId,
-        ...(warehouseId ? { warehouseId } : {}),
+        AND: [
+          excludeOpeningOffsetMovementsWhere(),
+          {
+            variantId,
+            ...(warehouseId ? { warehouseId } : {}),
+          },
+        ],
       },
       _sum: { qty: true },
     })

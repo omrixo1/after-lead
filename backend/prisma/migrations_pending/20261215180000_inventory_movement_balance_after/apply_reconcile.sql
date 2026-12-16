@@ -1,7 +1,9 @@
 -- Apply ONLY after reviewing report_reconcile.sql on DIRECT_URL.
 -- For each (tenant, variant, warehouse) where final balanceAfter ≠ in-scope onHand,
--- insert an opening ADJUST seed (reason = balanceAfter opening offset) so the last
+-- insert an opening ADJUST seed (reasonCode = BALANCE_AFTER_OPENING_OFFSET) so the last
 -- balanceAfter equals today's available stock. Idempotent via reasonCode marker.
+-- These rows are business-invisible (excluded from Mouvements / aggregates via
+-- excludeOpeningOffsetMovementsWhere) — they only seed the balanceAfter chain.
 
 -- 1) Diffs
 CREATE TEMP TABLE _bal_reconcile_diff ON COMMIT DROP AS

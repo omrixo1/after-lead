@@ -5,6 +5,7 @@ import { apiMessage } from '../common/api-text'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import { deltaPct } from '../dashboard/dashboard.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { excludeOpeningOffsetMovementsSql } from './movement-opening-offset'
 
 export type WmsTeamShift = 'all' | 'morning' | 'afternoon'
 
@@ -209,6 +210,7 @@ export class WmsTeamService {
           m.qty, m."createdAt" AS at
         FROM "InventoryMovement" m
         WHERE m."tenantId" = ${t} AND m.type = 'PICK' AND m."actorUserId" IS NOT NULL
+          AND ${raw(excludeOpeningOffsetMovementsSql('m'))}
           AND ${this.inRange(r, raw('m."createdAt"'))}${this.warehouse(r, raw('m."warehouseId"'))}${this.user(r, raw('m."actorUserId"'))}
       ),
       packs AS (
@@ -235,6 +237,7 @@ export class WmsTeamService {
           LEFT JOIN LATERAL (
             SELECT m."actorUserId" AS uid FROM "InventoryMovement" m
             WHERE m."tenantId" = ${t} AND m."orderId" = pt."orderId" AND m.type = 'PICK' AND m."actorUserId" IS NOT NULL
+              AND ${raw(excludeOpeningOffsetMovementsSql('m'))}
             ORDER BY m."createdAt" DESC
             LIMIT 1
           ) pk ON true
@@ -588,6 +591,7 @@ export class WmsTeamService {
       ret AS (
         SELECT m."orderId" AS oid, SUM(m.qty)::int AS qty FROM "InventoryMovement" m
         WHERE m."tenantId" = ${t} AND m.type = 'MOVE' AND m."reasonCode" = 'shortPickReturn'
+          AND ${raw(excludeOpeningOffsetMovementsSql('m'))}
           AND m."orderId" IN (SELECT oid FROM flow)
         GROUP BY m."orderId"
       ),

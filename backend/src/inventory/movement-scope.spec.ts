@@ -1,4 +1,9 @@
 import {
+  BALANCE_AFTER_OPENING_OFFSET_REASON,
+  excludeOpeningOffsetMovementsSql,
+  excludeOpeningOffsetMovementsWhere,
+} from './movement-opening-offset'
+import {
   classifyMovementDisplayKind,
   isWarehouseAvailableLocation,
   warehouseAvailableScopeDelta,
@@ -86,5 +91,20 @@ describe('movement-scope', () => {
         scopeQty: 0,
       }),
     ).toBe('DAMAGE_LOSS')
+  })
+
+  it('excludes balanceAfter opening-offset seeds from business queries', () => {
+    expect(excludeOpeningOffsetMovementsWhere()).toEqual({
+      OR: [
+        { reasonCode: null },
+        { reasonCode: { not: BALANCE_AFTER_OPENING_OFFSET_REASON } },
+      ],
+    })
+    expect(excludeOpeningOffsetMovementsSql()).toBe(
+      `(m."reasonCode" IS DISTINCT FROM '${BALANCE_AFTER_OPENING_OFFSET_REASON}')`,
+    )
+    expect(excludeOpeningOffsetMovementsSql('im')).toBe(
+      `(im."reasonCode" IS DISTINCT FROM '${BALANCE_AFTER_OPENING_OFFSET_REASON}')`,
+    )
   })
 })

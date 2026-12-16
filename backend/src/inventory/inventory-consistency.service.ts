@@ -4,6 +4,7 @@ import { InventoryMovementType, OrderStatus, Prisma, StockSourceMode } from '@pr
 import { scopeJobTenants } from '../common/jobs-scope'
 import { PrismaService } from '../prisma/prisma.service'
 import type { StoredOrderLine } from './inventory.types'
+import { excludeOpeningOffsetMovementsWhere } from './movement-opening-offset'
 import { STAGED_BAG_SQL } from './stock-position'
 import { StockService } from './stock.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE } from './wms-prepack.service'
@@ -209,7 +210,12 @@ export class InventoryConsistencyService {
     ]
     const ledgerRows = await this.prisma.inventoryMovement.groupBy({
       by: ['warehouseId', 'variantId'],
-      where: { tenantId, warehouseId: { in: whIds }, type: { in: ledgerTypes } },
+      where: {
+        AND: [
+          excludeOpeningOffsetMovementsWhere(),
+          { tenantId, warehouseId: { in: whIds }, type: { in: ledgerTypes } },
+        ],
+      },
       _sum: { qty: true },
     })
     const ledger = new Map(ledgerRows.map((r) => [key(r.warehouseId, r.variantId), r._sum.qty ?? 0]))

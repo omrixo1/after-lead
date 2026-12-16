@@ -1,6 +1,12 @@
 import { InventoryMovementType } from '@prisma/client'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE } from './wms-prepack.service'
 
+export {
+  BALANCE_AFTER_OPENING_OFFSET_REASON,
+  excludeOpeningOffsetMovementsSql,
+  excludeOpeningOffsetMovementsWhere,
+} from './movement-opening-offset'
+
 const OUT_OF_SCOPE_CODES = new Set([PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE])
 
 export type LocSide = {
