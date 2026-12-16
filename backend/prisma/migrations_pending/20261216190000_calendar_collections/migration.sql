@@ -6,7 +6,10 @@
 CREATE TABLE IF NOT EXISTS "CalendarCollection" (
   "id"            TEXT NOT NULL,
   "tenantId"      TEXT NOT NULL,
-  "ownerUserId"   TEXT NOT NULL,
+  -- Nullable + ON DELETE SET NULL: deleting a user must not cascade-delete
+  -- tenant calendars (e.g. « Équipe »). Prefer reassign to tenant owner in app;
+  -- SET NULL keeps the row if the owner is removed.
+  "ownerUserId"   TEXT,
   "name"          TEXT NOT NULL,
   "color"         TEXT NOT NULL,
   "visibility"    TEXT NOT NULL DEFAULT 'PRIVATE',
@@ -33,7 +36,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN
   ALTER TABLE "CalendarCollection"
     ADD CONSTRAINT "CalendarCollection_ownerUserId_fkey"
-    FOREIGN KEY ("ownerUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+    FOREIGN KEY ("ownerUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- 2) CalendarEvent.calendarId (nullable FK; keep legacy "calendar" string until cleanup)

@@ -69,11 +69,8 @@ SET "balanceAfter" = r.bal
 FROM running r
 WHERE m.id = r.id;
 
--- 3) Report: variants/warehouses where balance went negative (real data issues — do not hide)
---    Run after backfill; review before treating as clean history.
--- SELECT m."tenantId", m."variantId", m."warehouseId", v.sku, MIN(m."balanceAfter") AS min_bal, COUNT(*) FILTER (WHERE m."balanceAfter" < 0) AS neg_rows
--- FROM "InventoryMovement" m
--- JOIN "Variant" v ON v.id = m."variantId"
--- WHERE m."balanceAfter" IS NOT NULL AND m."balanceAfter" < 0
--- GROUP BY 1, 2, 3, 4
--- ORDER BY min_bal ASC;
+-- 3) Report negatives: see report_negatives.sql
+-- 4) Reconcile vs current in-scope onHand (review BEFORE apply):
+--      psql "$DIRECT_URL" -f …/report_reconcile.sql
+--      then (after OK): psql "$DIRECT_URL" -f …/apply_reconcile.sql
+--    Inserts ADJUST opening offsets so last balanceAfter = today's available stock.
