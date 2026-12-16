@@ -285,7 +285,11 @@ describe('Orders API', () => {
         lines: [],
       },
     })
-    const target = new Date(Date.now() + 2 * 60 * 60_000)
+    // Pick a wall-clock inside typical Tunis call hours (not Date.now()+2h — evenings
+    // clamp to the next morning and blow a ±3h slack).
+    const target = new Date()
+    target.setUTCDate(target.getUTCDate() + 1)
+    target.setUTCHours(9, 30, 0, 0) // ~10:30 Africa/Tunis in winter
     try {
       const res = await call(
         'PATCH',
