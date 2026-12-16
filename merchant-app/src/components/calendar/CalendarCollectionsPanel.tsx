@@ -18,6 +18,7 @@ import {
   ModalHeader,
 } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { SettingsChoiceCard } from '@/pages/settings/settings-ui'
 import { getCalendarCollectionsAdapter } from '@/lib/calendar-collections-adapter'
 import type {
   CalendarAppRow,
@@ -437,13 +438,11 @@ export function CalendarCollectionsPanel({
             {t('calendar.collections.new')}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-[280px] space-y-3 p-3" align="start">
+        <PopoverContent className="w-[300px] space-y-3 p-3" align="start">
           <div>
             {/* typography-ignore — calendar mockup */}
             <label className="mb-1 block text-[12px] font-medium">{t('calendar.collections.name')}</label>
-            <input
-              // typography-ignore — calendar mockup
-              className="h-8 w-full rounded-md border border-[color:var(--cal-line)] bg-transparent px-2 text-[13px]"
+            <Input
               placeholder={t('calendar.collections.namePlaceholder')}
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
@@ -458,27 +457,20 @@ export function CalendarCollectionsPanel({
           <div>
             {/* typography-ignore — calendar mockup */}
             <p className="mb-1.5 text-[12px] font-medium">{t('calendar.collections.visibility')}</p>
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={t('calendar.collections.visibility')}>
               {(['PRIVATE', 'TEAM', 'MEMBERS'] as const).map((v) => (
-                <label
+                <SettingsChoiceCard
                   key={v}
-                  // typography-ignore — calendar mockup
-                  className="flex items-center gap-2 text-[13px]"
-                >
-                  <input
-                    type="radio"
-                    name="cal-vis"
-                    checked={draftVis === v}
-                    onChange={() => setDraftVis(v)}
-                  />
-                  {t(
+                  selected={draftVis === v}
+                  onSelect={() => setDraftVis(v)}
+                  title={t(
                     v === 'PRIVATE'
                       ? 'calendar.collections.visibility.private'
                       : v === 'TEAM'
                         ? 'calendar.collections.visibility.team'
                         : 'calendar.collections.visibility.members',
                   )}
-                </label>
+                />
               ))}
             </div>
             {draftVis === 'MEMBERS' ? (
@@ -508,15 +500,20 @@ export function CalendarCollectionsPanel({
               </div>
             ) : null}
           </div>
-          <button
-            type="button"
-            // typography-ignore — calendar mockup
-            className="cal-pill primary h-8 w-full text-[13px] font-medium"
-            disabled={!draftName.trim()}
-            onClick={() => void createCalendar()}
-          >
-            {t('calendar.collections.create')}
-          </button>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button type="button" variant="secondary" size="md" onClick={() => setNewOpen(false)}>
+              {t('calendar.modal.cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={!draftName.trim()}
+              onClick={() => void createCalendar()}
+            >
+              {t('calendar.collections.create')}
+            </Button>
+          </div>
         </PopoverContent>
       </Popover>
 
@@ -678,68 +675,44 @@ export function CalendarCollectionsPanel({
             onClose={() => setDeleteRow(null)}
           />
           <ModalBody>
-            <p className="text-body-md text-content-secondary">
-              {t('calendar.collections.deleteBody', { n: deleteRow?.eventCount ?? 0 })}
-            </p>
-            <div className="flex flex-col gap-2" role="radiogroup">
-              {(
-                [
-                  { mode: 'move' as const, danger: false },
-                  { mode: 'purge' as const, danger: true },
-                ] as const
-              ).map(({ mode, danger }) => {
-                const selected = deleteMode === mode
-                const n = deleteRow?.eventCount ?? 0
-                return (
-                  <div
-                    key={mode}
-                    role="radio"
-                    aria-checked={selected}
-                    tabIndex={0}
-                    className={cn(
-                      'flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2.5 text-start transition-colors',
-                      selected
-                        ? danger
-                          ? 'border-2 border-critical-strong bg-critical-soft'
-                          : 'border-2 border-primary bg-primary/10'
-                        : 'border border-surface-border hover:bg-surface-secondary/60',
-                    )}
-                    onClick={() => setDeleteMode(mode)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        setDeleteMode(mode)
-                      }
-                    }}
-                  >
-                    <span
-                      className={cn(
-                        'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
-                        selected
-                          ? danger
-                            ? 'border-critical-strong bg-critical-strong text-white'
-                            : 'border-primary bg-primary text-primary-foreground'
-                          : 'border-surface-border',
-                      )}
-                    >
-                      {selected ? <Check className="size-2.5" strokeWidth={3} /> : null}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-body-md text-content">
-                        {mode === 'move'
-                          ? t('calendar.collections.deleteMove', { n })
-                          : t('calendar.collections.deletePurge', { n })}
-                      </span>
-                      {danger ? (
-                        <span className="mt-0.5 block text-body-sm text-critical-strong">
-                          {t('calendar.collections.deletePurgeHint')}
-                        </span>
-                      ) : null}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
+            {(deleteRow?.eventCount ?? 0) === 0 ? (
+              <p className="text-body-md text-content-secondary">
+                {t('calendar.collections.deleteEmpty')}
+              </p>
+            ) : (
+              <>
+                <p className="text-body-md text-content-secondary">
+                  {t('calendar.collections.deleteBody', { n: deleteRow?.eventCount ?? 0 })}
+                </p>
+                <div className="flex flex-col gap-2" role="radiogroup">
+                  {(
+                    [
+                      { mode: 'move' as const, danger: false },
+                      { mode: 'purge' as const, danger: true },
+                    ] as const
+                  ).map(({ mode, danger }) => {
+                    const selected = deleteMode === mode
+                    const n = deleteRow?.eventCount ?? 0
+                    return (
+                      <SettingsChoiceCard
+                        key={mode}
+                        selected={selected}
+                        onSelect={() => setDeleteMode(mode)}
+                        tone={danger ? 'danger' : 'default'}
+                        title={
+                          mode === 'move'
+                            ? t('calendar.collections.deleteMove', { n })
+                            : t('calendar.collections.deletePurge', { n })
+                        }
+                        description={
+                          danger ? t('calendar.collections.deletePurgeHint') : undefined
+                        }
+                      />
+                    )
+                  })}
+                </div>
+              </>
+            )}
           </ModalBody>
           <ModalFooter>
             <Button type="button" variant="secondary" size="md" onClick={() => setDeleteRow(null)}>
