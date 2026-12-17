@@ -16,7 +16,7 @@ function formatListTime(iso: string): string {
   }).format(new Date(iso))
 }
 
-/** « Aujourd'hui à 9:11 », « Hier à … », « 2 déc. à … » (fuseau Tunis). */
+/** « Aujourd'hui 9:11 », « Hier … », « 7 déc. 22:58 » — no « à » (fuseau Tunis). */
 export function formatOrderListDate(iso: string, t: ListDateT): string {
   try {
     const at = new Date(iso)

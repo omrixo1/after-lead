@@ -152,7 +152,7 @@ export function OrderClientCell({
           </span>
         ) : null}
       </div>
-      {phone ? <OrderPhoneCell phone={phone} /> : null}
+      {phone ? <OrderPhoneCell phone={phone} underClient /> : null}
     </div>
   )
 }
@@ -189,19 +189,33 @@ export function OrderRefCell({
   return body
 }
 
-/** Téléphone seul (colonne dédiée). */
-export function OrderPhoneCell({ phone }: { phone: string }) {
+/**
+ * Phone cell — number is always complete (nowrap, never ellipsis).
+ * `underClient`: 12 px grey line under the name when the Tél. column is folded.
+ */
+export function OrderPhoneCell({
+  phone,
+  underClient = false,
+}: {
+  phone: string
+  underClient?: boolean
+}) {
   const { t } = useI18n()
   const tel = phone ? telHref(phone) : null
-  if (!phone) return <span className={cn('text-body-md', dt.tertiary)}>—</span>
+  if (!phone) return <span className={cn(underClient ? 'text-details' : 'text-body-md', dt.tertiary)}>—</span>
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-0.5 text-body-md font-normal', dt.secondary, dt.nums)}>
-      <span className={dt.truncate} title={phone}>
-        {formatPhoneGroups(phone)}
-      </span>
+    <span
+      className={cn(
+        'inline-flex max-w-full items-center gap-0.5 font-normal',
+        underClient ? 'text-details' : 'text-body-md',
+        dt.secondary,
+        dt.nums,
+      )}
+    >
+      <span className="shrink-0 whitespace-nowrap tabular-nums">{formatPhoneGroups(phone)}</span>
       <span
         data-cell-trigger=""
-        className="inline-flex items-center gap-0.5 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100"
+        className="inline-flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100"
       >
         {tel ? (
           <HoverIconLink label={t('ordersUi.list.call')} href={tel}>

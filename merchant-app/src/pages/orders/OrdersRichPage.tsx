@@ -542,8 +542,8 @@ type ToggleColId =
 
 /** Columns that stretch with the screen (weight) and the least width they keep (px). The rest keep their own width. */
 const FLEX_COLUMNS: Record<string, { weight: number; min: number }> = {
-  // Client may hold name + nested phone (≤1600); never crush Articles below 220.
-  client: { weight: 18, min: 140 },
+  // Client holds name (+ nested phone ≤1600); phone is nowrap so min ≥ 170.
+  client: { weight: 18, min: 170 },
   products: { weight: 22, min: 220 },
 }
 
@@ -595,15 +595,15 @@ const TOGGLE_COLS: Array<{
   defaultOn: boolean
 }> = [
   { id: 'ref', key: 'orders.col.order', width: '96px', sticky: true, defaultOn: true },
-  { id: 'created', key: 'orders.col.date', width: '140px', defaultOn: true },
-  { id: 'client', key: 'orders.col.client', width: '140px', defaultOn: true },
+  { id: 'created', key: 'orders.col.date', width: '115px', defaultOn: true },
+  { id: 'client', key: 'orders.col.client', width: '170px', defaultOn: true },
   { id: 'phone', key: 'orders.col.phone', width: '120px', defaultOn: true },
   { id: 'products', key: 'orders.col.articles', width: '220px', defaultOn: true },
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
   { id: 'gov', key: 'orders.col.governorate', width: '110px', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '120px', align: 'end', defaultOn: true },
   { id: 'status', key: 'orders.col.status', width: '150px', defaultOn: true },
-  { id: 'flags', key: 'ordersUi.col.flags', width: '140px', defaultOn: true },
+  { id: 'flags', key: 'ordersUi.col.flags', width: '128px', defaultOn: true },
   { id: 'stockHold', key: 'orders.col.stockHold', width: '136px', defaultOn: false },
   { id: 'assignedCarrier', key: 'livreur.col', width: '188px', defaultOn: false },
   { id: 'label', key: 'ship.col.label', width: '130px', defaultOn: false },
