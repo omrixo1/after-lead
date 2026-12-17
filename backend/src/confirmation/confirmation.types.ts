@@ -49,6 +49,8 @@ export type CallOutcome =
   | 'product_unavailable'
   | 'out_of_zone'
   | 'test_order'
+  | 'disqualified'
+  | 'other'
   /** @deprecated map → no_answer */
   | 'postpone'
 

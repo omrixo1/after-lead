@@ -1,3 +1,7 @@
+import {
+  OUTCOME_COLOR_GROUPS,
+  type OutcomeGroupId,
+} from '@/lib/call-outcome-groups'
 import type { CallOutcomeRule } from '@/lib/confirmation-api'
 import type { WorkflowStage } from '@/lib/workflow-api'
 
@@ -11,17 +15,9 @@ import type { WorkflowStage } from '@/lib/workflow-api'
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
-export const OUTCOME_GROUPS: Array<{ id: 'contact' | 'noContact' | 'closure'; outcomes: string[] }> = [
-  {
-    id: 'contact',
-    outcomes: ['confirmed', 'cancelled', 'recall', 'hesitant', 'price_refuse', 'delivery_refuse'],
-  },
-  { id: 'noContact', outcomes: ['busy', 'no_answer', 'phone_off', 'rejected'] },
-  {
-    id: 'closure',
-    outcomes: ['fake_number', 'duplicate', 'out_of_zone', 'do_not_call', 'product_unavailable'],
-  },
-]
+/** @deprecated Prefer OUTCOME_COLOR_GROUPS — kept as a thin alias for settings cards. */
+export const OUTCOME_GROUPS: Array<{ id: OutcomeGroupId; outcomes: string[] }> =
+  OUTCOME_COLOR_GROUPS.map((g) => ({ id: g.id, outcomes: [...g.outcomes] }))
 
 /** Issues finales : pas de relance, « Étape actuelle » interdite. */
 export const FINAL_OUTCOMES: ReadonlySet<string> = new Set([
@@ -36,6 +32,7 @@ export const FINAL_OUTCOMES: ReadonlySet<string> = new Set([
   'do_not_call',
   'product_unavailable',
   'test_order',
+  'disqualified',
 ])
 
 export const RETRY_OUTCOMES: ReadonlySet<string> = new Set([
@@ -46,6 +43,7 @@ export const RETRY_OUTCOMES: ReadonlySet<string> = new Set([
   'no_answer',
   'phone_off',
   'rejected',
+  // `other` defaults to retry but is tenant-configurable — not forced here.
 ])
 
 export const NO_CONTACT_RETRY_OUTCOMES: ReadonlySet<string> = new Set([
@@ -128,7 +126,10 @@ export function outcomeSentence(
   const failure = stageNameFor(stages, rule.failureStageId, rule.failureStatus, statusLabels, labelOf)
   const tooMany =
     rule.failureStatus === 'CANCELLED' &&
-    (rule.outcome === 'recall' || rule.outcome === 'hesitant' || rule.outcome === 'postpone')
+    (rule.outcome === 'recall' ||
+      rule.outcome === 'hesitant' ||
+      rule.outcome === 'postpone' ||
+      (rule.outcome === 'other' && rule.retryable))
   const attempts = t('settings.outcomes.sentence.attempts', { count: rule.maxAttempts })
   const then = failure
     ? `${attempts}, ${t('settings.outcomes.sentence.then', { stage: failure })}${tooMany ? ` (${t('settings.outcomes.sentence.tooManyRecalls')})` : ''}`

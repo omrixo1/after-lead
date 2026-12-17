@@ -115,4 +115,57 @@ describe('call outcome rules', () => {
     expect(planned.nextStatus).toBe('POSTPONED')
     expect(planned.callbackAt).not.toBeNull()
   })
+
+  it('disqualified is final, requires a reason, and cancels', () => {
+    const rule = rules.find((row) => row.outcome === 'disqualified')!
+    expect(isFinalOutcome('disqualified')).toBe(true)
+    expect(rule.retryable).toBe(false)
+    expect(rule.requiresReason).toBe(true)
+    expect(rule.targetStatus).toBe('CANCELLED')
+    expect(rule.label).toBe('Disqualifié')
+  })
+
+  it('other defaults to retry (like Rappeler) with a required note', () => {
+    const rule = rules.find((row) => row.outcome === 'other')!
+    expect(isFinalOutcome('other')).toBe(false)
+    expect(isRetryOutcome('other')).toBe(false) // tenant-configurable — not forced
+    expect(rule.retryable).toBe(true)
+    expect(rule.requiresReason).toBe(true)
+    expect(rule.targetStatus).toBe('POSTPONED')
+    const planned = planCallOutcome({
+      rule,
+      orderStatus: 'PENDING',
+      attemptCount: 0,
+      now: new Date('2026-10-19T10:00:00Z'),
+      reason: 'appel ambigu',
+    })
+    expect(planned.nextStatus).toBe('POSTPONED')
+    expect(planned.callbackAt?.toISOString()).toBe('2026-10-19T11:00:00.000Z')
+  })
+
+  it('other retry hits the recall ceiling then cancels', () => {
+    const rule = {
+      ...rules.find((row) => row.outcome === 'other')!,
+      maxAttempts: 2,
+      failureStatus: 'CANCELLED' as const,
+    }
+    const planned = planCallOutcome({
+      rule,
+      orderStatus: 'POSTPONED',
+      attemptCount: 0,
+      recallCount: 1,
+      now: new Date(),
+      reason: 'encore ambigu',
+      failureStageStatus: 'CANCELLED',
+    })
+    expect(planned.failure).toBe(true)
+    expect(planned.nextStatus).toBe('CANCELLED')
+    expect(planned.callbackAt).toBeNull()
+  })
+
+  it('renames fake_number to Mauvais numéro and keeps wrong_number as a final alias', () => {
+    expect(rules.find((r) => r.outcome === 'fake_number')?.label).toBe('Mauvais numéro')
+    expect(isFinalOutcome('fake_number')).toBe(true)
+    expect(isFinalOutcome('wrong_number')).toBe(true)
+  })
 })

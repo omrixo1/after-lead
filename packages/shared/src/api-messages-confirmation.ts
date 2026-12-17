@@ -110,6 +110,11 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Cancellation reason required',
     ar: 'سبب الإلغاء مطلوب',
   },
+  'confirmation.otherNoteRequired': {
+    fr: 'Note libre requise (5 caractères minimum)',
+    en: 'A free-text note is required (min. 5 characters)',
+    ar: 'ملاحظة حرة مطلوبة (5 أحرف على الأقل)',
+  },
   'confirmation.unknownOutcome': {
     fr: 'Outcome inconnu',
     en: 'Unknown outcome',

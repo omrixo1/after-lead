@@ -2597,7 +2597,9 @@ export class ConfirmationService {
     const rule = rules.find((row) => row.outcome === outcome)
     const contactMade = rule ? !rule.countsAsNoContact : !isNoContactOutcome(outcome)
     const noContactBump = rule ? (rule.countsAsNoContact ? 1 : 0) : isNoContactOutcome(outcome) ? 1 : 0
-    const recallBump = isClientRecallOutcome(outcome) ? 1 : 0
+    // « Autre » en mode relance compte comme un report client (plafond Rappeler).
+    const recallBump =
+      isClientRecallOutcome(outcome) || (outcome === 'other' && rule?.retryable === true) ? 1 : 0
 
     const softCallback = (mins: number) => {
       // Toujours POSTPONED + callbackAt : hors file jusqu’à l’heure, visible supervisors.
@@ -2674,7 +2676,7 @@ export class ConfirmationService {
         reason = reason || 'delivery_refuse'
         break
       case 'fake_number':
-      case 'wrong_number': // alias historique → Faux numéro
+      case 'wrong_number': // alias historique → Mauvais numéro
         nextStatus = OrderStatus.CANCELLED
         reason = 'fake_number'
         break
@@ -2694,6 +2696,30 @@ export class ConfirmationService {
         nextStatus = OrderStatus.CANCELLED
         reason = reason || 'test_order'
         break
+      case 'disqualified': {
+        if (!reason) throw new BadRequestException(apiMessage('confirmation.cancelReasonRequired'))
+        nextStatus = rule?.targetStatus ?? OrderStatus.CANCELLED
+        break
+      }
+      case 'other': {
+        // Note libre obligatoire (min 5). Comportement = règle tenant :
+        // retry (défaut) / annulation finale / rester en attente.
+        const note = reason?.trim() ?? ''
+        if (note.length < 5) {
+          throw new BadRequestException(apiMessage('confirmation.otherNoteRequired'))
+        }
+        reason = note
+        if (rule?.retryable) {
+          softCallback(rule.delayMinutes ?? 60)
+        } else if (rule?.targetStatus === 'PENDING' || (!rule?.targetStatus && !rule?.targetStageId)) {
+          nextStatus = OrderStatus.PENDING
+          callbackAt = null
+        } else {
+          nextStatus = rule?.targetStatus ?? OrderStatus.CANCELLED
+          callbackAt = null
+        }
+        break
+      }
       default:
         throw new BadRequestException(apiMessage('confirmation.unknownOutcome'))
     }

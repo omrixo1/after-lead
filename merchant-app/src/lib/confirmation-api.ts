@@ -42,6 +42,8 @@ export type CallOutcome =
   | 'product_unavailable'
   | 'out_of_zone'
   | 'test_order'
+  | 'disqualified'
+  | 'other'
   | 'postpone'
 
 export type RecallPreset =
@@ -919,6 +921,8 @@ export const OUTCOME_LABEL_KEYS: Partial<Record<string, MessageKey>> = {
   test_order: 'confirmationQueue.outcome.testOrder',
   rejected: 'confirmationQueue.outcome.rejected',
   do_not_call: 'confirmationQueue.outcome.doNotCall',
+  disqualified: 'confirmationQueue.outcome.disqualified',
+  other: 'confirmationQueue.outcome.other',
 }
 
 /** Lowercase / snake_case so API enums never leak into the UI. */

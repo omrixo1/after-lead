@@ -788,7 +788,7 @@ export class ConfirmationClaimService {
                   AND ca.outcome IN (
                     'confirmed','cancelled','price_refuse','delivery_refuse',
                     'fake_number','wrong_number','duplicate','product_unavailable',
-                    'out_of_zone','test_order'
+                    'out_of_zone','test_order','do_not_call','disqualified'
                   )
               ))
               ${stickyOn ? this.softPreferOriginalSql(args.agentUserId, args.settings.inactiveAfterMinutes) : ''}
@@ -1010,7 +1010,7 @@ export class ConfirmationClaimService {
                   AND ca.outcome IN (
                     'confirmed','cancelled','price_refuse','delivery_refuse',
                     'fake_number','wrong_number','duplicate','product_unavailable',
-                    'out_of_zone','test_order'
+                    'out_of_zone','test_order','do_not_call','disqualified'
                   )
               ))
               AND NOT EXISTS (SELECT 1 FROM held)

@@ -1,8 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Ban,
-  BellOff,
   CalendarClock,
   CalendarDays,
   Check,
@@ -10,19 +8,14 @@ import {
   ChevronDown,
   Clock,
   ClipboardCopy,
-  Copy,
   EyeOff,
-  FlaskConical,
   HelpCircle,
   ListOrdered,
-  MapPinOff,
   Package,
-  PackageX,
   Pause,
   Phone,
   PhoneForwarded,
   PhoneMissed,
-  PhoneOff,
   Play,
   Plus,
   Printer,
@@ -38,6 +31,12 @@ import {
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
+
+import { outcomeGroupTone } from '@/lib/call-outcome-groups'
+import {
+  OutcomeGroupedPicker,
+  outcomeShortcutMap,
+} from '@/pages/orders/OutcomeGroupedPicker'
 
 import {
   hasOpenAlPop,
@@ -114,20 +113,20 @@ import {
   whatsappUrl,
   writePendingOutcomes,
   type CallOutcome,
+  type CallOutcomeRule,
   type ConfirmStatusTarget,
   type DeliverySchedule,
+  type RecallPreset,
   type RecallOutcome,
   type ConfirmationOrderCard,
   type ConfirmationNextResponse,
   type ConfirmationSessionState,
   type PendingOutcomeItem,
-  type RecallPreset,
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
 import {
   currentStepAction,
   defaultRelancePlan,
-  nextCallHintForOutcome,
   normalizeRelancePlan,
 } from '@/lib/relance-plan'
 import {
@@ -286,40 +285,10 @@ function MenuKeyChip({ children, title }: { children: ReactNode; title?: string 
   )
 }
 
-/** Motifs d’annulation : une seule liste (les anciennes « Autres issues » y sont
- * rangées, sans doublon). Touches 1–9 puis 0 pour « Autre ». */
-const CANCEL_CHIPS: Array<{
-  key: string
-  label: MessageKey
-  outcome: CallOutcome
-  reason?: string
-  Icon: typeof CheckCircle2
-}> = [
-  { key: '1', label: 'confirmationQueue.cancel.clientCancelled', outcome: 'cancelled', reason: 'client_cancelled', Icon: XCircle },
-  { key: '2', label: 'confirmationQueue.outcome.priceRefuse', outcome: 'price_refuse', Icon: Ban },
-  { key: '3', label: 'confirmationQueue.outcome.duplicate', outcome: 'duplicate', Icon: Copy },
-  { key: '4', label: 'confirmationQueue.outcome.fakeNumber', outcome: 'fake_number', Icon: PhoneOff },
-  { key: '5', label: 'confirmationQueue.outcome.outOfZone', outcome: 'out_of_zone', Icon: MapPinOff },
-  { key: '6', label: 'confirmationQueue.outcome.doNotCall', outcome: 'cancelled', reason: 'do_not_call', Icon: BellOff },
-  { key: '7', label: 'confirmationQueue.outcome.deliveryRefuse', outcome: 'delivery_refuse', Icon: Package },
-  { key: '8', label: 'confirmationQueue.outcome.productUnavailable', outcome: 'product_unavailable', Icon: PackageX },
-  { key: '9', label: 'confirmationQueue.outcome.testOrder', outcome: 'test_order', Icon: FlaskConical },
-  { key: '0', label: 'confirmationQueue.cancel.other', outcome: 'cancelled', reason: 'other', Icon: HelpCircle },
-]
-
 const btnBase =
   'inline-flex h-10 items-center justify-center rounded-md text-button transition-colors disabled:opacity-50'
 const btnSoft =
   'border border-surface-border bg-surface-2 text-content hover:bg-surface-hover'
-/** Outcome buttons: same soft tone pairs as the Badge / StatusPill (hover = one step stronger). */
-const OUTCOME_TONE = {
-  info: 'bg-info-soft text-info-strong hover:bg-info-soft-hover',
-  ai: 'bg-ai-soft text-ai-strong hover:bg-ai-soft-hover',
-  warning: 'bg-warning-soft text-warning-strong hover:bg-warning-soft-hover',
-  caution: 'bg-caution-soft text-caution-strong hover:bg-caution-soft-hover',
-  neutral: 'bg-neutral-soft text-[#303030] hover:bg-neutral-soft-hover dark:text-[#e3e3e3]',
-  critical: 'bg-critical-soft text-critical-strong hover:bg-critical-soft-hover',
-} as const
 const confirmShellCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
 /** Right column cards: exact 16px padding (rem is scaled by the text-size setting). */
 const callPanelCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
@@ -470,28 +439,11 @@ function formatHistoryWhen(iso: string): string {
 }
 
 function callOutcomeTone(outcome: string): string {
-  if (outcome === 'confirmed') {
-    return 'bg-success-soft text-success-strong'
-  }
-  // Same tones as the outcome buttons (Rappeler info, Hésitant ai, Ne répond pas warning, Occupé caution, Tél. éteint neutral).
-  if (outcome === 'recall' || outcome === 'postpone') return 'bg-info-soft text-info-strong'
-  if (outcome === 'hesitant') return 'bg-ai-soft text-ai-strong'
-  if (outcome === 'no_answer') return 'bg-warning-soft text-warning-strong'
-  if (outcome === 'busy') return 'bg-caution-soft text-caution-strong'
-  if (outcome === 'phone_off') return 'bg-neutral-soft text-neutral-strong'
-  if (
-    outcome === 'cancelled' ||
-    outcome === 'price_refuse' ||
-    outcome === 'delivery_refuse' ||
-    outcome === 'fake_number' ||
-    outcome === 'wrong_number' ||
-    outcome === 'duplicate' ||
-    outcome === 'out_of_zone' ||
-    outcome === 'test_order' ||
-    outcome === 'product_unavailable'
-  ) {
-    return 'bg-critical-soft text-critical-strong'
-  }
+  const tone = outcomeGroupTone(outcome)
+  if (tone === 'success') return 'bg-success-soft text-success-strong'
+  if (tone === 'warning') return 'bg-warning-soft text-warning-strong'
+  if (tone === 'critical') return 'bg-critical-soft text-critical-strong'
+  if (tone === 'info') return 'bg-info-soft text-info-strong'
   return 'bg-fill text-content'
 }
 
@@ -701,6 +653,8 @@ export function DecisionPanel(props: {
   attemptCount: number
   maxAttempts: number
   onCompleteAddress: () => void
+  /** Tenant call-outcome rules (hints + delays); falls back to empty → picker uses static hints. */
+  outcomeRules?: CallOutcomeRule[]
 }) {
   const {
     order,
@@ -733,35 +687,9 @@ export function DecisionPanel(props: {
     outOfZone,
   })
   if (reasonSlot.nextState !== reasonSlotState) setReasonSlotState(reasonSlot.nextState)
-  const outcomeBtn =
-    'inline-flex h-[52px] w-full items-center justify-start gap-2.5 rounded-full border-0 px-4 text-call-action transition-[background-color,box-shadow,transform] duration-300 ease-out outline-none active:scale-[0.97] focus-visible:shadow-[inset_0_0_0_2px_currentColor] disabled:opacity-45 disabled:active:scale-100'
-  const outcomeSelected = 'shadow-[inset_0_0_0_2px_currentColor]'
   const relancePlan = normalizeRelancePlan(order.relancePlan ?? defaultRelancePlan())
   const suggestWa =
     currentStepAction(relancePlan, props.attemptCount) === 'whatsapp_suggest'
-  const noContactNext = (outcomeMinMinutes: number) => {
-    const hint = nextCallHintForOutcome({
-      plan: relancePlan,
-      attemptCount: props.attemptCount,
-      outcomeMinMinutes,
-      workdayStart: props.workHours?.start || '09:00',
-    })
-    if (hint.kind === 'finale') {
-      if (hint.afterLast === 'CANCELLED') return t('confirmationQueue.outcomeNext.lastCancelled')
-      if (hint.afterLast === 'KEEP_LOW') return t('confirmationQueue.outcomeNext.lastKeep')
-      return t('confirmationQueue.outcomeNext.lastUnreachable')
-    }
-    if (hint.labelKey === 'tomorrow_open') {
-      return t('confirmationQueue.outcomeNext.tomorrow', { time: hint.atLabel || '09:00' })
-    }
-    if (hint.labelKey === 'hours') {
-      return t('confirmationQueue.outcomeNext.scheduleHours', { n: hint.atLabel || '1' })
-    }
-    return t('confirmationQueue.outcomeNext.scheduleMin', { n: hint.atLabel || '30' })
-  }
-  const isLastNoContact =
-    props.attemptCount + 1 >= relancePlan.maxAttempts ||
-    props.attemptCount >= relancePlan.maxAttempts
 
   return (
     <div className="flex h-full min-h-0 flex-col justify-start gap-[12px]">
@@ -1058,38 +986,31 @@ export function DecisionPanel(props: {
           </ul>
         ) : null}
 
-        <div className="mt-3 grid grid-cols-2 gap-[10px]">
-          <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={t('confirmationQueue.recallAria')}
-                className={cn(
-                  outcomeBtn,
-                  OUTCOME_TONE.info,
-                  props.recallMenuOpen && outcomeSelected,
-                )}
-              >
-                <PhoneForwarded className="size-[18px] shrink-0" />
-                <span className="truncate">{t('confirmationQueue.outcome.recall')}</span>
-                <ChevronDown className="size-[18px] shrink-0 opacity-80" />
-                <OutcomeHint>R</OutcomeHint>
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              sideOffset={6}
-              className="w-72 rounded-xl p-2"
-              onCloseAutoFocus={(e) => e.preventDefault()}
-            >
-              <DropdownMenuLabel className="px-2 py-1.5 text-body-xs uppercase tracking-[0.04em] text-content-secondary">
-                {t('confirmationQueue.recallWhen')}{' '}
-                <span className="font-normal normal-case opacity-70">{t('confirmationQueue.keysHint', { range: '1–7' })}</span>
-              </DropdownMenuLabel>
-              {RECALL_CHIPS.map((chip, chipIndex) => ({ chip, chipIndex, view: recallChipView(chip, props.workHours) }))
-                .filter(({ view }) => !view.hidden)
-                .map(({ chip, chipIndex, view }) => (
+        <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
+          <DropdownMenuTrigger asChild>
+            <span className="sr-only">
+              <button type="button" aria-label={t('confirmationQueue.recallAria')} />
+            </span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            sideOffset={6}
+            className="w-72 rounded-xl p-2"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            <DropdownMenuLabel className="px-2 py-1.5 text-body-xs uppercase tracking-[0.04em] text-content-secondary">
+              {t('confirmationQueue.recallWhen')}{' '}
+              <span className="font-normal normal-case opacity-70">
+                {t('confirmationQueue.keysHint', { range: '1–7' })}
+              </span>
+            </DropdownMenuLabel>
+            {RECALL_CHIPS.map((chip, chipIndex) => ({
+              chip,
+              chipIndex,
+              view: recallChipView(chip, props.workHours),
+            }))
+              .filter(({ view }) => !view.hidden)
+              .map(({ chip, chipIndex, view }) => (
                 <DropdownMenuItem
                   key={chip.key}
                   disabled={disabled}
@@ -1116,93 +1037,26 @@ export function DecisionPanel(props: {
                   </motion.span>
                 </DropdownMenuItem>
               ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onOutcome('hesitant')}
-            className={cn(outcomeBtn, OUTCOME_TONE.ai)}
-          >
-            <HelpCircle className="size-[18px] shrink-0" />
-            <span className="truncate">{t('confirmationQueue.outcome.hesitant')}</span>
-            <OutcomeHint>H</OutcomeHint>
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onOutcome('no_answer')}
-            className={cn(outcomeBtn, OUTCOME_TONE.warning, 'flex-col items-stretch gap-0.5 py-2')}
-          >
-            <span className="flex w-full items-center gap-2.5">
-              <PhoneMissed className="size-[18px] shrink-0" />
-              <span className="truncate">{t('confirmationQueue.outcome.noAnswer')}</span>
-              <OutcomeHint>N</OutcomeHint>
-            </span>
-            <span
-              className={cn(
-                'ps-7 text-body-xs',
-                isLastNoContact ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground',
-              )}
-            >
-              {noContactNext(60)}
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onOutcome('busy')}
-            className={cn(outcomeBtn, OUTCOME_TONE.caution, 'flex-col items-stretch gap-0.5 py-2')}
-          >
-            <span className="flex w-full items-center gap-2.5">
-              <Ban className="size-[18px] shrink-0" />
-              <span className="truncate">{t('confirmationQueue.outcome.busy')}</span>
-              <OutcomeHint>O</OutcomeHint>
-            </span>
-            <span
-              className={cn(
-                'ps-7 text-body-xs',
-                isLastNoContact ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground',
-              )}
-            >
-              {noContactNext(30)}
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onOutcome('phone_off')}
-            className={cn(outcomeBtn, OUTCOME_TONE.neutral, 'flex-col items-stretch gap-0.5 py-2')}
-          >
-            <span className="flex w-full items-center gap-2.5">
-              <PhoneOff className="size-[18px] shrink-0" />
-              <span className="truncate">{t('confirmationQueue.outcome.phoneOff')}</span>
-              <OutcomeHint>E</OutcomeHint>
-            </span>
-            <span
-              className={cn(
-                'ps-7 text-body-xs',
-                isLastNoContact ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground',
-              )}
-            >
-              {noContactNext(180)}
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onChipPanelChange(chipPanel === 'cancel' ? 'none' : 'cancel')}
-            className={cn(
-              outcomeBtn,
-              OUTCOME_TONE.critical,
-              chipPanel === 'cancel' && outcomeSelected,
-            )}
-          >
-            <XCircle className="size-[18px] shrink-0" />
-            <span className="truncate">{t('common.cancel')}</span>
-            <OutcomeHint>A</OutcomeHint>
-          </button>
-        </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <OutcomeGroupedPicker
+          className="mt-3"
+          rules={props.outcomeRules ?? []}
+          disabled={disabled}
+          onRecallOpen={() => {
+            props.onRecallMenuChange(true)
+            onChipPanelChange('none')
+            props.onRecallCustomChange(false)
+          }}
+          onPick={(outcome, opts) =>
+            onOutcome(outcome, {
+              reason: opts?.reason,
+              recallPreset: opts?.recallPreset as RecallPreset | undefined,
+              callbackAt: opts?.callbackAt,
+            })
+          }
+        />
 
         {props.recallCustom ? (
           <div className="rounded-lg border-0 bg-warning-soft/70 p-2.5">
@@ -1237,33 +1091,6 @@ export function DecisionPanel(props: {
               >
                 {t('common.close')}
               </button>
-            </div>
-          </div>
-        ) : null}
-
-
-        {chipPanel === 'cancel' ? (
-          <div className="rounded-lg border-0 bg-critical-soft/70 p-2">
-            <p className="px-1 pb-1.5 text-body-sm text-critical-strong">
-              {t('confirmationQueue.cancelReason')}{' '}
-              <span className="font-normal opacity-70">{t('confirmationQueue.keysHint', { range: '1–9, 0' })}</span>
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {CANCEL_CHIPS.map((chip) => (
-                <button
-                  key={chip.key}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onOutcome(chip.outcome, { reason: chip.reason })}
-                  className="inline-flex h-[44px] min-w-0 items-center gap-2 rounded-lg border border-critical-soft bg-surface-2 px-2.5 text-start text-body-md text-content transition-colors hover:bg-critical-soft disabled:opacity-50"
-                >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-critical-strong text-body-xs text-on-inverse">
-                    {chip.key}
-                  </span>
-                  <chip.Icon className="size-4 shrink-0 text-content-secondary" />
-                  <span className="truncate">{t(chip.label)}</span>
-                </button>
-              ))}
             </div>
           </div>
         ) : null}
@@ -2886,11 +2713,8 @@ export function ConfirmationQueuePage() {
         return
       }
 
-      // Menu ouvert (statut / rappel) ou motifs affichés : un chiffre choisit l’option.
-      if (
-        /^[0-9]$/.test(e.key) &&
-        (chipPanel !== 'none' || recallMenuOpen || statusMenuOpen)
-      ) {
+      // Menu ouvert (statut / rappel) ou picker : un chiffre choisit l’option.
+      if (/^[1-9]$/.test(e.key)) {
         e.preventDefault()
         const n = Number(e.key)
         if (statusMenuOpen) {
@@ -2904,9 +2728,16 @@ export function ConfirmationQueuePage() {
         } else if (recallMenuOpen) {
           const chip = RECALL_CHIPS[n - 1]
           if (chip && !recallChipView(chip, recallWorkHours).hidden) void fireRecallChip(chip)
-        } else if (chipPanel === 'cancel') {
-          const chip = CANCEL_CHIPS.find((c) => c.key === e.key)
-          if (chip) void onOutcome(chip.outcome, { reason: chip.reason })
+        } else {
+          const rules =
+            confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
+          const outcome = outcomeShortcutMap(rules, t).get(e.key)
+          if (outcome === 'recall') {
+            setRecallMenuOpen(true)
+            setChipPanel('none')
+          } else if (outcome) {
+            void onOutcome(outcome as CallOutcome)
+          }
         }
         return
       }
@@ -3798,6 +3629,9 @@ export function ConfirmationQueuePage() {
               attemptCount={order.attemptCount}
               maxAttempts={order.maxAttempts ?? 5}
               onCompleteAddress={focusAddressSearch}
+              outcomeRules={
+                confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
+              }
             />
           </aside>
 
@@ -3953,6 +3787,9 @@ export function ConfirmationQueuePage() {
                 attemptCount={order.attemptCount}
                 maxAttempts={order.maxAttempts ?? 5}
                 onCompleteAddress={focusAddressSearch}
+                outcomeRules={
+                  confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
+                }
               />
             </SheetContent>
           </Sheet>

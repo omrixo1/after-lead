@@ -44,9 +44,15 @@ export const FINAL_OUTCOMES: ReadonlySet<string> = new Set([
   'do_not_call',
   'product_unavailable',
   'test_order',
+  /** Annulation avec motif structuré (compte dans le taux, ligne Analytique). */
+  'disqualified',
 ])
 
-/** Issues de RELANCE : toujours relancées jusqu’au plafond de tentatives. */
+/**
+ * Issues de RELANCE : toujours relancées jusqu’au plafond de tentatives.
+ * `other` is intentionally absent — default is retry, but tenants may set
+ * final cancel or stay-pending via the saved rule.
+ */
 export const RETRY_OUTCOMES: ReadonlySet<string> = new Set([
   'recall',
   'postpone',
@@ -56,6 +62,27 @@ export const RETRY_OUTCOMES: ReadonlySet<string> = new Set([
   'phone_off',
   'rejected',
 ])
+
+/** Motifs structurés de « Disqualifié » (code → label FR usine). */
+export const DISQUALIFIED_REASON_CODES = [
+  'not_serious',
+  'minor',
+  'test_order',
+  'existing_customer',
+  'other',
+] as const
+export type DisqualifiedReasonCode = (typeof DISQUALIFIED_REASON_CODES)[number]
+
+export const DEFAULT_DISQUALIFIED_REASONS: ReadonlyArray<{ code: DisqualifiedReasonCode; label: string }> = [
+  { code: 'not_serious', label: 'Pas sérieux / blague' },
+  { code: 'minor', label: 'Mineur' },
+  { code: 'test_order', label: 'Commande test' },
+  { code: 'existing_customer', label: 'Déjà client — demande d’info' },
+  { code: 'other', label: 'Autre' },
+]
+
+/** Note libre « Autre » — longueur minimale. */
+export const OTHER_NOTE_MIN_CHARS = 5
 
 /** Relances sans contact (comptent dans le plafond de tentatives). */
 export const NO_CONTACT_RETRY_OUTCOMES: ReadonlySet<string> = new Set([
@@ -136,7 +163,7 @@ export function defaultCallOutcomeRules(): CallOutcomeRule[] {
     retry('no_answer', 'Ne répond pas', delays.delayNoAnswerMin, true),
     retry('phone_off', 'Tél. éteint', delays.delayPhoneOffMin, true),
     retry('rejected', 'Appel rejeté', delays.delayNoAnswerMin, true),
-    cancel('fake_number', 'Faux numéro'),
+    cancel('fake_number', 'Mauvais numéro'),
     retry('recall', 'Rappeler (demandé par le client)', 60, false),
     retry('hesitant', 'Hésitant', delays.delayHesitantMin, false),
     cancel('do_not_call', 'Ne pas appeler'),
@@ -144,6 +171,17 @@ export function defaultCallOutcomeRules(): CallOutcomeRule[] {
     cancel('out_of_zone', 'Hors zone'),
     cancel('product_unavailable', 'Rupture de stock'),
     cancel('price_refuse', 'Refus prix'),
+    cancel('disqualified', 'Disqualifié', true),
+    // Configurable: défaut = relance type Rappeler ; le tenant peut passer en
+    // annulation finale ou rester en attente via les réglages.
+    ROW('other', 'Autre', {
+      targetStatus: 'POSTPONED',
+      retryable: true,
+      maxAttempts: delays.maxRecalls,
+      delayMinutes: 60,
+      failureStatus: 'CANCELLED',
+      requiresReason: true,
+    }),
   ]
 }
 
@@ -269,7 +307,8 @@ export function planCallOutcome(args: {
     !args.rule.countsAsNoContact &&
     (args.rule.outcome === 'recall' ||
       args.rule.outcome === 'hesitant' ||
-      args.rule.outcome === 'postpone')
+      args.rule.outcome === 'postpone' ||
+      (args.rule.outcome === 'other' && args.rule.retryable))
   const nextAttemptCount = args.attemptCount + (args.rule.countsAsNoContact ? 1 : 0)
   const nextRecallCount = (args.recallCount ?? 0) + (isClientReport ? 1 : 0)
   const hitCap = args.rule.countsAsNoContact

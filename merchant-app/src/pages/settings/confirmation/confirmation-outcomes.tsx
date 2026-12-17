@@ -30,6 +30,10 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useStageLabel, workflowStatusKey } from '@/lib/stage-label'
 import { cn } from '@/lib/utils'
 import {
+  OUTCOME_COLOR_GROUPS,
+  OUTCOME_GROUP_TONE_CLASS,
+} from '@/lib/call-outcome-groups'
+import {
   defaultRuleFor,
   defaultStageForStatus,
   isCustomized,
@@ -53,11 +57,13 @@ const OUTCOME_ICONS: Record<string, { icon: ComponentType<{ className?: string }
   no_answer: { icon: PhoneMissed, className: 'text-violet-500' },
   phone_off: { icon: PhoneOff, className: 'text-violet-500' },
   rejected: { icon: PhoneOff, className: 'text-violet-400' },
-  fake_number: { icon: Ban, className: 'text-neutral-400' },
-  duplicate: { icon: Copy, className: 'text-neutral-400' },
-  out_of_zone: { icon: MapPinOff, className: 'text-neutral-400' },
-  do_not_call: { icon: Ban, className: 'text-neutral-400' },
-  product_unavailable: { icon: PackageX, className: 'text-neutral-400' },
+  fake_number: { icon: Ban, className: 'text-critical-strong' },
+  duplicate: { icon: Copy, className: 'text-critical-strong' },
+  out_of_zone: { icon: MapPinOff, className: 'text-emerald-600' },
+  do_not_call: { icon: Ban, className: 'text-critical-strong' },
+  product_unavailable: { icon: PackageX, className: 'text-emerald-600' },
+  disqualified: { icon: Ban, className: 'text-critical-strong' },
+  other: { icon: HelpCircle, className: 'text-sky-600' },
 }
 
 function outcomeLabel(rule: CallOutcomeRule, t: (key: MessageKey) => string): string {
@@ -194,10 +200,22 @@ export function OutcomeRuleDrawer({
   const [unit, setUnit] = useState<'min' | 'h'>(
     draft.delayMinutes >= 60 && draft.delayMinutes % 60 === 0 ? 'h' : 'min',
   )
-  const retry = isRetryOutcome(draft.outcome)
+  const isOther = draft.outcome === 'other'
+  const retry = isRetryOutcome(draft.outcome) || (isOther && draft.retryable)
   const noContact = NO_CONTACT_RETRY_OUTCOMES.has(draft.outcome) || draft.countsAsNoContact
-  const clientReport = draft.outcome === 'recall' || draft.outcome === 'hesitant' || draft.outcome === 'postpone'
+  const clientReport =
+    draft.outcome === 'recall' ||
+    draft.outcome === 'hesitant' ||
+    draft.outcome === 'postpone' ||
+    (isOther && draft.retryable)
   const failureMissing = retry && !draft.failureStageId && !draft.failureStatus && !noContact && !clientReport
+  const otherMode: 'retry' | 'cancel' | 'pending' = !isOther
+    ? 'retry'
+    : draft.retryable
+      ? 'retry'
+      : draft.targetStatus === 'PENDING' || (!draft.targetStatus && !draft.targetStageId)
+        ? 'pending'
+        : 'cancel'
   const sentence = outcomeSentence(
     draft,
     stages,
@@ -234,13 +252,64 @@ export function OutcomeRuleDrawer({
         </ModalHeader>
 
         <ModalBody className="flex flex-col gap-4">
+          {isOther ? (
+            <label className="block">
+              <span className="mb-1 block text-label-sm font-medium text-neutral-500">
+                {t('settings.outcomes.drawer.otherMode')}
+              </span>
+              <select
+                className={cn(sx.control, 'w-full')}
+                disabled={!canManage}
+                value={otherMode}
+                onChange={(e) => {
+                  const mode = e.target.value as 'retry' | 'cancel' | 'pending'
+                  setDraft((d) => {
+                    if (mode === 'retry') {
+                      return {
+                        ...d,
+                        retryable: true,
+                        targetStatus: 'POSTPONED',
+                        targetStageId: null,
+                        failureStatus: d.failureStatus ?? 'CANCELLED',
+                        requiresReason: true,
+                      }
+                    }
+                    if (mode === 'pending') {
+                      return {
+                        ...d,
+                        retryable: false,
+                        targetStatus: 'PENDING',
+                        targetStageId: null,
+                        failureStatus: null,
+                        failureStageId: null,
+                        requiresReason: true,
+                      }
+                    }
+                    return {
+                      ...d,
+                      retryable: false,
+                      targetStatus: 'CANCELLED',
+                      targetStageId: null,
+                      failureStatus: null,
+                      failureStageId: null,
+                      requiresReason: true,
+                    }
+                  })
+                }}
+              >
+                <option value="retry">{t('settings.outcomes.drawer.otherMode.retry')}</option>
+                <option value="cancel">{t('settings.outcomes.drawer.otherMode.cancel')}</option>
+                <option value="pending">{t('settings.outcomes.drawer.otherMode.pending')}</option>
+              </select>
+            </label>
+          ) : null}
           <label className="block">
             <span className="mb-1 block text-label-sm font-medium text-neutral-500">
               {t('settings.outcomes.drawer.targetStage')}
             </span>
             <select
               className={cn(sx.control, 'w-full')}
-              disabled={!canManage}
+              disabled={!canManage || isOther}
               value={effectiveTargetId}
               onChange={(e) => setDraft((d) => ({ ...d, ...stagePatch(e.target.value) }))}
             >
@@ -446,17 +515,26 @@ export function OutcomesList({
           {t('settings.outcomes.resetAll')}
         </Button>
       </div>
-      {OUTCOME_GROUPS.map((group) => {
+      {OUTCOME_COLOR_GROUPS.map((group) => {
+        const tone = OUTCOME_GROUP_TONE_CLASS[group.tone]
         const rows = rules
           .map((rule, index) => ({ rule, index }))
           .filter(({ rule }) => group.outcomes.includes(rule.outcome))
         if (rows.length === 0) return null
         return (
-          <div key={group.id} className="mb-2">
-            <p className="px-1 pb-1 pt-3 text-body-xs uppercase tracking-wide text-neutral-400 first:pt-1">
-              {t(`settings.outcomes.group.${group.id}` as 'settings.outcomes.group.contact')}
+          <div
+            key={group.id}
+            className="mb-3 overflow-hidden rounded-xl border border-neutral-200 shadow-card dark:border-neutral-700"
+          >
+            <p
+              className={cn(
+                'px-3 py-2 text-body-sm font-medium',
+                tone.header,
+              )}
+            >
+              {t(`settings.outcomes.group.${group.id}` as 'settings.outcomes.group.reached')}
             </p>
-            <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+            <div className="bg-card">
               {rows.map(({ rule, index }) => (
                 <OutcomeSummaryRow
                   key={rule.outcome}
@@ -478,11 +556,11 @@ export function OutcomesList({
         )
       })}
       {rules.some((rule) => !OUTCOME_GROUPS.some((g) => g.outcomes.includes(rule.outcome))) ? (
-        <div className="mb-2">
-          <p className="px-1 pb-1 pt-3 text-body-xs uppercase tracking-wide text-neutral-400">
+        <div className="mb-3 overflow-hidden rounded-xl border border-neutral-200 shadow-card dark:border-neutral-700">
+          <p className={cn('px-3 py-2 text-body-sm font-medium', OUTCOME_GROUP_TONE_CLASS.info.header)}>
             {t('settings.outcomes.group.other')}
           </p>
-          <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+          <div className="bg-card">
             {rules
               .map((rule, index) => ({ rule, index }))
               .filter(({ rule }) => !OUTCOME_GROUPS.some((g) => g.outcomes.includes(rule.outcome)))

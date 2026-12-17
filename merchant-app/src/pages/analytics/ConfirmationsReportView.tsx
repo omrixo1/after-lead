@@ -6,6 +6,7 @@ import { ReportTable, type ReportColumn } from '@/components/analytics'
 import { MetricCard } from '@/components/analytics/MetricCard'
 import { ChartCard, ChartGrid, ChartLine } from '@/components/charts'
 import { rateSpark } from '@/lib/analytics-spark'
+import { confirmationOutcomeLabel } from '@/lib/confirmation-api'
 import type { DashboardSeriesPoint } from '@/lib/dashboard-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -167,6 +168,7 @@ export function ConfirmationsReportView({
     buckets?: Array<{ bucket: string; count: number; pct: number | null }>
   }) ?? {}
   const cancelReasons = asRows(data.cancelReasons)
+  const outcomeBreakdown = asRows(data.outcomeBreakdown)
   const coverage =
     data.cancelReasonCoverage != null ? Number(data.cancelReasonCoverage) : null
   const lead = (data.leadToDelivered as {
@@ -273,7 +275,14 @@ export function ConfirmationsReportView({
   const costTotal = costParts.reduce((s, p) => s + p.value, 0)
 
   const reasonRows = showAllReasons ? cancelReasons : cancelReasons.slice(0, 5)
+  const outcomeRows = outcomeBreakdown.slice(0, showAllReasons ? undefined : 8)
   const stages = lead.stages ?? []
+
+  const reasonLabel = (raw: string) => {
+    const labeled = confirmationOutcomeLabel(raw, t)
+    if (labeled && labeled !== raw.replace(/_/g, ' ')) return labeled
+    return raw
+  }
 
   const rateCards: Array<{
     key: string
@@ -584,7 +593,29 @@ export function ConfirmationsReportView({
         </div>
       </section>
 
-      {/* 5. Cancel reasons */}
+      {/* 5. Outcome breakdown (motifs) */}
+      <AnalyticsSection title={t('analytics.conf.outcomeBreakdown')}>
+        <div className="space-y-3 p-3 pt-0">
+          {outcomeRows.length === 0 ? (
+            <p className="text-body-sm text-content-secondary">{t('analytics.conf.outcomeBreakdown.empty')}</p>
+          ) : (
+            <HorizontalBarList
+              items={outcomeRows.map((r) => ({
+                label: reasonLabel(String(r.outcome ?? '—')),
+                count: Number(r.count ?? 0),
+                pct: r.pct != null ? Number(r.pct) : null,
+                color:
+                  String(r.outcome) === 'disqualified' || String(r.outcome) === 'other'
+                    ? 'var(--chart-indigo)'
+                    : 'var(--chart-blue)',
+              }))}
+              valueKey="count"
+            />
+          )}
+        </div>
+      </AnalyticsSection>
+
+      {/* 6. Cancel reasons */}
       <AnalyticsSection
         title={t('analytics.conf.cancelReasons')}
         tip={
@@ -596,7 +627,7 @@ export function ConfirmationsReportView({
         <div className="space-y-3 p-3 pt-0">
           <HorizontalBarList
             items={reasonRows.map((r) => ({
-              label: String(r.reason ?? '—'),
+              label: reasonLabel(String(r.reason ?? '—')),
               count: Number(r.count ?? 0),
               pct: r.pct != null ? Number(r.pct) : null,
               color: 'var(--chart-orange)',
@@ -617,7 +648,7 @@ export function ConfirmationsReportView({
         </div>
       </AnalyticsSection>
 
-      {/* 6. Lead → delivered */}
+      {/* 7. Lead → delivered */}
       <AnalyticsSection title={t('analytics.conf.leadToDelivered')}>
         <div className="flex flex-col gap-3 p-3 pt-0">
           <p className="text-kpi-value text-content">

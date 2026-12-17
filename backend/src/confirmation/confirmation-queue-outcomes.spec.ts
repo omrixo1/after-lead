@@ -30,6 +30,8 @@ const QUEUE_OUTCOMES: CallOutcome[] = [
   'product_unavailable',
   'out_of_zone',
   'test_order',
+  'disqualified',
+  'other',
 ]
 
 const QUEUE_ELIGIBLE: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.POSTPONED]
@@ -59,6 +61,7 @@ function plannedNextStatus(args: {
     case 'no_answer':
     case 'busy':
     case 'phone_off':
+    case 'other': // default retry behaviour
       next = OrderStatus.POSTPONED
       break
     default:

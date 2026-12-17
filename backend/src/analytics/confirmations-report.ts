@@ -30,6 +30,13 @@ const CANCEL_OUTCOMES = new Set([
   'price_refuse',
   'delivery_refuse',
   'do_not_call',
+  'disqualified',
+  'fake_number',
+  'wrong_number',
+  'duplicate',
+  'out_of_zone',
+  'product_unavailable',
+  'test_order',
 ])
 
 type LineSnap = { quantity?: number; unitPrice?: number; productId?: string | null }
@@ -456,9 +463,7 @@ export async function buildConfirmationsReport(
   let cancelTotal = 0
   const latestCancelByOrder = new Map<string, { outcome: string; reason: string | null }>()
   for (const a of attempts) {
-    if (!CANCEL_OUTCOMES.has(a.outcome) && a.outcome !== 'duplicate' && a.outcome !== 'fake_number') {
-      continue
-    }
+    if (!CANCEL_OUTCOMES.has(a.outcome)) continue
     // keep last cancel-ish attempt per order among scoped
     latestCancelByOrder.set(a.orderId, { outcome: a.outcome, reason: a.reason })
   }
@@ -466,7 +471,11 @@ export async function buildConfirmationsReport(
   for (const [oid, row] of latestCancelByOrder) {
     if (!scopedIds.has(oid)) continue
     cancelTotal += 1
-    const key = (row.reason && row.reason.trim()) || row.outcome || 'other'
+    // Disqualified keeps its own line (outcome), even when a structured reason is set.
+    const key =
+      row.outcome === 'disqualified'
+        ? row.outcome
+        : (row.reason && row.reason.trim()) || row.outcome || 'other'
     cancelReasonMap.set(key, (cancelReasonMap.get(key) ?? 0) + 1)
     if (row.reason && row.reason.trim()) cancelWithReason += 1
   }
@@ -475,6 +484,25 @@ export async function buildConfirmationsReport(
       reason,
       count,
       pct: cancelTotal ? Math.round((count / cancelTotal) * 10_000) / 100 : null,
+    }))
+    .sort((a, b) => b.count - a.count)
+
+  // Per-outcome breakdown (last attempt per scoped order) — motifs Analytique.
+  const latestOutcomeByOrder = new Map<string, string>()
+  for (const a of attempts) {
+    if (!scopedIds.has(a.orderId)) continue
+    latestOutcomeByOrder.set(a.orderId, a.outcome)
+  }
+  const outcomeCountMap = new Map<string, number>()
+  for (const outcome of latestOutcomeByOrder.values()) {
+    outcomeCountMap.set(outcome, (outcomeCountMap.get(outcome) ?? 0) + 1)
+  }
+  const outcomeTotal = [...outcomeCountMap.values()].reduce((s, n) => s + n, 0)
+  const outcomeBreakdown = [...outcomeCountMap.entries()]
+    .map(([outcome, count]) => ({
+      outcome,
+      count,
+      pct: outcomeTotal ? Math.round((count / outcomeTotal) * 10_000) / 100 : null,
     }))
     .sort((a, b) => b.count - a.count)
 
@@ -657,6 +685,7 @@ export async function buildConfirmationsReport(
     cancelReasons,
     cancelReasonCoverage:
       cancelTotal > 0 ? Math.round((cancelWithReason / cancelTotal) * 10_000) / 100 : null,
+    outcomeBreakdown,
     leadToDelivered: {
       avgMs: avgLeadToDeliveredMs,
       stages,
