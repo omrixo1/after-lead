@@ -1274,7 +1274,6 @@ function OrderMobileCard({
         <span className="max-w-[45%] shrink">
           <OrderStatusPill
             label={statusLabel}
-            title={t(STATUS_KEY[order.status])}
             tone={orderRowStatusTone(order)}
             color={order.stageColor}
             status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
@@ -1566,7 +1565,6 @@ const OrderListRow = memo(function OrderListRow({
             <div className="flex flex-wrap items-center gap-1">
               <OrderStatusPill
                 label={orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS)}
-                title={t(STATUS_KEY[order.status])}
                 tone={orderRowStatusTone(order)}
                 status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
                 next={derived.nextStatuses}

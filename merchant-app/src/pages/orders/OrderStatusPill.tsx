@@ -1,11 +1,10 @@
 import {
   LIFECYCLE_MUTED,
   LIFECYCLE_PROGRESS,
-  StatusPill,
+  StatusBadge,
   type SoftTone,
 } from '@afterlead/ui'
 
-import { CellTrigger } from '@/components/data-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +26,10 @@ type Props = {
   next: NextStatusEntry[]
   onSelect?: (entry: NextStatusEntry) => void
   disabled?: boolean
+  /**
+   * Tooltip only when it adds info beyond `label` (e.g. since / actor / blocked
+   * reason). Do not pass the same string as the badge label.
+   */
   title?: string
   color?: string | null
 }
@@ -38,30 +41,38 @@ export function OrderStatusPill({ label, tone, status, next, onSelect, disabled,
   const resolvedTone = tone ?? statusTone(status)
   const progress = LIFECYCLE_PROGRESS[status] ?? 'incomplete'
   const muted = LIFECYCLE_MUTED.has(status)
+  // Drop title when it only repeats the visible label.
+  const tip = title && title.trim() && title.trim() !== label.trim() ? title : undefined
 
-  const pill = (
-    <StatusPill
-      label={label}
-      tone={resolvedTone}
-      color={color}
-      progress={progress}
-      muted={muted}
-      interactive={!readonly}
-      title={title}
-    />
-  )
-
-  if (readonly) return pill
+  if (readonly) {
+    return (
+      <StatusBadge
+        tone={resolvedTone}
+        color={color}
+        progress={progress}
+        muted={muted}
+        title={tip}
+      >
+        {label}
+      </StatusBadge>
+    )
+  }
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <CellTrigger
+        <StatusBadge
+          interactive
+          tone={resolvedTone}
+          color={color}
+          progress={progress}
+          muted={muted}
+          title={tip}
           aria-label={t('ordersUi.status.change', { status: label })}
-          className="motion-press group/trigger"
+          className="motion-press"
         >
-          {pill}
-        </CellTrigger>
+          {label}
+        </StatusBadge>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[280px]">
         <DropdownMenuLabel>{t('ordersUi.next.title')}</DropdownMenuLabel>
@@ -75,7 +86,11 @@ export function OrderStatusPill({ label, tone, status, next, onSelect, disabled,
           >
             <span className="relative mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-black/[0.04] dark:bg-white/[0.06]">
               <OrderStatusIcon status={entry.status} />
-              <StatusDot status={entry.status} color={entry.color} className="absolute -end-0.5 -bottom-0.5 size-2 ring-2 ring-surface-3" />
+              <StatusDot
+                status={entry.status}
+                color={entry.color}
+                className="absolute -end-0.5 -bottom-0.5 size-2 ring-2 ring-surface-3"
+              />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-label">{entry.label}</span>

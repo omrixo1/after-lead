@@ -50,13 +50,22 @@
   --neutral-strong: #303030;
   --ai-soft: #e7dcff;
   --ai-strong: #3b1a8f;
-  /* One step stronger than *-soft: hover of tone-filled buttons */
+  /* One step stronger than *-soft: hover of tone-filled badges/buttons */
+  --success-soft-hover: #aee9c7;
   --info-soft-hover: #8adceb;
   --warning-soft-hover: #ffc98a;
   --caution-soft-hover: #ffe45c;
   --critical-soft-hover: #fec4c2;
   --ai-soft-hover: #d8c8ff;
   --neutral-soft-hover: rgba(0, 0, 0, 0.14);
+  /* One more step for pressed */
+  --success-soft-active: #8fd9b0;
+  --info-soft-active: #6fd0e0;
+  --warning-soft-active: #ffb86a;
+  --caution-soft-active: #ffd93d;
+  --critical-soft-active: #feb0ad;
+  --ai-soft-active: #c9b4ff;
+  --neutral-soft-active: rgba(0, 0, 0, 0.2);
   /* Card §5 — inset 1px ring (never clipped by overflow) + optional soft outer shadow */
   --elevation-card:
     inset 0 0 0 1px rgba(0, 0, 0, 0.08),
@@ -108,12 +117,20 @@
   --neutral-strong: #e3e3e3;
   --ai-soft: #33206b;
   --ai-strong: #d8c8ff;
+  --success-soft-hover: rgba(179, 247, 130, 0.28);
   --info-soft-hover: #0e5c72;
   --warning-soft-hover: #723a0c;
   --caution-soft-hover: #5e4b00;
   --critical-soft-hover: #731b17;
   --ai-soft-hover: #3f2a82;
   --neutral-soft-hover: rgba(255, 255, 255, 0.16);
+  --success-soft-active: rgba(179, 247, 130, 0.4);
+  --info-soft-active: #0a4a5c;
+  --warning-soft-active: #5c2f0a;
+  --caution-soft-active: #4a3c00;
+  --critical-soft-active: #5c1512;
+  --ai-soft-active: #321f6b;
+  --neutral-soft-active: rgba(255, 255, 255, 0.22);
   --elevation-card:
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
     0 1px 2px rgba(0, 0, 0, 0.35);
@@ -155,12 +172,20 @@
   --color-neutral-strong: var(--neutral-strong);
   --color-ai-soft: var(--ai-soft);
   --color-ai-strong: var(--ai-strong);
+  --color-success-soft-hover: var(--success-soft-hover);
   --color-info-soft-hover: var(--info-soft-hover);
   --color-warning-soft-hover: var(--warning-soft-hover);
   --color-caution-soft-hover: var(--caution-soft-hover);
   --color-critical-soft-hover: var(--critical-soft-hover);
   --color-ai-soft-hover: var(--ai-soft-hover);
   --color-neutral-soft-hover: var(--neutral-soft-hover);
+  --color-success-soft-active: var(--success-soft-active);
+  --color-info-soft-active: var(--info-soft-active);
+  --color-warning-soft-active: var(--warning-soft-active);
+  --color-caution-soft-active: var(--caution-soft-active);
+  --color-critical-soft-active: var(--critical-soft-active);
+  --color-ai-soft-active: var(--ai-soft-active);
+  --color-neutral-soft-active: var(--neutral-soft-active);
   --shadow-card: var(--elevation-card);
   --shadow-pop: var(--elevation-pop);
   --shadow-modal: var(--elevation-modal);

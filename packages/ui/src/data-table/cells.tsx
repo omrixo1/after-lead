@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { cn } from '../cn'
 import { StatusPill } from '../components/status-pill'
-import { initialsOf, type SoftTone } from '../theme/tokens'
+import { initialsOf, softTone, type SoftTone } from '../theme/tokens'
 
 import { dt, type StatusTone } from './tokens'
 
@@ -87,9 +87,20 @@ export function CellStatus({
   icon?: 'check'
   progress?: 'incomplete' | 'partial' | 'complete' | null
 }) {
+  const soft = softTone[tone as SoftTone]
   return (
-    <label className="group/trigger relative inline-flex max-w-full cursor-pointer">
-      <StatusPill label={label} tone={tone as SoftTone} icon={icon} progress={progress} interactive />
+    <label className="group/trigger relative inline-flex w-fit max-w-full cursor-pointer">
+      <StatusPill
+        label={label}
+        tone={tone as SoftTone}
+        icon={icon}
+        progress={progress}
+        className={cn(
+          'pointer-events-none transition-colors duration-[120ms]',
+          soft.hover.replace(/^hover:/, 'group-hover/trigger:'),
+          soft.active.replace(/^active:/, 'group-active/trigger:'),
+        )}
+      />
       <select
         aria-label={label}
         className="absolute inset-0 cursor-pointer opacity-0"

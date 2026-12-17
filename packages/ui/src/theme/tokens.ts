@@ -108,15 +108,77 @@ export type SoftTone =
   | 'ai'
   | 'readonly'
 
-const NEUTRAL = { wrap: 'border-transparent bg-neutral-soft text-neutral-strong', dot: 'bg-neutral-strong' }
-const WARNING = { wrap: 'border-transparent bg-warning-soft text-warning-strong', dot: 'bg-warning-strong' }
-const CAUTION = { wrap: 'border-transparent bg-caution-soft text-caution-strong', dot: 'bg-caution-strong' }
-const INFO = { wrap: 'border-transparent bg-info-soft text-info-strong', dot: 'bg-info-strong' }
-const SUCCESS = { wrap: 'border-transparent bg-success-soft text-success-strong', dot: 'bg-success-strong' }
-const AI = { wrap: 'border-transparent bg-ai-soft text-ai-strong', dot: 'bg-ai-strong' }
-const CRITICAL = { wrap: 'border-transparent bg-critical-soft text-critical-strong', dot: 'bg-critical-strong' }
+type SoftToneClasses = {
+  wrap: string
+  /** Interactive badge hover — own-tone soft-hover token, 120 ms. */
+  hover: string
+  /** Interactive badge pressed — one step past hover. */
+  active: string
+  /** Menu open (Radix data-state=open) — same step as hover. */
+  open: string
+  /** Interactive badge focus-visible ring in the tone. */
+  focus: string
+  dot: string
+}
 
-export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
+const NEUTRAL: SoftToneClasses = {
+  wrap: 'border-transparent bg-neutral-soft text-neutral-strong',
+  hover: 'hover:bg-neutral-soft-hover',
+  active: 'active:bg-neutral-soft-active',
+  open: 'data-[state=open]:bg-neutral-soft-hover',
+  focus: 'focus-visible:ring-2 focus-visible:ring-neutral-strong/35',
+  dot: 'bg-neutral-strong',
+}
+const WARNING: SoftToneClasses = {
+  wrap: 'border-transparent bg-warning-soft text-warning-strong',
+  hover: 'hover:bg-warning-soft-hover',
+  active: 'active:bg-warning-soft-active',
+  open: 'data-[state=open]:bg-warning-soft-hover',
+  focus: 'focus-visible:ring-2 focus-visible:ring-warning-strong/40',
+  dot: 'bg-warning-strong',
+}
+const CAUTION: SoftToneClasses = {
+  wrap: 'border-transparent bg-caution-soft text-caution-strong',
+  hover: 'hover:bg-caution-soft-hover',
+  active: 'active:bg-caution-soft-active',
+  open: 'data-[state=open]:bg-caution-soft-hover',
+  focus: 'focus-visible:ring-2 focus-visible:ring-caution-strong/40',
+  dot: 'bg-caution-strong',
+}
+const INFO: SoftToneClasses = {
+  wrap: 'border-transparent bg-info-soft text-info-strong',
+  hover: 'hover:bg-info-soft-hover',
+  active: 'active:bg-info-soft-active',
+  open: 'data-[state=open]:bg-info-soft-hover',
+  focus: 'focus-visible:ring-2 focus-visible:ring-info-strong/40',
+  dot: 'bg-info-strong',
+}
+const SUCCESS: SoftToneClasses = {
+  wrap: 'border-transparent bg-success-soft text-success-strong',
+  hover: 'hover:bg-success-soft-hover',
+  active: 'active:bg-success-soft-active',
+  open: 'data-[state=open]:bg-success-soft-hover',
+  focus: 'focus-visible:ring-2 focus-visible:ring-success-strong/40',
+  dot: 'bg-success-strong',
+}
+const AI: SoftToneClasses = {
+  wrap: 'border-transparent bg-ai-soft text-ai-strong',
+  hover: 'hover:bg-ai-soft-hover',
+  active: 'active:bg-ai-soft-active',
+  open: 'data-[state=open]:bg-ai-soft-hover',
+  focus: 'focus-visible:ring-2 focus-visible:ring-ai-strong/40',
+  dot: 'bg-ai-strong',
+}
+const CRITICAL: SoftToneClasses = {
+  wrap: 'border-transparent bg-critical-soft text-critical-strong',
+  hover: 'hover:bg-critical-soft-hover',
+  active: 'active:bg-critical-soft-active',
+  open: 'data-[state=open]:bg-critical-soft-hover',
+  focus: 'focus-visible:ring-2 focus-visible:ring-critical-strong/40',
+  dot: 'bg-critical-strong',
+}
+
+export const softTone: Record<SoftTone, SoftToneClasses> = {
   /** neutral — Livrée, Imprimée, Réimprimée */
   neutral: NEUTRAL,
   slate: NEUTRAL,
@@ -150,6 +212,10 @@ export const softTone: Record<SoftTone, { wrap: string; dot: string }> = {
   /** read-only — "Pas appelé" style hints */
   readonly: {
     wrap: 'border-transparent bg-transparent font-normal text-content-secondary',
+    hover: 'hover:bg-neutral-soft-hover',
+    active: 'active:bg-neutral-soft-active',
+    open: 'data-[state=open]:bg-neutral-soft-hover',
+    focus: 'focus-visible:ring-2 focus-visible:ring-neutral-strong/35',
     dot: 'bg-neutral-strong',
   },
 }
