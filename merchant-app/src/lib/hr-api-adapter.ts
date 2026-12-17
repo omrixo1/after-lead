@@ -2,6 +2,7 @@ import { apiFetch } from '@/lib/api'
 import type { HrAdapter } from '@/lib/hr-adapter'
 import type {
   CreateHrLeaveRequestInput,
+  CreateHrPayrollParameterSetInput,
   HrAdvance,
   HrEmployee,
   HrInviteAppAccessInput,
@@ -9,10 +10,13 @@ import type {
   HrLeaveRequest,
   HrLeaveType,
   HrLinkableMember,
+  HrPayrollParameterSet,
   HrPayrollRun,
   HrPayrollRunDetail,
+  HrPublicHoliday,
   HrUpdateAppAccessInput,
   MarkHrPayrollPaidInput,
+  PatchHrPayrollParameterSetInput,
   PatchHrPayslipInput,
   ReopenHrPayrollInput,
   HrSettings,
@@ -20,6 +24,8 @@ import type {
   HrTaskPayRule,
   PatchHrSettingsInput,
   UpsertHrEmployeeInput,
+  UpsertHrLeaveTypeInput,
+  UpsertHrPublicHolidayInput,
   UpsertHrTaskPayRuleInput,
 } from '@/lib/hr-types'
 
@@ -107,6 +113,70 @@ export function createHrApiAdapter(): HrAdapter {
       }),
 
     listLeaveTypes: () => apiFetch<HrLeaveType[]>('/hr/leave-types', { token: auth() }),
+    upsertLeaveType: (id, input: UpsertHrLeaveTypeInput) =>
+      id
+        ? apiFetch<HrLeaveType>(`/hr/leave-types/${id}`, {
+            method: 'PATCH',
+            token: auth(),
+            body: JSON.stringify(input),
+          })
+        : apiFetch<HrLeaveType>('/hr/leave-types', {
+            method: 'POST',
+            token: auth(),
+            body: JSON.stringify(input),
+          }),
+    setLeaveTypeActive: (id, active) =>
+      apiFetch<HrLeaveType>(`/hr/leave-types/${id}`, {
+        method: 'PATCH',
+        token: auth(),
+        body: JSON.stringify({ active }),
+      }),
+    listPublicHolidays: (year) => {
+      const q = year != null ? `?year=${year}` : ''
+      return apiFetch<HrPublicHoliday[]>(`/hr/holidays${q}`, { token: auth() })
+    },
+    upsertPublicHoliday: (id, input: UpsertHrPublicHolidayInput) =>
+      id
+        ? apiFetch<HrPublicHoliday>(`/hr/holidays/${id}`, {
+            method: 'PATCH',
+            token: auth(),
+            body: JSON.stringify(input),
+          })
+        : apiFetch<HrPublicHoliday>('/hr/holidays', {
+            method: 'POST',
+            token: auth(),
+            body: JSON.stringify(input),
+          }),
+    deletePublicHoliday: (id) =>
+      apiFetch<void>(`/hr/holidays/${id}`, { method: 'DELETE', token: auth() }),
+    importPublicHolidaysNextYear: (fromYear) =>
+      apiFetch<HrPublicHoliday[]>('/hr/holidays/import-next-year', {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify({ fromYear }),
+      }),
+    listPayrollParameterSets: () =>
+      apiFetch<HrPayrollParameterSet[]>('/hr/payroll-params', { token: auth() }),
+    getPayrollParameterSet: (id) =>
+      apiFetch<HrPayrollParameterSet>(`/hr/payroll-params/${id}`, { token: auth() }),
+    createPayrollParameterSet: (input: CreateHrPayrollParameterSetInput) =>
+      apiFetch<HrPayrollParameterSet>('/hr/payroll-params', {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify(input),
+      }),
+    updatePayrollParameterSet: (id, input: PatchHrPayrollParameterSetInput) =>
+      apiFetch<HrPayrollParameterSet>(`/hr/payroll-params/${id}`, {
+        method: 'PATCH',
+        token: auth(),
+        body: JSON.stringify(input),
+      }),
+    validatePayrollParameterSet: (id, validatedBy) =>
+      apiFetch<HrPayrollParameterSet>(`/hr/payroll-params/${id}/validate`, {
+        method: 'POST',
+        token: auth(),
+        body: JSON.stringify({ validatedBy }),
+      }),
     listLeaveBalances: (year) => {
       const q = year != null ? `?year=${year}` : ''
       return apiFetch<HrLeaveBalance[]>(`/hr/leave-balances${q}`, { token: auth() })

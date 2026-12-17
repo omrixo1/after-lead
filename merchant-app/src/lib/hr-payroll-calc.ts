@@ -110,7 +110,11 @@ export function computePayslip(input: ComputePayslipInput, params: HrPayrollPara
   )
   const family =
     (input.isHeadOfHousehold ? params.headOfFamilyDeductionAnnualMillimes : 0) +
-    Math.max(0, Math.round(input.childrenCount)) * params.perChildDeductionAnnualMillimes
+    Math.min(
+      Math.max(0, Math.round(input.childrenCount)),
+      Math.max(0, params.maxChildrenDeduction ?? 4),
+    ) *
+      params.perChildDeductionAnnualMillimes
   const annualTaxable = Math.max(0, annualGrossTaxable - professional - family)
   const irppAnnual = annualIrpp(annualTaxable, params)
   const irpp = Math.round(irppAnnual / 12)

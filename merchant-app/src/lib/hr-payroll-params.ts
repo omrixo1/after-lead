@@ -62,6 +62,10 @@ export type HrPayrollParameterSet = {
   status: HrPayrollParamStatus
   /** Shown on mock / settings until an accountant validates. */
   disclaimer: string
+  /** Display name of who validated (mock / future API). */
+  validatedBy: string | null
+  /** ISO datetime when validated. */
+  validatedAt: string | null
   cnssEmployeeBps: number
   cnssEmployerBps: number
   accidentBps: number
@@ -73,6 +77,8 @@ export type HrPayrollParameterSet = {
   professionalExpensesAnnualCapMillimes: number
   headOfFamilyDeductionAnnualMillimes: number
   perChildDeductionAnnualMillimes: number
+  /** Cap on children counted for family deductions (default 4). */
+  maxChildrenDeduction: number
   irppBrackets: HrIrppBracket[]
   overtimeRules: HrOvertimeBand[]
   leaveAccrual: HrLeaveAccrualRules
@@ -94,6 +100,8 @@ export const HR_PAYROLL_PARAMS_2026: HrPayrollParameterSet = {
   effectiveFrom: '2026-01-01',
   status: 'PENDING_ACCOUNTANT',
   disclaimer: 'À valider par votre comptable',
+  validatedBy: null,
+  validatedAt: null,
   cnssEmployeeBps: 918,
   cnssEmployerBps: 1657,
   accidentBps: 50,
@@ -105,6 +113,7 @@ export const HR_PAYROLL_PARAMS_2026: HrPayrollParameterSet = {
   professionalExpensesAnnualCapMillimes: 2_000_000,
   headOfFamilyDeductionAnnualMillimes: 300_000,
   perChildDeductionAnnualMillimes: 100_000,
+  maxChildrenDeduction: 4,
   irppBrackets: [
     { upToAnnualMillimes: 5_000_000, rateBps: 0 },
     { upToAnnualMillimes: 10_000_000, rateBps: 1_500 },

@@ -12,9 +12,13 @@ import {
 } from '@/lib/hr-mock-access'
 import { detailFromRun, recomputeRunTotals, seedMockPayroll } from '@/lib/hr-mock-payroll'
 import { buildPayslipLine, sumVariablePrimesForMonth } from '@/lib/hr-payroll-calc'
-import { HR_PAYROLL_PARAMS_2026 } from '@/lib/hr-payroll-params'
+import {
+  HR_PAYROLL_PARAMS_2026,
+  type HrPayrollParameterSet,
+} from '@/lib/hr-payroll-params'
 import type {
   CreateHrLeaveRequestInput,
+  CreateHrPayrollParameterSetInput,
   HrAdvance,
   HrAppAccessRole,
   HrEmployee,
@@ -25,15 +29,19 @@ import type {
   HrPayrollActivityEntry,
   HrPayrollRun,
   HrPayslipLine,
+  HrPublicHoliday,
   HrSettings,
   HrTaskEarning,
   HrTaskPayRule,
   HrUpdateAppAccessInput,
   MarkHrPayrollPaidInput,
+  PatchHrPayrollParameterSetInput,
   PatchHrPayslipInput,
   PatchHrSettingsInput,
   ReopenHrPayrollInput,
   UpsertHrEmployeeInput,
+  UpsertHrLeaveTypeInput,
+  UpsertHrPublicHolidayInput,
   UpsertHrTaskPayRuleInput,
 } from '@/lib/hr-types'
 import { HrAccessError } from '@/lib/hr-types'
@@ -54,6 +62,42 @@ export function createHrMockAdapter(): HrAdapter {
     defaultAnnualLeaveDays: 18,
     taskPayEnabled: false,
     payrollVisibleToAdmins: false,
+    payrollViewerRoles: ['OWNER', 'TENANT_ADMIN'],
+  }
+
+  let parameterSets: HrPayrollParameterSet[] = [
+    {
+      ...HR_PAYROLL_PARAMS_2026,
+      irppBrackets: HR_PAYROLL_PARAMS_2026.irppBrackets.map((b) => ({ ...b })),
+      overtimeRules: HR_PAYROLL_PARAMS_2026.overtimeRules.map((r) => ({ ...r })),
+      leaveAccrual: {
+        ...HR_PAYROLL_PARAMS_2026.leaveAccrual,
+        ageBands: HR_PAYROLL_PARAMS_2026.leaveAccrual.ageBands.map((b) => ({ ...b })),
+      },
+      workingDays: [...HR_PAYROLL_PARAMS_2026.workingDays],
+      civpRules: { ...HR_PAYROLL_PARAMS_2026.civpRules },
+      stageRules: { ...HR_PAYROLL_PARAMS_2026.stageRules },
+    },
+  ]
+
+  function cloneParamSet(s: HrPayrollParameterSet): HrPayrollParameterSet {
+    return {
+      ...s,
+      irppBrackets: s.irppBrackets.map((b) => ({ ...b })),
+      overtimeRules: s.overtimeRules.map((r) => ({ ...r })),
+      leaveAccrual: {
+        ...s.leaveAccrual,
+        ageBands: s.leaveAccrual.ageBands.map((b) => ({ ...b })),
+      },
+      workingDays: [...s.workingDays],
+      civpRules: { ...s.civpRules },
+      stageRules: { ...s.stageRules },
+    }
+  }
+
+  function activeParamSet(): HrPayrollParameterSet {
+    const sorted = [...parameterSets].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))
+    return sorted[0] ?? HR_PAYROLL_PARAMS_2026
   }
 
   const leaveTypes: HrLeaveType[] = [
@@ -63,8 +107,11 @@ export function createHrMockAdapter(): HrAdapter {
       nameFr: 'Congé annuel',
       nameEn: 'Annual leave',
       nameAr: 'إجازة سنوية',
+      color: '#3B82F6',
       paid: true,
+      deductsBalance: true,
       requiresApproval: true,
+      requiresDocument: false,
       sortOrder: 1,
       active: true,
     },
@@ -74,8 +121,11 @@ export function createHrMockAdapter(): HrAdapter {
       nameFr: 'Maladie',
       nameEn: 'Sick leave',
       nameAr: 'مرض',
+      color: '#F59E0B',
       paid: true,
+      deductsBalance: false,
       requiresApproval: true,
+      requiresDocument: true,
       sortOrder: 2,
       active: true,
     },
@@ -85,10 +135,106 @@ export function createHrMockAdapter(): HrAdapter {
       nameFr: 'Sans solde',
       nameEn: 'Unpaid leave',
       nameAr: 'بدون أجر',
+      color: '#6B7280',
       paid: false,
+      deductsBalance: false,
       requiresApproval: true,
+      requiresDocument: false,
       sortOrder: 3,
       active: true,
+    },
+  ]
+
+  let holidays: HrPublicHoliday[] = [
+    {
+      id: 'hol_2026_newyear',
+      date: '2026-01-01',
+      year: 2026,
+      nameFr: 'Nouvel An',
+      nameEn: 'New Year’s Day',
+      nameAr: 'رأس السنة',
+      kind: 'FIXED',
+    },
+    {
+      id: 'hol_2026_revolution',
+      date: '2026-01-14',
+      year: 2026,
+      nameFr: 'Fête de la Révolution',
+      nameEn: 'Revolution Day',
+      nameAr: 'عيد الثورة',
+      kind: 'FIXED',
+    },
+    {
+      id: 'hol_2026_independence',
+      date: '2026-03-20',
+      year: 2026,
+      nameFr: 'Fête de l’Indépendance',
+      nameEn: 'Independence Day',
+      nameAr: 'عيد الاستقلال',
+      kind: 'FIXED',
+    },
+    {
+      id: 'hol_2026_martyrs',
+      date: '2026-04-09',
+      year: 2026,
+      nameFr: 'Journée des Martyrs',
+      nameEn: 'Martyrs’ Day',
+      nameAr: 'عيد الشهداء',
+      kind: 'FIXED',
+    },
+    {
+      id: 'hol_2026_labour',
+      date: '2026-05-01',
+      year: 2026,
+      nameFr: 'Fête du Travail',
+      nameEn: 'Labour Day',
+      nameAr: 'عيد الشغل',
+      kind: 'FIXED',
+    },
+    {
+      id: 'hol_2026_republic',
+      date: '2026-07-25',
+      year: 2026,
+      nameFr: 'Fête de la République',
+      nameEn: 'Republic Day',
+      nameAr: 'عيد الجمهورية',
+      kind: 'FIXED',
+    },
+    {
+      id: 'hol_2026_women',
+      date: '2026-08-13',
+      year: 2026,
+      nameFr: 'Fête de la Femme',
+      nameEn: 'Women’s Day',
+      nameAr: 'عيد المرأة',
+      kind: 'FIXED',
+    },
+    {
+      id: 'hol_2026_evacuation',
+      date: '2026-10-15',
+      year: 2026,
+      nameFr: 'Fête de l’Évacuation',
+      nameEn: 'Evacuation Day',
+      nameAr: 'عيد الجلاء',
+      kind: 'FIXED',
+    },
+    {
+      id: 'hol_2026_eid_fitr',
+      date: '2026-03-21',
+      year: 2026,
+      nameFr: 'Aïd el-Fitr (estim.)',
+      nameEn: 'Eid al-Fitr (est.)',
+      nameAr: 'عيد الفطر (تقديري)',
+      kind: 'RELIGIOUS',
+    },
+    {
+      id: 'hol_2026_eid_adha',
+      date: '2026-05-27',
+      year: 2026,
+      nameFr: 'Aïd el-Adha (estim.)',
+      nameEn: 'Eid al-Adha (est.)',
+      nameAr: 'عيد الأضحى (تقديري)',
+      kind: 'RELIGIOUS',
     },
   ]
 
@@ -505,6 +651,19 @@ export function createHrMockAdapter(): HrAdapter {
       days: 2,
       status: 'APPROVED',
       reason: null,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'lr_3',
+      employeeId: 'emp_amine',
+      employeeName: 'Amine Gharbi',
+      leaveTypeId: 'lt_annual',
+      leaveTypeKey: 'annual',
+      startDate: '2026-12-16',
+      endDate: '2026-12-18',
+      days: 3,
+      status: 'APPROVED',
+      reason: 'Récupération',
       createdAt: new Date().toISOString(),
     },
   ]
@@ -1106,7 +1265,183 @@ export function createHrMockAdapter(): HrAdapter {
 
     async listLeaveTypes() {
       await delay()
-      return leaveTypes.filter((t) => t.active).map((t) => ({ ...t }))
+      return leaveTypes
+        .filter((t) => t.active)
+        .slice()
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((t) => ({ ...t }))
+    },
+
+    async upsertLeaveType(existingId: string | null, input: UpsertHrLeaveTypeInput) {
+      await delay()
+      if (existingId) {
+        const i = leaveTypes.findIndex((t) => t.id === existingId)
+        if (i < 0) throw new Error('Leave type not found')
+        const prev = leaveTypes[i]!
+        leaveTypes[i] = {
+          ...prev,
+          key: input.key.trim() || prev.key,
+          nameFr: input.nameFr.trim(),
+          nameEn: input.nameEn ?? prev.nameEn,
+          nameAr: input.nameAr ?? prev.nameAr,
+          color: input.color,
+          paid: input.paid,
+          deductsBalance: input.deductsBalance,
+          requiresApproval: input.requiresApproval,
+          requiresDocument: input.requiresDocument,
+          sortOrder: input.sortOrder ?? prev.sortOrder,
+          active: input.active ?? prev.active,
+        }
+        return { ...leaveTypes[i]! }
+      }
+      const row: HrLeaveType = {
+        id: id('lt'),
+        key: input.key.trim() || `type_${leaveTypes.length + 1}`,
+        nameFr: input.nameFr.trim(),
+        nameEn: input.nameEn ?? null,
+        nameAr: input.nameAr ?? null,
+        color: input.color,
+        paid: input.paid,
+        deductsBalance: input.deductsBalance,
+        requiresApproval: input.requiresApproval,
+        requiresDocument: input.requiresDocument,
+        sortOrder: input.sortOrder ?? leaveTypes.length + 1,
+        active: input.active ?? true,
+      }
+      leaveTypes.push(row)
+      return { ...row }
+    },
+
+    async setLeaveTypeActive(leaveTypeId: string, active: boolean) {
+      await delay()
+      const row = leaveTypes.find((t) => t.id === leaveTypeId)
+      if (!row) throw new Error('Leave type not found')
+      row.active = active
+      return { ...row }
+    },
+
+    async listPublicHolidays(year?: number) {
+      await delay()
+      const y = year ?? yearNow()
+      return holidays
+        .filter((h) => h.year === y)
+        .slice()
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((h) => ({ ...h }))
+    },
+
+    async upsertPublicHoliday(existingId: string | null, input: UpsertHrPublicHolidayInput) {
+      await delay()
+      const date = input.date.trim()
+      const year = Number(date.slice(0, 4))
+      if (existingId) {
+        const i = holidays.findIndex((h) => h.id === existingId)
+        if (i < 0) throw new Error('Holiday not found')
+        holidays[i] = {
+          ...holidays[i]!,
+          date,
+          year,
+          nameFr: input.nameFr.trim(),
+          nameEn: input.nameEn ?? holidays[i]!.nameEn,
+          nameAr: input.nameAr ?? holidays[i]!.nameAr,
+          kind: input.kind,
+        }
+        return { ...holidays[i]! }
+      }
+      const row: HrPublicHoliday = {
+        id: id('hol'),
+        date,
+        year,
+        nameFr: input.nameFr.trim(),
+        nameEn: input.nameEn ?? null,
+        nameAr: input.nameAr ?? null,
+        kind: input.kind,
+      }
+      holidays.push(row)
+      return { ...row }
+    },
+
+    async deletePublicHoliday(holidayId: string) {
+      await delay()
+      holidays = holidays.filter((h) => h.id !== holidayId)
+    },
+
+    async importPublicHolidaysNextYear(fromYear: number) {
+      await delay()
+      const nextYear = fromYear + 1
+      const fixed = holidays.filter((h) => h.year === fromYear && h.kind === 'FIXED')
+      const created: HrPublicHoliday[] = []
+      for (const h of fixed) {
+        const nextDate = `${nextYear}${h.date.slice(4)}`
+        if (holidays.some((x) => x.date === nextDate && x.kind === 'FIXED')) continue
+        const row: HrPublicHoliday = {
+          id: id('hol'),
+          date: nextDate,
+          year: nextYear,
+          nameFr: h.nameFr,
+          nameEn: h.nameEn,
+          nameAr: h.nameAr,
+          kind: 'FIXED',
+        }
+        holidays.push(row)
+        created.push({ ...row })
+      }
+      return created
+    },
+
+    async listPayrollParameterSets() {
+      await delay()
+      return parameterSets
+        .slice()
+        .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))
+        .map(cloneParamSet)
+    },
+
+    async getPayrollParameterSet(setId: string) {
+      await delay()
+      const row = parameterSets.find((s) => s.id === setId)
+      if (!row) throw new Error('Parameter set not found')
+      return cloneParamSet(row)
+    },
+
+    async createPayrollParameterSet(input: CreateHrPayrollParameterSetInput) {
+      await delay()
+      const source = activeParamSet()
+      if (parameterSets.some((s) => s.effectiveFrom === input.effectiveFrom)) {
+        throw new Error('A parameter set already exists for this date')
+      }
+      const row = cloneParamSet(source)
+      row.id = id('hr_params')
+      row.effectiveFrom = input.effectiveFrom
+      row.status = 'PENDING_ACCOUNTANT'
+      row.validatedBy = null
+      row.validatedAt = null
+      row.disclaimer = 'À valider par votre comptable'
+      parameterSets.push(row)
+      return cloneParamSet(row)
+    },
+
+    async updatePayrollParameterSet(setId: string, input: PatchHrPayrollParameterSetInput) {
+      await delay()
+      const i = parameterSets.findIndex((s) => s.id === setId)
+      if (i < 0) throw new Error('Parameter set not found')
+      const prev = parameterSets[i]!
+      if (prev.status === 'VALIDATED') {
+        throw new Error('Validated parameter sets cannot be edited')
+      }
+      parameterSets[i] = cloneParamSet({ ...prev, ...input, id: prev.id, status: prev.status })
+      return cloneParamSet(parameterSets[i]!)
+    },
+
+    async validatePayrollParameterSet(setId: string, validatedBy = 'Comptable démo') {
+      await delay()
+      const row = parameterSets.find((s) => s.id === setId)
+      if (!row) throw new Error('Parameter set not found')
+      row.status = 'VALIDATED'
+      row.validatedBy = validatedBy
+      row.validatedAt = new Date().toISOString()
+      row.disclaimer = `Validé par ${validatedBy}`
+      return cloneParamSet(row)
     },
 
     async listLeaveBalances(year = yearNow()) {
@@ -1271,7 +1606,7 @@ export function createHrMockAdapter(): HrAdapter {
           advancesMillimes: 0,
           loanRepayMillimes: 0,
           status: 'DRAFT',
-          params: HR_PAYROLL_PARAMS_2026,
+          params: cloneParamSet(activeParamSet()),
           isHeadOfHousehold: e.isHeadOfHousehold,
           childrenCount: e.childrenCount,
           allowances: e.indemnities.map((i) => ({
@@ -1535,7 +1870,7 @@ export function createHrMockAdapter(): HrAdapter {
         advancesMillimes: 0,
         loanRepayMillimes: 0,
         status: run.status === 'DRAFT' ? 'DRAFT' : 'CALCULATED',
-        params: HR_PAYROLL_PARAMS_2026,
+        params: cloneParamSet(activeParamSet()),
         isHeadOfHousehold: e.isHeadOfHousehold,
         childrenCount: e.childrenCount,
         allowances: e.indemnities.map((i) => ({

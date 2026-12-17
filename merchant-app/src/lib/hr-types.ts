@@ -1,5 +1,7 @@
 /** Shared HR API contract (mock + future `/hr/*`). Money = millimes (Int). */
 
+import type { HrPayrollParameterSet } from './hr-payroll-params'
+
 export type HrContractType =
   | 'CDI'
   | 'CDD'
@@ -240,10 +242,51 @@ export type HrLeaveType = {
   nameFr: string
   nameEn: string | null
   nameAr: string | null
+  /** Hex or CSS color for calendar bars. */
+  color: string
   paid: boolean
+  /** When true, approved days reduce the leave balance. */
+  deductsBalance: boolean
   requiresApproval: boolean
+  /** When true, new request UI asks for a document. */
+  requiresDocument: boolean
   sortOrder: number
   active: boolean
+}
+
+export type UpsertHrLeaveTypeInput = {
+  key: string
+  nameFr: string
+  nameEn?: string | null
+  nameAr?: string | null
+  color: string
+  paid: boolean
+  deductsBalance: boolean
+  requiresApproval: boolean
+  requiresDocument: boolean
+  sortOrder?: number
+  active?: boolean
+}
+
+export type HrPublicHolidayKind = 'FIXED' | 'RELIGIOUS'
+
+export type HrPublicHoliday = {
+  id: string
+  /** YYYY-MM-DD */
+  date: string
+  year: number
+  nameFr: string
+  nameEn: string | null
+  nameAr: string | null
+  kind: HrPublicHolidayKind
+}
+
+export type UpsertHrPublicHolidayInput = {
+  date: string
+  nameFr: string
+  nameEn?: string | null
+  nameAr?: string | null
+  kind: HrPublicHolidayKind
 }
 
 export type HrLeaveBalance = {
@@ -322,9 +365,22 @@ export type HrSettings = {
   /** « Primes variables » (ex-task pay). Off by default in product; mock may seed on. */
   taskPayEnabled: boolean
   payrollVisibleToAdmins: boolean
+  /** App roles that can open Paie (in addition to owner / RH). */
+  payrollViewerRoles: HrAppAccessRole[]
 }
 
 export type PatchHrSettingsInput = Partial<HrSettings>
+
+export type CreateHrPayrollParameterSetInput = {
+  /** YYYY-MM-DD — clones the latest set as a new PENDING draft. */
+  effectiveFrom: string
+}
+
+export type PatchHrPayrollParameterSetInput = Partial<
+  Omit<HrPayrollParameterSet, 'id' | 'status' | 'validatedBy' | 'validatedAt' | 'disclaimer'>
+>
+
+export type { HrPayrollParameterSet }
 
 /** Monthly payroll run lifecycle (employee salary, not per-order earnings). */
 export type HrPayrollRunStatus =

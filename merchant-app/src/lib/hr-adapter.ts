@@ -3,6 +3,7 @@ import { bindHrApiToken, createHrApiAdapter } from '@/lib/hr-api-adapter'
 import { createHrMockAdapter } from '@/lib/hr-mock-adapter'
 import type {
   CreateHrLeaveRequestInput,
+  CreateHrPayrollParameterSetInput,
   HrAdvance,
   HrEmployee,
   HrInviteAppAccessInput,
@@ -10,10 +11,13 @@ import type {
   HrLeaveRequest,
   HrLeaveType,
   HrLinkableMember,
+  HrPayrollParameterSet,
   HrPayrollRun,
   HrPayrollRunDetail,
+  HrPublicHoliday,
   HrUpdateAppAccessInput,
   MarkHrPayrollPaidInput,
+  PatchHrPayrollParameterSetInput,
   PatchHrPayslipInput,
   ReopenHrPayrollInput,
   HrSettings,
@@ -21,6 +25,8 @@ import type {
   HrTaskPayRule,
   PatchHrSettingsInput,
   UpsertHrEmployeeInput,
+  UpsertHrLeaveTypeInput,
+  UpsertHrPublicHolidayInput,
   UpsertHrTaskPayRuleInput,
 } from '@/lib/hr-types'
 
@@ -41,6 +47,20 @@ export type HrAdapter = {
   updateEmployeeAppAccess(employeeId: string, input: HrUpdateAppAccessInput): Promise<HrEmployee>
   disableEmployeeAppAccess(employeeId: string): Promise<HrEmployee>
   listLeaveTypes(): Promise<HrLeaveType[]>
+  upsertLeaveType(id: string | null, input: UpsertHrLeaveTypeInput): Promise<HrLeaveType>
+  setLeaveTypeActive(id: string, active: boolean): Promise<HrLeaveType>
+  listPublicHolidays(year?: number): Promise<HrPublicHoliday[]>
+  upsertPublicHoliday(id: string | null, input: UpsertHrPublicHolidayInput): Promise<HrPublicHoliday>
+  deletePublicHoliday(id: string): Promise<void>
+  importPublicHolidaysNextYear(fromYear: number): Promise<HrPublicHoliday[]>
+  listPayrollParameterSets(): Promise<HrPayrollParameterSet[]>
+  getPayrollParameterSet(id: string): Promise<HrPayrollParameterSet>
+  createPayrollParameterSet(input: CreateHrPayrollParameterSetInput): Promise<HrPayrollParameterSet>
+  updatePayrollParameterSet(
+    id: string,
+    input: PatchHrPayrollParameterSetInput,
+  ): Promise<HrPayrollParameterSet>
+  validatePayrollParameterSet(id: string, validatedBy?: string): Promise<HrPayrollParameterSet>
   listLeaveBalances(year?: number): Promise<HrLeaveBalance[]>
   listLeaveRequests(): Promise<HrLeaveRequest[]>
   createLeaveRequest(input: CreateHrLeaveRequestInput): Promise<HrLeaveRequest>
