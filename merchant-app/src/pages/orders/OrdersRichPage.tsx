@@ -73,7 +73,7 @@ import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { FloatingBar } from '@/components/layout/FloatingBar'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
-import { useBelow1280, useBelowLg, useBelowMd } from '@/components/layout/use-breakpoint'
+import { useAtMost1600, useBelow1280, useBelowLg, useBelowMd } from '@/components/layout/use-breakpoint'
 import { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
@@ -542,9 +542,9 @@ type ToggleColId =
 
 /** Columns that stretch with the screen (weight) and the least width they keep (px). The rest keep their own width. */
 const FLEX_COLUMNS: Record<string, { weight: number; min: number }> = {
-  // Shrink first at ~1440 so fixed cols (Alertes, etc.) never force horizontal scroll.
-  client: { weight: 18, min: 96 },
-  products: { weight: 20, min: 120 },
+  // Client may hold name + nested phone (≤1600); never crush Articles below 220.
+  client: { weight: 18, min: 140 },
+  products: { weight: 22, min: 220 },
 }
 
 const MOCKUP_DEFAULT_COLS: ToggleColId[] = [
@@ -559,7 +559,12 @@ const MOCKUP_DEFAULT_COLS: ToggleColId[] = [
   'flags',
 ]
 
-/** Pixel widths of the stretching columns for a table area of `boxW` px (`reservedPx` = select + actions columns). */
+/**
+ * Pixel widths of the stretching columns for a table area of `boxW` px
+ * (`reservedPx` = select + actions columns). Never goes below each column's
+ * `min` — if the box is too narrow the table scrolls horizontally instead of
+ * crushing Articles / Client.
+ */
 function flexibleColumnWidths(cols: Array<{ id: string; width: string }>, boxW: number, reservedPx: number): Map<string, string> {
   const out = new Map<string, string>()
   if (boxW <= 0) return out
@@ -568,17 +573,15 @@ function flexibleColumnWidths(cols: Array<{ id: string; width: string }>, boxW: 
   const fixed = cols.filter((c) => !FLEX_COLUMNS[c.id]).reduce((n, c) => n + (c.width.endsWith('px') ? Number.parseInt(c.width, 10) : 0), 0)
   const room = Math.max(0, boxW - fixed - reservedPx)
   const weights = flex.reduce((n, c) => n + FLEX_COLUMNS[c.id]!.weight, 0)
-  const ideals = flex.map((c) => {
+  const minSum = flex.reduce((n, c) => n + FLEX_COLUMNS[c.id]!.min, 0)
+  if (room <= minSum || weights <= 0) {
+    for (const c of flex) out.set(c.id, `${FLEX_COLUMNS[c.id]!.min}px`)
+    return out
+  }
+  const extra = room - minSum
+  for (const c of flex) {
     const { weight, min } = FLEX_COLUMNS[c.id]!
-    return { id: c.id, px: Math.max(min, Math.floor((room * weight) / weights)) }
-  })
-  const idealSum = ideals.reduce((n, x) => n + x.px, 0)
-  if (idealSum > room && idealSum > 0) {
-    for (const x of ideals) {
-      out.set(x.id, `${Math.max(64, Math.floor((x.px * room) / idealSum))}px`)
-    }
-  } else {
-    for (const x of ideals) out.set(x.id, `${x.px}px`)
+    out.set(c.id, `${min + Math.floor((extra * weight) / weights)}px`)
   }
   return out
 }
@@ -593,11 +596,11 @@ const TOGGLE_COLS: Array<{
 }> = [
   { id: 'ref', key: 'orders.col.order', width: '96px', sticky: true, defaultOn: true },
   { id: 'created', key: 'orders.col.date', width: '140px', defaultOn: true },
-  { id: 'client', key: 'orders.col.client', width: '14%', defaultOn: true },
+  { id: 'client', key: 'orders.col.client', width: '140px', defaultOn: true },
   { id: 'phone', key: 'orders.col.phone', width: '120px', defaultOn: true },
-  { id: 'products', key: 'orders.col.articles', width: '14%', defaultOn: true },
+  { id: 'products', key: 'orders.col.articles', width: '220px', defaultOn: true },
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
-  { id: 'gov', key: 'orders.col.governorate', width: '120px', defaultOn: true },
+  { id: 'gov', key: 'orders.col.governorate', width: '110px', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '120px', align: 'end', defaultOn: true },
   { id: 'status', key: 'orders.col.status', width: '150px', defaultOn: true },
   { id: 'flags', key: 'ordersUi.col.flags', width: '140px', defaultOn: true },
@@ -1234,6 +1237,8 @@ type OrderRowDerived = {
 type OrderRowEnv = {
   activeCols: ReadonlyArray<(typeof TOGGLE_COLS)[number]>
   showRef: boolean
+  /** ≤1600: phone nests under the client name (Tél. column hidden). */
+  phoneUnderClient: boolean
   rowsStale: boolean
   motionEnabled: boolean
   parcelOnly: boolean
@@ -1419,6 +1424,7 @@ const OrderListRow = memo(function OrderListRow({
               name={order.customer}
               orderNumber={env.showRef ? undefined : order.id}
               channel={env.showRef ? undefined : <ChannelMark kind={order.channelKind} />}
+              phone={env.phoneUnderClient ? order.phone || undefined : undefined}
               className={cn(groupKey && 'ps-6')}
               onOpen={() => api.openOrderDrawer(order.internalId)}
             />
@@ -1692,6 +1698,7 @@ export function OrdersRichPage() {
   /** Tablet only: strip = Toutes + active; rest in « Plus ». Phone: horizontal scroller, all tabs. */
   const belowMd = useBelowMd()
   const below1280 = useBelow1280()
+  const atMost1600 = useAtMost1600()
   const compactTabs = useBelowLg() && !belowMd
   const manageApps = canManageApps(user)
   const canForcePrepare = canManageTeam(user)
@@ -2950,13 +2957,15 @@ export function OrdersRichPage() {
   // « À étiqueter »: only what the packer needs, in this order, so the table fits a 1366 px screen with no sideways
   // scroll. The livreur column is always there: every confirmed order has one.
   const toLabelTab = parcelOnly && (stage === 'toLabel' || stage === 'confirmed')
-  const hidePhoneGov = below1280
+  // ≤1600: nest Tél. under client. <1280: also drop Gouvernorat (row drawer).
+  const hidePhoneCol = atMost1600
+  const hideGovCol = below1280
   const activeCols = (
     toLabelTab
       ? (['client', 'stockHold', 'gov', 'total', 'label', 'assignedCarrier'] as ToggleColId[])
           .map((id) => TOGGLE_COLS.find((c) => c.id === id)!)
       : TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
-  ).filter((c) => !(hidePhoneGov && (c.id === 'phone' || c.id === 'gov')))
+  ).filter((c) => !(hidePhoneCol && c.id === 'phone') && !(hideGovCol && c.id === 'gov'))
   // Width of the table area: the flexible columns share what the fixed ones leave, never below their minimum
   // (more columns than fit = horizontal scroll, never a crushed client or product column).
   const tableBoxRef = useRef<HTMLDivElement | null>(null)
@@ -4981,10 +4990,12 @@ export function OrdersRichPage() {
   )
   const activeColsKey = activeCols.map((c) => c.id).join(',')
   const showRefCol = visibleCols.has('ref')
+  const phoneUnderClient = hidePhoneCol
   const rowEnv = useMemo<OrderRowEnv>(
     () => ({
       activeCols,
       showRef: showRefCol,
+      phoneUnderClient,
       rowsStale,
       motionEnabled,
       parcelOnly,
@@ -4996,7 +5007,7 @@ export function OrdersRichPage() {
     }),
     // activeCols is rebuilt every render; its ids are the identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeColsKey, showRefCol, rowsStale, motionEnabled, parcelOnly, token, selectColWidthPx, t, stageLabel, govLabel],
+    [activeColsKey, showRefCol, phoneUnderClient, rowsStale, motionEnabled, parcelOnly, token, selectColWidthPx, t, stageLabel, govLabel],
   )
   const slaHours = listQ.data?.statusSlaHours
   const workflowStagesData = workflowQ.data?.stages
@@ -5943,7 +5954,9 @@ export function OrdersRichPage() {
               </div>
             ) : null}
             <p className="mt-2 flex items-baseline justify-between border-t border-surface-border-subtle pt-2 text-body-sm dark:border-white/[0.08]">
-              <span className={dt.secondary}>{hoverPreview.order.id}</span>
+              <span className={cn(dt.secondary, dt.nums)}>
+                #{String(hoverPreview.order.id).replace(/^#/, '')}
+              </span>
               <span className={cn('text-body-md font-semibold', dt.nums)}>{hoverPreview.order.total}</span>
             </p>
           </div>

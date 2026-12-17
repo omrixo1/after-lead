@@ -106,11 +106,12 @@ function HoverIconLink({
   )
 }
 
-/** Client : nom seul (une ligne) ; ref / canal si la colonne Commande est masquée. */
+/** Client : nom ; phone as second grey line when the Tél. column is folded (≤1600). */
 export function OrderClientCell({
   name,
   orderNumber,
   channel,
+  phone,
   onOpen,
   className,
 }: {
@@ -118,32 +119,40 @@ export function OrderClientCell({
   /** Absent quand la colonne Réf. est affichée. */
   orderNumber?: string
   channel?: ReactNode
+  /**
+   * When set, rendered as a second grey line under the name (call / WhatsApp /
+   * copy on hover). Used when the dedicated Tél. column is hidden (≤1600).
+   */
+  phone?: string
   onOpen: () => void
   className?: string
 }) {
   return (
-    <div className={cn('flex min-w-0 items-center', className)}>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={onOpen}
-        title={name}
-        className={cn(
-          'h-auto min-w-0 max-w-full justify-start rounded-sm border-0 px-0 py-0 text-body-md font-normal hover:bg-transparent focus-visible:ring-offset-0 active:not-aria-[haspopup]:scale-100',
-          dt.primary,
-        )}
-      >
-        <span className={dt.truncate}>{name}</span>
-      </Button>
-      {orderNumber ? (
-        <span
-          className={cn('ms-1.5 inline-flex min-w-0 shrink-[4] items-center gap-1 text-body-xs', dt.tertiary, dt.nums)}
-          title={`#${orderNumber}`}
+    <div className={cn('flex min-w-0 flex-col gap-0.5', className)}>
+      <div className="flex min-w-0 items-center">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onOpen}
+          title={name}
+          className={cn(
+            'h-auto min-w-0 max-w-full justify-start rounded-sm border-0 px-0 py-0 text-body-md font-normal hover:bg-transparent focus-visible:ring-offset-0 active:not-aria-[haspopup]:scale-100',
+            dt.primary,
+          )}
         >
-          {channel}
-          <span className={cn('min-w-0 font-mono', dt.truncate)}>#{orderNumber}</span>
-        </span>
-      ) : null}
+          <span className={dt.truncate}>{name}</span>
+        </Button>
+        {orderNumber ? (
+          <span
+            className={cn('ms-1.5 inline-flex min-w-0 shrink-[4] items-center gap-1 text-body-xs', dt.tertiary, dt.nums)}
+            title={`#${orderNumber}`}
+          >
+            {channel}
+            <span className={cn('min-w-0 font-mono', dt.truncate)}>#{orderNumber}</span>
+          </span>
+        ) : null}
+      </div>
+      {phone ? <OrderPhoneCell phone={phone} /> : null}
     </div>
   )
 }
