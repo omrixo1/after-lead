@@ -1,12 +1,8 @@
 import type { ReactNode } from 'react'
 import {
   SkeletonBar,
-  SkeletonTable,
   SkeletonTabs,
-  skeletonBarWidth,
-  skeletonCardClass,
   skeletonRootClass,
-  type SkeletonCellKind,
 } from '@afterlead/ui'
 
 import {
@@ -14,11 +10,11 @@ import {
   ExpeditionLotParcelsSkeleton,
   ExpeditionPageSkeleton,
   HomePageSkeleton,
+  OrdersPageSkeleton,
   PosSellSkeleton,
   PurchasingWorkspaceSkeleton,
   ReturnsPageSkeleton,
-  StockInventorySkeleton,
-  StockMovementsSkeleton,
+  StockWorkspaceSkeleton,
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
   WmsPreparationSkeleton,
@@ -42,7 +38,7 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
 
   if (path === '/app') return <HomeRouteSkeleton />
   if (path === '/app/calendar') return <CalendarRouteSkeleton />
-  if (path === '/app/orders') return <OrdersRouteSkeleton />
+  if (path === '/app/orders') return <OrdersPageSkeleton />
   if (path === '/app/orders/expedition') return <ExpeditionPageSkeleton />
   if (path === '/app/orders/returns') return <ReturnsPageSkeleton />
   if (path.startsWith('/app/orders/expedition/')) return <ExpeditionLotParcelsSkeleton />
@@ -57,16 +53,17 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
     return <TabbedWorkspaceSkeleton tabs={3} body="station" />
   }
   if (path.startsWith('/app/wms/')) return withPagePad(<WmsStationSkeleton />)
-  if (path === '/app/products') return withCatalogPad(<CatalogWorkspaceSkeleton />)
+  // Catalogue / Stock / Achats: page skeleton owns workspace padding (same as live page root).
+  if (path === '/app/products') return <CatalogWorkspaceSkeleton />
   if (path === '/app/products/inventory') {
     const tab = new URLSearchParams(_search).get('tab')
     if (tab === 'mouvements' || tab === 'historique') {
-      return withStockPad(<StockMovementsSkeleton />)
+      return <StockWorkspaceSkeleton body="movements" />
     }
-    return withStockPad(<StockInventorySkeleton />)
+    return <StockWorkspaceSkeleton body="inventory" />
   }
-  if (path === '/app/products/movements') return withStockPad(<StockMovementsSkeleton />)
-  if (path === '/app/products/achats') return withPurchasingPad(<PurchasingWorkspaceSkeleton />)
+  if (path === '/app/products/movements') return <StockWorkspaceSkeleton body="movements" />
+  if (path === '/app/products/achats') return <PurchasingWorkspaceSkeleton />
   if (path.startsWith('/app/pos')) return <PosRouteSkeleton />
   return withPagePad(<TablePageSkeleton />)
 }
@@ -79,28 +76,12 @@ function Root({ className, children }: { className?: string; children: ReactNode
   )
 }
 
-function withCatalogPad(node: ReactNode) {
-  return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1 px-3 pt-3 sm:px-4 sm:pt-4">
-      {node}
-    </div>
-  )
-}
-
-function withStockPad(node: ReactNode) {
-  return withCatalogPad(node)
-}
-
-function withPurchasingPad(node: ReactNode) {
+function withWmsPad(node: ReactNode) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
       {node}
     </div>
   )
-}
-
-function withWmsPad(node: ReactNode) {
-  return withPurchasingPad(node)
 }
 
 /** Calendrier: same gutters as CalendarPage (`p-4 px-5 pb-5`, rail 252). */
@@ -164,64 +145,9 @@ function HomeRouteSkeleton() {
   )
 }
 
-const ORDER_COLUMNS = ['24px', '88px', '120px', '1fr', '112px', '100px', '104px', '96px', '120px', '56px']
-const ORDER_CELLS: SkeletonCellKind[] = ['icon', 'short', 'short', 'medium', 'short', 'short', 'short', 'money', 'badge', 'icon']
-
-/** Commandes: tab row with actions, KPI strip (period + 5 cells), then the order table card. */
-function OrdersRouteSkeleton() {
-  return (
-    <Root className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-surface-border-subtle bg-surface-1">
-        <div className="flex h-12 items-center gap-2 px-5 max-md:px-3">
-          <SkeletonBar width={40} />
-          <SkeletonBar width={104} />
-          <div className="ms-auto flex items-center gap-1.5">
-            <Control className="w-8" />
-            <Control className="w-20" />
-            <Control className="w-36" />
-          </div>
-        </div>
-      </div>
-      <div className={cn('flex flex-col gap-4', PAGE_SCROLL_PAD)}>
-        <div className="flex items-stretch overflow-hidden rounded-xl bg-card p-2 shadow-card">
-          <div className="me-2 flex w-28 shrink-0 items-center justify-center rounded-lg bg-surface-secondary">
-            <SkeletonBar width={64} />
-          </div>
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div
-              key={i}
-              className={cn(
-                'flex min-w-36 flex-1 items-end justify-between gap-3 px-4 py-2',
-                i > 0 && 'border-s border-surface-border-subtle',
-              )}
-            >
-              <div className="min-w-0 flex-1 space-y-3 py-1">
-                <SkeletonBar width={skeletonBarWidth(i)} className="max-w-28" />
-                <SkeletonBar value width={40} />
-              </div>
-              <span className="mb-0.5 inline-block h-6 w-18 shrink-0" aria-hidden />
-            </div>
-          ))}
-        </div>
-        <div className={cn(skeletonCardClass, 'overflow-hidden rounded-xl')}>
-          <div className="flex h-11 items-center gap-6 px-4">
-            {[56, 72, 72, 88, 80].map((w, i) => (
-              <SkeletonBar key={i} width={w} />
-            ))}
-            <Control className="ms-auto w-56" />
-            <Control className="w-20" />
-          </div>
-          <SkeletonTable
-            rows={10}
-            rowHeight={33}
-            columnWidths={ORDER_COLUMNS}
-            cellKinds={ORDER_CELLS}
-            className="rounded-none shadow-none"
-          />
-        </div>
-      </div>
-    </Root>
-  )
+/** @deprecated Use OrdersPageSkeleton from page-skeletons (same component). */
+export function OrdersRouteSkeleton() {
+  return <OrdersPageSkeleton />
 }
 
 /** Tabbed workspace frame of Analytique / Finance (same padding as the real pages). */

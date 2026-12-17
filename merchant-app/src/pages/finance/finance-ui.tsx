@@ -335,7 +335,10 @@ export function FinanceEmpty({
 export function FinanceSkeleton() {
   return (
     <div aria-busy="true" className={cn(skeletonRootClass, 'flex flex-col gap-4')}>
-      <div className={cn(skeletonCardClass, 'grid grid-cols-2 gap-4 p-5 md:grid-cols-4')}>
+      <div
+        data-skeleton-block="kpi"
+        className={cn(skeletonCardClass, 'grid grid-cols-2 gap-4 p-5 md:grid-cols-4')}
+      >
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="space-y-3">
             <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />

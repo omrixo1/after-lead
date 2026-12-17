@@ -2,66 +2,87 @@
 import { useEffect } from 'react'
 
 const LOG_PREFIX = '[skeleton-align]'
+const BLOCK_IDS = ['header', 'tabs', 'kpi', 'table'] as const
+type BlockId = (typeof BLOCK_IDS)[number]
+
+type BlockMetrics = { top: number; height: number }
 
 /**
  * Dev-only: when a route skeleton is replaced by content, assert the first
- * skeleton block's top equals the first content block's top (±1 px).
+ * four blocks (header, tabs, KPI, table head) match top AND height (±1 px).
  */
 export function useSkeletonAlignDevCheck(enabled = import.meta.env.DEV) {
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return
 
     const main = () => document.querySelector('main')
-    let lastSkeletonTop: number | null = null
+    let lastSkeleton: Map<BlockId, BlockMetrics> | null = null
     let lastPath = location.pathname
 
-    const firstBlockTop = (root: Element | null): number | null => {
-      if (!root) return null
-      const busy = root.querySelector('[aria-busy="true"], [class*="skeleton-root"]') as HTMLElement | null
-      if (busy) {
-        const r = busy.getBoundingClientRect()
-        return r.height > 0 ? r.top : null
+    const measureBlocks = (root: Element | null): Map<BlockId, BlockMetrics> => {
+      const out = new Map<BlockId, BlockMetrics>()
+      if (!root) return out
+      for (const id of BLOCK_IDS) {
+        const el = root.querySelector(`[data-skeleton-block="${id}"]`) as HTMLElement | null
+        if (!el) continue
+        const r = el.getBoundingClientRect()
+        if (r.height <= 0) continue
+        out.set(id, { top: r.top, height: r.height })
       }
-      const content = root.querySelector(
-        '[data-page-scroll], [data-sticky-scroll], section, article',
-      ) as HTMLElement | null
-      if (!content) return null
-      const r = content.getBoundingClientRect()
-      return r.height > 0 ? r.top : null
+      return out
     }
+
+    const pageName = () => location.pathname.replace(/\/+$/, '') || '/app'
 
     const tick = () => {
       const el = main()
       if (!el) return
       if (location.pathname !== lastPath) {
         lastPath = location.pathname
-        lastSkeletonTop = null
+        lastSkeleton = null
       }
-      const busy = Boolean(el.querySelector('[aria-busy="true"], [class*="skeleton-root"]:not(.skeleton-crossfade-out)'))
-      const top = firstBlockTop(el)
-      if (top == null) return
+      const busy = Boolean(
+        el.querySelector('[aria-busy="true"], [class*="skeleton-root"]:not(.skeleton-crossfade-out)'),
+      )
+      const blocks = measureBlocks(el)
+      if (blocks.size === 0) return
       if (busy) {
-        lastSkeletonTop = top
+        lastSkeleton = blocks
         return
       }
-      if (lastSkeletonTop == null) return
-      const delta = Math.abs(top - lastSkeletonTop)
-      if (delta > 1) {
-        console.warn(
-          `${LOG_PREFIX} first block top mismatch on ${location.pathname}: skeleton=${lastSkeletonTop.toFixed(1)} content=${top.toFixed(1)} Δ=${delta.toFixed(1)}px (expected ≤1)`,
-        )
-      } else if (import.meta.env.DEV) {
-        console.info(
-          `${LOG_PREFIX} ok ${location.pathname}: skeleton=${lastSkeletonTop.toFixed(1)} content=${top.toFixed(1)}`,
-        )
+      if (lastSkeleton == null || lastSkeleton.size === 0) return
+
+      const name = pageName()
+      let ok = true
+      for (const id of BLOCK_IDS) {
+        const sk = lastSkeleton.get(id)
+        const ct = blocks.get(id)
+        if (!sk || !ct) continue
+        const dTop = Math.abs(ct.top - sk.top)
+        const dH = Math.abs(ct.height - sk.height)
+        if (dTop > 1 || dH > 1) {
+          ok = false
+          console.warn(
+            `${LOG_PREFIX} ${name} block="${id}": skeleton top=${sk.top.toFixed(1)} h=${sk.height.toFixed(1)} → content top=${ct.top.toFixed(1)} h=${ct.height.toFixed(1)} (Δtop=${dTop.toFixed(1)} Δh=${dH.toFixed(1)}; expected ≤1)`,
+          )
+        }
       }
-      lastSkeletonTop = null
+      if (ok && import.meta.env.DEV) {
+        const ids = BLOCK_IDS.filter((id) => lastSkeleton!.has(id) && blocks.has(id))
+        console.info(`${LOG_PREFIX} ok ${name}: ${ids.join(', ') || 'no shared blocks'}`)
+      }
+      lastSkeleton = null
     }
 
     const mo = new MutationObserver(() => {
       requestAnimationFrame(tick)
     })
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy', 'class'] })
+    mo.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-busy', 'class'],
+    })
     window.addEventListener('popstate', tick)
     return () => {
       mo.disconnect()

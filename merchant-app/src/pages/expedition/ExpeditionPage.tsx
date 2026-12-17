@@ -1445,17 +1445,19 @@ export function ExpeditionPage() {
       ))}
 
       {stationOn ? (
-        <ExpeditionPipeline
-          values={counterValues}
-          amounts={pipelineAmounts}
-          active={counterFocus ?? todayFilter}
-          onPick={onPickCounter}
-          reprintNote={
-            !sending && toPrint && toPrint.reprintCount > 0
-              ? t('exp.banner.reprintNote', { count: toPrint.reprintCount })
-              : null
-          }
-        />
+        <div data-skeleton-block="kpi">
+          <ExpeditionPipeline
+            values={counterValues}
+            amounts={pipelineAmounts}
+            active={counterFocus ?? todayFilter}
+            onPick={onPickCounter}
+            reprintNote={
+              !sending && toPrint && toPrint.reprintCount > 0
+                ? t('exp.banner.reprintNote', { count: toPrint.reprintCount })
+                : null
+            }
+          />
+        </div>
       ) : null}
 
       <div

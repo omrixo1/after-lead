@@ -209,17 +209,26 @@ function KpiStripView({
                   ) : null}
                 </div>
               </div>
-              {sparklineHasSignal(item.sparkline) ? (
+              {/* Reserve the 72×24 slot whenever a sparkline is expected — including
+                  loading with an empty/zero series — so strip height matches content. */}
+              {sparklineHasSignal(item.sparkline) || (loading && item.sparkline != null) ? (
                 <ValueShimmer loading={loading}>
-                  <Sparkline
-                    values={item.sparkline!}
-                    compare={item.compareSparkline}
-                    openEnd={item.sparklineOpenEnd}
-                    revealKey={loadEpoch}
-                    width={72}
-                    height={24}
-                    className="mb-0.5 hidden shrink-0 sm:inline-block"
-                  />
+                  {sparklineHasSignal(item.sparkline) ? (
+                    <Sparkline
+                      values={item.sparkline!}
+                      compare={item.compareSparkline}
+                      openEnd={item.sparklineOpenEnd}
+                      revealKey={loadEpoch}
+                      width={72}
+                      height={24}
+                      className="mb-0.5 hidden shrink-0 sm:inline-block"
+                    />
+                  ) : (
+                    <span
+                      className="mb-0.5 hidden h-6 w-[72px] shrink-0 sm:inline-block"
+                      aria-hidden
+                    />
+                  )}
                 </ValueShimmer>
               ) : null}
             </Comp>

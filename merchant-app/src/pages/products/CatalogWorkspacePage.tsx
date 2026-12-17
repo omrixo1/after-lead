@@ -170,7 +170,10 @@ export function CatalogWorkspacePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1 px-3 pt-3 sm:px-4 sm:pt-4">
-      <div className="mb-3 flex h-9 shrink-0 items-center justify-between gap-3">
+      <div
+        data-skeleton-block="header"
+        className="mb-3 flex h-9 shrink-0 items-center justify-between gap-3"
+      >
         <div className="flex min-w-0 items-baseline gap-2">
           <h1 className={cn('shrink-0 text-page-title', dt.primary)}>{t('productsUi.title')}</h1>
           <div ref={setHeaderCountSlot} className={cn('text-body-sm', dt.secondary, dt.nums, 'empty:hidden')} />

@@ -80,7 +80,7 @@ export function UrlTabs({
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col gap-4', className)}>
-      <div className={cn('flex shrink-0 items-stretch', barClassName)}>
+      <div data-skeleton-block="tabs" className={cn('flex shrink-0 items-stretch', barClassName)}>
         <AnimatedTabs
           variant="underline"
           ariaLabel={ariaLabel}

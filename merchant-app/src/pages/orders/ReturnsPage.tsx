@@ -73,18 +73,20 @@ export function ReturnsPage() {
   ) : null
 
   const summary = (
-    <KpiStrip
-      aria-label={t('returnsUi.kpi.strip')}
-      loading={!byStatus}
-      items={RETURN_STATUSES.map((status) => ({
-        key: status,
-        label: t(KPI_COPY[status].label),
-        value: countOf(status) ?? 0,
-        definition: t(KPI_COPY[status].def),
-        onClick: () => setTab((cur) => (cur === status ? 'all' : status)),
-        active: tab === status,
-      }))}
-    />
+    <div data-skeleton-block="kpi">
+      <KpiStrip
+        aria-label={t('returnsUi.kpi.strip')}
+        loading={!byStatus}
+        items={RETURN_STATUSES.map((status) => ({
+          key: status,
+          label: t(KPI_COPY[status].label),
+          value: countOf(status) ?? 0,
+          definition: t(KPI_COPY[status].def),
+          onClick: () => setTab((cur) => (cur === status ? 'all' : status)),
+          active: tab === status,
+        }))}
+      />
+    </div>
   )
 
   const tabs = (

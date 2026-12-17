@@ -64,10 +64,16 @@ export function OrdersWorkspacePage() {
         <header
           ref={headerRef}
           data-orders-page-header
+          data-skeleton-block="header"
           className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-surface-border-subtle bg-surface-1 px-5"
         >
           {tabs ? (
-            <div role="tablist" aria-label={t('nav.orders')} className="flex items-center gap-0.5">
+            <div
+              role="tablist"
+              aria-label={t('nav.orders')}
+              data-skeleton-block="tabs"
+              className="flex items-center gap-0.5"
+            >
               {tabs.map((tab) => {
                 const on = tab.id === activeTab
                 return (

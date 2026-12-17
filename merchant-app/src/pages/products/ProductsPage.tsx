@@ -1196,7 +1196,10 @@ export function ProductsPage() {
         style={dtFont}
         padded={false}
       >
-        <SurfaceCard className="shrink-0 overflow-hidden p-0 shadow-card">
+        <SurfaceCard
+          data-skeleton-block="kpi"
+          className="shrink-0 overflow-hidden p-0 shadow-card"
+        >
           <div className="grid grid-cols-2 divide-x divide-surface-border-subtle overflow-x-auto lg:grid-cols-4 max-md:flex max-md:snap-x max-md:snap-mandatory max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
             {(
               [
@@ -1340,7 +1343,10 @@ export function ProductsPage() {
                   stickyChromeRef={chrome.stickyChromeRef}
                   stickyChromeStuck={chrome.stickyChromeStuck}
                   stickyAddon={
-                    <div className="flex flex-col gap-0 border-b border-surface-border-subtle bg-card">
+                    <div
+                      data-skeleton-block="table"
+                      className="flex flex-col gap-0 border-b border-surface-border-subtle bg-card"
+                    >
                       <div className="flex flex-col gap-2 px-3 py-2">
                         <AnimatedTabs
                           variant="pill"

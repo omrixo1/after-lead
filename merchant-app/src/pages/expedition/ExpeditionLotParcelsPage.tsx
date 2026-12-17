@@ -633,23 +633,25 @@ export function ExpeditionLotParcelsPage() {
       contentClassName="gap-4"
     >
       {isLot && lotMeta ? (
-        <KpiStrip
-          aria-label={t('exp.counters.label')}
-          items={[
-            { key: 'parcels', label: t('exp.col.parcels'), value: lotMeta.orderCount ?? lotMeta.total },
-            {
-              key: 'cod',
-              label: t('exp.parcels.col.cod'),
-              value: formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency),
-            },
-            {
-              key: 'scanned',
-              label: t('exp.kpi.scanned'),
-              value: `${lotMeta.scannedCount ?? lotMeta.orderCount ?? 0}/${lotMeta.orderCount ?? lotMeta.total}`,
-            },
-            { key: 'handed', label: t('exp.counter.handed'), value: lotMeta.remisCount ?? 0 },
-          ]}
-        />
+        <div data-skeleton-block="kpi">
+          <KpiStrip
+            aria-label={t('exp.counters.label')}
+            items={[
+              { key: 'parcels', label: t('exp.col.parcels'), value: lotMeta.orderCount ?? lotMeta.total },
+              {
+                key: 'cod',
+                label: t('exp.parcels.col.cod'),
+                value: formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency),
+              },
+              {
+                key: 'scanned',
+                label: t('exp.kpi.scanned'),
+                value: `${lotMeta.scannedCount ?? lotMeta.orderCount ?? 0}/${lotMeta.orderCount ?? lotMeta.total}`,
+              },
+              { key: 'handed', label: t('exp.counter.handed'), value: lotMeta.remisCount ?? 0 },
+            ]}
+          />
+        </div>
       ) : null}
 
       {listBody}

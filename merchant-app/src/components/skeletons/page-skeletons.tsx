@@ -15,8 +15,17 @@ import {
   type SkeletonCellKind,
 } from '@afterlead/ui'
 
+import { KpiStrip, PeriodSelect, type KpiStripItem } from '@/components/charts'
+import { ExpeditionPipeline } from '@/pages/expedition/expedition-parts'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { cn } from '@/lib/utils'
+
+/** Shared marker for skeleton ↔ content align checks (top + height ±1 px). */
+export type SkeletonBlockId = 'header' | 'tabs' | 'kpi' | 'table'
+
+export function skeletonBlockProps(id: SkeletonBlockId) {
+  return { 'data-skeleton-block': id } as const
+}
 
 /**
  * Skeletons de pages (marchand) — docs/design/loading-spec-shopify.md.
@@ -38,8 +47,16 @@ function Root({ className, children }: { className?: string; children: ReactNode
   )
 }
 
-function Card({ className, children }: { className?: string; children?: ReactNode }) {
-  return <div className={cn(skeletonCardClass, className)}>{children}</div>
+function Card({
+  className,
+  children,
+  ...rest
+}: { className?: string; children?: ReactNode } & Record<string, unknown>) {
+  return (
+    <div className={cn(skeletonCardClass, className)} {...rest}>
+      {children}
+    </div>
+  )
 }
 
 /** Vrai champ / bouton vide (contour) — l’habillage reste, sans texte. */
@@ -397,7 +414,10 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
 /** Page header row under the topbar — mirrors `PageHeaderRow` (h-12, gap-2, px-5 / max-md:px-3). */
 function HeaderRow({ start, actions }: { start: number[]; actions: number[] }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-2 bg-surface-1 px-5 max-md:px-3">
+    <div
+      {...skeletonBlockProps('header')}
+      className="flex h-12 shrink-0 items-center gap-2 bg-surface-1 px-5 max-md:px-3"
+    >
       {start.map((w, i) => (
         <SkeletonBar key={i} width={w} />
       ))}
@@ -410,38 +430,107 @@ function HeaderRow({ start, actions }: { start: number[]; actions: number[] }) {
   )
 }
 
-/** Shared KPI strip frame: label + value bars per cell, sparkline slot kept. */
-function KpiStripFrame({ cells }: { cells: number }) {
+const ORDERS_KPI_PLACEHOLDERS: KpiStripItem[] = [
+  { key: 'all', label: '\u00a0', value: 0, sparkline: [0, 0] },
+  { key: 'pending', label: '\u00a0', value: 0 },
+  { key: 'confirmationRate', label: '\u00a0', value: 0, sparkline: [0, 0] },
+  { key: 'delivered', label: '\u00a0', value: 0, sparkline: [0, 0] },
+  { key: 'returns', label: '\u00a0', value: 0, sparkline: [0, 0] },
+]
+
+const RETURNS_KPI_PLACEHOLDERS: KpiStripItem[] = [
+  { key: 'r1', label: '\u00a0', value: 0 },
+  { key: 'r2', label: '\u00a0', value: 0 },
+  { key: 'r3', label: '\u00a0', value: 0 },
+  { key: 'r4', label: '\u00a0', value: 0 },
+]
+
+const LOT_KPI_PLACEHOLDERS: KpiStripItem[] = [
+  { key: 'l1', label: '\u00a0', value: 0 },
+  { key: 'l2', label: '\u00a0', value: 0 },
+  { key: 'l3', label: '\u00a0', value: 0 },
+  { key: 'l4', label: '\u00a0', value: 0 },
+]
+
+/**
+ * Commandes: same frame as OrdersWorkspacePage + OrdersRichPage —
+ * sticky header, PAGE_SCROLL_PAD body, real KpiStrip in loading mode, table card.
+ */
+export function OrdersPageSkeleton() {
   return (
-    <div className="flex items-stretch overflow-hidden rounded-xl bg-card p-2 shadow-card">
-      {Array.from({ length: cells }).map((_, i) => (
-        <div
-          key={i}
-          className={cn(
-            'flex min-w-36 flex-1 items-end justify-between gap-3 px-4 py-2',
-            i > 0 && 'border-s border-surface-border-subtle',
-          )}
+    <Root className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <header
+          {...skeletonBlockProps('header')}
+          className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-surface-border-subtle bg-surface-1 px-5"
         >
-          <div className="min-w-0 flex-1 space-y-3 py-1">
-            <SkeletonBar width={skeletonBarWidth(i)} className="max-w-28" />
-            <SkeletonBar value width={40} />
+          <div {...skeletonBlockProps('tabs')} className="flex items-center gap-0.5">
+            <div className="h-7 w-14 rounded-lg border border-input" />
+            <div className="h-7 w-16 rounded-lg border border-input" />
           </div>
-          <span className="mb-0.5 inline-block h-6 w-18 shrink-0" aria-hidden />
+          <div className="ms-auto flex h-7 min-w-[11.5rem] shrink-0 items-center justify-end gap-1.5">
+            <div className="size-7 rounded-full border border-input" />
+            <div className="h-7 w-20 rounded-full border border-input" />
+            <div className="h-7 w-24 rounded-full border border-input" />
+          </div>
+        </header>
+        <div data-page-scroll="" className={cn('flex flex-col gap-4', PAGE_SCROLL_PAD)}>
+          <div {...skeletonBlockProps('kpi')}>
+            <KpiStrip
+              loading
+              items={ORDERS_KPI_PLACEHOLDERS}
+              leading={<PeriodSelect value="7d" onChange={() => undefined} />}
+            />
+          </div>
+          <Card className="overflow-hidden p-0">
+            <div
+              {...skeletonBlockProps('table')}
+              className="flex min-h-11 shrink-0 flex-col gap-1.5 border-b border-surface-border-subtle bg-card px-2 py-1.5 md:flex-row md:items-center md:gap-1 md:py-0"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-1">
+                {[56, 72, 64, 80, 48].map((w, i) => (
+                  <div key={i} className="h-7 rounded-lg border border-input" style={{ width: w }} />
+                ))}
+              </div>
+              <div className="ms-auto h-7 w-56 rounded-lg border border-input" />
+            </div>
+            <SkeletonTable
+              rows={10}
+              columnWidths={['40px', '18%', '14%', '12%', '12%', '12%', '10%', '10%', '72px']}
+              cellKinds={['icon', 'medium', 'short', 'short', 'short', 'money', 'short', 'badge', 'icon']}
+              rowHeight={40}
+              className="rounded-none shadow-none"
+            />
+          </Card>
         </div>
-      ))}
-    </div>
+      </div>
+    </Root>
   )
 }
 
 /** Expédition: sticky header + PAGE_SCROLL_PAD body (same as StickyTableShell). */
 export function ExpeditionPageSkeleton() {
+  const nullCounters = {
+    toPrint: null,
+    toScan: null,
+    ready: null,
+    sent: null,
+    handed: null,
+  }
   return (
     <Root className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <div className="shrink-0 border-b border-surface-border-subtle bg-surface-1">
         <HeaderRow start={[120]} actions={[160, 28, 144]} />
       </div>
       <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto', PAGE_SCROLL_PAD)}>
-        <KpiStripFrame cells={5} />
+        <div {...skeletonBlockProps('kpi')}>
+          <ExpeditionPipeline
+            values={nullCounters}
+            amounts={nullCounters}
+            active={null}
+            onPick={() => undefined}
+          />
+        </div>
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
           <Card className="overflow-hidden p-0">
             <div className="flex h-11 items-center border-b border-surface-border-subtle px-4">
@@ -455,7 +544,10 @@ export function ExpeditionPageSkeleton() {
             </div>
           </Card>
           <Card className="overflow-hidden p-0">
-            <div className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4">
+            <div
+              {...skeletonBlockProps('table')}
+              className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4"
+            >
               {[104, 72, 72, 56].map((w, i) => (
                 <SkeletonBar key={i} width={w} />
               ))}
@@ -484,9 +576,14 @@ export function ReturnsPageSkeleton() {
         <HeaderRow start={[]} actions={[104]} />
       </div>
       <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto', PAGE_SCROLL_PAD)}>
-        <KpiStripFrame cells={4} />
+        <div {...skeletonBlockProps('kpi')}>
+          <KpiStrip loading items={RETURNS_KPI_PLACEHOLDERS} />
+        </div>
         <Card className="overflow-hidden p-0">
-          <div className="flex min-h-11 items-center gap-1 border-b border-surface-border-subtle bg-card px-2">
+          <div
+            {...skeletonBlockProps('table')}
+            className="flex min-h-11 items-center gap-1 border-b border-surface-border-subtle bg-card px-2"
+          >
             <div className="flex min-w-0 flex-1 items-center gap-6 px-2">
               {[40, 80, 72, 72, 56].map((w, i) => (
                 <SkeletonBar key={i} width={w} />
@@ -516,9 +613,14 @@ export function ExpeditionLotParcelsSkeleton() {
         <HeaderRow start={[96, 120, 88]} actions={[112, 128]} />
       </div>
       <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto', PAGE_SCROLL_PAD)}>
-        <KpiStripFrame cells={4} />
+        <div {...skeletonBlockProps('kpi')}>
+          <KpiStrip loading items={LOT_KPI_PLACEHOLDERS} />
+        </div>
         <Card className="overflow-hidden p-0">
-          <div className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4">
+          <div
+            {...skeletonBlockProps('table')}
+            className="flex h-11 items-center gap-6 border-b border-surface-border-subtle px-4"
+          >
             {[40, 72, 64, 64, 72, 88].map((w, i) => (
               <SkeletonBar key={i} width={w} />
             ))}
@@ -719,12 +821,14 @@ export function AnalyticsHubSkeleton() {
   )
 }
 
-/** Produits › Stock — onglets + en-tête + 4 KPI + filtres + tableau 9 colonnes. */
 /** Stock body under workspace tabs (title + KPI + table + pagination footer). */
 export function StockInventoryBodySkeleton() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden">
-      <div className="mb-3 flex shrink-0 flex-wrap items-start justify-between gap-3">
+      <div
+        {...skeletonBlockProps('header')}
+        className="mb-3 flex shrink-0 flex-wrap items-start justify-between gap-3"
+      >
         <div className="space-y-2 pt-1">
           <SkeletonBar value width={160} />
           <SkeletonBar width={280} className="max-w-full" />
@@ -735,7 +839,7 @@ export function StockInventoryBodySkeleton() {
           <Field className="h-9 w-24" />
         </div>
       </div>
-      <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
+      <div {...skeletonBlockProps('kpi')} className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Card key={i} className="px-3 py-2.5">
             <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
@@ -744,7 +848,10 @@ export function StockInventoryBodySkeleton() {
         ))}
       </div>
       <Card className="min-h-0 flex-1 overflow-hidden p-0">
-        <div className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle px-3 py-2.5">
+        <div
+          {...skeletonBlockProps('table')}
+          className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle px-3 py-2.5"
+        >
           <Field className="h-9 min-w-[200px] flex-1" />
           <Field className="h-8 w-32" />
           <Field className="h-8 w-28" />
@@ -771,20 +878,14 @@ export function StockInventoryBodySkeleton() {
   )
 }
 
-export function StockInventorySkeleton() {
-  return (
-    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      <SkeletonTabs count={4} />
-      <StockInventoryBodySkeleton />
-    </Root>
-  )
-}
-
 /** Stock › Mouvements — day-grouped history (header + chips + rows). */
 export function StockMovementsSkeleton() {
   return (
-    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <div
+        {...skeletonBlockProps('header')}
+        className="flex shrink-0 items-center justify-between gap-3"
+      >
         <SkeletonBar value width={180} />
         <Field className="h-8 w-28" />
       </div>
@@ -795,7 +896,10 @@ export function StockMovementsSkeleton() {
       </div>
       <SkeletonBar width={220} />
       <Card className="min-h-0 flex-1 overflow-hidden p-0">
-        <div className="border-b border-surface-border-subtle px-3 py-2">
+        <div
+          {...skeletonBlockProps('table')}
+          className="border-b border-surface-border-subtle px-3 py-2"
+        >
           <SkeletonBar width={100} />
         </div>
         {Array.from({ length: 8 }).map((_, i) => (
@@ -814,15 +918,41 @@ export function StockMovementsSkeleton() {
           </div>
         ))}
       </Card>
+    </div>
+  )
+}
+
+/**
+ * Produits › Stock — same root pad as StockWorkspacePage (AppShell does not pad this route).
+ * Route skeleton === page frame; in-page body skeleton keeps the same coordinates.
+ */
+export function StockWorkspaceSkeleton({
+  body = 'inventory',
+}: {
+  body?: 'inventory' | 'movements'
+}) {
+  return (
+    <Root className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1 px-3 pt-3 sm:px-4 sm:pt-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <div {...skeletonBlockProps('tabs')} className="shrink-0">
+          <SkeletonTabs count={4} />
+        </div>
+        {body === 'movements' ? <StockMovementsSkeleton /> : <StockInventoryBodySkeleton />}
+      </div>
     </Root>
   )
+}
+
+/** @deprecated Prefer StockWorkspaceSkeleton (includes workspace pad + tabs). */
+export function StockInventorySkeleton() {
+  return <StockWorkspaceSkeleton body="inventory" />
 }
 
 /** Catalogue body under workspace tabs (4 KPI + filter + table). */
 export function CatalogBodySkeleton() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      <Card className="shrink-0 overflow-hidden p-0">
+      <Card {...skeletonBlockProps('kpi')} className="shrink-0 overflow-hidden p-0">
         <div className="grid grid-cols-2 divide-x divide-surface-border-subtle lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="space-y-2 px-4 py-3">
@@ -833,10 +963,22 @@ export function CatalogBodySkeleton() {
         </div>
       </Card>
       <Card className="min-h-0 flex-1 overflow-hidden p-0">
-        <div className="flex h-11 items-center gap-2 border-b border-surface-border-subtle px-3">
-          <Field className="h-8 min-w-[12rem] flex-1" />
-          <Field className="h-8 w-32" />
-          <Field className="h-8 w-28" />
+        {/* Same chrome as ProductsPage stickyAddon: view pills + search/filters. */}
+        <div
+          {...skeletonBlockProps('table')}
+          className="flex flex-col gap-0 border-b border-surface-border-subtle bg-card"
+        >
+          <div className="flex flex-col gap-2 px-3 py-2">
+            <div className="flex h-8 items-center gap-1.5">
+              {[48, 56, 48, 64, 40, 72].map((w, i) => (
+                <div key={i} className="h-7 rounded-full border border-input" style={{ width: w }} />
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Field className="h-8 w-[16.25rem] min-w-[180px]" />
+              <Field className="h-8 w-24" />
+            </div>
+          </div>
         </div>
         <SkeletonTable
           rows={8}
@@ -850,11 +992,14 @@ export function CatalogBodySkeleton() {
   )
 }
 
-/** Produits › Catalogue — titre + onglets + 4 KPI + tableau produits. */
+/** Produits › Catalogue — same root pad as CatalogWorkspacePage. */
 export function CatalogWorkspaceSkeleton() {
   return (
-    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      <div className="flex h-9 shrink-0 items-center justify-between gap-3">
+    <Root className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-1 px-3 pt-3 sm:px-4 sm:pt-4">
+      <div
+        {...skeletonBlockProps('header')}
+        className="mb-3 flex h-9 shrink-0 items-center justify-between gap-3"
+      >
         <div className="flex min-w-0 items-baseline gap-2">
           <SkeletonBar value width={120} />
           <SkeletonBar width={72} className="h-4" />
@@ -864,22 +1009,31 @@ export function CatalogWorkspaceSkeleton() {
           <Field className="h-8 w-28" />
         </div>
       </div>
-      <SkeletonTabs count={6} />
-      <CatalogBodySkeleton />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <div {...skeletonBlockProps('tabs')}>
+          <SkeletonTabs count={6} />
+        </div>
+        <CatalogBodySkeleton />
+      </div>
     </Root>
   )
 }
 
-/** Produits › Achats — onglets + actions + 4 KPI + tableau fournisseurs. */
+/** Produits › Achats — same root pad as PurchasingWorkspacePage. */
 export function PurchasingWorkspaceSkeleton() {
   return (
-    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      <SkeletonTabs count={2} />
-      <div className="flex flex-wrap items-center justify-end gap-2">
+    <Root className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
+      <div {...skeletonBlockProps('tabs')}>
+        <SkeletonTabs count={2} />
+      </div>
+      <div
+        {...skeletonBlockProps('header')}
+        className="flex flex-wrap items-center justify-end gap-2"
+      >
         <Field className="h-8 w-36" />
         <Field className="h-8 w-28" />
       </div>
-      <Card className="overflow-hidden p-0">
+      <Card {...skeletonBlockProps('kpi')} className="overflow-hidden p-0">
         <div className="grid grid-cols-2 sm:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div
@@ -893,7 +1047,10 @@ export function PurchasingWorkspaceSkeleton() {
         </div>
       </Card>
       <Card className="min-h-0 flex-1 overflow-hidden p-0">
-        <div className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle p-4">
+        <div
+          {...skeletonBlockProps('table')}
+          className="flex flex-wrap items-center gap-2 border-b border-surface-border-subtle p-4"
+        >
           <Field className="h-9 min-w-[12rem] flex-1" />
           <Field className="h-8 w-32" />
           <Field className="h-8 w-28" />

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react'
 
 import { cn } from '../cn'
 import { surface } from '../theme/tokens'
@@ -32,13 +32,18 @@ export function SurfaceCard({
   className,
   flat = false,
   subtle = false,
+  ...rest
 }: {
   children: ReactNode
   className?: string
   flat?: boolean
   /** Inner tile: radius 12, surface-secondary, no shadow. */
   subtle?: boolean
-}) {
+} & Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'className'>) {
   const base = subtle ? surface.cardSubtle : flat ? surface.cardFlat : surface.card
-  return <div className={cn(base, className)}>{children}</div>
+  return (
+    <div className={cn(base, className)} {...rest}>
+      {children}
+    </div>
+  )
 }

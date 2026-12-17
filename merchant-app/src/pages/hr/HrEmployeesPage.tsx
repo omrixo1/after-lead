@@ -12,7 +12,6 @@ import {
   EmptyState,
   IndexTable as DataTable,
   SkeletonBar,
-  SkeletonKpi,
   SkeletonTable,
   toast,
   type DataTableColumn,
@@ -344,7 +343,10 @@ export function HrEmployeesPage() {
     <div className="flex h-full min-h-0 flex-1 flex-col bg-surface-1">
       <HrMockBanner />
       <div className={cn('shrink-0 space-y-3 pb-3 pt-4', PAGE_GUTTER_X)}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div
+          data-skeleton-block="header"
+          className="flex flex-wrap items-start justify-between gap-3"
+        >
           <div className="min-w-0">
             <h1 className="text-heading-lg text-content">{t('hr.employees.title')}</h1>
             <p className="mt-0.5 text-body-sm text-content-secondary">
@@ -357,26 +359,35 @@ export function HrEmployeesPage() {
           </Button>
         </div>
 
-        {showSkeleton ? (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <SkeletonKpi key={i} />
-            ))}
-          </div>
-        ) : (
-          <KpiStrip items={kpiItems} aria-label={t('hr.employees.title')} />
-        )}
+        <div data-skeleton-block="kpi">
+          <KpiStrip
+            loading={showSkeleton}
+            items={
+              showSkeleton
+                ? [
+                    { key: 'a', label: '\u00a0', value: 0 },
+                    { key: 'b', label: '\u00a0', value: 0 },
+                    { key: 'c', label: '\u00a0', value: 0 },
+                    { key: 'd', label: '\u00a0', value: 0 },
+                  ]
+                : kpiItems
+            }
+            aria-label={t('hr.employees.title')}
+          />
+        </div>
 
-        <AnimatedTabs
-          value={tab}
-          onChange={(v) => setTab(v as EmpTab)}
-          items={[
-            { id: 'active', label: t('hr.employees.tab.active'), count: counts.active },
-            { id: 'onLeave', label: t('hr.employees.tab.onLeave'), count: counts.onLeave },
-            { id: 'left', label: t('hr.employees.tab.left'), count: counts.left },
-            { id: 'all', label: t('hr.employees.tab.all'), count: counts.all },
-          ]}
-        />
+        <div data-skeleton-block="tabs">
+          <AnimatedTabs
+            value={tab}
+            onChange={(v) => setTab(v as EmpTab)}
+            items={[
+              { id: 'active', label: t('hr.employees.tab.active'), count: counts.active },
+              { id: 'onLeave', label: t('hr.employees.tab.onLeave'), count: counts.onLeave },
+              { id: 'left', label: t('hr.employees.tab.left'), count: counts.left },
+              { id: 'all', label: t('hr.employees.tab.all'), count: counts.all },
+            ]}
+          />
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[200px] flex-1">
@@ -435,7 +446,11 @@ export function HrEmployeesPage() {
 
       <div className={cn('min-h-0 flex-1 overflow-auto pb-8', PAGE_GUTTER_X)}>
         {showSkeleton ? (
-          <div className="rounded-xl border border-surface-border bg-surface-2 p-3" aria-busy="true">
+          <div
+            data-skeleton-block="table"
+            className="rounded-xl border border-surface-border bg-surface-2 p-3"
+            aria-busy="true"
+          >
             <SkeletonBar width="40%" className="mb-3 !h-4" />
             <SkeletonTable rows={8} columns={6} />
           </div>
@@ -446,7 +461,10 @@ export function HrEmployeesPage() {
             className="border-0 bg-transparent p-0 shadow-none"
           />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2">
+          <div
+            data-skeleton-block="table"
+            className="overflow-hidden rounded-xl border border-surface-border bg-surface-2"
+          >
             <DataTable
               columns={columns}
               rows={filtered}

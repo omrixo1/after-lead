@@ -1,16 +1,21 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 let host: HTMLDivElement
 let root: Root
 
+function wrap(node: ReactNode) {
+  return <TooltipProvider delayDuration={0}>{node}</TooltipProvider>
+}
+
 function paint(pathname: string, search = '') {
   act(() => {
-    root.render(<RouteSkeleton pathname={pathname} search={search} />)
+    root.render(wrap(<RouteSkeleton pathname={pathname} search={search} />))
   })
   return host.innerHTML
 }

@@ -5201,12 +5201,14 @@ export function OrdersRichPage() {
 
   return (
     <PageShell className={cn(dt.primary, 'h-auto min-h-0 gap-4 overflow-visible p-0')} style={dtFont}>
-      <KpiStrip
-        items={orderKpiItems}
-        leading={kpiLeading}
-        loading={kpiLoading}
-        aria-label={t('orders.kpi.strip')}
-      />
+      <div data-skeleton-block="kpi">
+        <KpiStrip
+          items={orderKpiItems}
+          leading={kpiLeading}
+          loading={kpiLoading}
+          aria-label={t('orders.kpi.strip')}
+        />
+      </div>
       <OrdersHeaderActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
         <ResponsiveHeaderActions
           primary={
@@ -5275,6 +5277,7 @@ export function OrdersRichPage() {
         {/* Status pills + search/filters — lives in the same sticky chrome as the column header */}
         <div
           ref={toolbarRowRef}
+          data-skeleton-block="table"
           className="flex min-h-11 shrink-0 flex-col gap-1.5 border-b border-surface-border-subtle bg-card px-2 py-1.5 md:flex-row md:items-center md:gap-1 md:py-0"
         >
           <div className="relative flex min-w-0 w-full items-center gap-1 md:flex-1">

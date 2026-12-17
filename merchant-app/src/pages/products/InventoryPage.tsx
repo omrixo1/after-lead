@@ -815,7 +815,10 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       style={dtFont}
       padded={false}
     >
-      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
+      <div
+        data-skeleton-block="header"
+        className="mb-3 flex shrink-0 flex-wrap items-start justify-between gap-3"
+      >
         <div>
           <h1 className={cn('text-page-title', dt.primary)}>
             {mode === 'counts'
@@ -946,7 +949,10 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         </div>
       ) : null}
 
-      <div className={cn('mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4', stockFilter === 'qc' && 'hidden')}>
+      <div
+        data-skeleton-block="kpi"
+        className={cn('mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4', stockFilter === 'qc' && 'hidden')}
+      >
         {(
           [
             { label: t('products.inventory.kpi.products'), value: stats?.trackedProducts ?? '—', hint: null as string | null },
@@ -992,6 +998,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 toolbar={
                   <div
                     ref={chrome.toolbarRowRef}
+                    data-skeleton-block="table"
                     className={cn('flex flex-wrap items-center gap-2 px-3 py-2.5', tableToolbarBorder)}
                   >
                     <span className={cn('text-body-sm', dt.secondary)}>
@@ -1061,7 +1068,11 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             <StickyChromeFrame
               chrome={chrome}
               toolbar={
-                <div ref={chrome.toolbarRowRef} className={cn('px-3 py-2.5', tableToolbarBorder)}>
+                <div
+                  ref={chrome.toolbarRowRef}
+                  data-skeleton-block="table"
+                  className={cn('px-3 py-2.5', tableToolbarBorder)}
+                >
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-[200px] flex-1">
                       <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />

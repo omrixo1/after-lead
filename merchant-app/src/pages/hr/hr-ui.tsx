@@ -16,9 +16,11 @@ export function HrPageSkeleton() {
       className={cn(skeletonRootClass, 'flex h-full min-h-0 flex-1 flex-col bg-surface-1')}
     >
       <div className={cn('shrink-0 space-y-3', PAGE_GUTTER_X, 'pt-4')}>
-        <SkeletonBar width="28%" className="!h-6" />
-        <SkeletonBar width="48%" className="!h-3" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div data-skeleton-block="header" className="space-y-1">
+          <SkeletonBar width="28%" className="!h-6" />
+          <SkeletonBar width="48%" className="!h-3" />
+        </div>
+        <div data-skeleton-block="kpi" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
@@ -29,10 +31,15 @@ export function HrPageSkeleton() {
             </div>
           ))}
         </div>
-        <SkeletonBar width="60%" className="!h-8" />
+        <div data-skeleton-block="tabs">
+          <SkeletonBar width="60%" className="!h-8" />
+        </div>
       </div>
       <div className={cn('min-h-0 flex-1 pt-4', PAGE_GUTTER_X)}>
-        <div className="rounded-xl border border-surface-border-subtle bg-card p-3">
+        <div
+          data-skeleton-block="table"
+          className="rounded-xl border border-surface-border-subtle bg-card p-3"
+        >
           <SkeletonTable rows={8} columns={6} />
         </div>
       </div>
