@@ -128,6 +128,8 @@ const KNOWN_APP_ROUTES = [
 const DEEP_LINK_WHITELIST = new Set<string>([
   // Redirect only → /app/hr/employees
   '/app/hr',
+  // Présence hidden until phase 3 — soft redirect to employees
+  '/app/hr/presence',
   // Redirect only (old « Vérification » bookmarks → orders list with the scan modal open).
   '/app/orders/verification',
   // Redirects only: the old « Expédier » and « Manifestes » pages were merged into « Expédition ».

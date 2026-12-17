@@ -150,12 +150,6 @@ export const HR_NAV: MerchantNavItem[] = [
     managersOnly: true,
   },
   {
-    id: 'hr.presence',
-    to: '/app/hr/presence',
-    labelKey: 'nav.hr.presence',
-    managersOnly: true,
-  },
-  {
     id: 'hr.payroll',
     to: '/app/hr/payroll',
     labelKey: 'nav.hr.payroll',

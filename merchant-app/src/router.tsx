@@ -30,7 +30,6 @@ import {
   loadHrPage,
   loadHrEmployeesPage,
   loadHrLeavesPage,
-  loadHrPresencePage,
   loadHrPayrollPage,
   loadHrSettingsPage,
   loadCalendarPage,
@@ -226,9 +225,6 @@ const HrEmployeesPage = lazy(() =>
   loadHrEmployeesPage().then((m) => ({ default: m.HrEmployeesPage })),
 )
 const HrLeavesPage = lazy(() => loadHrLeavesPage().then((m) => ({ default: m.HrLeavesPage })))
-const HrPresencePage = lazy(() =>
-  loadHrPresencePage().then((m) => ({ default: m.HrPresencePage })),
-)
 const HrPayrollPage = lazy(() => loadHrPayrollPage().then((m) => ({ default: m.HrPayrollPage })))
 const HrSettingsPage = lazy(() =>
   loadHrSettingsPage().then((m) => ({ default: m.HrSettingsPage })),
@@ -1095,11 +1091,7 @@ export const appRoutes: RouteObject[] = [
                   },
                   {
                     path: 'presence',
-                    element: (
-                      <LazyOutlet>
-                        <HrPresencePage />
-                      </LazyOutlet>
-                    ),
+                    element: <Navigate to="/app/hr/employees" replace />,
                   },
                   {
                     path: 'payroll',

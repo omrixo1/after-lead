@@ -51,6 +51,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
+import { KpiStrip, type KpiStripItem } from '@/components/charts'
 import { HrPayslipDrawer } from '@/pages/hr/HrPayslipDrawer'
 import { HrField, HrPageChrome, HrPayRegimeBadge, HrSection, hrInputClass } from '@/pages/hr/hr-ui'
 
@@ -100,57 +101,6 @@ function periodLabel(periodMonth: string, locale: string) {
 function currentPeriodMonth() {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
-function SummaryCard({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
-      <p className="truncate whitespace-nowrap text-body-sm text-content-secondary" title={label}>
-        {label}
-      </p>
-      <p className="mt-1 text-heading-md tabular-nums text-content">{value}</p>
-    </div>
-  )
-}
-
-function ModeSummaryCard({
-  label,
-  transfer,
-  cash,
-  cheque,
-  transferLabel,
-  cashLabel,
-  chequeLabel,
-}: {
-  label: string
-  transfer: string
-  cash: string
-  cheque: string
-  transferLabel: string
-  cashLabel: string
-  chequeLabel: string
-}) {
-  return (
-    <div className="rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
-      <p className="truncate whitespace-nowrap text-body-sm text-content-secondary" title={label}>
-        {label}
-      </p>
-      <ul className="mt-1 space-y-0.5 text-body-sm tabular-nums text-content">
-        <li className="flex justify-between gap-2 whitespace-nowrap">
-          <span className="text-content-secondary">{transferLabel}</span>
-          <span>{transfer}</span>
-        </li>
-        <li className="flex justify-between gap-2 whitespace-nowrap">
-          <span className="text-content-secondary">{cashLabel}</span>
-          <span>{cash}</span>
-        </li>
-        <li className="flex justify-between gap-2 whitespace-nowrap">
-          <span className="text-content-secondary">{chequeLabel}</span>
-          <span>{cheque}</span>
-        </li>
-      </ul>
-    </div>
-  )
 }
 
 function Phase2Button({ label }: { label: string }) {
@@ -391,6 +341,37 @@ function PayrollRunView({ runId }: { runId: string }) {
     [t],
   )
 
+  const runKpiItems = useMemo((): KpiStripItem[] => {
+    if (!data) return []
+    const by = data.summary.byPaymentMode
+    const modeTotal = by.TRANSFER + by.CASH + by.CHEQUE
+    return [
+      { key: 'gross', label: t('hr.payroll.kpi.gross'), value: money(t, data.summary.grossMillimes) },
+      {
+        key: 'salaried',
+        label: t('hr.payroll.kpi.salaried'),
+        value: money(t, data.summary.salariedNetMillimes),
+      },
+      {
+        key: 'prestataires',
+        label: t('hr.payroll.kpi.prestataires'),
+        value: money(t, data.summary.prestataireNetMillimes),
+      },
+      {
+        key: 'employer',
+        label: t('hr.payroll.kpi.employer'),
+        value: money(t, data.summary.employerChargesMillimes),
+      },
+      { key: 'net', label: t('hr.payroll.kpi.net'), value: money(t, data.summary.netMillimes) },
+      {
+        key: 'byMode',
+        label: t('hr.payroll.kpi.byMode'),
+        value: money(t, modeTotal),
+        definition: `${t('hr.payroll.mode.TRANSFER')}: ${millimesToLabel(by.TRANSFER)} · ${t('hr.payroll.mode.CASH')}: ${millimesToLabel(by.CASH)} · ${t('hr.payroll.mode.CHEQUE')}: ${millimesToLabel(by.CHEQUE)}`,
+      },
+    ]
+  }, [data, t])
+
   if (isPending && !data) {
     return (
       <HrPageChrome title={t('hr.payroll.title')}>
@@ -420,31 +401,7 @@ function PayrollRunView({ runId }: { runId: string }) {
         </div>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <SummaryCard label={t('hr.payroll.kpi.gross')} value={money(t, data.summary.grossMillimes)} />
-        <SummaryCard
-          label={t('hr.payroll.kpi.salaried')}
-          value={money(t, data.summary.salariedNetMillimes)}
-        />
-        <SummaryCard
-          label={t('hr.payroll.kpi.prestataires')}
-          value={money(t, data.summary.prestataireNetMillimes)}
-        />
-        <SummaryCard
-          label={t('hr.payroll.kpi.employer')}
-          value={money(t, data.summary.employerChargesMillimes)}
-        />
-        <SummaryCard label={t('hr.payroll.kpi.net')} value={money(t, data.summary.netMillimes)} />
-        <ModeSummaryCard
-          label={t('hr.payroll.kpi.byMode')}
-          transferLabel={t('hr.payroll.mode.TRANSFER')}
-          cashLabel={t('hr.payroll.mode.CASH')}
-          chequeLabel={t('hr.payroll.mode.CHEQUE')}
-          transfer={money(t, data.summary.byPaymentMode.TRANSFER)}
-          cash={money(t, data.summary.byPaymentMode.CASH)}
-          cheque={money(t, data.summary.byPaymentMode.CHEQUE)}
-        />
-      </div>
+      <KpiStrip items={runKpiItems} aria-label={t('hr.payroll.runTitle', { month })} />
 
       {data.lockedByName && data.lockedAt ? (
         <p className="text-body-sm text-content-secondary">
@@ -833,6 +790,17 @@ export function HrPayrollPage() {
   )
 }
 
+const RUN_STATUS_FILTERS = [
+  'ALL',
+  'DRAFT',
+  'CALCULATED',
+  'VERIFIED',
+  'VALIDATED',
+  'PAID',
+] as const
+
+type RunStatusFilter = (typeof RUN_STATUS_FILTERS)[number]
+
 /** List body without a second chrome (parent already painted the header). */
 function PayrollListEmbedded() {
   const { token } = useAuth()
@@ -842,6 +810,7 @@ function PayrollListEmbedded() {
   const { t, locale } = useI18n()
   const adapter = useMemo(() => getHrAdapter(token), [token])
   const [period, setPeriod] = useState(currentPeriodMonth())
+  const [statusFilter, setStatusFilter] = useState<RunStatusFilter>('ALL')
 
   const runsKey = useMemo(
     () => (scope ? queryKeys.hr.payrollRuns(scope) : null),
@@ -916,6 +885,40 @@ function PayrollListEmbedded() {
     [t, locale],
   )
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<RunStatusFilter, number> = {
+      ALL: runs?.length ?? 0,
+      DRAFT: 0,
+      CALCULATED: 0,
+      VERIFIED: 0,
+      VALIDATED: 0,
+      PAID: 0,
+    }
+    for (const r of runs ?? []) {
+      counts[r.status] += 1
+    }
+    return counts
+  }, [runs])
+
+  const filteredRuns = useMemo(() => {
+    if (!runs) return []
+    if (statusFilter === 'ALL') return runs
+    return runs.filter((r) => r.status === statusFilter)
+  }, [runs, statusFilter])
+
+  const statusTabItems = useMemo(
+    () =>
+      RUN_STATUS_FILTERS.map((id) => ({
+        id,
+        label:
+          id === 'ALL'
+            ? t('hr.payroll.filter.all')
+            : t(runStatusKey(id)),
+        count: statusCounts[id],
+      })),
+    [t, statusCounts],
+  )
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -946,22 +949,33 @@ function PayrollListEmbedded() {
           </Button>
         )}
       </div>
-      <HrSection>
-        {isPending && !runs ? (
-          <SkeletonTable rows={5} columns={7} />
-        ) : !runs?.length ? (
-          <EmptyState icon={Wallet} title={t('hr.payroll.emptyRuns')} />
-        ) : (
+
+      <AnimatedTabs
+        variant="underline"
+        ariaLabel={t('hr.payroll.col.status')}
+        value={statusFilter}
+        onChange={(id) => setStatusFilter(id as RunStatusFilter)}
+        items={statusTabItems}
+      />
+
+      {isPending && !runs ? (
+        <SkeletonTable rows={5} columns={7} />
+      ) : !runs?.length ? (
+        <EmptyState icon={Wallet} title={t('hr.payroll.emptyRuns')} />
+      ) : filteredRuns.length === 0 ? (
+        <EmptyState icon={Wallet} title={t('hr.payroll.emptyRuns')} />
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2">
           <DataTable
-            rows={runs}
+            rows={filteredRuns}
             columns={columns}
             rowKey={(r) => r.id}
             pageSize={24}
             onRowClick={(r) => navigate(`/app/hr/payroll/${r.id}`)}
             aria-label={t('hr.payroll.title')}
           />
-        )}
-      </HrSection>
+        </div>
+      )}
     </>
   )
 }
