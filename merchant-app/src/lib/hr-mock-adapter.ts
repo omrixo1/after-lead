@@ -489,7 +489,7 @@ export function createHrMockAdapter(): HrAdapter {
       leaveTypeKey: 'annual',
       startDate: '2026-12-20',
       endDate: '2026-12-24',
-      days: 3,
+      days: 4,
       status: 'PENDING',
       reason: 'Vacances de fin d’année',
       createdAt: new Date().toISOString(),

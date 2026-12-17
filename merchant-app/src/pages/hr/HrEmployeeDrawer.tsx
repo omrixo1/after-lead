@@ -788,7 +788,7 @@ export function HrEmployeeDrawer({
         <div className="grid grid-cols-2 gap-x-4">
           <ReadRow
             label={t('hr.employees.headOfHousehold')}
-            value={draft.isHeadOfHousehold ? t('hr.employees.active') : '—'}
+            value={draft.isHeadOfHousehold ? t('hr.common.yes') : t('hr.common.no')}
           />
           <ReadRow label={t('hr.employees.children')} value={String(draft.childrenCount)} />
         </div>

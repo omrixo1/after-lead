@@ -12,6 +12,8 @@ export const HR_I18N = {
     'hr.mockBanner': 'Mode démo — données locales, aucune écriture en base.',
     'hr.money': '{amount} TND',
     'hr.currency': 'TND',
+    'hr.common.yes': 'Oui',
+    'hr.common.no': 'Non',
 
     'hr.employees.title': 'Employés',
     'hr.employees.subtitle': 'Annuaire RH, contrats et salaires de base.',
@@ -462,6 +464,8 @@ export const HR_I18N = {
     'hr.mockBanner': 'Demo mode — local data only, no database writes.',
     'hr.money': '{amount} TND',
     'hr.currency': 'TND',
+    'hr.common.yes': 'Yes',
+    'hr.common.no': 'No',
 
     'hr.employees.title': 'Employees',
     'hr.employees.subtitle': 'HR directory, contracts and base salaries.',
@@ -911,6 +915,8 @@ export const HR_I18N = {
     'hr.mockBanner': 'وضع تجريبي — بيانات محلية فقط، بدون كتابة في قاعدة البيانات.',
     'hr.money': '{amount} د.ت',
     'hr.currency': 'د.ت',
+    'hr.common.yes': 'نعم',
+    'hr.common.no': 'لا',
 
     'hr.employees.title': 'الموظفون',
     'hr.employees.subtitle': 'دليل الموارد البشرية والعقود والرواتب الأساسية.',
