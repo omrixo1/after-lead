@@ -6,11 +6,13 @@ import {
   EmptyState,
   IndexTable as DataTable,
   SkeletonTable,
+  StatusBadge,
   toast,
   type DataTableColumn,
 } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { DatePicker } from '@/components/ui/date-picker'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { formatHrDate } from '@/lib/hr-format'
@@ -20,7 +22,6 @@ import type { CreateHrLeaveRequestInput, HrLeaveBalance, HrLeaveRequest } from '
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { cn } from '@/lib/utils'
 
 import { HrField, HrPageChrome, HrSection, hrInputClass } from '@/pages/hr/hr-ui'
 
@@ -70,16 +71,16 @@ function LeaveStatusBadge({ status }: { status: HrLeaveRequest['status'] }) {
   const { t } = useI18n()
   const tone =
     status === 'APPROVED'
-      ? 'bg-success-soft text-success-strong'
+      ? ('success' as const)
       : status === 'REJECTED'
-        ? 'bg-critical-soft text-critical-strong'
+        ? ('critical' as const)
         : status === 'PENDING'
-          ? 'bg-caution-soft text-caution-strong'
-          : 'bg-surface-secondary text-content-secondary'
+          ? ('caution' as const)
+          : ('neutral' as const)
   return (
-    <span className={cn('inline-flex h-5 items-center rounded-full px-2 text-label-sm font-medium', tone)}>
+    <StatusBadge tone={tone} muted={status === 'CANCELLED'}>
       {t(hrLeaveStatusKey(status))}
-    </span>
+    </StatusBadge>
   )
 }
 
@@ -335,19 +336,15 @@ export function HrLeavesPage() {
             </HrField>
             <div className="grid grid-cols-2 gap-3">
               <HrField label={t('hr.leaves.from')}>
-                <input
-                  className={hrInputClass()}
-                  type="date"
+                <DatePicker
                   value={draft.startDate}
-                  onChange={(e) => setDraft((d) => ({ ...d, startDate: e.target.value }))}
+                  onChange={(v) => setDraft((d) => ({ ...d, startDate: v }))}
                 />
               </HrField>
               <HrField label={t('hr.leaves.to')}>
-                <input
-                  className={hrInputClass()}
-                  type="date"
+                <DatePicker
                   value={draft.endDate}
-                  onChange={(e) => setDraft((d) => ({ ...d, endDate: e.target.value }))}
+                  onChange={(v) => setDraft((d) => ({ ...d, endDate: v }))}
                 />
               </HrField>
             </div>

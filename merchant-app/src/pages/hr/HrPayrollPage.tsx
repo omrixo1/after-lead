@@ -19,12 +19,14 @@ import {
   EmptyState,
   IndexTable as DataTable,
   SkeletonTable,
+  StatusBadge,
   toast,
   type DataTableColumn,
 } from '@afterlead/ui'
 
 import { canViewHrPayroll } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { DatePicker } from '@/components/ui/date-picker'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { MonthPeriodPicker, formatMonthPeriodLabel } from '@/components/ui/period-picker'
@@ -66,28 +68,23 @@ function runStatusKey(s: HrPayrollRunStatus): MessageKey {
 function runStatusTone(s: HrPayrollRunStatus) {
   switch (s) {
     case 'PAID':
-      return 'bg-success-soft text-success-strong'
+      return 'success' as const
     case 'VALIDATED':
-      return 'bg-primary/10 text-primary'
+      return 'info' as const
     case 'VERIFIED':
     case 'CALCULATED':
-      return 'bg-caution-soft text-caution-strong'
+      return 'caution' as const
     default:
-      return 'bg-surface-secondary text-content-secondary'
+      return 'neutral' as const
   }
 }
 
 function RunStatusBadge({ status }: { status: HrPayrollRunStatus }) {
   const { t } = useI18n()
   return (
-    <span
-      className={cn(
-        'inline-flex h-5 items-center rounded-full px-2 text-label-sm font-medium',
-        runStatusTone(status),
-      )}
-    >
+    <StatusBadge tone={runStatusTone(status)} muted={status === 'DRAFT'}>
       {t(runStatusKey(status))}
-    </span>
+    </StatusBadge>
   )
 }
 
@@ -603,12 +600,7 @@ function PayrollRunView({ runId }: { runId: string }) {
           />
           <ModalBody className="space-y-3">
             <HrField label={t('hr.payroll.paidDate')}>
-              <input
-                type="date"
-                className={hrInputClass()}
-                value={paidAt}
-                onChange={(e) => setPaidAt(e.target.value)}
-              />
+              <DatePicker value={paidAt} onChange={setPaidAt} />
             </HrField>
             <HrField label={t('hr.payroll.paymentMode')}>
               <select

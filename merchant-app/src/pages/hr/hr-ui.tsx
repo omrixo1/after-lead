@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import { CalendarClock } from 'lucide-react'
-import { EmptyState, SkeletonBar, SkeletonTable, skeletonRootClass } from '@afterlead/ui'
+import { EmptyState, SkeletonBar, SkeletonTable, StatusBadge, skeletonRootClass } from '@afterlead/ui'
 
 import { HR_USE_MOCK } from '@/lib/hr-features'
 import { hrPayRegimeKey } from '@/lib/hr-format'
@@ -170,18 +170,12 @@ export function HrStatusPill({
   inactiveLabel: string
 }) {
   return (
-    <span
-      className={cn(
-        'inline-flex h-5 items-center rounded-full px-2 text-label-sm font-medium',
-        active
-          ? 'bg-success-soft text-success-strong'
-          : 'bg-surface-secondary text-content-secondary',
-      )}
-    >
+    <StatusBadge tone={active ? 'success' : 'neutral'} muted={!active}>
       {active ? activeLabel : inactiveLabel}
-    </span>
+    </StatusBadge>
   )
 }
+
 
 function payRegimeTone(r: HrPayRegime) {
   switch (r) {
