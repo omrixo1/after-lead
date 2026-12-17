@@ -47,6 +47,53 @@ export function hrSeniorityMonths(startDate: string, now = new Date()): number {
   )
 }
 
+/** « 1 an 11 mois », « 2 ans », « 3 mois » — grammar-aware via i18n keys. */
+export function formatHrSeniority(
+  t: (key: MessageKey, vars?: Record<string, string | number>) => string,
+  startDate: string,
+  now = new Date(),
+): string {
+  const months = hrSeniorityMonths(startDate, now)
+  const years = Math.floor(months / 12)
+  const rem = months % 12
+  if (years <= 0) {
+    return t(rem === 1 ? 'hr.employees.seniorityMonthOne' : 'hr.employees.seniorityMonths', {
+      months: rem,
+    })
+  }
+  if (rem === 0) {
+    return t(years === 1 ? 'hr.employees.seniorityYearOnlyOne' : 'hr.employees.seniorityYearOnly', {
+      years,
+    })
+  }
+  return t(
+    years === 1 ? 'hr.employees.seniorityYearsOne' : 'hr.employees.seniorityYears',
+    { years, months: rem },
+  )
+}
+
+/** Short badge label for list rows (CIVP not the long legal name). */
+export function hrContractShortKey(c: HrContractType): MessageKey {
+  if (c === 'CIVP') return 'hr.contract.short.CIVP'
+  if (c === 'INTERNSHIP') return 'hr.contract.short.INTERNSHIP'
+  return hrContractKey(c)
+}
+
+/** Days until endDate; null if open-ended / invalid. */
+export function hrDaysUntil(endDate: string | null | undefined, now = new Date()): number | null {
+  if (!endDate) return null
+  const end = /^\d{4}-\d{2}-\d{2}/.test(endDate)
+    ? new Date(
+        Number(endDate.slice(0, 4)),
+        Number(endDate.slice(5, 7)) - 1,
+        Number(endDate.slice(8, 10)),
+      )
+    : new Date(endDate)
+  if (Number.isNaN(end.getTime())) return null
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.ceil((end.getTime() - startOfToday.getTime()) / 86_400_000)
+}
+
 export function millimesToLabel(millimes: number) {
   const n = (Number(millimes) || 0) / 1000
   return new Intl.NumberFormat('fr-TN', {

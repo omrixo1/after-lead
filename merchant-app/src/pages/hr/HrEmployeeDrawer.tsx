@@ -19,9 +19,11 @@ import {
 import {
   ChevronDown,
   ChevronUp,
+  Copy,
   ExternalLink,
   MessageCircle,
   Minus,
+  Pencil,
   Phone,
   Plus,
   X,
@@ -322,13 +324,17 @@ function Card({
   return (
     <section
       className={cn(
-        'rounded-xl bg-card p-3.5 shadow-[0_0_0_1px_rgba(0,0,0,0.07),0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]',
+        'group/card rounded-xl bg-card p-3.5 shadow-[0_0_0_1px_rgba(0,0,0,0.07),0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]',
         className,
       )}
     >
       <div className="mb-2.5 flex items-center gap-2 text-label font-semibold text-content">
         <span className="flex-1">{title}</span>
-        {action}
+        {action ? (
+          <div className="opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
+            {action}
+          </div>
+        ) : null}
       </div>
       {children}
     </section>
@@ -425,6 +431,36 @@ export function HrEmployeeDrawer({
   const [proposeDisableAccess, setProposeDisableAccess] = useState(false)
 
   const isCreate = mode === 'create'
+
+  const leaveBalancesKey = useMemo(
+    () =>
+      scope && employee?.id
+        ? ([...queryKeys.hr.all(scope), 'leave-balances', employee.id] as const)
+        : null,
+    [scope, employee?.id],
+  )
+  const { data: leaveBalances } = useQuery({
+    queryKey: leaveBalancesKey ?? ['hr', 'leave-balances', 'idle'],
+    queryFn: () => adapter.listLeaveBalances(),
+    enabled: Boolean(leaveBalancesKey && token && open && !isCreate),
+  })
+  const annualBalance = useMemo(() => {
+    const id = employee?.id
+    if (!id || !leaveBalances) return null
+    return (
+      leaveBalances.find((b) => b.employeeId === id && b.leaveTypeKey === 'annual') ??
+      leaveBalances.find((b) => b.employeeId === id) ??
+      null
+    )
+  }, [leaveBalances, employee?.id])
+
+  const nextPayLabel = useMemo(() => {
+    const now = new Date()
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    return formatHrDate(
+      `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-01`,
+    )
+  }, [])
   const sheetEmployee = liveEmployee ?? employee
   const dirty =
     isCreate || editingCard != null
@@ -598,13 +634,15 @@ export function HrEmployeeDrawer({
 
   const editLink = (card: CardId) =>
     !isCreate && editingCard == null ? (
-      <button
+      <IconButton
         type="button"
-        className="text-body-xs font-medium text-content-secondary underline-offset-2 hover:text-content hover:underline"
+        variant="ghost"
+        size="icon-sm"
+        className="size-7 text-content-secondary hover:text-content"
+        icon={<Pencil className="size-3.5" />}
+        label={t('hr.employees.cardEdit')}
         onClick={() => startEdit(card)}
-      >
-        {t('hr.employees.cardEdit')}
-      </button>
+      />
     ) : null
 
   const cardFooter = (card: CardId) =>
@@ -718,27 +756,48 @@ export function HrEmployeeDrawer({
         </div>
       ) : (
         <div className="space-y-2">
-          <ReadRow label={t('hr.employees.phone')} value={formatHrPhone(draft.phone)} />
-          {draft.phone ? (
-            <div className="flex gap-2">
-              <UiButton asChild size="sm" variant="secondary" className="h-[30px] flex-1 rounded-lg">
-                <a href={`tel:+216${phoneDigits(draft.phone)}`}>
-                  <Phone className="size-3.5" aria-hidden />
-                  {t('hr.employees.call')}
-                </a>
-              </UiButton>
-              <UiButton asChild size="sm" variant="secondary" className="h-[30px] flex-1 rounded-lg">
-                <a
-                  href={`https://wa.me/216${phoneDigits(draft.phone)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <MessageCircle className="size-3.5" aria-hidden />
-                  {t('hr.employees.whatsapp')}
-                </a>
-              </UiButton>
-            </div>
-          ) : null}
+          <div className="flex items-end justify-between gap-2">
+            <ReadRow label={t('hr.employees.phone')} value={formatHrPhone(draft.phone)} />
+            {draft.phone ? (
+              <div className="mb-1 flex shrink-0 items-center gap-0.5">
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-7"
+                  icon={<Phone className="size-3.5" />}
+                  label={t('hr.employees.phone.call')}
+                  onClick={() => {
+                    window.location.href = `tel:+216${phoneDigits(draft.phone)}`
+                  }}
+                />
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-7"
+                  icon={<MessageCircle className="size-3.5" />}
+                  label={t('hr.employees.phone.whatsapp')}
+                  onClick={() => {
+                    window.open(`https://wa.me/216${phoneDigits(draft.phone)}`, '_blank', 'noreferrer')
+                  }}
+                />
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-7"
+                  icon={<Copy className="size-3.5" />}
+                  label={t('hr.employees.phone.copy')}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(phoneDigits(draft.phone)).then(() => {
+                      toast.success(t('hr.employees.phone.copied'))
+                    })
+                  }}
+                />
+              </div>
+            ) : null}
+          </div>
           <ReadRow label={t('hr.employees.email')} value={draft.email || '—'} />
           <ReadRow label={t('hr.employees.address')} value={draft.address || '—'} />
         </div>
@@ -1181,7 +1240,7 @@ export function HrEmployeeDrawer({
       className={cn(
         'min-h-0 flex-1 overflow-y-auto p-4',
         'grid gap-3',
-        narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px] items-start',
+        narrow ? 'grid-cols-1' : 'grid-cols-2 items-start',
       )}
     >
       <div className="space-y-3">
@@ -1433,15 +1492,68 @@ export function HrEmployeeDrawer({
             </div>
 
             {!isCreate ? (
-              <AnimatedTabs
-                variant="underline"
-                ariaLabel={t('hr.employees.edit')}
-                value={tab}
-                onChange={(id) => setTab(id as TabId)}
-                className="mt-3 gap-1"
-                itemClassName="h-[34px] px-2.5 text-button font-medium"
-                items={tabs}
-              />
+              <>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-lg bg-surface-secondary/70 px-2.5 py-2">
+                    <p className="text-body-xs text-content-secondary">
+                      {t('hr.employees.summary.base')}
+                    </p>
+                    <p className="mt-0.5 text-body-sm font-medium tabular-nums text-content">
+                      {canPaie
+                        ? money(t, employee?.baseSalaryMillimes ?? 0)
+                        : '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-surface-secondary/70 px-2.5 py-2">
+                    <p className="text-body-xs text-content-secondary">
+                      {employee?.endDate
+                        ? t('hr.employees.summary.contractEnd')
+                        : t('hr.employees.summary.trialEnd')}
+                    </p>
+                    <p className="mt-0.5 text-body-sm font-medium text-content">
+                      {formatHrDate(employee?.endDate || employee?.trialEndDate)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-surface-secondary/70 px-2.5 py-2">
+                    <p className="text-body-xs text-content-secondary">
+                      {t('hr.employees.summary.leaveBalance')}
+                    </p>
+                    <p className="mt-0.5 text-body-sm font-medium tabular-nums text-content">
+                      {annualBalance
+                        ? `${annualBalance.remainingDays} / ${annualBalance.entitledDays}`
+                        : '—'}
+                    </p>
+                    {annualBalance && annualBalance.entitledDays > 0 ? (
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-border">
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              (annualBalance.remainingDays / annualBalance.entitledDays) * 100,
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="rounded-lg bg-surface-secondary/70 px-2.5 py-2">
+                    <p className="text-body-xs text-content-secondary">
+                      {t('hr.employees.summary.nextPay')}
+                    </p>
+                    <p className="mt-0.5 text-body-sm font-medium text-content">{nextPayLabel}</p>
+                  </div>
+                </div>
+                <AnimatedTabs
+                  variant="underline"
+                  ariaLabel={t('hr.employees.edit')}
+                  value={tab}
+                  onChange={(id) => setTab(id as TabId)}
+                  className="mt-3 gap-1"
+                  itemClassName="h-[34px] px-2.5 text-button font-medium"
+                  items={tabs}
+                />
+              </>
             ) : (
               <div className="h-3" />
             )}
