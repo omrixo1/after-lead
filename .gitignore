@@ -17,6 +17,8 @@ backend/prisma/_archived_migrations_*
 # Local scratch / dumps
 backend/Untitled
 backend/Untitled.*
+# DB health reports may be regenerated anytime; never commit (names/numbers only, still local)
+docs/db-health/report-*.md
 docs/screenshots/page-*.png
 
 # Local screenshot dumps (tracked files stay tracked; force-add intentional ones with -f)

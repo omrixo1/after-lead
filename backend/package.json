@@ -32,6 +32,7 @@
     "ensure-super-admin": "ts-node scripts/ensure-super-admin.ts",
     "user:set-password": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/set-user-password.ts",
     "db:ping": "ts-node --compiler-options {\"module\":\"CommonJS\"} scripts/db-ping.ts",
+    "db:health": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/db-health-report.ts",
     "inventory:merge-duplicates": "ts-node --compiler-options {\"module\":\"CommonJS\"} scripts/merge-duplicate-products.ts",
     "test": "node -r ./scripts/load-env-test.cjs ./node_modules/jest/bin/jest.js",
     "test:watch": "node -r ./scripts/load-env-test.cjs ./node_modules/jest/bin/jest.js --watch",
