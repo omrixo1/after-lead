@@ -39,6 +39,8 @@
     "audit:i18n": "node scripts/check-i18n.mjs --audit",
     "i18n:baseline": "node scripts/check-i18n.mjs --update-baseline",
     "verify": "npm run build:shared && npm run check:shared-exports && npm run check:i18n && npm run check:ui-primitives && npm run check:typography && npm run build:api:verify && npm run test:api && npm run build:app && npm run test:app && npm run build:admin",
+    "bootstrap:platform-admin": "npm run bootstrap:platform-admin -w erp-backend",
+    "seed:platform-first-run": "npm run seed:platform-first-run -w erp-backend",
     "seed:wms-demo": "npm run seed:wms-demo -w erp-backend",
     "db:use-local": "npm run db:use-local -w erp-backend",
     "db:use-supabase": "npm run db:use-supabase -w erp-backend",

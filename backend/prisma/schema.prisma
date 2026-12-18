@@ -120,6 +120,8 @@ model Tenant {
   calendarEvents       CalendarEvent[]
   calendarHolidays     CalendarHoliday[]
   calendarReminderDeliveries CalendarReminderDelivery[]
+  calendarCollections  CalendarCollection[]
+  calendarUserPrefs    CalendarUserPref[]
 }
 
 model User {
@@ -188,6 +190,8 @@ model User {
   offlineMutationReceipts OfflineMutationReceipt[]
   confirmationCallMetas ConfirmationCallMeta[]
   apiIdempotencyRecords ApiIdempotencyRecord[]
+  calendarCollectionsOwned CalendarCollection[] @relation("CalendarCollectionOwner")
+  calendarUserPrefs        CalendarUserPref[]
 
   @@index([tenantId])
   @@index([platformRole])
@@ -1868,6 +1872,12 @@ enum VariantBarcodeKind {
   ALIAS
 }
 
+enum VariantKitSource {
+  NONE
+  MANUAL
+  SHOPIFY
+}
+
 enum WarehouseSelectionMode {
   DEFAULT
   PRIORITY
@@ -1964,6 +1974,10 @@ model Variant {
   inventoryTracked Boolean @default(true)
   /// false = digital / gift card / requires_shipping=false (exclu inventaire par défaut).
   requiresShipping Boolean @default(true)
+  /// Kit provenance (NONE / MANUAL / SHOPIFY) — replaces al:kit:* marker barcodes.
+  kitSource          VariantKitSource @default(NONE)
+  kitPendingShopify  Boolean          @default(false)
+  kitIgnoredAt       DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   levels      InventoryLevel[]
@@ -1980,6 +1994,10 @@ model Variant {
   usedInBundles    BundleComponent[] @relation("ComponentVariant")
 
   quantityOfferIgnore QuantityOfferIgnore?
+
+  @@index([tenantId, kitSource])
+  @@index([tenantId, kitPendingShopify])
+  @@index([tenantId, kitIgnoredAt])
 
   @@index([tenantId])
   @@index([productId])
@@ -2422,11 +2440,12 @@ model InventoryMovement {
   /// Dotation préparateur liée (sortie, colis prêts, retour, perte).
   handoutId    String?
   handout      WmsHandout?           @relation(fields: [handoutId], references: [id], onDelete: SetNull)
+  /// Disponible entrepôt (in-scope onHand) after this movement.
+  balanceAfter Int?
   createdAt    DateTime              @default(now())
 
   @@index([tenantId, createdAt])
   @@index([variantId, createdAt])
-  /// Pending: InventoryMovement(tenantId, variantId) — migrations_pending/20261215150000_stock_variants_indexes
   @@index([orderId])
   @@index([warehouseId, createdAt])
   @@index([locationFromId])
@@ -4789,6 +4808,46 @@ model LabelPrintBatchOrder {
   @@index([orderId])
 }
 
+/// User-managed calendar (Calendrier › Calendriers).
+model CalendarCollection {
+  id            String    @id @default(cuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ownerUserId   String?
+  owner         User?     @relation("CalendarCollectionOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  name          String
+  color         String
+  visibility    String    @default("PRIVATE")
+  memberUserIds Json      @default("[]")
+  sortOrder     Int       @default(0)
+  isDefault     Boolean   @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  events        CalendarEvent[]
+
+  @@index([tenantId, ownerUserId])
+  @@index([tenantId, deletedAt])
+}
+
+/// Per-user colour / hide / order for app sources + custom calendars.
+model CalendarUserPref {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceKey String
+  color     String?
+  hidden    Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, userId, sourceKey])
+  @@index([tenantId, userId])
+}
+
 /// Calendrier — événement manuel (« Mes événements » / « Équipe ») ou tâche.
 model CalendarEvent {
   id                    String    @id @default(cuid())
@@ -4802,8 +4861,13 @@ model CalendarEvent {
   endAt                 DateTime?
   allDay                Boolean   @default(false)
   location              String?
-  /// personal | team
+  /// personal | team (legacy string; prefer calendarId when set)
   calendar              String    @default("personal")
+  calendarId            String?
+  calendarCollection    CalendarCollection? @relation(fields: [calendarId], references: [id], onDelete: SetNull)
+  /// order | customer | supplier
+  linkedType            String?
+  linkedId              String?
   /// Membership ids (JSON string[]).
   attendeeMembershipIds Json      @default("[]")
   /// Minutes before start (JSON number[]).
@@ -4826,6 +4890,8 @@ model CalendarEvent {
   @@index([tenantId, startAt])
   @@index([tenantId, calendar, startAt])
   @@index([tenantId, createdByUserId])
+  @@index([tenantId, calendarId, startAt])
+  @@index([tenantId, linkedType, linkedId])
 }
 
 /// Fire-once log so reminders are not delivered twice.

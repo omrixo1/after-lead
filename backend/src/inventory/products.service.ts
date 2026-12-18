@@ -38,7 +38,6 @@ import {
 import { OffersService } from './offers.service'
 import { kitAvailability } from './kit-availability'
 import { loadComponentAvailableMap } from './kit-component-stock'
-import { kitShopifyBarcode, KIT_SHOPIFY_BARCODE_PREFIX } from './kit-shopify-marker'
 
 const STATS_CACHE_MS = 60_000
 const SEARCH_SETTINGS_TTL_MS = 30_000
@@ -2630,12 +2629,10 @@ export class ProductsService {
   }) {
     const bundle = await this.prisma.variant.findFirst({
       where: { id: args.bundleVariantId, tenantId: args.tenantId },
-      include: {
-        barcodes: {
-          where: { value: { startsWith: KIT_SHOPIFY_BARCODE_PREFIX } },
-          select: { id: true, value: true },
-          take: 1,
-        },
+      select: {
+        id: true,
+        isQuantityOffer: true,
+        kitSource: true,
         product: { select: { id: true, title: true } },
       },
     })
@@ -2643,7 +2640,7 @@ export class ProductsService {
     // A quantity offer is configured through its own endpoint (base + N), never as a free-form kit.
     if (bundle.isQuantityOffer) throw new BadRequestException(apiMessage('inventory.offerEditViaOffers'))
 
-    const synced = bundle.barcodes.length > 0
+    const synced = bundle.kitSource === 'SHOPIFY'
     if (synced && args.source !== 'SHOPIFY' && !args.allowShopifyOverwrite) {
       throw new BadRequestException(apiMessage('inventory.bundleSyncedReadonly'))
     }
@@ -2682,7 +2679,12 @@ export class ProductsService {
       }
     }
 
-    const marker = kitShopifyBarcode(args.bundleVariantId)
+    const kitSource =
+      args.source === 'SHOPIFY' && cleaned.length
+        ? 'SHOPIFY'
+        : cleaned.length
+          ? 'MANUAL'
+          : 'NONE'
 
     await this.prisma.$transaction(async (tx) => {
       await tx.bundleComponent.deleteMany({ where: { bundleVariantId: args.bundleVariantId } })
@@ -2701,52 +2703,12 @@ export class ProductsService {
           isBundle: cleaned.length > 0,
           // Parent kit has no own shelf stock — components do.
           ...(cleaned.length ? { inventoryTracked: false } : {}),
+          kitSource,
+          kitPendingShopify: false,
+          ...(cleaned.length ? { kitIgnoredAt: null } : {}),
         },
       })
-
-      if (args.source === 'SHOPIFY' && cleaned.length) {
-        await tx.variantBarcode.upsert({
-          where: { tenantId_value: { tenantId: args.tenantId, value: marker } },
-          create: {
-            tenantId: args.tenantId,
-            variantId: args.bundleVariantId,
-            value: marker,
-            kind: 'INTERNAL',
-          },
-          update: { variantId: args.bundleVariantId },
-        })
-      } else if (args.source === 'MANUAL' || !cleaned.length) {
-        await tx.variantBarcode.deleteMany({
-          where: { tenantId: args.tenantId, value: marker },
-        })
-      }
     })
-
-    // Dual-write kit columns when migration A is applied (markers remain until B).
-    try {
-      const { kitStateColumnsReady } = await import('./kit-state')
-      if (await kitStateColumnsReady(this.prisma)) {
-        const source =
-          args.source === 'SHOPIFY' && cleaned.length
-            ? 'SHOPIFY'
-            : cleaned.length
-              ? 'MANUAL'
-              : 'NONE'
-        await this.prisma.$executeRawUnsafe(
-          `UPDATE "Variant" SET
-             "kitSource" = $1::"VariantKitSource",
-             "kitPendingShopify" = false,
-             "kitIgnoredAt" = CASE WHEN $2::boolean THEN NULL ELSE "kitIgnoredAt" END
-           WHERE id = $3 AND "tenantId" = $4`,
-          source,
-          cleaned.length > 0,
-          args.bundleVariantId,
-          args.tenantId,
-        )
-      }
-    } catch {
-      /* columns not applied yet */
-    }
 
     if (this.prepack) {
       await this.prepack.upsertTemplateForBundle(args.tenantId, args.bundleVariantId)

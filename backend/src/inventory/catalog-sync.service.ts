@@ -79,7 +79,7 @@ export class CatalogSyncService {
           tenantId: args.tenantId,
           isBundle: true,
           isQuantityOffer: false,
-          barcodes: { some: { value: { startsWith: 'al:kit:shopify:' } } },
+          kitSource: 'SHOPIFY',
         },
         select: { id: true },
       })

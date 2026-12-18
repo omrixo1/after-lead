@@ -12,7 +12,6 @@ import { ProductsService } from './products.service'
 import { WmsPrepackService } from './wms-prepack.service'
 import { kitsPossibleForComponents } from './kit-availability'
 import { loadComponentAvailableMap } from './kit-component-stock'
-import { KIT_SHOPIFY_BARCODE_PREFIX } from './kit-shopify-marker'
 import { isKitShopifyFromState, loadKitStateMap } from './kit-state'
 
 export type PackComponentInput = { componentVariantId: string; qty: number }
@@ -58,11 +57,6 @@ export class PacksService {
         product: { select: { id: true, title: true, imageUrl: true, status: true } },
         brandListings: {
           include: { boutique: { select: { id: true, name: true } } },
-        },
-        barcodes: {
-          where: { value: { startsWith: KIT_SHOPIFY_BARCODE_PREFIX } },
-          select: { id: true },
-          take: 1,
         },
         mappings: {
           where: { active: true },
@@ -179,7 +173,7 @@ export class PacksService {
             imageUrl: c.componentVariant.imageUrl || c.componentVariant.product.imageUrl,
           })),
           componentCount,
-          syncedFromShopify: isKitShopifyFromState(state) || r.barcodes.length > 0,
+          syncedFromShopify: isKitShopifyFromState(state) || r.kitSource === 'SHOPIFY',
           hasChannelMapping: r.mappings.length > 0,
           packTemplate: r.packTemplate
             ? { id: r.packTemplate.id, code: r.packTemplate.code, name: r.packTemplate.name }
@@ -340,17 +334,12 @@ export class PacksService {
       include: {
         brandListings: true,
         product: true,
-        barcodes: {
-          where: { value: { startsWith: KIT_SHOPIFY_BARCODE_PREFIX } },
-          select: { id: true },
-          take: 1,
-        },
       },
     })
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
 
     if (body.components) {
-      if (variant.barcodes.length) {
+      if (variant.kitSource === 'SHOPIFY') {
         throw new BadRequestException(apiMessage('inventory.bundleSyncedReadonly'))
       }
       await this.products.setBundleComponents({

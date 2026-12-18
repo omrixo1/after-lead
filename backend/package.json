@@ -29,6 +29,8 @@
     "db:skeleton": "bash scripts/assert-local-db.sh && prisma migrate reset --force && prisma db seed",
     "create-super-admin": "ts-node --compiler-options {\"module\":\"CommonJS\"} scripts/create-super-admin.ts",
     "admin:create-super": "ts-node --compiler-options {\"module\":\"CommonJS\"} scripts/create-super-admin.ts",
+    "bootstrap:platform-admin": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/bootstrap-platform-admin.ts",
+    "seed:platform-first-run": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/seed-platform-first-run.ts",
     "ensure-super-admin": "ts-node scripts/ensure-super-admin.ts",
     "user:set-password": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/set-user-password.ts",
     "db:ping": "ts-node --compiler-options {\"module\":\"CommonJS\"} scripts/db-ping.ts",

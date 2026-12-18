@@ -54,7 +54,7 @@ import { useStoreScope } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 
 /** Phase 2 — hide « Lier à » until linkedType/linkedId migration is applied. */
-export const CALENDAR_EVENT_LINK_ENABLED = false
+export const CALENDAR_EVENT_LINK_ENABLED = true
 
 export type EventDraft = {
   title: string

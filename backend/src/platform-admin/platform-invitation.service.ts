@@ -160,8 +160,9 @@ export class PlatformInvitationService {
     if (invitation.expiresAt.getTime() <= Date.now()) {
       throw new BadRequestException('Cette invitation a expiré.')
     }
-    if (invitation.platformRole !== PlatformRole.PLATFORM_ADMIN) {
-      throw new BadRequestException('Cette invitation ne peut pas créer de super admin.')
+    const isSuperInvite = invitation.platformRole === PlatformRole.SUPER_ADMIN
+    if (!isSuperInvite && invitation.platformRole !== PlatformRole.PLATFORM_ADMIN) {
+      throw new BadRequestException('Type d’invitation non supporté.')
     }
 
     const email = invitation.email.toLowerCase().trim()
@@ -182,13 +183,15 @@ export class PlatformInvitationService {
           email,
           fullName,
           passwordHash,
-          isSuperAdmin: false,
-          platformRole: PlatformRole.PLATFORM_ADMIN,
+          isSuperAdmin: isSuperInvite,
+          platformRole: isSuperInvite ? PlatformRole.SUPER_ADMIN : PlatformRole.PLATFORM_ADMIN,
           status: UserStatus.ACTIVE,
           tenantId: null,
-          platformPermissions: {
-            create: invitation.permissions.map((permission) => ({ permission })),
-          },
+          platformPermissions: isSuperInvite
+            ? undefined
+            : {
+                create: invitation.permissions.map((permission) => ({ permission })),
+              },
         },
         select: { id: true, email: true, fullName: true, platformRole: true },
       })

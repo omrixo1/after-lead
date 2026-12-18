@@ -3,14 +3,7 @@ import { OrderStatus, Prisma, ProductStatus } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
-import {
-  KIT_IGNORE_BARCODE_PREFIX,
-  KIT_PENDING_BARCODE_PREFIX,
-  kitIgnoreBarcode,
-  kitPendingBarcode,
-  titleLooksLikeKit,
-} from './kit-shopify-marker'
-import { kitStateColumnsReady } from './kit-state'
+import { titleLooksLikeKit } from './kit-shopify-marker'
 import type { StoredOrderLine } from './inventory.types'
 
 export type KitCandidateDto = {
@@ -38,8 +31,7 @@ const OPEN_FOR_RELEASE: OrderStatus[] = [
 
 /**
  * « Kits à définir » — same review loop as quantity-offer candidates.
- * Detection is on-demand (title heuristics + Shopify pending marker). Ignore is remembered
- * with an internal VariantBarcode (no schema migration).
+ * Detection is on-demand (title heuristics + kitPendingShopify). Ignore uses kitIgnoredAt.
  */
 @Injectable()
 export class KitCandidatesService {
@@ -132,52 +124,31 @@ export class KitCandidatesService {
   async ignore(tenantId: string, variantIds: string[]) {
     const ids = [...new Set(variantIds.map((id) => id?.trim()).filter(Boolean))]
     if (!ids.length) return { ignored: 0 }
-    const existing = await this.prisma.variant.findMany({
+    const result = await this.prisma.variant.updateMany({
       where: { tenantId, id: { in: ids } },
-      select: { id: true },
+      data: {
+        kitIgnoredAt: new Date(),
+        kitPendingShopify: false,
+      },
     })
-    const columns = await kitStateColumnsReady(this.prisma)
-    let n = 0
-    for (const v of existing) {
-      const value = kitIgnoreBarcode(v.id)
-      await this.prisma.variantBarcode.upsert({
-        where: { tenantId_value: { tenantId, value } },
-        create: { tenantId, variantId: v.id, value, kind: 'INTERNAL' },
-        update: { variantId: v.id },
-      })
-      // Pending Shopify flag is obsolete once the merchant dismisses the candidate.
-      await this.prisma.variantBarcode.deleteMany({
-        where: { tenantId, value: kitPendingBarcode(v.id) },
-      })
-      if (columns) {
-        await this.prisma.$executeRawUnsafe(
-          `UPDATE "Variant" SET "kitIgnoredAt" = COALESCE("kitIgnoredAt", NOW()), "kitPendingShopify" = false
-           WHERE id = $1 AND "tenantId" = $2`,
-          v.id,
-          tenantId,
-        )
-      }
-      n += 1
-    }
-    return { ignored: n }
+    return { ignored: result.count }
   }
 
   /** After composition is defined: clear pending/ignore noise and stamp open order lines. */
   async afterKitDefined(tenantId: string, variantId: string) {
-    await this.prisma.variantBarcode.deleteMany({
-      where: {
-        tenantId,
-        value: { in: [kitPendingBarcode(variantId), kitIgnoreBarcode(variantId)] },
-      },
+    const current = await this.prisma.variant.findFirst({
+      where: { id: variantId, tenantId },
+      select: { kitSource: true },
     })
-    if (await kitStateColumnsReady(this.prisma)) {
-      await this.prisma.$executeRawUnsafe(
-        `UPDATE "Variant" SET "kitPendingShopify" = false, "kitIgnoredAt" = NULL,
-           "kitSource" = CASE WHEN "kitSource" = 'NONE' THEN 'MANUAL'::"VariantKitSource" ELSE "kitSource" END
-         WHERE id = $1 AND "tenantId" = $2`,
-        variantId,
-        tenantId,
-      )
+    if (current) {
+      await this.prisma.variant.update({
+        where: { id: variantId },
+        data: {
+          kitPendingShopify: false,
+          kitIgnoredAt: null,
+          ...(current.kitSource === 'NONE' ? { kitSource: 'MANUAL' as const } : {}),
+        },
+      })
     }
     await this.releaseOrdersWithVariant(tenantId, variantId)
   }
@@ -187,32 +158,17 @@ export class KitCandidatesService {
    * Cleared when components apply or the merchant defines/ignores the kit.
    */
   async markShopifyPending(tenantId: string, variantId: string) {
-    const value = kitPendingBarcode(variantId)
-    await this.prisma.variantBarcode.upsert({
-      where: { tenantId_value: { tenantId, value } },
-      create: { tenantId, variantId, value, kind: 'INTERNAL' },
-      update: { variantId },
+    await this.prisma.variant.updateMany({
+      where: { id: variantId, tenantId },
+      data: { kitPendingShopify: true },
     })
-    if (await kitStateColumnsReady(this.prisma)) {
-      await this.prisma.$executeRawUnsafe(
-        `UPDATE "Variant" SET "kitPendingShopify" = true WHERE id = $1 AND "tenantId" = $2`,
-        variantId,
-        tenantId,
-      )
-    }
   }
 
   async clearShopifyPending(tenantId: string, variantId: string) {
-    await this.prisma.variantBarcode.deleteMany({
-      where: { tenantId, value: kitPendingBarcode(variantId) },
+    await this.prisma.variant.updateMany({
+      where: { id: variantId, tenantId },
+      data: { kitPendingShopify: false },
     })
-    if (await kitStateColumnsReady(this.prisma)) {
-      await this.prisma.$executeRawUnsafe(
-        `UPDATE "Variant" SET "kitPendingShopify" = false WHERE id = $1 AND "tenantId" = $2`,
-        variantId,
-        tenantId,
-      )
-    }
   }
 
   /**
@@ -307,43 +263,19 @@ export class KitCandidatesService {
   }
 
   private async ignoredIds(tenantId: string): Promise<Set<string>> {
-    const fromMarkers = await this.prisma.variantBarcode.findMany({
-      where: { tenantId, value: { startsWith: KIT_IGNORE_BARCODE_PREFIX } },
-      select: { variantId: true },
+    const rows = await this.prisma.variant.findMany({
+      where: { tenantId, kitIgnoredAt: { not: null } },
+      select: { id: true },
     })
-    const out = new Set(fromMarkers.map((r) => r.variantId))
-    if (await kitStateColumnsReady(this.prisma)) {
-      try {
-        const rows = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(
-          `SELECT id FROM "Variant" WHERE "tenantId" = $1 AND "kitIgnoredAt" IS NOT NULL`,
-          tenantId,
-        )
-        for (const r of rows) out.add(r.id)
-      } catch {
-        /* columns race */
-      }
-    }
-    return out
+    return new Set(rows.map((r) => r.id))
   }
 
   private async pendingShopifyIds(tenantId: string): Promise<Set<string>> {
-    const fromMarkers = await this.prisma.variantBarcode.findMany({
-      where: { tenantId, value: { startsWith: KIT_PENDING_BARCODE_PREFIX } },
-      select: { variantId: true },
+    const rows = await this.prisma.variant.findMany({
+      where: { tenantId, kitPendingShopify: true },
+      select: { id: true },
     })
-    const out = new Set(fromMarkers.map((r) => r.variantId))
-    if (await kitStateColumnsReady(this.prisma)) {
-      try {
-        const rows = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(
-          `SELECT id FROM "Variant" WHERE "tenantId" = $1 AND "kitPendingShopify" = true`,
-          tenantId,
-        )
-        for (const r of rows) out.add(r.id)
-      } catch {
-        /* columns race */
-      }
-    }
-    return out
+    return new Set(rows.map((r) => r.id))
   }
 
   private async orderCounts(tenantId: string, variantIds: string[]): Promise<Map<string, number>> {
