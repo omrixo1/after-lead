@@ -123,6 +123,8 @@ import {
 } from './confirmation.types'
 import { moneyAmountText, moneyText } from '../common/money-text'
 
+/** In-process AgentPresence touch throttle (`tenantId:userId` → epoch ms). */
+const presenceTouchMemory = new Map<string, number>()
 
 @Injectable()
 export class ConfirmationService {
@@ -391,25 +393,45 @@ export class ConfirmationService {
   /**
    * Queue activity: keeps an ONLINE agent fresh (at most one write per PRESENCE_TOUCH_MS) and puts
    * back ONLINE an agent the stale sweep marked OFFLINE while their session is still running.
+   * Live freshness is kept in-process; DB updatedAt only when older than 60s (conditional UPDATE).
    */
   async touchPresence(
     tenantId: string,
     agentUserId: string,
     session?: { pausedAt: Date | null } | null,
   ) {
+    const memKey = `${tenantId}:${agentUserId}`
+    const nowMs = Date.now()
+    const memFresh =
+      nowMs - (presenceTouchMemory.get(memKey) ?? 0) < PRESENCE_TOUCH_MS
+
     const presence = await this.prisma.agentPresence.findUnique({
       where: { tenantId_userId: { tenantId, userId: agentUserId } },
     })
     if (!presence) return null
-    const now = new Date()
+    const now = new Date(nowMs)
     if (presence.status === AgentPresenceStatus.ONLINE) {
-      if (now.getTime() - presence.updatedAt.getTime() < PRESENCE_TOUCH_MS) return presence
-      return this.prisma.agentPresence.update({ where: { id: presence.id }, data: { updatedAt: now } })
+      if (memFresh || nowMs - presence.updatedAt.getTime() < PRESENCE_TOUCH_MS) {
+        presenceTouchMemory.set(memKey, nowMs)
+        return presence
+      }
+      const staleBefore = new Date(nowMs - PRESENCE_TOUCH_MS)
+      await this.prisma.agentPresence.updateMany({
+        where: {
+          id: presence.id,
+          tenantId,
+          updatedAt: { lt: staleBefore },
+        },
+        data: { updatedAt: now },
+      })
+      presenceTouchMemory.set(memKey, nowMs)
+      return { ...presence, updatedAt: now }
     }
     if (presence.status !== AgentPresenceStatus.OFFLINE) return presence
     const active = session === undefined ? await this.activeSession(tenantId, agentUserId) : session
     if (!active || active.pausedAt) return presence
     await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
+    presenceTouchMemory.set(memKey, nowMs)
     return { ...presence, status: AgentPresenceStatus.ONLINE }
   }
 

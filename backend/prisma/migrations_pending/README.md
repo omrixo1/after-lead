@@ -32,6 +32,27 @@ psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/migrations_pending/2026121518000
 
 Then run `report_negatives.sql` and `report_reconcile.sql` (final balanceAfter vs in-scope onHand). Review the reconcile report; only then run `apply_reconcile.sql` (opening ADJUST offsets). Move folder → `migrations/`, `prisma migrate resolve --applied`, then add `balanceAfter Int?` to `schema.prisma` and wire write-path. Until applied the UI hides « Disponible après ».
 
+## `20261219100000_enable_rls_public`
+
+Enables RLS on every `public` table (no FORCE, no policies) and
+`REVOKE ALL` + `ALTER DEFAULT PRIVILEGES … REVOKE` for `anon` / `authenticated`.
+Table owner (Prisma) is unaffected. Review before apply; not CONCURRENTLY.
+
+```bash
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/migrations_pending/20261219100000_enable_rls_public/migration.sql
+```
+
+## `20261219100100_fk_indexes`
+
+`CREATE INDEX CONCURRENTLY IF NOT EXISTS` for missing FK leading columns
+(`Order.stageId`, `StockLayer` variant/location/warehouse, `ShipmentPrepareJobItem.orderId`,
+`WmsHandoutLine.variantId`, `UpsellPointLedger.ruleSetId`, `FinanceExpense`/`FinancePurchase.supplierId`).
+Skips `Order(tenantId, stageId)` (already present). Keep out of `schema.prisma` until applied.
+
+```bash
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/migrations_pending/20261219100100_fk_indexes/migration.sql
+```
+
 ## `20261216190000_calendar_collections`
 
 Adds `CalendarCollection`, `CalendarUserPref`, and nullable `CalendarEvent.calendarId` (legacy `calendar` string kept). `ownerUserId` is nullable with `ON DELETE SET NULL` (never CASCADE) so deleting a user does not delete « Équipe ». Seeds « Mes événements » per user and one « Équipe » per tenant; backfills `calendarId` from personal/team.

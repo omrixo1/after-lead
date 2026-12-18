@@ -51,3 +51,31 @@ export async function withJobSlot<T>(
     logger.log(`job=${label} durationMs=${durationMs} inflight=${inflight}/${max}`)
   }
 }
+
+/** Per-key in-process lock so two crons never touch the same account at once. */
+const keyedLocks = new Set<string>()
+
+/**
+ * Skip when another body already holds `key` (e.g. `shipper.stock:accId`).
+ * Combine with `withJobSlot` / `runScheduledJob` for the global concurrency cap.
+ */
+export async function withKeyedJobSlot<T>(
+  key: string,
+  fn: () => Promise<T>,
+): Promise<T | undefined> {
+  if (keyedLocks.has(key)) {
+    logger.warn(`job key=${key} skipped — already running`)
+    return undefined
+  }
+  keyedLocks.add(key)
+  try {
+    return await fn()
+  } finally {
+    keyedLocks.delete(key)
+  }
+}
+
+/** Test helper. */
+export function resetKeyedJobSlotsForTests() {
+  keyedLocks.clear()
+}

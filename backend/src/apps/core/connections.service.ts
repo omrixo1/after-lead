@@ -8,6 +8,10 @@ import {
 import { AppConnectionStatus, Prisma, type AppConnection } from '@prisma/client'
 
 import { apiMessage } from '../../common/api-text'
+import {
+  JOB_TIMESTAMP_THROTTLE_MS,
+  isTimestampStale,
+} from '../../common/throttle-timestamp'
 import { readTenantArchiveMeta } from '../../common/tenant/tenant-archive'
 import { PrismaService } from '../../prisma/prisma.service'
 import { serializeConnection, serializeConnections, type PublicAppConnection } from './connection-serializer'
@@ -238,9 +242,26 @@ export class ConnectionsService {
   }
 
   async touchSync(connectionId: string) {
+    const row = await this.prisma.appConnection.findUnique({
+      where: { id: connectionId },
+      select: { id: true, lastSyncAt: true, lastError: true, authFailureCount: true },
+    })
+    if (!row) return null
+    const now = new Date()
+    const data: {
+      lastSyncAt?: Date
+      lastError?: null
+      authFailureCount?: number
+    } = {}
+    if (isTimestampStale(row.lastSyncAt, JOB_TIMESTAMP_THROTTLE_MS, now)) {
+      data.lastSyncAt = now
+    }
+    if (row.lastError != null) data.lastError = null
+    if (row.authFailureCount !== 0) data.authFailureCount = 0
+    if (Object.keys(data).length === 0) return row
     return this.prisma.appConnection.update({
       where: { id: connectionId },
-      data: { lastSyncAt: new Date(), lastError: null, authFailureCount: 0 },
+      data,
     })
   }
 
@@ -272,22 +293,47 @@ export class ConnectionsService {
   }
 
   async markReconciled(connectionId: string, at: Date) {
+    const row = await this.prisma.appConnection.findUnique({
+      where: { id: connectionId },
+      select: {
+        id: true,
+        lastSyncAt: true,
+        lastReconcileError: true,
+        lastError: true,
+        authFailureCount: true,
+      },
+    })
+    if (!row) return null
+    const data: {
+      lastReconciledAt: Date
+      lastSyncAt?: Date
+      lastReconcileError?: null
+      lastError?: null
+      authFailureCount?: number
+    } = { lastReconciledAt: at }
+    // Watermark always moves; lastSyncAt is display-only and throttled to 5 min.
+    if (isTimestampStale(row.lastSyncAt, JOB_TIMESTAMP_THROTTLE_MS, at)) {
+      data.lastSyncAt = at
+    }
+    if (row.lastReconcileError != null) data.lastReconcileError = null
+    if (row.lastError != null) data.lastError = null
+    if (row.authFailureCount !== 0) data.authFailureCount = 0
     return this.prisma.appConnection.update({
       where: { id: connectionId },
-      data: {
-        lastReconciledAt: at,
-        lastReconcileError: null,
-        lastSyncAt: at,
-        lastError: null,
-        authFailureCount: 0,
-      },
+      data,
     })
   }
 
   async setReconcileError(connectionId: string, message: string) {
-    return this.prisma.appConnection.update({
-      where: { id: connectionId },
-      data: { lastReconcileError: message.slice(0, 2000) },
+    const truncated = message.slice(0, 2000)
+    // Skip the write when the stored error text is already identical.
+    // tenant-scope-ignore: keyed by connection primary key (jobs / reconcile path)
+    return this.prisma.appConnection.updateMany({
+      where: {
+        id: connectionId,
+        OR: [{ lastReconcileError: null }, { lastReconcileError: { not: truncated } }],
+      },
+      data: { lastReconcileError: truncated },
     })
   }
 

@@ -24,6 +24,28 @@ Variables minimales : `DATABASE_URL`, `DIRECT_URL` (local), `JWT_SECRET`, `APP_C
 
 URLs Supabase (prod/copie manuelle) → `backend/.env.supabase` uniquement (gitignored).
 
+## Tests (Jest / e2e) — never production Supabase
+
+Tests **must** use a separate local Postgres database whose name ends with `_test`
+(default `afterlead_test` on `127.0.0.1`). They refuse to start if `DATABASE_URL` /
+`DIRECT_URL` points at a Supabase / pooler host.
+
+```bash
+# One-time: create afterlead_test and apply migrations
+npm run db:test-setup
+
+# backend/.env.test (gitignored) — example:
+# DATABASE_URL=postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
+# DIRECT_URL=postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
+
+npm test                 # loads .env.test via scripts/load-env-test.cjs
+npm run verify           # same guard via jest.setup-env.js
+```
+
+Guard: `scripts/lib/assert-test-db.cjs` (called from `jest.setup-env.js` and
+`load-env-test.cjs`). Do **not** point tests at the prod Supabase project, and do
+not drop the leftover `test` schema on Supabase until tests are fully moved off it.
+
 Le **compte super admin** est en base (`User.isSuperAdmin`) :
 
 ```bash

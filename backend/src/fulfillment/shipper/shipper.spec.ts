@@ -306,6 +306,7 @@ describe("Shipper service", () => {
       fulfillmentAccount: {
         upsert: jest.fn(async () => ({ ...account, warehouseId: null })),
         update: jest.fn(async () => account),
+        updateMany: jest.fn(async () => ({ count: 1 })),
         findUniqueOrThrow: jest.fn(async () => account),
         findUnique: jest.fn(async () => account),
         findFirst: jest.fn(async () => account),

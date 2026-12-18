@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Interval } from '@nestjs/schedule'
 
+import { withKeyedJobSlot } from '../../common/job-concurrency'
 import { scopeJobTenants } from '../../common/jobs-scope'
 import { runScheduledJob } from '../../common/run-job'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -71,7 +72,10 @@ export class ShipperCron {
     const accounts = await scopeJobTenants(this.prisma, 'shipper', all, (a) => a.tenantId)
     for (const account of accounts) {
       try {
-        await fn(account.id, account.tenantId)
+        // One in-process holder per account — overlapping stock/reconcile ticks skip.
+        await withKeyedJobSlot(`shipper.account:${account.id}`, () =>
+          fn(account.id, account.tenantId),
+        )
       } catch (err) {
         this.logger.warn(`Shipper cron ${account.id}: ${err instanceof Error ? err.message : err}`)
       }

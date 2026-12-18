@@ -12,6 +12,7 @@ import { ConnectionsService } from './connections.service'
 import { OrderIngestService, type OrderUpsertResult } from './order-ingest.service'
 import { isProviderAuthError } from './provider-auth-error'
 import { ReconcileService } from './reconcile.service'
+import { withKeyedJobSlot } from '../../common/job-concurrency'
 import { jobTenantConnectionSql, jobTenantIds, scopeJobTenants } from '../../common/jobs-scope'
 import { runScheduledJob } from '../../common/run-job'
 import { isWebhooksPaused, RECEIPT_CONNECTION_NOT_PAUSED_SQL } from './webhook-pause'
@@ -286,7 +287,9 @@ export class WebhookWorker {
       )
       for (const connection of connections) {
         try {
-          await this.reconcileService.reconcileConnection(connection)
+          await withKeyedJobSlot(`appConnection.reconcile:${connection.id}`, () =>
+            this.reconcileService.reconcileConnection(connection),
+          )
         } catch {
           // erreurs déjà journalisées / lastReconcileError
         }

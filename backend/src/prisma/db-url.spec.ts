@@ -166,7 +166,7 @@ describe('db-url guards', () => {
       assertTestDatabaseName(
         'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
       ),
-    ).toThrow(/non local/)
+    ).toThrow(/Supabase production/)
   })
 
   it('isLocalDbHost', () => {

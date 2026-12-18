@@ -28,6 +28,10 @@ import {
 } from './permissions'
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000
+/** Heartbeat lastSeenAt: at most one DB write per membership per 60s. */
+const MEMBERSHIP_LAST_SEEN_WRITE_MS = 60 * 1000
+/** In-process last successful lastSeenAt write (membershipId → epoch ms). */
+const membershipLastSeenMemory = new Map<string, number>()
 
 /**
  * Invitation flow (e-mail link): kept in the code but switched OFF. Employees are created directly
@@ -1052,22 +1056,51 @@ export class TeamService {
   /**
    * Heartbeat frontend : trace l’activité (lastSeenAt) et, si l’absence
    * était automatique, marque le membre présent dès son retour.
+   * lastSeenAt is written at most once per 60s (in-memory + conditional UPDATE).
    */
   async heartbeat(userId: string, tenantId: string) {
     const membership = await this.prisma.membership.findFirst({
       where: { userId, tenantId, disabledAt: null },
-      select: { id: true, available: true, absentAuto: true },
+      select: { id: true, available: true, absentAuto: true, lastSeenAt: true },
     })
     if (!membership) return { ok: false }
     const back = membership.absentAuto && !membership.available
-    await this.prisma.membership.update({
-      where: { id: membership.id },
-      data: {
-        lastSeenAt: new Date(),
-        ...(back ? { available: true, absentAuto: false } : {}),
+    const nowMs = Date.now()
+    const memKey = membership.id
+    const memSeen = membershipLastSeenMemory.get(memKey) ?? 0
+    const staleBefore = new Date(nowMs - MEMBERSHIP_LAST_SEEN_WRITE_MS)
+    const dbFresh =
+      membership.lastSeenAt != null && membership.lastSeenAt.getTime() > staleBefore.getTime()
+    const memFresh = nowMs - memSeen < MEMBERSHIP_LAST_SEEN_WRITE_MS
+
+    if (back) {
+      membershipLastSeenMemory.set(memKey, nowMs)
+      await this.prisma.membership.update({
+        where: { id: membership.id },
+        data: {
+          lastSeenAt: new Date(nowMs),
+          available: true,
+          absentAuto: false,
+        },
+      })
+      return { ok: true, available: true }
+    }
+
+    if (memFresh || dbFresh) {
+      membershipLastSeenMemory.set(memKey, nowMs)
+      return { ok: true, available: membership.available }
+    }
+
+    membershipLastSeenMemory.set(memKey, nowMs)
+    await this.prisma.membership.updateMany({
+      where: {
+        id: membership.id,
+        tenantId,
+        OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: staleBefore } }],
       },
+      data: { lastSeenAt: new Date(nowMs) },
     })
-    return { ok: true, available: back ? true : membership.available }
+    return { ok: true, available: membership.available }
   }
 
   async setBackups(tenantId: string, membershipId: string, backupUserIds: string[]) {

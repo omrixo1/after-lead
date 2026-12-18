@@ -253,6 +253,18 @@ export function assertDevApiRejectsLocalDb(url: string | undefined): void {
 /** Jest / écritures test : host local ET nom de base se terminant par `_test`. */
 export function assertTestDatabaseName(url: string | undefined): void {
   const info = describeDatabaseMode(url)
+  const host = (info.host || '').toLowerCase()
+  const isSupabase =
+    host.includes('supabase.co') ||
+    host.includes('supabase.com') ||
+    host.includes('pooler.supabase')
+  if (isSupabase) {
+    throw new Error(
+      `Tests refusés : DATABASE_URL pointe vers Supabase production (host="${info.host}", db="${info.database}"). ` +
+        `Pointez Jest vers postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test ` +
+        `(npm run db:test-setup — voir backend/README.md).`,
+    )
+  }
   if (!isLocalDbHost(info.host)) {
     throw new Error(
       `Tests refusés : host DB "${info.host}" non local. Utilisez une base *_test sur 127.0.0.1.`,

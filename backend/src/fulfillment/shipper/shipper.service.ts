@@ -16,6 +16,7 @@ import { apiMessage } from '../../common/api-text'
 import { isShipperFulfillmentEnabled } from '../../common/feature-flags'
 import { getExternalWebhookMutationBlockReason } from '../../common/external-webhook-guard'
 import { storedReason } from '../../common/stored-reason'
+import { timestampStaleBefore } from '../../common/throttle-timestamp'
 import { StockService } from '../../inventory/stock.service'
 import { seedWarehouseLocations } from '../../inventory/wms-location.service'
 import { OrderChangeHooks, type OrderChange } from '../../orders/order-change-hooks.service'
@@ -550,8 +551,13 @@ export class ShipperService implements OnModuleInit {
         reason: storedReason('shipperSync').reason,
       })
     }
-    await this.prisma.fulfillmentAccount.update({
-      where: { id: accountId },
+    const staleBefore = timestampStaleBefore()
+    // tenant-scope-ignore: keyed by fulfillment account primary key (cron / syncStock)
+    await this.prisma.fulfillmentAccount.updateMany({
+      where: {
+        id: accountId,
+        OR: [{ lastStockSyncAt: null }, { lastStockSyncAt: { lt: staleBefore } }],
+      },
       data: { lastStockSyncAt: new Date() },
     })
   }
@@ -1422,8 +1428,13 @@ export class ShipperService implements OnModuleInit {
         await this.prisma.order.update({ where: { id: order.id }, data: { trackingNumber: tracking } })
       }
     }
-    await this.prisma.fulfillmentAccount.update({
-      where: { id: accountId },
+    const staleBefore = timestampStaleBefore()
+    // tenant-scope-ignore: keyed by fulfillment account primary key (cron / reconcileOpen)
+    await this.prisma.fulfillmentAccount.updateMany({
+      where: {
+        id: accountId,
+        OR: [{ lastReconcileAt: null }, { lastReconcileAt: { lt: staleBefore } }],
+      },
       data: { lastReconcileAt: new Date() },
     })
   }
