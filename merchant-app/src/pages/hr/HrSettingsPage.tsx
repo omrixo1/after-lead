@@ -24,7 +24,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { Switch } from '@/components/ui/switch'
 import { getHrAdapter } from '@/lib/hr-adapter'
 import { computePayslip } from '@/lib/hr-payroll-calc'
-import type { HrWorkingDay } from '@/lib/hr-payroll-params'
+import { HR_PAYROLL_PARAMS_2026, type HrWorkingDay } from '@/lib/hr-payroll-params'
 import {
   formatHrDate,
   millimesToLabel,
@@ -133,7 +133,7 @@ export function HrSettingsPage() {
           </nav>
         </aside>
         <div className={cn('min-h-0 flex-1 overflow-y-auto', PAGE_SCROLL_PAD)}>
-          <div className={cn(sx.page, 'max-w-3xl')}>
+          <div className={cn(sx.page, 'w-full max-w-[1100px]')}>
             <SettingsPageHeader title={t(SECTIONS.find((s) => s.id === section)!.labelKey)} />
             {section === 'payroll' ? <PayrollParamsPanel /> : null}
             {section === 'leaves' ? <LeaveRulesPanel /> : null}
@@ -184,7 +184,17 @@ function PayrollParamsPanel() {
     const id = selectedId && sets.some((s) => s.id === selectedId) ? selectedId : sets[0]!.id
     if (id !== selectedId) setSelectedId(id)
     const row = sets.find((s) => s.id === id)
-    if (row) setDraft(cloneSet(row))
+    if (row) {
+      setDraft(
+        cloneSet({
+          ...row,
+          smig40HourlyMillimes:
+            row.smig40HourlyMillimes ?? HR_PAYROLL_PARAMS_2026.smig40HourlyMillimes,
+          smig48HourlyMillimes:
+            row.smig48HourlyMillimes ?? HR_PAYROLL_PARAMS_2026.smig48HourlyMillimes,
+        }),
+      )
+    }
   }, [sets, selectedId])
 
   const readonly = draft?.status === 'VALIDATED'
@@ -195,6 +205,8 @@ function PayrollParamsPanel() {
       return adapter.updatePayrollParameterSet(draft.id, {
         smig40Millimes: draft.smig40Millimes,
         smig48Millimes: draft.smig48Millimes,
+        smig40HourlyMillimes: draft.smig40HourlyMillimes,
+        smig48HourlyMillimes: draft.smig48HourlyMillimes,
         cnssEmployeeBps: draft.cnssEmployeeBps,
         cnssEmployerBps: draft.cnssEmployerBps,
         accidentBps: draft.accidentBps,
@@ -364,14 +376,32 @@ function PayrollParamsPanel() {
           />
           <HrMoneyField
             label={t('hr.settings.params.smig48')}
-            help={t('hr.settings.params.smigHourly', {
-              amount: millimesToLabel(Math.round(draft.smig48Millimes / (48 * 4.33))),
-            })}
+            help={t('hr.settings.params.help.smig')}
             disabled={readonly}
             value={millimesToLabel(draft.smig48Millimes)}
             onChange={(v) => {
               const m = parseMillimesInput(v)
               if (m != null) setDraft((d) => (d ? { ...d, smig48Millimes: m } : d))
+            }}
+          />
+          <HrMoneyField
+            label={t('hr.settings.params.smig40Hourly')}
+            help={t('hr.settings.params.help.smigHourly')}
+            disabled={readonly}
+            value={millimesToLabel(draft.smig40HourlyMillimes)}
+            onChange={(v) => {
+              const m = parseMillimesInput(v)
+              if (m != null) setDraft((d) => (d ? { ...d, smig40HourlyMillimes: m } : d))
+            }}
+          />
+          <HrMoneyField
+            label={t('hr.settings.params.smig48Hourly')}
+            help={t('hr.settings.params.help.smigHourly')}
+            disabled={readonly}
+            value={millimesToLabel(draft.smig48HourlyMillimes)}
+            onChange={(v) => {
+              const m = parseMillimesInput(v)
+              if (m != null) setDraft((d) => (d ? { ...d, smig48HourlyMillimes: m } : d))
             }}
           />
         </div>
@@ -405,7 +435,7 @@ function PayrollParamsPanel() {
       <div className="grid gap-5 sm:grid-cols-2">
         <HrSettingsCard title={t('hr.settings.params.accident')}>
           <HrPercentField
-            label={t('hr.settings.params.accident')}
+            label=""
             help={t('hr.settings.params.help.rate')}
             disabled={readonly}
             value={bpsToPercentInput(draft.accidentBps)}
@@ -417,7 +447,7 @@ function PayrollParamsPanel() {
         </HrSettingsCard>
         <HrSettingsCard title={t('hr.settings.params.tfp')}>
           <HrPercentField
-            label={t('hr.settings.params.tfp')}
+            label=""
             help={t('hr.settings.params.help.rate')}
             disabled={readonly}
             value={bpsToPercentInput(draft.tfpBps)}
@@ -429,7 +459,7 @@ function PayrollParamsPanel() {
         </HrSettingsCard>
         <HrSettingsCard title={t('hr.settings.params.foprolos')}>
           <HrPercentField
-            label={t('hr.settings.params.foprolos')}
+            label=""
             help={t('hr.settings.params.help.rate')}
             disabled={readonly}
             value={bpsToPercentInput(draft.foprolosBps)}

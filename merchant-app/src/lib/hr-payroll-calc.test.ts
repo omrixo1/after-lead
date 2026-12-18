@@ -12,6 +12,8 @@ describe('hr payroll calc (2026 parameter set)', () => {
     expect(P.effectiveFrom).toBe('2026-01-01')
     expect(P.smig40Millimes).toBe(470_251)
     expect(P.smig48Millimes).toBe(554_736)
+    expect(P.smig40HourlyMillimes).toBe(2_713)
+    expect(P.smig48HourlyMillimes).toBe(2_667)
     expect(P.workingDays).toEqual(['mon', 'tue', 'wed', 'thu', 'fri', 'sat'])
   })
 

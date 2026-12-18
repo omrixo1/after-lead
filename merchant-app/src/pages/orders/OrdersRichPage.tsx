@@ -10,7 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { formatMoney } from '@afterlead/shared'
+import { formatMoney, linePackDisplay } from '@afterlead/shared'
 import { translateDiscountLabel } from '@/lib/discount-label'
 import { shortDate } from '@/lib/tunis-day'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -160,7 +160,8 @@ import {
   RowQuickActions,
   type OrderFlag,
 } from '@/pages/orders/order-list-cells'
-import { LinePackBadgesFromLine } from '@/pages/orders/LinePackBadges'
+import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
+import { splitLineTitle } from '@/lib/variant-display'
 import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
@@ -1302,17 +1303,34 @@ function OrderMobileCard({
         <span className="shrink-0 tabular-nums">{derived.dateLabel}</span>
       </p>
       {firstProduct ? (
-        <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm text-content-secondary">
-          <span className="truncate">{firstProduct.name}</span>
-          <LinePackBadgesFromLine
-            line={{
+        <div className="min-w-0">
+          <OrderLineSummary
+            density="compact"
+            product={
+              splitLineTitle(firstProduct.name, firstProduct.variant, t('orders.productLine')).product
+            }
+            variant={
+              firstProduct.variant && !/^default(\s*title)?$/i.test(firstProduct.variant.trim())
+                ? firstProduct.variant
+                : splitLineTitle(firstProduct.name, firstProduct.variant, t('orders.productLine')).variant
+            }
+            qty={firstProduct.qty}
+            packDisplay={linePackDisplay({
               quantity: firstProduct.qty,
               unitPrice: firstProduct.unitPrice ?? 0,
               discountPct: firstProduct.discountPct,
               unitsPerItem: firstProduct.unitsPerItem,
-            }}
+            })}
+            imageUrl={firstProduct.imageUrl}
+            trailing={
+              order.products.filter((p) => p.name !== '…').length > 1 ? (
+                <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-body-xs font-medium text-content-secondary tabular-nums">
+                  +{order.products.filter((p) => p.name !== '…').length - 1}
+                </span>
+              ) : null
+            }
           />
-        </p>
+        </div>
       ) : null}
     </button>
   )

@@ -23,7 +23,6 @@ import {
   FilterSelect,
   FilterSelectItem,
 } from '@afterlead/ui'
-import { StockInventoryBodySkeleton } from '@/components/skeletons/page-skeletons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 import { canManageApps } from '@/auth/access'
@@ -799,14 +798,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     warehouseId,
   ])
 
-  // Keep one final-shaped skeleton until the first stock page paints (avoids StickyTableShell remount CLS).
-  if (loading && !hasPaintedRowsRef.current && stockFilter !== 'qc') {
-    return (
-      <div className={cn('relative min-h-0 flex-1 antialiased', dt.primary)} style={dtFont} aria-busy="true">
-        <StockInventoryBodySkeleton />
-      </div>
-    )
-  }
+  const headerLoading = loading && !hasPaintedRowsRef.current && stockFilter !== 'qc'
 
   return (
     <StickyTableShell
@@ -828,16 +820,22 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 : t('nav.products.inventory')}{' '}
           </h1>
           <p className={cn('mt-0.5 text-body-sm', dt.secondary)}>
-            {t('productsUi.inv.stockSource')}{' '}
-            <span className="rounded-md bg-neutral-200/80 px-1.5 py-0.5 text-body-xs text-neutral-800 dark:bg-white/10 dark:text-neutral-200">
-              {sourceLabel}
-            </span>
-            {mode === 'inventory' ? (
+            {headerLoading ? (
+              <SkeletonBar width={280} className="max-w-full" />
+            ) : (
               <>
-                {' '}
-                <PrepackStockPill warehouseId={warehouseId || null} linkable={canManage} />
+                {t('productsUi.inv.stockSource')}{' '}
+                <span className="rounded-md bg-neutral-200/80 px-1.5 py-0.5 text-body-xs text-neutral-800 dark:bg-white/10 dark:text-neutral-200">
+                  {sourceLabel}
+                </span>
+                {mode === 'inventory' ? (
+                  <>
+                    {' '}
+                    <PrepackStockPill warehouseId={warehouseId || null} linkable={canManage} />
+                  </>
+                ) : null}
               </>
-            ) : null}
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -846,6 +844,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               <span className={cn('text-body-sm', dt.secondary)}>
                 {t('wms.wh.scope', { name: wms.warehouse.name })}
               </span>
+            ) : headerLoading ? (
+              <SkeletonBar width={120} className="!h-5" />
             ) : null
           ) : (
             <label className="flex items-center gap-2">
@@ -968,7 +968,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             {loading && !hasPaintedRowsRef.current ? (
               <>
                 <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
-                <SkeletonBar value width={48} className="mt-2" />
+                <SkeletonBar value width={48} className="mt-0.5" />
               </>
             ) : (
               <>

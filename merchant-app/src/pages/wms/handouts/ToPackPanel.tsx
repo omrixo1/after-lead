@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, Button, HelpTooltip, ImageThumb, SkeletonBar, skeletonRootClass } from '@afterlead/ui'
+import { Badge, Button, HelpTooltip, SkeletonBar, skeletonRootClass } from '@afterlead/ui'
 import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
 
 import { formatAppDateShort } from '@/lib/date-format'
@@ -8,19 +8,14 @@ import { useI18n } from '@/lib/i18n'
 import { splitLineTitle } from '@/lib/variant-display'
 import type { PrepackWaiting } from '@/lib/wms-handout-api'
 import { cn } from '@/lib/utils'
+import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
 
 import { usePrepackWaiting } from './handout-queries'
 
 type FormatRow = PrepackWaiting['formats'][number]
 
-function rowLabels(f: FormatRow) {
-  const split = splitLineTitle(f.productTitle || f.productName, f.variantTitle, f.sku || f.name)
-  const variantLabel = split.variant || split.product
-  const key = (x: string) => x.trim().toLowerCase()
-  const parts: string[] = []
-  if (split.product && key(split.product) !== key(variantLabel)) parts.push(split.product)
-  if (f.sku?.trim()) parts.push(f.sku.trim())
-  return { variantLabel, productLine: parts.join(' · ') }
+function rowNames(f: FormatRow) {
+  return splitLineTitle(f.productTitle || f.productName, f.variantTitle, f.sku || f.name)
 }
 
 function isStale(iso: string | null) {
@@ -83,22 +78,30 @@ export function ToPackPanel({
         <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
           {formats.map((f) => {
             const key = f.templateId ?? f.name
-            const labels = rowLabels(f)
+            const names = rowNames(f)
             const stale = isStale(f.oldestConfirmedAt)
             const open = expanded === key
             const refs = f.orderRefs ?? []
+            const packN = f.unitsPerBag != null && f.unitsPerBag > 1 ? f.unitsPerBag : null
             return (
               <li
                 key={key}
                 className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:flex-nowrap"
                 data-testid="to-pack-format-row"
               >
-                <ImageThumb src={f.imageUrl ?? undefined} name={labels.variantLabel} size={32} />
-                <div className="min-w-0 flex-1 leading-tight">
-                  <p className="truncate text-sm font-medium text-foreground">{labels.variantLabel}</p>
-                  {labels.productLine ? (
-                    <p className="truncate text-body-xs text-muted-foreground">{labels.productLine}</p>
-                  ) : null}
+                <div className="min-w-0 flex-1">
+                  <OrderLineSummary
+                    density="compact"
+                    product={names.product}
+                    variant={names.variant}
+                    qty={Math.max(1, f.bags || 1)}
+                    packDisplay={{
+                      packN,
+                      qtyN: packN ? null : Math.max(1, f.bags || 1) > 1 ? Math.max(1, f.bags || 1) : 1,
+                      discountPct: null,
+                    }}
+                    imageUrl={f.imageUrl}
+                  />
                 </div>
                 <Badge variant="neutral" className="shrink-0">
                   {f.unitsPerBag != null ? t('wmsHandout.toPack.format.bag', { n: f.unitsPerBag }) : t('wmsHandout.mixed')}

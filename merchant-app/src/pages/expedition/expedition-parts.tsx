@@ -189,9 +189,22 @@ export function ExpeditionPipeline({
                 <RollingNumber value={count} />
               )}
             </span>
-            {!zero && amount > 0 ? (
-              <span className="nums text-body-xs text-content-secondary">{formatMoney(amount)}</span>
-            ) : null}
+            {/* Always reserve the amount row so pipeline height stays stable when COD arrives. */}
+            {loading || count == null ? (
+              <span className="skeleton-bar inline-block h-3 w-12" aria-hidden />
+            ) : (
+              <span
+                className={cn(
+                  'nums',
+                  'text-body-xs',
+                  'leading-4',
+                  !zero && amount > 0 ? 'text-content-secondary' : 'invisible',
+                )}
+                aria-hidden={zero || amount <= 0}
+              >
+                {formatMoney(amount > 0 ? amount : 0)}
+              </span>
+            )}
           </button>
         )
       })}

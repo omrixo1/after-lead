@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Check, Package, Pencil, Plus, Trash2, X } from 'lucide-react'
 import type { ComputedOffer } from '@afterlead/shared'
 
 import { Button } from '@/components/ui/button'
@@ -189,45 +189,46 @@ export function OrderLinesEditor({
             >
               <div
                 className={cn(
-                  'flex shrink-0 items-center justify-center overflow-hidden bg-fill',
+                  'flex shrink-0 items-center justify-center overflow-hidden bg-fill text-content-secondary',
                   confirmation ? 'relative size-[48px] rounded-[10px] after:pointer-events-none after:absolute after:inset-0 after:rounded-[10px] after:shadow-[inset_0_0_0_1px_var(--border)] after:content-[""]' : 'size-10 rounded-lg',
                 )}
               >
                 {line.imageUrl ? (
                   <img src={line.imageUrl} alt="" className="size-full object-cover" />
                 ) : (
-                  <span className="text-body-sm text-content-secondary">{(line.title || '?').slice(0, 2).toUpperCase()}</span>
+                  <Package className="size-4" strokeWidth={1.75} aria-hidden />
                 )}
               </div>
               <div className="min-w-0">
                 <p className={cn('truncate font-medium text-foreground', confirmation ? 'text-body-md' : 'text-heading-md', dt.primary)} dir="auto">
-                  {confirmation ? names.product : line.title}
+                  {confirmation
+                    ? names.variant || names.product
+                    : displayProductTitle(line.title, line.variantTitle, t('confirmationQueue.item'))}
                 </p>
                 {confirmation ? (
                   <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm text-muted-foreground">
-                    {names.variant ? <span className="truncate">{names.variant}</span> : null}
+                    {names.variant ? <span className="truncate">{names.product}</span> : null}
                     {badgeNode && lineBadgeAsBadge ? badgeNode : null}
                   </p>
-                ) : (
-                  <p className={cn('min-w-0 flex-1 truncate text-heading-md', dt.primary)} dir="auto">
-                    {displayProductTitle(line.title, line.variantTitle, t('confirmationQueue.item'))}
+                ) : line.source || line.isBundle ? (
+                  <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
                     {line.source ? (
                       <span
                         data-testid="line-source-tag"
-                        className="ms-1.5 inline-flex rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-info-strong"
+                        className="inline-flex rounded-md bg-info-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-info-strong"
                       >
                         {t(`confirmationQueue.line.tag.${line.source}`)}
                       </span>
                     ) : null}
                     {line.isBundle ? (
-                      <span className="ms-1.5 inline-flex rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-caution-strong">
+                      <span className="inline-flex rounded-md bg-caution-soft px-1.5 py-0.5 text-body-xs uppercase tracking-wide text-caution-strong">
                         {line.bundleComponents?.length
                           ? t('packs.badgeCount', { count: line.bundleComponents.length })
                           : t('packs.badge')}
                       </span>
                     ) : null}
                   </p>
-                )}
+                ) : null}
               </div>
               <LinePackControl
                 token={token}

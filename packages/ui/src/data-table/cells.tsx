@@ -1,4 +1,4 @@
-import { Copy } from 'lucide-react'
+import { Copy, Package } from 'lucide-react'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { cn } from '../cn'
@@ -238,12 +238,15 @@ export function ImageThumb({
   size = 32,
   className,
   style,
+  /** Product rows use a neutral package icon; pass `initials` only for people/suppliers. */
+  fallback = 'icon',
 }: {
   src?: string | null
   name: string
   size?: 28 | 32 | 36
   className?: string
   style?: CSSProperties
+  fallback?: 'icon' | 'initials'
 }) {
   const dim = size === 28 ? 'size-7' : size === 36 ? 'size-9' : 'size-8'
   const trimmed = src?.trim() || null
@@ -261,11 +264,18 @@ export function ImageThumb({
         dim,
         className,
       )}
+      title={showImg ? undefined : name}
     >
       {showImg ? (
         <img src={trimmed!} alt="" className="size-full object-cover" onError={() => setFailed(true)} />
-      ) : (
+      ) : fallback === 'initials' ? (
         initialsOf(name).slice(0, 2)
+      ) : (
+        <Package
+          className={size === 28 ? 'size-3.5' : size === 36 ? 'size-4' : 'size-3.5'}
+          strokeWidth={1.75}
+          aria-hidden
+        />
       )}
     </span>
   )

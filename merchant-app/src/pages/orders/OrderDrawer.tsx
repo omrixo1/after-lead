@@ -270,15 +270,15 @@ function OrderDrawerSkeleton({
               <li
                 key={i}
                 className={cn(
-                  'grid grid-cols-[44px_1fr_auto] gap-3 py-2.5',
+                  'grid grid-cols-[auto_44px_1fr_auto] gap-2.5 py-2.5',
                   i > 0 && 'border-t border-surface-border-subtle',
                 )}
               >
+                <SkeletonBar width={28} className="!h-5 shrink-0 rounded-md" />
                 <SkeletonBar width={44} className="!h-11 shrink-0 rounded-lg" />
                 <div className="min-w-0 space-y-2">
                   <SkeletonBar width="55%" />
                   <SkeletonBar width="40%" />
-                  <SkeletonBar width={96} className="!h-5 rounded-md" />
                 </div>
                 <div className="space-y-1.5">
                   <SkeletonBar width={64} className="ms-auto" />
@@ -963,10 +963,11 @@ export function OrderDrawer({
                 )}
               >
                 {showBlockedBanner ? (
+                  <div className="col-span-full min-w-0">
                   <Banner
                     tone="warning"
                     icon={Package}
-                    className="col-span-full !rounded-xl"
+                    className="!rounded-xl"
                     title={
                       showParcelBanner
                         ? parcelWait?.length
@@ -1041,6 +1042,7 @@ export function OrderDrawer({
                       ) : undefined
                     }
                   />
+                  </div>
                 ) : null}
 
                 <div className="flex min-w-0 flex-col gap-4">

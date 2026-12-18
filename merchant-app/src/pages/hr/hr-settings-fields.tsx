@@ -19,8 +19,8 @@ export function HrMoneyField({
 }) {
   return (
     <label className="block py-3 first:pt-0 last:pb-0">
-      <span className={sx.label}>{label}</span>
-      <div className="relative mt-1.5">
+      {label ? <span className={sx.label}>{label}</span> : null}
+      <div className={cn('relative', label ? 'mt-1.5' : undefined)}>
         <input
           className={cn(hrInputClass(), 'pe-14')}
           inputMode="decimal"
@@ -53,8 +53,8 @@ export function HrPercentField({
 }) {
   return (
     <label className="block py-3 first:pt-0 last:pb-0">
-      <span className={sx.label}>{label}</span>
-      <div className="relative mt-1.5">
+      {label ? <span className={sx.label}>{label}</span> : null}
+      <div className={cn('relative', label ? 'mt-1.5' : undefined)}>
         <input
           className={cn(hrInputClass(), 'pe-10')}
           inputMode="decimal"
@@ -90,9 +90,9 @@ export function HrNumberField({
 }) {
   return (
     <label className="block py-3 first:pt-0 last:pb-0">
-      <span className={sx.label}>{label}</span>
+      {label ? <span className={sx.label}>{label}</span> : null}
       <input
-        className={cn(hrInputClass(), 'mt-1.5')}
+        className={cn(hrInputClass(), label ? 'mt-1.5' : undefined)}
         type="number"
         step={step}
         min={min}

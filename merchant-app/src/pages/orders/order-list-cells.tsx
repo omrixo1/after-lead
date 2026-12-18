@@ -18,7 +18,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { formatMoney } from '@afterlead/shared'
+import { formatMoney, linePackDisplay } from '@afterlead/shared'
 import { SkeletonBar, skeletonBarWidth, StatusPill } from '@afterlead/ui'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@afterlead/ui/primitives/hover-card'
 import { CellTrigger, dt, formatPhoneGroups, ImageThumb } from '@/components/data-table'
@@ -28,8 +28,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { whatsappUrl } from '@/lib/confirmation-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { splitLineTitle } from '@/lib/variant-display'
 import type { OrderAction, OrderActionIcon } from '@/pages/orders/order-actions'
-import { LinePackBadgesFromLine } from '@/pages/orders/LinePackBadges'
+import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
 
 export const ORDER_ACTION_ICON: Record<OrderActionIcon, LucideIcon> = {
   eye: Eye,
@@ -254,7 +255,13 @@ function variantSuffix(variant?: string) {
   return variant && !/^default(\s*title)?$/i.test(variant.trim()) ? variant : null
 }
 
-/** Articles : vignettes + nom + ×qty / +N ; popover 320 px au clic (CellTrigger). */
+function articleLineNames(item: OrderProductItem, fallback: string) {
+  const variant = variantSuffix(item.variant)
+  if (variant) return { product: item.name, variant }
+  return splitLineTitle(item.name, item.variant, fallback)
+}
+
+/** Articles : OrderLineSummary (qty chip + variant) + +N ; popover au clic. */
 export function OrderArticlesCell({
   items,
   count,
@@ -278,7 +285,13 @@ export function OrderArticlesCell({
   const first = items[0]
   if (units === 0 || !first) return <span className={cn('text-body-md', dt.tertiary)}>—</span>
   const extra = Math.max(0, lines - 1)
-  const thumbs = items.slice(0, 2)
+  const names = articleLineNames(first, t('orders.productLine'))
+  const pack = linePackDisplay({
+    quantity: first.qty,
+    unitPrice: first.unitPriceNum ?? 0,
+    discountPct: first.discountPct,
+    unitsPerItem: first.unitsPerItem,
+  })
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -290,40 +303,27 @@ export function OrderArticlesCell({
           onClick={(e) => e.stopPropagation()}
           className="w-full max-w-full"
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex shrink-0 items-center">
-              {thumbs.map((p, i) => (
-                <ImageThumb
-                  key={`${p.name}-${i}`}
-                  src={p.imageUrl}
-                  name={p.name}
-                  size={28}
-                  className={cn(i > 0 && '-ms-2')}
-                  style={{ zIndex: thumbs.length - i }}
-                />
-              ))}
-            </span>
-            <span
-              className={cn('min-w-0 flex-1 text-body-md font-normal', dt.truncate, dt.primary)}
-              title={first.name}
-            >
-              {first.name}
-            </span>
-            {first.qty > 1 ? (
-              <span className={cn('shrink-0 text-body-md font-normal', dt.secondary, dt.nums)}>×{first.qty}</span>
-            ) : null}
-            {extra > 0 ? (
-              <span
-                className={cn(
-                  'inline-flex h-5 shrink-0 items-center rounded-md bg-surface-secondary px-1.5 text-body-xs font-normal',
-                  dt.secondary,
-                  dt.nums,
-                )}
-              >
-                +{extra}
-              </span>
-            ) : null}
-          </span>
+          <OrderLineSummary
+            density="compact"
+            product={names.product}
+            variant={names.variant}
+            qty={first.qty}
+            packDisplay={pack}
+            imageUrl={first.imageUrl}
+            trailing={
+              extra > 0 ? (
+                <span
+                  className={cn(
+                    'inline-flex h-5 shrink-0 items-center rounded-md bg-surface-secondary px-1.5 text-body-xs font-medium',
+                    dt.secondary,
+                    dt.nums,
+                  )}
+                >
+                  +{extra}
+                </span>
+              ) : null
+            }
+          />
         </CellTrigger>
       </PopoverTrigger>
       <PopoverContent
@@ -334,42 +334,38 @@ export function OrderArticlesCell({
       >
         <ul className="flex max-h-[min(70vh,22rem)] flex-col overflow-y-auto p-2">
           {items.map((p, i) => {
-            const variant = variantSuffix(p.variant)
-            const lineTotal =
+            const n = articleLineNames(p, t('orders.productLine'))
+            const display = linePackDisplay({
+              quantity: p.qty,
+              unitPrice: p.unitPriceNum ?? 0,
+              discountPct: p.discountPct,
+              unitsPerItem: p.unitsPerItem,
+            })
+            const gross =
               p.unitPriceNum != null && Number.isFinite(p.unitPriceNum)
-                ? formatMoney(p.unitPriceNum * (p.qty || 0), currency).replace(` ${currency}`, '')
-                : null
-            const unitOnly = p.unitPrice
-              ? p.unitPrice.replace(new RegExp(`\\s*${currency}\\s*$`), '').trim()
-              : null
+                ? formatMoney(p.unitPriceNum * (p.qty || 0), currency)
+                : undefined
+            const net =
+              p.unitPriceNum != null && Number.isFinite(p.unitPriceNum)
+                ? formatMoney(
+                    p.unitPriceNum * (p.qty || 0) * (1 - Math.min(100, p.discountPct ?? 0) / 100),
+                    currency,
+                  )
+                : undefined
             return (
-              <li key={`${p.name}-${i}`} className="flex items-start gap-2.5 rounded-lg px-1 py-1.5">
-                <ImageThumb src={p.imageUrl} name={p.name} size={36} />
-                <span className="min-w-0 flex-1">
-                  <span className={cn('block text-body-md font-normal', dt.primary)}>{p.name}</span>
-                  {variant ? (
-                    <span className={cn('block text-body-xs font-normal', dt.secondary)}>{variant}</span>
-                  ) : null}
-                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                    <LinePackBadgesFromLine
-                      line={{
-                        quantity: p.qty,
-                        unitPrice: p.unitPriceNum ?? 0,
-                        discountPct: p.discountPct,
-                        unitsPerItem: p.unitsPerItem,
-                      }}
-                    />
-                  </span>
-                  <span className={cn('mt-0.5 block text-body-xs font-normal', dt.secondary, dt.nums)}>
-                    ×{p.qty}
-                    {unitOnly ? ` · ${unitOnly}` : null}
-                  </span>
-                </span>
-                {lineTotal ? (
-                  <span className={cn('shrink-0 pt-0.5 text-body-md font-normal', dt.nums, dt.primary)}>
-                    {lineTotal}
-                  </span>
-                ) : null}
+              <li key={`${p.name}-${i}`} className="rounded-lg px-1 py-1.5">
+                <OrderLineSummary
+                  product={n.product}
+                  variant={n.variant}
+                  qty={p.qty}
+                  unitPrice={p.unitPriceNum ?? 0}
+                  currency={currency}
+                  discountPct={p.discountPct ?? 0}
+                  packDisplay={display}
+                  grossLabel={gross}
+                  netLabel={net}
+                  imageUrl={p.imageUrl}
+                />
               </li>
             )
           })}

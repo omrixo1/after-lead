@@ -60,7 +60,8 @@ describe('À emballer', () => {
     const rows = [...host.querySelectorAll('[data-testid="to-pack-format-row"]')]
     expect(rows).toHaveLength(2)
     expect(host.textContent).toContain('Special')
-    expect(host.textContent).toContain('Ski Wax · WAX-SPECIAL')
+    expect(host.textContent).toContain('Ski Wax')
+    expect(host.textContent).toContain('orderDrawer.packQty|n=2')
     expect(host.textContent).toContain('wmsHandout.toPack.format.bag|n=1')
     expect(host.textContent).toContain('wmsHandout.toPack.bagsOrders|bags=8,orders=4')
     expect(host.textContent).toContain('wmsHandout.toPack.stockLine|shelf=3,held=10')

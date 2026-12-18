@@ -829,9 +829,10 @@ export function StockInventoryBodySkeleton() {
         {...skeletonBlockProps('header')}
         className="mb-3 flex shrink-0 flex-wrap items-start justify-between gap-3"
       >
-        <div className="space-y-2 pt-1">
-          <SkeletonBar value width={160} />
-          <SkeletonBar width={280} className="max-w-full" />
+        <div>
+          {/* Match InventoryPage: text-page-title (≈28 px lh) + mt-0.5 body-sm — final header height 48 px. */}
+          <SkeletonBar width={160} className="!h-7" />
+          <SkeletonBar width={280} className="mt-0.5 max-w-full !h-5" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Field className="h-9 w-40" />
@@ -841,10 +842,13 @@ export function StockInventoryBodySkeleton() {
       </div>
       <div {...skeletonBlockProps('kpi')} className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i} className="px-3 py-2.5">
+          <div
+            key={i}
+            className="rounded-xl border border-surface-border bg-surface-2 px-3 py-2.5 shadow-card"
+          >
             <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[120px]" />
-            <SkeletonBar value width={48} className="mt-2" />
-          </Card>
+            <SkeletonBar value width={48} className="mt-0.5" />
+          </div>
         ))}
       </div>
       <Card className="min-h-0 flex-1 overflow-hidden p-0">

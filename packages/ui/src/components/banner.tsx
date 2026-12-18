@@ -119,11 +119,7 @@ export function Banner({
     <div
       role={role}
       data-testid={testId}
-      className={cn(
-        'flex items-start gap-3 rounded-xl px-3 py-2.5',
-        TONE_CLASS[tone],
-        className,
-      )}
+      className={cn('flex items-start gap-3 rounded-xl px-3 py-2.5', TONE_CLASS[tone])}
     >
       {Icon ? (
         <Icon
@@ -214,7 +210,8 @@ export function Banner({
               ? { duration: MOTION_DURATION.base, ease: MOTION_EASE.standard }
               : { duration: 0 }
           }
-          className="overflow-hidden"
+          // className must sit on this grid/flex child (e.g. col-span-full), not the inner tone chrome.
+          className={cn('overflow-hidden', className)}
         >
           {body}
         </motion.div>

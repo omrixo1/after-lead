@@ -89,6 +89,9 @@ export type HrPayrollParameterSet = {
   feeWithholdingDefaultBps: number
   smig40Millimes: number
   smig48Millimes: number
+  /** Decree hourly SMIG (millimes) — stored, never derived from monthly ÷ hours. */
+  smig40HourlyMillimes: number
+  smig48HourlyMillimes: number
 }
 
 /**
@@ -156,4 +159,7 @@ export const HR_PAYROLL_PARAMS_2026: HrPayrollParameterSet = {
   /** Decree n° 67/2026 from 1 Jan 2026. */
   smig40Millimes: 470_251,
   smig48Millimes: 554_736,
+  /** Decree hourly rates (TND) — 2.713 / 2.667. */
+  smig40HourlyMillimes: 2_713,
+  smig48HourlyMillimes: 2_667,
 }
