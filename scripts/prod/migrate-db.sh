@@ -52,22 +52,36 @@ echo "  mount: $BACKEND_DIR → /backend (Prisma lit ${ENV_IN_MOUNT} lui-même)"
 # network host : accès pooler Supabase depuis le VPS (souvent nécessaire).
 # Volume anonyme sur /backend/node_modules : masque le node_modules hôte
 # (sinon c12/jiti cassés dans le conteneur alpine).
+#
+# NEVER `npm install` inside /backend: package.json depends on workspace
+# `@afterlead/shared@*` which is not on the public registry → E404.
+# Install prisma + pg in an isolated /tmp tree instead.
 docker run --rm --network host \
   -v "$BACKEND_DIR:/backend" \
   -v /backend/node_modules \
   -w /backend \
+  -e "PRISMA_VERSION=$PRISMA_VERSION" \
   "$NODE_IMAGE" \
-  sh -c "
+  sh -c '
     set -euo pipefail
-    if [ \"$ENV_IN_MOUNT\" != \".env\" ]; then
-      cp \"$ENV_IN_MOUNT\" .env
+    if [ "'"$ENV_IN_MOUNT"'" != ".env" ]; then
+      cp "'"$ENV_IN_MOUNT"'" .env
     fi
-    # npx prisma@X hors du package.json workspace (évite 404 @afterlead/shared).
+    TOOLS=/tmp/afterlead-migrate-tools
+    mkdir -p "$TOOLS"
+    cd "$TOOLS"
+    npm init -y >/dev/null 2>&1
+    npm install --no-fund --no-audit --no-package-lock \
+      "pg@8.13.1" "prisma@${PRISMA_VERSION}"
+    export PATH="$TOOLS/node_modules/.bin:$PATH"
+    export NODE_PATH="$TOOLS/node_modules${NODE_PATH:+:$NODE_PATH}"
+    # Prefer the prisma binary we just installed (not npx → workspace package.json).
+    export PRISMA_BIN="$TOOLS/node_modules/.bin/prisma"
+    cd /backend
     # Ne jamais toucher migrations_pending/ — migrate deploy ne les lit pas.
-    # Wrapper applies CREATE INDEX CONCURRENTLY outside Prisma's transaction
+    # Wrapper applies CREATE INDEX CONCURRENTLY outside Prisma'\''s transaction
     # (needed on a fresh project; no-op when those migrations are already applied).
-    npm install --no-save --no-package-lock pg@8.13.1 >/dev/null
     node scripts/prisma-migrate-deploy.mjs
-  "
+  '
 
 echo "OK : migrate deploy terminé (no-op si rien de pending)"

@@ -38,11 +38,16 @@ function dbUrl() {
 }
 
 function runPrisma(args) {
-  const r = spawnSync('npx', ['prisma', ...args], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    env: process.env,
-  })
+  // Prod migrate-db.sh sets PRISMA_BIN to an isolated install so we never
+  // resolve workspace `@afterlead/shared` via `npx` + backend/package.json.
+  const bin = process.env.PRISMA_BIN
+  const r = bin
+    ? spawnSync(bin, args, { cwd: ROOT, encoding: 'utf8', env: process.env })
+    : spawnSync('npx', ['prisma', ...args], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: process.env,
+      })
   const out = `${r.stdout || ''}${r.stderr || ''}`
   return { code: r.status ?? 1, out }
 }
