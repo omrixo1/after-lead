@@ -7,6 +7,7 @@ import {
   isBannerSnoozed,
   useBannerSnoozeVersion,
 } from '@/lib/banner-snooze'
+import { pollWhileApiUp } from '@/lib/api-reachability'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -46,7 +47,7 @@ export function useOverdueHandouts(warehouseId: string | null = null) {
     queryFn: () => fetchOverdueHandouts(token!, warehouseId),
     enabled: Boolean(token && scope && allowed && onOverdueSurface),
     staleTime: 60_000,
-    refetchInterval: onOverdueSurface ? 60_000 : false,
+    refetchInterval: onOverdueSurface ? pollWhileApiUp(60_000) : false,
     refetchIntervalInBackground: false,
     retry: false,
   })

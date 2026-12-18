@@ -1,7 +1,11 @@
 import { QueryClient } from '@tanstack/react-query'
 
 import { ApiError } from '@/lib/api'
-import { isApiDown, isUnreachableStatus } from '@/lib/api-reachability'
+import {
+  isApiDown,
+  isUnreachableStatus,
+  subscribeApiReachability,
+} from '@/lib/api-reachability'
 import { ensureCacheAppVersion } from '@/lib/cache-lifecycle'
 
 function isUnreachableError(err: unknown): boolean {
@@ -13,7 +17,7 @@ function isUnreachableError(err: unknown): boolean {
  * Single app-wide client. Lists use SWR (stale-while-revalidate);
  * config keys get longer staleTime at the hook level (phase 3).
  *
- * While the API is down: at most one retry, delayed 30s (no retry storm).
+ * While the API/DB is down: no retries (health probe owns backoff); cancel in-flight work.
  */
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,7 +27,7 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       refetchOnMount: true,
       retry: (failureCount, error) => {
-        if (isApiDown() || isUnreachableError(error)) return failureCount < 1
+        if (isApiDown() || isUnreachableError(error)) return false
         return failureCount < 1
       },
       retryDelay: (attempt, error) => {
@@ -40,4 +44,7 @@ export const queryClient = new QueryClient({
 /** Wipe persisted/in-memory caches when the deployed app version changes. */
 if (typeof window !== 'undefined') {
   ensureCacheAppVersion(queryClient)
+  subscribeApiReachability(() => {
+    if (isApiDown()) void queryClient.cancelQueries()
+  })
 }

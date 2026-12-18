@@ -165,9 +165,9 @@ export async function apiFetch<T>(
   const { token: _omit, _transientRetried, timeoutMs: _timeout, ...rest } = options ?? {}
   const timeoutMs = options?.timeoutMs ?? CLIENT_FETCH_TIMEOUT_MS
 
-  // Circuit: while API is down, skip GET storms (≤1 attempt / 30s per path).
+  // Circuit: while DB/API is down, block all traffic except /health (probe owns backoff).
   if (shouldThrottleQuery(method, urlPath)) {
-    throw new ApiError(NETWORK_ERROR_STATUS, uiText('errors.serverUnreachable'), undefined)
+    throw new ApiError(NETWORK_ERROR_STATUS, uiText('errors.apiDownBanner'), undefined)
   }
   if (isIdempotentMethod(method)) recordQueryAttempt(method, urlPath)
 

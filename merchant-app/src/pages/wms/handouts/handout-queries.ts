@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { pollWhileApiUp } from '@/lib/api-reachability'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
@@ -86,7 +87,7 @@ export function useOrderPrepack(orderId: string | null | undefined, enabled = tr
     // Poll only on Préparation / Expédition — never on Commandes.
     enabled: Boolean(enabled && token && scope && orderId && onPrepOrExpedition),
     staleTime: 60_000,
-    refetchInterval: onPrepOrExpedition ? 60_000 : false,
+    refetchInterval: onPrepOrExpedition ? pollWhileApiUp(60_000) : false,
     refetchIntervalInBackground: false,
   })
   return orderId ? (q.data?.items[orderId] ?? null) : null

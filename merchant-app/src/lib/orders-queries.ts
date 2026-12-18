@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 
 import { getStoredToken } from '@/auth/token-storage'
 import { onAccessTokenChange } from '@/auth/token-events'
-import { isApiDown, subscribeApiReachability } from '@/lib/api-reachability'
+import { isApiDown, pollWhileApiUp, subscribeApiReachability } from '@/lib/api-reachability'
 import { REFRESH_UNAVAILABLE, refreshAccessToken } from '@/lib/auth-refresh'
 import { listFiltersFromKey, listRowScope, removeListItem, rowBelongsToList } from '@/lib/order-list-scope'
 import {
@@ -127,7 +127,7 @@ export function useOrderCountsQuery(
     refetchOnMount: refetchIfRestored,
     // Recounted on window focus and every 30 s while the tab is visible (paused while it is hidden).
     refetchOnWindowFocus: true,
-    refetchInterval: ORDERS_COUNTS_POLL_MS,
+    refetchInterval: pollWhileApiUp(ORDERS_COUNTS_POLL_MS),
     refetchIntervalInBackground: false,
   })
 }
@@ -164,7 +164,7 @@ export function useOrderExactCountQuery(
     gcTime: 30 * 60_000,
     refetchOnMount: refetchIfRestored,
     refetchOnWindowFocus: true,
-    refetchInterval: ORDERS_COUNTS_POLL_MS,
+    refetchInterval: pollWhileApiUp(ORDERS_COUNTS_POLL_MS),
     refetchIntervalInBackground: false,
   })
 }

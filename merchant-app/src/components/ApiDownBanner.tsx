@@ -5,6 +5,8 @@ import { WifiOff } from 'lucide-react'
 import { Banner } from '@/components/ui/banner'
 import {
   isApiDown,
+  markApiReachable,
+  markApiUnreachable,
   probeApiHealth,
   subscribeApiReachability,
 } from '@/lib/api-reachability'
@@ -33,7 +35,11 @@ export function ApiDownBanner() {
   useEffect(() => {
     if (!down) return
     const onVis = () => {
-      if (document.visibilityState === 'visible') void probeApiHealth()
+      if (document.visibilityState !== 'visible') return
+      void probeApiHealth().then((ok) => {
+        if (ok) markApiReachable()
+        else markApiUnreachable()
+      })
     }
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)

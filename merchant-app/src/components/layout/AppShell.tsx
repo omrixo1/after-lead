@@ -67,6 +67,7 @@ import {
   NavTreeHeading,
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
+import { isApiDown, pollWhileApiUp, subscribeApiReachability } from '@/lib/api-reachability'
 import { NavProgressBar } from '@/components/layout/NavProgressBar'
 import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
@@ -330,6 +331,7 @@ export function AppShell() {
     if (!token) return
     const beat = () => {
       if (document.visibilityState === 'hidden') return
+      if (isApiDown()) return
       void sendHeartbeat(token).catch(() => undefined)
     }
     beat()
@@ -337,10 +339,14 @@ export function AppShell() {
     const onVisible = () => {
       if (document.visibilityState === 'visible') beat()
     }
+    const unsub = subscribeApiReachability(() => {
+      if (!isApiDown()) beat()
+    })
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       window.clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)
+      unsub()
     }
   }, [token])
 
@@ -470,7 +476,7 @@ export function AppShell() {
     queryFn: () => fetchConfirmationNavBadge(token!),
     enabled: Boolean(token && queryScope && canConfirmBadge),
     staleTime: 60_000,
-    refetchInterval: 60_000,
+    refetchInterval: pollWhileApiUp(60_000),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   })

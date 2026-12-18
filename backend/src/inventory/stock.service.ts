@@ -2851,7 +2851,8 @@ export class StockService {
   ) {
     const settings = await this.getSettings(tenantId)
     if (settings.reservationMode === 'PARCEL_ONLY') {
-      return this.previewParcelOrderLines(tenantId, lines, settings)
+      // Drawer budget: this must stay ONE round-trip (GET /orders/:id ≤3 total).
+      return this.previewParcelOrderLinesDrawerBatched(tenantId, lines, settings)
     }
     const defaultReorder = settings.defaultReorderPoint ?? 0
     const allowConfirmUnmapped = settings.allowConfirmUnmapped
@@ -3184,6 +3185,369 @@ export class StockService {
       warehouseName: pick.ok ? pick.warehouse.name : null,
       allowConfirmUnmapped: settings.allowConfirmUnmapped,
       reservationMode: 'SHELF' as const,
+    }
+  }
+
+  /**
+   * Drawer PARCEL_ONLY stock strip — ONE SQL round-trip for all lines (offers, formats, free bags, shelf).
+   * Confirmation still uses {@link previewParcelOrderLines} (may fan out); never call that from getById.
+   */
+  private async previewParcelOrderLinesDrawerBatched(
+    tenantId: string,
+    lines: StoredOrderLine[],
+    settings: Awaited<ReturnType<StockService['getSettings']>>,
+  ) {
+    type LinePreview = {
+      index: number
+      variantId: string | null
+      mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN'
+      tone: 'green' | 'orange' | 'red'
+      available: number | null
+      shelfAvailable: number | null
+      need: number
+      units?: number
+      reorderPoint: number | null
+      label: string
+      warehouseId: string | null
+      byWarehouse: Array<{ warehouseId: string; warehouseName: string; available: number }>
+    }
+    const linePreviews: LinePreview[] = []
+    let willAwaitStock = false
+    let hasUnmappedBlocking = false
+    const shortages: StockShortage[] = []
+    const defaultWh = settings.defaultWarehouse?.id ?? null
+    const mapped: Array<{ index: number; line: StoredOrderLine; need: number; variantId: string }> = []
+
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index]!
+      if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') {
+        linePreviews.push({
+          index,
+          variantId: null,
+          mappingStatus: 'UNMAPPED',
+          tone: 'orange',
+          available: null,
+          shelfAvailable: null,
+          need: line.quantity,
+          reorderPoint: null,
+          label: 'Custom',
+          warehouseId: defaultWh,
+          byWarehouse: [],
+        })
+        continue
+      }
+      const mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN' =
+        line.mappingStatus === 'MAPPED'
+          ? 'MAPPED'
+          : line.mappingStatus === 'UNMAPPED' || !line.variantId
+            ? 'UNMAPPED'
+            : 'UNKNOWN'
+      if (mappingStatus === 'UNMAPPED') {
+        hasUnmappedBlocking = !settings.allowConfirmUnmapped
+        linePreviews.push({
+          index,
+          variantId: line.variantId ?? null,
+          mappingStatus,
+          tone: 'red',
+          available: null,
+          shelfAvailable: null,
+          need: line.quantity,
+          reorderPoint: null,
+          label: 'Non lié',
+          warehouseId: defaultWh,
+          byWarehouse: [],
+        })
+        continue
+      }
+      const need = Math.trunc(Number(line.quantity) || 0)
+      mapped.push({ index, line, need, variantId: line.variantId! })
+      linePreviews.push({
+        index,
+        variantId: line.variantId!,
+        mappingStatus: 'MAPPED',
+        tone: 'green',
+        available: 0,
+        shelfAvailable: null,
+        need,
+        reorderPoint: null,
+        label: 'Colis prêts',
+        warehouseId: defaultWh,
+        byWarehouse: [],
+      })
+    }
+
+    const vids = [...new Set(mapped.map((m) => m.variantId))]
+    type BagRow = {
+      variantId: string
+      physicalId: string
+      offerQty: number
+      plain: boolean
+      formats: Array<{ id: string; size: number }> | null
+      stocks: Array<{
+        warehouseId: string
+        warehouseName: string
+        templateId: string
+        free: number
+      }> | null
+      shelfAvailable: number
+    }
+    const bagRows =
+      vids.length === 0
+        ? []
+        : await this.prisma.$queryRaw<BagRow[]>`
+            WITH input_vids AS (
+              SELECT DISTINCT x FROM unnest(${vids}::text[]) AS t(x)
+            ),
+            offers AS (
+              SELECT bc."bundleVariantId" AS vid,
+                     bc."componentVariantId" AS physical_id,
+                     bc.qty::int AS offer_qty
+              FROM "BundleComponent" bc
+              INNER JOIN "Variant" bv
+                ON bv.id = bc."bundleVariantId"
+               AND bv."tenantId" = ${tenantId}
+               AND bv."isQuantityOffer" = true
+              WHERE bc."bundleVariantId" IN (SELECT x FROM input_vids)
+            ),
+            base AS (
+              SELECT i.x AS vid,
+                     COALESCE(o.physical_id, i.x) AS physical_id,
+                     COALESCE(o.offer_qty, 1) AS offer_qty
+              FROM input_vids i
+              LEFT JOIN offers o ON o.vid = i.x
+            ),
+            vmeta AS (
+              SELECT
+                b.vid,
+                b.physical_id,
+                b.offer_qty,
+                COALESCE(v."isBundle", false) AS is_bundle,
+                v."packTemplateId" AS pack_template_id,
+                COALESCE(pt.active, false) AS pack_active,
+                (
+                  SELECT COUNT(*)::int FROM "BundleComponent" c
+                  WHERE c."bundleVariantId" = b.physical_id
+                ) AS component_count
+              FROM base b
+              LEFT JOIN "Variant" v ON v.id = b.physical_id AND v."tenantId" = ${tenantId}
+              LEFT JOIN "WmsPackTemplate" pt ON pt.id = v."packTemplateId"
+            ),
+            plain_formats AS (
+              SELECT m.vid, t.id AS template_id, l.qty::int AS size
+              FROM vmeta m
+              INNER JOIN "WmsPackTemplate" t
+                ON t."tenantId" = ${tenantId} AND t.active = true
+              INNER JOIN "WmsPackTemplateLine" l ON l."templateId" = t.id
+              WHERE m.is_bundle = false AND m.component_count = 0
+                AND NOT EXISTS (
+                  SELECT 1 FROM "WmsPackTemplateLine" x
+                  WHERE x."templateId" = t.id AND x."variantId" <> m.physical_id
+                )
+                AND EXISTS (
+                  SELECT 1 FROM "WmsPackTemplateLine" y
+                  WHERE y."templateId" = t.id AND y."variantId" = m.physical_id
+                )
+                AND (
+                  SELECT COUNT(*) FROM "WmsPackTemplateLine" z WHERE z."templateId" = t.id
+                ) = 1
+            ),
+            bundle_formats AS (
+              SELECT m.vid,
+                     CASE WHEN m.pack_active THEN m.pack_template_id ELSE m.pack_template_id END AS template_id,
+                     1 AS size
+              FROM vmeta m
+              WHERE (m.is_bundle = true OR m.component_count > 0)
+                AND m.pack_template_id IS NOT NULL
+            ),
+            formats AS (
+              SELECT vid, template_id, size FROM plain_formats
+              UNION ALL
+              SELECT vid, template_id, size FROM bundle_formats
+            ),
+            stock_rows AS (
+              SELECT f.vid,
+                     f.template_id,
+                     f.size,
+                     s."warehouseId" AS warehouse_id,
+                     w.name AS warehouse_name,
+                     GREATEST(0, s."qtyParcels" - s."qtyReserved")::int AS free
+              FROM formats f
+              INNER JOIN "WmsPrepackStock" s
+                ON s."templateId" = f.template_id AND s."tenantId" = ${tenantId}
+              INNER JOIN "Warehouse" w ON w.id = s."warehouseId"
+            ),
+            shelf AS (
+              SELECT b.physical_id,
+                     GREATEST(
+                       0,
+                       COALESCE(SUM(il."onHand"), 0) - COALESCE(SUM(il."reserved"), 0)
+                     )::int AS shelf_avail
+              FROM base b
+              LEFT JOIN "InventoryLevel" il ON il."variantId" = b.physical_id
+              LEFT JOIN "Warehouse" wh ON wh.id = il."warehouseId" AND wh."tenantId" = ${tenantId}
+              GROUP BY b.physical_id
+            )
+            SELECT
+              m.vid AS "variantId",
+              m.physical_id AS "physicalId",
+              m.offer_qty AS "offerQty",
+              (m.is_bundle = false AND m.component_count = 0) AS plain,
+              COALESCE((
+                SELECT json_agg(json_build_object('id', f.template_id, 'size', f.size))
+                FROM (SELECT DISTINCT fx.template_id, fx.size FROM formats fx WHERE fx.vid = m.vid) f
+              ), '[]'::json) AS formats,
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'warehouseId', sr.warehouse_id,
+                  'warehouseName', sr.warehouse_name,
+                  'templateId', sr.template_id,
+                  'free', sr.free
+                ))
+                FROM stock_rows sr WHERE sr.vid = m.vid
+              ), '[]'::json) AS stocks,
+              COALESCE((SELECT s.shelf_avail FROM shelf s WHERE s.physical_id = m.physical_id), 0) AS "shelfAvailable"
+            FROM vmeta m
+          `
+
+    const byVid = new Map(bagRows.map((r) => [r.variantId, r]))
+    type Sim = {
+      slot: number
+      line: StoredOrderLine
+      need: number
+      units: number
+      plain: boolean
+      formats: Array<{ id: string; size: number }>
+      perWh: Map<string, { name: string; free: Map<string, number> }>
+      variantId: string
+      physicalId: string
+      shelfAvailable: number
+    }
+    const parcelSims: Sim[] = []
+
+    for (const m of mapped) {
+      const row = byVid.get(m.variantId)
+      const preview = linePreviews.find((p) => p.index === m.index)!
+      if (!row) {
+        willAwaitStock = true
+        preview.tone = 'red'
+        preview.label = 'Sans modèle'
+        shortages.push({
+          variantId: m.variantId,
+          title: m.line.title || m.variantId,
+          sku: null,
+          need: m.need,
+          available: 0,
+        })
+        continue
+      }
+      const formats = (row.formats ?? []).filter((f) => f?.id)
+      const units = m.need * (row.offerQty || 1)
+      preview.units = units
+      preview.shelfAvailable = row.shelfAvailable ?? 0
+      if (!formats.length) {
+        willAwaitStock = true
+        preview.tone = 'red'
+        preview.label = 'Sans modèle'
+        shortages.push({
+          variantId: m.variantId,
+          title: m.line.title || m.variantId,
+          sku: null,
+          need: m.need,
+          available: 0,
+        })
+        continue
+      }
+      const perWh = new Map<string, { name: string; free: Map<string, number> }>()
+      for (const st of row.stocks ?? []) {
+        const cur =
+          perWh.get(st.warehouseId) ?? {
+            name: st.warehouseName ?? st.warehouseId,
+            free: new Map<string, number>(),
+          }
+        cur.free.set(st.templateId, Math.max(0, st.free))
+        perWh.set(st.warehouseId, cur)
+      }
+      parcelSims.push({
+        slot: linePreviews.indexOf(preview),
+        line: m.line,
+        need: m.need,
+        units,
+        plain: Boolean(row.plain),
+        formats,
+        perWh,
+        variantId: m.variantId,
+        physicalId: row.physicalId,
+        shelfAvailable: row.shelfAvailable ?? 0,
+      })
+    }
+
+    if (parcelSims.length) {
+      const whIds = [...new Set(parcelSims.flatMap((p) => [...p.perWh.keys()]))]
+      const runs = whIds.map((warehouseId) => {
+        const used = new Map<string, number>()
+        const freeOf = (p: Sim, f: { id: string }) =>
+          (p.perWh.get(warehouseId)?.free.get(f.id) ?? 0) - (used.get(f.id) ?? 0)
+        const lineRuns = parcelSims.map((p) => {
+          const supply = p.formats.map((f) => ({
+            key: f.id,
+            size: f.size,
+            free: Math.max(0, freeOf(p, f)),
+          }))
+          const plan = p.plain
+            ? planBags(p.units, supply)
+            : (supply[0]?.free ?? 0) >= p.need
+              ? [{ key: supply[0]!.key, count: p.need }]
+              : null
+          if (plan) for (const pick of plan) used.set(pick.key, (used.get(pick.key) ?? 0) + pick.count)
+          return { ok: plan !== null, available: supply.reduce((n, f) => n + f.free, 0) }
+        })
+        return { warehouseId, lineRuns, okCount: lineRuns.filter((r) => r.ok).length }
+      })
+      const best =
+        runs.find((r) => r.warehouseId === defaultWh && r.okCount === parcelSims.length) ??
+        runs.find((r) => r.okCount === parcelSims.length) ??
+        [...runs].sort(
+          (a, b) =>
+            b.okCount - a.okCount ||
+            Number(b.warehouseId === defaultWh) - Number(a.warehouseId === defaultWh),
+        )[0]
+      parcelSims.forEach((p, i) => {
+        const run = best?.lineRuns[i]
+        const ok = run?.ok ?? false
+        const preview = linePreviews[p.slot]!
+        preview.tone = ok ? 'green' : 'red'
+        preview.available = run?.available ?? 0
+        preview.warehouseId = best?.warehouseId ?? defaultWh
+        preview.shelfAvailable = p.shelfAvailable
+        preview.byWarehouse = [...p.perWh].map(([warehouseId, w]) => ({
+          warehouseId,
+          warehouseName: w.name,
+          available: [...w.free.values()].reduce((n, v) => n + v, 0),
+        }))
+        if (!ok) {
+          willAwaitStock = true
+          shortages.push({
+            variantId: p.variantId,
+            title: p.line.title || p.variantId,
+            sku: null,
+            need: p.need,
+            available: run?.available ?? 0,
+          })
+        }
+      })
+    }
+
+    if (hasUnmappedBlocking) willAwaitStock = true
+    return {
+      lines: linePreviews,
+      willAwaitStock,
+      shortages,
+      holdReason: shortages.length ? formatStockHoldReason(shortages) : null,
+      warehouseId: defaultWh,
+      warehouseName: settings.defaultWarehouse?.name ?? null,
+      allowConfirmUnmapped: settings.allowConfirmUnmapped,
+      allowConfirmWithoutParcel: settings.allowConfirmWithoutParcel,
+      reservationMode: 'PARCEL_ONLY' as const,
     }
   }
 
