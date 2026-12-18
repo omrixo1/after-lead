@@ -6,6 +6,7 @@ import { dt } from '@/components/data-table'
 import { SkeletonBar } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 import { moneyLabel } from '@/lib/orders-api'
+import { fullLineTitleTooltip, shortVariantLabel } from '@/lib/variant-display'
 import { formatPct } from '@/pages/orders/LinePackBadges'
 import { cn } from '@/lib/utils'
 
@@ -20,6 +21,7 @@ export type OrderLineSummaryProps = {
   grossLabel?: string
   netLabel?: string
   imageUrl?: string | null
+  sku?: string | null
   isBundle?: boolean
   bundleCount?: number
   showPreparedChip?: boolean
@@ -55,6 +57,7 @@ export function OrderLineSummary({
   grossLabel,
   netLabel,
   imageUrl,
+  sku,
   isBundle,
   bundleCount,
   showPreparedChip,
@@ -71,9 +74,14 @@ export function OrderLineSummary({
   const unitLabel = moneyLabel(unitPrice, currency)
   const discounted = discountPct > 0
   const showPrice = !compact && netLabel != null
+  const distinguishing = variant ? shortVariantLabel(product, variant) : null
+  const primary = distinguishing ?? product
+  const showProductSub = Boolean(distinguishing)
+  const tooltip = fullLineTitleTooltip(product, variant, sku)
 
   return (
     <div
+      title={tooltip || undefined}
       className={cn(
         'grid items-start gap-2.5',
         showPrice ? 'grid-cols-[auto_44px_minmax(0,1fr)_auto]' : 'grid-cols-[auto_36px_minmax(0,1fr)_auto]',
@@ -105,16 +113,10 @@ export function OrderLineSummary({
       </div>
 
       <div className="min-w-0">
-        {variant ? (
-          <p className={cn('truncate font-medium text-content', compact ? 'text-body-md' : undefined)}>
-            {variant}
-          </p>
-        ) : (
-          <p className={cn('truncate font-medium text-content', compact ? 'text-body-md' : undefined)}>
-            {product}
-          </p>
-        )}
-        {variant ? (
+        <p className={cn('truncate font-medium text-content', compact ? 'text-body-md' : undefined)}>
+          {primary}
+        </p>
+        {showProductSub ? (
           <p className="mt-0.5 truncate text-body-sm text-content-secondary">{product}</p>
         ) : null}
         {!compact ? (

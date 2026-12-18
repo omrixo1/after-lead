@@ -172,7 +172,7 @@ export function Banner({
             </motion.div>
           </>
         ) : description ? (
-          <p className="text-details mt-0.5 opacity-90">{description}</p>
+          <div className="text-details mt-0.5 opacity-90">{description}</div>
         ) : null}
       </div>
 

@@ -325,7 +325,10 @@ export function AccountSwitcher() {
   }, [])
 
   useEffect(() => {
-    if (open) void import('@/pages/home/HomePage')
+    // Prefetch Accueil for the post-switch landing — skip in Vitest so the async
+    // HomePage→charts→d3 import cannot finish after happy-dom is torn down.
+    if (!open || import.meta.env.MODE === 'test') return
+    void import('@/pages/home/HomePage')
   }, [open])
 
   function onPickBoutique(id: string | null) {

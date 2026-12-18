@@ -246,89 +246,90 @@ function OrderDrawerSkeleton({
   const lineRows = Array.from({ length: linePlaceholders }, (_, i) => i)
 
   return (
-    <div
-      className={cn(
-        skeletonRootClass,
-        'grid flex-1 gap-4 overflow-hidden p-4',
-        narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px]',
-      )}
-    >
+    <div className={cn(skeletonRootClass, 'flex flex-1 flex-col gap-4 overflow-hidden p-4')}>
       {blocked ? (
-        <div className="col-span-full rounded-xl bg-caution-soft/50 px-3.5 py-3">
+        <div className="rounded-xl bg-caution-soft/50 px-3.5 py-3">
           <SkeletonBar width="62%" className="mb-2" />
           <SkeletonBar width="100%" className="!h-1" />
         </div>
       ) : null}
-      <div className="flex flex-col gap-4">
-        <div className="rounded-xl bg-card p-3.5">
-          <div className="mb-3 flex items-center gap-2">
-            <SkeletonBar width={88} />
-            <SkeletonBar width={72} className="ms-auto !h-5 rounded-md" />
-          </div>
-          <ul>
-            {lineRows.map((i) => (
-              <li
-                key={i}
-                className={cn(
-                  'grid grid-cols-[auto_44px_1fr_auto] gap-2.5 py-2.5',
-                  i > 0 && 'border-t border-surface-border-subtle',
-                )}
-              >
-                <SkeletonBar width={28} className="!h-5 shrink-0 rounded-md" />
-                <SkeletonBar width={44} className="!h-11 shrink-0 rounded-lg" />
-                <div className="min-w-0 space-y-2">
-                  <SkeletonBar width="55%" />
-                  <SkeletonBar width="40%" />
-                </div>
-                <div className="space-y-1.5">
-                  <SkeletonBar width={64} className="ms-auto" />
-                  <SkeletonBar width={56} className="ms-auto" />
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-2 space-y-2 border-t border-surface-border-subtle pt-2.5">
-            <SkeletonBar width="50%" />
-            <SkeletonBar width="45%" />
-          </div>
-        </div>
-        <div className="rounded-xl bg-card p-3.5">
-          <div className="mb-3 flex items-center">
-            <SkeletonBar width={72} />
-            <SkeletonBar width={120} className="ms-auto" />
-          </div>
-          <SkeletonText lines={3} />
-        </div>
-      </div>
-      {!narrow ? (
+      <div
+        className={cn(
+          'grid min-h-0 flex-1 gap-4',
+          narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px]',
+        )}
+      >
         <div className="flex flex-col gap-4">
           <div className="rounded-xl bg-card p-3.5">
-            <SkeletonBar width={56} className="mb-3" />
-            <SkeletonBar width="70%" className="mb-2" />
-            <div className="flex flex-wrap gap-1.5">
-              <SkeletonBar width={56} className="!h-5 rounded-md" />
-              <SkeletonBar width={48} className="!h-5 rounded-md" />
-              <SkeletonBar width={52} className="!h-5 rounded-md" />
+            <div className="mb-3 flex items-center gap-2">
+              <SkeletonBar width={88} />
+              <SkeletonBar width={72} className="ms-auto !h-5 rounded-md" />
+            </div>
+            <ul>
+              {lineRows.map((i) => (
+                <li
+                  key={i}
+                  className={cn(
+                    'grid grid-cols-[auto_44px_1fr_auto] gap-2.5 py-2.5',
+                    i > 0 && 'border-t border-surface-border-subtle',
+                  )}
+                >
+                  <SkeletonBar width={28} className="!h-5 shrink-0 rounded-md" />
+                  <SkeletonBar width={44} className="!h-11 shrink-0 rounded-lg" />
+                  <div className="min-w-0 space-y-2">
+                    <SkeletonBar width="55%" />
+                    <SkeletonBar width="40%" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <SkeletonBar width={64} className="ms-auto" />
+                    <SkeletonBar width={56} className="ms-auto" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 space-y-2 border-t border-surface-border-subtle pt-2.5">
+              <SkeletonBar width="50%" />
+              <SkeletonBar width="45%" />
             </div>
           </div>
           <div className="rounded-xl bg-card p-3.5">
             <div className="mb-3 flex items-center">
-              <SkeletonBar width={80} />
-              <SkeletonBar width={28} className="ms-auto !h-7 rounded-lg" />
+              <SkeletonBar width={72} />
+              <SkeletonBar width={120} className="ms-auto" />
             </div>
-            <SkeletonText lines={2} />
-            <div className="mt-3 border-t border-surface-border-subtle pt-3">
-              <SkeletonBar width="55%" className="mb-2" />
-              <SkeletonBar width="40%" />
-            </div>
-          </div>
-          <div className="rounded-xl bg-card p-3.5">
-            <SkeletonBar width={56} className="mb-3" />
-            <SkeletonBar width="100%" className="!h-10" />
-            <SkeletonBar width="100%" className="mt-2 !h-10" />
+            <SkeletonText lines={3} />
           </div>
         </div>
-      ) : null}
+        {!narrow ? (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-xl bg-card p-3.5">
+              <SkeletonBar width={56} className="mb-3" />
+              <SkeletonBar width="70%" className="mb-2" />
+              <div className="flex flex-wrap gap-1.5">
+                <SkeletonBar width={56} className="!h-5 rounded-md" />
+                <SkeletonBar width={48} className="!h-5 rounded-md" />
+                <SkeletonBar width={52} className="!h-5 rounded-md" />
+              </div>
+            </div>
+            <div className="rounded-xl bg-card p-3.5">
+              <div className="mb-3 flex items-center">
+                <SkeletonBar width={80} />
+                <SkeletonBar width={28} className="ms-auto !h-7 rounded-lg" />
+              </div>
+              <SkeletonText lines={2} />
+              <div className="mt-3 border-t border-surface-border-subtle pt-3">
+                <SkeletonBar width="55%" className="mb-2" />
+                <SkeletonBar width="40%" />
+              </div>
+            </div>
+            <div className="rounded-xl bg-card p-3.5">
+              <SkeletonBar width={56} className="mb-3" />
+              <SkeletonBar width="100%" className="!h-10" />
+              <SkeletonBar width="100%" className="mt-2 !h-10" />
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -955,15 +956,8 @@ export function OrderDrawer({
                 }
               />
             ) : tab === 'summary' ? (
-              <div
-                className={cn(
-                  'min-h-0 flex-1 overflow-y-auto p-4',
-                  'grid gap-4',
-                  narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px] items-start',
-                )}
-              >
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
                 {showBlockedBanner ? (
-                  <div className="col-span-full min-w-0">
                   <Banner
                     tone="warning"
                     icon={Package}
@@ -1028,7 +1022,7 @@ export function OrderDrawer({
                     }
                     description={
                       showParcelBanner ? (
-                        <div className="mt-1 flex w-full flex-col gap-1.5">
+                        <div className="flex w-full flex-col gap-1.5">
                           <span>{preparedStockLineLabel(preparedStock)}</span>
                           <span className="block h-1 w-full overflow-hidden rounded bg-black/10 dark:bg-white/10">
                             <span
@@ -1042,9 +1036,14 @@ export function OrderDrawer({
                       ) : undefined
                     }
                   />
-                  </div>
                 ) : null}
 
+                <div
+                  className={cn(
+                    'grid gap-4',
+                    narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px] items-start',
+                  )}
+                >
                 <div className="flex min-w-0 flex-col gap-4">
                   <Card
                     title={t('orderDrawer.products')}
@@ -1422,6 +1421,7 @@ export function OrderDrawer({
                       onCommit={onInternalNoteBlur}
                     />
                   </Card>
+                </div>
                 </div>
               </div>
             ) : (

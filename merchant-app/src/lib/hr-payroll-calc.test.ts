@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { millimesToLabel } from '@/lib/hr-format'
 import { buildPayslipLine, computePayslip } from '@/lib/hr-payroll-calc'
 import { HR_PAYROLL_PARAMS_2026 } from '@/lib/hr-payroll-params'
 
@@ -12,9 +13,16 @@ describe('hr payroll calc (2026 parameter set)', () => {
     expect(P.effectiveFrom).toBe('2026-01-01')
     expect(P.smig40Millimes).toBe(470_251)
     expect(P.smig48Millimes).toBe(554_736)
+    expect(P.workingDays).toEqual(['mon', 'tue', 'wed', 'thu', 'fri', 'sat'])
+  })
+
+  it('stores decree SMIG hourly rates 2.713 / 2.667 (not monthly ÷ hours)', () => {
+    // Naive 470_251 / (40 × 4.33) ≈ 2_715 — must NOT be used.
+    expect(Math.round(P.smig40Millimes / (40 * 4.33))).toBe(2_715)
     expect(P.smig40HourlyMillimes).toBe(2_713)
     expect(P.smig48HourlyMillimes).toBe(2_667)
-    expect(P.workingDays).toEqual(['mon', 'tue', 'wed', 'thu', 'fri', 'sat'])
+    expect(millimesToLabel(P.smig40HourlyMillimes)).toBe('2,713')
+    expect(millimesToLabel(P.smig48HourlyMillimes)).toBe('2,667')
   })
 
   /*

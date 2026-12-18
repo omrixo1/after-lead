@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { displayProductTitle, isDefaultVariantTitle, splitLineTitle, variantSubtitle } from '@/lib/variant-display'
+import {
+  displayProductTitle,
+  fullLineTitleTooltip,
+  isDefaultVariantTitle,
+  shortVariantLabel,
+  splitLineTitle,
+  variantSubtitle,
+} from '@/lib/variant-display'
 
 describe('variant display', () => {
   it('treats Shopify and manual default variant titles as hidden', () => {
@@ -33,5 +40,22 @@ describe('splitLineTitle', () => {
     expect(splitLineTitle('Wax — Wax', 'Wax')).toEqual({ product: 'Wax', variant: null })
     expect(splitLineTitle('Tee — Red / M', 'Red / M')).toEqual({ product: 'Tee', variant: 'Red / M' })
     expect(splitLineTitle('', null, 'Article')).toEqual({ product: 'Article', variant: null })
+  })
+})
+
+describe('shortVariantLabel', () => {
+  it('keeps only the distinguishing part when the variant embeds the product title', () => {
+    expect(shortVariantLabel('Selling Plans Ski Wax', 'Special Selling Plans Ski Wax')).toBe('Special')
+    expect(shortVariantLabel('Selling Plans Ski Wax', 'Sample Selling Plans Ski Wax')).toBe('Sample')
+    expect(shortVariantLabel('Selling Plans Ski Wax', 'Selling Plans Ski Wax — Large')).toBe('Large')
+    expect(shortVariantLabel('Hoodie', 'Hoodie')).toBeNull()
+    expect(shortVariantLabel('Hoodie', 'Rouge')).toBe('Rouge')
+    expect(shortVariantLabel('Wax', 'Default Title')).toBeNull()
+  })
+
+  it('builds the full tooltip with product, variant and sku', () => {
+    expect(fullLineTitleTooltip('Selling Plans Ski Wax', 'Special Selling Plans Ski Wax', 'WAX-SPECIAL')).toBe(
+      'Selling Plans Ski Wax — Special Selling Plans Ski Wax · WAX-SPECIAL',
+    )
   })
 })
