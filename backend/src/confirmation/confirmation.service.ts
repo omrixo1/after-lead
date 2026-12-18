@@ -123,8 +123,22 @@ import {
 } from './confirmation.types'
 import { moneyAmountText, moneyText } from '../common/money-text'
 
-/** In-process AgentPresence touch throttle (`tenantId:userId` → epoch ms). */
+/** In-process AgentPresence touch throttle (`tenantId:userId` → epoch ms of last WRITE). */
 const presenceTouchMemory = new Map<string, number>()
+const PRESENCE_TOUCH_MEMORY_TTL_MS = 10 * 60 * 1000
+
+/** Test helper — clears the presence touch write throttle map. */
+export function resetPresenceTouchMemoryForTests() {
+  presenceTouchMemory.clear()
+}
+
+function prunePresenceTouchMemory(nowMs: number) {
+  for (const [key, writtenAt] of presenceTouchMemory) {
+    if (nowMs - writtenAt > PRESENCE_TOUCH_MEMORY_TTL_MS) {
+      presenceTouchMemory.delete(key)
+    }
+  }
+}
 
 @Injectable()
 export class ConfirmationService {
@@ -393,7 +407,8 @@ export class ConfirmationService {
   /**
    * Queue activity: keeps an ONLINE agent fresh (at most one write per PRESENCE_TOUCH_MS) and puts
    * back ONLINE an agent the stale sweep marked OFFLINE while their session is still running.
-   * Live freshness is kept in-process; DB updatedAt only when older than 60s (conditional UPDATE).
+   * DB updatedAt only when older than 60s (conditional UPDATE). Memory is set only after a real
+   * write — never on the skip path — so the next write is 60s after the last WRITE.
    */
   async touchPresence(
     tenantId: string,
@@ -402,8 +417,9 @@ export class ConfirmationService {
   ) {
     const memKey = `${tenantId}:${agentUserId}`
     const nowMs = Date.now()
-    const memFresh =
-      nowMs - (presenceTouchMemory.get(memKey) ?? 0) < PRESENCE_TOUCH_MS
+    prunePresenceTouchMemory(nowMs)
+    const memWrittenAt = presenceTouchMemory.get(memKey) ?? 0
+    const memFresh = nowMs - memWrittenAt < PRESENCE_TOUCH_MS
 
     const presence = await this.prisma.agentPresence.findUnique({
       where: { tenantId_userId: { tenantId, userId: agentUserId } },
@@ -411,12 +427,12 @@ export class ConfirmationService {
     if (!presence) return null
     const now = new Date(nowMs)
     if (presence.status === AgentPresenceStatus.ONLINE) {
+      // Skip: leave memory untouched so the throttle clocks from the last WRITE.
       if (memFresh || nowMs - presence.updatedAt.getTime() < PRESENCE_TOUCH_MS) {
-        presenceTouchMemory.set(memKey, nowMs)
         return presence
       }
       const staleBefore = new Date(nowMs - PRESENCE_TOUCH_MS)
-      await this.prisma.agentPresence.updateMany({
+      const res = await this.prisma.agentPresence.updateMany({
         where: {
           id: presence.id,
           tenantId,
@@ -424,7 +440,7 @@ export class ConfirmationService {
         },
         data: { updatedAt: now },
       })
-      presenceTouchMemory.set(memKey, nowMs)
+      if (res.count > 0) presenceTouchMemory.set(memKey, nowMs)
       return { ...presence, updatedAt: now }
     }
     if (presence.status !== AgentPresenceStatus.OFFLINE) return presence

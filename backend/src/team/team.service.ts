@@ -29,9 +29,24 @@ import {
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000
 /** Heartbeat lastSeenAt: at most one DB write per membership per 60s. */
-const MEMBERSHIP_LAST_SEEN_WRITE_MS = 60 * 1000
-/** In-process last successful lastSeenAt write (membershipId → epoch ms). */
+export const MEMBERSHIP_LAST_SEEN_WRITE_MS = 60 * 1000
+/** Drop in-process throttle entries older than this (unbounded-map guard). */
+const MEMBERSHIP_LAST_SEEN_MEMORY_TTL_MS = 10 * 60 * 1000
+/** In-process last successful lastSeenAt write (membershipId → epoch ms of the WRITE). */
 const membershipLastSeenMemory = new Map<string, number>()
+
+/** Test helper — clears the heartbeat write throttle map. */
+export function resetMembershipLastSeenMemoryForTests() {
+  membershipLastSeenMemory.clear()
+}
+
+function pruneMembershipLastSeenMemory(nowMs: number) {
+  for (const [key, writtenAt] of membershipLastSeenMemory) {
+    if (nowMs - writtenAt > MEMBERSHIP_LAST_SEEN_MEMORY_TTL_MS) {
+      membershipLastSeenMemory.delete(key)
+    }
+  }
+}
 
 /**
  * Invitation flow (e-mail link): kept in the code but switched OFF. Employees are created directly
@@ -1057,6 +1072,8 @@ export class TeamService {
    * Heartbeat frontend : trace l’activité (lastSeenAt) et, si l’absence
    * était automatique, marque le membre présent dès son retour.
    * lastSeenAt is written at most once per 60s (in-memory + conditional UPDATE).
+   * Memory is updated only after a real DB write — never on the skip path —
+   * so the next write is scheduled 60s after the last WRITE, not the last heartbeat.
    */
   async heartbeat(userId: string, tenantId: string) {
     const membership = await this.prisma.membership.findFirst({
@@ -1066,40 +1083,43 @@ export class TeamService {
     if (!membership) return { ok: false }
     const back = membership.absentAuto && !membership.available
     const nowMs = Date.now()
+    pruneMembershipLastSeenMemory(nowMs)
     const memKey = membership.id
-    const memSeen = membershipLastSeenMemory.get(memKey) ?? 0
+    const memWrittenAt = membershipLastSeenMemory.get(memKey) ?? 0
     const staleBefore = new Date(nowMs - MEMBERSHIP_LAST_SEEN_WRITE_MS)
     const dbFresh =
       membership.lastSeenAt != null && membership.lastSeenAt.getTime() > staleBefore.getTime()
-    const memFresh = nowMs - memSeen < MEMBERSHIP_LAST_SEEN_WRITE_MS
+    const memFresh = nowMs - memWrittenAt < MEMBERSHIP_LAST_SEEN_WRITE_MS
 
     if (back) {
-      membershipLastSeenMemory.set(memKey, nowMs)
+      const writtenAt = new Date(nowMs)
       await this.prisma.membership.update({
         where: { id: membership.id },
         data: {
-          lastSeenAt: new Date(nowMs),
+          lastSeenAt: writtenAt,
           available: true,
           absentAuto: false,
         },
       })
+      membershipLastSeenMemory.set(memKey, nowMs)
       return { ok: true, available: true }
     }
 
+    // Skip: leave memory untouched so the throttle clocks from the last WRITE.
     if (memFresh || dbFresh) {
-      membershipLastSeenMemory.set(memKey, nowMs)
       return { ok: true, available: membership.available }
     }
 
-    membershipLastSeenMemory.set(memKey, nowMs)
-    await this.prisma.membership.updateMany({
+    const writtenAt = new Date(nowMs)
+    const res = await this.prisma.membership.updateMany({
       where: {
         id: membership.id,
         tenantId,
         OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: staleBefore } }],
       },
-      data: { lastSeenAt: new Date(nowMs) },
+      data: { lastSeenAt: writtenAt },
     })
+    if (res.count > 0) membershipLastSeenMemory.set(memKey, nowMs)
     return { ok: true, available: membership.available }
   }
 
