@@ -15,13 +15,22 @@
  *   node scripts/prisma-migrate-deploy.mjs
  */
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import pg from 'pg'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
+
+// Prod migrate-db.sh installs pg under MIGRATE_TOOLS. Node ESM ignores NODE_PATH,
+// so resolve via createRequire from that tree (falls back to backend/node_modules).
+const require = createRequire(
+  process.env.MIGRATE_TOOLS
+    ? join(process.env.MIGRATE_TOOLS, 'package.json')
+    : join(ROOT, 'package.json'),
+)
+const pg = require('pg')
 
 const CONCURRENT_MIGRATIONS = [
   '20261215150000_stock_variants_indexes',

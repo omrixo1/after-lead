@@ -74,7 +74,8 @@ docker run --rm --network host \
     npm install --no-fund --no-audit --no-package-lock \
       "pg@8.13.1" "prisma@${PRISMA_VERSION}"
     export PATH="$TOOLS/node_modules/.bin:$PATH"
-    export NODE_PATH="$TOOLS/node_modules${NODE_PATH:+:$NODE_PATH}"
+    # ESM ignores NODE_PATH — prisma-migrate-deploy.mjs loads pg via createRequire(MIGRATE_TOOLS).
+    export MIGRATE_TOOLS="$TOOLS"
     # Prefer the prisma binary we just installed (not npx → workspace package.json).
     export PRISMA_BIN="$TOOLS/node_modules/.bin/prisma"
     cd /backend
