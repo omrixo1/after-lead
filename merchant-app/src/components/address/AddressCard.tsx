@@ -43,6 +43,8 @@ export function AddressCard({
   customerRaw,
   className,
   hideChrome = false,
+  hideInlineEditButton = false,
+  requestOpenEdit,
 }: {
   value: AddressValue
   /** Receives only the changed fields. Throw to keep the editor open. */
@@ -51,6 +53,10 @@ export function AddressCard({
   readOnly?: boolean
   /** Hide title row (e.g. Livraison card already has MapPin in its title). */
   hideChrome?: boolean
+  /** Parent supplies its own edit control (e.g. drawer Livraison header). */
+  hideInlineEditButton?: boolean
+  /** Increment to open the in-place editor from outside. */
+  requestOpenEdit?: number
   autoOpenMissing?: boolean
   /** Address exactly as typed in the store (« Saisi par le client »), to compare. */
   customerRaw?: string | null
@@ -69,6 +75,13 @@ export function AddressCard({
   useEffect(() => {
     if (!editing) setDraft(value)
   }, [value, editing])
+
+  useEffect(() => {
+    if (requestOpenEdit == null || requestOpenEdit < 1 || !canEdit) return
+    setDraft(value)
+    setAutoOpened(false)
+    setEditing(true)
+  }, [requestOpenEdit, canEdit, value])
 
   const open = () => {
     setDraft(value)
@@ -157,7 +170,7 @@ export function AddressCard({
         className,
       )}
     >
-      {(!hideChrome || missingText || (canEdit && !editing)) ? (
+      {(!hideChrome || missingText || (canEdit && !editing && !hideInlineEditButton)) ? (
         <div className="flex min-h-7 items-center gap-2">
           {hideChrome ? null : (
             <>
@@ -176,7 +189,7 @@ export function AddressCard({
               {missingText}
             </span>
           ) : null}
-          {canEdit && !editing ? (
+          {canEdit && !editing && !hideInlineEditButton ? (
             <Button
               type="button"
               variant="ghost"

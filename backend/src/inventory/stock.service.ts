@@ -2841,7 +2841,8 @@ export class StockService {
 
   /**
    * Drawer Résumé stock strip — ≤1 DB round-trip (settings from TenantMetaCache).
-   * Approximate (no bundle expand); confirmation queue still uses full previewOrderLines.
+   * PARCEL_ONLY: real bag preview (same math as confirmation), never shelf units as « colis prêts ».
+   * SHELF: approximate inventory levels (no bundle expand); confirmation queue still uses full previewOrderLines.
    */
   async previewOrderLinesDrawer(
     tenantId: string,
@@ -2849,6 +2850,9 @@ export class StockService {
     _opts?: { shippingGov?: string | null },
   ) {
     const settings = await this.getSettings(tenantId)
+    if (settings.reservationMode === 'PARCEL_ONLY') {
+      return this.previewParcelOrderLines(tenantId, lines, settings)
+    }
     const defaultReorder = settings.defaultReorderPoint ?? 0
     const allowConfirmUnmapped = settings.allowConfirmUnmapped
     const vids = [
@@ -2982,10 +2986,7 @@ export class StockService {
       warehouseId: null,
       warehouseName: null,
       allowConfirmUnmapped,
-      reservationMode:
-        settings.reservationMode === 'PARCEL_ONLY'
-          ? ('PARCEL_ONLY' as const)
-          : ('SHELF' as const),
+      reservationMode: 'SHELF' as const,
     }
   }
 

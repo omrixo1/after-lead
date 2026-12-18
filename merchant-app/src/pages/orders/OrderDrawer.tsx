@@ -1,9 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
 import { AnimatedTabs, toast } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -12,6 +13,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Package,
+  Pencil,
   Phone,
   StickyNote,
   Truck,
@@ -56,9 +58,9 @@ import { orderStatusText, useStageLabel } from '@/lib/stage-label'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useVariantOffers } from '@/lib/use-variant-offers'
 import { cn } from '@/lib/utils'
-import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
+import { splitLineTitle } from '@/lib/variant-display'
 import { offerChoices } from '@/pages/orders/LineOfferControl'
-import { LinePackBadgesFromLine } from '@/pages/orders/LinePackBadges'
+import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
 import {
   getOrderActions,
   notesEditable,
@@ -126,6 +128,8 @@ export type OrderDrawerRow = {
   isCod?: boolean
   /** Probable kit without composition — blocked for prep/stock. */
   hasUndefinedKit?: boolean
+  /** Product line count from the list row — skeleton placeholders before detail loads. */
+  articleCount?: number
 }
 
 type StockLine = {
@@ -221,7 +225,7 @@ function Card({
     >
       <div className="mb-2.5 flex items-center gap-2 text-label font-semibold text-content">
         {icon}
-        <span>{title}</span>
+        <span className="min-w-0 flex-1">{title}</span>
         {action}
       </div>
       {children}
@@ -229,62 +233,221 @@ function Card({
   )
 }
 
-function OrderDrawerSkeleton({ narrow }: { narrow: boolean }) {
+function OrderDrawerSkeleton({
+  narrow,
+  blocked = false,
+  lineCount = 2,
+}: {
+  narrow: boolean
+  blocked?: boolean
+  lineCount?: number
+}) {
+  const linePlaceholders = Math.max(1, Math.min(8, lineCount))
+  const lineRows = Array.from({ length: linePlaceholders }, (_, i) => i)
+
   return (
     <div
       className={cn(
         skeletonRootClass,
-        'grid flex-1 gap-3 overflow-hidden p-4',
+        'grid flex-1 gap-4 overflow-hidden p-4',
         narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px]',
       )}
     >
-      <div className={cn('col-span-full rounded-xl bg-caution-soft/40 p-3', 'min-h-[64px]')}>
-        <SkeletonBar width="60%" className="mb-2" />
-        <SkeletonBar width="40%" />
-      </div>
-      <div className="flex flex-col gap-3">
+      {blocked ? (
+        <div className="col-span-full rounded-xl bg-caution-soft/50 px-3.5 py-3">
+          <SkeletonBar width="62%" className="mb-2" />
+          <SkeletonBar width="100%" className="!h-1" />
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-4">
         <div className="rounded-xl bg-card p-3.5">
-          <SkeletonBar width={96} className="mb-3" />
-          <div className="flex gap-3 py-2">
-            <SkeletonBar width={44} className="!h-11 shrink-0 rounded-lg" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <SkeletonBar width="70%" />
-              <SkeletonBar width="40%" />
-            </div>
-            <SkeletonBar width={72} />
+          <div className="mb-3 flex items-center gap-2">
+            <SkeletonBar width={88} />
+            <SkeletonBar width={72} className="ms-auto !h-5 rounded-md" />
           </div>
-          <div className="mt-3 space-y-2 border-t border-surface-border-subtle pt-3">
+          <ul>
+            {lineRows.map((i) => (
+              <li
+                key={i}
+                className={cn(
+                  'grid grid-cols-[44px_1fr_auto] gap-3 py-2.5',
+                  i > 0 && 'border-t border-surface-border-subtle',
+                )}
+              >
+                <SkeletonBar width={44} className="!h-11 shrink-0 rounded-lg" />
+                <div className="min-w-0 space-y-2">
+                  <SkeletonBar width="55%" />
+                  <SkeletonBar width="40%" />
+                  <SkeletonBar width={96} className="!h-5 rounded-md" />
+                </div>
+                <div className="space-y-1.5">
+                  <SkeletonBar width={64} className="ms-auto" />
+                  <SkeletonBar width={56} className="ms-auto" />
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2 space-y-2 border-t border-surface-border-subtle pt-2.5">
             <SkeletonBar width="50%" />
             <SkeletonBar width="45%" />
-            <SkeletonBar width="55%" />
           </div>
         </div>
         <div className="rounded-xl bg-card p-3.5">
-          <SkeletonBar width={80} className="mb-3" />
+          <div className="mb-3 flex items-center">
+            <SkeletonBar width={72} />
+            <SkeletonBar width={120} className="ms-auto" />
+          </div>
           <SkeletonText lines={3} />
         </div>
       </div>
       {!narrow ? (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           <div className="rounded-xl bg-card p-3.5">
-            <SkeletonBar width={64} className="mb-3" />
-            <SkeletonBar width="50%" className="mb-2" />
-            <SkeletonBar width="40%" className="mb-3" />
-            <div className="flex gap-2">
-              <SkeletonBar width="50%" className="!h-8" />
-              <SkeletonBar width="50%" className="!h-8" />
+            <SkeletonBar width={56} className="mb-3" />
+            <SkeletonBar width="70%" className="mb-2" />
+            <div className="flex flex-wrap gap-1.5">
+              <SkeletonBar width={56} className="!h-5 rounded-md" />
+              <SkeletonBar width={48} className="!h-5 rounded-md" />
+              <SkeletonBar width={52} className="!h-5 rounded-md" />
             </div>
           </div>
           <div className="rounded-xl bg-card p-3.5">
-            <SkeletonBar width={80} className="mb-3" />
-            <SkeletonText lines={3} />
+            <div className="mb-3 flex items-center">
+              <SkeletonBar width={80} />
+              <SkeletonBar width={28} className="ms-auto !h-7 rounded-lg" />
+            </div>
+            <SkeletonText lines={2} />
+            <div className="mt-3 border-t border-surface-border-subtle pt-3">
+              <SkeletonBar width="55%" className="mb-2" />
+              <SkeletonBar width="40%" />
+            </div>
           </div>
           <div className="rounded-xl bg-card p-3.5">
             <SkeletonBar width={56} className="mb-3" />
-            <SkeletonBar width="100%" className="!h-14" />
+            <SkeletonBar width="100%" className="!h-10" />
+            <SkeletonBar width="100%" className="mt-2 !h-10" />
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function DrawerNoteBlock({
+  label,
+  hint,
+  value,
+  placeholder,
+  disabled,
+  canEdit,
+  onChange,
+  onCommit,
+  className,
+}: {
+  label: string
+  hint?: string
+  value: string
+  placeholder: string
+  disabled?: boolean
+  canEdit: boolean
+  onChange: (v: string) => void
+  onCommit: () => void
+  className?: string
+}) {
+  const { t } = useI18n()
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(value)
+  const [savedFlash, setSavedFlash] = useState(false)
+
+  useEffect(() => {
+    if (!editing) setDraft(value)
+  }, [value, editing])
+
+  useEffect(() => {
+    if (!savedFlash) return
+    const id = window.setTimeout(() => setSavedFlash(false), 2000)
+    return () => window.clearTimeout(id)
+  }, [savedFlash])
+
+  const trimmed = value.trim()
+  const showEmpty = !trimmed && !editing
+
+  function startEdit() {
+    setDraft(value)
+    setEditing(true)
+  }
+
+  function cancelEdit() {
+    setDraft(value)
+    setEditing(false)
+  }
+
+  function saveEdit() {
+    onChange(draft)
+    onCommit()
+    setEditing(false)
+    setSavedFlash(true)
+  }
+
+  return (
+    <div className={className}>
+      <div className="mb-1 flex min-h-6 items-center gap-2">
+        <span className="text-body-xs text-content-secondary">
+          {label}
+          {hint ? <span className="ms-1">{hint}</span> : null}
+        </span>
+        <div className="ms-auto flex items-center gap-1.5">
+          {savedFlash ? (
+            <span className="inline-flex items-center gap-0.5 text-body-xs font-medium text-success-strong">
+              <Check className="size-3.5" aria-hidden />
+              {t('orderDrawer.saved')}
+            </span>
+          ) : null}
+          {canEdit && !editing ? (
+            trimmed ? (
+              <button
+                type="button"
+                className="text-body-xs font-medium text-content-secondary hover:text-content"
+                onClick={startEdit}
+              >
+                {t('orderDrawer.edit')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="text-body-xs font-medium text-content-secondary hover:text-content"
+                onClick={startEdit}
+              >
+                {t('orderDrawer.addNote')}
+              </button>
+            )
+          ) : null}
+        </div>
+      </div>
+      {editing ? (
+        <div className="space-y-2">
+          <textarea
+            value={draft}
+            disabled={disabled}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={2}
+            placeholder={placeholder}
+            className="min-h-14 w-full resize-none rounded-lg bg-surface-secondary px-2.5 py-2 text-body-sm text-content outline-none placeholder:text-content-secondary focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" size="sm" className="h-7 rounded-lg px-2.5" onClick={cancelEdit}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="button" variant="primary" size="sm" className="h-7 rounded-lg px-2.5" onClick={saveEdit}>
+              {t('common.save')}
+            </Button>
+          </div>
+        </div>
+      ) : showEmpty ? (
+        <p className="text-body-sm text-content-secondary">{t('orderDrawer.noNote')}</p>
+      ) : (
+        <p className="whitespace-pre-wrap break-words text-body-sm text-content">{value}</p>
+      )}
     </div>
   )
 }
@@ -348,6 +511,7 @@ export function OrderDrawer({
     inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
   const parcelOnly = reservationMode === 'PARCEL_ONLY'
   const [tab, setTab] = useState<TabId>('summary')
+  const [addressEditNonce, setAddressEditNonce] = useState(0)
 
   // Embedded by GET /orders/:id — no /orders/phone-stats on drawer open.
   const phoneStats = detail?.phoneStats ?? null
@@ -434,9 +598,11 @@ export function OrderDrawer({
       const disc = lineDiscountAmount(line, line.discountPct ?? 0)
       const net = gross - disc
       const choices = offerChoices(variantOffers.offersOf(line.variantId), line.unitPrice)
+      const { product, variant } = splitLineTitle(line.title, line.variantTitle, t('orders.productLine'))
       return {
-        name: displayProductTitle(line.title, line.variantTitle, t('orders.productLine')),
-        variant: line.variantTitle && !isDefaultVariantTitle(line.variantTitle) ? line.variantTitle : null,
+        name: variant ? `${product} — ${variant}` : product,
+        product,
+        variant,
         qty: line.quantity,
         unitPrice: line.unitPrice,
         unitsPerItem: line.unitsPerItem && line.unitsPerItem > 1 ? line.unitsPerItem : null,
@@ -563,13 +729,9 @@ export function OrderDrawer({
     parcelOnly && (order?.status === 'parcel' || (parcelWait?.length ?? 0) > 0)
   const showStockBanner =
     !parcelOnly && order?.status === 'stock' && Boolean(shortages?.length || order.stockHoldReason)
-  const reserveBannerSlot =
-    Boolean(order) &&
-    (showParcelBanner ||
-      showStockBanner ||
-      stockPreviewLoading ||
-      (detailLoading &&
-        (order?.status === 'stock' || order?.status === 'parcel' || PREPACK_STATUSES.has(order?.status ?? ''))))
+  const showBlockedBanner = showParcelBanner || showStockBanner
+  const preparedStockOnBanner = showParcelBanner
+  const showLinePreparedChip = showStock && !preparedStockOnBanner
   const preparedStock = summarizePreparedStock(stockLines, {
     parcelOnly,
     parcelWaitQty: parcelWait?.reduce((s, w) => s + w.qty, 0) ?? 0,
@@ -783,195 +945,173 @@ export function OrderDrawer({
             </header>
 
             {detailLoading && !detail ? (
-              <OrderDrawerSkeleton narrow={narrow} />
+              <OrderDrawerSkeleton
+                narrow={narrow}
+                blocked={showBlockedBanner}
+                lineCount={
+                  lines.length > 0
+                    ? lines.length
+                    : Math.max(1, order.articleCount ?? 2)
+                }
+              />
             ) : tab === 'summary' ? (
               <div
                 className={cn(
                   'min-h-0 flex-1 overflow-y-auto p-4',
-                  'grid gap-3',
+                  'grid gap-4',
                   narrow ? 'grid-cols-1' : 'grid-cols-[1fr_296px] items-start',
                 )}
               >
-                {reserveBannerSlot ? (
-                  <div className="col-span-full min-h-[72px]">
-                    {showParcelBanner || showStockBanner ? (
-                    <Banner
-                      tone="warning"
-                      icon={Package}
-                      className="!rounded-xl bg-[#fff8cf] text-[#574100] shadow-none dark:bg-[rgba(255,228,92,0.11)] dark:text-[#fff0a3]"
-                      title={
-                        showParcelBanner
-                          ? parcelWait?.length
-                            ? (
-                                <>
-                                  {t('orderDrawer.awaitingParcelTitle')}
-                                  {' · '}
-                                  {parcelWait
-                                    .map((w) => {
-                                      const match =
-                                        lines.find((l) => l.name === w.name) ??
-                                        lines.find(
-                                          (l) =>
-                                            w.name.includes(l.name) ||
-                                            l.name.includes(w.name),
-                                        )
-                                      const display =
-                                        match?.packDisplay ??
-                                        linePackDisplay(
-                                          {
-                                            quantity: Math.max(1, w.qty),
-                                            unitPrice: match?.unitPrice ?? 0,
-                                            discountPct: match?.discountPct ?? 0,
-                                            unitsPerItem: match?.unitsPerItem,
-                                          },
-                                          match?.choices,
-                                        )
-                                      const label = linePackBannerLabel(w.name, display, w.qty)
-                                      if (label.kind === 'pack') {
-                                        return t('orderDrawer.bannerProductPack', {
-                                          title: label.title,
-                                          n: label.n,
-                                        })
-                                      }
-                                      if (label.kind === 'qty') {
-                                        return t('orderDrawer.bannerProductQty', {
-                                          title: label.title,
-                                          n: label.n,
-                                        })
-                                      }
-                                      return w.name
-                                    })
-                                    .join(', ')}
-                                </>
-                              )
-                            : t('orderDrawer.awaitingParcelTitle')
-                          : shortages?.length
-                            ? t('orderDrawer.waitingFor', {
-                                items: shortages
-                                  .map((s) => t('orderDrawer.shortageItem', { title: s.title, count: s.available }))
-                                  .join(', '),
-                              })
-                            : order.stockHoldReason || detail?.stockHoldReason || t('orderDrawer.awaitingStock')
-                      }
-                      description={
-                        showParcelBanner ? (
-                          <div className="mt-1 flex flex-col gap-1.5">
-                            <span>{preparedStockLineLabel(preparedStock)}</span>
-                            <span className="block h-1 w-56 overflow-hidden rounded bg-black/10 dark:bg-white/10">
-                              <span
-                                className="block h-full bg-[#b28e00] dark:bg-[#ffe45c]"
-                                style={{
-                                  width: `${Math.min(100, (parcelReady / Math.max(1, parcelNeed || 1)) * 100)}%`,
-                                }}
-                              />
-                            </span>
-                          </div>
-                        ) : undefined
-                      }
-                    />
-                    ) : stockPreviewLoading || detailLoading ? (
-                      <div
-                        className={cn(
-                          skeletonRootClass,
-                          'rounded-xl bg-caution-soft/40 px-3 py-3',
-                          'min-h-[64px] space-y-2',
-                        )}
-                        aria-hidden
-                      >
-                        <SkeletonBar width="62%" />
-                        <SkeletonBar width="44%" />
-                      </div>
-                    ) : null}
-                  </div>
+                {showBlockedBanner ? (
+                  <Banner
+                    tone="warning"
+                    icon={Package}
+                    className="col-span-full !rounded-xl"
+                    title={
+                      showParcelBanner
+                        ? parcelWait?.length
+                          ? (
+                              <>
+                                {t('orderDrawer.awaitingParcelTitle')}
+                                {' · '}
+                                {parcelWait
+                                  .map((w) => {
+                                    const match =
+                                      lines.find((l) => l.name === w.name) ??
+                                      lines.find(
+                                        (l) =>
+                                          w.name.includes(l.name) || l.name.includes(w.name),
+                                      )
+                                    const display =
+                                      match?.packDisplay ??
+                                      linePackDisplay(
+                                        {
+                                          quantity: Math.max(1, w.qty),
+                                          unitPrice: match?.unitPrice ?? 0,
+                                          discountPct: match?.discountPct ?? 0,
+                                          unitsPerItem: match?.unitsPerItem,
+                                        },
+                                        match?.choices,
+                                      )
+                                    const shortTitle = match
+                                      ? match.variant || match.product
+                                      : w.name.replace(/\s*[—–-]\s*.+$/, '').trim() || w.name
+                                    const label = linePackBannerLabel(shortTitle, display, w.qty)
+                                    if (label.kind === 'pack') {
+                                      return t('orderDrawer.bannerProductPack', {
+                                        title: label.title,
+                                        n: label.n,
+                                      })
+                                    }
+                                    if (label.kind === 'qty') {
+                                      return t('orderDrawer.bannerProductQty', {
+                                        title: label.title,
+                                        n: label.n,
+                                      })
+                                    }
+                                    return w.name
+                                  })
+                                  .join(', ')}
+                              </>
+                            )
+                          : t('orderDrawer.awaitingParcelTitle')
+                        : shortages?.length
+                          ? t('orderDrawer.waitingFor', {
+                              items: shortages
+                                .map((s) =>
+                                  t('orderDrawer.shortageItem', { title: s.title, count: s.available }),
+                                )
+                                .join(', '),
+                            })
+                          : order.stockHoldReason || detail?.stockHoldReason || t('orderDrawer.awaitingStock')
+                    }
+                    description={
+                      showParcelBanner ? (
+                        <div className="mt-1 flex w-full flex-col gap-1.5">
+                          <span>{preparedStockLineLabel(preparedStock)}</span>
+                          <span className="block h-1 w-full overflow-hidden rounded bg-black/10 dark:bg-white/10">
+                            <span
+                              className="block h-full rounded bg-caution-strong/80 dark:bg-caution-strong/70"
+                              style={{
+                                width: `${Math.min(100, (parcelReady / Math.max(1, parcelNeed || 1)) * 100)}%`,
+                              }}
+                            />
+                          </span>
+                        </div>
+                      ) : undefined
+                    }
+                  />
                 ) : null}
 
-                <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex min-w-0 flex-col gap-4">
                   <Card
                     title={t('orderDrawer.products')}
                     action={
-                      <>
-                        {lineCount > 0 ? (
-                          <span className="ms-0.5 inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium text-content-secondary">
-                            {t(lineCount === 1 ? 'orderDrawer.linesUnits_one' : 'orderDrawer.linesUnits', {
-                              lines: lineCount,
-                              units: unitCount,
-                            })}
-                          </span>
-                        ) : null}
-                        <span className="ms-auto" />
-                      </>
+                      lineCount > 0 ? (
+                        <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium text-content-secondary">
+                          {t(lineCount === 1 ? 'orderDrawer.linesUnits_one' : 'orderDrawer.linesUnits', {
+                            lines: lineCount,
+                            units: unitCount,
+                          })}
+                        </span>
+                      ) : null
                     }
                   >
                     {lines.length === 0 ? (
                       <p className="text-body-sm text-content-secondary">{t('chart.empty')}</p>
                     ) : (
                       <ul>
-                        {lines.map((p, i) => (
-                          <li
-                            key={`${p.name}-${i}`}
-                            className={cn(
-                              'grid items-start gap-3 py-2.5',
-                              'grid-cols-[44px_1fr_auto]',
-                              i > 0 && 'border-t border-surface-border-subtle',
-                            )}
-                          >
-                            <div className="relative size-11 overflow-hidden rounded-lg bg-surface-secondary shadow-[0_0_0_1px_rgba(0,0,0,0.07)]">
-                              {p.imageUrl ? (
-                                <img src={p.imageUrl} alt="" className="size-full object-cover" />
-                              ) : (
-                                <span className="flex size-full items-center justify-center text-body-xs text-content-secondary">
-                                  {(p.name || '?').slice(0, 2).toUpperCase()}
-                                </span>
-                              )}
-                              <em className="absolute -end-1.5 -top-1.5 inline-grid min-w-[18px] place-items-center rounded-full bg-content px-1 text-details font-semibold not-italic text-card">
-                                {p.qty}
-                              </em>
-                            </div>
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-content">{p.name}</p>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body-xs text-content-secondary">
-                                {p.variant ? <span>{p.variant}</span> : null}
-                                <LinePackBadgesFromLine
-                                  line={{
-                                    quantity: p.qty,
-                                    unitPrice: p.unitPrice,
-                                    discountPct: p.discountPct,
-                                    unitsPerItem: p.unitsPerItem,
-                                  }}
-                                  choices={p.choices}
-                                />
-                                {p.isBundle ? (
-                                  <span className="inline-flex h-5 items-center rounded-md bg-caution-soft px-1.5 text-label-sm font-medium text-caution-strong">
-                                    {p.bundleComponents?.length
-                                      ? t('packs.badgeCount', { count: p.bundleComponents.length })
-                                      : t('packs.badge')}
-                                  </span>
-                                ) : null}
-                              </div>
-                              {showStock ? (
-                                <p className="mt-1 text-body-xs font-medium text-caution-strong">
-                                  {stockPreviewLoading ? (
-                                    <SkeletonBar width={160} className="!h-3" />
-                                  ) : (
-                                    (() => {
-                                      const row = preparedStockForLine(p.stock, parcelOnly, {
-                                        needFallback: Math.max(1, p.channelQty ?? 1),
-                                      })
-                                      if (row) return preparedStockLineLabel(row)
-                                      return p.stock?.label ?? null
-                                    })()
-                                  )}
+                        {lines.map((p, i) => {
+                          const preparedRow = showLinePreparedChip
+                            ? preparedStockForLine(p.stock, parcelOnly, {
+                                needFallback: Math.max(1, p.channelQty ?? 1),
+                              })
+                            : null
+                          const showChip = Boolean(
+                            showLinePreparedChip &&
+                              parcelOnly &&
+                              preparedRow &&
+                              preparedRow.parcelReady >= preparedRow.parcelNeed &&
+                              preparedRow.parcelNeed > 0,
+                          )
+                          const shelfHint =
+                            showLinePreparedChip && !parcelOnly && !stockPreviewLoading
+                              ? preparedRow
+                                ? preparedStockLineLabel(preparedRow)
+                                : (p.stock?.label ?? null)
+                              : null
+
+                          return (
+                            <li
+                              key={`${p.name}-${i}`}
+                              className={cn('py-2.5', i > 0 && 'border-t border-surface-border-subtle')}
+                            >
+                              <OrderLineSummary
+                                product={p.product}
+                                variant={p.variant}
+                                qty={p.qty}
+                                unitPrice={p.unitPrice}
+                                currency={currency}
+                                discountPct={p.discountPct}
+                                packDisplay={p.packDisplay}
+                                grossLabel={p.grossLabel}
+                                netLabel={p.netLabel}
+                                imageUrl={p.imageUrl}
+                                isBundle={p.isBundle}
+                                bundleCount={p.bundleComponents?.length}
+                                showPreparedChip={showChip}
+                                preparedReady={preparedRow?.parcelReady ?? 0}
+                                preparedNeed={preparedRow?.parcelNeed ?? 1}
+                                preparedLoading={stockPreviewLoading && showChip}
+                              />
+                              {shelfHint ? (
+                                <p className="mt-1 ps-[calc(44px+0.75rem)] text-body-xs font-medium text-caution-strong">
+                                  {shelfHint}
                                 </p>
                               ) : null}
-                            </div>
-                            <div className={cn('min-w-[96px] text-end font-semibold tabular-nums', dt.nums)}>
-                              {p.netLabel}
-                              {p.discountPct > 0 ? (
-                                <s className="block text-body-xs font-normal text-content-secondary">{p.grossLabel}</s>
-                              ) : null}
-                            </div>
-                          </li>
-                        ))}
+                            </li>
+                          )
+                        })}
                       </ul>
                     )}
 
@@ -1043,52 +1183,74 @@ export function OrderDrawer({
                   ) : null}
                 </div>
 
-                <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex min-w-0 flex-col gap-4">
                   <Card
                     title={t('orderDrawer.customer')}
                     icon={<User className="size-3.5 text-content-secondary" aria-hidden />}
                   >
-                    {order.customer && order.customer !== '—' ? (
-                      <p className="text-body-md font-semibold text-content">{order.customer}</p>
-                    ) : null}
-                    {order.phone ? (
-                      <div className="mt-1.5 flex items-center gap-2 tabular-nums">
-                        <a
-                          href={showPhone ? `tel:+216${phoneDigits(order.phone)}` : undefined}
-                          className={cn(showPhone && 'hover:underline', dt.nums)}
-                        >
-                          {order.phone}
-                        </a>
-                        <IconButton
-                          size="icon-sm"
-                          icon={<Copy className="size-3.5" />}
-                          label={t('ordersUi.list.copyPhone')}
-                          onClick={() => copyText(phoneDigits(order.phone))}
-                        />
-                      </div>
-                    ) : null}
-                    {showPhone && order.phone ? (
-                      <div className="mt-2.5 flex gap-1.5">
-                        <Button asChild size="sm" variant="secondary" className="h-[30px] flex-1 rounded-lg">
-                          <a href={`tel:+216${phoneDigits(order.phone)}`}>
-                            <Phone className="size-3.5" />
-                            {t('orderDrawer.call')}
-                          </a>
-                        </Button>
-                        <Button asChild size="sm" variant="secondary" className="h-[30px] flex-1 rounded-lg">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                      {order.customer && order.customer !== '—' ? (
+                        <span className="text-body-md font-semibold text-content">{order.customer}</span>
+                      ) : null}
+                      {order.phone ? (
+                        <>
+                          {order.customer && order.customer !== '—' ? (
+                            <span className="text-content-secondary" aria-hidden>
+                              ·
+                            </span>
+                          ) : null}
                           <a
-                            href={`https://wa.me/216${phoneDigits(order.phone)}`}
-                            target="_blank"
-                            rel="noreferrer"
+                            href={showPhone ? `tel:+216${phoneDigits(order.phone)}` : undefined}
+                            className={cn('text-body-md tabular-nums text-content', showPhone && 'hover:underline', dt.nums)}
                           >
-                            <MessageCircle className="size-3.5" />
-                            {t('orderDrawer.whatsapp')}
+                            {order.phone}
                           </a>
-                        </Button>
-                      </div>
-                    ) : null}
+                          {showPhone ? (
+                            <span className="inline-flex items-center gap-0.5">
+                              <IconButton
+                                size="icon-sm"
+                                className="size-7 rounded-lg"
+                                icon={<Phone className="size-3.5" />}
+                                label={t('orderDrawer.call')}
+                                onClick={() => {
+                                  window.location.href = `tel:+216${phoneDigits(order.phone)}`
+                                }}
+                              />
+                              <IconButton
+                                size="icon-sm"
+                                className="size-7 rounded-lg"
+                                icon={<MessageCircle className="size-3.5" />}
+                                label={t('orderDrawer.whatsapp')}
+                                onClick={() => {
+                                  window.open(
+                                    `https://wa.me/216${phoneDigits(order.phone)}`,
+                                    '_blank',
+                                    'noopener,noreferrer',
+                                  )
+                                }}
+                              />
+                              <IconButton
+                                size="icon-sm"
+                                className="size-7 rounded-lg"
+                                icon={<Copy className="size-3.5" />}
+                                label={t('ordersUi.list.copyPhone')}
+                                onClick={() => copyText(phoneDigits(order.phone))}
+                              />
+                            </span>
+                          ) : (
+                            <IconButton
+                              size="icon-sm"
+                              className="size-7 rounded-lg"
+                              icon={<Copy className="size-3.5" />}
+                              label={t('ordersUi.list.copyPhone')}
+                              onClick={() => copyText(phoneDigits(order.phone))}
+                            />
+                          )}
+                        </>
+                      ) : null}
+                    </div>
                     {phoneStats && phoneStats.orders > 0 ? (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <div className="mt-2 flex flex-wrap gap-1.5">
                         <span className="inline-flex h-5 items-center rounded-md bg-surface-secondary px-1.5 text-label-sm font-medium text-content-secondary">
                           {t(
                             phoneStats.orders === 1
@@ -1119,25 +1281,55 @@ export function OrderDrawer({
                     ) : null}
                   </Card>
 
-                  {(addressValue || carrierName || trackingNumber || detail?.manifest) && (
-                    <Card
-                      title={t('orderDrawer.delivery')}
-                      icon={<MapPin className="size-3.5 text-content-secondary" aria-hidden />}
-                    >
-                      {addressValue ? (
-                        <AddressCard
-                          key={order.internalId}
-                          value={addressValue}
-                          requireDelegation={requireDelegation}
-                          readOnly={!canEditAddress}
-                          onSave={canEditAddress ? onAddressSave : undefined}
-                          customerRaw={detail?.customerAddressRaw}
-                          hideChrome
-                          className="!mt-0 !rounded-none !border-0 !bg-transparent !p-0"
+                  <Card
+                    title={t('orderDrawer.delivery')}
+                    icon={<MapPin className="size-3.5 text-content-secondary" aria-hidden />}
+                    action={
+                      canEditAddress ? (
+                        <IconButton
+                          type="button"
+                          size="icon-sm"
+                          className="size-7 rounded-lg"
+                          icon={<Pencil className="size-3.5" />}
+                          label={t('orderDrawer.edit')}
+                          onClick={() => setAddressEditNonce((n) => n + 1)}
                         />
-                      ) : null}
+                      ) : null
+                    }
+                  >
+                    {addressValue ? (
+                      <AddressCard
+                        key={order.internalId}
+                        value={addressValue}
+                        requireDelegation={requireDelegation}
+                        readOnly={!canEditAddress}
+                        onSave={canEditAddress ? onAddressSave : undefined}
+                        customerRaw={detail?.customerAddressRaw}
+                        hideChrome
+                        hideInlineEditButton
+                        requestOpenEdit={addressEditNonce}
+                        className="!mt-0 !rounded-none !border-0 !bg-transparent !p-0"
+                      />
+                    ) : null}
 
-                      {(carrierName || trackingNumber || detail?.manifest) && (
+                    <div className="mt-3 border-t border-surface-border-subtle pt-3">
+                      <label className="flex items-center justify-between gap-3 text-label">
+                        <span className="min-w-0">
+                          <span className="block font-medium text-content">{t('orderDrawer.allowOpening')}</span>
+                          <span className="mt-0.5 block text-body-xs font-normal text-content-secondary">
+                            {t('orderDrawer.allowOpeningHint')}
+                          </span>
+                        </span>
+                        <Switch
+                          checked={packageOpenChecked}
+                          disabled={!canEditNotes}
+                          disabledReason={!canEditNotes ? t('orderDrawer.notesLocked') : undefined}
+                          onCheckedChange={onPackageOpenChange}
+                        />
+                      </label>
+                    </div>
+
+                    {(carrierName || trackingNumber || detail?.manifest) && (
                         <dl className="mt-3 grid grid-cols-[78px_1fr] gap-y-1.5 border-t border-surface-border-subtle pt-3 text-body-sm">
                           {carrierName ? (
                             <>
@@ -1201,47 +1393,32 @@ export function OrderDrawer({
                           />
                         </div>
                       )}
-                    </Card>
-                  )}
+                  </Card>
 
                   <Card
                     title={t('orderDrawer.notes')}
                     icon={<StickyNote className="size-3.5 text-content-secondary" aria-hidden />}
                   >
-                    <label className="mb-1 block text-body-xs text-content-secondary">
-                      {t('orderDrawer.courierNote')}
-                      <span className="ms-1">{t('orderDrawer.printed')}</span>
-                    </label>
-                    <textarea
+                    <DrawerNoteBlock
+                      label={t('orderDrawer.courierNote')}
+                      hint={t('orderDrawer.printed')}
                       value={drawerNotes}
-                      disabled={!canEditNotes}
-                      onChange={(e) => onNotesChange(e.target.value)}
-                      onBlur={onNotesBlur}
-                      rows={2}
                       placeholder={t('orderDrawer.courierNotePh')}
-                      className="min-h-14 w-full resize-none rounded-lg bg-surface-secondary px-2.5 py-2 text-body-sm text-content outline-none placeholder:text-content-secondary focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
-                    />
-                    <label className="mb-1 mt-2.5 block text-body-xs text-content-secondary">
-                      {t('orderDrawer.internalNote')}
-                    </label>
-                    <textarea
-                      value={drawerInternalNote}
                       disabled={!canEditNotes}
-                      onChange={(e) => onInternalNoteChange(e.target.value)}
-                      onBlur={onInternalNoteBlur}
-                      rows={2}
-                      placeholder={t('orderDrawer.internalNotePh')}
-                      className="min-h-9 w-full resize-none rounded-lg bg-surface-secondary px-2.5 py-2 text-body-sm text-content outline-none placeholder:text-content-secondary focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+                      canEdit={canEditNotes}
+                      onChange={onNotesChange}
+                      onCommit={onNotesBlur}
                     />
-                    <label className="mt-3 flex items-center justify-between gap-3 text-label">
-                      <span className="min-w-0 font-medium text-content">{t('orderDrawer.allowOpening')}</span>
-                      <Switch
-                        checked={packageOpenChecked}
-                        disabled={!canEditNotes}
-                        disabledReason={!canEditNotes ? t('orderDrawer.notesLocked') : undefined}
-                        onCheckedChange={onPackageOpenChange}
-                      />
-                    </label>
+                    <DrawerNoteBlock
+                      className="mt-3"
+                      label={t('orderDrawer.internalNote')}
+                      value={drawerInternalNote}
+                      placeholder={t('orderDrawer.internalNotePh')}
+                      disabled={!canEditNotes}
+                      canEdit={canEditNotes}
+                      onChange={onInternalNoteChange}
+                      onCommit={onInternalNoteBlur}
+                    />
                   </Card>
                 </div>
               </div>

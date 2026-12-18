@@ -7036,6 +7036,7 @@ export function OrdersRichPage() {
                 lotId: openOrder.lotId,
                 lotRef: openOrder.lotRef,
                 hasUndefinedKit: openOrder.hasUndefinedKit,
+                articleCount: openOrder.products?.length ?? 0,
               }
             : null
         }

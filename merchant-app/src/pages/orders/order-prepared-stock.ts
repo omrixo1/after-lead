@@ -64,17 +64,27 @@ export function summarizePreparedStock(
   const lines = stockLines ?? []
   if (opts.parcelOnly) {
     const mapped = lines.filter(isMapped)
-    let parcelReady = 0
     let unitsInStock = 0
+    let parcelReady = 0
+    let lineNeed = 0
     for (const line of mapped) {
       const row = preparedStockForLine(line, true)
       if (!row) continue
       parcelReady += row.parcelReady
+      lineNeed += row.parcelNeed
       unitsInStock += row.unitsInStock
     }
     const waitQty = Math.max(0, Math.trunc(opts.parcelWaitQty ?? 0))
-    const parcelNeed = waitQty > 0 ? waitQty : Math.max(mapped.length, 1)
-    return { parcelReady, parcelNeed, unitsInStock }
+    // Still waiting: need = remaining bags from parcelWaitJson. Free bags elsewhere must
+    // not count as « ready » for this order (that was the false « 3 / 3 colis prêt » bug).
+    if (waitQty > 0) {
+      return { parcelReady: 0, parcelNeed: waitQty, unitsInStock }
+    }
+    return {
+      parcelReady,
+      parcelNeed: Math.max(lineNeed, mapped.length, 1),
+      unitsInStock,
+    }
   }
   const unitsInStock = lines.reduce((s, l) => s + Math.max(0, Math.trunc(l.available ?? 0)), 0)
   return { parcelReady: 0, parcelNeed: 0, unitsInStock }
