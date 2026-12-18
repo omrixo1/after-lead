@@ -73,7 +73,6 @@ export class TeamService {
           id: true,
           role: true,
           disabledAt: true,
-          dailyConfirmationGoal: true,
           createdAt: true,
           user: {
             select: {

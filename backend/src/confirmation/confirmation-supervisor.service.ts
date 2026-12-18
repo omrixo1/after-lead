@@ -150,7 +150,6 @@ export class ConfirmationSupervisorService {
         pauseMsToday: pauseMsByUser.get(m.userId) ?? 0,
         onlineMsToday: onlineMsByUser.get(m.userId) ?? 0,
         offlineMsToday: offlineMsByUser.get(m.userId) ?? 0,
-        dailyGoal: m.dailyConfirmationGoal,
         agentTier: score?.effectiveTier ?? 'N',
         tierPinned: score?.pinnedTier != null,
         agentScore: score?.score ?? null,

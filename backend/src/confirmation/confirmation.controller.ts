@@ -221,7 +221,11 @@ export class ConfirmationController {
   @Get('nav-badge')
   async navBadge(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return runWithPollingPrisma(() => this.confirmation.navBadge(tenantId, req.user.sub))
+    return runWithPollingPrisma(() =>
+      this.confirmation.navBadge(tenantId, req.user.sub, {
+        membershipRole: req.user.membershipRole,
+      }),
+    )
   }
 
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')

@@ -503,13 +503,15 @@ describe('Confirmation queue', () => {
   it('/next vide explique pourquoi : empty, held (règle de répartition), outside_hours', async () => {
     await call('POST', '/confirmation/session/start', undefined, agentBToken)
     const empty = await call('GET', '/confirmation/next', undefined, agentBToken)
-    expect(empty.body).toMatchObject({ order: null, empty: true, reason: 'empty', waiting: 0 })
+    expect(empty.body).toMatchObject({ order: null, empty: true, reason: 'empty' })
+    expect(empty.body.waiting).toBeUndefined()
 
     // « À revoir » : hors file pour le claim → jamais compté en attente.
     const review = await seedOrder(tenantId)
     await prisma.order.update({ where: { id: review.id }, data: { needsReviewAt: new Date() } })
     const reviewOnly = await call('GET', '/confirmation/next', undefined, agentBToken)
-    expect(reviewOnly.body).toMatchObject({ order: null, empty: true, reason: 'empty', waiting: 0 })
+    expect(reviewOnly.body).toMatchObject({ order: null, empty: true, reason: 'empty' })
+    expect(reviewOnly.body.waiting).toBeUndefined()
     await prisma.order.update({ where: { id: review.id }, data: { status: 'CANCELLED' } })
 
     // Numéro en cours d’appel chez un collègue : rien à servir à B → file vide, pas « en attente ».
@@ -527,7 +529,8 @@ describe('Confirmation queue', () => {
       },
     })
     const busyPhone = await call('GET', '/confirmation/next', undefined, agentBToken)
-    expect(busyPhone.body).toMatchObject({ order: null, empty: true, reason: 'empty', waiting: 0 })
+    expect(busyPhone.body).toMatchObject({ order: null, empty: true, reason: 'empty' })
+    expect(busyPhone.body.waiting).toBeUndefined()
     await prisma.confirmationPhoneLock.delete({ where: { id: phoneLock.id } })
 
     // Commande réservée à A par une règle : en file mais pas pour B → held.
@@ -551,9 +554,10 @@ describe('Confirmation queue', () => {
       update: { status: 'ONLINE', updatedAt: new Date() },
     })
     try {
-      // A en ligne et actif : la commande lui reste réservée.
+      // A en ligne et actif : la commande lui reste réservée. AGENT callers never see `waiting`.
       const held = await call('GET', '/confirmation/next', undefined, agentBToken)
-      expect(held.body).toMatchObject({ order: null, empty: true, reason: 'held', waiting: 1 })
+      expect(held.body).toMatchObject({ order: null, empty: true, reason: 'held' })
+      expect(held.body.waiting).toBeUndefined()
 
       // A inactif depuis plus de 10 min : la règle retombe sur l’équipe, B la reçoit.
       await prisma.agentPresence.update({
@@ -2208,7 +2212,7 @@ describe('Confirmation queue', () => {
     expect((next.body.order as { id: string } | null)?.id).toBe(order.id)
   })
 
-  it('nav-badge dueNow matches claimable pool for the agent', async () => {
+  it('nav-badge and stats hide queue size for AGENT; managers still see waiting', async () => {
     const due = await seedOrder(tenantId)
     await prisma.order.update({
       where: { id: due.id },
@@ -2227,11 +2231,15 @@ describe('Confirmation queue', () => {
 
     const badge = await call('GET', '/confirmation/nav-badge', undefined, agentAToken)
     expect(badge.status).toBe(200)
-    expect(Number(badge.body.dueNow)).toBeGreaterThanOrEqual(1)
-    expect(Number(badge.body.scheduledLater)).toBeGreaterThanOrEqual(1)
+    expect(Number(badge.body.dueNow)).toBe(0)
+    expect(badge.body.hidden).toBe(true)
 
     const stats = await call('GET', '/confirmation/stats', undefined, agentAToken)
-    expect(Number(stats.body.waiting)).toBe(Number(badge.body.dueNow))
+    expect(stats.body.waiting).toBeUndefined()
+    expect(stats.body.dailyGoal).toBeUndefined()
+
+    const ownerStats = await call('GET', '/confirmation/stats', undefined, ownerToken)
+    expect(Number(ownerStats.body.waiting)).toBeGreaterThanOrEqual(1)
   })
 
   // silence unused if tree-shaken

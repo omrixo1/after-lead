@@ -314,7 +314,7 @@ type SessionEndSummary = {
   processed: number
   confirmed: number
   durationMs: number
-  waiting: number
+  waiting?: number
 }
 
 function formatSessionDuration(ms: number): string {
@@ -392,7 +392,9 @@ function formatOpeningTime(iso: string | null | undefined): string | null {
   }
 }
 
-type QueueIdle = Pick<ConfirmationNextResponse, 'reason' | 'nextOpenAt' | 'retryAt' | 'heldBy' | 'waiting'>
+type QueueIdle = Pick<ConfirmationNextResponse, 'reason' | 'nextOpenAt' | 'retryAt' | 'heldBy'> & {
+  waiting?: number
+}
 
 function idleFrom(res: ConfirmationNextResponse): QueueIdle | null {
   if (!res.empty && res.order) return null
@@ -2059,7 +2061,9 @@ export function ConfirmationQueuePage() {
               0,
               prev.stats.confirmedInSession + (confirmedBump ? dir : 0),
             ),
-            waiting: Math.max(0, (prev.stats.waiting ?? 0) - dir),
+            ...(prev.stats.waiting == null
+              ? {}
+              : { waiting: Math.max(0, prev.stats.waiting - dir) }),
           },
         }
         if (queryScope) setSessionCache(queryScope, nextState)
@@ -2829,7 +2833,8 @@ export function ConfirmationQueuePage() {
   const active = state.state === 'ACTIVE'
   const paused = state.state === 'PAUSED'
 
-  const progressPct = Math.min(1, stats.dailyGoal > 0 ? stats.processedInSession / stats.dailyGoal : 0)
+  const hideQueueSize = user?.membershipRole === 'AGENT'
+  const waitingCount = hideQueueSize ? undefined : stats.waiting
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-card" style={dtFont}>
@@ -2844,29 +2849,17 @@ export function ConfirmationQueuePage() {
           ) : null}
         </div>
 
-        <span className="ms-2 flex min-w-0 items-center gap-2 text-body-md text-muted-foreground">
-          <span
-            className="hidden h-[6px] w-[160px] overflow-hidden rounded-full bg-fill-active md:block"
-            role="progressbar"
-            aria-valuenow={stats.processedInSession}
-            aria-valuemin={0}
-            aria-valuemax={stats.dailyGoal || undefined}
-            title={t('confirmationQueue.stat.todayTitle', {
-              processed: stats.processedToday ?? 0,
-              confirmed: stats.confirmedToday,
-            })}
-          >
-            <span
-              className="motion-progress-fill block h-full w-full rounded-full bg-foreground"
-              style={{ transform: `scaleX(${progressPct})` }}
-            />
+        <span
+          className={cn(sessionStatChip, 'max-md:hidden')}
+          title={t('confirmationQueue.stat.todayTitle', {
+            processed: stats.processedToday ?? 0,
+            confirmed: stats.confirmedToday,
+          })}
+        >
+          <span className="font-semibold text-foreground tabular-nums">
+            <TweenNumber value={stats.processedInSession} />
           </span>
-          <span className="truncate tabular-nums">
-            {t('confirmationQueue.session.progress', {
-              processed: stats.processedInSession,
-              goal: stats.dailyGoal,
-            })}
-          </span>
+          {t('confirmationQueue.stat.processed')}
         </span>
 
         <span className={cn(sessionStatChip, 'max-md:hidden')} title={t('confirmationQueue.stat.confirmedTitle')}>
@@ -2875,12 +2868,6 @@ export function ConfirmationQueuePage() {
             <TweenNumber value={stats.confirmedInSession} />
           </span>
           {t('confirmationQueue.stat.confirmed')}
-        </span>
-        <span className={cn(sessionStatChip, 'max-md:hidden')}>
-          <span className="font-semibold text-foreground tabular-nums">
-            <TweenNumber value={stats.waiting} />
-          </span>
-          {t('confirmationQueue.stat.remaining')}
         </span>
 
         <PendingSyncChip
@@ -3000,7 +2987,10 @@ export function ConfirmationQueuePage() {
                               processed: state.session.processedCount,
                               confirmed: state.session.confirmedCount,
                               durationMs: sessionActiveDurationMs(state.session),
-                              waiting: state.stats.waiting,
+                              waiting:
+                                user?.membershipRole === 'AGENT'
+                                  ? undefined
+                                  : state.stats.waiting,
                             }
                           : null
                         const ended = await endConfirmationSession(token!)
@@ -3009,7 +2999,10 @@ export function ConfirmationQueuePage() {
                         if (snap) {
                           setEndSummary({
                             ...snap,
-                            waiting: ended.stats.waiting,
+                            waiting:
+                              user?.membershipRole === 'AGENT'
+                                ? undefined
+                                : ended.stats.waiting,
                           })
                         }
                       })
@@ -3138,7 +3131,10 @@ export function ConfirmationQueuePage() {
                               processed: state.session.processedCount,
                               confirmed: state.session.confirmedCount,
                               durationMs: sessionActiveDurationMs(state.session),
-                              waiting: state.stats.waiting,
+                              waiting:
+                                user?.membershipRole === 'AGENT'
+                                  ? undefined
+                                  : state.stats.waiting,
                             }
                           : null
                         const ended = await endConfirmationSession(token!)
@@ -3147,7 +3143,10 @@ export function ConfirmationQueuePage() {
                         if (snap) {
                           setEndSummary({
                             ...snap,
-                            waiting: ended.stats.waiting,
+                            waiting:
+                              user?.membershipRole === 'AGENT'
+                                ? undefined
+                                : ended.stats.waiting,
                           })
                         }
                       })
@@ -3174,7 +3173,7 @@ export function ConfirmationQueuePage() {
 
       {state.state === 'NO_SESSION' || state.state === 'ENDED' ? (
         <EmptySession
-          waiting={stats.waiting}
+          waiting={waitingCount}
           onStart={() => void onStart()}
           busy={busy}
           closedLabel={state.callHoursOpen === false ? closedLabel : null}
@@ -3184,7 +3183,9 @@ export function ConfirmationQueuePage() {
           <Pause className="mb-3 size-8 text-content-secondary" />
           <p className={cn('text-heading-lg', dt.primary)}>{t('confirmationQueue.paused.title')}</p>
           <p className={cn('mt-1 text-heading-md', dt.secondary)}>
-            {t('confirmationQueue.paused.waiting', { count: stats.waiting })}
+            {waitingCount == null
+              ? t('confirmationQueue.idle.nextAvailable')
+              : t('confirmationQueue.paused.waiting', { count: waitingCount })}
           </p>
         </div>
       ) : !order && claimingNext && !idle ? (
@@ -3192,7 +3193,7 @@ export function ConfirmationQueuePage() {
       ) : !order ? (
         <QueueIdlePanel
           idle={idle}
-          waiting={stats.waiting}
+          waiting={waitingCount}
           nextCallbackAt={stats.nextCallbackAt}
           nextCallbackRef={stats.nextCallbackRef}
           hasConnectedStore={stats.hasConnectedStore}
@@ -4040,12 +4041,14 @@ export function ConfirmationQueuePage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-start gap-2 pt-3 text-body-md text-content-secondary">
-                  <ListOrdered className="mt-0.5 size-4 shrink-0" />
-                  <p className={dt.nums}>
-                    {t('confirmationQueue.endSummary.remaining', { count: endSummary.waiting })}
-                  </p>
-                </div>
+                {endSummary.waiting != null ? (
+                  <div className="flex items-start gap-2 pt-3 text-body-md text-content-secondary">
+                    <ListOrdered className="mt-0.5 size-4 shrink-0" />
+                    <p className={dt.nums}>
+                      {t('confirmationQueue.endSummary.remaining', { count: endSummary.waiting })}
+                    </p>
+                  </div>
+                ) : null}
               </ModalBody>
 
               <ModalFooter confirmLabel={t('common.close')} onConfirm={() => setEndSummary(null)} />
@@ -4063,7 +4066,7 @@ function EmptySession({
   busy,
   closedLabel,
 }: {
-  waiting: number
+  waiting: number | undefined
   onStart: () => void
   busy: boolean
   /** Non null = hors horaires d’appel (« … — reprise à 09:00 »). */
@@ -4080,8 +4083,10 @@ function EmptySession({
       <p className={cn('text-heading-lg', dt.primary)}>
         {closedLabel ?? t('confirmationQueue.session.none')}
       </p>
-      <p className={cn('mt-1 text-body-md', dt.secondary, dt.nums)}>
-        {t('confirmationQueue.session.waiting', { count: waiting })}
+      <p className={cn('mt-1 text-body-md', dt.secondary, waiting != null && dt.nums)}>
+        {waiting == null
+          ? t('confirmationQueue.idle.nextAvailable')
+          : t('confirmationQueue.session.waiting', { count: waiting })}
       </p>
       {closedLabel ? null : (
         <Button type="button" className="mt-6 h-11 px-8 text-heading-lg" loading={busy} onClick={onStart}>
@@ -4107,7 +4112,7 @@ function QueueIdlePanel({
   onRetry,
 }: {
   idle: QueueIdle | null
-  waiting: number
+  waiting: number | undefined
   nextCallbackAt: string | null | undefined
   nextCallbackRef?: string | null
   hasConnectedStore: boolean | undefined
@@ -4168,7 +4173,9 @@ function QueueIdlePanel({
       <div className={shell}>
         <Users className="mb-3 size-8 text-warning-strong" />
         <p className={cn('text-heading-lg', dt.primary)}>{t('confirmationQueue.held.title')}</p>
-        {held && releaseMin != null ? (
+        {waiting == null ? (
+          <p className={desc}>{t('confirmationQueue.idle.nextAvailable')}</p>
+        ) : held && releaseMin != null && held.orderCount > 0 ? (
           <p className={cn(desc, dt.nums)}>
             {t('confirmationQueue.held.withAgent', {
               count: held.orderCount,

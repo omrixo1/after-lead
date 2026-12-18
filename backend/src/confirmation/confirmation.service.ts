@@ -11,6 +11,7 @@ import { ModuleRef } from '@nestjs/core'
 import {
   AgentPresenceStatus,
   ConfirmationLockKind,
+  MembershipRole,
   OrderStatus,
   Prisma,
 } from '@prisma/client'
@@ -273,7 +274,6 @@ export class ConfirmationService {
       agent: {
         id: agentUserId,
         name: agent?.fullName?.trim() || agent?.email || 'Agent',
-        dailyGoal: membership.dailyConfirmationGoal,
       },
       prefs,
       stats,
@@ -564,12 +564,16 @@ export class ConfirmationService {
         ? Prisma.sql`AND o."boutiqueId" = ${p.boutiqueId}`
         : Prisma.empty
 
+    // Agents must not learn queue size — skip the eligible count for them.
+    const hideQueueSize = membership.role === MembershipRole.AGENT
     // waiting (locks+count) ∥ one aggregate for today/callback scalars — no N+1 / duplicate session.
     const [waiting, agg] = await Promise.all([
-      this.countEligible(tenantId, agentUserId, p, {
-        skipSweep: reuse?.skipSweep ?? false,
-        settings: reuse?.settings,
-      }),
+      hideQueueSize
+        ? Promise.resolve(null as number | null)
+        : this.countEligible(tenantId, agentUserId, p, {
+            skipSweep: reuse?.skipSweep ?? false,
+            settings: reuse?.settings,
+          }),
       this.prisma.$queryRaw<
         Array<{
           processedToday: number
@@ -660,7 +664,7 @@ export class ConfirmationService {
     }
 
     return {
-      waiting,
+      ...(hideQueueSize || waiting == null ? {} : { waiting }),
       /** Toutes les tentatives agent aujourd’hui (tous outcomes). */
       processedToday: Number(row.processedToday) || 0,
       /** Outcomes confirmed aujourd’hui (⊆ processedToday). */
@@ -669,7 +673,6 @@ export class ConfirmationService {
       processedInSession: session?.processedCount ?? 0,
       /** Confirmées de la session (⊆ processedInSession). */
       confirmedInSession: session?.confirmedCount ?? 0,
-      dailyGoal: membership.dailyConfirmationGoal,
       hasConnectedStore: (Number(row.connectedStores) || 0) > 0,
       nextCallbackAt: row.nextCallbackAt ? new Date(row.nextCallbackAt).toISOString() : null,
       nextCallbackRef: row.nextCallbackRef ? String(row.nextCallbackRef) : null,
@@ -681,8 +684,23 @@ export class ConfirmationService {
   /**
    * Sidebar confirmation badge for the current agent:
    * dueNow (claimable) · scheduledLater · blocked (needsReview / live lock).
+   * AGENT role: never expose queue size (zeros, no DB count).
    */
-  async navBadge(tenantId: string, agentUserId: string) {
+  async navBadge(
+    tenantId: string,
+    agentUserId: string,
+    opts?: { membershipRole?: MembershipRole | null },
+  ) {
+    if (opts?.membershipRole === MembershipRole.AGENT) {
+      return {
+        dueNow: 0,
+        scheduledLater: 0,
+        blocked: 0,
+        nextCallbackAt: null,
+        nextCallbackRef: null,
+        hidden: true as const,
+      }
+    }
     const key = `${tenantId}:${agentUserId}`
     const hit = this.navBadgeCache.get(key)
     if (hit && Date.now() - hit.at < ConfirmationService.NAV_BADGE_TTL_MS) return hit.value
@@ -1104,6 +1122,8 @@ export class ConfirmationService {
     // Needed for reason=held vs empty (RULES / phone lock). Count after freeze so it
     // does not inflate X-Db-Queries on the successful claim path — only on empty.
     dbTrafficMeter.freezeRequest()
+    const membership = await this.getMembership(tenantId, agentUserId)
+    const hideQueueSize = membership.role === MembershipRole.AGENT
     const waiting = await this.countEligible(tenantId, agentUserId, prefs)
     if (waiting > 0) {
       this.logger.warn(
@@ -1148,7 +1168,8 @@ export class ConfirmationService {
           })
           heldBy = {
             agentName: user?.fullName?.trim() || user?.email?.split('@')[0] || 'Agent',
-            orderCount: top[1].count,
+            // Agents must not see how many orders a colleague holds.
+            orderCount: hideQueueSize ? 0 : top[1].count,
             releasesAt: top[1].releasesAt.toISOString(),
           }
         }
@@ -1159,7 +1180,7 @@ export class ConfirmationService {
       prefetch: null,
       empty: true as const,
       reason: waiting > 0 ? ('held' as const) : ('empty' as const),
-      waiting,
+      ...(hideQueueSize ? {} : { waiting }),
       ...(heldBy ? { heldBy } : {}),
     }
   }
@@ -1232,7 +1253,6 @@ export class ConfirmationService {
         prefetch: null,
         empty: true as const,
         reason: 'empty' as const,
-        waiting: 0,
       }
     }
     return {
@@ -1918,7 +1938,6 @@ export class ConfirmationService {
         prefetch: null,
         empty: true as const,
         reason: 'empty' as const,
-        waiting: 0,
         nextOrderId: currentOrderId,
         prefetchedOrderId,
         stockShortages,
@@ -1948,7 +1967,6 @@ export class ConfirmationService {
           prefetch: null,
           empty: true as const,
           reason: 'empty' as const,
-          waiting: 0,
         }
       }
     } else {
@@ -1966,7 +1984,6 @@ export class ConfirmationService {
           prefetch: null,
           empty: true as const,
           reason: 'empty' as const,
-          waiting: 0,
         }
       }
     }

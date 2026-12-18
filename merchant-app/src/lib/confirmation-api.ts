@@ -244,10 +244,11 @@ export type ConfirmationSessionState = {
   callHoursOpen?: boolean
   /** Prochaine ouverture quand callHoursOpen === false (null = aucune sous 14 j). */
   callHoursNextOpenAt?: string | null
-  agent: { id: string; name: string; dailyGoal: number }
+  agent: { id: string; name: string }
   prefs: ConfirmationPrefs
   stats: {
-    waiting: number
+    /** Omitted for membershipRole AGENT (queue size must stay hidden). */
+    waiting?: number
     /** Tentatives agent aujourd’hui (tous outcomes). */
     processedToday: number
     /** Confirmées aujourd’hui (⊆ processedToday). */
@@ -256,7 +257,6 @@ export type ConfirmationSessionState = {
     processedInSession: number
     /** Confirmées session (⊆ processedInSession). */
     confirmedInSession: number
-    dailyGoal: number
     hasConnectedStore: boolean
     nextCallbackAt: string | null
     nextCallbackRef?: string | null
@@ -570,7 +570,6 @@ export type SupervisorBoard = {
     pauseMsToday: number
     onlineMsToday?: number
     offlineMsToday?: number
-    dailyGoal: number
     agentTier?: AgentTier
     tierPinned?: boolean
     agentScore?: number | null
@@ -884,13 +883,6 @@ export function markUpsellOfferProposed(token: string, orderId: string) {
   return apiFetch<{ ok: boolean; proposedAt: string }>(
     `/confirmation/order/${orderId}/upsell-offer-proposed`,
     { method: 'POST', token },
-  )
-}
-
-export function setMemberDailyGoal(token: string, membershipId: string, goal: number) {
-  return apiFetch<{ id: string; dailyConfirmationGoal: number }>(
-    `/confirmation/members/${membershipId}/daily-goal`,
-    { method: 'PATCH', token, body: JSON.stringify({ goal }) },
   )
 }
 

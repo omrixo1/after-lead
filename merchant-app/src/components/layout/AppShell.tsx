@@ -458,8 +458,12 @@ export function AppShell() {
   )
   const countsQ = useOrderCountsQuery(token, queryScope, countsFilters, canSee('orders.view'))
   const canExpeditionBadge = canSee('manifests.view') || canSee('delivery.manage') || canSee('orders.manage')
+  // Agents must not see queue size on « Appels à confirmer » — skip the badge poll entirely.
   const canConfirmBadge =
-    canSee('confirmation.view') || canSee('confirmation.view_assigned') || canSee('supervision.view')
+    user?.membershipRole !== 'AGENT' &&
+    (canSee('confirmation.view') ||
+      canSee('confirmation.view_assigned') ||
+      canSee('supervision.view'))
   const shipBadgeQ = useQuery({
     queryKey: queryScope
       ? [...queryKeys.orders.shipBadge(queryScope), storeId ?? 'all']
@@ -512,8 +516,9 @@ export function AppShell() {
           ? { value: null, label: t('exp.badge.tooltip.zero') }
           : none
     const c = confirmBadgeQ.data
-    const toConfirm =
-      c != null
+    const toConfirm = !canConfirmBadge
+      ? none
+      : c != null
         ? {
             value: formatBadgeCount(c.dueNow),
             label: t('nav.badge.confirmation.tooltip', {
@@ -528,7 +533,7 @@ export function AppShell() {
       toPack: parcelOnly ? none : step('toPack', 'nav.badge.toPack'),
       shipping,
     }
-  }, [countsQ.data, parcelOnly, shipBadgeQ.data, confirmBadgeQ.data, t])
+  }, [countsQ.data, parcelOnly, shipBadgeQ.data, confirmBadgeQ.data, canConfirmBadge, t])
   const itemBadge = (item: MerchantNavItem): string | null =>
     item.badge === 'unmapped'
       ? formatBadgeCount(unmappedCount)
