@@ -1,5 +1,6 @@
 /**
  * Précharge backend/.env.test avec override (ignore backend/.env).
+ * Falls back to .env.test.example when .env.test is absent (CI / fresh clone).
  * Usage : node -r ./scripts/load-env-test.cjs …
  */
 'use strict'
@@ -19,11 +20,8 @@ if (!resolved) {
   console.error(`REFUS : fichier manquant ${envPath} (or ${examplePath})`)
   process.exit(1)
 }
-const envPathResolved = resolved
-// keep name used below
-void envPathResolved
 
-const text = fs.readFileSync(envPath, 'utf8')
+const text = fs.readFileSync(resolved, 'utf8')
 for (const line of text.split('\n')) {
   const trimmed = line.trim()
   if (!trimmed || trimmed.startsWith('#')) continue
