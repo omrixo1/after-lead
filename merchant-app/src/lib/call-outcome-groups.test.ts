@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   OUTCOME_COLOR_GROUPS,
+  outcomeEffectTone,
   outcomeGroupFor,
   outcomeGroupTone,
 } from '@/lib/call-outcome-groups'
@@ -21,14 +22,34 @@ describe('call outcome color groups', () => {
     expect(outcomeGroupFor('other')?.id).toBe('other')
   })
 
-  it('maps legacy wrong_number into the invalid (rouge) group', () => {
-    expect(outcomeGroupTone('wrong_number')).toBe('critical')
+  it('maps legacy wrong_number into the invalid group', () => {
+    expect(outcomeGroupFor('wrong_number')?.id).toBe('invalid')
     expect(outcomeGroupFor('wrong_number')?.outcomes).toContain('wrong_number')
+    expect(outcomeGroupTone('wrong_number')).toBe('critical')
   })
 
-  it('keeps soft tones without white-on-light (success/warning/critical/info only)', () => {
-    for (const g of OUTCOME_COLOR_GROUPS) {
-      expect(['success', 'warning', 'critical', 'info']).toContain(g.tone)
-    }
+  it('colours by effect, not by group — rule overrides defaults', () => {
+    expect(outcomeEffectTone('recall')).toBe('retry')
+    expect(outcomeEffectTone('hesitant')).toBe('retry')
+    expect(outcomeEffectTone('no_answer')).toBe('retry')
+    expect(outcomeEffectTone('cancelled')).toBe('cancel')
+    expect(outcomeEffectTone('price_refuse')).toBe('cancel')
+    expect(outcomeEffectTone('fake_number')).toBe('closed')
+    expect(outcomeEffectTone('duplicate')).toBe('closed')
+    expect(outcomeEffectTone('disqualified')).toBe('closed')
+    expect(outcomeEffectTone('other')).toBe('info')
+
+    // Merchant sets Hésitant → cancel
+    expect(
+      outcomeEffectTone('hesitant', { retryable: false, targetStatus: 'CANCELLED' }),
+    ).toBe('cancel')
+    // Merchant sets a cancel outcome to retry
+    expect(
+      outcomeEffectTone('price_refuse', { retryable: true, targetStatus: null }),
+    ).toBe('retry')
+    // Invalid stays closed even if a rule looks retryable
+    expect(
+      outcomeEffectTone('fake_number', { retryable: true, targetStatus: null }),
+    ).toBe('closed')
   })
 })

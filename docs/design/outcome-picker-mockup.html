@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+:root{--bg:#f6f6f7;--card:#fff;--b:#e3e3e6;--b2:#ececef;--t:#1a1a1a;--t2:#616167;--t3:#8a8a90;
+--ok:#0f7a43;--okS:#e3f5ea;--wa:#b25e00;--waS:#fff1dc;--cr:#c4271f;--crS:#fde8e6;--sl:#4a4a55;--slS:#eeeef1;--in:#2d5bd7;--inS:#e6edfd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:13px/1.35 -apple-system,"Inter",system-ui,sans-serif;color:var(--t);padding:24px;display:flex;gap:24px}
+.card{width:470px;background:var(--card);border:1px solid var(--b);border-radius:14px;padding:16px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+h3{margin:0 0 12px;font-size:14px;font-weight:600}
+.cta{display:flex;height:46px;border-radius:11px;background:#16824a;color:#fff;font-weight:600;font-size:14px;align-items:center;overflow:hidden}
+.cta .m{flex:1;display:flex;align-items:center;gap:10px;padding:0 14px}.cta .k{margin-left:auto;background:rgba(255,255,255,.18);border-radius:5px;font-size:11px;padding:2px 6px}
+.cta .c{width:44px;height:100%;border-left:1px solid rgba(255,255,255,.25);display:grid;place-items:center}
+.search{margin:12px 0 6px;height:34px;border:1px solid var(--b);border-radius:9px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--t3)}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--t2);margin:8px 2px 4px}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+.sec{margin-top:12px}.sec p{margin:0 0 6px 2px;font-size:11.5px;font-weight:600;color:var(--t2);text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:6px}
+.sec p span{font-weight:500;color:var(--t3);text-transform:none;letter-spacing:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{position:relative;border-radius:11px;padding:10px 11px;display:flex;gap:10px;align-items:center;min-height:56px}
+.ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none;margin-top:1px}
+.ic svg{width:15px;height:15px;stroke-width:2.2;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.l{font-weight:600;font-size:13.5px}.s{font-size:11.5px;margin-top:2px;font-weight:500}
+.kb{position:absolute;top:7px;right:8px;font-size:10.5px;color:rgba(0,0,0,.45);background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.08);border-radius:4px;padding:0 4px;line-height:15px;font-variant-numeric:tabular-nums}
+.tile{border:1px solid transparent}.wa{background:#fff4e2;border-color:#f8dfb5}.wa .ic{background:#d9822b;color:#fff}.wa .l{color:#7a3e00}.wa .s{color:#a35a00}
+.cr{background:#fdecea;border-color:#f6cdc8}.cr .ic{background:#d93a30;color:#fff}.cr .l{color:#8a1710}.cr .s{color:#b42318}
+.sl{background:#f0f0f3;border-color:#e0e0e6}.sl .ic{background:#5b5b68;color:#fff}.sl .l{color:#2e2e36}.sl .s{color:#5b5b68}
+.in{background:#e9effd;border-color:#cfdcfa}.in .ic{background:#3366e0;color:#fff}.in .l{color:#1a3c95}.in .s{color:#2d5bd7}
+.wa.hov{background:#ffe9c7;border-color:#f0b768;box-shadow:0 1px 3px rgba(178,94,0,.18)}.cr.hov{border-color:#f1a39d;background:#fff7f6}
+.full{grid-column:1/-1}
+.note{width:380px;font-size:12.5px;color:var(--t2);line-height:1.55}
+.note b{color:var(--t)}
+</style></head><body>
+<div class="card">
+  <h3>Résultat de l'appel</h3>
+  <div class="cta"><div class="m"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Confirmer · attente colis<span class="k">C</span></div><div class="c"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></div></div>
+  <div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Rechercher un résultat…</div>
+  <div class="legend"><span><i style="background:var(--wa)"></i>Relance</span><span><i style="background:var(--cr)"></i>Annule</span><span><i style="background:var(--sl)"></i>Clôture</span></div>
+
+  <div class="sec"><p>Client joint <span>· 7</span></p><div class="grid">
+    <div class="tile wa hov"><span class="kb">1</span><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="l">Rappeler</div><div class="s">Demandé · 1 h</div></div></div>
+    <div class="tile wa"><span class="kb">2</span><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="l">Hésitant</div><div class="s">Relance 2 h</div></div></div>
+    <div class="tile cr"><span class="kb">3</span><span class="ic"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span><div><div class="l">Annulée</div><div class="s">Motif requis</div></div></div>
+    <div class="tile cr"><span class="kb">4</span><span class="ic"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span><div><div class="l">Refus prix</div><div class="s">Annule</div></div></div>
+    <div class="tile cr"><span class="kb">5</span><span class="ic"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span><div><div class="l">Refus livraison</div><div class="s">Annule</div></div></div>
+    <div class="tile cr"><span class="kb">6</span><span class="ic"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span><div><div class="l">Hors zone</div><div class="s">Annule</div></div></div>
+    <div class="tile cr full"><span class="kb">7</span><span class="ic"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span><div><div class="l">Rupture de stock</div><div class="s">Annule</div></div></div>
+  </div></div>
+
+  <div class="sec"><p>Pas de réponse <span>· 4</span></p><div class="grid">
+    <div class="tile wa"><span class="kb">8</span><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="l">Ne répond pas</div><div class="s">Relance 1 h</div></div></div>
+    <div class="tile wa"><span class="kb">9</span><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="l">Occupé</div><div class="s">Relance 30 min</div></div></div>
+    <div class="tile wa"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="l">Tél. éteint</div><div class="s">Relance 2 h</div></div></div>
+    <div class="tile wa"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="l">Appel rejeté</div><div class="s">Relance 1 h</div></div></div>
+  </div></div>
+
+  <div class="sec"><p>Invalide <span>· 4</span></p><div class="grid">
+    <div class="tile sl"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span><div><div class="l">Mauvais numéro</div><div class="s">Clôture</div></div></div>
+    <div class="tile sl"><span class="ic"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span><div><div class="l">Doublon</div><div class="s">Clôture</div></div></div>
+    <div class="tile sl"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span><div><div class="l">Disqualifié</div><div class="s">Motif requis</div></div></div>
+    <div class="tile sl"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span><div><div class="l">Ne pas appeler</div><div class="s">Clôture</div></div></div>
+  </div></div>
+
+  <div class="sec"><div class="grid">
+    <div class="tile in full"><span class="ic"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><div><div class="l">Autre</div><div class="s">Note requise · relance</div></div></div>
+  </div></div>
+</div>
+</body></html>

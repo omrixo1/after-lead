@@ -32,7 +32,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { outcomeGroupTone } from '@/lib/call-outcome-groups'
+import { OUTCOME_EFFECT_TONE_CLASS, outcomeEffectTone } from '@/lib/call-outcome-groups'
 import {
   OutcomeGroupedPicker,
   outcomeShortcutMap,
@@ -439,12 +439,7 @@ function formatHistoryWhen(iso: string): string {
 }
 
 function callOutcomeTone(outcome: string): string {
-  const tone = outcomeGroupTone(outcome)
-  if (tone === 'success') return 'bg-success-soft text-success-strong'
-  if (tone === 'warning') return 'bg-warning-soft text-warning-strong'
-  if (tone === 'critical') return 'bg-critical-soft text-critical-strong'
-  if (tone === 'info') return 'bg-info-soft text-info-strong'
-  return 'bg-fill text-content'
+  return OUTCOME_EFFECT_TONE_CLASS[outcomeEffectTone(outcome)].soft
 }
 
 function orderStatusLabel(status: string): string {

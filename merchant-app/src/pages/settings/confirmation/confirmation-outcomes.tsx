@@ -31,7 +31,9 @@ import { useStageLabel, workflowStatusKey } from '@/lib/stage-label'
 import { cn } from '@/lib/utils'
 import {
   OUTCOME_COLOR_GROUPS,
+  OUTCOME_EFFECT_TONE_CLASS,
   OUTCOME_GROUP_TONE_CLASS,
+  outcomeEffectTone,
 } from '@/lib/call-outcome-groups'
 import {
   defaultRuleFor,
@@ -46,24 +48,24 @@ import {
 import { sx } from '@/pages/settings/settings-ui'
 import type { WorkflowStage } from '@/lib/workflow-api'
 
-const OUTCOME_ICONS: Record<string, { icon: ComponentType<{ className?: string }>; className: string }> = {
-  confirmed: { icon: CheckCircle2, className: 'text-emerald-500' },
-  cancelled: { icon: XCircle, className: 'text-red-500' },
-  recall: { icon: PhoneCall, className: 'text-sky-500' },
-  hesitant: { icon: HelpCircle, className: 'text-amber-500' },
-  price_refuse: { icon: Tag, className: 'text-orange-500' },
-  delivery_refuse: { icon: XCircle, className: 'text-orange-500' },
-  busy: { icon: Phone, className: 'text-violet-500' },
-  no_answer: { icon: PhoneMissed, className: 'text-violet-500' },
-  phone_off: { icon: PhoneOff, className: 'text-violet-500' },
-  rejected: { icon: PhoneOff, className: 'text-violet-400' },
-  fake_number: { icon: Ban, className: 'text-critical-strong' },
-  duplicate: { icon: Copy, className: 'text-critical-strong' },
-  out_of_zone: { icon: MapPinOff, className: 'text-emerald-600' },
-  do_not_call: { icon: Ban, className: 'text-critical-strong' },
-  product_unavailable: { icon: PackageX, className: 'text-emerald-600' },
-  disqualified: { icon: Ban, className: 'text-critical-strong' },
-  other: { icon: HelpCircle, className: 'text-sky-600' },
+const OUTCOME_ICONS: Record<string, ComponentType<{ className?: string }>> = {
+  confirmed: CheckCircle2,
+  cancelled: XCircle,
+  recall: PhoneCall,
+  hesitant: HelpCircle,
+  price_refuse: Tag,
+  delivery_refuse: XCircle,
+  busy: Phone,
+  no_answer: PhoneMissed,
+  phone_off: PhoneOff,
+  rejected: PhoneOff,
+  fake_number: Ban,
+  duplicate: Copy,
+  out_of_zone: MapPinOff,
+  do_not_call: Ban,
+  product_unavailable: PackageX,
+  disqualified: Ban,
+  other: HelpCircle,
 }
 
 function outcomeLabel(rule: CallOutcomeRule, t: (key: MessageKey) => string): string {
@@ -89,8 +91,9 @@ export function OutcomeSummaryRow({
   onEdit: () => void
 }) {
   const { t } = useI18n()
-  const meta = OUTCOME_ICONS[rule.outcome] ?? { icon: Phone, className: 'text-neutral-400' }
-  const Icon = meta.icon
+  const Icon = OUTCOME_ICONS[rule.outcome] ?? Phone
+  const effect = outcomeEffectTone(rule.outcome, rule)
+  const effectTone = OUTCOME_EFFECT_TONE_CLASS[effect]
   return (
     <div
       className={cn(
@@ -100,7 +103,14 @@ export function OutcomeSummaryRow({
       onClick={disabled ? undefined : onEdit}
     >
       <span className="flex min-w-0 shrink items-center gap-2 sm:max-w-[40%]">
-        <Icon className={cn('size-4 shrink-0', meta.className)} />
+        <span
+          className={cn(
+            'inline-flex size-2 shrink-0 rounded-full',
+            effectTone.dot,
+          )}
+          aria-hidden
+        />
+        <Icon className={cn('size-4 shrink-0', effectTone.hint)} />
         <span className="truncate whitespace-nowrap text-label text-neutral-800 dark:text-neutral-100">
           {outcomeLabel(rule, t)}
         </span>
