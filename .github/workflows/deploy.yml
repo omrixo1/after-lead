@@ -86,7 +86,7 @@ jobs:
             echo "=== Prisma migrate deploy (before any restart) ==="
             # Mount backend/ — Prisma lit .env (pas docker --env-file → P1013).
             # No-op si rien de pending (ex. 20261101140000 déjà appliquée).
-            # EMAXCONNSESSION (session pooler full) → retry up to 3 times, 20s apart.
+            # Retryable: EMAXCONNSESSION (pooler full) + npm network flakes (ECONNRESET…).
             # Autre échec / retries épuisés : abort ICI — services courants restent up.
             migrate_ok=0
             migrate_max_attempts=4
@@ -104,8 +104,10 @@ jobs:
                 rm -f "$migrate_log"
                 break
               fi
-              if grep -q 'EMAXCONNSESSION' "$migrate_log" && [ "$migrate_attempt" -lt "$migrate_max_attempts" ]; then
-                echo "EMAXCONNSESSION — waiting 20s before retry (${migrate_attempt}/${migrate_max_attempts})" >&2
+              if [ "$migrate_attempt" -lt "$migrate_max_attempts" ] && \
+                grep -qE 'EMAXCONNSESSION|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|network |npm error code E|npm install prisma/pg a échoué' "$migrate_log"
+              then
+                echo "migrate retryable failure — waiting 20s (${migrate_attempt}/${migrate_max_attempts})" >&2
                 rm -f "$migrate_log"
                 sleep 20
                 migrate_attempt=$((migrate_attempt + 1))
