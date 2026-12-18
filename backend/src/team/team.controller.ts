@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common'
@@ -110,6 +111,12 @@ export class TeamController {
   async revoke(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.team.revokeInvitation(req.user, tenantId, id, this.meta(req))
+  }
+
+  @Public()
+  @Get('invitations/preview')
+  previewInvitation(@Query('token') token?: string) {
+    return this.team.previewInvitation(typeof token === 'string' ? token : '')
   }
 
   @Public()

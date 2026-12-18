@@ -52,6 +52,32 @@ export class PlatformTenantsController {
     return this.tenants.members(id)
   }
 
+  @Get(':id/invitations')
+  @RequirePermission(PlatformPermission.TENANTS_READ)
+  invitations(@Param('id') id: string) {
+    return this.tenants.listInvitations(id)
+  }
+
+  @Post(':id/invitations/:invitationId/resend')
+  @RequirePermission(PlatformPermission.TENANTS_MANAGE)
+  resendInvitation(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Param('invitationId') invitationId: string,
+  ) {
+    return this.tenants.resendInvitation(req.user, id, invitationId, this.meta(req))
+  }
+
+  @Post(':id/invitations/:invitationId/revoke')
+  @RequirePermission(PlatformPermission.TENANTS_MANAGE)
+  revokeInvitation(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Param('invitationId') invitationId: string,
+  ) {
+    return this.tenants.revokeInvitation(req.user, id, invitationId, this.meta(req))
+  }
+
   @Get(':id/connections')
   @RequirePermission(PlatformPermission.TENANTS_READ)
   connections(@Param('id') id: string) {

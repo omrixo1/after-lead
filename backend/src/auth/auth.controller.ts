@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Logger,
   Post,
@@ -86,6 +87,14 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    // Merchant accounts are created only from the admin dashboard (invite).
+    if (process.env.PUBLIC_SIGNUP_ENABLED?.trim().toLowerCase() !== 'true') {
+      throw new ForbiddenException({
+        code: 'SIGNUP_DISABLED',
+        message:
+          'Les comptes sont créés par After Lead. Contactez-nous.',
+      })
+    }
     await this.assertTurnstileToken(dto.cfTurnstileToken, req)
     const ip = getClientIp(req)
     const result = await this.auth.register(dto, {
@@ -187,7 +196,15 @@ export class AuthController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get('google')
   googleAuth(@Req() req: Request, @Res() res: Response) {
-    const intent = this.auth.parseGoogleOAuthIntent(req.query?.intent)
+    const intentRaw = String(req.query?.intent || 'login').toLowerCase()
+    // Public Google signup is disabled — merchants are created via admin invite.
+    if (intentRaw === 'signup') {
+      const frontendUrl = this.frontendPublicUrl()
+      return res.redirect(
+        `${frontendUrl}/login?error=${encodeURIComponent('signup_disabled')}`,
+      )
+    }
+    const intent = this.auth.parseGoogleOAuthIntent('login')
     const state = this.auth.signGoogleOAuthState(intent)
     return passport.authenticate('google', {
       session: false,

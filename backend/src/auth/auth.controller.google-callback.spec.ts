@@ -121,55 +121,7 @@ describe('AuthController.googleCallback', () => {
     ])
   })
 
-  it('intent=signup + profil Google → /signup/complete (un seul 302)', async () => {
-    const { controller, auth } = makeController(async () => ({
-      kind: 'complete_signup' as const,
-      token: 'signup.jwt',
-      lookupOutcome: 'complete_signup_required' as const,
-    }))
-    auth.verifyGoogleOAuthState.mockReturnValue({
-      intent: 'signup',
-      v: 1,
-      iat: 1,
-    })
-    const { res, redirects } = makeRes()
-    const profile = {
-      email: 'new@example.com',
-      fullName: 'New',
-      googleId: 'g-new',
-      picture: null,
-      emailVerified: true,
-    }
-
-    const callbacks: Array<(err: null, user: unknown) => void> = []
-    ;(passport.authenticate as jest.Mock).mockImplementation(
-      (_s: string, _o: unknown, cb: (err: null, user: unknown) => void) => {
-        callbacks.push(cb)
-        return (_req: unknown, _res: unknown, _next: unknown) => {
-          cb(null, profile)
-        }
-      },
-    )
-
-    await controller.googleCallback(
-      { query: { state: 'signed' }, headers: {}, requestId: 'signup1' } as never,
-      res,
-    )
-
-    expect(auth.loginWithGoogle).toHaveBeenCalledWith(
-      profile,
-      'signup',
-      expect.any(Object),
-    )
-    expect(redirects).toHaveLength(1)
-    expect(redirects[0]).toContain('/signup/complete?token=signup.jwt')
-
-    // Double callback Nest (ancien bug done+return) — ignoré.
-    callbacks[0]?.(null, false)
-    expect(redirects).toHaveLength(1)
-  })
-
-  it('intent=login + no account → google_no_account', async () => {
+  it('intent=login + no account → no_account', async () => {
     const { UnauthorizedException } = await import('@nestjs/common')
     const { controller, auth } = makeController(async () => {
       throw new UnauthorizedException(
@@ -195,7 +147,7 @@ describe('AuthController.googleCallback', () => {
       res,
     )
     expect(redirects).toEqual([
-      'https://app.afterlead.io/login?error=google_no_account',
+      'https://app.afterlead.io/login?error=no_account',
     ])
     expect(auth.loginWithGoogle).toHaveBeenCalled()
   })

@@ -10,7 +10,7 @@ import { Reveal, Stagger } from '@/components/landing/reveal'
 import { useLocale } from '@/components/landing/locale-provider'
 import { formatPlanPriceParts } from '@/lib/format-plan-price'
 import { cn } from '@/lib/cn'
-import { demoRequestUrl, getAppLoginUrl } from '@/lib/landing'
+import { accessRequestUrl, demoRequestUrl } from '@/lib/landing'
 import { useLandingMotionEnabled } from '@/lib/landing-motion'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 import type { Dictionary } from '@/lib/i18n/types'
@@ -351,12 +351,12 @@ function PricingCard({
 
           <div className="mt-8">
             {featured ? (
-              <GlowButton href={getAppLoginUrl()} className="!h-12 !w-full !max-w-none !text-sm">
+              <GlowButton href={accessRequestUrl()} className="!h-12 !w-full !max-w-none !text-sm">
                 {plan.cta}
               </GlowButton>
             ) : (
               <a
-                href={getAppLoginUrl()}
+                href={accessRequestUrl()}
                 className={`flex h-12 w-full items-center justify-center text-sm font-semibold transition-all duration-200 ${LANDING_BTN_RADIUS} border border-border bg-surface-elevated/80 text-foreground backdrop-blur-sm hover:border-brand/35 hover:bg-[var(--card-hover)] active:scale-[0.99]`}
               >
                 {plan.cta}

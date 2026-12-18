@@ -238,6 +238,46 @@ export class TeamService {
     return { ok: true }
   }
 
+  /**
+   * Public preview for `/invite/team?token=…` — never reveals the raw token hash.
+   * Returns status so the UI can show « Demandez un nouveau lien » for used/expired.
+   */
+  async previewInvitation(token: string) {
+    const raw = token.trim()
+    if (!raw) {
+      return { status: 'invalid' as const, email: null, tenantName: null, role: null }
+    }
+    const invitation = await this.prisma.tenantInvitation.findUnique({
+      where: { tokenHash: hashInviteToken(raw) },
+      include: { tenant: { select: { name: true } } },
+    })
+    if (!invitation) {
+      return { status: 'invalid' as const, email: null, tenantName: null, role: null }
+    }
+    if (invitation.revokedAt || invitation.acceptedAt) {
+      return {
+        status: 'used' as const,
+        email: invitation.email,
+        tenantName: invitation.tenant.name,
+        role: invitation.role,
+      }
+    }
+    if (invitation.expiresAt.getTime() < Date.now()) {
+      return {
+        status: 'expired' as const,
+        email: invitation.email,
+        tenantName: invitation.tenant.name,
+        role: invitation.role,
+      }
+    }
+    return {
+      status: 'pending' as const,
+      email: invitation.email,
+      tenantName: invitation.tenant.name,
+      role: invitation.role,
+    }
+  }
+
   async accept(
     input: { token: string; fullName?: string; password?: string },
     meta: { ip: string | null; userAgent: string | null },

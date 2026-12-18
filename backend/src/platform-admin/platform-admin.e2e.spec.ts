@@ -72,6 +72,16 @@ describe('platform admin', () => {
     await prisma.invitation.deleteMany({
       where: { OR: [{ email: { contains: stamp } }, { invitedById: { in: userIds } }] },
     })
+    // Owner invites created via POST /platform/tenants (RESTRICT on invitedById).
+    await prisma.tenantInvitation.deleteMany({
+      where: {
+        OR: [
+          { email: { contains: stamp } },
+          { invitedById: { in: userIds } },
+          ...(tenantIds.length ? [{ tenantId: { in: tenantIds } }] : []),
+        ],
+      },
+    })
     await prisma.platformAdminPermission.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.membership.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } })
@@ -219,29 +229,89 @@ describe('platform admin', () => {
     expect(revokeLog).toBeTruthy()
   })
 
-  it('empêche l’inscription publique de poser un rôle plateforme', async () => {
+  it('POST /auth/register → 403 SIGNUP_DISABLED (sauf PUBLIC_SIGNUP_ENABLED)', async () => {
     const rejected = await call('POST', '/auth/register', {
       email: merchantEmail,
       password: 'merchant-pass-1',
       tenantName: `E2E ${stamp}`,
       cfTurnstileToken: 'test',
-      platformRole: 'SUPER_ADMIN',
     })
-    expect(rejected.status).toBe(400)
+    expect(rejected.status).toBe(403)
+    expect(JSON.stringify(rejected.body)).toContain('SIGNUP_DISABLED')
+    const user = await prisma.user.findUnique({ where: { email: merchantEmail } })
+    expect(user).toBeNull()
+  })
 
-    const created = await call('POST', '/auth/register', {
-      email: merchantEmail,
+  it('admin crée un marchand → invitation → accept → login OK ; jeton app refusé sur create', async () => {
+    expect(superToken).toBeTruthy()
+
+    const ownerEmail = `e2e.platform.owner.${stamp}@example.com`
+    const created = await call(
+      'POST',
+      '/platform/tenants',
+      {
+        name: `E2E Merchant ${stamp}`,
+        ownerEmail,
+        ownerFullName: 'Owner E2E',
+        ownerPhone: '+21698111222',
+      },
+      superToken,
+    )
+    expect([200, 201]).toContain(created.status)
+    const invitation = created.body.invitation as {
+      inviteLink: string
+      id: string
+      email: string
+    }
+    expect(invitation.inviteLink).toContain('/invite/team?token=')
+    const inviteToken = new URL(invitation.inviteLink).searchParams.get('token')
+    expect(inviteToken).toBeTruthy()
+
+    const tenantId = (created.body.tenant as { id: string }).id
+    const boutique = await prisma.boutique.findFirst({
+      where: { tenantId, isDefault: true },
+    })
+    expect(boutique?.name).toBe(`E2E Merchant ${stamp}`)
+
+    const preview = await call(
+      'GET',
+      `/team/invitations/preview?token=${encodeURIComponent(inviteToken!)}`,
+    )
+    expect(preview.status).toBe(200)
+    expect(preview.body).toEqual(expect.objectContaining({ status: 'pending', email: ownerEmail }))
+
+    const accepted = await call('POST', '/team/invitations/accept', {
+      token: inviteToken,
+      fullName: 'Owner E2E',
       password: 'merchant-pass-1',
-      tenantName: `E2E ${stamp}`,
+    })
+    expect([200, 201]).toContain(accepted.status)
+
+    const reused = await call('POST', '/team/invitations/accept', {
+      token: inviteToken,
+      fullName: 'Owner E2E',
+      password: 'merchant-pass-1',
+    })
+    expect(reused.status).toBe(400)
+
+    const loginMerchant = await call('POST', '/auth/login', {
+      email: ownerEmail,
+      password: 'merchant-pass-1',
       cfTurnstileToken: 'test',
     })
-    expect(created.status).toBe(201)
-    const user = await prisma.user.findUniqueOrThrow({
-      where: { email: merchantEmail },
-      include: { memberships: true },
-    })
-    expect(user.platformRole).toBeNull()
-    expect(user.isSuperAdmin).toBe(false)
-    expect(user.memberships).toEqual([expect.objectContaining({ role: 'OWNER', tenantId: user.tenantId })])
+    expect([200, 201]).toContain(loginMerchant.status)
+    const merchantToken = String(loginMerchant.body.access_token)
+
+    const forbidden = await call(
+      'POST',
+      '/platform/tenants',
+      {
+        name: `Hack ${stamp}`,
+        ownerEmail: `hack.${stamp}@example.com`,
+        ownerFullName: 'Hack',
+      },
+      merchantToken,
+    )
+    expect([401, 403]).toContain(forbidden.status)
   })
 })

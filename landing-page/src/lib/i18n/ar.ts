@@ -24,7 +24,7 @@ export const ar: Dictionary = {
     titleLine2: 'e-commerce',
     subtitle:
       'AfterLead يوحّد الطلبات والعمليات والتحليلات والمالية — منظومة متكاملة للعلامات التي تتوسع.',
-    ctaPrimary: 'ابدأ مجاناً',
+    ctaPrimary: 'طلب وصول',
     ctaSecondary: 'شاهد العرض',
     footnote:
       'التجارة الإلكترونية النامية تستحق منظومة بمستوى SaaS. التأكيدات، التسليم، تكامل Shopify وMeta — نظام واحد للمغرب العربي وما بعده.',
@@ -207,7 +207,7 @@ export const ar: Dictionary = {
         monthlyPrice: 169,
         annualPrice: 129,
         compareAtPrice: null,
-        cta: 'ابدأ مجاناً',
+        cta: 'طلب وصول',
         highlighted: false,
         features: [
           { label: 'قائمة تأكيد COD', included: true },
@@ -231,7 +231,7 @@ export const ar: Dictionary = {
         monthlyPrice: 259,
         annualPrice: 189,
         compareAtPrice: null,
-        cta: 'تجربة مجانية 7 أيام',
+        cta: 'طلب وصول',
         highlighted: true,
         features: [
           { label: 'قائمة تأكيد COD', included: true },
@@ -255,7 +255,7 @@ export const ar: Dictionary = {
         monthlyPrice: 549,
         annualPrice: 399,
         compareAtPrice: null,
-        cta: 'تجربة مجانية 7 أيام',
+        cta: 'طلب وصول',
         highlighted: false,
         features: [
           { label: 'قائمة تأكيد COD', included: true },
@@ -274,7 +274,7 @@ export const ar: Dictionary = {
   cta: {
     title: 'عزّز تجارتك الإلكترونية مع AfterLead.',
     subtitle: 'انضم إلى تجار MENA الذين يديرون تجارتهم بدقة.',
-    primary: 'ابدأ مجاناً',
+    primary: 'طلب وصول',
     secondary: 'تواصل مع الفريق',
   },
   footer: {

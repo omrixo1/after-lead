@@ -137,7 +137,8 @@ export default defineConfig(({ mode, command }) => {
   },
   server: {
     port: testServer ? TEST_APP_PORT : 3003,
-    strictPort: testServer,
+    /** Fail loudly if the port is taken — never drift to 3004/3005. */
+    strictPort: true,
     proxy: {
       '/api': {
         target: apiProxyTarget,

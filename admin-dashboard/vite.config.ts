@@ -61,7 +61,8 @@ export default defineConfig(({ mode, command }) => {
     },
     server: {
       port: testServer ? TEST_ADMIN_PORT : 3004,
-      strictPort: testServer,
+      /** Fail loudly if the port is taken — never steal merchant-app's 3003 or drift. */
+      strictPort: true,
       proxy: {
         '/api': {
           target: apiProxyTarget,

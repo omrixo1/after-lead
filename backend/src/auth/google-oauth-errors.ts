@@ -10,6 +10,8 @@ export type GoogleClientErrorCode =
   | 'google_token'
   | 'google_state'
   | 'google_no_account'
+  | 'no_account'
+  | 'signup_disabled'
   | 'google_platform'
   | 'google_platform_user'
   | 'google_disabled'
@@ -119,9 +121,14 @@ export function mapLoginWithGoogleError(err: unknown): GoogleFailureMapped {
   const status =
     err instanceof HttpException ? err.getStatus() : undefined
 
-  if (/introuvable|not found|no account|aucun compte/i.test(msg)) {
+  if (
+    /introuvable|not found|no account|aucun compte|NO_ACCOUNT/i.test(msg) ||
+    (err instanceof HttpException &&
+      typeof err.getResponse() === 'object' &&
+      (err.getResponse() as { code?: string }).code === 'NO_ACCOUNT')
+  ) {
     return {
-      clientCode: 'google_no_account',
+      clientCode: 'no_account',
       logReason: `login_no_account: ${msg}`,
     }
   }

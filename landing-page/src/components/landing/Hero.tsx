@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { getAppLoginUrl } from '@/lib/app-url'
+import { accessRequestUrl } from '@/lib/landing'
 import { isLowPowerDevice } from '@/lib/landing-perf'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
@@ -118,7 +118,7 @@ function HeroImpactCopy() {
 
       <div className="hero-sui__copy-cta mt-7 flex w-full max-w-[20rem] flex-col gap-2.5 sm:mt-12 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
         <AppNavLink
-          href={getAppLoginUrl()}
+          href={accessRequestUrl()}
           className={`hero-sui__copy-cta-btn inline-flex min-h-12 w-full items-center justify-center ${LANDING_BTN_RADIUS} bg-[#0a0a0a] px-5 text-[14px] font-semibold text-white hover:brightness-110 active:scale-[0.98] sm:min-h-11 sm:w-auto sm:px-8 sm:text-[15px]`}
         >
           {t.hero.ctaPrimary}

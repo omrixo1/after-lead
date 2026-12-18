@@ -18,10 +18,12 @@ describe('googleLoginErrorView', () => {
     }
   })
 
-  it('no_account → message + CTA signup', () => {
-    const view = googleLoginErrorView('google_no_account')
-    expect(translate('fr', view!.messageKey)).toMatch(/Aucun compte/i)
-    expect(view?.showSignupCta).toBe(true)
+  it('no_account → clear contact message, no signup CTA', () => {
+    const view = googleLoginErrorView('no_account')
+    expect(translate('fr', view!.messageKey)).toMatch(/créés par After Lead/i)
+    expect(googleLoginErrorView('google_no_account')).toEqual(
+      expect.objectContaining({ messageKey: 'auth.googleError.noAccount' }),
+    )
   })
 
   it('code inconnu google_* → message générique, pas null', () => {
@@ -29,7 +31,7 @@ describe('googleLoginErrorView', () => {
     expect(translate('fr', view!.messageKey)).toMatch(/échouée/i)
   })
 
-  it('ignore les codes non-google', () => {
+  it('ignore les codes non reconnus', () => {
     expect(googleLoginErrorView('oauth_failed')).toBeNull()
   })
 })

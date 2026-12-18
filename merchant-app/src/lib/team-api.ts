@@ -57,6 +57,15 @@ export function enableTeamMember(token: string, membershipId: string) {
   return apiFetch<{ ok: true }>(`/team/${membershipId}/enable`, { method: 'POST', token })
 }
 
+export function previewTeamInvitation(token: string) {
+  return apiFetch<{
+    status: 'pending' | 'expired' | 'used' | 'invalid'
+    email: string | null
+    tenantName: string | null
+    role: MembershipRole | null
+  }>(`/team/invitations/preview?token=${encodeURIComponent(token)}`)
+}
+
 export function acceptTeamInvitation(body: {
   token: string
   fullName?: string

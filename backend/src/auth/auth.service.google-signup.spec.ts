@@ -111,24 +111,19 @@ describe('AuthService Google signup/login intents', () => {
     ).rejects.toBeInstanceOf(UnauthorizedException)
   })
 
-  it('signup + unknown email → complete_signup token (no user create)', async () => {
+  it('signup + unknown email → UnauthorizedException (no user create)', async () => {
     prisma.user.findFirst.mockResolvedValue(null)
-    const result = await service.loginWithGoogle(profile(), 'signup', {
-      requestId: 't',
-      ip: '1.2.3.4',
-    })
-    expect(result.kind).toBe('complete_signup')
-    if (result.kind === 'complete_signup') {
-      expect(result.token).toBe('signup.jwt.token')
-    }
+    await expect(
+      service.loginWithGoogle(profile(), 'signup', {
+        requestId: 't',
+        ip: '1.2.3.4',
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException)
     expect(prisma.user.create).not.toHaveBeenCalled()
-    expect(prisma.googleSignupToken.create).toHaveBeenCalled()
-    expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'GOOGLE_SIGNUP_TOKEN_ISSUED' }),
-    )
+    expect(prisma.googleSignupToken.create).not.toHaveBeenCalled()
   })
 
-  it('signup + existing email → session + alreadyHadAccount', async () => {
+  it('signup + existing email → session (login, no new account)', async () => {
     prisma.user.findFirst.mockResolvedValue(userSelectResult)
     prisma.user.update.mockResolvedValue(userSelectResult)
     const result = await service.loginWithGoogle(
@@ -137,7 +132,6 @@ describe('AuthService Google signup/login intents', () => {
     )
     expect(result.kind).toBe('session')
     if (result.kind === 'session') {
-      expect(result.alreadyHadAccount).toBe(true)
       expect(result.access_token).toBeTruthy()
     }
   })
@@ -188,7 +182,7 @@ describe('AuthService Google signup/login intents', () => {
     }
   })
 
-  it('completeGoogleSignup creates tenant owner from consumed token', async () => {
+  it('completeGoogleSignup without invite refuses public tenant create', async () => {
     jwt.verifyAsync.mockResolvedValue({
       typ: 'google_signup',
       jti: 'jti-1',
@@ -206,26 +200,18 @@ describe('AuthService Google signup/login intents', () => {
     })
     prisma.googleSignupToken.updateMany.mockResolvedValue({ count: 1 })
     prisma.user.findFirst.mockResolvedValue(null)
-    prisma.user.findUniqueOrThrow.mockResolvedValue({
-      ...userSelectResult,
-      id: 'u-new',
-      email: 'new@example.com',
-      googleId: 'g-sub-1',
-      passwordHash: '',
-    })
-    prisma.user.create.mockResolvedValue({ id: 'u-new' })
+    prisma.tenantInvitation.findFirst.mockResolvedValue(null)
 
-    const result = await service.completeGoogleSignup({
-      token: 'raw-token',
-      tenantName: 'Acme SARL',
-      acceptedTerms: true,
-      cfTurnstileToken: 'cf',
-    })
-    expect(result.kind).toBe('session')
-    expect(tenantProvisioning.provisionTenant).toHaveBeenCalled()
-    expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'GOOGLE_SIGNUP_COMPLETED' }),
-    )
+    await expect(
+      service.completeGoogleSignup({
+        token: 'raw-token',
+        tenantName: 'Acme SARL',
+        acceptedTerms: true,
+        cfTurnstileToken: 'cf',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException)
+    expect(tenantProvisioning.provisionTenant).not.toHaveBeenCalled()
+    expect(prisma.user.create).not.toHaveBeenCalled()
   })
 
   it('completeGoogleSignup rejects reused token', async () => {

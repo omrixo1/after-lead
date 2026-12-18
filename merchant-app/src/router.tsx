@@ -80,7 +80,6 @@ const CalendarPage = lazy(() =>
   loadCalendarPage().then((m) => ({ default: m.CalendarPage })),
 )
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
-const SignupCompletePage = lazy(() => import('@/pages/auth/SignupCompletePage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 const OrdersWorkspacePage = lazy(() =>
   loadOrdersWorkspacePage().then((m) => ({ default: m.OrdersWorkspacePage })),
@@ -554,11 +553,7 @@ export const appRoutes: RouteObject[] = [
       },
       {
         path: '/signup/complete',
-        element: (
-          <Suspense fallback={null}>
-            <SignupCompletePage />
-          </Suspense>
-        ),
+        element: <Navigate to="/login" replace />,
       },
       {
         element: <RequireAuth />,

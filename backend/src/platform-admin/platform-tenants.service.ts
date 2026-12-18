@@ -20,11 +20,20 @@ import { PrismaService } from '../prisma/prisma.service'
 
 import { PlatformAuditService } from './platform-audit.service'
 
-const INVITE_TTL_MS = 72 * 60 * 60 * 1000
+/** Owner invitation TTL — 7 days. */
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 function hashInviteToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
+
+function digitsPhone(phone: string | null | undefined): string | null {
+  if (!phone?.trim()) return null
+  const d = phone.replace(/\D/g, '')
+  return d || null
+}
+
+export type PlatformInviteLifecycleStatus = 'invited' | 'active' | 'expired'
 
 @Injectable()
 export class PlatformTenantsService {
@@ -60,19 +69,45 @@ export class PlatformTenantsService {
             user: { select: { id: true, email: true, fullName: true } },
           },
         },
+        invitations: {
+          where: { role: MembershipRole.OWNER },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            email: true,
+            expiresAt: true,
+            acceptedAt: true,
+            revokedAt: true,
+          },
+        },
       },
     })
-    return tenants.map((t) => ({
-      id: t.id,
-      name: t.name,
-      slug: t.slug,
-      createdAt: t.createdAt,
-      membersCount: t._count.memberships,
-      connectionsCount: t._count.appConnections,
-      ordersCount: t._count.orders,
-      owner: t.memberships[0]?.user ?? null,
-      status: t.memberships[0] ? 'active' : 'pending_owner',
-    }))
+    return tenants.map((t) => {
+      const owner = t.memberships[0]?.user ?? null
+      const inv = t.invitations[0] ?? null
+      const status = this.inviteLifecycleStatus(!!owner, inv)
+      return {
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+        createdAt: t.createdAt,
+        membersCount: t._count.memberships,
+        connectionsCount: t._count.appConnections,
+        ordersCount: t._count.orders,
+        owner,
+        status,
+        invitation: inv
+          ? {
+              id: inv.id,
+              email: inv.email,
+              expiresAt: inv.expiresAt,
+              acceptedAt: inv.acceptedAt,
+              revokedAt: inv.revokedAt,
+            }
+          : null,
+      }
+    })
   }
 
   async get(id: string) {
@@ -116,6 +151,30 @@ export class PlatformTenantsService {
     })
   }
 
+  async listInvitations(tenantId: string) {
+    await this.get(tenantId)
+    const rows = await this.prisma.tenantInvitation.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        expiresAt: true,
+        acceptedAt: true,
+        revokedAt: true,
+        createdAt: true,
+      },
+    })
+    return rows.map((inv) => ({
+      ...inv,
+      status: this.inviteLifecycleStatus(!!inv.acceptedAt, inv),
+      // Raw token is never stored — resend returns a fresh link.
+      inviteLink: null as string | null,
+    }))
+  }
+
   async listConnections(tenantId: string) {
     await this.get(tenantId)
     return this.connections.listForTenant(tenantId)
@@ -148,14 +207,29 @@ export class PlatformTenantsService {
 
   async create(
     actor: JwtPayloadUser,
-    input: { name: string; slug?: string; ownerEmail: string; ownerFullName?: string },
+    input: {
+      name: string
+      slug?: string
+      ownerEmail: string
+      ownerFullName?: string
+      ownerPhone?: string
+    },
     meta: { ip: string | null; userAgent: string | null },
   ) {
     const name = input.name.trim()
     const slug = (input.slug?.trim() || slugifyTenantName(name)).toLowerCase()
     const ownerEmail = input.ownerEmail.toLowerCase().trim()
+    const ownerFullName = input.ownerFullName?.trim() || null
+    const ownerPhone = input.ownerPhone?.trim()?.slice(0, 40) || null
 
-    const slugTaken = await this.prisma.tenant.findUnique({ where: { slug }, select: { id: true } })
+    if (!ownerFullName) {
+      throw new BadRequestException('Nom complet du propriétaire requis')
+    }
+
+    const slugTaken = await this.prisma.tenant.findUnique({
+      where: { slug },
+      select: { id: true },
+    })
     if (slugTaken) throw new ConflictException('Slug déjà utilisé')
 
     const existingUser = await this.prisma.user.findUnique({
@@ -165,11 +239,27 @@ export class PlatformTenantsService {
     if (existingUser?.platformRole) {
       throw new BadRequestException('Email réservé à un compte After Lead')
     }
+    if (existingUser) {
+      throw new ConflictException('Un compte existe déjà pour cet e-mail')
+    }
 
     const tenant = await this.prisma.tenant.create({
       data: { name, slug },
     })
     await this.prisma.$transaction((tx) => seedTenantDefaults(tx, tenant.id))
+
+    // Boutique inherits tenant/company name via ensureDefaultBoutique in seed.
+    if (ownerPhone) {
+      await this.prisma.tenantCompany.upsert({
+        where: { tenantId: tenant.id },
+        create: {
+          tenantId: tenant.id,
+          tradeName: name,
+          phone: ownerPhone,
+        },
+        update: { phone: ownerPhone },
+      })
+    }
 
     const rawToken = randomBytes(32).toString('base64url')
     const invitation = await this.prisma.tenantInvitation.create({
@@ -184,6 +274,18 @@ export class PlatformTenantsService {
     })
 
     const inviteLink = `${this.appBase()}/invite/team?token=${encodeURIComponent(rawToken)}`
+    const whatsappLink = this.buildWhatsAppInviteLink(
+      ownerPhone,
+      ownerFullName,
+      name,
+      inviteLink,
+    )
+    const emailSent = await this.sendOwnerInviteEmail({
+      email: ownerEmail,
+      ownerFullName,
+      tenantName: name,
+      inviteLink,
+    })
 
     await this.audit.record({
       actorUserId: actor.sub,
@@ -191,7 +293,13 @@ export class PlatformTenantsService {
       action: 'PLATFORM_TENANT_CREATED',
       targetType: 'Tenant',
       targetId: tenant.id,
-      metadata: { ownerEmail, invitationId: invitation.id },
+      metadata: {
+        ownerEmail,
+        ownerFullName,
+        ownerPhone,
+        invitationId: invitation.id,
+        emailSent,
+      },
       ip: meta.ip,
       userAgent: meta.userAgent,
       description: `Marchand créé · ${name}`,
@@ -205,9 +313,117 @@ export class PlatformTenantsService {
         role: MembershipRole.OWNER,
         expiresAt: invitation.expiresAt,
         inviteLink,
-        ownerFullName: input.ownerFullName?.trim() || null,
+        whatsappLink,
+        emailSent,
+        ownerFullName,
+        ownerPhone,
+        status: 'invited' as const,
       },
     }
+  }
+
+  async resendInvitation(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    invitationId: string,
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const invitation = await this.prisma.tenantInvitation.findFirst({
+      where: { id: invitationId, tenantId },
+      include: { tenant: { select: { id: true, name: true } } },
+    })
+    if (!invitation) throw new NotFoundException('Invitation introuvable')
+    if (invitation.acceptedAt) {
+      throw new BadRequestException('Invitation déjà acceptée')
+    }
+
+    // Revoke old token, issue a new one (hashed, single-use, 7 days).
+    const rawToken = randomBytes(32).toString('base64url')
+    const updated = await this.prisma.tenantInvitation.update({
+      where: { id: invitation.id },
+      data: {
+        tokenHash: hashInviteToken(rawToken),
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+      },
+    })
+
+    const inviteLink = `${this.appBase()}/invite/team?token=${encodeURIComponent(rawToken)}`
+    const company = await this.prisma.tenantCompany.findUnique({
+      where: { tenantId },
+      select: { phone: true },
+    })
+    const whatsappLink = this.buildWhatsAppInviteLink(
+      company?.phone,
+      null,
+      invitation.tenant.name,
+      inviteLink,
+    )
+    const emailSent = await this.sendOwnerInviteEmail({
+      email: invitation.email,
+      ownerFullName: invitation.email,
+      tenantName: invitation.tenant.name,
+      inviteLink,
+    })
+
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'PLATFORM_TENANT_INVITE_RESENT',
+      targetType: 'TenantInvitation',
+      targetId: invitation.id,
+      metadata: { email: invitation.email, emailSent },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      description: `Invitation renvoyée · ${invitation.email}`,
+    })
+
+    return {
+      id: updated.id,
+      email: invitation.email,
+      expiresAt: updated.expiresAt,
+      inviteLink,
+      whatsappLink,
+      emailSent,
+      status: 'invited' as const,
+    }
+  }
+
+  async revokeInvitation(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    invitationId: string,
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const invitation = await this.prisma.tenantInvitation.findFirst({
+      where: { id: invitationId, tenantId },
+    })
+    if (!invitation) throw new NotFoundException('Invitation introuvable')
+    if (invitation.acceptedAt) {
+      throw new BadRequestException('Invitation déjà acceptée')
+    }
+    if (invitation.revokedAt) {
+      return { ok: true as const, alreadyRevoked: true }
+    }
+
+    await this.prisma.tenantInvitation.update({
+      where: { id: invitation.id },
+      data: { revokedAt: new Date() },
+    })
+
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'PLATFORM_TENANT_INVITE_REVOKED',
+      targetType: 'TenantInvitation',
+      targetId: invitation.id,
+      metadata: { email: invitation.email },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      description: `Invitation révoquée · ${invitation.email}`,
+    })
+
+    return { ok: true as const }
   }
 
   async setMemberDisabled(
@@ -260,6 +476,74 @@ export class PlatformTenantsService {
       userAgent: meta.userAgent,
     })
     return { ok: true }
+  }
+
+  private inviteLifecycleStatus(
+    hasActiveOwner: boolean,
+    inv: {
+      expiresAt: Date
+      acceptedAt: Date | null
+      revokedAt: Date | null
+    } | null,
+  ): PlatformInviteLifecycleStatus {
+    if (hasActiveOwner || inv?.acceptedAt) return 'active'
+    if (!inv || inv.revokedAt || inv.expiresAt.getTime() < Date.now()) {
+      return 'expired'
+    }
+    return 'invited'
+  }
+
+  private buildWhatsAppInviteLink(
+    phone: string | null | undefined,
+    ownerFullName: string | null,
+    tenantName: string,
+    inviteLink: string,
+  ): string | null {
+    const digits = digitsPhone(phone)
+    if (!digits) return null
+    const withCc = digits.startsWith('216') ? digits : `216${digits.replace(/^0+/, '')}`
+    const greeting = ownerFullName ? `Bonjour ${ownerFullName}` : 'Bonjour'
+    const text = `${greeting},\n\nVotre espace After Lead « ${tenantName} » est prêt. Activez votre compte ici :\n${inviteLink}\n\nCe lien expire dans 7 jours.`
+    return `https://wa.me/${withCc}?text=${encodeURIComponent(text)}`
+  }
+
+  private async sendOwnerInviteEmail(input: {
+    email: string
+    ownerFullName: string
+    tenantName: string
+    inviteLink: string
+  }): Promise<boolean> {
+    const host = this.config.get<string>('SMTP_HOST')?.trim()
+    if (!host) return false
+    try {
+      const loadModule = new Function('name', 'return import(name)') as (name: string) => Promise<{
+        createTransport: (options: Record<string, unknown>) => {
+          sendMail: (message: Record<string, string>) => Promise<unknown>
+        }
+      }>
+      const nodemailer = await loadModule('nodemailer')
+      const port = Number(this.config.get<string>('SMTP_PORT') ?? 587)
+      const transport = nodemailer.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        auth: {
+          user: this.config.get<string>('SMTP_USER') ?? '',
+          pass: this.config.get<string>('SMTP_PASSWORD') ?? '',
+        },
+      })
+      await transport.sendMail({
+        from:
+          this.config.get<string>('SMTP_FROM')?.trim() ||
+          'After Lead <no-reply@afterlead.io>',
+        to: input.email,
+        subject: `Invitation After Lead — ${input.tenantName}`,
+        text: `Bonjour ${input.ownerFullName},\n\nVotre espace marchand « ${input.tenantName} » a été créé sur After Lead.\n\nActivez votre compte (lien valable 7 jours) :\n${input.inviteLink}\n\nL’équipe After Lead`,
+      })
+      return true
+    } catch {
+      return false
+    }
   }
 
   private appBase(): string {

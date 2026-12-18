@@ -1,5 +1,7 @@
 import { apiFetch } from '@/lib/api'
 
+export type PlatformInviteStatus = 'invited' | 'active' | 'expired'
+
 export type PlatformTenantListItem = {
   id: string
   name: string
@@ -8,8 +10,15 @@ export type PlatformTenantListItem = {
   membersCount: number
   connectionsCount: number
   ordersCount: number
-  status: string
+  status: PlatformInviteStatus | string
   owner: { id: string; email: string; fullName: string | null } | null
+  invitation: {
+    id: string
+    email: string
+    expiresAt: string
+    acceptedAt: string | null
+    revokedAt: string | null
+  } | null
 }
 
 export type PlatformTenantDetail = {
@@ -84,12 +93,74 @@ export function fetchPlatformTenantActivity(token: string, id: string) {
 
 export function createPlatformTenant(
   token: string,
-  body: { name: string; slug?: string; ownerEmail: string; ownerFullName?: string },
+  body: {
+    name: string
+    slug?: string
+    ownerEmail: string
+    ownerFullName: string
+    ownerPhone?: string
+  },
 ) {
   return apiFetch<{
     tenant: { id: string; name: string; slug: string }
-    invitation: { inviteLink: string; email: string; expiresAt: string }
+    invitation: {
+      id: string
+      inviteLink: string
+      whatsappLink: string | null
+      email: string
+      expiresAt: string
+      emailSent: boolean
+      status: PlatformInviteStatus
+    }
   }>('/platform/tenants', { method: 'POST', token, body: JSON.stringify(body) })
+}
+
+export type PlatformTenantInvitation = {
+  id: string
+  email: string
+  role: string
+  expiresAt: string
+  acceptedAt: string | null
+  revokedAt: string | null
+  createdAt: string
+  status: PlatformInviteStatus
+  inviteLink: string | null
+}
+
+export function fetchPlatformTenantInvitations(token: string, tenantId: string) {
+  return apiFetch<PlatformTenantInvitation[]>(`/platform/tenants/${tenantId}/invitations`, {
+    token,
+  })
+}
+
+export function resendPlatformTenantInvitation(
+  token: string,
+  tenantId: string,
+  invitationId: string,
+) {
+  return apiFetch<{
+    id: string
+    email: string
+    expiresAt: string
+    inviteLink: string
+    whatsappLink: string | null
+    emailSent: boolean
+    status: PlatformInviteStatus
+  }>(`/platform/tenants/${tenantId}/invitations/${invitationId}/resend`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function revokePlatformTenantInvitation(
+  token: string,
+  tenantId: string,
+  invitationId: string,
+) {
+  return apiFetch<{ ok: true }>(
+    `/platform/tenants/${tenantId}/invitations/${invitationId}/revoke`,
+    { method: 'POST', token },
+  )
 }
 
 export function disablePlatformTenantMember(token: string, tenantId: string, membershipId: string) {

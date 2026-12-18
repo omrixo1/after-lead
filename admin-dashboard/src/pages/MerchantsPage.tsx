@@ -35,10 +35,14 @@ import {
   fetchPlatformTenant,
   fetchPlatformTenantActivity,
   fetchPlatformTenantConnections,
+  fetchPlatformTenantInvitations,
   fetchPlatformTenantMembers,
   fetchPlatformTenants,
+  resendPlatformTenantInvitation,
+  revokePlatformTenantInvitation,
   type PlatformTenantConnection,
   type PlatformTenantDetail,
+  type PlatformTenantInvitation,
   type PlatformTenantListItem,
   type PlatformTenantMember,
 } from '@/lib/platform-tenants-api'
@@ -53,9 +57,19 @@ export function MerchantsPage() {
   const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
   const [name, setName] = useState('')
+  const [ownerFullName, setOwnerFullName] = useState('')
   const [ownerEmail, setOwnerEmail] = useState('')
+  const [ownerPhone, setOwnerPhone] = useState('')
   const [inviteLink, setInviteLink] = useState<string | null>(null)
+  const [whatsappLink, setWhatsappLink] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  function statusLabel(status: string) {
+    if (status === 'invited' || status === 'pending_owner') return 'Invitée'
+    if (status === 'active') return 'Active'
+    if (status === 'expired') return 'Expirée'
+    return status
+  }
 
   async function reload() {
     if (!token) return
@@ -133,7 +147,7 @@ export function MerchantsPage() {
                   <td className="px-4 py-3">{t.membersCount}</td>
                   <td className="px-4 py-3">{t.connectionsCount}</td>
                   <td className="px-4 py-3">{t.ordersCount}</td>
-                  <td className="px-4 py-3">{t.status}</td>
+                  <td className="px-4 py-3">{statusLabel(t.status)}</td>
                   <td className="px-4 py-3 text-end">
                     <Button
                       type="button"
@@ -158,18 +172,40 @@ export function MerchantsPage() {
         <ModalContent size="md">
           <ModalHeader
             title="Créer un marchand"
-            description="Crée le tenant et envoie une invitation OWNER."
+            description="Crée le tenant, la boutique et une invitation OWNER (7 jours)."
             onClose={() => setCreateOpen(false)}
           />
           <ModalBody>
             {inviteLink ? (
-              <code className="block break-all rounded-md bg-neutral-100 p-2 text-xs dark:bg-neutral-800">
-                {inviteLink}
-              </code>
+              <div className="space-y-3">
+                <code className="block break-all rounded-md bg-neutral-100 p-2 text-xs dark:bg-neutral-800">
+                  {inviteLink}
+                </code>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void navigator.clipboard.writeText(inviteLink)}
+                  >
+                    Copier le lien
+                  </Button>
+                  {whatsappLink ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => window.open(whatsappLink, '_blank', 'noopener,noreferrer')}
+                    >
+                      Envoyer par WhatsApp
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
             ) : (
               <div className="space-y-3">
                 <div>
-                  <ModalFieldLabel>Nom</ModalFieldLabel>
+                  <ModalFieldLabel>Nom de l’entreprise</ModalFieldLabel>
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -177,12 +213,29 @@ export function MerchantsPage() {
                   />
                 </div>
                 <div>
-                  <ModalFieldLabel>Email owner</ModalFieldLabel>
+                  <ModalFieldLabel>Nom complet du propriétaire</ModalFieldLabel>
+                  <input
+                    value={ownerFullName}
+                    onChange={(e) => setOwnerFullName(e.target.value)}
+                    className="h-9 w-full rounded-md border px-3"
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel>E-mail du propriétaire</ModalFieldLabel>
                   <input
                     type="email"
                     value={ownerEmail}
                     onChange={(e) => setOwnerEmail(e.target.value)}
                     className="h-9 w-full rounded-md border px-3"
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel>Téléphone (optionnel)</ModalFieldLabel>
+                  <input
+                    value={ownerPhone}
+                    onChange={(e) => setOwnerPhone(e.target.value)}
+                    className="h-9 w-full rounded-md border px-3"
+                    placeholder="+216 …"
                   />
                 </div>
               </div>
@@ -192,16 +245,24 @@ export function MerchantsPage() {
             cancelLabel="Fermer"
             onCancel={() => setCreateOpen(false)}
             confirmLabel={!inviteLink ? 'Créer' : undefined}
-            confirmDisabled={busy || !name.trim() || !ownerEmail.trim()}
+            confirmDisabled={
+              busy || !name.trim() || !ownerEmail.trim() || !ownerFullName.trim()
+            }
             confirmLoading={busy}
             onConfirm={
               !inviteLink
                 ? () => {
                     if (!token) return
                     setBusy(true)
-                    createPlatformTenant(token, { name: name.trim(), ownerEmail: ownerEmail.trim() })
+                    createPlatformTenant(token, {
+                      name: name.trim(),
+                      ownerEmail: ownerEmail.trim(),
+                      ownerFullName: ownerFullName.trim(),
+                      ...(ownerPhone.trim() ? { ownerPhone: ownerPhone.trim() } : {}),
+                    })
                       .then((res) => {
                         setInviteLink(res.invitation.inviteLink)
+                        setWhatsappLink(res.invitation.whatsappLink)
                         void reload()
                       })
                       .catch((err: Error) => setError(err.message))
@@ -243,6 +304,9 @@ export function MerchantDetailPage() {
   }
   const [tenant, setTenant] = useState<PlatformTenantDetail | null>(null)
   const [members, setMembers] = useState<PlatformTenantMember[]>([])
+  const [invitations, setInvitations] = useState<PlatformTenantInvitation[]>([])
+  const [lastInviteLink, setLastInviteLink] = useState<string | null>(null)
+  const [lastWhatsappLink, setLastWhatsappLink] = useState<string | null>(null)
   const [connections, setConnections] = useState<PlatformTenantConnection[]>([])
   const [activity, setActivity] = useState<
     Array<{ id: string; action: string; description: string; createdAt: string }>
@@ -277,6 +341,9 @@ export function MerchantDetailPage() {
     if (tab === 'users') {
       fetchPlatformTenantMembers(token, tenantId)
         .then(setMembers)
+        .catch((err: Error) => setError(err.message))
+      fetchPlatformTenantInvitations(token, tenantId)
+        .then(setInvitations)
         .catch((err: Error) => setError(err.message))
     }
     if (tab === 'integrations') {
@@ -366,49 +433,162 @@ export function MerchantDetailPage() {
       ) : null}
 
       {tab === 'users' ? (
-        <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="border-b text-left text-[11px] uppercase text-neutral-500">
-                <th className="px-3 py-2">Email</th>
-                <th className="px-3 py-2">Rôle</th>
-                <th className="px-3 py-2">Statut</th>
-                <th className="px-3 py-2 text-end">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m) => (
-                <tr key={m.id} className="border-b last:border-0">
-                  <td className="px-3 py-2">
-                    <div className="font-medium">{m.user.fullName || m.user.email}</div>
-                    <div className="text-[12px] text-neutral-500">{m.user.email}</div>
-                  </td>
-                  <td className="px-3 py-2">{m.role}</td>
-                  <td className="px-3 py-2">{m.disabledAt ? 'Désactivé' : m.user.status}</td>
-                  <td className="px-3 py-2 text-end">
+        <div className="space-y-4">
+          {invitations.length > 0 ? (
+            <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+              <div className="border-b px-3 py-2 text-[12px] font-medium text-neutral-600">
+                Invitations
+              </div>
+              {lastInviteLink ? (
+                <div className="space-y-2 border-b bg-neutral-50 px-3 py-2 text-[12px] dark:bg-white/[0.03]">
+                  <code className="block break-all">{lastInviteLink}</code>
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={busy}
-                      onClick={() => {
-                        if (!token) return
-                        setBusy(true)
-                        const op = m.disabledAt
-                          ? enablePlatformTenantMember(token, tenantId, m.id)
-                          : disablePlatformTenantMember(token, tenantId, m.id)
-                        op.then(() => fetchPlatformTenantMembers(token, tenantId).then(setMembers))
-                          .catch((err: Error) => setError(err.message))
-                          .finally(() => setBusy(false))
-                      }}
+                      onClick={() => void navigator.clipboard.writeText(lastInviteLink)}
                     >
-                      {m.disabledAt ? 'Activer' : 'Désactiver'}
+                      Copier le lien
                     </Button>
-                  </td>
+                    {lastWhatsappLink ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          window.open(lastWhatsappLink, '_blank', 'noopener,noreferrer')
+                        }
+                      >
+                        Envoyer par WhatsApp
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b text-left text-[11px] uppercase text-neutral-500">
+                    <th className="px-3 py-2">E-mail</th>
+                    <th className="px-3 py-2">Rôle</th>
+                    <th className="px-3 py-2">Statut</th>
+                    <th className="px-3 py-2 text-end">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invitations.map((inv) => (
+                    <tr key={inv.id} className="border-b last:border-0">
+                      <td className="px-3 py-2">{inv.email}</td>
+                      <td className="px-3 py-2">{inv.role}</td>
+                      <td className="px-3 py-2">
+                        {inv.status === 'invited'
+                          ? 'Invitée'
+                          : inv.status === 'active'
+                            ? 'Active'
+                            : 'Expirée'}
+                      </td>
+                      <td className="px-3 py-2 text-end">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {inv.status !== 'active' ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => {
+                                if (!token) return
+                                setBusy(true)
+                                resendPlatformTenantInvitation(token, tenantId, inv.id)
+                                  .then((res) => {
+                                    setLastInviteLink(res.inviteLink)
+                                    setLastWhatsappLink(res.whatsappLink)
+                                    return fetchPlatformTenantInvitations(token, tenantId).then(
+                                      setInvitations,
+                                    )
+                                  })
+                                  .catch((err: Error) => setError(err.message))
+                                  .finally(() => setBusy(false))
+                              }}
+                            >
+                              Renvoyer l’invitation
+                            </Button>
+                          ) : null}
+                          {inv.status === 'invited' ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => {
+                                if (!token) return
+                                setBusy(true)
+                                revokePlatformTenantInvitation(token, tenantId, inv.id)
+                                  .then(() =>
+                                    fetchPlatformTenantInvitations(token, tenantId).then(
+                                      setInvitations,
+                                    ),
+                                  )
+                                  .catch((err: Error) => setError(err.message))
+                                  .finally(() => setBusy(false))
+                              }}
+                            >
+                              Révoquer
+                            </Button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="border-b text-left text-[11px] uppercase text-neutral-500">
+                  <th className="px-3 py-2">Email</th>
+                  <th className="px-3 py-2">Rôle</th>
+                  <th className="px-3 py-2">Statut</th>
+                  <th className="px-3 py-2 text-end">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {members.map((m) => (
+                  <tr key={m.id} className="border-b last:border-0">
+                    <td className="px-3 py-2">
+                      <div className="font-medium">{m.user.fullName || m.user.email}</div>
+                      <div className="text-[12px] text-neutral-500">{m.user.email}</div>
+                    </td>
+                    <td className="px-3 py-2">{m.role}</td>
+                    <td className="px-3 py-2">{m.disabledAt ? 'Désactivé' : m.user.status}</td>
+                    <td className="px-3 py-2 text-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          if (!token) return
+                          setBusy(true)
+                          const op = m.disabledAt
+                            ? enablePlatformTenantMember(token, tenantId, m.id)
+                            : disablePlatformTenantMember(token, tenantId, m.id)
+                          op.then(() =>
+                            fetchPlatformTenantMembers(token, tenantId).then(setMembers),
+                          )
+                            .catch((err: Error) => setError(err.message))
+                            .finally(() => setBusy(false))
+                        }}
+                      >
+                        {m.disabledAt ? 'Activer' : 'Désactiver'}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 

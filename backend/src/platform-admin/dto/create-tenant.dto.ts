@@ -15,8 +15,13 @@ export class CreatePlatformTenantDto {
   @IsEmail()
   ownerEmail!: string
 
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  ownerFullName!: string
+
   @IsOptional()
   @IsString()
-  @MaxLength(160)
-  ownerFullName?: string
+  @MaxLength(40)
+  ownerPhone?: string
 }

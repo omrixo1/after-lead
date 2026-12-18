@@ -24,7 +24,7 @@ export const en: Dictionary = {
     titleLine2: 'e-commerce',
     subtitle:
       'AfterLead unifies orders, operations, analytics, and finance — a rigorous stack for brands moving to the next level.',
-    ctaPrimary: 'Start for free',
+    ctaPrimary: 'Request access',
     ctaSecondary: 'See the demo',
     footnote:
       'Growing e-commerce brands deserve a stack as rigorous as a SaaS company. Confirmations, deliveries, Shopify & Meta integrations — one system built for the Maghreb and beyond.',
@@ -207,7 +207,7 @@ export const en: Dictionary = {
         monthlyPrice: 169,
         annualPrice: 129,
         compareAtPrice: null,
-        cta: 'Start for free',
+        cta: 'Request access',
         highlighted: false,
         features: [
           { label: 'COD confirmation queue', included: true },
@@ -231,7 +231,7 @@ export const en: Dictionary = {
         monthlyPrice: 259,
         annualPrice: 189,
         compareAtPrice: null,
-        cta: 'Start 7-day free trial',
+        cta: 'Request access',
         highlighted: true,
         features: [
           { label: 'COD confirmation queue', included: true },
@@ -255,7 +255,7 @@ export const en: Dictionary = {
         monthlyPrice: 549,
         annualPrice: 399,
         compareAtPrice: null,
-        cta: 'Start 7-day free trial',
+        cta: 'Request access',
         highlighted: false,
         features: [
           { label: 'COD confirmation queue', included: true },
@@ -274,7 +274,7 @@ export const en: Dictionary = {
   cta: {
     title: 'Grow your e-commerce business with AfterLead.',
     subtitle: 'Join MENA merchants running e-commerce with precision.',
-    primary: 'Start for free',
+    primary: 'Request access',
     secondary: 'Contact the team',
   },
   footer: {

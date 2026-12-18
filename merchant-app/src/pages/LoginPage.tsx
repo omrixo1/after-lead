@@ -23,9 +23,12 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
-type Screen = 'login' | 'register'
-
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined
+
+const AFTER_LEAD_WHATSAPP = 'https://wa.me/21600000000'
+const AFTER_LEAD_MAILTO =
+  'mailto:contact@afterlead.io?subject=After%20Lead%20-%20Demande%20d%27acc%C3%A8s'
+const EXT_LINK_REL = 'noopener noreferrer' as const
 
 function isTurnstileFailure(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false
@@ -125,10 +128,10 @@ const authOutlineButtonClass = cn(
   'dark:border-[#e2e2e2] dark:bg-white dark:text-[#1a1a1a] dark:hover:bg-[#fafafa] dark:hover:text-[#1a1a1a]',
 )
 
-function SocialAuthButtons({ intent }: { intent: 'login' | 'signup' }) {
+function SocialAuthButtons() {
   const { t } = useI18n()
   function handleGoogle() {
-    window.location.href = `${getApiBase()}/auth/google?intent=${intent}`
+    window.location.href = `${getApiBase()}/auth/google?intent=login`
   }
 
   return (
@@ -140,7 +143,7 @@ function SocialAuthButtons({ intent }: { intent: 'login' | 'signup' }) {
         className={authOutlineButtonClass}
       >
         <GoogleIcon />
-        {t(intent === 'signup' ? 'auth.google.signUp' : 'auth.google.signIn')}
+        {t('auth.google.signIn')}
       </Button>
       <div className="flex items-center gap-3 text-button tracking-[0.04em] text-[#a3a3a3]">
         <div className="h-px flex-1 bg-[#ebebeb]" />
@@ -260,62 +263,8 @@ function AuthPasswordField({
   )
 }
 
-function RegisterPasswordFields({
-  password,
-  passwordConfirm,
-  onPasswordChange,
-  onPasswordConfirmChange,
-  disabled,
-  invalid,
-}: {
-  password: string
-  passwordConfirm: string
-  onPasswordChange: (value: string) => void
-  onPasswordConfirmChange: (value: string) => void
-  disabled?: boolean
-  invalid?: boolean
-}) {
-  const { t } = useI18n()
-  const [revealed, setRevealed] = useState(false)
-
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <AuthPasswordField
-        id="reg-password"
-        label={t('auth.password')}
-        autoComplete="new-password"
-        value={password}
-        onChange={onPasswordChange}
-        disabled={disabled}
-        placeholder={t('auth.password')}
-        invalid={invalid}
-        revealed={revealed}
-        onRevealedChange={setRevealed}
-      />
-      <div className="space-y-2">
-        <label htmlFor="reg-password2" className={fieldLabelClass}>
-          {t('auth.passwordConfirm')}
-        </label>
-        <Input
-          id="reg-password2"
-          type={revealed ? 'text' : 'password'}
-          autoComplete="new-password"
-          value={passwordConfirm}
-          onChange={(e) => onPasswordConfirmChange(e.target.value)}
-          required
-          minLength={8}
-          disabled={disabled}
-          placeholder={t('auth.passwordConfirm')}
-          aria-invalid={invalid}
-          className={fieldInputClass}
-        />
-      </div>
-    </div>
-  )
-}
-
 export function LoginPage() {
-  const { login, loginTotp, register, status, user } = useAuth()
+  const { login, loginTotp, status, user } = useAuth()
   const { t } = useI18n()
   const [totpChallenge, setTotpChallenge] = useState<string | null>(null)
   const [totpCode, setTotpCode] = useState('')
@@ -329,12 +278,8 @@ export function LoginPage() {
       ? returnTo
       : fromState
 
-  const [screen, setScreen] = useState<Screen>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [passwordConfirm, setPasswordConfirm] = useState('')
-  const [tenantName, setTenantName] = useState('')
-  const [fullName, setFullName] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const e2eAuth = import.meta.env.VITE_E2E_AUTH === '1'
@@ -361,13 +306,6 @@ export function LoginPage() {
   function resetTurnstile() {
     setTurnstileToken(null)
     turnstileRef.current?.reset()
-  }
-
-  function switchScreen(next: Screen) {
-    setScreen(next)
-    setError(null)
-    setTurnstileError(null)
-    resetTurnstile()
   }
 
   if (status === 'loading') {
@@ -436,62 +374,8 @@ export function LoginPage() {
     }
   }
 
-  async function onRegister(e: React.FormEvent) {
-    e.preventDefault()
-    setError(null)
-    setTurnstileError(null)
-
-    const org = tenantName.trim()
-    if (!org) {
-      setError(t('auth.error.orgRequired'))
-      return
-    }
-    if (password !== passwordConfirm) {
-      setError(t('auth.error.passwordMismatch'))
-      return
-    }
-    if (password.length < 8) {
-      setError(t('auth.error.passwordTooShort'))
-      return
-    }
-    if (!turnstileToken) {
-      setTurnstileError(t('auth.error.securityCheckFailed'))
-      return
-    }
-
-    setSubmitting(true)
-    try {
-      const signedIn = await register(
-        {
-          email: email.trim(),
-          password,
-          tenantName: org,
-          ...(fullName.trim() ? { fullName: fullName.trim() } : {}),
-        },
-        turnstileToken,
-        rememberMe,
-      )
-      navigate(from && from !== '/login' ? from : homePathForUser(signedIn), { replace: true })
-    } catch (err) {
-      const feedback = authSubmitError(err, t('auth.error.registerFailed'), t)
-      setTurnstileError(feedback.turnstileError)
-      setError(feedback.error)
-    } finally {
-      setSubmitting(false)
-      resetTurnstile()
-    }
-  }
-
   const canSubmit =
     Boolean(turnstileToken && (TURNSTILE_SITE_KEY || e2eAuth)) && !submitting
-  const isLogin = screen === 'login'
-
-  const switchLinkClass = cn(
-    'rounded-sm font-medium text-[#1a1a1a] underline decoration-[#d4d4d4] decoration-2 underline-offset-[5px]',
-    'outline-none transition-[color,text-decoration-color] duration-200',
-    'hover:decoration-[var(--brand-orange)]',
-    'focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_28%,transparent)]',
-  )
 
   const legalLinkClass = cn(
     'font-medium text-white/75 underline decoration-white/45 decoration-2 underline-offset-[4px]',
@@ -501,7 +385,9 @@ export function LoginPage() {
   )
 
   const googleErrCode = searchParams.get('error')
-  const googleErr = googleLoginErrorView(googleErrCode)
+  const noAccountError =
+    googleErrCode === 'no_account' || googleErrCode === 'signup_disabled'
+  const googleErr = noAccountError ? null : googleLoginErrorView(googleErrCode)
   const googleErrMessage = googleErr ? t(googleErr.messageKey) : ''
 
   return (
@@ -519,12 +405,21 @@ export function LoginPage() {
         <AuthCard>
           <header className="mb-7">
             <h1 className="text-display-md leading-[1.15] tracking-[-0.035em] text-[#111]">
-              {t(totpChallenge ? 'auth.totp.title' : isLogin ? 'auth.login.title' : 'auth.register.title')}
+              {t(totpChallenge ? 'auth.totp.title' : 'auth.login.title')}
             </h1>
             <p className="mt-2 text-page-title text-[#6b6b6b]">
-              {t(totpChallenge ? 'auth.totp.subtitle' : isLogin ? 'auth.login.subtitle' : 'auth.register.subtitle')}
+              {t(totpChallenge ? 'auth.totp.subtitle' : 'auth.login.subtitle')}
             </p>
           </header>
+
+          {noAccountError ? (
+            <div
+              className="mb-4 rounded-2xl border border-amber-200/80 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950"
+              role="alert"
+            >
+              <p>{t('auth.error.noAccount')}</p>
+            </div>
+          ) : null}
 
           {googleErr ? (
             <div
@@ -548,7 +443,7 @@ export function LoginPage() {
                                 key={googleErr.href}
                                 href={googleErr.href}
                                 target="_blank"
-                                rel="noopener noreferrer"
+                                rel={EXT_LINK_REL}
                                 className="font-medium underline underline-offset-2"
                               >
                                 {googleErr.hrefLabel}
@@ -558,19 +453,6 @@ export function LoginPage() {
                       )
                   : googleErrMessage}
               </p>
-              {googleErr.showSignupCta ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 w-full gap-2 rounded-xl border-[#e2e2e2] text-body-md"
-                  onClick={() => {
-                    window.location.href = `${getApiBase()}/auth/google?intent=signup`
-                  }}
-                >
-                  <GoogleIcon />
-                  {t('auth.google.createAccount')}
-                </Button>
-              ) : null}
             </div>
           ) : null}
 
@@ -622,9 +504,9 @@ export function LoginPage() {
                 {t('auth.backToSignIn')}
               </button>
             </form>
-          ) : isLogin ? (
+          ) : (
             <form onSubmit={onLogin} className="space-y-[18px]">
-              <SocialAuthButtons intent="login" />
+              <SocialAuthButtons />
 
               <div className="space-y-2">
                 <label htmlFor="login-email" className={fieldLabelClass}>
@@ -702,120 +584,22 @@ export function LoginPage() {
               </Button>
 
               <p className="text-center text-button text-[#6b6b6b]">
-                {t('auth.noAccount')}{' '}
-                <button type="button" className={switchLinkClass} onClick={() => switchScreen('register')}>
-                  {t('auth.signUp')}
-                </button>
-              </p>
-            </form>
-          ) : (
-            <form onSubmit={onRegister} className="space-y-[14px]">
-              <SocialAuthButtons intent="signup" />
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label htmlFor="reg-org" className={fieldLabelClass}>
-                    {t('auth.organization')}
-                  </label>
-                  <Input
-                    id="reg-org"
-                    type="text"
-                    autoComplete="organization"
-                    value={tenantName}
-                    onChange={(e) => setTenantName(e.target.value)}
-                    required
-                    minLength={1}
-                    disabled={submitting}
-                    placeholder={t('auth.organization')}
-                    aria-invalid={!!error}
-                    className={fieldInputClass}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label htmlFor="reg-name" className={fieldLabelClass}>
-                    {t('auth.fullName')}
-                  </label>
-                  <Input
-                    id="reg-name"
-                    type="text"
-                    autoComplete="name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    disabled={submitting}
-                    placeholder={t('auth.fullName')}
-                    className={fieldInputClass}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label htmlFor="reg-email" className={fieldLabelClass}>
-                  {t('auth.email')}
-                </label>
-                <Input
-                  id="reg-email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  disabled={submitting}
-                  placeholder={t('auth.email')}
-                  aria-invalid={!!error}
-                  className={fieldInputClass}
-                />
-              </div>
-
-              <RegisterPasswordFields
-                password={password}
-                passwordConfirm={passwordConfirm}
-                onPasswordChange={setPassword}
-                onPasswordConfirmChange={setPasswordConfirm}
-                disabled={submitting}
-                invalid={!!error}
-              />
-
-              <div className="flex items-center gap-2.5 pt-0.5">
-                <input
-                  id="reg-remember"
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  disabled={submitting}
-                  className="size-4 rounded-[5px] border-[#d4d4d4] accent-[var(--brand-orange)]"
-                />
-                <label htmlFor="reg-remember" className="cursor-pointer text-label text-[#6b6b6b]">
-                  {t('auth.rememberDevice')}
-                </label>
-              </div>
-
-              {error ? (
-                <p
-                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-body-md text-red-700"
-                  role="alert"
+                {t('auth.noAccountContact')}{' '}
+                <a
+                  href={AFTER_LEAD_MAILTO}
+                  className="font-medium text-[#1a1a1a] underline decoration-[#d4d4d4] underline-offset-[4px] hover:decoration-[var(--brand-orange)]"
                 >
-                  {error}
-                </p>
-              ) : null}
-
-              <AuthTurnstileField
-                ref={turnstileRef}
-                onTokenChange={(token) => {
-                  setTurnstileToken(token)
-                  if (token) setTurnstileError(null)
-                }}
-                error={turnstileError}
-              />
-
-              <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit} loading={submitting}>
-                {t('auth.createAccount')}
-              </Button>
-
-              <p className="text-center text-button text-[#6b6b6b]">
-                {t('auth.haveAccount')}{' '}
-                <button type="button" className={switchLinkClass} onClick={() => switchScreen('login')}>
-                  {t('auth.signIn')}
-                </button>
+                  {t('auth.contactEmail')}
+                </a>
+                {' · '}
+                <a
+                  href={AFTER_LEAD_WHATSAPP}
+                  target="_blank"
+                  rel={EXT_LINK_REL}
+                  className="font-medium text-[#1a1a1a] underline decoration-[#d4d4d4] underline-offset-[4px] hover:decoration-[var(--brand-orange)]"
+                >
+                  {t('auth.contactWhatsApp')}
+                </a>
               </p>
             </form>
           )}

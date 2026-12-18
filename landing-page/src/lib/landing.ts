@@ -14,6 +14,17 @@ export function demoRequestUrl(subject: string) {
   return `mailto:contact@afterlead.io?subject=${encodeURIComponent(subject)}`
 }
 
+/** Primary « Demander un accès » CTA — contact, not public signup. */
+export function accessRequestUrl() {
+  return demoRequestUrl('After Lead — Demande d’accès')
+}
+
+export function accessRequestWhatsAppUrl() {
+  const text =
+    'Bonjour After Lead, je souhaite demander un accès marchand à la plateforme.'
+  return `https://wa.me/21600000000?text=${encodeURIComponent(text)}`
+}
+
 import { homeAnchor, SITE_ROUTES } from '@/lib/site-routes'
 
 export { SITE_ROUTES }

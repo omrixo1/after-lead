@@ -595,24 +595,14 @@ export class AuthService {
     }
 
     if (!user) {
-      if (intent === 'login') {
-        this.logger.log(`[${rid}] Google login: no account email=${email}`)
-        throw new UnauthorizedException(
-          apiMessage('auth.googleNoAfterLeadAccount'),
-        )
-      }
-      await this.assertGoogleSignupRateLimit(email, ip)
-      const token = await this.issueGoogleSignupCompleteToken(googleUser, email)
-      await this.audit.record({
-        actorUserId: null,
-        action: 'GOOGLE_SIGNUP_TOKEN_ISSUED',
-        metadata: { email, googleId: googleUser.googleId },
-        ip,
-        userAgent,
-        description: 'Jeton inscription Google émis',
+      // Never create User/Tenant from Google — merchants are invited from admin.
+      this.logger.log(
+        `[${rid}] Google login: no account email=${email} intent=${intent}`,
+      )
+      throw new UnauthorizedException({
+        code: 'NO_ACCOUNT',
+        message: apiMessage('auth.googleNoAfterLeadAccount'),
       })
-      this.logger.log(`[${rid}] Google signup: complete token issued email=${email}`)
-      return { kind: 'complete_signup', token, lookupOutcome: 'complete_signup_required' }
     }
 
     let lookupOutcome: GoogleLookupOutcome = 'existing_linked'
@@ -725,50 +715,12 @@ export class AuthService {
       return { kind: 'session' as const, ...session, joinedViaInvite: true }
     }
 
-    const tenantName = dto.tenantName.trim()
-    const fullName = claims.fullName?.trim() || null
-    const phone = dto.phone?.trim()?.slice(0, 40) || null
-
-    await this.prisma.$transaction(async (tx) => {
-      const u = await tx.user.create({
-        data: {
-          email,
-          fullName,
-          phone,
-          googleId: claims.googleId,
-          passwordHash: '',
-          isSuperAdmin: false,
-          platformRole: null,
-          status: UserStatus.ACTIVE,
-        },
-      })
-      await this.tenantProvisioning.provisionTenant(tx, {
-        tenantName,
-        tenantSlug: slugifyTenantName(tenantName),
-        adminUserId: u.id,
-      })
+    // Public Google signup disabled — never create User/Tenant here.
+    throw new ForbiddenException({
+      code: 'SIGNUP_DISABLED',
+      message:
+        'Les comptes sont créés par After Lead. Contactez-nous.',
     })
-
-    const user = await this.prisma.user.findUniqueOrThrow({
-      where: { email },
-      select: this.googleAuthUserSelect(),
-    })
-    const session = await this.issueAppSession(user, {
-      ip,
-      userAgent,
-      rid: 'complete',
-      email,
-    })
-    await this.audit.record({
-      actorUserId: user.id,
-      tenantId: session.user.tenantId ?? null,
-      action: 'GOOGLE_SIGNUP_COMPLETED',
-      metadata: { email, via: 'new_tenant', googleId: claims.googleId },
-      ip,
-      userAgent,
-      description: 'Inscription Google finalisée',
-    })
-    return { kind: 'session' as const, ...session }
   }
 
   private async issueAppSession(
