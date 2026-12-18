@@ -9,10 +9,19 @@ const path = require('path')
 const { assertTestDatabase } = require('./lib/assert-test-db.cjs')
 
 const envPath = path.join(__dirname, '..', '.env.test')
-if (!fs.existsSync(envPath)) {
-  console.error(`REFUS : fichier manquant ${envPath}`)
+const examplePath = path.join(__dirname, '..', '.env.test.example')
+const resolved = fs.existsSync(envPath)
+  ? envPath
+  : fs.existsSync(examplePath)
+    ? examplePath
+    : null
+if (!resolved) {
+  console.error(`REFUS : fichier manquant ${envPath} (or ${examplePath})`)
   process.exit(1)
 }
+const envPathResolved = resolved
+// keep name used below
+void envPathResolved
 
 const text = fs.readFileSync(envPath, 'utf8')
 for (const line of text.split('\n')) {
