@@ -4,17 +4,22 @@
 # IMPORTANT : ne jamais passer backend/.env avec `docker --env-file` —
 # Docker conserve les guillemets → DATABASE_URL="…" → Prisma P1013.
 # On monte backend/ et Prisma charge .env via dotenv (guillemets retirés).
-# Même principe que scripts/prod/backup-db.sh (pas d’--env-file).
+# Le wrapper prisma-migrate-deploy.mjs charge aussi DIRECT_URL/DATABASE_URL
+# depuis backend/.env pour son client `pg` (sans les imprimer).
 #
 # Uniquement `migrate deploy`. Jamais migrate dev / reset / db push.
 # Ne lit jamais migrations_pending/.
 #
 # Usage (depuis la racine du repo) :
-#   scripts/prod/migrate-db.sh
-# Variables : ENV_FILE (défaut backend/.env), PRISMA_VERSION (défaut 6.19.3)
+#   EXPECTED_SUPABASE_REF=sogddoqrarcddzvrmtav scripts/prod/migrate-db.sh
+# Variables : ENV_FILE (défaut backend/.env), PRISMA_VERSION (défaut 6.19.3),
+#             EXPECTED_SUPABASE_REF (obligatoire)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=lib/supabase-target.sh
+source "$ROOT/scripts/prod/lib/supabase-target.sh"
+
 BACKEND_DIR="$ROOT/backend"
 ENV_FILE="${ENV_FILE:-$BACKEND_DIR/.env}"
 PRISMA_VERSION="${PRISMA_VERSION:-6.19.3}"
@@ -34,6 +39,17 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+# Guard before any Docker / migrate work (host + ref only — never the URL).
+TARGET_URL="$(extract_env_value DIRECT_URL "$ENV_FILE")"
+if [ -z "${TARGET_URL:-}" ]; then
+  TARGET_URL="$(extract_env_value DATABASE_URL "$ENV_FILE")"
+fi
+if [ -z "${TARGET_URL:-}" ]; then
+  echo "ERREUR : DIRECT_URL / DATABASE_URL introuvable dans $ENV_FILE" >&2
+  exit 1
+fi
+assert_expected_supabase_target "$TARGET_URL" "migrate"
+
 # Si ENV_FILE ≠ backend/.env, copie temporaire pour que Prisma le trouve en cwd.
 cleanup() {
   rm -f "$BACKEND_DIR/.env.migrate-tmp"
@@ -48,7 +64,7 @@ if [ "$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")" != "$(cd "$
 fi
 
 echo "→ prisma migrate deploy (image=${NODE_IMAGE}, prisma@${PRISMA_VERSION})"
-echo "  mount: $BACKEND_DIR → /backend (Prisma lit ${ENV_IN_MOUNT} lui-même)"
+echo "  mount: $BACKEND_DIR → /backend (Prisma + wrapper lisent ${ENV_IN_MOUNT})"
 echo "  tools volume: ${TOOLS_VOLUME}"
 
 # Persist prisma+pg across deploys so we do not hit npm registry every time
@@ -67,6 +83,7 @@ docker run --rm --network host \
   -v "${TOOLS_VOLUME}:/tools" \
   -w /backend \
   -e "PRISMA_VERSION=$PRISMA_VERSION" \
+  -e "EXPECTED_SUPABASE_REF=${EXPECTED_SUPABASE_REF}" \
   "$NODE_IMAGE" \
   sh -c '
     set -euo pipefail
@@ -111,7 +128,7 @@ docker run --rm --network host \
         attempt=$((attempt + 1))
       done
     else
-      echo "→ réutilise cache ${TOOLS_VOLUME:-tools} (prisma@${PRISMA_VERSION})"
+      echo "→ réutilise cache tools (prisma@${PRISMA_VERSION})"
     fi
 
     export MIGRATE_TOOLS="$TOOLS"

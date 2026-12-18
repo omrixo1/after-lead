@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Sauvegarde prod via Docker (postgres:17-alpine + pg_dump -Fc).
-# Cron : 15 2 * * *  /var/www/after-lead/scripts/prod/backup-db.sh
+# Cron : 15 2 * * *  EXPECTED_SUPABASE_REF=sogddoqrarcddzvrmtav /var/www/after-lead/scripts/prod/backup-db.sh
 # Rétention : 14 jours (BACKUP_KEEP_DAYS).
+#
+# EXPECTED_SUPABASE_REF is required — abort if the env file points elsewhere.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=lib/supabase-target.sh
+source "$ROOT/scripts/prod/lib/supabase-target.sh"
+
 ENV_FILE="${ENV_FILE:-$ROOT/backend/.env}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/afterlead}"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
@@ -15,20 +20,16 @@ if [ ! -f "$ENV_FILE" ]; then
   exit 1
 fi
 
-# DIRECT_URL prioritaire (session pooler / direct — pas transaction pgbouncer).
-extract_url() {
-  local key="$1"
-  grep -E "^${key}=" "$ENV_FILE" | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
-}
-
-DATABASE_URL="$(extract_url DIRECT_URL)"
+DATABASE_URL="$(extract_env_value DIRECT_URL "$ENV_FILE")"
 if [ -z "${DATABASE_URL:-}" ]; then
-  DATABASE_URL="$(extract_url DATABASE_URL)"
+  DATABASE_URL="$(extract_env_value DATABASE_URL "$ENV_FILE")"
 fi
 if [ -z "${DATABASE_URL:-}" ]; then
   echo "ERREUR : DIRECT_URL / DATABASE_URL introuvable dans $ENV_FILE" >&2
   exit 1
 fi
+
+assert_expected_supabase_target "$DATABASE_URL" "backup"
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "ERREUR : docker requis pour pg_dump via ${PG_IMAGE}" >&2

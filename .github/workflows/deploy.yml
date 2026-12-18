@@ -27,6 +27,9 @@ jobs:
           script: |
             set -euo pipefail
 
+            # Abort backup/migrate if server .env does not point at this Supabase project.
+            export EXPECTED_SUPABASE_REF=sogddoqrarcddzvrmtav
+
             cd /var/www/after-lead
             COMPOSE=(docker compose -f docker-compose.prod.yml)
             SERVICES=(after-lead-backend after-lead-frontend after-lead-admin after-lead-landing)

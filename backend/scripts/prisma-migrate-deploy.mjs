@@ -11,8 +11,10 @@
  * Also ensures Supabase roles `anon` / `authenticated` exist so
  * `enable_rls_public` REVOKEs succeed on plain Postgres (local/CI).
  *
- * Usage (backend/, DATABASE_URL + DIRECT_URL set):
+ * Usage (backend/, DATABASE_URL + DIRECT_URL set — or present in backend/.env):
  *   node scripts/prisma-migrate-deploy.mjs
+ *
+ * Prod: EXPECTED_SUPABASE_REF must match the URL project ref (never print secrets).
  */
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -37,18 +39,98 @@ const CONCURRENT_MIGRATIONS = [
   '20261219100100_fk_indexes',
 ]
 
+/**
+ * Tiny .env loader (cwd = backend/). Does not override existing process.env.
+ * Strips surrounding quotes; ignores comments and blank lines. Never logs values.
+ */
+function loadEnvFileIfNeeded() {
+  const needDirect = !process.env.DIRECT_URL
+  const needDb = !process.env.DATABASE_URL
+  if (!needDirect && !needDb) return
+
+  const envPath = join(ROOT, '.env')
+  if (!existsSync(envPath)) return
+
+  const text = readFileSync(envPath, 'utf8')
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const eq = line.indexOf('=')
+    if (eq <= 0) continue
+    const key = line.slice(0, eq).trim()
+    if (key !== 'DIRECT_URL' && key !== 'DATABASE_URL') continue
+    if (process.env[key]) continue
+    let value = line.slice(eq + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    process.env[key] = value
+  }
+}
+
+function dbUrlHost(url) {
+  try {
+    const u = new URL(url)
+    return u.hostname || ''
+  } catch {
+    const at = url.split('@')[1] || ''
+    return at.split('/')[0]?.split(':')[0] || ''
+  }
+}
+
+function supabaseProjectRef(url) {
+  try {
+    const u = new URL(url)
+    const user = decodeURIComponent(u.username || '')
+    if (user.startsWith('postgres.') && user.length > 'postgres.'.length) {
+      return user.slice('postgres.'.length)
+    }
+    const host = u.hostname || ''
+    const m = /^db\.([a-z0-9]+)\.supabase\.co$/i.exec(host)
+    if (m) return m[1]
+  } catch {
+    /* fall through */
+  }
+  return null
+}
+
+/** Print host + ref only; abort when EXPECTED_SUPABASE_REF is set and mismatches. */
+function assertExpectedSupabaseTarget(url) {
+  const expected = process.env.EXPECTED_SUPABASE_REF?.trim()
+  if (!expected) return
+  const host = dbUrlHost(url)
+  const ref = supabaseProjectRef(url)
+  console.log(`→ migrate target: host=${host || '?'} ref=${ref || '?'}`)
+  if (!ref) {
+    console.error('ERREUR : impossible d’extraire le project ref Supabase')
+    process.exit(1)
+  }
+  if (ref !== expected) {
+    console.error(
+      `ERREUR : ref Supabase « ${ref} » ≠ EXPECTED_SUPABASE_REF « ${expected} » — abort`,
+    )
+    process.exit(1)
+  }
+}
+
 function dbUrl() {
+  loadEnvFileIfNeeded()
   const url = process.env.DIRECT_URL || process.env.DATABASE_URL
   if (!url) {
     console.error('DIRECT_URL or DATABASE_URL required')
     process.exit(1)
   }
+  assertExpectedSupabaseTarget(url)
   return url
 }
 
 function runPrisma(args) {
   // Prod migrate-db.sh sets PRISMA_BIN to an isolated install so we never
   // resolve workspace `@afterlead/shared` via `npx` + backend/package.json.
+  // Child inherits process.env (including DIRECT_URL / DATABASE_URL loaded above).
   const bin = process.env.PRISMA_BIN
   const r = bin
     ? spawnSync(bin, args, { cwd: ROOT, encoding: 'utf8', env: process.env })
