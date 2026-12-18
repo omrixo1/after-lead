@@ -9,6 +9,8 @@ export type QuantityLevelPoint = { units: number; points: number }
 export type QuantityProductOverride = {
   productId: string
   levels: QuantityLevelPoint[]
+  /** Points per unit above the highest defined level. Null → last step. */
+  extraUnitPoints?: number | null
   /** UI-only display title */
   title?: string
   imageUrl?: string | null
@@ -20,6 +22,8 @@ export type UpsellRules = {
   method: UpsellPointsMethod
   pointsPerTndAdded: number
   quantityLevelPoints: QuantityLevelPoint[]
+  /** Points per unit above the highest defined default level. Null → last step. */
+  extraUnitPoints?: number | null
   quantityProductOverrides: QuantityProductOverride[]
   fixedPointsQuantityUpsell: number
   fixedPointsCrossSell: number

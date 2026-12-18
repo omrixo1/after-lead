@@ -46,6 +46,10 @@ const DEFAULT_LEVEL_POINTS: Record<number, number> = { 1: 0, 2: 5, 3: 10 }
 
 type BonusMeta = { title: string; imageUrl: string | null }
 
+type QuantityStepRow =
+  | { kind: 'step'; fromUnits: number; toUnits: number; points: number }
+  | { kind: 'beyond'; fromUnits: number; points: number }
+
 function tndForOnePoint(pointsPerTndAdded: number): number {
   if (!pointsPerTndAdded || pointsPerTndAdded <= 0) return 10
   return Math.round((1 / pointsPerTndAdded) * 1000) / 1000
@@ -60,21 +64,139 @@ function fmtNum(n: number, locale: string) {
   return n.toLocaleString(locale, { maximumFractionDigits: 3 })
 }
 
+function lastStepPoints(levels: QuantityLevelPoint[]): number {
+  const sorted = [...levels].sort((a, b) => a.units - b.units)
+  if (sorted.length < 2) return 5
+  const last = sorted[sorted.length - 1]!
+  const prev = sorted[sorted.length - 2]!
+  return Math.max(0, last.points - prev.points)
+}
+
+function resolveExtraUnitPoints(
+  levels: QuantityLevelPoint[],
+  extraUnitPoints: number | null | undefined,
+): number {
+  if (extraUnitPoints != null && Number.isFinite(extraUnitPoints)) {
+    return Math.max(0, extraUnitPoints)
+  }
+  return lastStepPoints(levels)
+}
+
+/** Cumulative levels → step deltas + open-ended beyond row (UI only). */
+function levelsToSteps(
+  levels: QuantityLevelPoint[],
+  extraUnitPoints: number | null | undefined,
+): QuantityStepRow[] {
+  const sorted = [...levels].sort((a, b) => a.units - b.units)
+  const steps: QuantityStepRow[] = []
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const from = sorted[i]!
+    const to = sorted[i + 1]!
+    steps.push({
+      kind: 'step',
+      fromUnits: from.units,
+      toUnits: to.units,
+      points: Math.max(0, to.points - from.points),
+    })
+  }
+  const lastUnits = sorted[sorted.length - 1]?.units ?? 3
+  steps.push({
+    kind: 'beyond',
+    fromUnits: lastUnits,
+    points: resolveExtraUnitPoints(sorted, extraUnitPoints),
+  })
+  return steps
+}
+
+/** Step deltas → cumulative levels (×1 always 0) + extraUnitPoints. */
+function stepsToLevels(steps: QuantityStepRow[]): {
+  levels: QuantityLevelPoint[]
+  extraUnitPoints: number
+} {
+  const transitions = steps.filter(
+    (s): s is Extract<QuantityStepRow, { kind: 'step' }> => s.kind === 'step',
+  )
+  const beyond = steps.find((s) => s.kind === 'beyond')
+  const levels: QuantityLevelPoint[] = [{ units: 1, points: 0 }]
+  let cumulative = 0
+  for (const s of transitions) {
+    cumulative += Math.max(0, s.points)
+    levels.push({ units: s.toUnits, points: cumulative })
+  }
+  const lastStep = transitions.length
+    ? Math.max(0, transitions[transitions.length - 1]!.points)
+    : 5
+  return {
+    levels,
+    extraUnitPoints:
+      beyond != null ? Math.max(0, beyond.points) : lastStep,
+  }
+}
+
+function pointsForQuantityUi(
+  qty: number,
+  levels: QuantityLevelPoint[],
+  extraUnitPoints: number | null | undefined,
+): number {
+  if (qty <= 0) return 0
+  const sorted = [...levels].sort((a, b) => a.units - b.units)
+  if (!sorted.length) return 0
+  const last = sorted[sorted.length - 1]!
+  if (qty <= last.units) {
+    let best = 0
+    for (const row of sorted) {
+      if (row.units <= qty) best = row.points
+      else break
+    }
+    return best
+  }
+  const step = resolveExtraUnitPoints(sorted, extraUnitPoints)
+  return last.points + (qty - last.units) * step
+}
+
 function mergeLevels(
   offerUnits: number[],
   saved: QuantityLevelPoint[],
+  extraUnitPoints?: number | null,
 ): QuantityLevelPoint[] {
   const byUnits = new Map(saved.map((r) => [r.units, r.points]))
-  const units = new Set<number>([1, ...offerUnits, ...saved.map((r) => r.units)])
-  return [...units]
-    .filter((u) => u >= 1)
-    .sort((a, b) => a - b)
-    .map((units) => {
-      const savedPts = byUnits.get(units)
-      if (savedPts != null) return { units, points: savedPts }
-      const fallback = DEFAULT_LEVEL_POINTS[units]
-      return { units, points: fallback != null ? fallback : 0 }
-    })
+  // Keep saved levels; ensure ×1 and common offer units that sit within/near the table.
+  // Units above the highest saved level are covered by the open-ended "beyond" step.
+  const maxSaved = saved.length
+    ? Math.max(...saved.map((r) => r.units))
+    : 3
+  const units = new Set<number>([
+    1,
+    ...saved.map((r) => r.units),
+    ...offerUnits.filter((u) => u >= 1 && u <= maxSaved),
+  ])
+  if (![...units].some((u) => u === 2)) units.add(2)
+  if (![...units].some((u) => u === 3) && maxSaved >= 3) units.add(3)
+  const sorted = [...units].filter((u) => u >= 1).sort((a, b) => a - b)
+  let lastPts = 0
+  let lastStep = 5
+  return sorted.map((units, i) => {
+    const savedPts = byUnits.get(units)
+    if (savedPts != null) {
+      if (i > 0) lastStep = Math.max(0, savedPts - lastPts)
+      lastPts = savedPts
+      return { units, points: savedPts }
+    }
+    const fallback = DEFAULT_LEVEL_POINTS[units]
+    if (fallback != null) {
+      if (i > 0) lastStep = Math.max(0, fallback - lastPts)
+      lastPts = fallback
+      return { units, points: fallback }
+    }
+    const step =
+      extraUnitPoints != null && Number.isFinite(extraUnitPoints)
+        ? Math.max(0, extraUnitPoints)
+        : lastStep
+    const pts = lastPts + step
+    lastPts = pts
+    lastStep = step
+    return { units, points: pts }
+  })
 }
 
 function serializeRules(r: UpsellRules) {
@@ -85,12 +207,14 @@ function serializeRules(r: UpsellRules) {
     quantityLevelPoints: [...(r.quantityLevelPoints ?? [])]
       .map((l) => ({ units: l.units, points: l.points }))
       .sort((a, b) => a.units - b.units),
+    extraUnitPoints: r.extraUnitPoints ?? null,
     quantityProductOverrides: [...(r.quantityProductOverrides ?? [])]
       .map((o) => ({
         productId: o.productId,
         levels: [...(o.levels ?? [])]
           .map((l) => ({ units: l.units, points: l.points }))
           .sort((a, b) => a.units - b.units),
+        extraUnitPoints: o.extraUnitPoints ?? null,
       }))
       .sort((a, b) => a.productId.localeCompare(b.productId)),
     fixedPointsQuantityUpsell: r.fixedPointsQuantityUpsell,
@@ -119,17 +243,29 @@ function normalizeRules(
   active: UpsellRules,
   offerUnits: number[],
 ): UpsellRules {
+  const levels = mergeLevels(
+    offerUnits,
+    active.quantityLevelPoints ?? [],
+    active.extraUnitPoints,
+  )
+  const extra =
+    active.extraUnitPoints != null
+      ? active.extraUnitPoints
+      : lastStepPoints(levels)
   return {
     ...active,
     method: active.method === 'QUANTITY' ? 'QUANTITY' : 'AMOUNT',
-    quantityLevelPoints: mergeLevels(
-      offerUnits,
-      active.quantityLevelPoints ?? [],
-    ),
-    quantityProductOverrides: (active.quantityProductOverrides ?? []).map((o) => ({
-      ...o,
-      levels: mergeLevels(offerUnits, o.levels ?? []),
-    })),
+    quantityLevelPoints: levels,
+    extraUnitPoints: extra,
+    quantityProductOverrides: (active.quantityProductOverrides ?? []).map((o) => {
+      const ovLevels = mergeLevels(offerUnits, o.levels ?? [], o.extraUnitPoints)
+      return {
+        ...o,
+        levels: ovLevels,
+        extraUnitPoints:
+          o.extraUnitPoints != null ? o.extraUnitPoints : lastStepPoints(ovLevels),
+      }
+    }),
   }
 }
 
@@ -300,58 +436,118 @@ function ProductThumb({ imageUrl }: { imageUrl?: string | null }) {
   )
 }
 
-function LevelPointsTable({
+function QuantityStepTable({
   levels,
+  extraUnitPoints,
   onChange,
   disabled,
 }: {
   levels: QuantityLevelPoint[]
-  onChange: (next: QuantityLevelPoint[]) => void
+  extraUnitPoints: number | null | undefined
+  onChange: (next: {
+    levels: QuantityLevelPoint[]
+    extraUnitPoints: number
+  }) => void
   disabled?: boolean
 }) {
   const { t } = useI18n()
-  const columns = useMemo((): Array<DataTableColumn<QuantityLevelPoint>> => {
+  const steps = useMemo(
+    () => levelsToSteps(levels, extraUnitPoints),
+    [levels, extraUnitPoints],
+  )
+
+  function commitSteps(nextSteps: QuantityStepRow[]) {
+    onChange(stepsToLevels(nextSteps))
+  }
+
+  function addLevel() {
+    const maxUnits = Math.max(1, ...levels.map((l) => l.units))
+    const stepPts = resolveExtraUnitPoints(levels, extraUnitPoints)
+    const withoutBeyond = steps.filter((s) => s.kind === 'step')
+    commitSteps([
+      ...withoutBeyond,
+      {
+        kind: 'step',
+        fromUnits: maxUnits,
+        toUnits: maxUnits + 1,
+        points: stepPts,
+      },
+      { kind: 'beyond', fromUnits: maxUnits + 1, points: stepPts },
+    ])
+  }
+
+  type StepRow = QuantityStepRow & { index: number }
+  const rows: StepRow[] = steps.map((s, index) => ({ ...s, index }))
+
+  const columns = useMemo((): Array<DataTableColumn<StepRow>> => {
     return [
       {
-        id: 'level',
-        header: t('settings.upsell.col.level'),
+        id: 'passage',
+        header: t('settings.upsell.col.passage'),
         secondary: false,
-        cell: (row) => <span className="tabular-nums">×{row.units}</span>,
+        cell: (row) =>
+          row.kind === 'beyond' ? (
+            <span>
+              {t('settings.upsell.quantity.stepBeyond', { units: `×${row.fromUnits}` })}
+            </span>
+          ) : (
+            <span className="tabular-nums">
+              {t('settings.upsell.quantity.stepFromTo', {
+                from: `×${row.fromUnits}`,
+                to: `×${row.toUnits}`,
+              })}
+            </span>
+          ),
       },
       {
         id: 'points',
-        header: t('settings.upsell.col.levelPoints'),
-        cell: (row) => {
-          const i = levels.findIndex((l) => l.units === row.units)
-          return (
-            <span onClick={(e) => e.stopPropagation()}>
-              <InlineNum
-                value={row.points}
-                width="w-20"
-                min={0}
-                disabled={disabled}
-                onChange={(n) => {
-                  if (i < 0) return
-                  const next = [...levels]
-                  next[i] = { ...row, points: typeof n === 'number' ? n : 0 }
-                  onChange(next)
-                }}
-              />
-            </span>
-          )
-        },
+        header: t('settings.upsell.col.pointsEarned'),
+        cell: (row) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <InlineNum
+              value={row.points}
+              width="w-20"
+              min={0}
+              disabled={disabled}
+              onChange={(n) => {
+                const pts = typeof n === 'number' ? Math.max(0, n) : 0
+                const next = steps.map((s, i) =>
+                  i === row.index ? { ...s, points: pts } : s,
+                )
+                commitSteps(next)
+              }}
+            />
+          </span>
+        ),
       },
     ]
-  }, [t, levels, onChange, disabled])
+  }, [t, steps, disabled])
+
   return (
-    <DataTable
-      rows={levels}
-      columns={columns}
-      rowKey={(row) => String(row.units)}
-      pageSize={levels.length || 10}
-      className="max-w-xs"
-      aria-label={t('settings.upsell.col.level')}
-    />
+    <div className="space-y-2">
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(row) =>
+          row.kind === 'beyond'
+            ? `beyond-${row.fromUnits}`
+            : `step-${row.fromUnits}-${row.toUnits}`
+        }
+        pageSize={rows.length || 10}
+        className="max-w-md"
+        aria-label={t('settings.upsell.col.passage')}
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={disabled}
+        onClick={addLevel}
+      >
+        <Plus className="size-3.5" />
+        {t('settings.upsell.quantity.addLevel')}
+      </Button>
+    </div>
   )
 }
 
@@ -530,6 +726,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
     }
     if (
       rules.pointsPerTndAdded !== baseline.pointsPerTndAdded ||
+      rules.extraUnitPoints !== baseline.extraUnitPoints ||
       JSON.stringify(rules.quantityLevelPoints) !==
         JSON.stringify(baseline.quantityLevelPoints) ||
       JSON.stringify(rules.quantityProductOverrides) !==
@@ -565,19 +762,37 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
 
   const example = useMemo(() => {
     if (!rules) return null
-    const event =
+    const eventLabel =
       rules.validateOn === 'COD_COLLECTED'
-        ? t('settings.upsell.validate.cod').toLowerCase()
-        : t('settings.upsell.validate.delivered').toLowerCase()
+        ? t('settings.upsell.validate.cod')
+        : t('settings.upsell.validate.delivered')
     if (rules.method === 'QUANTITY') {
       const levels = rules.quantityLevelPoints ?? []
-      const from = levels.find((l) => l.units === 1)?.points ?? 0
-      const toRow = levels.find((l) => l.units === 3) ?? levels[levels.length - 1]
-      const toUnits = toRow?.units ?? 3
-      const toPts = toRow?.points ?? 10
-      const pts = Math.max(0, toPts - from)
-      const pay = Math.round(pts * rules.tndPerPoint * 1000) / 1000
-      return { kind: 'QUANTITY' as const, fromUnits: 1, toUnits, pts, pay, event }
+      const extra = rules.extraUnitPoints
+      const sortedUnits = [...levels]
+        .map((l) => l.units)
+        .sort((a, b) => a - b)
+      const maxUnits = sortedUnits[sortedUnits.length - 1] ?? 3
+      const midFrom =
+        sortedUnits.find((u) => u >= 2 && u < maxUnits) ??
+        sortedUnits[0] ??
+        1
+      const midTo = sortedUnits.find((u) => u > midFrom) ?? maxUnits
+      const scenarios = [
+        { from: midFrom, to: midTo },
+        { from: 1, to: maxUnits },
+        { from: maxUnits, to: maxUnits },
+      ]
+      const lines = scenarios.map(({ from, to }) => {
+        const pts = Math.max(
+          0,
+          pointsForQuantityUi(to, levels, extra) -
+            pointsForQuantityUi(from, levels, extra),
+        )
+        const pay = Math.round(pts * rules.tndPerPoint * 1000) / 1000
+        return { from, to, pts, pay }
+      })
+      return { kind: 'QUANTITY' as const, lines, eventLabel }
     }
     const step =
       typeof tndStepDraft === 'number' && tndStepDraft > 0
@@ -586,7 +801,14 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
     const added = 49
     const pts = Math.max(0, Math.floor(added / step))
     const pay = Math.round(pts * rules.tndPerPoint * 1000) / 1000
-    return { kind: 'AMOUNT' as const, added, pts, pay, step, event }
+    return {
+      kind: 'AMOUNT' as const,
+      added,
+      pts,
+      pay,
+      step,
+      event: eventLabel.toLowerCase(),
+    }
   }, [rules, tndStepDraft, t])
 
   if (!canManage) return null
@@ -629,9 +851,11 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
         method: rules.method,
         pointsPerTndAdded: rules.pointsPerTndAdded,
         quantityLevelPoints: rules.quantityLevelPoints,
+        extraUnitPoints: rules.extraUnitPoints ?? null,
         quantityProductOverrides: rules.quantityProductOverrides.map((o) => ({
           productId: o.productId,
           levels: o.levels,
+          extraUnitPoints: o.extraUnitPoints ?? null,
         })),
         fixedPointsQuantityUpsell: rules.fixedPointsQuantityUpsell,
         fixedPointsCrossSell: rules.fixedPointsCrossSell,
@@ -718,6 +942,11 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     onChange={(id) => setMethod(id as UpsellPointsMethod)}
                     ariaLabel={t('settings.upsell.methodLabel')}
                   />
+                  {rules.method === 'QUANTITY' ? (
+                    <p className="text-body-sm text-neutral-500 dark:text-neutral-400">
+                      {t('settings.upsell.method.quantityHelp')}
+                    </p>
+                  ) : null}
                 </div>
 
                 {rules.method === 'AMOUNT' ? (
@@ -743,9 +972,12 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     <p className="text-body-md text-neutral-600 dark:text-neutral-300">
                       {t('settings.upsell.quantity.defaultDesc')}
                     </p>
-                    <LevelPointsTable
+                    <QuantityStepTable
                       levels={rules.quantityLevelPoints}
-                      onChange={(quantityLevelPoints) => patch({ quantityLevelPoints })}
+                      extraUnitPoints={rules.extraUnitPoints}
+                      onChange={({ levels, extraUnitPoints }) =>
+                        patch({ quantityLevelPoints: levels, extraUnitPoints })
+                      }
                     />
                     <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-700">
                       <div className="flex items-center justify-between gap-2">
@@ -794,7 +1026,13 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                                           levels: mergeLevels(
                                             offerUnits,
                                             next[i]?.levels ?? rules.quantityLevelPoints,
+                                            next[i]?.extraUnitPoints ??
+                                              rules.extraUnitPoints,
                                           ),
+                                          extraUnitPoints:
+                                            next[i]?.extraUnitPoints ??
+                                            rules.extraUnitPoints ??
+                                            lastStepPoints(rules.quantityLevelPoints),
                                         }
                                         patch({ quantityProductOverrides: next })
                                         setOverrideMeta((m) => ({
@@ -822,11 +1060,12 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                                   <X className="size-4" />
                                 </button>
                               </div>
-                              <LevelPointsTable
+                              <QuantityStepTable
                                 levels={ov.levels}
-                                onChange={(levels) => {
+                                extraUnitPoints={ov.extraUnitPoints}
+                                onChange={({ levels, extraUnitPoints }) => {
                                   const next = [...rules.quantityProductOverrides]
-                                  next[i] = { ...ov, levels }
+                                  next[i] = { ...ov, levels, extraUnitPoints }
                                   patch({ quantityProductOverrides: next })
                                 }}
                               />
@@ -841,7 +1080,14 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                         onClick={() => {
                           const empty: QuantityProductOverride = {
                             productId: '',
-                            levels: mergeLevels(offerUnits, rules.quantityLevelPoints),
+                            levels: mergeLevels(
+                              offerUnits,
+                              rules.quantityLevelPoints,
+                              rules.extraUnitPoints,
+                            ),
+                            extraUnitPoints:
+                              rules.extraUnitPoints ??
+                              lastStepPoints(rules.quantityLevelPoints),
                           }
                           patch({
                             quantityProductOverrides: [
@@ -894,20 +1140,43 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
 
                 {example ? (
                   <div className="rounded-lg border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100">
-                    {example.kind === 'QUANTITY'
-                      ? t('settings.upsell.example.quantity', {
-                          from: `×${example.fromUnits}`,
-                          to: `×${example.toUnits}`,
-                          points: fmtNum(example.pts, dateLocale),
-                          pay: fmtNum(example.pay, dateLocale),
-                          event: example.event,
-                        })
-                      : t('settings.upsell.example.amount', {
-                          added: fmtNum(example.added, dateLocale),
-                          points: fmtNum(example.pts, dateLocale),
-                          pay: fmtNum(example.pay, dateLocale),
-                          event: example.event,
-                        })}
+                    {example.kind === 'QUANTITY' ? (
+                      <ul className="space-y-1">
+                        {example.lines.map((line, i) => (
+                          <li key={`${line.from}-${line.to}-${i}`}>
+                            {line.pts <= 0
+                              ? t('settings.upsell.example.qty.none', {
+                                  qty: `×${line.from}`,
+                                })
+                              : i === 0
+                                ? t('settings.upsell.example.qty.step', {
+                                    from: `×${line.from}`,
+                                    to: `×${line.to}`,
+                                    points: fmtNum(line.pts, dateLocale),
+                                    pay: fmtNum(line.pay, dateLocale),
+                                  })
+                                : t('settings.upsell.example.qty.multi', {
+                                    from: `×${line.from}`,
+                                    to: `×${line.to}`,
+                                    points: fmtNum(line.pts, dateLocale),
+                                    pay: fmtNum(line.pay, dateLocale),
+                                  })}
+                          </li>
+                        ))}
+                        <li className="pt-0.5 text-body-sm opacity-90">
+                          {t('settings.upsell.example.qty.paidWhen', {
+                            event: example.eventLabel,
+                          })}
+                        </li>
+                      </ul>
+                    ) : (
+                      t('settings.upsell.example.amount', {
+                        added: fmtNum(example.added, dateLocale),
+                        points: fmtNum(example.pts, dateLocale),
+                        pay: fmtNum(example.pay, dateLocale),
+                        event: example.event,
+                      })
+                    )}
                   </div>
                 ) : null}
               </div>

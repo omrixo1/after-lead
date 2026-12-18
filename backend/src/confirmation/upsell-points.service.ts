@@ -18,10 +18,12 @@ import type { SellLine } from '../analytics/sell-delta'
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import {
+  parseExtraUnitPoints,
   parseQuantityLevels,
   parseQuantityOverrides,
   scalePoints,
   scoreUpsellPoints,
+  serializeQuantityLevelsJson,
   type ProductBonusRule,
   type QuantityLevelPoint,
   type QuantityProductOverride,
@@ -55,6 +57,7 @@ export class UpsellPointsService {
       method: row.method ?? UpsellPointsMethod.AMOUNT,
       pointsPerTndAdded: row.pointsPerTndAdded,
       quantityLevelPoints: parseQuantityLevels(row.quantityLevelPoints),
+      extraUnitPoints: parseExtraUnitPoints(row.quantityLevelPoints),
       quantityProductOverrides: parseQuantityOverrides(row.quantityProductOverrides),
       fixedPointsQuantityUpsell: row.fixedPointsQuantityUpsell,
       fixedPointsCrossSell: row.fixedPointsCrossSell,
@@ -108,6 +111,7 @@ export class UpsellPointsService {
       method?: UpsellPointsMethod
       pointsPerTndAdded?: number
       quantityLevelPoints?: QuantityLevelPoint[]
+      extraUnitPoints?: number | null
       quantityProductOverrides?: QuantityProductOverride[]
       fixedPointsQuantityUpsell?: number
       fixedPointsCrossSell?: number
@@ -147,6 +151,14 @@ export class UpsellPointsService {
     const quantityLevelPoints = parseQuantityLevels(
       body.quantityLevelPoints ?? current.quantityLevelPoints,
     )
+    const extraUnitPoints =
+      body.extraUnitPoints !== undefined
+        ? body.extraUnitPoints
+        : parseExtraUnitPoints(current.quantityLevelPoints)
+    const quantityLevelsJson = serializeQuantityLevelsJson(
+      quantityLevelPoints,
+      extraUnitPoints,
+    )
     const quantityProductOverrides = parseQuantityOverrides(
       body.quantityProductOverrides ?? current.quantityProductOverrides,
     ).filter((o) => o.productId.trim().length > 0)
@@ -158,7 +170,7 @@ export class UpsellPointsService {
         enabled: body.enabled ?? current.enabled,
         method: body.method ?? current.method ?? UpsellPointsMethod.AMOUNT,
         pointsPerTndAdded: body.pointsPerTndAdded ?? current.pointsPerTndAdded,
-        quantityLevelPoints: quantityLevelPoints as Prisma.InputJsonValue,
+        quantityLevelPoints: quantityLevelsJson as Prisma.InputJsonValue,
         quantityProductOverrides: quantityProductOverrides as Prisma.InputJsonValue,
         fixedPointsQuantityUpsell:
           body.fixedPointsQuantityUpsell ?? current.fixedPointsQuantityUpsell,
@@ -196,7 +208,7 @@ export class UpsellPointsService {
           earningRoles,
           allowManagerAdjust: row.allowManagerAdjust,
           pointsPerTndAdded: row.pointsPerTndAdded,
-          quantityLevelPoints,
+          quantityLevelPoints: quantityLevelsJson,
           quantityProductOverrides,
           tndPerPoint: Number(row.tndPerPoint),
           dailyCap: row.dailyCap,
@@ -213,6 +225,7 @@ export class UpsellPointsService {
       method: (row.method ?? UpsellPointsMethod.AMOUNT) as 'AMOUNT' | 'QUANTITY',
       pointsPerTndAdded: row.pointsPerTndAdded,
       quantityLevelPoints: parseQuantityLevels(row.quantityLevelPoints),
+      extraUnitPoints: parseExtraUnitPoints(row.quantityLevelPoints),
       quantityProductOverrides: parseQuantityOverrides(row.quantityProductOverrides),
       fixedPointsQuantityUpsell: row.fixedPointsQuantityUpsell,
       fixedPointsCrossSell: row.fixedPointsCrossSell,

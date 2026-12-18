@@ -464,6 +464,8 @@ const messages = {
       'Choisissez une seule méthode : par montant ajouté (TND) ou par niveau d’offre quantité.',
     'settings.upsell.method.amount': 'Par montant (TND)',
     'settings.upsell.method.quantity': 'Par quantité (offres)',
+    'settings.upsell.method.quantityHelp':
+      'L’agent gagne uniquement les unités qu’il ajoute par rapport à la commande d’origine.',
     'settings.upsell.base.pointForEach': '1 point pour chaque',
     'settings.upsell.base.tndAdded': 'TND ajoutés à la commande',
     'settings.upsell.base.pointForEachTip':
@@ -481,12 +483,23 @@ const messages = {
       'Exemple : l’agent ajoute {added} TND → {points} points = {pay} TND, versés si la commande est {event}.',
     'settings.upsell.example.quantity':
       'Exemple : l’agent passe {from} → {to} = {points} points = {pay} TND, versés si la commande est {event}.',
+    'settings.upsell.example.qty.step':
+      'Commande reçue {from} → l’agent passe à {to} : +{points} pts = {pay} TND',
+    'settings.upsell.example.qty.multi':
+      'Commande reçue {from} → {to} : +{points} pts = {pay} TND',
+    'settings.upsell.example.qty.none':
+      'Commande reçue {qty} → {qty} : 0 pt (pas d’upsell)',
+    'settings.upsell.example.qty.paidWhen':
+      '… versés si la commande est {event}',
     'settings.upsell.quantity.defaultDesc':
-      'Points par niveau d’offre (défaut pour tous les produits). Une ligne par format présent dans les offres.',
+      'Points gagnés à chaque unité ajoutée (défaut pour tous les produits).',
     'settings.upsell.quantity.customizeTitle': 'Personnaliser pour un produit',
     'settings.upsell.quantity.customizeDesc':
       'Surcharge la table par défaut pour un produit précis.',
     'settings.upsell.quantity.addOverride': 'Personnaliser un produit',
+    'settings.upsell.quantity.addLevel': 'Ajouter un niveau',
+    'settings.upsell.quantity.stepFromTo': '{from} → {to}',
+    'settings.upsell.quantity.stepBeyond': 'Chaque unité au-delà de {units}',
     'settings.upsell.fixedBonusTitle': 'Bonus fixes (optionnel)',
     'settings.upsell.fixedBonusDesc': 'Points fixes et bonus produit, en plus du calcul de base.',
     'settings.upsell.bonus.prefix': '+',
@@ -515,6 +528,8 @@ const messages = {
     'settings.upsell.col.bonusPoints': 'Points bonus',
     'settings.upsell.col.level': 'Niveau',
     'settings.upsell.col.levelPoints': 'Points',
+    'settings.upsell.col.passage': 'Passage',
+    'settings.upsell.col.pointsEarned': 'Points gagnés',
     'settings.upsell.searchProduct': 'Rechercher un produit…',
     'settings.upsell.addProduct': 'Ajouter un produit',
     'settings.upsell.versionSince': 'Version active depuis {date}',
@@ -3830,6 +3845,8 @@ const messages = {
       'Pick one method: by added amount (TND) or by quantity-offer level.',
     'settings.upsell.method.amount': 'By amount (TND)',
     'settings.upsell.method.quantity': 'By quantity (offers)',
+    'settings.upsell.method.quantityHelp':
+      'The agent only earns the units they add compared to the original order.',
     'settings.upsell.base.pointForEach': '1 point for every',
     'settings.upsell.base.tndAdded': 'TND added to the order',
     'settings.upsell.base.pointForEachTip':
@@ -3847,12 +3864,23 @@ const messages = {
       'Example: the agent adds {added} TND → {points} points = {pay} TND, paid if the order is {event}.',
     'settings.upsell.example.quantity':
       'Example: the agent goes {from} → {to} = {points} points = {pay} TND, paid if the order is {event}.',
+    'settings.upsell.example.qty.step':
+      'Order received {from} → agent moves to {to}: +{points} pts = {pay} TND',
+    'settings.upsell.example.qty.multi':
+      'Order received {from} → {to}: +{points} pts = {pay} TND',
+    'settings.upsell.example.qty.none':
+      'Order received {qty} → {qty}: 0 pt (no upsell)',
+    'settings.upsell.example.qty.paidWhen':
+      '… paid if the order is {event}',
     'settings.upsell.quantity.defaultDesc':
-      'Points per offer level (default for all products). One row per level present in offers.',
+      'Points earned for each unit added (default for all products).',
     'settings.upsell.quantity.customizeTitle': 'Customize for a product',
     'settings.upsell.quantity.customizeDesc':
       'Overrides the default table for a specific product.',
     'settings.upsell.quantity.addOverride': 'Customize a product',
+    'settings.upsell.quantity.addLevel': 'Add a level',
+    'settings.upsell.quantity.stepFromTo': '{from} → {to}',
+    'settings.upsell.quantity.stepBeyond': 'Each unit beyond {units}',
     'settings.upsell.fixedBonusTitle': 'Fixed bonuses (optional)',
     'settings.upsell.fixedBonusDesc': 'Flat points and product bonuses on top of the base calculation.',
     'settings.upsell.bonus.prefix': '+',
@@ -3881,6 +3909,8 @@ const messages = {
     'settings.upsell.col.bonusPoints': 'Bonus points',
     'settings.upsell.col.level': 'Level',
     'settings.upsell.col.levelPoints': 'Points',
+    'settings.upsell.col.passage': 'Step',
+    'settings.upsell.col.pointsEarned': 'Points earned',
     'settings.upsell.searchProduct': 'Search a product…',
     'settings.upsell.addProduct': 'Add a product',
     'settings.upsell.versionSince': 'Active version since {date}',
@@ -7190,6 +7220,8 @@ const messages = {
       'اختر طريقة واحدة: حسب المبلغ المضاف (TND) أو حسب مستوى عرض الكمية.',
     'settings.upsell.method.amount': 'حسب المبلغ (TND)',
     'settings.upsell.method.quantity': 'حسب الكمية (عروض)',
+    'settings.upsell.method.quantityHelp':
+      'يكسب الوكيل فقط الوحدات التي يضيفها مقارنةً بالطلب الأصلي.',
     'settings.upsell.base.pointForEach': 'نقطة واحدة لكل',
     'settings.upsell.base.tndAdded': 'TND مضافة إلى الطلب',
     'settings.upsell.base.pointForEachTip':
@@ -7207,12 +7239,23 @@ const messages = {
       'مثال: يضيف الوكيل {added} TND → {points} نقاط = {pay} TND، تُدفع إذا كان الطلب {event}.',
     'settings.upsell.example.quantity':
       'مثال: ينتقل الوكيل من {from} → {to} = {points} نقاط = {pay} TND، تُدفع إذا كان الطلب {event}.',
+    'settings.upsell.example.qty.step':
+      'طلب وارد {from} → ينقله الوكيل إلى {to} : +{points} نقطة = {pay} TND',
+    'settings.upsell.example.qty.multi':
+      'طلب وارد {from} → {to} : +{points} نقطة = {pay} TND',
+    'settings.upsell.example.qty.none':
+      'طلب وارد {qty} → {qty} : 0 نقطة (لا يوجد بيع إضافي)',
+    'settings.upsell.example.qty.paidWhen':
+      '… تُدفع إذا كان الطلب {event}',
     'settings.upsell.quantity.defaultDesc':
-      'نقاط حسب مستوى العرض (افتراضي لكل المنتجات). صف لكل مستوى موجود في العروض.',
+      'نقاط تُكتسب لكل وحدة مضافة (افتراضي لكل المنتجات).',
     'settings.upsell.quantity.customizeTitle': 'تخصيص لمنتج',
     'settings.upsell.quantity.customizeDesc':
       'يستبدل الجدول الافتراضي لمنتج محدد.',
     'settings.upsell.quantity.addOverride': 'تخصيص منتج',
+    'settings.upsell.quantity.addLevel': 'إضافة مستوى',
+    'settings.upsell.quantity.stepFromTo': '{from} → {to}',
+    'settings.upsell.quantity.stepBeyond': 'كل وحدة فوق {units}',
     'settings.upsell.fixedBonusTitle': 'مكافآت ثابتة (اختياري)',
     'settings.upsell.fixedBonusDesc': 'نقاط ثابتة ومكافآت منتج فوق الحساب الأساسي.',
     'settings.upsell.bonus.prefix': '+',
@@ -7241,6 +7284,8 @@ const messages = {
     'settings.upsell.col.bonusPoints': 'نقاط إضافية',
     'settings.upsell.col.level': 'المستوى',
     'settings.upsell.col.levelPoints': 'النقاط',
+    'settings.upsell.col.passage': 'الانتقال',
+    'settings.upsell.col.pointsEarned': 'النقاط المكتسبة',
     'settings.upsell.searchProduct': 'البحث عن منتج…',
     'settings.upsell.addProduct': 'إضافة منتج',
     'settings.upsell.versionSince': 'الإصدار النشط منذ {date}',

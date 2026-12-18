@@ -56,6 +56,11 @@ class QuantityOverrideDto {
   @ValidateNested({ each: true })
   @Type(() => QuantityLevelDto)
   levels!: QuantityLevelDto[]
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsNumber()
+  @Min(0)
+  extraUnitPoints?: number | null
 }
 
 class PublishRulesDto {
@@ -67,6 +72,11 @@ class PublishRulesDto {
   @ValidateNested({ each: true })
   @Type(() => QuantityLevelDto)
   quantityLevelPoints?: QuantityLevelDto[]
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsNumber()
+  @Min(0)
+  extraUnitPoints?: number | null
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

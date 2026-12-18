@@ -8,6 +8,8 @@ export type QuantityLevelPoint = { units: number; points: number }
 export type QuantityProductOverride = {
   productId: string
   levels: QuantityLevelPoint[]
+  /** Points per unit above the highest defined level. Null/undefined → last step. */
+  extraUnitPoints?: number | null
 }
 
 export type ProductBonusRule = {
@@ -21,6 +23,8 @@ export type UpsellRuleSnapshot = {
   method: UpsellPointsMethodKind
   pointsPerTndAdded: number
   quantityLevelPoints: QuantityLevelPoint[]
+  /** Points per unit above the highest defined default level. Null → last step. */
+  extraUnitPoints?: number | null
   quantityProductOverrides: QuantityProductOverride[]
   fixedPointsQuantityUpsell: number
   fixedPointsCrossSell: number
@@ -71,10 +75,20 @@ const DEFAULT_LEVELS: QuantityLevelPoint[] = [
   { units: 3, points: 10 },
 ]
 
+/** Last step delta (points[n] − points[n−1]); used when extraUnitPoints is unset. */
+export function defaultExtraUnitPoints(levels: QuantityLevelPoint[]): number {
+  const sorted = [...levels].sort((a, b) => a.units - b.units)
+  if (sorted.length < 2) return 0
+  const last = sorted[sorted.length - 1]!
+  const prev = sorted[sorted.length - 2]!
+  return Math.max(0, last.points - prev.points)
+}
+
 export function parseQuantityLevels(raw: unknown): QuantityLevelPoint[] {
-  if (!Array.isArray(raw) || raw.length === 0) return [...DEFAULT_LEVELS]
+  const source = unwrapLevelsRaw(raw)
+  if (!Array.isArray(source) || source.length === 0) return [...DEFAULT_LEVELS]
   const out: QuantityLevelPoint[] = []
-  for (const row of raw) {
+  for (const row of source) {
     if (!row || typeof row !== 'object') continue
     const units = Number((row as { units?: unknown }).units)
     const points = Number((row as { points?: unknown }).points)
@@ -86,6 +100,34 @@ export function parseQuantityLevels(raw: unknown): QuantityLevelPoint[] {
   return out.length ? out : [...DEFAULT_LEVELS]
 }
 
+/** Read optional extraUnitPoints from wrapped JSON `{ levels, extraUnitPoints }` or null if absent. */
+export function parseExtraUnitPoints(raw: unknown): number | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const v = (raw as { extraUnitPoints?: unknown }).extraUnitPoints
+  if (v == null || v === '') return null
+  const n = Number(v)
+  if (!Number.isFinite(n) || n < 0) return null
+  return n
+}
+
+/** Persist levels (+ optional open-ended step) into the existing JSON column. */
+export function serializeQuantityLevelsJson(
+  levels: QuantityLevelPoint[],
+  extraUnitPoints: number | null | undefined,
+): { levels: QuantityLevelPoint[]; extraUnitPoints?: number } | QuantityLevelPoint[] {
+  const sorted = [...levels].sort((a, b) => a.units - b.units)
+  if (extraUnitPoints == null) return sorted
+  return { levels: sorted, extraUnitPoints: Math.max(0, extraUnitPoints) }
+}
+
+function unwrapLevelsRaw(raw: unknown): unknown {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const levels = (raw as { levels?: unknown }).levels
+    if (Array.isArray(levels)) return levels
+  }
+  return raw
+}
+
 export function parseQuantityOverrides(raw: unknown): QuantityProductOverride[] {
   if (!Array.isArray(raw)) return []
   const out: QuantityProductOverride[] = []
@@ -94,24 +136,48 @@ export function parseQuantityOverrides(raw: unknown): QuantityProductOverride[] 
     const productId = String((row as { productId?: unknown }).productId ?? '').trim()
     if (!productId) continue
     const levels = parseQuantityLevels((row as { levels?: unknown }).levels)
-    out.push({ productId, levels })
+    const extraRaw = (row as { extraUnitPoints?: unknown }).extraUnitPoints
+    let extraUnitPoints: number | null | undefined
+    if (extraRaw != null && extraRaw !== '') {
+      const n = Number(extraRaw)
+      if (Number.isFinite(n) && n >= 0) extraUnitPoints = n
+    }
+    out.push(
+      extraUnitPoints != null
+        ? { productId, levels, extraUnitPoints }
+        : { productId, levels },
+    )
   }
   return out
 }
 
-/** Points for a quantity level: exact units match, else largest units ≤ qty. */
+/**
+ * Points for a quantity: exact / floor match within defined levels;
+ * above the highest level: lastLevelPoints + (qty − lastUnits) × extraUnitPoints
+ * (extraUnitPoints defaults to the last step value).
+ */
 export function pointsForQuantity(
   qty: number,
   levels: QuantityLevelPoint[],
+  extraUnitPoints?: number | null,
 ): number {
   if (qty <= 0) return 0
   const sorted = [...levels].sort((a, b) => a.units - b.units)
-  let best = 0
-  for (const row of sorted) {
-    if (row.units <= qty) best = row.points
-    else break
+  if (!sorted.length) return 0
+  const last = sorted[sorted.length - 1]!
+  if (qty <= last.units) {
+    let best = 0
+    for (const row of sorted) {
+      if (row.units <= qty) best = row.points
+      else break
+    }
+    return best
   }
-  return best
+  const step =
+    extraUnitPoints != null && Number.isFinite(extraUnitPoints)
+      ? Math.max(0, extraUnitPoints)
+      : defaultExtraUnitPoints(sorted)
+  return last.points + (qty - last.units) * step
 }
 
 function lineKey(l: SellLine): string {
@@ -125,17 +191,26 @@ function productIdOf(l: SellLine): string | null {
   return l.productId ? String(l.productId) : null
 }
 
-function levelsForProduct(
+function configForProduct(
   productId: string | null,
   rules: UpsellRuleSnapshot,
-): QuantityLevelPoint[] {
+): { levels: QuantityLevelPoint[]; extraUnitPoints: number | null | undefined } {
   if (productId) {
     const ov = rules.quantityProductOverrides.find((o) => o.productId === productId)
-    if (ov?.levels?.length) return ov.levels
+    if (ov?.levels?.length) {
+      return {
+        levels: ov.levels,
+        extraUnitPoints:
+          ov.extraUnitPoints !== undefined ? ov.extraUnitPoints : rules.extraUnitPoints,
+      }
+    }
   }
-  return rules.quantityLevelPoints.length
-    ? rules.quantityLevelPoints
-    : DEFAULT_LEVELS
+  return {
+    levels: rules.quantityLevelPoints.length
+      ? rules.quantityLevelPoints
+      : DEFAULT_LEVELS,
+    extraUnitPoints: rules.extraUnitPoints,
+  }
 }
 
 function aggregateByKey(lines: SellLine[]): Map<string, { qty: number; productId: string | null; subtotal: number }> {
@@ -261,12 +336,15 @@ function buildLevelSnapshot(
   agg: Map<string, { qty: number; productId: string | null; subtotal: number }>,
   rules: UpsellRuleSnapshot,
 ) {
-  return [...agg.entries()].map(([key, row]) => ({
-    key,
-    productId: row.productId,
-    quantity: row.qty,
-    levelPoints: pointsForQuantity(row.qty, levelsForProduct(row.productId, rules)),
-  }))
+  return [...agg.entries()].map(([key, row]) => {
+    const cfg = configForProduct(row.productId, rules)
+    return {
+      key,
+      productId: row.productId,
+      quantity: row.qty,
+      levelPoints: pointsForQuantity(row.qty, cfg.levels, cfg.extraUnitPoints),
+    }
+  })
 }
 
 /**
@@ -314,9 +392,9 @@ export function scoreUpsellPoints(args: {
       const before = beforeAgg.get(key)
       const after = afterAgg.get(key)
       const productId = after?.productId ?? before?.productId ?? null
-      const levelTable = levelsForProduct(productId, args.rules)
-      const beforePts = pointsForQuantity(before?.qty ?? 0, levelTable)
-      const afterPts = pointsForQuantity(after?.qty ?? 0, levelTable)
+      const cfg = configForProduct(productId, args.rules)
+      const beforePts = pointsForQuantity(before?.qty ?? 0, cfg.levels, cfg.extraUnitPoints)
+      const afterPts = pointsForQuantity(after?.qty ?? 0, cfg.levels, cfg.extraUnitPoints)
       const earned = Math.max(0, afterPts - beforePts)
       if (earned <= 0 && (before?.qty ?? 0) === (after?.qty ?? 0)) continue
       if (earned > 0 || (after?.qty ?? 0) !== (before?.qty ?? 0)) {
