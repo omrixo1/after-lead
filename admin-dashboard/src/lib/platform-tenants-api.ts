@@ -91,6 +91,14 @@ export function fetchPlatformTenantActivity(token: string, id: string) {
   }>(`/platform/tenants/${id}/activity`, { token })
 }
 
+export type PlatformTenantCredentials = {
+  loginUrl: string
+  email: string
+  temporaryPassword: string
+  ownerFullName: string | null
+  ownerPhone?: string | null
+}
+
 export function createPlatformTenant(
   token: string,
   body: {
@@ -99,6 +107,7 @@ export function createPlatformTenant(
     ownerEmail: string
     ownerFullName: string
     ownerPhone?: string
+    ownerPassword?: string
   },
 ) {
   return apiFetch<{
@@ -111,8 +120,24 @@ export function createPlatformTenant(
       expiresAt: string
       emailSent: boolean
       status: PlatformInviteStatus
-    }
+    } | null
+    credentials: PlatformTenantCredentials | null
+    whatsappLink: string | null
   }>('/platform/tenants', { method: 'POST', token, body: JSON.stringify(body) })
+}
+
+export function resetPlatformOwnerPassword(token: string, tenantId: string, password: string) {
+  return apiFetch<{
+    loginUrl: string
+    email: string
+    temporaryPassword: string
+    ownerFullName: string | null
+    whatsappLink: string | null
+  }>(`/platform/tenants/${tenantId}/owner/reset-password`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ password }),
+  })
 }
 
 export type PlatformTenantInvitation = {

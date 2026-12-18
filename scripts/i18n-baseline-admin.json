@@ -30,7 +30,7 @@
   "pages/DashboardPage.tsx": 7,
   "pages/invite/AcceptInvitePage.tsx": 12,
   "pages/LoginPage.tsx": 20,
-  "pages/MerchantsPage.tsx": 79,
+  "pages/MerchantsPage.tsx": 76,
   "pages/MonitoringPage.tsx": 40,
   "pages/platform/AiIntentsSection.tsx": 20,
   "pages/platform/AiPage.tsx": 61,

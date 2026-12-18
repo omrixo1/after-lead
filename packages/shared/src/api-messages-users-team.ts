@@ -275,6 +275,11 @@ export const USERS_TEAM_API_MESSAGES = {
     en: 'Password must be at least 10 characters',
     ar: 'يجب أن تحتوي كلمة المرور على 10 أحرف على الأقل',
   },
+  'users.passwordLetterDigit': {
+    fr: 'Le mot de passe doit contenir au moins une lettre et un chiffre',
+    en: 'Password must include at least one letter and one digit',
+    ar: 'يجب أن تحتوي كلمة المرور على حرف ورقم على الأقل',
+  },
   'users.ownerOnlySecurity': {
     fr: 'Seul le propriétaire peut modifier ce réglage de sécurité',
     en: 'Only the owner can change this security setting',

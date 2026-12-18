@@ -7,7 +7,8 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { MembershipRole } from '@prisma/client'
+import { MembershipRole, UserStatus } from '@prisma/client'
+import * as bcrypt from 'bcrypt'
 
 import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import { revokeUserSessions } from '../auth/session-revocation'
@@ -18,7 +19,10 @@ import { slugifyTenantName } from '../tenant/tenant-provisioning.service'
 import { ConnectionsService } from '../apps/core/connections.service'
 import { PrismaService } from '../prisma/prisma.service'
 
+import { assertOwnerPassword } from './owner-password-policy'
 import { PlatformAuditService } from './platform-audit.service'
+
+const BCRYPT_ROUNDS = 12
 
 /** Owner invitation TTL — 7 days. */
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -213,6 +217,7 @@ export class PlatformTenantsService {
       ownerEmail: string
       ownerFullName?: string
       ownerPhone?: string
+      ownerPassword?: string
     },
     meta: { ip: string | null; userAgent: string | null },
   ) {
@@ -221,9 +226,20 @@ export class PlatformTenantsService {
     const ownerEmail = input.ownerEmail.toLowerCase().trim()
     const ownerFullName = input.ownerFullName?.trim() || null
     const ownerPhone = input.ownerPhone?.trim()?.slice(0, 40) || null
+    const ownerPassword = input.ownerPassword?.trim() || null
 
     if (!ownerFullName) {
       throw new BadRequestException('Nom complet du propriétaire requis')
+    }
+
+    if (ownerPassword) {
+      try {
+        assertOwnerPassword(ownerPassword, ownerEmail)
+      } catch (error) {
+        throw new BadRequestException(
+          error instanceof Error ? error.message : 'Mot de passe invalide.',
+        )
+      }
     }
 
     const slugTaken = await this.prisma.tenant.findUnique({
@@ -259,6 +275,71 @@ export class PlatformTenantsService {
         },
         update: { phone: ownerPhone },
       })
+    }
+
+    const loginUrl = `${this.appBase()}/login`
+
+    if (ownerPassword) {
+      const passwordHash = await bcrypt.hash(ownerPassword, BCRYPT_ROUNDS)
+      const user = await this.prisma.user.create({
+        data: {
+          email: ownerEmail,
+          fullName: ownerFullName,
+          phone: ownerPhone,
+          passwordHash,
+          status: UserStatus.ACTIVE,
+          tenantId: tenant.id,
+          mustChangePassword: true,
+          createdById: actor.sub,
+        },
+        select: { id: true },
+      })
+      await this.prisma.membership.create({
+        data: {
+          userId: user.id,
+          tenantId: tenant.id,
+          role: MembershipRole.OWNER,
+        },
+      })
+
+      await this.audit.record({
+        actorUserId: actor.sub,
+        tenantId: tenant.id,
+        action: 'merchant.created_with_password',
+        targetType: 'Tenant',
+        targetId: tenant.id,
+        metadata: {
+          ownerEmail,
+          ownerFullName,
+          ownerPhone,
+          ownerUserId: user.id,
+          // Never the password.
+        },
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        description: `Marchand créé avec mot de passe · ${name}`,
+      })
+
+      return {
+        tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
+        invitation: null,
+        credentials: {
+          loginUrl,
+          email: ownerEmail,
+          // Returned once for the admin to copy; never logged/stored after this.
+          temporaryPassword: ownerPassword,
+          ownerFullName,
+          ownerPhone,
+        },
+        whatsappLink: this.buildWhatsAppCredentialsLink(
+          ownerPhone,
+          ownerFullName,
+          name,
+          loginUrl,
+          ownerEmail,
+          ownerPassword,
+        ),
+      }
     }
 
     const rawToken = randomBytes(32).toString('base64url')
@@ -319,6 +400,95 @@ export class PlatformTenantsService {
         ownerPhone,
         status: 'invited' as const,
       },
+      credentials: null,
+      whatsappLink,
+    }
+  }
+
+  /**
+   * Reset OWNER password from the admin console. Returns the temporary password once.
+   * Sets mustChangePassword, bumps tokenVersion, revokes all sessions.
+   */
+  async resetOwnerPassword(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    password: string,
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    try {
+      assertOwnerPassword(password)
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Mot de passe invalide.',
+      )
+    }
+
+    const owner = await this.prisma.membership.findFirst({
+      where: {
+        tenantId,
+        role: MembershipRole.OWNER,
+        disabledAt: null,
+        user: { status: { not: UserStatus.DISABLED } },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        userId: true,
+        user: { select: { id: true, email: true, fullName: true } },
+      },
+    })
+    if (!owner?.user.email) {
+      throw new NotFoundException('Aucun propriétaire actif pour ce marchand')
+    }
+
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS)
+    await this.prisma.user.update({
+      where: { id: owner.userId },
+      data: {
+        passwordHash,
+        mustChangePassword: true,
+        tokenVersion: { increment: 1 },
+      },
+    })
+    await revokeUserSessions(this.prisma, owner.userId)
+    this.jwtAuthCache.invalidateUser(owner.userId)
+    this.tenantContext.invalidateUser(owner.userId)
+
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'merchant.owner_password_reset',
+      targetType: 'User',
+      targetId: owner.userId,
+      metadata: { ownerEmail: owner.user.email },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      description: `Mot de passe propriétaire réinitialisé · ${owner.user.email}`,
+    })
+
+    const loginUrl = `${this.appBase()}/login`
+    const tenant = await this.prisma.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { name: true },
+    })
+    const company = await this.prisma.tenantCompany.findUnique({
+      where: { tenantId },
+      select: { phone: true },
+    })
+
+    return {
+      loginUrl,
+      email: owner.user.email,
+      temporaryPassword: password,
+      ownerFullName: owner.user.fullName,
+      whatsappLink: this.buildWhatsAppCredentialsLink(
+        company?.phone,
+        owner.user.fullName,
+        tenant.name,
+        loginUrl,
+        owner.user.email,
+        password,
+      ),
     }
   }
 
@@ -504,6 +674,25 @@ export class PlatformTenantsService {
     const withCc = digits.startsWith('216') ? digits : `216${digits.replace(/^0+/, '')}`
     const greeting = ownerFullName ? `Bonjour ${ownerFullName}` : 'Bonjour'
     const text = `${greeting},\n\nVotre espace After Lead « ${tenantName} » est prêt. Activez votre compte ici :\n${inviteLink}\n\nCe lien expire dans 7 jours.`
+    return `https://wa.me/${withCc}?text=${encodeURIComponent(text)}`
+  }
+
+  private buildWhatsAppCredentialsLink(
+    phone: string | null | undefined,
+    ownerFullName: string | null,
+    tenantName: string,
+    loginUrl: string,
+    email: string,
+    temporaryPassword: string,
+  ): string | null {
+    const digits = digitsPhone(phone)
+    if (!digits) return null
+    const withCc = digits.startsWith('216') ? digits : `216${digits.replace(/^0+/, '')}`
+    const greeting = ownerFullName ? `Bonjour ${ownerFullName}` : 'Bonjour'
+    const text =
+      `${greeting},\n\nVotre espace After Lead « ${tenantName} » est prêt.\n` +
+      `Connexion : ${loginUrl}\nE-mail : ${email}\nMot de passe temporaire : ${temporaryPassword}\n\n` +
+      `Vous devrez choisir un nouveau mot de passe à la première connexion.`
     return `https://wa.me/${withCc}?text=${encodeURIComponent(text)}`
   }
 

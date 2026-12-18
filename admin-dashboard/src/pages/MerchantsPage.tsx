@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Plus, Stethoscope } from 'lucide-react'
+import { Copy, Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { apiTextOr } from '@/lib/api-text'
 import { useI18n, getAppLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
+import { OwnerPasswordField } from '@/components/OwnerPasswordField'
 import { PageHeader, SkeletonTable, SkeletonText } from '@afterlead/ui'
 import { MerchantAiQuotaTab } from '@/pages/platform/MerchantAiQuotaTab'
 import {
@@ -28,6 +29,7 @@ import {
   type WebhookDiagnoseCheck,
   type WebhookReceiptRow,
 } from '@/lib/apps-api'
+import { generateOwnerPassword, ownerPasswordOk } from '@/lib/owner-password'
 import {
   createPlatformTenant,
   disablePlatformTenantMember,
@@ -39,8 +41,10 @@ import {
   fetchPlatformTenantMembers,
   fetchPlatformTenants,
   resendPlatformTenantInvitation,
+  resetPlatformOwnerPassword,
   revokePlatformTenantInvitation,
   type PlatformTenantConnection,
+  type PlatformTenantCredentials,
   type PlatformTenantDetail,
   type PlatformTenantInvitation,
   type PlatformTenantListItem,
@@ -49,8 +53,11 @@ import {
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@afterlead/shared'
 
+type OwnerAccessMode = 'password' | 'invite'
+
 export function MerchantsPage() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [rows, setRows] = useState<PlatformTenantListItem[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -60,9 +67,31 @@ export function MerchantsPage() {
   const [ownerFullName, setOwnerFullName] = useState('')
   const [ownerEmail, setOwnerEmail] = useState('')
   const [ownerPhone, setOwnerPhone] = useState('')
+  const [accessMode, setAccessMode] = useState<OwnerAccessMode>('password')
+  const [ownerPassword, setOwnerPassword] = useState('')
   const [inviteLink, setInviteLink] = useState<string | null>(null)
   const [whatsappLink, setWhatsappLink] = useState<string | null>(null)
+  const [credentials, setCredentials] = useState<PlatformTenantCredentials | null>(null)
   const [busy, setBusy] = useState(false)
+
+  function resetCreateForm() {
+    setName('')
+    setOwnerFullName('')
+    setOwnerEmail('')
+    setOwnerPhone('')
+    setAccessMode('password')
+    setOwnerPassword('')
+    setInviteLink(null)
+    setWhatsappLink(null)
+    setCredentials(null)
+  }
+
+  function closeCreateModal() {
+    setCreateOpen(false)
+    // Clear password from memory when closing.
+    setOwnerPassword('')
+    setCredentials(null)
+  }
 
   function statusLabel(status: string) {
     if (status === 'invited' || status === 'pending_owner') return 'Invitée'
@@ -96,7 +125,12 @@ export function MerchantsPage() {
         subtitle="Espaces tenants de la plateforme"
         className="mb-0"
         actions={
-          <Button onClick={() => { setCreateOpen(true); setInviteLink(null) }}>
+          <Button
+            onClick={() => {
+              resetCreateForm()
+              setCreateOpen(true)
+            }}
+          >
             <Plus className="size-4" />
             Créer un marchand
           </Button>
@@ -168,15 +202,29 @@ export function MerchantsPage() {
         </div>
       )}
 
-      <Modal open={createOpen} onOpenChange={setCreateOpen}>
+      <Modal
+        open={createOpen}
+        onOpenChange={(open) => {
+          if (!open) closeCreateModal()
+          else setCreateOpen(true)
+        }}
+      >
         <ModalContent size="md">
           <ModalHeader
             title="Créer un marchand"
-            description="Crée le tenant, la boutique et une invitation OWNER (7 jours)."
-            onClose={() => setCreateOpen(false)}
+            description={t('merchants.create.description')}
+            onClose={closeCreateModal}
           />
           <ModalBody>
-            {inviteLink ? (
+            {credentials ? (
+              <CredentialsHandoffCard
+                credentials={credentials}
+                whatsappLink={whatsappLink}
+                onClearPassword={() =>
+                  setCredentials((c) => (c ? { ...c, temporaryPassword: '' } : null))
+                }
+              />
+            ) : inviteLink ? (
               <div className="space-y-3">
                 <code className="block break-all rounded-md bg-neutral-100 p-2 text-xs dark:bg-neutral-800">
                   {inviteLink}
@@ -197,7 +245,7 @@ export function MerchantsPage() {
                       variant="outline"
                       onClick={() => window.open(whatsappLink, '_blank', 'noopener,noreferrer')}
                     >
-                      Envoyer par WhatsApp
+                      {t('merchants.credentials.whatsapp')}
                     </Button>
                   ) : null}
                 </div>
@@ -238,41 +286,212 @@ export function MerchantsPage() {
                     placeholder="+216 …"
                   />
                 </div>
+
+                <fieldset className="space-y-2">
+                  <legend className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                    {t('merchants.ownerAccess')}
+                  </legend>
+                  <div className="grid gap-2">
+                    <AccessModeCard
+                      selected={accessMode === 'password'}
+                      title={t('merchants.access.password')}
+                      description={t('merchants.access.passwordHint')}
+                      onSelect={() => setAccessMode('password')}
+                    />
+                    <AccessModeCard
+                      selected={accessMode === 'invite'}
+                      title={t('merchants.access.invite')}
+                      description={t('merchants.access.inviteHint')}
+                      onSelect={() => setAccessMode('invite')}
+                    />
+                  </div>
+                </fieldset>
+
+                {accessMode === 'password' ? (
+                  <OwnerPasswordField value={ownerPassword} onChange={setOwnerPassword} />
+                ) : null}
               </div>
             )}
           </ModalBody>
-          <ModalFooter
-            cancelLabel="Fermer"
-            onCancel={() => setCreateOpen(false)}
-            confirmLabel={!inviteLink ? 'Créer' : undefined}
-            confirmDisabled={
-              busy || !name.trim() || !ownerEmail.trim() || !ownerFullName.trim()
-            }
-            confirmLoading={busy}
-            onConfirm={
-              !inviteLink
-                ? () => {
-                    if (!token) return
-                    setBusy(true)
-                    createPlatformTenant(token, {
-                      name: name.trim(),
-                      ownerEmail: ownerEmail.trim(),
-                      ownerFullName: ownerFullName.trim(),
-                      ...(ownerPhone.trim() ? { ownerPhone: ownerPhone.trim() } : {}),
-                    })
-                      .then((res) => {
+          <ModalFooter>
+            <Button type="button" variant="ghost" onClick={closeCreateModal}>
+              {t('merchants.close')}
+            </Button>
+            {!credentials && !inviteLink ? (
+              <Button
+                type="button"
+                variant="primary"
+                loading={busy}
+                disabled={
+                  busy ||
+                  !name.trim() ||
+                  !ownerEmail.trim() ||
+                  !ownerFullName.trim() ||
+                  (accessMode === 'password' && !ownerPasswordOk(ownerPassword))
+                }
+                onClick={() => {
+                  if (!token) return
+                  setBusy(true)
+                  setError(null)
+                  createPlatformTenant(token, {
+                    name: name.trim(),
+                    ownerEmail: ownerEmail.trim(),
+                    ownerFullName: ownerFullName.trim(),
+                    ...(ownerPhone.trim() ? { ownerPhone: ownerPhone.trim() } : {}),
+                    ...(accessMode === 'password' ? { ownerPassword } : {}),
+                  })
+                    .then((res) => {
+                      if (res.credentials) {
+                        setCredentials(res.credentials)
+                        setWhatsappLink(res.whatsappLink)
+                        setOwnerPassword('')
+                      } else if (res.invitation) {
                         setInviteLink(res.invitation.inviteLink)
-                        setWhatsappLink(res.invitation.whatsappLink)
-                        void reload()
-                      })
-                      .catch((err: Error) => setError(err.message))
-                      .finally(() => setBusy(false))
-                  }
-                : undefined
-            }
-          />
+                        setWhatsappLink(res.invitation.whatsappLink ?? res.whatsappLink)
+                      }
+                      void reload()
+                    })
+                    .catch((err: Error) => setError(err.message))
+                    .finally(() => setBusy(false))
+                }}
+              >
+                Créer
+              </Button>
+            ) : null}
+          </ModalFooter>
         </ModalContent>
       </Modal>
+    </div>
+  )
+}
+
+function AccessModeCard({
+  selected,
+  title,
+  description,
+  onSelect,
+}: {
+  selected: boolean
+  title: string
+  description: string
+  onSelect: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cn(
+        'rounded-xl border px-3 py-2.5 text-start transition-colors',
+        selected
+          ? 'border-teal-600 bg-teal-50/80 dark:border-teal-500 dark:bg-teal-950/40'
+          : 'border-neutral-200 hover:border-neutral-300 dark:border-neutral-700 dark:hover:border-neutral-600',
+      )}
+    >
+      <div className="flex items-start gap-2">
+        <span
+          className={cn(
+            'mt-0.5 size-4 shrink-0 rounded-full border-2',
+            selected ? 'border-teal-600 bg-teal-600' : 'border-neutral-300 dark:border-neutral-600',
+          )}
+          aria-hidden
+        />
+        <span>
+          <span className="block text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+            {title}
+          </span>
+          <span className="mt-0.5 block text-[12px] text-neutral-500 dark:text-neutral-400">
+            {description}
+          </span>
+        </span>
+      </div>
+    </button>
+  )
+}
+
+function CredentialsHandoffCard({
+  credentials,
+  whatsappLink,
+  onClearPassword,
+}: {
+  credentials: PlatformTenantCredentials
+  whatsappLink: string | null
+  onClearPassword?: () => void
+}) {
+  const { t } = useI18n()
+  const [copiedAll, setCopiedAll] = useState(false)
+  const passwordVisible = Boolean(credentials.temporaryPassword)
+  const blob = [
+    `${t('merchants.credentials.loginUrl')} : ${credentials.loginUrl}`,
+    `${t('merchants.credentials.email')} : ${credentials.email}`,
+    passwordVisible
+      ? `${t('merchants.credentials.password')} : ${credentials.temporaryPassword}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  return (
+    <div className="space-y-3 rounded-xl border border-teal-200 bg-teal-50/40 p-3 dark:border-teal-900 dark:bg-teal-950/30">
+      <p className="text-[13px] font-semibold text-teal-900 dark:text-teal-100">
+        {t('merchants.credentials.title')}
+      </p>
+      <dl className="space-y-2 text-[13px]">
+        <div>
+          <dt className="text-neutral-500">{t('merchants.credentials.loginUrl')}</dt>
+          <dd className="break-all font-mono text-[12px]">{credentials.loginUrl}</dd>
+        </div>
+        <div>
+          <dt className="text-neutral-500">{t('merchants.credentials.email')}</dt>
+          <dd>{credentials.email}</dd>
+        </div>
+        <div>
+          <dt className="text-neutral-500">{t('merchants.credentials.password')}</dt>
+          <dd className="font-mono text-[12px]">
+            {passwordVisible ? credentials.temporaryPassword : t('merchants.credentials.cleared')}
+          </dd>
+        </div>
+      </dl>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!passwordVisible}
+          onClick={() => {
+            void navigator.clipboard.writeText(credentials.temporaryPassword)
+          }}
+        >
+          <Copy className="size-3.5" />
+          {t('merchants.credentials.copyPassword')}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!passwordVisible}
+          onClick={() => {
+            void navigator.clipboard.writeText(blob).then(() => {
+              setCopiedAll(true)
+              onClearPassword?.()
+              window.setTimeout(() => setCopiedAll(false), 1500)
+            })
+          }}
+        >
+          {copiedAll ? t('merchants.credentials.copied') : t('merchants.credentials.copyAll')}
+        </Button>
+        {whatsappLink ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => window.open(whatsappLink, '_blank', 'noopener,noreferrer')}
+          >
+            {t('merchants.credentials.whatsapp')}
+          </Button>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -284,7 +503,7 @@ export function MerchantDetailPage() {
   const { tenantId = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const { token } = useAuth()
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const tabParam = searchParams.get('tab')
   const initialTab: Tab =
     tabParam && (TABS as readonly string[]).includes(tabParam)
@@ -313,6 +532,14 @@ export function MerchantDetailPage() {
   >([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetPassword, setResetPassword] = useState('')
+  const [resetResult, setResetResult] = useState<{
+    loginUrl: string
+    email: string
+    temporaryPassword: string
+    whatsappLink: string | null
+  } | null>(null)
   const [shop, setShop] = useState('')
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
@@ -563,26 +790,43 @@ export function MerchantDetailPage() {
                     <td className="px-3 py-2">{m.role}</td>
                     <td className="px-3 py-2">{m.disabledAt ? 'Désactivé' : m.user.status}</td>
                     <td className="px-3 py-2 text-end">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => {
-                          if (!token) return
-                          setBusy(true)
-                          const op = m.disabledAt
-                            ? enablePlatformTenantMember(token, tenantId, m.id)
-                            : disablePlatformTenantMember(token, tenantId, m.id)
-                          op.then(() =>
-                            fetchPlatformTenantMembers(token, tenantId).then(setMembers),
-                          )
-                            .catch((err: Error) => setError(err.message))
-                            .finally(() => setBusy(false))
-                        }}
-                      >
-                        {m.disabledAt ? 'Activer' : 'Désactiver'}
-                      </Button>
+                      <div className="flex flex-wrap justify-end gap-1">
+                        {m.role === 'OWNER' && !m.disabledAt ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              setResetPassword(generateOwnerPassword())
+                              setResetResult(null)
+                              setResetOpen(true)
+                            }}
+                          >
+                            {t('merchants.reset.password')}
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            if (!token) return
+                            setBusy(true)
+                            const op = m.disabledAt
+                              ? enablePlatformTenantMember(token, tenantId, m.id)
+                              : disablePlatformTenantMember(token, tenantId, m.id)
+                            op.then(() =>
+                              fetchPlatformTenantMembers(token, tenantId).then(setMembers),
+                            )
+                              .catch((err: Error) => setError(err.message))
+                              .finally(() => setBusy(false))
+                          }}
+                        >
+                          {m.disabledAt ? 'Activer' : 'Désactiver'}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1015,6 +1259,82 @@ export function MerchantDetailPage() {
       ) : null}
 
       {tab === 'ai' && tenantId ? <MerchantAiQuotaTab tenantId={tenantId} /> : null}
+
+      <Modal
+        open={resetOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setResetOpen(false)
+            setResetPassword('')
+            setResetResult(null)
+          } else setResetOpen(true)
+        }}
+      >
+        <ModalContent size="md">
+          <ModalHeader
+            title={t('merchants.reset.title')}
+            description={t('merchants.reset.description')}
+            onClose={() => {
+              setResetOpen(false)
+              setResetPassword('')
+              setResetResult(null)
+            }}
+          />
+          <ModalBody>
+            {resetResult ? (
+              <CredentialsHandoffCard
+                credentials={{
+                  loginUrl: resetResult.loginUrl,
+                  email: resetResult.email,
+                  temporaryPassword: resetResult.temporaryPassword,
+                  ownerFullName: null,
+                }}
+                whatsappLink={resetResult.whatsappLink}
+                onClearPassword={() =>
+                  setResetResult((r) => (r ? { ...r, temporaryPassword: '' } : null))
+                }
+              />
+            ) : (
+              <OwnerPasswordField value={resetPassword} onChange={setResetPassword} />
+            )}
+          </ModalBody>
+          <ModalFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setResetOpen(false)
+                setResetPassword('')
+                setResetResult(null)
+              }}
+            >
+              {t('merchants.close')}
+            </Button>
+            {!resetResult ? (
+              <Button
+                type="button"
+                variant="primary"
+                loading={busy}
+                disabled={busy || !ownerPasswordOk(resetPassword) || !token}
+                onClick={() => {
+                  if (!token) return
+                  setBusy(true)
+                  setError(null)
+                  resetPlatformOwnerPassword(token, tenantId, resetPassword)
+                    .then((res) => {
+                      setResetResult(res)
+                      setResetPassword('')
+                    })
+                    .catch((err: Error) => setError(err.message))
+                    .finally(() => setBusy(false))
+                }}
+              >
+                {t('merchants.reset.submit')}
+              </Button>
+            ) : null}
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </div>
   )
 }

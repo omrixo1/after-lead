@@ -715,6 +715,9 @@ export class UsersService {
     if (dto.newPassword.length < 10) {
       throw new BadRequestException(apiMessage('users.passwordMin10'))
     }
+    if (!/[A-Za-z]/.test(dto.newPassword) || !/\d/.test(dto.newPassword)) {
+      throw new BadRequestException(apiMessage('users.passwordLetterDigit'))
+    }
     const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS)
     await this.prisma.user.update({
       where: { id: userId },

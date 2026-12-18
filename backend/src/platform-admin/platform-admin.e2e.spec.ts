@@ -314,4 +314,122 @@ describe('platform admin', () => {
     )
     expect([401, 403]).toContain(forbidden.status)
   })
+
+  it('crée un marchand avec mot de passe → login → force change → ancien rejeté ; password hors audit', async () => {
+    expect(superToken).toBeTruthy()
+
+    const ownerEmail = `e2e.platform.pwowner.${stamp}@example.com`
+    const initialPassword = 'TempOwner9!pass'
+    const created = await call(
+      'POST',
+      '/platform/tenants',
+      {
+        name: `E2E PW Merchant ${stamp}`,
+        ownerEmail,
+        ownerFullName: 'Owner PW',
+        ownerPassword: initialPassword,
+      },
+      superToken,
+    )
+    expect([200, 201]).toContain(created.status)
+    expect(created.body.invitation).toBeNull()
+    const credentials = created.body.credentials as {
+      loginUrl: string
+      email: string
+      temporaryPassword: string
+    }
+    expect(credentials.email).toBe(ownerEmail)
+    expect(credentials.temporaryPassword).toBe(initialPassword)
+    expect(credentials.loginUrl).toContain('/login')
+
+    const tenantId = (created.body.tenant as { id: string }).id
+    const owner = await prisma.user.findUnique({
+      where: { email: ownerEmail },
+      select: { id: true, mustChangePassword: true, status: true, passwordHash: true },
+    })
+    expect(owner?.mustChangePassword).toBe(true)
+    expect(owner?.status).toBe('ACTIVE')
+    expect(owner?.passwordHash).toBeTruthy()
+    expect(JSON.stringify(created.body)).not.toMatch(/passwordHash/i)
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { tenantId, action: 'merchant.created_with_password' },
+    })
+    expect(audit).toBeTruthy()
+    const auditBlob = JSON.stringify(audit)
+    expect(auditBlob).not.toContain(initialPassword)
+    expect(auditBlob).toContain(ownerEmail)
+
+    const login = await call('POST', '/auth/login', {
+      email: ownerEmail,
+      password: initialPassword,
+      cfTurnstileToken: 'test',
+    })
+    expect([200, 201]).toContain(login.status)
+    const user = login.body.user as { mustChangePassword?: boolean }
+    expect(user.mustChangePassword).toBe(true)
+    const accessToken = String(login.body.access_token)
+
+    const reuse = await call(
+      'POST',
+      '/users/me/account/password',
+      { currentPassword: initialPassword, newPassword: initialPassword, keepCurrentSession: true },
+      accessToken,
+    )
+    expect(reuse.status).toBe(400)
+
+    const nextPassword = 'ChosenOwner9!pass'
+    const changed = await call(
+      'POST',
+      '/users/me/account/password',
+      { currentPassword: initialPassword, newPassword: nextPassword, keepCurrentSession: true },
+      accessToken,
+    )
+    expect([200, 201]).toContain(changed.status)
+
+    const after = await prisma.user.findUnique({
+      where: { email: ownerEmail },
+      select: { mustChangePassword: true },
+    })
+    expect(after?.mustChangePassword).toBe(false)
+
+    const oldRejected = await call('POST', '/auth/login', {
+      email: ownerEmail,
+      password: initialPassword,
+      cfTurnstileToken: 'test',
+    })
+    expect(oldRejected.status).toBe(401)
+
+    const newLogin = await call('POST', '/auth/login', {
+      email: ownerEmail,
+      password: nextPassword,
+      cfTurnstileToken: 'test',
+    })
+    expect([200, 201]).toContain(newLogin.status)
+    expect((newLogin.body.user as { mustChangePassword?: boolean }).mustChangePassword).toBeUndefined()
+
+    const resetPassword = 'ResetOwner9!pass'
+    const reset = await call(
+      'POST',
+      `/platform/tenants/${tenantId}/owner/reset-password`,
+      { password: resetPassword },
+      superToken,
+    )
+    expect([200, 201]).toContain(reset.status)
+    expect((reset.body as { temporaryPassword: string }).temporaryPassword).toBe(resetPassword)
+    const resetAudit = await prisma.auditLog.findFirst({
+      where: { tenantId, action: 'merchant.owner_password_reset' },
+    })
+    expect(JSON.stringify(resetAudit)).not.toContain(resetPassword)
+
+    const afterResetLogin = await call('POST', '/auth/login', {
+      email: ownerEmail,
+      password: resetPassword,
+      cfTurnstileToken: 'test',
+    })
+    expect([200, 201]).toContain(afterResetLogin.status)
+    expect((afterResetLogin.body.user as { mustChangePassword?: boolean }).mustChangePassword).toBe(
+      true,
+    )
+  })
 })

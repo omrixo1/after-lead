@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import { PlatformPermission, PlatformRole } from '@prisma/client'
+import { Throttle } from '@nestjs/throttler'
 import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
@@ -19,7 +20,7 @@ import { getClientIp } from '../common/http/client-ip.util'
 
 import { PlatformRoles } from './decorators/platform-roles.decorator'
 import { RequirePermission } from './decorators/require-permission.decorator'
-import { CreatePlatformTenantDto } from './dto/create-tenant.dto'
+import { CreatePlatformTenantDto, ResetOwnerPasswordDto } from './dto/create-tenant.dto'
 import { PermissionGuard } from './guards/permission.guard'
 import { PlatformRoleGuard } from './guards/platform-role.guard'
 import { PlatformTenantsService } from './platform-tenants.service'
@@ -95,9 +96,23 @@ export class PlatformTenantsController {
   }
 
   @Post()
+  @PlatformRoles(PlatformRole.SUPER_ADMIN)
   @RequirePermission(PlatformPermission.TENANTS_MANAGE)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   create(@Req() req: AuthedRequest, @Body() dto: CreatePlatformTenantDto) {
     return this.tenants.create(req.user, dto, this.meta(req))
+  }
+
+  @Post(':id/owner/reset-password')
+  @PlatformRoles(PlatformRole.SUPER_ADMIN)
+  @RequirePermission(PlatformPermission.USERS_MANAGE)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  resetOwnerPassword(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() dto: ResetOwnerPasswordDto,
+  ) {
+    return this.tenants.resetOwnerPassword(req.user, id, dto.password, this.meta(req))
   }
 
   @Post(':id/members/:membershipId/disable')

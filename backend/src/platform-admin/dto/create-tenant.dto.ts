@@ -24,4 +24,27 @@ export class CreatePlatformTenantDto {
   @IsString()
   @MaxLength(40)
   ownerPhone?: string
+
+  /**
+   * When set, create the OWNER user with this password (mustChangePassword=true)
+   * and skip the invitation link. Never logged after the response.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).+$/, {
+    message: 'Le mot de passe doit contenir au moins une lettre et un chiffre.',
+  })
+  ownerPassword?: string
+}
+
+export class ResetOwnerPasswordDto {
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).+$/, {
+    message: 'Le mot de passe doit contenir au moins une lettre et un chiffre.',
+  })
+  password!: string
 }

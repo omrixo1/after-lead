@@ -53,7 +53,8 @@ export const EMPLOYEE_I18N = {
     'auth.mustChange.title': 'Choisissez votre mot de passe',
     'auth.mustChange.body': 'Votre mot de passe a été défini par un administrateur. Choisissez-en un nouveau pour continuer.',
     'auth.mustChange.current': 'Mot de passe actuel (celui reçu)',
-    'auth.mustChange.new': 'Nouveau mot de passe (10 caractères minimum)',
+    'auth.mustChange.new': 'Nouveau mot de passe',
+    'auth.mustChange.hint': 'Min. 10 caractères, une lettre et un chiffre. Différent du mot de passe reçu.',
     'auth.mustChange.submit': 'Enregistrer et continuer',
   },
   en: {
@@ -105,7 +106,8 @@ export const EMPLOYEE_I18N = {
     'auth.mustChange.title': 'Choose your password',
     'auth.mustChange.body': 'Your password was set by an administrator. Choose a new one to continue.',
     'auth.mustChange.current': 'Current password (the one you received)',
-    'auth.mustChange.new': 'New password (at least 10 characters)',
+    'auth.mustChange.new': 'New password',
+    'auth.mustChange.hint': 'At least 10 characters, one letter and one digit. Must differ from the password you received.',
     'auth.mustChange.submit': 'Save and continue',
   },
   ar: {
@@ -157,7 +159,8 @@ export const EMPLOYEE_I18N = {
     'auth.mustChange.title': 'اختر كلمة المرور',
     'auth.mustChange.body': 'تم تحديد كلمة مرورك من طرف مسؤول. اختر كلمة جديدة للمتابعة.',
     'auth.mustChange.current': 'كلمة المرور الحالية (التي استلمتها)',
-    'auth.mustChange.new': 'كلمة المرور الجديدة (10 أحرف على الأقل)',
+    'auth.mustChange.new': 'كلمة المرور الجديدة',
+    'auth.mustChange.hint': '10 أحرف على الأقل، حرف واحد ورقم واحد. يجب أن تختلف عن كلمة المرور المستلمة.',
     'auth.mustChange.submit': 'حفظ ومتابعة',
   },
 } as const
