@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+/**
+ * Wrapper around `prisma migrate deploy` for migrations that cannot run inside
+ * Prisma's per-migration transaction (CREATE INDEX CONCURRENTLY).
+ *
+ * Prod history is untouched: the SQL files keep CONCURRENTLY and their checksums
+ * match already-applied rows on sogddoq. Fresh DBs (afterlead_test, CI, future
+ * empty project) hit P3018; we recover by applying the file via `pg` with
+ * autocommit (no BEGIN), then `prisma migrate resolve --applied`.
+ *
+ * Also ensures Supabase roles `anon` / `authenticated` exist so
+ * `enable_rls_public` REVOKEs succeed on plain Postgres (local/CI).
+ *
+ * Usage (backend/, DATABASE_URL + DIRECT_URL set):
+ *   node scripts/prisma-migrate-deploy.mjs
+ */
+import { spawnSync } from 'node:child_process'
+import { readFileSync, existsSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import pg from 'pg'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const ROOT = join(__dirname, '..')
+
+const CONCURRENT_MIGRATIONS = [
+  '20261215150000_stock_variants_indexes',
+  '20261219100100_fk_indexes',
+]
+
+function dbUrl() {
+  const url = process.env.DIRECT_URL || process.env.DATABASE_URL
+  if (!url) {
+    console.error('DIRECT_URL or DATABASE_URL required')
+    process.exit(1)
+  }
+  return url
+}
+
+function runPrisma(args) {
+  const r = spawnSync('npx', ['prisma', ...args], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    env: process.env,
+  })
+  const out = `${r.stdout || ''}${r.stderr || ''}`
+  return { code: r.status ?? 1, out }
+}
+
+async function ensureSupabaseStubRoles(client) {
+  // On Supabase these roles already exist. On local/CI plain Postgres we need
+  // stubs so enable_rls_public REVOKEs succeed. May require CREATEROLE
+  // (Postgres.app: create once as the OS superuser via db-test-setup).
+  try {
+    await client.query(`
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+END$$;
+`)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (/permission denied to create role/i.test(msg)) {
+      const check = await client.query(
+        `SELECT rolname FROM pg_roles WHERE rolname IN ('anon','authenticated')`,
+      )
+      const have = new Set(check.rows.map((r) => r.rolname))
+      if (!have.has('anon') || !have.has('authenticated')) {
+        throw new Error(
+          'Roles anon/authenticated missing and current DB user cannot CREATE ROLE. ' +
+            'Run once as Postgres superuser: ' +
+            `CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; ` +
+            '(db-test-setup / db-local do this automatically.)',
+        )
+      }
+      return
+    }
+    throw err
+  }
+}
+
+async function applySqlFileOutsideTxn(client, name) {
+  const file = join(ROOT, 'prisma/migrations', name, 'migration.sql')
+  if (!existsSync(file)) {
+    throw new Error(`Missing migration file: ${file}`)
+  }
+  const sql = readFileSync(file, 'utf8')
+  // Strip line comments; run statement-by-statement (CONCURRENTLY must not share a txn).
+  const statements = sql
+    .split(/;\s*\n/)
+    .map((s) =>
+      s
+        .split('\n')
+        .filter((line) => !/^\s*--/.test(line))
+        .join('\n')
+        .trim(),
+    )
+    .filter(Boolean)
+
+  console.log(`→ Applying ${name} via pg (autocommit; CONCURRENTLY OK)…`)
+  runPrisma(['migrate', 'resolve', '--rolled-back', name]) // ignore failure if no failed row
+  for (const stmt of statements) {
+    await client.query(stmt.endsWith(';') ? stmt : `${stmt};`)
+  }
+  const marked = runPrisma(['migrate', 'resolve', '--applied', name])
+  process.stdout.write(marked.out)
+  if (marked.code !== 0) {
+    throw new Error(`migrate resolve --applied ${name} failed`)
+  }
+  console.log(`→ Marked ${name} as applied`)
+}
+
+function isConcurrentFailure(out) {
+  return out.includes('CREATE INDEX CONCURRENTLY cannot run inside a transaction block')
+}
+
+function failedConcurrentName(out) {
+  for (const m of CONCURRENT_MIGRATIONS) {
+    if (out.includes(`Migration name: ${m}`) || out.includes(m)) return m
+  }
+  return null
+}
+
+async function main() {
+  const url = dbUrl()
+  const client = new pg.Client({ connectionString: url })
+  await client.connect()
+  try {
+    await ensureSupabaseStubRoles(client)
+
+    const maxRounds = 10
+    for (let round = 1; round <= maxRounds; round++) {
+      const { code, out } = runPrisma(['migrate', 'deploy'])
+      process.stdout.write(out)
+      if (code === 0) {
+        process.exit(0)
+      }
+      if (!isConcurrentFailure(out)) {
+        process.exit(code)
+      }
+      const name = failedConcurrentName(out)
+      if (!name) {
+        console.error('CONCURRENTLY failure but could not identify migration name')
+        process.exit(code)
+      }
+      console.log(
+        `Recovering from Prisma transaction block error on ${name} (round ${round}/${maxRounds})`,
+      )
+      await applySqlFileOutsideTxn(client, name)
+    }
+    console.error(`Too many CONCURRENTLY recoveries (${maxRounds})`)
+    process.exit(1)
+  } finally {
+    await client.end().catch(() => {})
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err)
+  process.exit(1)
+})

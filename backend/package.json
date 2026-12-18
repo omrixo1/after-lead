@@ -11,7 +11,7 @@
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "bash scripts/assert-local-db.sh && prisma migrate dev",
-    "migrate:deploy": "prisma migrate deploy",
+    "migrate:deploy": "node scripts/prisma-migrate-deploy.mjs",
     "prisma:push": "bash scripts/assert-local-db.sh && prisma db push",
     "prisma:studio": "prisma studio",
     "db:seed": "bash scripts/assert-local-db.sh && prisma db seed",

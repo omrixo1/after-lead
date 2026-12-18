@@ -44,6 +44,6 @@ jobs:
         working-directory: backend
         run: |
           npx prisma generate
-          npx prisma migrate deploy
+          node scripts/prisma-migrate-deploy.mjs
       - name: Verify (builds + all test suites)
         run: npm run verify

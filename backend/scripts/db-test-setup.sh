@@ -21,6 +21,18 @@ END$$;
 SQL
   createdb -h 127.0.0.1 -O afterlead afterlead_test 2>/dev/null || true
   psql -h 127.0.0.1 -d afterlead_test -c 'GRANT ALL ON SCHEMA public TO afterlead; ALTER DATABASE afterlead_test OWNER TO afterlead;' >/dev/null 2>&1 || true
+  # Stub Supabase roles so enable_rls_public REVOKEs succeed on plain Postgres.
+  psql -h 127.0.0.1 -d postgres -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+END$$;
+SQL
   psql -h 127.0.0.1 -U afterlead -d afterlead_test -c 'SELECT 1' >/dev/null 2>&1
 }
 
@@ -50,7 +62,8 @@ export DIRECT_URL="$TEST_URL"
 export PRISMA_USE_DIRECT_URL=1
 
 echo "Migrating afterlead_test…"
-npx prisma migrate deploy
+# Wrapper: CREATE INDEX CONCURRENTLY outside Prisma txn; stub anon/authenticated roles.
+node scripts/prisma-migrate-deploy.mjs
 
 echo "Seeding status fixtures (AWAITING_STOCK / READY_TO_SHIP / DELIVERED)…"
 npx ts-node --compiler-options '{"module":"CommonJS"}' scripts/seed-status-fixtures.ts

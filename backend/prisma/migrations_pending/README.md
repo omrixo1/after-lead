@@ -32,7 +32,12 @@ Tenant archive columns. Parked until product OK.
 - `calendar_event_link`, `calendar_collections`
 - `inventory_movement_balance_after` (column + empty-DB backfill; **`apply_reconcile` skipped** — nothing to reconcile)
 - `enable_rls_public`
-- `stock_variants_indexes`, `fk_indexes` (CONCURRENTLY, outside a transaction)
+- `stock_variants_indexes`, `fk_indexes` (CONCURRENTLY — applied by hand on sogddoq)
+
+Fresh DBs cannot use bare `prisma migrate deploy` for those two (Prisma wraps each
+migration in a transaction → P3018). Use `node backend/scripts/prisma-migrate-deploy.mjs`
+(db-test-setup, db-local, CI, prod migrate script). SQL files stay unchanged so
+prod checksums match.
 
 ## Skipped companion SQL
 

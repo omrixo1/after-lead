@@ -25,6 +25,18 @@ SQL
       createdb -h 127.0.0.1 -O afterlead afterlead 2>/dev/null || true
       createdb -h 127.0.0.1 -O afterlead afterlead_test 2>/dev/null || true
       psql -h 127.0.0.1 -d afterlead -c 'GRANT ALL ON SCHEMA public TO afterlead; ALTER DATABASE afterlead OWNER TO afterlead;' >/dev/null 2>&1 || true
+      # Stub Supabase roles so enable_rls_public REVOKEs succeed on plain Postgres.
+      psql -h 127.0.0.1 -d postgres -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+END$$;
+SQL
       if psql -h 127.0.0.1 -U afterlead -d afterlead -c 'SELECT 1' >/dev/null 2>&1; then
         return 0
       fi
@@ -59,7 +71,8 @@ export PRISMA_USE_DIRECT_URL=1
 
 echo "Using DATABASE_URL host=127.0.0.1:5432/afterlead (local only)"
 
-npx prisma migrate deploy
+# Wrapper: CREATE INDEX CONCURRENTLY outside Prisma txn; stub anon/authenticated roles.
+node scripts/prisma-migrate-deploy.mjs
 npx prisma db seed
 
 if [[ "${SEED_10K:-0}" == "1" ]]; then

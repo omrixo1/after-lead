@@ -64,7 +64,10 @@ docker run --rm --network host \
     fi
     # npx prisma@X hors du package.json workspace (évite 404 @afterlead/shared).
     # Ne jamais toucher migrations_pending/ — migrate deploy ne les lit pas.
-    npx --yes prisma@${PRISMA_VERSION} migrate deploy
+    # Wrapper applies CREATE INDEX CONCURRENTLY outside Prisma's transaction
+    # (needed on a fresh project; no-op when those migrations are already applied).
+    npm install --no-save --no-package-lock pg@8.13.1 >/dev/null
+    node scripts/prisma-migrate-deploy.mjs
   "
 
 echo "OK : migrate deploy terminé (no-op si rien de pending)"
