@@ -59,6 +59,32 @@ jobs:
               printf '%s' "${1:-}" | sed 's/^sha256://'
             }
 
+            # Built image ref for a service (`docker compose config --images`).
+            # Never use `compose images -q`: that is the RUNNING container image.
+            compose_image_ref() {
+              local svc="$1"
+              "${COMPOSE[@]}" config --images 2>/dev/null | grep -F -- "$svc" | head -1 || true
+            }
+
+            built_image_id() {
+              local svc="$1" ref
+              ref="$(compose_image_ref "$svc")"
+              if [ -z "${ref:-}" ]; then
+                return 0
+              fi
+              docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || true
+            }
+
+            # Recreate from an explicit image id. Do not retag compose :latest —
+            # that would hide a newer build behind the previous image.
+            recreate_from_image_id() {
+              local svc="$1" image_id="$2" override
+              override="$(mktemp)"
+              printf 'services:\n  %s:\n    image: %s\n' "$svc" "$image_id" >"$override"
+              docker compose -f docker-compose.prod.yml -f "$override" up -d --no-deps --no-build --force-recreate "$svc"
+              rm -f "$override"
+            }
+
             backend_container_id() {
               local c
               c="$(docker ps -aq --filter "name=$(container_name after-lead-backend)" | head -1 || true)"
@@ -171,7 +197,7 @@ jobs:
             "${COMPOSE[@]}" build "${SERVICES[@]}"
 
             for svc in "${SERVICES[@]}"; do
-              new_id="$("${COMPOSE[@]}" images -q "$svc" || true)"
+              new_id="$(built_image_id "$svc")"
               if [ -n "${new_id:-}" ]; then
                 docker tag "$new_id" "afterlead/${svc}:${SHA}"
                 docker tag "$new_id" "afterlead/${svc}:current"
@@ -181,14 +207,14 @@ jobs:
             RESTARTED=()
             echo "=== Restarting changed after-lead-* services only ==="
             for svc in "${SERVICES[@]}"; do
-              new_id="$(normalize_image_id "$("${COMPOSE[@]}" images -q "$svc" || true)")"
+              new_id="$(normalize_image_id "$(built_image_id "$svc")")"
               old_id="$(normalize_image_id "${OLD_IMG[$svc]:-}")"
               if [ -z "${new_id:-}" ]; then
-                echo "Skip $svc (no built image)"
-                continue
+                echo "ERREUR : no built image for $svc (ref=$(compose_image_ref "$svc"))" >&2
+                exit 1
               fi
               if [ -n "$old_id" ] && [ "$old_id" = "$new_id" ]; then
-                echo "Unchanged $svc"
+                echo "Unchanged $svc (id=${new_id:0:12}…)"
                 continue
               fi
               echo "Restart $svc (old=${old_id:0:12}… new=${new_id:0:12}…)"
@@ -218,27 +244,15 @@ jobs:
             }
 
             rollback() {
-              echo "=== ROLLBACK → afterlead/<svc>:previous ===" >&2
+              echo "=== ROLLBACK → previous image id (compose :latest left intact) ===" >&2
               for svc in "${SERVICES[@]}"; do
                 if ! docker image inspect "afterlead/${svc}:previous" >/dev/null 2>&1; then
                   echo "No previous image for $svc — skip" >&2
                   continue
                 fi
-                # Remettre l’image « previous » sous le tag compose courant puis recreate
-                cur="$("${COMPOSE[@]}" images -q "$svc" || true)"
-                if [ -n "${cur:-}" ]; then
-                  docker tag "afterlead/${svc}:previous" "$cur" 2>/dev/null || true
-                fi
-                # Tag aussi le nom d’image compose habituel (project_service)
-                for ref in \
-                  "after-lead-${svc}" \
-                  "after-lead-${svc}:latest" \
-                  "$(docker compose -f docker-compose.prod.yml config --images 2>/dev/null | grep "$svc" | head -1 || true)"
-                do
-                  [ -n "${ref:-}" ] || continue
-                  docker tag "afterlead/${svc}:previous" "$ref" 2>/dev/null || true
-                done
-                "${COMPOSE[@]}" up -d --no-deps --force-recreate "$svc" || true
+                prev_id="$(docker image inspect -f '{{.Id}}' "afterlead/${svc}:previous")"
+                echo "Rollback $svc → ${prev_id}" >&2
+                recreate_from_image_id "$svc" "$prev_id" || true
               done
             }
 
