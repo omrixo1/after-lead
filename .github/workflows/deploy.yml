@@ -62,17 +62,22 @@ jobs:
             # Built image ref for a service (`docker compose config --images`).
             # Never use `compose images -q`: that is the RUNNING container image.
             compose_image_ref() {
-              local svc="$1"
-              "${COMPOSE[@]}" config --images 2>/dev/null | grep -F -- "$svc" | head -1 || true
+              local svc="$1" images=""
+              images="$("${COMPOSE[@]}" config --images 2>/dev/null || true)"
+              printf '%s\n' "$images" | grep -F -- "$svc" | head -1 || true
             }
 
             built_image_id() {
-              local svc="$1" ref
+              local svc="$1" ref cand id=""
               ref="$(compose_image_ref "$svc")"
-              if [ -z "${ref:-}" ]; then
-                return 0
-              fi
-              docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || true
+              for cand in "$ref" "${ref:+$ref:latest}" "after-lead-${svc}" "after-lead-${svc}:latest"; do
+                [ -n "${cand:-}" ] || continue
+                id="$(docker image inspect -f '{{.Id}}' "$cand" 2>/dev/null || true)"
+                if [ -n "${id:-}" ]; then
+                  printf '%s' "$id"
+                  return 0
+                fi
+              done
             }
 
             # Recreate from an explicit image id. Do not retag compose :latest —
@@ -196,8 +201,13 @@ jobs:
             echo "=== Building images (app stays up) ==="
             "${COMPOSE[@]}" build "${SERVICES[@]}"
 
+            echo "=== Compose image refs ==="
+            docker compose version || true
+            "${COMPOSE[@]}" config --images || true
+
             for svc in "${SERVICES[@]}"; do
               new_id="$(built_image_id "$svc")"
+              echo "Built $svc ref=$(compose_image_ref "$svc") id=${new_id:-missing}"
               if [ -n "${new_id:-}" ]; then
                 docker tag "$new_id" "afterlead/${svc}:${SHA}"
                 docker tag "$new_id" "afterlead/${svc}:current"
