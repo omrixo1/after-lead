@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 
+import '@/fonts/arabic-fonts-latin.css'
 import { fontArabicDisplay, fontArabicSans } from '@/lib/landing-fonts'
 
 /** Applique les variables de police arabe sur <html> (chargé uniquement si locale === ar). */

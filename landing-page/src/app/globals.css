@@ -83,11 +83,12 @@
   font-display: swap;
 }
 
-/* Arabe — Alexandria (texte) + Changa (titres), via next/font */
+/* Arabe — Alexandria (texte) + Changa (titres), self-hosted next/font/local + latin CSS */
 html[lang='ar'] {
-  --font-sans: var(--font-arabic-sans), 'Segoe UI', 'Tahoma', sans-serif;
-  --font-display: var(--font-arabic-display), var(--font-arabic-sans), sans-serif;
-  --font-mono: var(--font-arabic-sans), ui-monospace, monospace;
+  --font-sans: var(--font-arabic-sans), 'Alexandria', 'Segoe UI', 'Tahoma', sans-serif;
+  --font-display: var(--font-arabic-display), 'Changa', var(--font-arabic-sans), 'Alexandria',
+    sans-serif;
+  --font-mono: var(--font-arabic-sans), 'Alexandria', ui-monospace, monospace;
 }
 
 html[lang='ar'] body {
