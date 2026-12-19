@@ -270,6 +270,11 @@ export const APPS_API_MESSAGES = {
     en: 'No connection linked to this request',
     ar: 'لا يوجد اتصال مرتبط بهذا الطلب',
   },
+  'apps.markReadyFromProdAdmin': {
+    fr: 'Faites-le depuis admin.afterlead.io',
+    en: 'Do this from admin.afterlead.io',
+    ar: 'نفّذ ذلك من admin.afterlead.io',
+  },
   'apps.cannotCreateReconnectNoUser': {
     fr: 'Impossible de créer la demande de reconnexion — utilisateur manquant',
     en: 'Cannot create reconnect request — missing user',

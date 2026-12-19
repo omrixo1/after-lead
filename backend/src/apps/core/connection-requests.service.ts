@@ -10,8 +10,15 @@ import { ConnectionRequestStatus, type AppConnection } from '@prisma/client'
 import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
+import {
+  demandPublicApiBase,
+  isProdSupabaseDatabase,
+  rewriteInstallUrlHost,
+  shouldBlockMarkReadyOnNonProdApi,
+} from './connection-request-public-api'
 import { ConnectionsService } from './connections.service'
 import { PublicApiUrlService } from './public-api-url.service'
+import { expectedWebhookCallbackUrl } from './webhook-routing'
 import {
   buildStableInstallUrl,
   hashInstallToken,
@@ -81,7 +88,7 @@ export class ConnectionRequestsService {
 
     const activeInstallUrl =
       request?.status === ConnectionRequestStatus.READY_TO_INSTALL
-        ? (request.installUrl ?? null)
+        ? this.displayInstallUrl(request.installUrl)
         : null
 
     if (connection?.status === 'CONNECTED') {
@@ -141,7 +148,7 @@ export class ConnectionRequestsService {
       }
     }
     if (request?.status === ConnectionRequestStatus.READY_TO_INSTALL || connection?.status === 'PENDING') {
-      const installUrl = request?.installUrl ?? null
+      const installUrl = this.displayInstallUrl(request?.installUrl)
       return {
         state: 'READY_TO_INSTALL' as const,
         request: request ? this.serializeRequest(request) : null,
@@ -355,7 +362,10 @@ export class ConnectionRequestsService {
       requestedBy: row.requestedBy,
       connection: row.connection ? this.connections.toPublic(row.connection) : null,
       setup,
-      whatsappMessage: this.whatsappMessage(row.externalAccountId, row.installUrl),
+      whatsappMessage: this.whatsappMessage(
+        row.externalAccountId,
+        this.displayInstallUrl(row.installUrl),
+      ),
       conflicts,
     }
   }
@@ -402,6 +412,7 @@ export class ConnectionRequestsService {
     id: string,
     body: { clientId: string; clientSecret: string; name?: string },
   ) {
+    this.assertCanIssueInstallLink()
     const row = await this.requireRequest(id)
     if (
       row.status !== ConnectionRequestStatus.REQUESTED &&
@@ -454,6 +465,7 @@ export class ConnectionRequestsService {
 
   /** Régénère le token opaque (lien stable) — admin. */
   async regenerateInstallLink(id: string) {
+    this.assertCanIssueInstallLink()
     const row = await this.requireRequest(id)
     if (row.status !== ConnectionRequestStatus.READY_TO_INSTALL) {
       throw new BadRequestException(apiMessage('apps.regenOnlyWhenReady'))
@@ -687,6 +699,7 @@ export class ConnectionRequestsService {
   }
 
   private async issueStableInstallLink(requestId: string, connectionId: string) {
+    this.assertCanIssueInstallLink()
     const plain = issueInstallTokenPlain()
     const hash = hashInstallToken(plain)
     const expiresAt = installLinkExpiresAt()
@@ -706,7 +719,19 @@ export class ConnectionRequestsService {
   }
 
   private publicApiBase() {
-    return this.publicApi.getBaseUrl()
+    return demandPublicApiBase(this.publicApi.getBaseUrl())
+  }
+
+  private displayInstallUrl(installUrl: string | null | undefined) {
+    if (!installUrl) return null
+    if (!isProdSupabaseDatabase()) return installUrl
+    return rewriteInstallUrlHost(installUrl, this.publicApiBase())
+  }
+
+  private assertCanIssueInstallLink() {
+    if (shouldBlockMarkReadyOnNonProdApi(this.publicApi.getBaseUrl())) {
+      throw new BadRequestException(apiMessage('apps.markReadyFromProdAdmin'))
+    }
   }
 
   async completeForConnection(connectionId: string) {
@@ -813,13 +838,13 @@ export class ConnectionRequestsService {
   }
 
   shopifySetupMeta() {
-    const api = this.publicApi.getBaseUrl()
+    const api = this.publicApiBase()
     const scopes = resolveShopifyScopesCsv(process.env.SHOPIFY_SCOPES)
     return {
       publicApiUrl: api,
       appUrl: `${api}/apps/shopify/install`,
       redirectUrl: `${api}/apps/shopify/callback`,
-      webhookUrl: this.publicApi.webhookCallbackUrl(),
+      webhookUrl: expectedWebhookCallbackUrl(api, 'shopify'),
       scopes,
       webhookTopics: [
         'orders/create',
@@ -886,7 +911,7 @@ export class ConnectionRequestsService {
       contactPhone: row.contactPhone,
       notes: row.notes,
       rejectReason: row.rejectReason,
-      installUrl: row.installUrl,
+      installUrl: this.displayInstallUrl(row.installUrl),
       connectionId: row.connectionId,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
