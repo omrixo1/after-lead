@@ -224,14 +224,20 @@ env.DIRECT_URL = direct.toString()
 env.PRISMA_USE_DIRECT_URL = sessionMode ? '1' : '0'
 env.PRISMA_TX_TIMEOUT_MS = env.PRISMA_TX_TIMEOUT_MS || '15000'
 // Background jobs on this dev API → remote DB (mirrors backend/src/common/background-jobs.ts):
-//   JOBS_TENANT_ALLOWLIST=vea,wms-demo-test → jobs run ONLY for those tenant slugs
-//   otherwise → off (DISABLE_BACKGROUND_JOBS=true is the local default; "all tenants" is
-//   never allowed from a dev machine against the remote DB).
+//   DISABLE_BACKGROUND_JOBS=true → off, even if JOBS_TENANT_ALLOWLIST is set
+//   DISABLE_BACKGROUND_JOBS=false + JOBS_TENANT_ALLOWLIST=vea,wms-demo-test
+//     → jobs run ONLY for those tenant slugs
+//   otherwise → off ("all tenants" is never allowed from a dev machine against the remote DB).
+const jobsDisabled = ['1', 'true', 'yes', 'on'].includes(
+  String(env.DISABLE_BACKGROUND_JOBS || '')
+    .trim()
+    .toLowerCase(),
+)
 const jobsAllowlist = (env.JOBS_TENANT_ALLOWLIST || '')
   .split(/[\s,;]+/)
   .map((s) => s.trim().toLowerCase())
   .filter((s, i, a) => /^[a-z0-9][a-z0-9_-]*$/.test(s) && a.indexOf(s) === i)
-const jobsLabel = jobsAllowlist.length
+const jobsLabel = !jobsDisabled && jobsAllowlist.length
   ? `allowlist[${jobsAllowlist.join(',')}]`
   : 'off'
 

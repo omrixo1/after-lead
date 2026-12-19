@@ -40,7 +40,7 @@ describe('jobs scope (allowlist)', () => {
 
   beforeEach(() => {
     resetJobsScopeState()
-    process.env.DISABLE_BACKGROUND_JOBS = 'true'
+    process.env.DISABLE_BACKGROUND_JOBS = 'false'
     process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
     logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined)
   })
@@ -136,10 +136,17 @@ describe('jobs scope (allowlist)', () => {
 
   it('runScheduledJob: off → body not run; allowlist → body runs', async () => {
     const body = jest.fn(async () => undefined)
+    process.env.DISABLE_BACKGROUND_JOBS = 'true'
     delete process.env.JOBS_TENANT_ALLOWLIST
     await runScheduledJob('t.off', body)
     expect(body).not.toHaveBeenCalled()
 
+    process.env.DISABLE_BACKGROUND_JOBS = 'true'
+    process.env.JOBS_TENANT_ALLOWLIST = 'vea'
+    await runScheduledJob('t.off-allowlist', body)
+    expect(body).not.toHaveBeenCalled()
+
+    process.env.DISABLE_BACKGROUND_JOBS = 'false'
     process.env.JOBS_TENANT_ALLOWLIST = 'vea'
     await runScheduledJob('t.allow', body)
     expect(body).toHaveBeenCalledTimes(1)

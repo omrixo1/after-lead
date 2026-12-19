@@ -23,7 +23,7 @@ describe('background jobs honour the tenant allowlist', () => {
 
   beforeEach(() => {
     resetJobsScopeState()
-    process.env.DISABLE_BACKGROUND_JOBS = 'true'
+    process.env.DISABLE_BACKGROUND_JOBS = 'false'
     process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined)
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
@@ -66,7 +66,18 @@ describe('background jobs honour the tenant allowlist', () => {
   })
 
   it('with DISABLE_BACKGROUND_JOBS and no allowlist, nothing runs', async () => {
+    process.env.DISABLE_BACKGROUND_JOBS = 'true'
     delete process.env.JOBS_TENANT_ALLOWLIST
+    const prisma = { tenant: { findMany: jest.fn() } }
+    const activity = { purgeOlderThan: jest.fn() }
+    await new ActivityRetentionCron(prisma as never, activity as never).run()
+    expect(prisma.tenant.findMany).not.toHaveBeenCalled()
+    expect(activity.purgeOlderThan).not.toHaveBeenCalled()
+  })
+
+  it('with DISABLE_BACKGROUND_JOBS and an allowlist, nothing runs', async () => {
+    process.env.DISABLE_BACKGROUND_JOBS = 'true'
+    process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
     const prisma = { tenant: { findMany: jest.fn() } }
     const activity = { purgeOlderThan: jest.fn() }
     await new ActivityRetentionCron(prisma as never, activity as never).run()

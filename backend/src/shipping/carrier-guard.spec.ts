@@ -30,4 +30,30 @@ describe('carrier-guard', () => {
       BadRequestException,
     )
   })
+
+  it('allows a real carrier on an allowlisted workspace even when background jobs are disabled', async () => {
+    const savedDisable = process.env.DISABLE_BACKGROUND_JOBS
+    const savedAllow = process.env.JOBS_TENANT_ALLOWLIST
+    const savedNode = process.env.NODE_ENV
+    const savedJest = process.env.JEST_WORKER_ID
+    process.env.DISABLE_BACKGROUND_JOBS = 'true'
+    process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
+    process.env.NODE_ENV = 'development'
+    delete process.env.JEST_WORKER_ID
+    try {
+      await expect(assertCarrierCallAllowed(prismaFor('vea'), 't-carrier-vea', 'intigo')).resolves.toBeUndefined()
+      await expect(
+        assertCarrierCallAllowed(prismaFor('real-client'), 't-carrier-real', 'intigo'),
+      ).rejects.toBeInstanceOf(BadRequestException)
+    } finally {
+      if (savedDisable === undefined) delete process.env.DISABLE_BACKGROUND_JOBS
+      else process.env.DISABLE_BACKGROUND_JOBS = savedDisable
+      if (savedAllow === undefined) delete process.env.JOBS_TENANT_ALLOWLIST
+      else process.env.JOBS_TENANT_ALLOWLIST = savedAllow
+      if (savedNode === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = savedNode
+      if (savedJest === undefined) delete process.env.JEST_WORKER_ID
+      else process.env.JEST_WORKER_ID = savedJest
+    }
+  })
 })

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common'
 
-import { getJobsScope, isProductionRuntime } from '../common/background-jobs'
+import { isProductionRuntime, parseJobsTenantAllowlist } from '../common/background-jobs'
 import type { PrismaService } from '../prisma/prisma.service'
 
 /** Carrier key of the sandbox carrier (« Mode test »): fake tracking numbers, no network call. */
@@ -52,8 +52,10 @@ export async function assertCarrierCallAllowed(
     return
   }
   if (process.env.JEST_WORKER_ID || isProductionRuntime()) return
-  const scope = getJobsScope()
+  // Allowlist is a tenant safety rail for local carrier calls, independent of
+  // DISABLE_BACKGROUND_JOBS (that flag only mutes crons/workers).
+  const slugs = parseJobsTenantAllowlist(process.env.JOBS_TENANT_ALLOWLIST)
   const slug = await slugOf(prisma, tenantId)
-  if (scope.mode === 'allowlist' && scope.slugs.includes(slug)) return
+  if (slugs.includes(slug)) return
   throw new BadRequestException('Envoi transporteur réel bloqué hors production (espace non autorisé)')
 }

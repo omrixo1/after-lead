@@ -43,8 +43,8 @@ describe('HealthController', () => {
       }
     })
 
-    it('reports jobsScope "allowlist" + slugs', async () => {
-      process.env.DISABLE_BACKGROUND_JOBS = 'true'
+    it('reports jobsScope "allowlist" + slugs when jobs are enabled', async () => {
+      process.env.DISABLE_BACKGROUND_JOBS = 'false'
       process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
       prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
       const res = await new HealthController(prisma as never, {} as never).check()
@@ -53,6 +53,14 @@ describe('HealthController', () => {
         jobsAllowlist: ['vea', 'wms-demo-test'],
         backgroundJobsDisabled: false,
       })
+    })
+
+    it('reports jobsScope "off" when DISABLE_BACKGROUND_JOBS is set, even with an allowlist', async () => {
+      process.env.DISABLE_BACKGROUND_JOBS = 'true'
+      process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
+      prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
+      const res = await new HealthController(prisma as never, {} as never).check()
+      expect(res).toMatchObject({ jobsScope: 'off', jobsAllowlist: [], backgroundJobsDisabled: true })
     })
 
     it('reports jobsScope "off" by default when jobs are disabled', async () => {

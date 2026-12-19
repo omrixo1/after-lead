@@ -26,7 +26,7 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
   - Tests (jest/e2e/npm run verify) run ONLY on the local Postgres.app (127.0.0.1/*_test).
   - Run only the normal dev servers from main: API on 5001 (`npm run dev:api`) and merchant app on 3003. No review/test servers (no 5099/3005/3007). Make sure both are up when you finish.
   - Our own test workspaces (on the prod DB, test data only): tenant slugs `vea` and `wms-demo-test`. These are the ONLY tenants local work may write to (manual UI tests, screenshots, test data, local background jobs).
- - Every other tenant is a real client: never create, edit, publish or run jobs against it from local without my explicit OK. Local background jobs are scoped with `JOBS_TENANT_ALLOWLIST=vea,wms-demo-test` in backend/.env (local only, never committed); other tenants are skipped.
+ - Every other tenant is a real client: never create, edit, publish or run jobs against it from local without my explicit OK. Local background jobs stay off while `DISABLE_BACKGROUND_JOBS=true`. To run jobs, set `DISABLE_BACKGROUND_JOBS=false` and `JOBS_TENANT_ALLOWLIST=vea,wms-demo-test` in backend/.env (local only, never committed); other tenants are skipped.
  - Manual UI tests and screenshots: ONLY on `vea` / `wms-demo-test` (or the wms-demo/demo tenant). Never on real client tenants.
   - Any change to existing prod data: read-only report first, then wait for my explicit OK.
 - Never print secrets (.env values, tokens, keys). Show hosts only.

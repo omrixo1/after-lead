@@ -7,13 +7,14 @@
  *   all        every tenant (production, or a dev machine on a LOCAL database)
  *
  * Rules (never run jobs for real client tenants from a dev machine):
- *  - JOBS_TENANT_ALLOWLIST is honoured only outside production. In production it
- *    is ignored — a stray value must never silence jobs for every merchant.
- *  - DISABLE_BACKGROUND_JOBS=true|1|yes|on keeps everything off unless an
- *    allowlist is set (the allowlist is the one explicit, safe opt-in).
+ *  - DISABLE_BACKGROUND_JOBS=true|1|yes|on keeps every job off, even when
+ *    JOBS_TENANT_ALLOWLIST is set.
+ *  - JOBS_TENANT_ALLOWLIST is honoured only outside production, and only when
+ *    jobs are enabled. In production it is ignored — a stray value must never
+ *    silence jobs for every merchant.
  *  - Outside production with ALLOW_REMOTE_DB=1 (dev API → Supabase) "all" is
  *    refused: without an allowlist the scope is "off", even if
- *    DISABLE_BACKGROUND_JOBS=false.
+ *    DISABLE_BACKGROUND_JOBS=false. With an allowlist, only those slugs run.
  */
 
 export type JobsScope =
@@ -50,12 +51,14 @@ export function isBackgroundJobsDisabled(): boolean {
 }
 
 export function getJobsScope(env: NodeJS.ProcessEnv = process.env): JobsScope {
+  // DISABLE wins over the allowlist: a local .env that keeps both flags must
+  // not start crons just because vea/wms-demo-test are listed.
+  if (envFlag(env, 'DISABLE_BACKGROUND_JOBS')) return { mode: 'off' }
   const prod = isProductionRuntime(env)
   if (!prod) {
     const slugs = parseJobsTenantAllowlist(env.JOBS_TENANT_ALLOWLIST)
     if (slugs.length) return { mode: 'allowlist', slugs }
   }
-  if (envFlag(env, 'DISABLE_BACKGROUND_JOBS')) return { mode: 'off' }
   // NODE_ENV=test is always the local *_test database (jest asserts it); Prisma's
   // own .env autoload can re-inject ALLOW_REMOTE_DB there, so it is not a signal.
   const test = (env.NODE_ENV ?? '').trim().toLowerCase() === 'test'
@@ -89,6 +92,9 @@ export function jobsAllowlistWarning(env: NodeJS.ProcessEnv = process.env): stri
   }
   if (!parseJobsTenantAllowlist(raw).length) {
     return 'JOBS_TENANT_ALLOWLIST has no valid slug — treated as unset (jobs stay off).'
+  }
+  if (envFlag(env, 'DISABLE_BACKGROUND_JOBS')) {
+    return 'DISABLE_BACKGROUND_JOBS is set — JOBS_TENANT_ALLOWLIST is ignored (jobs stay off). Set DISABLE_BACKGROUND_JOBS=false to run jobs for the allowlisted tenants only.'
   }
   return null
 }

@@ -53,12 +53,25 @@ describe('getJobsScope', () => {
     })
   })
 
-  it('allowlist set → jobs run only for those slugs, even with DISABLE_BACKGROUND_JOBS=true', () => {
+  it('DISABLE_BACKGROUND_JOBS=true keeps jobs off even when an allowlist is set', () => {
     expect(
       getJobsScope(
         env({
           NODE_ENV: 'development',
           DISABLE_BACKGROUND_JOBS: 'true',
+          ALLOW_REMOTE_DB: '1',
+          JOBS_TENANT_ALLOWLIST: 'vea,wms-demo-test',
+        }),
+      ),
+    ).toEqual({ mode: 'off' })
+  })
+
+  it('allowlist set + jobs enabled → jobs run only for those slugs', () => {
+    expect(
+      getJobsScope(
+        env({
+          NODE_ENV: 'development',
+          DISABLE_BACKGROUND_JOBS: 'false',
           ALLOW_REMOTE_DB: '1',
           JOBS_TENANT_ALLOWLIST: 'vea,wms-demo-test',
         }),
@@ -120,6 +133,11 @@ describe('getJobsScope', () => {
       describeJobsScope(
         env({ NODE_ENV: 'development', DISABLE_BACKGROUND_JOBS: 'true', JOBS_TENANT_ALLOWLIST: 'vea' }),
       ),
+    ).toEqual({ jobsScope: 'off', jobsAllowlist: [] })
+    expect(
+      describeJobsScope(
+        env({ NODE_ENV: 'development', DISABLE_BACKGROUND_JOBS: 'false', JOBS_TENANT_ALLOWLIST: 'vea' }),
+      ),
     ).toEqual({ jobsScope: 'allowlist', jobsAllowlist: ['vea'] })
     expect(
       describeJobsScope(env({ NODE_ENV: 'development', DISABLE_BACKGROUND_JOBS: 'true' })),
@@ -138,5 +156,10 @@ describe('getJobsScope', () => {
     expect(
       jobsAllowlistWarning(env({ NODE_ENV: 'development', JOBS_TENANT_ALLOWLIST: 'vea' })),
     ).toBeNull()
+    expect(
+      jobsAllowlistWarning(
+        env({ NODE_ENV: 'development', DISABLE_BACKGROUND_JOBS: 'true', JOBS_TENANT_ALLOWLIST: 'vea' }),
+      ),
+    ).toMatch(/DISABLE_BACKGROUND_JOBS is set/)
   })
 })
