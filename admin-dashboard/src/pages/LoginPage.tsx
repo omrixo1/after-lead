@@ -54,12 +54,12 @@ function authSubmitError(err: unknown, fallback: string): {
 }
 
 const fieldLabelClass = 'text-[13px] font-medium tracking-[-0.01em] text-[#404040]'
-const fieldInputClass = cn(
+const fieldInputClass = [
   'h-12 rounded-2xl border-[#e2e2e2] bg-[#fafafa] text-[15px] text-[#1a1a1a] placeholder:text-[#a3a3a3] shadow-none',
   'transition-[border-color,background-color,box-shadow] duration-200',
   'hover:border-[#d0d0d0] hover:bg-white',
   'focus-visible:border-[var(--brand-orange)] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)]',
-)
+].join(' ')
 
 export function LoginPage() {
   const { login, status, user } = useAuth()
@@ -132,17 +132,6 @@ export function LoginPage() {
   }
 
   const canSubmit = Boolean(turnstileToken && TURNSTILE_SITE_KEY) && !submitting
-
-  const authSubmitButtonClass = cn(
-    'group relative h-12 w-full overflow-hidden rounded-2xl border border-transparent',
-    'bg-[#141414] text-[14px] font-semibold tracking-[-0.01em] text-white',
-    'shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_8px_24px_rgba(0,0,0,0.22)]',
-    'transition-[background-color,transform,box-shadow] duration-200',
-    'hover:bg-[#222] hover:text-white hover:shadow-[0_1px_0_rgba(255,255,255,0.1)_inset,0_12px_28px_rgba(0,0,0,0.28)]',
-    'active:scale-[0.985]',
-    'focus-visible:ring-4 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_28%,transparent)]',
-    'disabled:opacity-45 disabled:shadow-none',
-  )
 
   return (
     <div
@@ -268,7 +257,7 @@ export function LoginPage() {
               error={turnstileError}
             />
 
-            <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit} loading={submitting}>
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!canSubmit} loading={submitting}>
               Continue with email
             </Button>
           </form>

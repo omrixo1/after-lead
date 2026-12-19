@@ -312,6 +312,7 @@ export function ConnectionRequestDetailPage() {
           </label>
           <Button
             type="button"
+            variant="primary"
             disabled={busy || !clientId || !clientSecret}
             onClick={() => {
               setBusy(true)

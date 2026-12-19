@@ -156,6 +156,39 @@
   --brand-red: #e84040;
   --brand-canvas: #f5f6f8;
 
+  /* Buttons — @afterlead/ui primary (tokens missing → invalid background, white label) */
+  --btn-primary-bg: #101010;
+  --btn-primary-bg-hover: #0a0a0a;
+  --btn-primary-bg-active: #0a0a0a;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-fg-active: #dddddd;
+  --btn-primary-highlight:
+    radial-gradient(50% 50% at 50% 0%, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(49.59% 37.11% at 50.41% 101.56%, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0) 66.46%);
+  --btn-primary-shadow:
+    0 1px 0.5px -0.5px rgba(0, 0, 0, 0.13),
+    0 1px 2px -0.5px rgba(0, 0, 0, 0.13),
+    0 4px 6px -2px rgba(0, 0, 0, 0.13),
+    0 2px 3px -1.5px rgba(0, 0, 0, 0.13),
+    inset 0 0 4px 1px #101010,
+    inset 0 0 4px 2px rgba(255, 255, 255, 0.1),
+    inset 0 0 12px -6px rgba(255, 255, 255, 0.75);
+  --btn-primary-shadow-active: var(--btn-primary-shadow);
+  --btn-secondary-bg: #ffffff;
+  --btn-secondary-bg-hover: #dddddd;
+  --btn-secondary-bg-active: #d0d0d0;
+  --btn-secondary-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.07),
+    0 2px 20px rgba(0, 0, 0, 0.03),
+    0 5px 20px rgba(0, 0, 0, 0.03),
+    0 8px 60px rgba(0, 0, 0, 0.03);
+  --btn-tertiary-hover: rgba(0, 0, 0, 0.08);
+  --btn-tertiary-active: rgba(0, 0, 0, 0.13);
+  --btn-disabled-bg: rgba(0, 0, 0, 0.13);
+  --btn-icon-fg: #606060;
+  --btn-icon-fg-active: #303030;
+  --btn-brand-bg: var(--brand-orange);
+
   /* AppTopbar — erpShellChromeHeaderRowClass (min-h-[52px] + py-2) */
   --topbar-height: 52px;
   /* AppSidebar — largeurs pilotées par applyUiPreferences (Settings → taille sidebar) */
@@ -226,6 +259,30 @@
 
 .dark {
   --brand-canvas: var(--brand-black);
+  --btn-primary-bg: #f2f2f2;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-bg-active: #ffffff;
+  --btn-primary-fg: #101010;
+  --btn-primary-fg-active: #101010;
+  --btn-primary-highlight: radial-gradient(
+    50% 50% at 50% 0%,
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  --btn-primary-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    inset 0 0 4px 1px #f2f2f2,
+    inset 0 -1px 0 rgba(0, 0, 0, 0.12);
+  --btn-primary-shadow-active: var(--btn-primary-shadow);
+  --btn-secondary-bg: #232323;
+  --btn-secondary-bg-hover: #333333;
+  --btn-secondary-bg-active: #3a3a3a;
+  --btn-secondary-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --btn-tertiary-hover: rgba(255, 255, 255, 0.08);
+  --btn-tertiary-active: rgba(255, 255, 255, 0.13);
+  --btn-disabled-bg: rgba(255, 255, 255, 0.13);
+  --btn-icon-fg: #a3a3a3;
+  --btn-icon-fg-active: #f2f2f2;
   --background: var(--brand-black);
   --foreground: var(--brand-white);
   --card: var(--brand-black);
