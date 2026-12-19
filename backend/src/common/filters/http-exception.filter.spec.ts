@@ -13,7 +13,9 @@ import type { RequestWithId } from '../request-id'
 
 function mockHost(req: Partial<RequestWithId> = {}, opts?: { headersSent?: boolean }) {
   const json = jest.fn()
-  const status = jest.fn().mockReturnValue({ json })
+  const send = jest.fn()
+  const type = jest.fn().mockReturnValue({ send })
+  const status = jest.fn().mockReturnValue({ json, type, send })
   const setHeader = jest.fn()
   const response = { status, setHeader, headersSent: opts?.headersSent ?? false }
   const request = {
@@ -32,6 +34,8 @@ function mockHost(req: Partial<RequestWithId> = {}, opts?: { headersSent?: boole
       }),
     } as never,
     json,
+    send,
+    type,
     status,
     setHeader,
   }
@@ -124,6 +128,19 @@ describe('GlobalHttpExceptionFilter', () => {
     const body = json.mock.calls[0][0] as Record<string, unknown>
     expect(body.code).toBe('VALIDATION_ERROR')
     expect(String(body.message)).toMatch(/email/i)
+  })
+
+  it('Shopify callback errors return HTML, not a JSON download', () => {
+    const { host, json, type, send, status } = mockHost({
+      url: '/apps/shopify/callback?shop=demo.myshopify.com',
+    } as never)
+    filter.catch(new BadRequestException('HMAC invalide'), host)
+    expect(status).toHaveBeenCalledWith(HttpStatus.BAD_REQUEST)
+    expect(type).toHaveBeenCalledWith('html')
+    expect(send).toHaveBeenCalled()
+    expect(String(send.mock.calls[0][0])).toMatch(/<!doctype html>/i)
+    expect(String(send.mock.calls[0][0])).toMatch(/HMAC invalide/)
+    expect(json).not.toHaveBeenCalled()
   })
 
   it('ne réécrit pas si headers déjà envoyés (redirect OAuth)', () => {

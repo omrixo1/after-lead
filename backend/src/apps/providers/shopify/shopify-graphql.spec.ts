@@ -81,10 +81,41 @@ describe('shopifyGraphqlRequest', () => {
       status: 401,
       headers: new Headers(),
       json: async () => ({}),
+      text: async () => '',
     })
     await expect(
       shopifyGraphqlRequest({ ...base, fetchImpl: fetchImpl as unknown as typeof fetch }),
     ).rejects.toBeInstanceOf(ProviderAuthError)
+  })
+
+  it('surface 403 avec le corps Shopify, l’opération et x-request-id, sans token', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      headers: new Headers({ 'x-request-id': 'rid-403' }),
+      text: async () =>
+        JSON.stringify({
+          errors: 'Required access: `read_orders` access scope.',
+          access_token: 'shpat_should_not_leak',
+        }),
+    })
+    try {
+      await shopifyGraphqlRequest({
+        ...base,
+        operation: 'webhookSubscriptions',
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      })
+      throw new Error('expected 403')
+    } catch (err) {
+      expect(err).toBeInstanceOf(ProviderAuthError)
+      const message = String(err)
+      expect(message).toMatch(/Shopify 403/)
+      expect(message).toMatch(/webhookSubscriptions/)
+      expect(message).toMatch(/missing scope/)
+      expect(message).toMatch(/read_orders/)
+      expect(message).toMatch(/x-request-id=rid-403/)
+      expect(message).not.toMatch(/shpat_should_not_leak/)
+    }
   })
 
   it('retourne data si succès', async () => {

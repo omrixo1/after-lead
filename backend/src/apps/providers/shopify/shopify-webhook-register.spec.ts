@@ -13,6 +13,7 @@ describe('ShopifyAdapter.registerWebhooksDetailed URL change', () => {
     noteLastError: jest.fn(),
     recordAuthFailure: jest.fn(),
     setLastRegisteredCallbackUrl: jest.fn(),
+    setBootResyncError: jest.fn(),
     getById: jest.fn().mockResolvedValue({ id: 'c1', status: 'CONNECTED', lastError: null }),
   }
   const crypto = {

@@ -14,9 +14,10 @@ import {
   rejectConnectionRequest,
   type ConnectionRequestRow,
 } from '@/lib/connection-requests-api'
+import { reregisterConnectionWebhooks } from '@/lib/apps-api'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@afterlead/shared'
-import { getAppLocale } from '@/lib/i18n'
+import { getAppLocale, useI18n } from '@/lib/i18n'
 
 const STATUS_LABEL: Record<string, string> = {
   REQUESTED: 'Nouvelle',
@@ -145,6 +146,7 @@ export function ConnectionRequestsPage() {
 export function ConnectionRequestDetailPage() {
   const { requestId = '' } = useParams()
   const { token } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [row, setRow] = useState<ConnectionRequestRow | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -237,6 +239,33 @@ export function ConnectionRequestDetailPage() {
         </div>
       </div>
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
+
+      {row.connection ? (
+        <section className="space-y-2 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
+          <p className="text-[13px] text-neutral-600">
+            {row.connection.status}
+            {row.connection.lastError || row.connection.lastBootResyncError
+              ? ` — ${t('apps.webhookRegisterError')}: ${row.connection.lastBootResyncError || row.connection.lastError}`
+              : ''}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy || !token}
+            onClick={() => {
+              if (!token || !row.connection) return
+              setBusy(true)
+              reregisterConnectionWebhooks(token, row.connection.id, row.tenantId)
+                .then(() => reload())
+                .catch((err: Error) => setError(err.message))
+                .finally(() => setBusy(false))
+            }}
+          >
+            {t('apps.retryWebhooks')}
+          </Button>
+        </section>
+      ) : null}
 
       {setup ? (
         <section className="space-y-3 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">

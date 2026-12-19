@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common'
 
 import { ProviderAuthError } from '../../core/provider-auth-error'
+import { readShopifyErrorResponse } from './shopify-http-error'
 import type { ShopifyThrottleStatus } from './shopify-orders-fetch'
 
 export class ShopifyGraphqlError extends Error {
@@ -97,8 +98,9 @@ export async function shopifyGraphqlRequest<T = Record<string, unknown>>(
     })
 
     if (res.status === 401 || res.status === 403) {
-      const err = new ProviderAuthError(`Shopify ${res.status}`, res.status)
-      logger?.error(`Shopify GraphQL ${args.operation}: auth ${res.status}`)
+      const detail = await readShopifyErrorResponse(res, args.operation)
+      const err = new ProviderAuthError(detail.message, res.status)
+      logger?.error(`Shopify GraphQL ${detail.message}`)
       throw err
     }
 
@@ -138,12 +140,19 @@ export async function shopifyGraphqlRequest<T = Record<string, unknown>>(
     }
 
     if (!res.ok) {
+      const requestId = res.headers.get('x-request-id') || res.headers.get('x-requestid')
+      const messages = gqlMessages.length ? gqlMessages : [`HTTP ${res.status}`]
+      if (requestId) messages.push(`x-request-id=${requestId}`)
       const err = new ShopifyGraphqlError(
         args.operation,
-        gqlMessages.length ? gqlMessages : [`HTTP ${res.status}`],
+        messages,
         gqlMessages.length ? 'graphql' : 'http',
       )
-      logger?.error(err.message)
+      logger?.error(
+        `Shopify GraphQL ${args.operation}: HTTP ${res.status}` +
+          (requestId ? ` x-request-id=${requestId}` : '') +
+          (gqlMessages.length ? ` ${gqlMessages.join('; ')}` : ''),
+      )
       throw err
     }
 

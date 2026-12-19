@@ -35,6 +35,12 @@ export type ConnectionRequestRow = {
   }
   whatsappMessage?: string
   conflicts?: ConnectionRequestConflict[]
+  connection?: {
+    id: string
+    status: string
+    lastError: string | null
+    lastBootResyncError?: string | null
+  } | null
 }
 
 export function fetchConnectionRequests(token: string, status?: string) {

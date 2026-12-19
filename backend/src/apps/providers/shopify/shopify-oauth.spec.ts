@@ -11,6 +11,11 @@ function makeAdapter(deps: {
   getById: jest.Mock
   decryptJson: jest.Mock
   markConnected?: jest.Mock
+  noteLastError?: jest.Mock
+  setBootResyncError?: jest.Mock
+  recordAuthFailure?: jest.Mock
+  markError?: jest.Mock
+  getByIdAfter?: jest.Mock
   /** Workspaces merged into another one: merged id → target id. */
   mergedInto?: Record<string, string>
 }) {
@@ -19,6 +24,11 @@ function makeAdapter(deps: {
     isSameOrMergedTenant: async (connectionTenantId: string, otherTenantId: string) =>
       connectionTenantId === otherTenantId || deps.mergedInto?.[otherTenantId] === connectionTenantId,
     markConnected: deps.markConnected ?? jest.fn(),
+    noteLastError: deps.noteLastError ?? jest.fn().mockResolvedValue(undefined),
+    setBootResyncError: deps.setBootResyncError ?? jest.fn().mockResolvedValue(undefined),
+    recordAuthFailure: deps.recordAuthFailure ?? jest.fn().mockResolvedValue(undefined),
+    markError: deps.markError ?? jest.fn().mockResolvedValue(undefined),
+    setLastRegisteredCallbackUrl: jest.fn().mockResolvedValue(undefined),
     decryptCredentials: jest.fn(),
     createPending: jest.fn(),
     findByProviderAccount: jest.fn(),
@@ -28,7 +38,12 @@ function makeAdapter(deps: {
     encryptJson: jest.fn(),
   }
   const config = {
-    get: (key: string) => (key === OAUTH_STATE_SECRET ? SECRET : undefined),
+    get: (key: string) => {
+      if (key === OAUTH_STATE_SECRET) return SECRET
+      if (key === 'PUBLIC_API_URL') return 'https://api.afterlead.io'
+      if (key === 'SHOPIFY_API_VERSION') return '2026-10'
+      return undefined
+    },
   } as unknown as ConfigService
   return new ShopifyAdapter(connections as never, crypto as never, config)
 }
@@ -133,6 +148,76 @@ describe('Shopify OAuth callback', () => {
     await expect(
       adapter.handleOAuthCallback({ shop, code: 'code', state, hmac: '0'.repeat(64) }),
     ).rejects.toThrow(/HMAC/)
+  })
+
+  it('keeps CONNECTED after token exchange when listWebhookSubscriptions returns 403', async () => {
+    const markConnected = jest.fn().mockImplementation(async (_id: string, patch?: { settings?: Record<string, unknown> }) => ({
+      ...connection,
+      status: 'CONNECTED',
+      credentialsEnc: 'enc-connected',
+      settings: { ...connection.settings, ...(patch?.settings ?? {}) },
+    }))
+    const noteLastError = jest.fn().mockResolvedValue(undefined)
+    const setBootResyncError = jest.fn().mockResolvedValue(undefined)
+    const recordAuthFailure = jest.fn().mockResolvedValue(undefined)
+    const markError = jest.fn().mockResolvedValue(undefined)
+    const adapter = makeAdapter({
+      getById: jest.fn().mockResolvedValue(connection),
+      decryptJson: jest.fn().mockReturnValue({ ...creds, accessToken: 'shpat_live' }),
+      markConnected,
+      noteLastError,
+      setBootResyncError,
+      recordAuthFailure,
+      markError,
+    })
+    const state = buildOAuthState({
+      tenantId: 'tenant_1',
+      connectionId: 'conn_1',
+      nonce: 'nonce-1',
+      secret: SECRET,
+    })
+    const query: Record<string, string> = { shop, code: 'code', state, timestamp: '1' }
+    query.hmac = signQuery(query, creds.clientSecret)
+
+    const fetchMock = jest.fn(async (url: string) => {
+      if (String(url).includes('/admin/oauth/access_token')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({ access_token: 'shpat_live', scope: 'read_orders' }),
+        }
+      }
+      return {
+        ok: false,
+        status: 403,
+        headers: new Headers({ 'x-request-id': 'rid-oauth-403' }),
+        text: async () =>
+          JSON.stringify({
+            errors: 'This app is not approved to access protected customer data',
+          }),
+        json: async () => ({
+          errors: 'This app is not approved to access protected customer data',
+        }),
+      }
+    })
+    const prev = globalThis.fetch
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+    try {
+      const result = await adapter.handleOAuthCallback(query)
+      expect(result.connection.status).toBe('CONNECTED')
+      expect(result.webhookWarning).toMatch(/Shopify 403/)
+      expect(result.webhookWarning).toMatch(/protected customer data/)
+      expect(result.webhookWarning).toMatch(/x-request-id=rid-oauth-403/)
+      expect(result.webhookWarning).not.toMatch(/shpat_live/)
+      expect(markConnected).toHaveBeenCalled()
+      expect(markError).not.toHaveBeenCalled()
+      expect(recordAuthFailure).not.toHaveBeenCalled()
+      expect(noteLastError).toHaveBeenCalled()
+      expect(setBootResyncError).toHaveBeenCalled()
+    } finally {
+      globalThis.fetch = prev
+    }
   })
 
   it('verifyShopifyOAuthQuery accepte un HMAC valide', () => {

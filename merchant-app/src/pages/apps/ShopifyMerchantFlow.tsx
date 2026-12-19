@@ -14,6 +14,7 @@ import {
   cancelConnectionRequest,
   createConnectionRequest,
   reauthorizeShopifyConnection,
+  reregisterShopifyWebhooks,
   syncAppConnection,
   type ConnectionRequestView,
   type MerchantConnectionCard,
@@ -62,6 +63,7 @@ export function ShopifyMerchantFlow({
   const [busy, setBusy] = useState(false)
   const [addingAnother, setAddingAnother] = useState(false)
   const addFromQuery = searchParams.get('add') === '1'
+  const webhooksWarn = searchParams.get('webhooks') === 'warn'
   const showAddAnotherForm = addingAnother || addFromQuery
   const active = stepIndex(view.state)
   const stepError = view.state === 'ERROR'
@@ -106,6 +108,11 @@ export function ShopifyMerchantFlow({
 
   return (
     <div className="space-y-5">
+      {webhooksWarn ? (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-body-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {t('apps.flow.shopify.webhooksWarn')}
+        </p>
+      ) : null}
       {showStepper ? <Stepper active={active} error={stepError} /> : null}
 
       {view.state === 'NOT_REQUESTED' ? (
@@ -357,6 +364,23 @@ export function StoreCard({
 
       {manageApps ? (
         <div className="flex flex-wrap items-center gap-2">
+          {store.webhookWarning ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              loading={busy}
+              onClick={() => {
+                setBusy(true)
+                reregisterShopifyWebhooks(token, store.id)
+                  .then(() => onChanged())
+                  .catch((err: Error) => onError(err.message))
+                  .finally(() => setBusy(false))
+              }}
+            >
+              {t('apps.flow.shopify.retryWebhooks')}
+            </Button>
+          ) : null}
           {store.needsReconnect || store.status === 'DISCONNECTED' ? (
             <Button
               type="button"

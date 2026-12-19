@@ -60,6 +60,7 @@ import {
 } from './shopify-scopes'
 import { ShopifyLogoSyncService } from './shopify-logo-sync.service'
 import { getExternalWebhookMutationBlockReason } from '../../../common/external-webhook-guard'
+import { readShopifyErrorResponse } from './shopify-http-error'
 import {
   isBenignWebhookAlreadyTaken,
   planShopifyWebhookSync,
@@ -613,7 +614,11 @@ export class ShopifyAdapter implements AppAdapter {
         code,
       }),
     })
-    if (!tokenRes.ok) throw new BadRequestException(apiMessage('apps.shopifyTokenExchangeFailed'))
+    if (!tokenRes.ok) {
+      const detail = await readShopifyErrorResponse(tokenRes, 'oauthAccessToken')
+      this.logger.error(`Shopify ${detail.message}`)
+      throw new BadRequestException(apiMessage('apps.shopifyTokenExchangeFailed'))
+    }
     const tokenJson = (await tokenRes.json()) as { access_token?: string; scope?: string }
     if (!tokenJson.access_token) throw new BadRequestException(apiMessage('apps.accessTokenMissing'))
 
@@ -638,7 +643,27 @@ export class ShopifyAdapter implements AppAdapter {
       },
     })
 
-    await this.registerWebhooks(updated)
+    // Token is already persisted + CONNECTED. Webhook registration must not undo that.
+    let webhookWarning: string | undefined
+    try {
+      const registered = await this.registerWebhooksDetailed(updated)
+      if (!registered.results.every((r) => r.ok)) {
+        webhookWarning =
+          registered.results
+            .filter((r) => !r.ok)
+            .map((r) => `${r.topic}: ${r.errors.join('; ') || 'échec'}`)
+            .join(' | ') || 'Webhook registration failed'
+        await this.connections.noteLastError(updated.id, webhookWarning).catch(() => undefined)
+        await this.connections.setBootResyncError(updated.id, webhookWarning).catch(() => undefined)
+      } else {
+        await this.connections.setBootResyncError(updated.id, null).catch(() => undefined)
+      }
+    } catch (err) {
+      webhookWarning = err instanceof Error ? err.message : String(err)
+      this.logger.warn(`registerWebhooks after OAuth: ${webhookWarning}`)
+      await this.connections.noteLastError(updated.id, webhookWarning).catch(() => undefined)
+      await this.connections.setBootResyncError(updated.id, webhookWarning).catch(() => undefined)
+    }
     // Fire-and-forget: Brand / theme / favicon → Tenant.logoUrl (manual Entreprise still wins).
     void this.logoSync?.refreshForConnection(updated).catch((err) => {
       this.logger.warn(
@@ -655,12 +680,21 @@ export class ShopifyAdapter implements AppAdapter {
           scopesSyncedAt: new Date().toISOString(),
         },
       })
-      return { connection: withScopes }
+      // markConnected clears lastError — restore the webhook warning so admin/merchant still see it.
+      if (webhookWarning) {
+        await this.connections.noteLastError(updated.id, webhookWarning).catch(() => undefined)
+        await this.connections.setBootResyncError(updated.id, webhookWarning).catch(() => undefined)
+      }
+      return { connection: withScopes, webhookWarning }
     } catch (err) {
       this.logger.warn(
         `fetchGrantedScopes after OAuth: ${err instanceof Error ? err.message : String(err)}`,
       )
-      return { connection: updated }
+      if (webhookWarning) {
+        await this.connections.noteLastError(updated.id, webhookWarning).catch(() => undefined)
+        await this.connections.setBootResyncError(updated.id, webhookWarning).catch(() => undefined)
+      }
+      return { connection: updated, webhookWarning }
     }
   }
 
@@ -859,13 +893,16 @@ export class ShopifyAdapter implements AppAdapter {
     try {
       listed = await this.listWebhookSubscriptions(connection)
     } catch (err) {
-      if (isProviderAuthError(err)) {
-        await this.connections.recordAuthFailure(connection.id, err.message)
+      const message = err instanceof Error ? err.message : String(err)
+      if (isProviderAuthError(err) && err.statusCode === 401) {
+        await this.connections.recordAuthFailure(connection.id, message)
+        await this.connections.setBootResyncError(connection.id, message)
         throw err
       }
-      const message = err instanceof Error ? err.message : String(err)
       this.logger.warn(`Shopify listWebhookSubscriptions: ${message}`)
-      await this.connections.markError(connection.id, message)
+      await this.connections.noteLastError(connection.id, message)
+      await this.connections.setBootResyncError(connection.id, message)
+      if (isProviderAuthError(err)) throw err
       return {
         callbackUrl,
         results: SHOPIFY_WEBHOOK_TOPICS.map((topic) => ({ topic, ok: false, errors: [message] })),
@@ -965,7 +1002,12 @@ export class ShopifyAdapter implements AppAdapter {
         results.push({ topic: action.topic, ok: true, errors: [], action: 'create' })
       } catch (err) {
         if (isProviderAuthError(err)) {
-          await this.connections.recordAuthFailure(connection.id, err.message)
+          if (err.statusCode === 401) {
+            await this.connections.recordAuthFailure(connection.id, err.message)
+          } else {
+            await this.connections.noteLastError(connection.id, err.message)
+          }
+          await this.connections.setBootResyncError(connection.id, err.message)
           throw err
         }
         const message = err instanceof Error ? err.message : String(err)
@@ -997,9 +1039,11 @@ export class ShopifyAdapter implements AppAdapter {
         .map((r) => `${r.topic}: ${r.errors.join('; ') || 'échec'}`)
         .join(' | ')
         .slice(0, 2000)
-      await this.connections.markError(connection.id, summary)
+      await this.connections.noteLastError(connection.id, summary)
+      await this.connections.setBootResyncError(connection.id, summary)
     } else {
       await this.connections.setLastRegisteredCallbackUrl(connection.id, callbackUrl)
+      await this.connections.setBootResyncError(connection.id, null)
       const current = await this.connections.getById(connection.id)
       if (
         current &&
@@ -1181,7 +1225,11 @@ export class ShopifyAdapter implements AppAdapter {
       })
     } catch (err) {
       if (isProviderAuthError(err)) {
-        await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
+        if (err.statusCode === 401) {
+          await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
+        } else {
+          await this.connections.noteLastError(connection.id, err.message).catch(() => undefined)
+        }
         throw err
       }
       // CredentialsUndecryptableError already has the reconnect message — keep it.

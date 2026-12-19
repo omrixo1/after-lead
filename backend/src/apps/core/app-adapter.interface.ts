@@ -111,6 +111,8 @@ export type ConnectResult = {
   connection: AppConnection
   /** URL OAuth à ouvrir côté client si authType=oauth */
   redirectUrl?: string
+  /** Token enregistré, webhooks en échec — le callback redirige avec un avertissement. */
+  webhookWarning?: string
 }
 
 export type WebhookEventMeta = {

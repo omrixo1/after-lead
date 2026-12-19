@@ -18,6 +18,7 @@ export type PublicAppConnection = {
   lastWebhookAt: Date | null
   lastReconciledAt: Date | null
   lastError: string | null
+  lastBootResyncError: string | null
   authFailureCount: number
   settings: unknown
   createdAt: Date
@@ -41,6 +42,7 @@ type ConnectionLike = {
   lastWebhookAt?: Date | null
   lastReconciledAt?: Date | null
   lastError: string | null
+  lastBootResyncError?: string | null
   authFailureCount?: number
   settings?: unknown
   createdAt: Date
@@ -65,6 +67,7 @@ export function serializeConnection(row: ConnectionLike): PublicAppConnection {
     lastWebhookAt: row.lastWebhookAt ?? null,
     lastReconciledAt: row.lastReconciledAt ?? null,
     lastError: row.lastError,
+    lastBootResyncError: row.lastBootResyncError ?? null,
     authFailureCount: row.authFailureCount ?? 0,
     settings: sanitizeSettings(row.settings),
     createdAt: row.createdAt,

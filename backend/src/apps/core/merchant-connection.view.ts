@@ -25,6 +25,8 @@ export type MerchantConnectionCard = {
   productsSynced: number
   /** Token Shopify invalide (401) → bouton Reconnecter. */
   needsReconnect: boolean
+  lastError: string | null
+  webhookWarning: string | null
 }
 
 const SILENT_MS = 15 * 60_000
@@ -50,11 +52,20 @@ function isAuthInvalid(row: {
 }): boolean {
   if ((row.authFailureCount ?? 0) >= 1) return true
   const err = (row.lastError ?? '').toLowerCase()
+  if (/webhook|403/.test(err) && !/401|invalid.?token|revoked/.test(err)) return false
   return (
     row.status === 'ERROR' &&
     (/401|unauthorized|invalid.?token|revoked|access.?denied|oauth/.test(err) ||
       err.includes('ré-autor'))
   )
+}
+
+function webhookWarningOf(row: { lastError: string | null; lastBootResyncError?: string | null }): string | null {
+  const boot = row.lastBootResyncError?.trim()
+  if (boot) return boot
+  const err = row.lastError?.trim() ?? ''
+  if (err && /webhook|shopify 403|protected customer|missing scope/i.test(err)) return err
+  return null
 }
 
 function isWebhookSilent(row: {
@@ -85,6 +96,7 @@ export function buildMerchantConnectionCard(
     lastWebhookAt?: Date | null
     lastReconciledAt?: Date | null
     lastError: string | null
+    lastBootResyncError?: string | null
     authFailureCount?: number | null
     settings?: unknown
   },
@@ -99,6 +111,7 @@ export function buildMerchantConnectionCard(
   const needsReconnect = row.status === 'DISCONNECTED' || isAuthInvalid(row)
   const scopesIssue = shopifyScopesNeedUpdate(row.settings)
   const silent = isWebhookSilent(row)
+  const webhookWarning = webhookWarningOf(row)
 
   let health: MerchantConnectionHealth
   let displayStatus: MerchantDisplayStatus
@@ -108,12 +121,18 @@ export function buildMerchantConnectionCard(
     health = 'disconnected'
     displayStatus = 'disconnected'
     healthMessage = 'Boutique déconnectée — reconnectez pour reprendre les commandes.'
-  } else if (row.status === 'ERROR' || needsReconnect || scopesIssue) {
+  } else if (needsReconnect) {
     health = 'action_required'
     displayStatus = 'action_required'
-    healthMessage = needsReconnect
-      ? 'Connexion à renouveler — reconnectez la boutique pour reprendre.'
-      : 'Une action est requise sur cette boutique. Notre équipe peut aussi vous aider.'
+    healthMessage = 'Connexion à renouveler — reconnectez la boutique pour reprendre.'
+  } else if (webhookWarning && row.status === 'CONNECTED') {
+    health = 'action_required'
+    displayStatus = 'action_required'
+    healthMessage = `Boutique connectée, mais les notifications Shopify n’ont pas pu être activées. ${webhookWarning}`
+  } else if (row.status === 'ERROR' || scopesIssue) {
+    health = 'action_required'
+    displayStatus = 'action_required'
+    healthMessage = 'Une action est requise sur cette boutique. Notre équipe peut aussi vous aider.'
   } else if (silent) {
     health = 'sync_slow'
     displayStatus = 'sync_late'
@@ -142,5 +161,7 @@ export function buildMerchantConnectionCard(
     ordersTotal: counts.ordersTotal,
     productsSynced: counts.productsSynced,
     needsReconnect,
+    lastError: row.lastError,
+    webhookWarning,
   }
 }

@@ -11,6 +11,7 @@ import type { Response } from 'express'
 import { formatApiText, isApiMessageCode, type ApiMessageCode, type ApiMessageParams } from '@afterlead/shared'
 
 import { isDbUnavailableError } from '../../prisma/db-url'
+import { isShopifyPublicBrowserPath, shopifyPublicErrorHtml } from '../../apps/core/shopify-public-html'
 import {
   getRequestId,
   type RequestWithId,
@@ -177,6 +178,10 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     }
     if (status === HttpStatus.SERVICE_UNAVAILABLE && retryAfter != null) {
       response.setHeader('Retry-After', String(retryAfter))
+    }
+    if (isShopifyPublicBrowserPath(request.url) || isShopifyPublicBrowserPath(request.originalUrl)) {
+      response.status(status).type('html').send(shopifyPublicErrorHtml(message, status, 'Connexion Shopify'))
+      return
     }
     response.status(status).json(payload)
   }

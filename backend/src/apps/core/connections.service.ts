@@ -54,6 +54,7 @@ export class ConnectionsService {
         lastWebhookAt: true,
         lastReconciledAt: true,
         lastError: true,
+        lastBootResyncError: true,
         authFailureCount: true,
         settings: true,
         createdAt: true,
@@ -281,7 +282,11 @@ export class ConnectionsService {
       where: { provider: 'shopify', status: 'CONNECTED' },
       orderBy: { updatedAt: 'asc' },
     })
-    return rows.filter((c) => c.lastRegisteredCallbackUrl !== expectedUrlFor(c))
+    return rows.filter(
+      (c) =>
+        c.lastRegisteredCallbackUrl !== expectedUrlFor(c) ||
+        Boolean(c.lastBootResyncError),
+    )
   }
 
   async setDisconnected(connectionId: string) {

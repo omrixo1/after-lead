@@ -39,6 +39,7 @@ import { PublicApiUrlService } from './core/public-api-url.service'
 import { ReconcileService } from './core/reconcile.service'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
 import { resolveShopifyScopesCsv } from './providers/shopify/shopify-scopes'
+import { shopifyPublicErrorHtml } from './core/shopify-public-html'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -138,6 +139,25 @@ export class AppsController {
     }
     const result = await adapter.migrateToConnectionWebhooks(connection)
     return { callbackUrl: result.callbackUrl, ok: result.results.every((r) => r.ok), results: result.results }
+  }
+
+  /** Réessaie l’enregistrement des webhooks Shopify (marchand Intégrations). */
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...MANAGE_APPS)
+  @Post('connections/:id/webhooks/reregister')
+  async reregisterWebhooks(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const connection = await this.connections.getOwned(tenantId, id)
+    if (connection.provider !== 'shopify') {
+      throw new BadRequestException(apiMessage('apps.webhookReregisterShopifyOnly'))
+    }
+    const adapter = this.registry.get('shopify') as ShopifyAdapter
+    const registered = await adapter.registerWebhooksDetailed(connection)
+    return {
+      callbackUrl: registered.callbackUrl,
+      ok: registered.results.every((r) => r.ok),
+      results: registered.results,
+    }
   }
 
   /** Test réel : tente une synchronisation et renvoie l’état résultant. */
@@ -333,7 +353,7 @@ export class AppsController {
     const result = await adapter.beginInstallFromShopifyQuery(query)
     if ('error' in result) {
       const status = result.status
-      res.status(status).type('html').send(shopifyInstallErrorHtml(result.error, status))
+      res.status(status).type('html').send(shopifyPublicErrorHtml(result.error, status))
       return
     }
     return res.redirect(result.authorizeUrl)
@@ -347,7 +367,7 @@ export class AppsController {
   async shopifyStartFromToken(@Param('requestToken') requestToken: string, @Res() res: Response) {
     const result = await this.connectionRequests.beginInstallFromStableToken(requestToken)
     if ('error' in result) {
-      res.status(result.status).type('html').send(shopifyInstallErrorHtml(result.error, result.status))
+      res.status(result.status).type('html').send(shopifyPublicErrorHtml(result.error, result.status))
       return
     }
     return res.redirect(result.authorizeUrl)
@@ -378,56 +398,63 @@ export class AppsController {
   async shopifyCallback(@Query() query: Record<string, string>, @Res() res: Response) {
     const adapter = this.registry.get('shopify') as ShopifyAdapter
     if (!adapter.handleOAuthCallback) {
-      return res.status(400).send('OAuth non supporté')
+      return res.status(400).type('html').send(shopifyPublicErrorHtml('OAuth non supporté', 400, 'Connexion Shopify'))
     }
-    const result = await adapter.handleOAuthCallback(query)
-    await this.connectionRequests.completeForConnection(result.connection.id)
-    // The new store's Boutique + SalesChannel exist as soon as it connects (not only at its first order),
-    // so the store menu swaps « En attente de connexion » for the brand right away.
-    await this.salesChannels
-      ?.resolveForConnection(this.prisma, result.connection.tenantId, result.connection.id)
-      .catch((err) => {
+    try {
+      const result = await adapter.handleOAuthCallback(query)
+      try {
+        await this.connectionRequests.completeForConnection(result.connection.id)
+      } catch (err) {
         this.logger.warn(
-          `boutique for connection ${result.connection.id}: ${err instanceof Error ? err.message : String(err)}`,
+          `completeForConnection ${result.connection.id}: ${err instanceof Error ? err.message : String(err)}`,
         )
-      })
-    const settings = (result.connection.settings as Record<string, unknown> | null) ?? {}
-    const path =
-      typeof settings.frontendPath === 'string' && settings.frontendPath.startsWith('/')
-        ? settings.frontendPath
-        : '/app/settings/canaux'
-    const isMerchantPath = path.startsWith('/app/')
-    const front = (
-      isMerchantPath
-        ? process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || process.env.FRONTEND_PUBLIC_URL
-        : process.env.ADMIN_PUBLIC_URL || process.env.FRONTEND_URL || process.env.PUBLIC_APP_URL
-    )
-      ?.replace(/\/$/, '') || (isMerchantPath ? 'http://localhost:3003' : 'http://localhost:3004')
-    return res.redirect(`${front}${path}?connected=1`)
+      }
+      // The new store's Boutique + SalesChannel exist as soon as it connects (not only at its first order),
+      // so the store menu swaps « En attente de connexion » for the brand right away.
+      await this.salesChannels
+        ?.resolveForConnection(this.prisma, result.connection.tenantId, result.connection.id)
+        .catch((err) => {
+          this.logger.warn(
+            `boutique for connection ${result.connection.id}: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        })
+      const settings = (result.connection.settings as Record<string, unknown> | null) ?? {}
+      const path =
+        typeof settings.frontendPath === 'string' && settings.frontendPath.startsWith('/')
+          ? settings.frontendPath
+          : '/app/settings/canaux'
+      const isMerchantPath = path.startsWith('/app/')
+      const front = (
+        isMerchantPath
+          ? process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || process.env.FRONTEND_PUBLIC_URL
+          : process.env.ADMIN_PUBLIC_URL || process.env.FRONTEND_URL || process.env.PUBLIC_APP_URL
+      )
+        ?.replace(/\/$/, '') || (isMerchantPath ? 'http://localhost:3003' : 'http://localhost:3004')
+      const warn = result.webhookWarning ? '&webhooks=warn' : ''
+      const dest = isMerchantPath ? '/app/settings/integrations/p/shopify' : path
+      return res.redirect(`${front}${dest}?connected=1${warn}`)
+    } catch (err) {
+      const status =
+        err && typeof err === 'object' && 'getStatus' in err && typeof (err as { getStatus: () => number }).getStatus === 'function'
+          ? (err as { getStatus: () => number }).getStatus()
+          : 400
+      const raw =
+        err && typeof err === 'object' && 'getResponse' in err
+          ? (err as { getResponse: () => unknown }).getResponse()
+          : err instanceof Error
+            ? err.message
+            : 'Connexion Shopify impossible'
+      const message =
+        typeof raw === 'string'
+          ? raw
+          : raw && typeof raw === 'object' && 'message' in raw
+            ? String((raw as { message: unknown }).message)
+            : 'Connexion Shopify impossible'
+      this.logger.warn(`shopify callback: ${message}`)
+      return res
+        .status(status >= 400 && status < 600 ? status : 400)
+        .type('html')
+        .send(shopifyPublicErrorHtml(message, status, 'Connexion Shopify'))
+    }
   }
-}
-
-function shopifyInstallErrorHtml(message: string, status: number): string {
-  const title =
-    status === 410
-      ? 'Lien expiré'
-      : status === 404
-        ? 'Boutique non enregistrée'
-        : status === 401
-          ? 'HMAC invalide'
-          : status === 409
-            ? 'Installation indisponible'
-            : 'Installation Shopify'
-  const safe = message
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-  return `<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"/><title>${title}</title>
-<style>
-body{font-family:ui-sans-serif,system-ui,sans-serif;background:#f7f7f7;color:#1a1a1a;margin:0;padding:48px 24px}
-main{max-width:520px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:28px 24px}
-h1{font-size:18px;margin:0 0 8px}p{font-size:14px;line-height:1.5;color:#525252;margin:0}
-</style></head><body><main><h1>${title}</h1><p>${safe}</p></main></body></html>`
 }

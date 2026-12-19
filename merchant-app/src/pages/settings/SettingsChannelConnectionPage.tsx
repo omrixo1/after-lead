@@ -35,6 +35,7 @@ import {
   disconnectAppConnection,
   fetchProviderRequest,
   reauthorizeShopifyConnection,
+  reregisterShopifyWebhooks,
   syncAppConnection,
   type ConnectionRequestView,
 } from '@/lib/apps-api'
@@ -630,6 +631,23 @@ export function SettingsChannelConnectionPage() {
                 <p className="mt-3 text-body-sm text-neutral-400">
                   {t('channelsUi.conn.lastError', { error: connection.lastError })}
                 </p>
+              ) : null}
+              {channel.integration === 'shopify' &&
+              (connection.health !== 'ok' || connection.lastError) ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => {
+                    if (!token) return
+                    void reregisterShopifyWebhooks(token, connection.id)
+                      .then(() => load())
+                      .catch((e: Error) => showError(e.message))
+                  }}
+                >
+                  {t('channelsUi.conn.retryWebhooks')}
+                </Button>
               ) : null}
             </Card>
           ) : null}

@@ -62,6 +62,8 @@ export type MerchantConnectionCard = {
   ordersTotal: number
   productsSynced: number
   needsReconnect: boolean
+  lastError?: string | null
+  webhookWarning?: string | null
 }
 
 export type ShopifyStatus = {
@@ -267,4 +269,11 @@ export function migrateShopifyWebhooks(token: string, connectionId: string) {
     token,
     method: 'POST',
   })
+}
+
+export function reregisterShopifyWebhooks(token: string, connectionId: string) {
+  return apiFetch<{ callbackUrl: string; ok: boolean }>(
+    `/apps/connections/${connectionId}/webhooks/reregister`,
+    { token, method: 'POST' },
+  )
 }
