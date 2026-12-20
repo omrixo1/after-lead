@@ -182,6 +182,7 @@ export class ProductsService {
     lowStock?: boolean
     outOfStock?: boolean
     unmapped?: boolean
+    missingSku?: boolean
     connectionId?: string
     boutiqueId?: string
     categoryId?: string
@@ -233,6 +234,20 @@ export class ProductsService {
                 variants: {
                   some: {
                     mappings: { none: { active: true } },
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+      ...(args.missingSku
+        ? {
+            AND: [
+              {
+                variants: {
+                  some: {
+                    isQuantityOffer: false,
+                    OR: [{ sku: null }, { sku: '' }],
                   },
                 },
               },
@@ -640,6 +655,7 @@ export class ProductsService {
       lowStock,
       outOfStock: available != null && available <= 0,
       untrackedCount: untracked,
+      missingSku: variants.some((v) => !v.isQuantityOffer && !String(v.sku ?? '').trim()),
       /** Quantity offers of this product (catalog badge "Offres ×2 ×3"). */
       offerCount: offers,
       offerQuantities: [
@@ -1832,8 +1848,10 @@ export class ProductsService {
     let lowStock = 0
     let outOfStock = 0
     let inStock = 0
-    const trackedProductIds = new Set<string>()
+    let untracked = 0
+    const productIds = new Set<string>()
     for (const v of variants) {
+      productIds.add(v.productId)
       const mappedToMaster =
         !channelMode ||
         !masterConnectionId ||
@@ -1843,8 +1861,10 @@ export class ProductsService {
         hasLocalLevel: v.levels.length > 0,
         mappedToMaster,
       })
-      if (!inventoryTracked) continue
-      trackedProductIds.add(v.productId)
+      if (!inventoryTracked) {
+        untracked += 1
+        continue
+      }
       const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))
       const onHand = summed.onHand
       const available = summed.available
@@ -1872,7 +1892,8 @@ export class ProductsService {
       lowStock,
       outOfStock,
       inStock,
-      trackedProducts: trackedProductIds.size,
+      trackedProducts: productIds.size,
+      untracked,
       awaitingStockOrders,
     }
   }

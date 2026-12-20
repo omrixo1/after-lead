@@ -198,6 +198,27 @@ describe('AddressCard', () => {
     expect(onSave).toHaveBeenCalledWith({ shippingGov: 'Sfax', shippingCity: '' })
   })
 
+  it('order drawer: missing délégation stays closed, warning row + Compléter opens the editor', () => {
+    const onSave = vi.fn<(patch: Partial<AddressValue>) => void>()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    act(() => {
+      createRoot(host).render(
+        <AddressCard
+          value={{ ...complete, shippingCity: '' }}
+          onSave={onSave}
+          requireDelegation
+          autoOpenMissing={false}
+        />,
+      )
+    })
+    expect($('address-card')!.dataset.incomplete).toBe('true')
+    expect($('address-missing')!.textContent).toContain('address.missing.delegation')
+    expect($('address-fields')).toBeNull()
+    act(() => ($('address-complete') as HTMLButtonElement).click())
+    expect($('address-fields')).not.toBeNull()
+  })
+
   it('missing délégation (required) → orange card, editor already open on the délégation', () => {
     mount({ ...complete, shippingCity: '' })
     expect($('address-card')!.dataset.incomplete).toBe('true')

@@ -202,7 +202,7 @@ export function HomePage() {
     () =>
       series.map((d) => ({
         day: d.day,
-        orders: d.confirmed + d.pending + d.cancelled + d.delivered,
+        orders: d.confirmed + d.pending + (d.awaitingStock ?? 0) + d.cancelled + d.delivered,
       })),
     [series],
   )
@@ -213,7 +213,7 @@ export function HomePage() {
   const seriesRows = series as unknown as Array<Record<string, unknown>>
   const orderSeriesDefs: ChartSeriesDef[] = useMemo(
     () =>
-      (['confirmed', 'delivered', 'pending', 'cancelled'] as const).map((key) => ({
+      (['confirmed', 'delivered', 'pending', 'awaitingStock', 'cancelled'] as const).map((key) => ({
         key,
         label: t(
           key === 'confirmed'
@@ -222,7 +222,9 @@ export function HomePage() {
               ? 'home.chart.delivered'
               : key === 'pending'
                 ? 'home.chart.pending'
-                : 'home.chart.cancelled',
+                : key === 'awaitingStock'
+                  ? 'home.chart.awaitingStock'
+                  : 'home.chart.cancelled',
         ),
         color: chartStatusColor(ORDER_SERIES_STATUS[key]),
       })),

@@ -17,6 +17,7 @@ type SeriesPoint = {
   day: string
   confirmed?: number
   pending?: number
+  awaitingStock?: number
   cancelled?: number
   delivered?: number
   revenue?: number
@@ -57,7 +58,7 @@ export function AnalyticsSeriesCharts({
 
   const orderSeriesDefs: ChartSeriesDef[] = useMemo(
     () =>
-      (['confirmed', 'delivered', 'pending', 'cancelled'] as const).map((key) => ({
+      (['confirmed', 'delivered', 'pending', 'awaitingStock', 'cancelled'] as const).map((key) => ({
         key,
         label: t(
           key === 'confirmed'
@@ -66,7 +67,9 @@ export function AnalyticsSeriesCharts({
               ? 'home.chart.delivered'
               : key === 'pending'
                 ? 'home.chart.pending'
-                : 'home.chart.cancelled',
+                : key === 'awaitingStock'
+                  ? 'home.chart.awaitingStock'
+                  : 'home.chart.cancelled',
         ),
         color: chartStatusColor(ORDER_SERIES_STATUS[key]),
       })),
@@ -111,6 +114,7 @@ export function AnalyticsSeriesCharts({
       Number(d.orders ?? 0) ||
       Number(d.confirmed ?? 0) +
         Number(d.pending ?? 0) +
+        Number(d.awaitingStock ?? 0) +
         Number(d.cancelled ?? 0) +
         Number(d.delivered ?? 0),
   }))

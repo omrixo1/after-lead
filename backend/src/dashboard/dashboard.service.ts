@@ -6,6 +6,7 @@ import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-s
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import { addDays, scheduleToday } from '../orders/scheduled-delivery'
 import { PrismaService } from '../prisma/prisma.service'
+import { orderSeriesBucket } from './order-series-bucket'
 import { orderToCollectMillimes, TO_COLLECT_STATUSES } from '../finance/finance-math'
 
 export type AttentionTile = { count: number; oldestAgeHours: number | null }
@@ -46,6 +47,7 @@ export type DashboardSeriesPoint = {
   ordersAmount: number
   confirmed: number
   pending: number
+  awaitingStock: number
   cancelled: number
   delivered: number
   returned: number
@@ -302,6 +304,7 @@ function emptySeriesPoint(day: string): DashboardSeriesPoint {
     ordersAmount: 0,
     confirmed: 0,
     pending: 0,
+    awaitingStock: 0,
     cancelled: 0,
     delivered: 0,
     returned: 0,
@@ -1157,21 +1160,17 @@ export class DashboardService {
     const tz = f.timeZone || DEFAULT_DASHBOARD_TZ
     const mode: 'day' | 'hour' = f.preset === 'today' ? 'hour' : 'day'
     const days = emptySeriesBuckets(from, to, f.preset, tz)
-    const isConfirmedStatus = (o: { status: OrderStatus; confirmedAt: Date | null }) =>
-      o.confirmedAt != null ||
-      SHIPPED_STATUSES.includes(o.status) ||
-      o.status === OrderStatus.CONFIRMED ||
-      o.status === OrderStatus.PACKING ||
-      o.status === OrderStatus.READY_TO_SHIP
     for (const o of orders) {
       const row = days.get(seriesBucketKey(o.createdAt, tz, mode))
       if (!row) continue
       row.orders += 1
       row.ordersAmount += Number(o.total ?? 0)
-      if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
-      else if (o.status === OrderStatus.RETURNED) row.returned += 1
-      else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
-      else if (isConfirmedStatus(o)) row.confirmed += 1
+      const bucket = orderSeriesBucket(o)
+      if (bucket === 'delivered') row.delivered += 1
+      else if (bucket === 'returned') row.returned += 1
+      else if (bucket === 'cancelled') row.cancelled += 1
+      else if (bucket === 'awaitingStock') row.awaitingStock += 1
+      else if (bucket === 'confirmed') row.confirmed += 1
       else {
         row.pending += 1
         row.other += 1
@@ -1326,12 +1325,6 @@ export class DashboardService {
     // Séries (horaire pour « today », sinon quotidienne) — buckets dans le TZ workspace.
     const tz = f.timeZone || DEFAULT_DASHBOARD_TZ
     const seriesMode: 'day' | 'hour' = f.preset === 'today' ? 'hour' : 'day'
-    const isConfirmedStatus = (o: OrderRow) =>
-      o.confirmedAt != null ||
-      SHIPPED_STATUSES.includes(o.status) ||
-      o.status === OrderStatus.CONFIRMED ||
-      o.status === OrderStatus.PACKING ||
-      o.status === OrderStatus.READY_TO_SHIP
     const days = emptySeriesBuckets(from, to, f.preset, tz)
     for (const o of orders) {
       const row = days.get(seriesBucketKey(o.createdAt, tz, seriesMode))
@@ -1339,10 +1332,12 @@ export class DashboardService {
       row.orders += 1
       row.ordersAmount += num(o.total)
       row.toCollect += orderToCollectMillimes(o) / 1000
-      if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
-      else if (o.status === OrderStatus.RETURNED) row.returned += 1
-      else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
-      else if (isConfirmedStatus(o)) row.confirmed += 1
+      const bucket = orderSeriesBucket(o)
+      if (bucket === 'delivered') row.delivered += 1
+      else if (bucket === 'returned') row.returned += 1
+      else if (bucket === 'cancelled') row.cancelled += 1
+      else if (bucket === 'awaitingStock') row.awaitingStock += 1
+      else if (bucket === 'confirmed') row.confirmed += 1
       else {
         row.pending += 1
         row.other += 1

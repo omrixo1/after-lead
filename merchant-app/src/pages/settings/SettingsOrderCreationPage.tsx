@@ -44,6 +44,8 @@ export function SettingsOrderCreationPage() {
   const [savedFee, setSavedFee] = useState('0')
   const [addFree, setAddFree] = useState(false)
   const [savedAddFree, setSavedAddFree] = useState(false)
+  const [blockNoStock, setBlockNoStock] = useState(false)
+  const [savedBlockNoStock, setSavedBlockNoStock] = useState(false)
   const [offerPct, setOfferPct] = useState<Record<number, string>>({})
   const [savedOfferPct, setSavedOfferPct] = useState<Record<number, string>>({})
   const [savingOffers, setSavingOffers] = useState(false)
@@ -71,6 +73,8 @@ export function SettingsOrderCreationPage() {
         setSavedFee(f)
         setAddFree(Boolean(settings.addShippingToFreeChannelOrders))
         setSavedAddFree(Boolean(settings.addShippingToFreeChannelOrders))
+        setBlockNoStock(Boolean(settings.blockOrdersWithoutStockBeforeConfirm))
+        setSavedBlockNoStock(Boolean(settings.blockOrdersWithoutStockBeforeConfirm))
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message)
@@ -91,7 +95,8 @@ export function SettingsOrderCreationPage() {
     [stages],
   )
 
-  const dirty = stageId !== savedStageId || fee !== savedFee || addFree !== savedAddFree
+  const dirty =
+    stageId !== savedStageId || fee !== savedFee || addFree !== savedAddFree || blockNoStock !== savedBlockNoStock
 
   const offersDirty = OFFER_DEFAULT_SIZES.some((n) => (offerPct[n] ?? '') !== (savedOfferPct[n] ?? ''))
 
@@ -137,6 +142,7 @@ export function SettingsOrderCreationPage() {
         manualOrderStageId: stageId || null,
         manualOrderShippingFee: feeValue,
         addShippingToFreeChannelOrders: addFree,
+        blockOrdersWithoutStockBeforeConfirm: blockNoStock,
       })
       const sid = settings.manualOrderStageId ?? ''
       setStageId(sid)
@@ -146,6 +152,8 @@ export function SettingsOrderCreationPage() {
       setSavedFee(f)
       setAddFree(Boolean(settings.addShippingToFreeChannelOrders))
       setSavedAddFree(Boolean(settings.addShippingToFreeChannelOrders))
+      setBlockNoStock(Boolean(settings.blockOrdersWithoutStockBeforeConfirm))
+      setSavedBlockNoStock(Boolean(settings.blockOrdersWithoutStockBeforeConfirm))
       showSuccess(t('settings.orderCreation.saved'))
     } catch (err) {
       showError(err instanceof Error ? err.message : t('common.error'))
@@ -207,6 +215,16 @@ export function SettingsOrderCreationPage() {
             tip={t('settings.orderCreation.addFreeShippingHelp')}
             checked={addFree}
             onCheckedChange={setAddFree}
+            disabled={!canManage}
+          />
+        </div>
+
+        <div className="mt-4">
+          <SettingsToggleRow
+            label={t('settings.orderCreation.blockNoStock')}
+            tip={t('settings.orderCreation.blockNoStockHelp')}
+            checked={blockNoStock}
+            onCheckedChange={setBlockNoStock}
             disabled={!canManage}
           />
         </div>

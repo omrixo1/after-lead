@@ -48,6 +48,7 @@ export type DashboardSeriesPoint = {
   ordersAmount?: number
   confirmed: number
   pending: number
+  awaitingStock?: number
   cancelled: number
   delivered: number
   returned?: number

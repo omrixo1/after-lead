@@ -951,7 +951,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
 
       <div
         data-skeleton-block="kpi"
-        className={cn('mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4', stockFilter === 'qc' && 'hidden')}
+        className={cn('mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-5', stockFilter === 'qc' && 'hidden')}
       >
         {(
           [
@@ -959,6 +959,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             { label: t('productsUi.filter.inStock'), value: stats?.inStock ?? '—', hint: null },
             { label: t('productsUi.kpi.lowStock'), value: stats?.lowStock ?? '—', hint: null },
             { label: t('productsUi.kpi.outOfStock'), value: stats?.outOfStock ?? '—', hint: null },
+            { label: t('productsUi.untracked'), value: stats?.untracked ?? '—', hint: null },
           ] as const
         ).map((k, i) => (
           <div

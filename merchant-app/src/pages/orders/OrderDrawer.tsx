@@ -1308,6 +1308,7 @@ export function OrderDrawer({
                         customerRaw={detail?.customerAddressRaw}
                         hideChrome
                         hideInlineEditButton
+                        autoOpenMissing={false}
                         requestOpenEdit={addressEditNonce}
                         className="!mt-0 !rounded-none !border-0 !bg-transparent !p-0"
                       />

@@ -117,7 +117,7 @@ import {
 } from '@/pages/products/products-ui'
 
 type ViewTab = 'all' | 'active' | 'draft' | 'archived' | 'out' | 'unlinked'
-type StockFilter = 'all' | 'low'
+type StockFilter = 'all' | 'low' | 'nosku'
 
 const PRODUCT_ROW_PX = 52
 
@@ -424,6 +424,7 @@ export function ProductsPage() {
     return {
       q: q || undefined,
       lowStock: stockFilter === 'low',
+      missingSku: stockFilter === 'nosku' || undefined,
       outOfStock: viewTab === 'out',
       unmapped: viewTab === 'unlinked' || undefined,
       connectionId: connectionId || undefined,
@@ -667,6 +668,16 @@ export function ProductsPage() {
       chips.push({
         id: 'stock',
         label: t('productsUi.kpi.lowStock'),
+        clear: () => {
+          setStockFilter('all')
+          setPage(1)
+        },
+      })
+    }
+    if (stockFilter === 'nosku') {
+      chips.push({
+        id: 'nosku',
+        label: t('productsUi.stock.noSku'),
         clear: () => {
           setStockFilter('all')
           setPage(1)
@@ -956,6 +967,11 @@ export function ProductsPage() {
                         {t('packs.badgeCount', { count: p.kitComponentCount ?? 0 })}
                       </span>
                     ) : null}
+                    {p.missingSku ? (
+                      <StatusBadge tone="caution" className="ms-1 shrink-0">
+                        {t('productsUi.stock.noSku')}
+                      </StatusBadge>
+                    ) : null}
                   </span>
                   {p.variantsCount > 1 ? (
                     <span className={cn('block truncate ps-8 text-body-sm', dt.secondary)}>
@@ -1012,7 +1028,7 @@ export function ProductsPage() {
                       !isOut && !isLow && dt.primary,
                     )}
                   >
-                    {t('productsUi.stock.inStock', { count: avail == null ? '—' : avail })}
+                    {avail == null ? t('productsUi.untracked') : t('productsUi.stock.inStock', { count: avail })}
                     {isOut ? ` · ${t('productsUi.kpi.outOfStock')}` : isLow ? ` · ${t('productsUi.stock.low')}` : ''}
                   </span>
                 )}
@@ -1141,9 +1157,9 @@ export function ProductsPage() {
                         )
                       ) : (
                         <span className={cn('text-body-sm tabular-nums', dt.nums, dt.primary)}>
-                          {v.inventoryTracked === false
+                          {v.inventoryTracked === false || v.available == null
                             ? t('productsUi.untracked')
-                            : t('productsUi.stock.inStock', { count: v.available ?? '—' })}
+                            : t('productsUi.stock.inStock', { count: v.available })}
                         </span>
                       )}
                     </DataTableCell>
@@ -1460,6 +1476,7 @@ export function ProductsPage() {
                               >
                                 <FilterSelectItem value="all">{t('productsUi.filter.all')}</FilterSelectItem>
                                 <FilterSelectItem value="low">{t('productsUi.filter.low')}</FilterSelectItem>
+                                <FilterSelectItem value="nosku">{t('productsUi.stock.noSku')}</FilterSelectItem>
                               </FilterSelect>
                               <div className="grid grid-cols-2 gap-2">
                                 <input

@@ -62,6 +62,7 @@ export type ProductListItem = {
   lowStock: boolean
   outOfStock: boolean
   untrackedCount?: number
+  missingSku?: boolean
   /** Quantity offers of the product (catalog badge « Offres ×2 ×3 »). */
   offerCount?: number
   offerQuantities?: number[]
@@ -169,6 +170,8 @@ export type InventorySettings = {
   addShippingToFreeChannelOrders?: boolean
   /** Parcel mode: allow « Confirmer » without a ready parcel (default OFF = strict). */
   allowConfirmWithoutParcel?: boolean
+  /** Block out-of-stock orders before confirmation (default OFF). */
+  blockOrdersWithoutStockBeforeConfirm?: boolean
   warehouseSelectionMode: WarehouseSelectionMode
   allowSplitShipment: boolean
   wmsEnabled?: boolean
@@ -310,6 +313,7 @@ export function patchInventorySettings(
     manualOrderShippingFee: number
     addShippingToFreeChannelOrders: boolean
     allowConfirmWithoutParcel: boolean
+    blockOrdersWithoutStockBeforeConfirm: boolean
     wmsEnabled: boolean
     wmsPackVerify: boolean
     wmsWavePicking: boolean
@@ -563,6 +567,7 @@ function productsQueryString(params?: {
   lowStock?: boolean
   outOfStock?: boolean
   unmapped?: boolean
+  missingSku?: boolean
   connectionId?: string
   boutiqueId?: string
   status?: 'ACTIVE' | 'ARCHIVED' | 'ALL' | 'DRAFT'
@@ -575,6 +580,7 @@ function productsQueryString(params?: {
   if (params?.lowStock) q.set('lowStock', '1')
   if (params?.outOfStock) q.set('outOfStock', '1')
   if (params?.unmapped) q.set('unmapped', '1')
+  if (params?.missingSku) q.set('missingSku', '1')
   if (params?.connectionId) q.set('connectionId', params.connectionId)
   if (params?.boutiqueId) q.set('boutiqueId', params.boutiqueId)
   if (params?.status) q.set('status', params.status)
@@ -1306,6 +1312,7 @@ export type StockInventoryStats = {
   awaitingStockOrders: number
   inStock?: number
   trackedProducts?: number
+  untracked?: number
 }
 
 export function fetchStockVariants(

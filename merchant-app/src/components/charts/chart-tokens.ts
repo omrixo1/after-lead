@@ -26,6 +26,9 @@ export const CHART_STATUS_COLOR: Record<string, string> = {
   delivered: 'var(--chart-status-delivered)',
   PENDING: 'var(--chart-status-pending)',
   pending: 'var(--chart-status-pending)',
+  AWAITING_STOCK: 'var(--chart-status-awaiting-stock)',
+  awaitingStock: 'var(--chart-status-awaiting-stock)',
+  AWAITING_PARCEL: 'var(--chart-status-awaiting-stock)',
   CANCELLED: 'var(--chart-status-cancelled)',
   cancelled: 'var(--chart-status-cancelled)',
   RETURNED: 'var(--chart-status-return)',
@@ -42,11 +45,12 @@ export const CHART_STATUS_COLOR: Record<string, string> = {
  * Series keys for Accueil / analytics stacked order charts.
  * Primary (Confirmées / #13acf0) first so it reads as the main series.
  */
-export const ORDER_SERIES_KEYS = ['confirmed', 'delivered', 'pending', 'cancelled'] as const
+export const ORDER_SERIES_KEYS = ['confirmed', 'delivered', 'pending', 'awaitingStock', 'cancelled'] as const
 
 export const ORDER_SERIES_STATUS: Record<(typeof ORDER_SERIES_KEYS)[number], string> = {
   confirmed: 'CONFIRMED',
   pending: 'PENDING',
+  awaitingStock: 'AWAITING_STOCK',
   cancelled: 'CANCELLED',
   delivered: 'DELIVERED',
 }

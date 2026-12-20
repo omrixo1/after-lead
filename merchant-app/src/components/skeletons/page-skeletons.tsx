@@ -840,8 +840,8 @@ export function StockInventoryBodySkeleton() {
           <Field className="h-9 w-24" />
         </div>
       </div>
-      <div {...skeletonBlockProps('kpi')} className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
+      <div {...skeletonBlockProps('kpi')} className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, i) => (
           <div
             key={i}
             className="rounded-xl border border-surface-border bg-surface-2 px-3 py-2.5 shadow-card"

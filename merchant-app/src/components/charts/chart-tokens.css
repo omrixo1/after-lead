@@ -20,6 +20,7 @@
   --chart-status-confirmed: #13acf0;
   --chart-status-delivered: #078d4e;
   --chart-status-pending: #f28c28;
+  --chart-status-awaiting-stock: #b45309;
   --chart-status-cancelled: #8a8a8a;
   --chart-status-inDelivery: #0a6ebd;
   --chart-status-return: #c55fd8;
@@ -75,6 +76,7 @@
   --chart-status-confirmed: #13acf0;
   --chart-status-delivered: #078d4e;
   --chart-status-pending: #f5a85a;
+  --chart-status-awaiting-stock: #fbbf24;
   --chart-status-cancelled: #a8a8a8;
   --chart-status-inDelivery: #8fd3f5;
   --chart-status-return: #d98aeb;

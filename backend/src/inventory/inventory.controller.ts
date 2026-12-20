@@ -1273,6 +1273,7 @@ export class InventoryController {
     @Query('lowStock') lowStock?: string,
     @Query('outOfStock') outOfStock?: string,
     @Query('unmapped') unmapped?: string,
+    @Query('missingSku') missingSku?: string,
     @Query('connectionId') connectionId?: string,
     @Query('boutiqueId') boutiqueId?: string,
     @Query('categoryId') categoryId?: string,
@@ -1288,6 +1289,7 @@ export class InventoryController {
       lowStock: lowStock === '1' || lowStock === 'true',
       outOfStock: outOfStock === '1' || outOfStock === 'true',
       unmapped: unmapped === '1' || unmapped === 'true',
+      missingSku: missingSku === '1' || missingSku === 'true',
       connectionId,
       boutiqueId: boutiqueId || undefined,
       categoryId: categoryId || undefined,
@@ -1314,6 +1316,7 @@ export class InventoryController {
     @Query('lowStock') lowStock?: string,
     @Query('outOfStock') outOfStock?: string,
     @Query('unmapped') unmapped?: string,
+    @Query('missingSku') missingSku?: string,
     @Query('connectionId') connectionId?: string,
     @Query('boutiqueId') boutiqueId?: string,
     @Query('categoryId') categoryId?: string,
@@ -1329,6 +1332,7 @@ export class InventoryController {
       lowStock: lowStock === '1' || lowStock === 'true',
       outOfStock: outOfStock === '1' || outOfStock === 'true',
       unmapped: unmapped === '1' || unmapped === 'true',
+      missingSku: missingSku === '1' || missingSku === 'true',
       connectionId,
       boutiqueId: boutiqueId || undefined,
       categoryId: categoryId || undefined,
@@ -2108,6 +2112,7 @@ export class InventoryController {
       manualOrderShippingFee: number
       addShippingToFreeChannelOrders: boolean
       allowConfirmWithoutParcel: boolean
+      blockOrdersWithoutStockBeforeConfirm: boolean
       qcAlertHours: number
       warehouseReleaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
       warehouseReleaseTimes: string[]

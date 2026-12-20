@@ -31,7 +31,8 @@ export function customerRawText(raw: string | null | undefined): string | undefi
 /**
  * Delivery address, the same everywhere: a labelled 2-line block (« Rue / adresse · Repère » then « Localité, Délégation,
  * Gouvernorat · Code postal ») with one « Modifier » button that opens every field in place. A missing required part
- * turns the card orange and opens the editor on that field. The address as the customer typed it sits underneath.
+ * turns the card orange. The order drawer keeps the editor closed and shows « Compléter » on the warning row.
+ * The address as the customer typed it sits underneath.
  * The confirmation screen has its own card (`ConfirmationAddressCard`: place search, auto-save).
  */
 export function AddressCard({
@@ -189,7 +190,18 @@ export function AddressCard({
               {missingText}
             </span>
           ) : null}
-          {canEdit && !editing && !hideInlineEditButton ? (
+          {canEdit && !editing && missingText ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="ms-auto h-7 px-2 text-xs"
+              data-testid="address-complete"
+              onClick={open}
+            >
+              {t('address.completeAction')}
+            </Button>
+          ) : canEdit && !editing && !hideInlineEditButton ? (
             <Button
               type="button"
               variant="ghost"
