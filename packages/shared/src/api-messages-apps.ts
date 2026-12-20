@@ -205,6 +205,16 @@ export const APPS_API_MESSAGES = {
     en: 'Invalid Shopify shop domain',
     ar: 'نطاق متجر Shopify غير صالح',
   },
+  'apps.shopAlreadyInWorkspace': {
+    fr: 'Cette boutique est déjà dans cet espace. Utilisez Reconnecter si elle est déconnectée.',
+    en: 'This store is already in this workspace. Use Reconnect if it is disconnected.',
+    ar: 'هذا المتجر موجود بالفعل في مساحة العمل. استخدم إعادة الربط إذا كان مفصولاً.',
+  },
+  'apps.shopLookalike': {
+    fr: 'Le domaine {entered} ressemble à {existing} (0 / o). Vérifiez le domaine avant de continuer.',
+    en: 'The domain {entered} looks like {existing} (0 / o). Check the domain before continuing.',
+    ar: 'النطاق {entered} يشبه {existing} (0 / o). تحقق من النطاق قبل المتابعة.',
+  },
   'apps.requestsShopifyOnly': {
     fr: 'Les demandes ne s’appliquent qu’à Shopify',
     en: 'Requests only apply to Shopify',
@@ -219,6 +229,16 @@ export const APPS_API_MESSAGES = {
     fr: 'Cette boutique est déjà connectée',
     en: 'This shop is already connected',
     ar: 'هذا المتجر متصل بالفعل',
+  },
+  'apps.connectionHasOrders': {
+    fr: 'Cette boutique a des commandes : déconnectez-la plutôt que de la supprimer.',
+    en: 'This store has orders: disconnect it instead of deleting it.',
+    ar: 'لهذا المتجر طلبات: افصله بدل حذفه.',
+  },
+  'apps.connectionChannelIsDefault': {
+    fr: 'Le canal de cette boutique est le canal par défaut. Choisissez un autre canal par défaut d’abord.',
+    en: 'This store’s channel is the default channel. Choose another default channel first.',
+    ar: 'قناة هذا المتجر هي القناة الافتراضية. اختر قناة افتراضية أخرى أولاً.',
   },
   'apps.requestAlreadyPending': {
     fr: 'Une demande est déjà en cours pour cette boutique',

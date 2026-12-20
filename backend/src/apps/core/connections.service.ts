@@ -319,6 +319,81 @@ export class ConnectionsService {
     return serializeConnection(row)
   }
 
+  /**
+   * Suppression définitive d’une connexion jamais utilisée (0 commande).
+   * Nettoie demandes, canal vide, mappings et receipts (cascade connexion).
+   */
+  async purgeUnusedConnection(
+    tenantId: string,
+    connectionId: string,
+    audit: { description: string; userId?: string | null },
+  ) {
+    const connection = await this.getOwned(tenantId, connectionId)
+    const orderCount = await this.prisma.order.count({
+      where: { tenantId, connectionId },
+    })
+    if (orderCount > 0) {
+      throw new ConflictException(apiMessage('apps.connectionHasOrders'))
+    }
+
+    const channel = await this.prisma.salesChannel.findFirst({
+      where: { tenantId, connectionId },
+    })
+    if (channel) {
+      const channelOrders = await this.prisma.order.count({
+        where: { tenantId, salesChannelId: channel.id },
+      })
+      if (channelOrders > 0) {
+        throw new ConflictException(apiMessage('apps.connectionHasOrders'))
+      }
+      if (channel.isDefault) {
+        throw new BadRequestException(apiMessage('apps.connectionChannelIsDefault'))
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.connectionRequest.deleteMany({
+        where: {
+          tenantId,
+          OR: [
+            { connectionId },
+            {
+              provider: connection.provider,
+              externalAccountId: connection.externalAccountId,
+            },
+          ],
+        },
+      })
+      if (channel) {
+        await tx.salesChannel.delete({ where: { id: channel.id } })
+      }
+      await tx.appConnection.delete({ where: { id: connectionId } })
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: audit.userId ?? null,
+          actorUserId: audit.userId ?? null,
+          action: 'shopify.connection.deleted',
+          description: audit.description,
+          entityType: 'AppConnection',
+          entityId: connectionId,
+          targetType: 'AppConnection',
+          targetId: connectionId,
+          entityRef: connection.externalAccountId,
+          category: 'integrations',
+          metadata: {
+            provider: connection.provider,
+            shop: connection.externalAccountId,
+            previousStatus: connection.status,
+            channelId: channel?.id ?? null,
+          },
+        },
+      })
+    })
+
+    return { ok: true as const, id: connectionId, shop: connection.externalAccountId }
+  }
+
   async markReconciled(connectionId: string, at: Date) {
     const row = await this.prisma.appConnection.findUnique({
       where: { id: connectionId },

@@ -281,17 +281,24 @@ export class AppsController {
     @Req() req: AuthedRequest,
     @Param('id') id: string,
     @Query('force') force?: string,
+    @Query('purge') purge?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const connection = await this.connections.getOwned(tenantId, id)
     // Garde « comme les canaux » : si la connexion est utilisée, on
     // explique et on laisse le choix explicite (?force=true).
-    if (force !== 'true') {
+    if (purge !== 'true' && force !== 'true') {
       const block = await this.integrations.disconnectBlockReason(tenantId, id)
       if (block) throw new ConflictException(block)
     }
     const adapter = this.registry.get(connection.provider)
     await adapter.disconnect(connection)
+    if (purge === 'true') {
+      return this.connections.purgeUnusedConnection(tenantId, connection.id, {
+        description: `shopify.connection.deleted (${connection.externalAccountId})`,
+        userId: req.user.sub,
+      })
+    }
     return this.connections.setDisconnected(connection.id)
   }
 
