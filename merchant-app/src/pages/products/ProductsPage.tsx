@@ -972,6 +972,11 @@ export function ProductsPage() {
                         {t('productsUi.stock.noSku')}
                       </StatusBadge>
                     ) : null}
+                    {p.negativeStock || (avail != null && avail < 0) ? (
+                      <StatusBadge tone="critical" className="ms-1 shrink-0">
+                        {t('productsUi.stock.negative')}
+                      </StatusBadge>
+                    ) : null}
                   </span>
                   {p.variantsCount > 1 ? (
                     <span className={cn('block truncate ps-8 text-body-sm', dt.secondary)}>
@@ -1160,6 +1165,11 @@ export function ProductsPage() {
                           {v.inventoryTracked === false || v.available == null
                             ? t('productsUi.untracked')
                             : t('productsUi.stock.inStock', { count: v.available })}
+                          {v.available != null && v.available < 0 ? (
+                            <StatusBadge tone="critical" className="ms-1">
+                              {t('productsUi.stock.negative')}
+                            </StatusBadge>
+                          ) : null}
                         </span>
                       )}
                     </DataTableCell>

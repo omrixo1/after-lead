@@ -45,6 +45,12 @@ import { isGiftCardProduct, isPhysicalVariant } from './gift-card'
 import { InventorySettingsService } from './inventory-settings.service'
 import { providerWarehouseRole } from './provider-warehouse'
 import { planAllocation, type AllocPlan } from './stock-allocation'
+import {
+  readProductSellWithoutStockOverride,
+  readSellWithoutStockMode,
+  readShopifyContinueByVariant,
+  resolveSellWithoutStock,
+} from './sell-without-stock'
 import { StockLayerService } from './stock-layer.service'
 import { WarehouseSelectionService, type DemandMap } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
@@ -55,7 +61,7 @@ import { KitCandidatesService } from './kit-candidates.service'
 type Tx = Prisma.TransactionClient
 
 type CatalogVariant = Prisma.VariantGetPayload<{
-  include: { product: { select: { sellWithoutStock: true; title: true } } }
+  include: { product: { select: { id: true; sellWithoutStock: true; title: true } } }
 }>
 type DemandCatalog = {
   variantById: Map<string, CatalogVariant & { bundleComponents: Prisma.BundleComponentGetPayload<object>[] }>
@@ -100,6 +106,7 @@ export class StockService {
       addShippingToFreeChannelOrders: boolean
       allowConfirmWithoutParcel: boolean
       blockOrdersWithoutStockBeforeConfirm: boolean
+      sellWithoutStockMode: 'NEVER' | 'ALWAYS' | 'FOLLOW_SHOPIFY'
       qcAlertHours: number
       wmsEnabled: boolean
       wmsPackVerify: boolean
@@ -157,7 +164,7 @@ export class StockService {
   /**
    * Expand order lines (bundles → components). Returns variantId → qty needed.
    * CUSTOM / UNMAPPED without variantId are ignored (no stock).
-   * sellWithoutStock = flag produit uniquement.
+   * sellWithoutStock is the effective tenant card + per-product override.
    */
   async expandDemand(
     tenantId: string,
@@ -165,7 +172,8 @@ export class StockService {
     db: Tx | PrismaService = this.prisma,
   ): Promise<DemandMap> {
     const catalog = await this.loadDemandCatalog(tenantId, [lines], db)
-    return this.buildDemand(lines, catalog)
+    const policy = await this.loadSellWithoutStockPolicy(tenantId, db)
+    return this.buildDemand(lines, catalog, policy)
   }
 
   /** expandDemand for several orders with one catalog load. */
@@ -175,7 +183,41 @@ export class StockService {
     db: Tx | PrismaService = this.prisma,
   ): Promise<DemandMap[]> {
     const catalog = await this.loadDemandCatalog(tenantId, linesPerOrder, db)
-    return linesPerOrder.map((lines) => this.buildDemand(lines, catalog))
+    const policy = await this.loadSellWithoutStockPolicy(tenantId, db)
+    return linesPerOrder.map((lines) => this.buildDemand(lines, catalog, policy))
+  }
+
+  private async loadSellWithoutStockPolicy(tenantId: string, db: Tx | PrismaService) {
+    const row =
+      typeof db.tenantInventorySettings?.findUnique === 'function'
+        ? await db.tenantInventorySettings.findUnique({
+            where: { tenantId },
+            select: { stockRules: true },
+          })
+        : null
+    return {
+      mode: readSellWithoutStockMode(row?.stockRules),
+      overrides: row?.stockRules,
+      shopifyContinue: readShopifyContinueByVariant(row?.stockRules),
+    }
+  }
+
+  private productAllowsSellWithoutStock(
+    product: { id?: string; sellWithoutStock?: boolean } | null | undefined,
+    variant: { id: string; inventoryTracked?: boolean | null },
+    policy: {
+      mode: ReturnType<typeof readSellWithoutStockMode>
+      overrides: unknown
+      shopifyContinue: Record<string, true>
+    },
+  ): boolean {
+    const productId = product?.id ?? ''
+    return resolveSellWithoutStock({
+      mode: policy.mode,
+      override: readProductSellWithoutStockOverride(policy.overrides, productId, product?.sellWithoutStock),
+      inventoryTracked: variant.inventoryTracked,
+      inventoryPolicyContinue: Boolean(policy.shopifyContinue[variant.id]),
+    })
   }
 
   private async loadDemandCatalog(
@@ -208,7 +250,7 @@ export class StockService {
       where: { tenantId, id: { in: lineVariantIds } },
       include: {
         bundleComponents: true,
-        product: { select: { sellWithoutStock: true, title: true } },
+        product: { select: { id: true, sellWithoutStock: true, title: true } },
       },
     })
     const variantById = new Map(variants.map((v) => [v.id, v]))
@@ -224,13 +266,21 @@ export class StockService {
         ? []
         : await db.variant.findMany({
             where: { id: { in: componentIds } },
-            include: { product: { select: { sellWithoutStock: true, title: true } } },
+            include: { product: { select: { id: true, sellWithoutStock: true, title: true } } },
           })
     const componentById = new Map(components.map((c) => [c.id, c]))
     return { variantById, componentById }
   }
 
-  private buildDemand(lines: StoredOrderLine[], catalog: DemandCatalog): DemandMap {
+  private buildDemand(
+    lines: StoredOrderLine[],
+    catalog: DemandCatalog,
+    policy: {
+      mode: ReturnType<typeof readSellWithoutStockMode>
+      overrides: unknown
+      shopifyContinue: Record<string, true>
+    },
+  ): DemandMap {
     const { variantById, componentById } = catalog
     const demand: DemandMap = new Map()
     for (const line of lines) {
@@ -250,8 +300,8 @@ export class StockService {
           const prev = demand.get(c.componentVariantId)
           // Bundle : Oui si produit composant OU produit parent est ON.
           const sellWithoutStock =
-            Boolean(comp?.product?.sellWithoutStock) ||
-            Boolean(variant.product?.sellWithoutStock)
+            this.productAllowsSellWithoutStock(comp?.product, comp ?? variant, policy) ||
+            this.productAllowsSellWithoutStock(variant.product, variant, policy)
           demand.set(c.componentVariantId, {
             qty: (prev?.qty ?? 0) + need,
             title: comp?.title ?? 'Composant',
@@ -261,7 +311,7 @@ export class StockService {
         }
       } else {
         const prev = demand.get(variant.id)
-        const sellWithoutStock = Boolean(variant.product?.sellWithoutStock)
+        const sellWithoutStock = this.productAllowsSellWithoutStock(variant.product, variant, policy)
         demand.set(variant.id, {
           qty: (prev?.qty ?? 0) + line.quantity,
           title: variant.title || line.title,
@@ -926,9 +976,9 @@ export class StockService {
   }
 
   /**
-   * Gate file / ingest : shortages si produit « Vente sans stock » OFF et dispo &lt; qty.
-   * Vente sans stock ON = précommande → entre en file (PENDING) même à 0.
-   * Avec `requirePhysicalStock` : ignore le flag (réserve / promo Confirmées).
+   * Gate stock : shortages si la ligne n’autorise pas la vente sans stock et dispo &lt; qty.
+   * Vente sans stock effective (tenant / produit / Shopify) = la ligne passe même à 0.
+   * Avec `requirePhysicalStock` : ignore le flag (affichage des manques physiques).
    * Disponible = onHand − reserved dans les deux modes ; en mode Boutique,
    * onHand est le stock boutique recopié et reserved nos confirmées non expédiées.
    */
@@ -980,9 +1030,10 @@ export class StockService {
   }
 
   /**
-   * Tente RESERVE pour une commande. Exige du stock physique disponible
-   * (Vente sans stock n’autorise PAS une Confirmée sans réserve).
-   * Pas de réserve partielle. Si `tx` fourni : dans la transaction appelante.
+   * Tente RESERVE pour une commande. Les lignes dont la vente sans stock est
+   * autorisée sont réservées même à 0 (disponible peut devenir négatif).
+   * Sinon le stock physique est exigé. Pas de réserve partielle.
+   * Si `tx` fourni : dans la transaction appelante.
    */
   /** Réservation locale active = plus de RESERVE que de RELEASE pour la commande. */
   async hasActiveReservation(orderId: string, tx?: Tx): Promise<boolean> {
@@ -1073,7 +1124,7 @@ export class StockService {
         shippingGov: order?.shippingGov,
         preferredWarehouseId: args.preferredWarehouseId ?? order?.warehouseId,
         channelMode: settings.channelMode,
-        requirePhysicalStock: true,
+        requirePhysicalStock: false,
         tx,
         lockLevel: (t, v, w) => this.lockLevel(t, v, w),
       })
@@ -2689,13 +2740,13 @@ export class StockService {
         for (const order of batch) {
           scanned += 1
           const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
-          // Stock physique obligatoire — Vente sans stock ne court-circuite pas la promo.
+          // Same rule as confirmation: sell-without-stock lines may promote at 0.
           const gate = await this.evaluateIngressStock({
             tenantId,
             lines,
             shippingGov: order.shippingGov,
             preferredWarehouseId: order.warehouseId,
-            requirePhysicalStock: true,
+            requirePhysicalStock: false,
           })
           if (!gate.ok) continue
 
@@ -3022,7 +3073,7 @@ export class StockService {
       demand: fullDemand,
       shippingGov: opts?.shippingGov,
       channelMode,
-      requirePhysicalStock: true,
+      requirePhysicalStock: false,
       preloaded: { settings, candidates: warehouses, levels, bag },
     })
     const pickedWhId = pick.ok ? pick.warehouseId : null

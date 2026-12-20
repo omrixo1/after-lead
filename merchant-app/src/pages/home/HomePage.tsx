@@ -7,6 +7,7 @@ import {
   Avatar,
   Button,
   buttonVariants,
+  Banner,
   Card,
   DropdownMenu,
   DropdownMenuContent,
@@ -578,6 +579,19 @@ export function HomePage() {
       {error ? <p className="text-body-md text-critical-strong">{error}</p> : null}
 
       <OverdueHandoutsBanner inline />
+
+      {attention?.negativeStock && attention.negativeStock.count > 0 ? (
+        <Banner
+          tone="critical"
+          title={t('home.attention.negativeStock')}
+          description={t('home.attention.negativeStockHelp', { count: attention.negativeStock.count })}
+          actions={
+            <Link to="/app/products/inventory" className="text-body-sm font-medium underline-offset-2 hover:underline">
+              {t('home.attention.negativeStock')}
+            </Link>
+          }
+        />
+      ) : null}
 
       <LoadingCrossfade loading={cardsLoading} skeleton={<HomeAttentionSkeleton />}>
         {attention ? (

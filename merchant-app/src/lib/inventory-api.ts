@@ -61,6 +61,7 @@ export type ProductListItem = {
   available: number | null
   lowStock: boolean
   outOfStock: boolean
+  negativeStock?: boolean
   untrackedCount?: number
   missingSku?: boolean
   /** Quantity offers of the product (catalog badge « Offres ×2 ×3 »). */
@@ -172,6 +173,7 @@ export type InventorySettings = {
   allowConfirmWithoutParcel?: boolean
   /** Block out-of-stock orders before confirmation (default OFF). */
   blockOrdersWithoutStockBeforeConfirm?: boolean
+  sellWithoutStockMode?: 'NEVER' | 'ALWAYS' | 'FOLLOW_SHOPIFY'
   warehouseSelectionMode: WarehouseSelectionMode
   allowSplitShipment: boolean
   wmsEnabled?: boolean
@@ -314,6 +316,7 @@ export function patchInventorySettings(
     addShippingToFreeChannelOrders: boolean
     allowConfirmWithoutParcel: boolean
     blockOrdersWithoutStockBeforeConfirm: boolean
+    sellWithoutStockMode?: 'NEVER' | 'ALWAYS' | 'FOLLOW_SHOPIFY'
     wmsEnabled: boolean
     wmsPackVerify: boolean
     wmsWavePicking: boolean
@@ -673,6 +676,7 @@ export function patchProduct(
   id: string,
   body: {
     sellWithoutStock?: boolean
+    sellWithoutStockOverride?: 'INHERIT' | 'YES' | 'NO'
     status?: 'ACTIVE' | 'ARCHIVED'
     title?: string
     description?: string | null
@@ -1295,6 +1299,7 @@ export type StockVariantRow = {
   lastMovementAt: string | null
   inventoryTracked: boolean
   sellWithoutStock: boolean
+  negativeStock?: boolean
   /** Commercial kit — available = kits possibles. */
   isBundle?: boolean
   kitComponentCount?: number

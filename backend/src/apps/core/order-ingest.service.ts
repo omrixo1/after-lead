@@ -151,17 +151,20 @@ export class OrderIngestService {
     const customerName = cleanCustomerName(order.customer.name) || order.customer.name
 
     const storedLines = enrichedLines as unknown as StoredOrderLine[]
-    const stockOk = this.stock
-      ? (
-          await this.stock.evaluateIngressStock({
-            tenantId,
-            lines: storedLines,
-            shippingGov: order.shipping.governorate ?? null,
-            tx: this.asTx(db),
-          })
-        ).ok
-      : true
     const blockBeforeConfirm = await this.blockOrdersWithoutStockBeforeConfirm(db, tenantId)
+    // Confirmation first: incoming Shopify orders enter En attente whatever the stock,
+    // unless the hidden « Bloquer avant confirmation » setting is ON.
+    const stockOk =
+      !blockBeforeConfirm || !this.stock
+        ? true
+        : (
+            await this.stock.evaluateIngressStock({
+              tenantId,
+              lines: storedLines,
+              shippingGov: order.shipping.governorate ?? null,
+              tx: this.asTx(db),
+            })
+          ).ok
     const ingressStatus: OrderStatus = nextOpenIngressStatus({
       current: OrderStatus.PENDING,
       confirmedAt: null,

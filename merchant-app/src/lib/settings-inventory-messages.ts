@@ -129,6 +129,18 @@ export const SETTINGS_INVENTORY_I18N = {
 
     'settings.inv.codes.wmsOff': 'Activez le WMS pour définir le format des codes d’emplacement.',
     'settings.inv.codes.openWms': 'Ouvrir Entrepôt (WMS)',
+
+    'settings.inv.sellWithoutStock.title': 'Vente sans stock',
+    'settings.inv.sellWithoutStock.tip':
+      'Après confirmation, une commande sans stock After Lead passe en En préparation si la vente sans stock est autorisée. Les réservations sont quand même enregistrées et le disponible peut devenir négatif.',
+    'settings.inv.sellWithoutStock.ALWAYS': 'Toujours',
+    'settings.inv.sellWithoutStock.ALWAYSHelp': 'Les commandes confirmées passent en En préparation même à 0 stock.',
+    'settings.inv.sellWithoutStock.NEVER': 'Jamais',
+    'settings.inv.sellWithoutStock.NEVERHelp':
+      'Après confirmation, le stock est vérifié : OK → En préparation ; manquant → Attente stock.',
+    'settings.inv.sellWithoutStock.FOLLOW_SHOPIFY': 'Suivre Shopify',
+    'settings.inv.sellWithoutStock.FOLLOW_SHOPIFYHelp':
+      'Les variantes non suivies ou en politique Continuer sont vendues sans stock. Les autres suivent Jamais.',
   },
   en: {
     'settings.inv.groupDesc': 'Stock source, rules, alerts and warehouse (WMS) for this workspace.',
@@ -255,6 +267,18 @@ export const SETTINGS_INVENTORY_I18N = {
 
     'settings.inv.codes.wmsOff': 'Enable WMS to set the location code format.',
     'settings.inv.codes.openWms': 'Open Warehouse (WMS)',
+
+    'settings.inv.sellWithoutStock.title': 'Sell without stock',
+    'settings.inv.sellWithoutStock.tip':
+      'After confirmation, an order with no After Lead stock goes to In preparation when selling without stock is allowed. Reservations are still recorded and available stock can go negative.',
+    'settings.inv.sellWithoutStock.ALWAYS': 'Always',
+    'settings.inv.sellWithoutStock.ALWAYSHelp': 'Confirmed orders go to In preparation even at 0 stock.',
+    'settings.inv.sellWithoutStock.NEVER': 'Never',
+    'settings.inv.sellWithoutStock.NEVERHelp':
+      'After confirmation, stock is checked: OK → In preparation; missing → Awaiting stock.',
+    'settings.inv.sellWithoutStock.FOLLOW_SHOPIFY': 'Follow Shopify',
+    'settings.inv.sellWithoutStock.FOLLOW_SHOPIFYHelp':
+      'Untracked variants or Continue policy can sell without stock. The others follow Never.',
   },
   ar: {
     'settings.inv.groupDesc': 'مصدر المخزون والقواعد والتنبيهات والمستودع (WMS) لهذه المساحة.',
@@ -381,5 +405,17 @@ export const SETTINGS_INVENTORY_I18N = {
 
     'settings.inv.codes.wmsOff': 'فعّل WMS لتحديد صيغة رموز المواقع.',
     'settings.inv.codes.openWms': 'فتح المستودع (WMS)',
+
+    'settings.inv.sellWithoutStock.title': 'البيع بدون مخزون',
+    'settings.inv.sellWithoutStock.tip':
+      'بعد التأكيد، ينتقل الطلب بلا مخزون After Lead إلى قيد التحضير إذا كان البيع بدون مخزون مسموحًا. تُسجَّل الحجوزات ويمكن أن يصبح المتاح سالبًا.',
+    'settings.inv.sellWithoutStock.ALWAYS': 'دائمًا',
+    'settings.inv.sellWithoutStock.ALWAYSHelp': 'الطلبات المؤكدة تنتقل إلى قيد التحضير حتى مع مخزون 0.',
+    'settings.inv.sellWithoutStock.NEVER': 'أبدًا',
+    'settings.inv.sellWithoutStock.NEVERHelp':
+      'بعد التأكيد يُفحص المخزون: كافٍ → قيد التحضير؛ ناقص → انتظار المخزون.',
+    'settings.inv.sellWithoutStock.FOLLOW_SHOPIFY': 'اتباع شوبيفاي',
+    'settings.inv.sellWithoutStock.FOLLOW_SHOPIFYHelp':
+      'المتغيّرات غير المتتبَّعة أو بسياسة المتابعة تُباع بلا مخزون. الباقي يتبع أبدًا.',
   },
 } as const

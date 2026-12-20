@@ -27,6 +27,12 @@ import {
   readBlockOrdersWithoutStockBeforeConfirm,
   writeBlockOrdersWithoutStockBeforeConfirm,
 } from './ingress-stock-block'
+import {
+  mergeStockRulesPreset,
+  readSellWithoutStockMode,
+  writeSellWithoutStockMode,
+  type SellWithoutStockMode,
+} from './sell-without-stock'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
@@ -50,6 +56,7 @@ const LOGGED_SETTING_KEYS = [
   'addShippingToFreeChannelOrders',
   'allowConfirmWithoutParcel',
   'blockOrdersWithoutStockBeforeConfirm',
+  'sellWithoutStockMode',
   'channelInventoryLocationId',
   'stockRules',
 ] as const
@@ -77,6 +84,8 @@ export type InventorySettingsView = {
   allowConfirmWithoutParcel: boolean
   /** Bloquer les commandes sans stock avant confirmation (défaut OFF : elles entrent en En attente). */
   blockOrdersWithoutStockBeforeConfirm: boolean
+  /** Vente sans stock : Jamais (défaut) / Toujours / Suivre Shopify. */
+  sellWithoutStockMode: SellWithoutStockMode
   warehouseSelectionMode: WarehouseSelectionMode
   /** Expédition fractionnée — bientôt (toujours false). */
   allowSplitShipment: boolean
@@ -189,6 +198,7 @@ export class InventorySettingsService {
       addShippingToFreeChannelOrders: Boolean((s as { addShippingToFreeChannelOrders?: boolean }).addShippingToFreeChannelOrders),
       allowConfirmWithoutParcel: Boolean(s.allowConfirmWithoutParcel),
       blockOrdersWithoutStockBeforeConfirm: readBlockOrdersWithoutStockBeforeConfirm(s.stockRules),
+      sellWithoutStockMode: readSellWithoutStockMode(s.stockRules),
       warehouseSelectionMode: s.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
       allowSplitShipment: false, // bientôt
       wmsEnabled: 'wmsEnabled' in s ? Boolean((s as { wmsEnabled?: boolean }).wmsEnabled) : false,
@@ -250,6 +260,7 @@ export class InventorySettingsService {
       addShippingToFreeChannelOrders: boolean
       allowConfirmWithoutParcel: boolean
       blockOrdersWithoutStockBeforeConfirm: boolean
+      sellWithoutStockMode: SellWithoutStockMode
       qcAlertHours: number
       wmsEnabled?: boolean
       wmsPackVerify?: boolean
@@ -316,7 +327,10 @@ export class InventorySettingsService {
         previous.deductAt !== nextRules.deductAt ||
         previous.failedDeliveryRestock !== nextRules.failedDeliveryRestock
       const keepBlock = readBlockOrdersWithoutStockBeforeConfirm(current?.stockRules)
-      const storedRules = writeBlockOrdersWithoutStockBeforeConfirm(nextRules, keepBlock)
+      const storedRules = writeBlockOrdersWithoutStockBeforeConfirm(
+        mergeStockRulesPreset(current?.stockRules, nextRules),
+        keepBlock,
+      )
       if (changed && current) {
         const history = Array.isArray(current.stockRuleHistory) ? [...current.stockRuleHistory] : []
         history[Math.max(0, current.stockRuleVersion - 1)] = previous
@@ -334,6 +348,17 @@ export class InventorySettingsService {
         Boolean(patch.blockOrdersWithoutStockBeforeConfirm),
       )
       data.stockRules = stored as unknown as Prisma.InputJsonValue
+    }
+    if (patch.sellWithoutStockMode != null) {
+      const mode = patch.sellWithoutStockMode
+      if (mode !== 'NEVER' && mode !== 'ALWAYS' && mode !== 'FOLLOW_SHOPIFY') {
+        throw new BadRequestException(apiMessage('common.invalid', { field: 'sellWithoutStockMode' }))
+      }
+      const current = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })
+      data.stockRules = writeSellWithoutStockMode(
+        data.stockRules ?? current?.stockRules,
+        mode,
+      ) as unknown as Prisma.InputJsonValue
     }
     if (patch.manualOrderStageId !== undefined) {
       if (patch.manualOrderStageId) {
@@ -412,15 +437,27 @@ export class InventorySettingsService {
       const plain = (v: unknown) => (v != null && typeof v === 'object' && 'toNumber' in v ? Number(v) : v ?? null)
       const changes: Record<string, ChangeEntry> = {}
       for (const key of LOGGED_SETTING_KEYS) {
-        if (!patchedKeys.includes(key) && !(key === 'blockOrdersWithoutStockBeforeConfirm' && patchedKeys.includes('stockRules'))) continue
+        if (
+          !patchedKeys.includes(key) &&
+          !(
+            (key === 'blockOrdersWithoutStockBeforeConfirm' || key === 'sellWithoutStockMode') &&
+            patchedKeys.includes('stockRules')
+          )
+        ) {
+          continue
+        }
         const b =
           key === 'blockOrdersWithoutStockBeforeConfirm'
             ? readBlockOrdersWithoutStockBeforeConfirm(before?.stockRules)
-            : plain(before?.[key])
+            : key === 'sellWithoutStockMode'
+              ? readSellWithoutStockMode(before?.stockRules)
+              : plain(before?.[key])
         const a =
           key === 'blockOrdersWithoutStockBeforeConfirm'
             ? readBlockOrdersWithoutStockBeforeConfirm(after.stockRules)
-            : plain(after[key])
+            : key === 'sellWithoutStockMode'
+              ? readSellWithoutStockMode(after.stockRules)
+              : plain(after[key])
         if (JSON.stringify(b) !== JSON.stringify(a)) changes[key] = { before: b, after: a }
       }
       const fields = Object.keys(changes)

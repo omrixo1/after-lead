@@ -74,6 +74,7 @@ describe('PRODUCTS_BULK_QUERY', () => {
     expect(page.variants[0]?.sku).toBe('SKU1')
     expect(page.variants[0]?.channelOnHand).toBe(46)
     expect(page.variants[0]?.inventoryTracked).toBe(true)
+    expect(page.variants[0]?.inventoryPolicy).toBe('DENY')
     expect(page.variants[0]?.costPrice).toBe(3.5)
     expect(page.throttleStatus?.currentlyAvailable).toBe(1990)
   })

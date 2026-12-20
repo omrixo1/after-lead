@@ -72,7 +72,7 @@ describe('StockService evaluateIngressStock / promote', () => {
           requiresShipping: true,
           isBundle: false,
           bundleComponents: [],
-          product: { sellWithoutStock: opts.sellWithoutStock ?? false },
+          product: { id: 'p1', sellWithoutStock: opts.sellWithoutStock ?? false },
         })),
         findMany: jest.fn(async () => [
           {
@@ -80,9 +80,10 @@ describe('StockService evaluateIngressStock / promote', () => {
             title: 'The Collection Snowboard: Liquid',
             sku: 'LIQUID',
             requiresShipping: true,
+            inventoryTracked: true,
             isBundle: false,
             bundleComponents: [],
-            product: { sellWithoutStock: opts.sellWithoutStock ?? false },
+            product: { id: 'p1', sellWithoutStock: opts.sellWithoutStock ?? false },
           },
         ]),
         findUnique: jest.fn(),
@@ -443,7 +444,7 @@ describe('StockService evaluateIngressStock / promote', () => {
     }
   })
 
-  it('tryReserve fails at 0 even with Vente sans stock ON', async () => {
+  it('tryReserve at 0 succeeds when Vente sans stock is ON and records the reservation', async () => {
     const { stock, prisma } = makeStock({ onHand: 0, sellWithoutStock: true })
     prisma.order.findFirst = jest.fn(async () => ({
       shippingGov: null,
@@ -455,10 +456,8 @@ describe('StockService evaluateIngressStock / promote', () => {
       orderId: 'o1',
       lines: mappedLines,
     })
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.shortages[0]?.available).toBe(0)
-    }
+    expect(result.ok).toBe(true)
+    expect(prisma.inventoryLevel.update).toHaveBeenCalled()
   })
 
   it('promote skips when stock still insufficient', async () => {
@@ -480,7 +479,7 @@ describe('StockService evaluateIngressStock / promote', () => {
     expect(transition).not.toHaveBeenCalled()
   })
 
-  it('promote skips sellWithoutStock ON at 0 (physical required)', async () => {
+  it('promote advances sellWithoutStock ON at 0 when selling without stock is allowed', async () => {
     const { stock, prisma } = makeStock({ onHand: 0, sellWithoutStock: true })
     prisma.order.findMany = jest.fn(async (q: { where?: { confirmedAt?: unknown } }) => {
       if (q.where && typeof q.where.confirmedAt === 'object') {
@@ -500,10 +499,12 @@ describe('StockService evaluateIngressStock / promote', () => {
       }
       return []
     })
-    const transition = jest.fn()
+    const transition = jest.fn(async (_id: string, toStatus: OrderStatus) => ({
+      appliedStatus: toStatus,
+    }))
     stock.setTransitionService({ transition })
     await stock.promoteAwaitingStockFifo('t1')
-    expect(transition).not.toHaveBeenCalled()
+    expect(transition).toHaveBeenCalled()
   })
 
   it('promote parcourt au-delà de 50 sans stock (ex. #1047 plus loin)', async () => {

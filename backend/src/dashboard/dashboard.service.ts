@@ -33,6 +33,8 @@ export type DashboardAttention = {
   readyToShip: AttentionTile
   late: AttentionTile
   failedDelivery: AttentionTile
+  /** Variants whose available stock is below zero (reservations beyond on-hand). */
+  negativeStock: { count: number }
   /**
    * Same shape as GET /orders/counts, under the Accueil filters: the Home cards are generated from the
    * order stages with the exact numbers the Orders tabs show.
@@ -980,6 +982,7 @@ export class DashboardService {
           } | null
           sla: unknown
           open: Array<{ enteredAt: string; toStatus: string; orderStatus: string }>
+          negativeStock: number | null
         }
       }>
     >(Prisma.sql`
@@ -1063,7 +1066,21 @@ export class DashboardService {
             ${this.filterSql(f)}
           ORDER BY h."enteredAt" ASC
           LIMIT 5000
-        ) x)
+        ) x),
+        'negativeStock', (
+          SELECT COUNT(*)::int FROM (
+            SELECT v.id
+            FROM "Variant" v
+            JOIN "InventoryLevel" l ON l."variantId" = v.id
+            JOIN "Warehouse" w ON w.id = l."warehouseId" AND w."archivedAt" IS NULL
+            LEFT JOIN "WarehouseLocation" loc ON loc.id = l."locationId"
+            WHERE v."tenantId" = ${tenantId}
+              AND (loc.id IS NULL OR loc."heldByUserId" IS NULL)
+            GROUP BY v.id
+            HAVING SUM(l."onHand") - SUM(l.reserved)
+              - SUM(COALESCE(l."qualityControl", 0) + COALESCE(l."damaged", 0) + COALESCE(l."safetyStock", 0)) < 0
+          ) s
+        )
       ) AS "b"
     `)
     const queueRows = row?.b.queue ? [row.b.queue] : []
@@ -1127,6 +1144,7 @@ export class DashboardService {
         oldestAgeHours: ageHours(lateOldest),
       },
       failedDelivery: { count: failedDelivery.count, oldestAgeHours: ageHours(failedDelivery.oldest) },
+      negativeStock: { count: Number(row?.b.negativeStock ?? 0) },
       counts,
     }
   }

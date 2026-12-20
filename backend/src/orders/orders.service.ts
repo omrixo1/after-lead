@@ -1904,14 +1904,17 @@ export class OrdersService {
         },
       })
       const blockBeforeConfirm = readBlockOrdersWithoutStockBeforeConfirm(creationSettings.stockRules)
-      const stockOk = (
-        await this.stock.evaluateIngressStock({
-          tenantId,
-          lines,
-          shippingGov: body.shippingGov?.trim() || null,
-          tx,
-        })
-      ).ok
+      // Manual orders follow the same confirmation-first rule as Shopify.
+      const stockOk = blockBeforeConfirm
+        ? (
+            await this.stock.evaluateIngressStock({
+              tenantId,
+              lines,
+              shippingGov: body.shippingGov?.trim() || null,
+              tx,
+            })
+          ).ok
+        : true
       const ingressStatus = ingressStatusForStock({ stockOk, blockBeforeConfirm })
       const manualSeq = creationSettings.manualOrderSeq
       let stageId = await firstEnabledStageId(tx, tenantId, ingressStatus)

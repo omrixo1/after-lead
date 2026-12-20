@@ -33,6 +33,7 @@ export type DashboardAttention = {
   readyToShip: AttentionTile
   late: AttentionTile
   failedDelivery: AttentionTile
+  negativeStock?: { count: number }
   /** Same shape as GET /orders/counts: the Home cards are generated from the stages with these numbers. */
   counts: OrdersCountsResponse & {
     oldestAgeHoursByStatus: Record<string, number>

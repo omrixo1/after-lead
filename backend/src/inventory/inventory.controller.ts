@@ -1473,6 +1473,7 @@ export class InventoryController {
     @Body()
     body: {
       sellWithoutStock?: boolean
+      sellWithoutStockOverride?: 'INHERIT' | 'YES' | 'NO'
       status?: 'ACTIVE' | 'ARCHIVED'
       title?: string
       description?: string | null
@@ -1486,6 +1487,7 @@ export class InventoryController {
     }
     if (
       body?.sellWithoutStock == null &&
+      body?.sellWithoutStockOverride == null &&
       body?.status == null &&
       body?.title == null &&
       body?.description === undefined &&
@@ -1502,6 +1504,11 @@ export class InventoryController {
       id,
       {
         ...(body.sellWithoutStock != null ? { sellWithoutStock: Boolean(body.sellWithoutStock) } : {}),
+        ...(body.sellWithoutStockOverride === 'INHERIT' ||
+        body.sellWithoutStockOverride === 'YES' ||
+        body.sellWithoutStockOverride === 'NO'
+          ? { sellWithoutStockOverride: body.sellWithoutStockOverride }
+          : {}),
         ...(body.status != null ? { status: body.status } : {}),
         ...(body.title != null ? { title: body.title } : {}),
         ...(body.description !== undefined ? { description: body.description } : {}),
@@ -2113,6 +2120,7 @@ export class InventoryController {
       addShippingToFreeChannelOrders: boolean
       allowConfirmWithoutParcel: boolean
       blockOrdersWithoutStockBeforeConfirm: boolean
+      sellWithoutStockMode: 'NEVER' | 'ALWAYS' | 'FOLLOW_SHOPIFY'
       qcAlertHours: number
       warehouseReleaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
       warehouseReleaseTimes: string[]

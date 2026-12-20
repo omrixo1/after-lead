@@ -11,6 +11,7 @@ import { ConnectionsService } from '../apps/core/connections.service'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { mapChannelProductStatus, type CatalogVariantInput } from './inventory.types'
+import { writeShopifyContinueForVariant } from './sell-without-stock'
 import { applyUnitsPerItem, normalizeUnitsPerItem } from './mapping-units'
 import { normalizeShopifyGidOrId } from './shopify-id'
 import { StockService } from './stock.service'
@@ -280,6 +281,10 @@ export class CatalogSyncService {
         },
       })
       variant = { ...variant, productId }
+    }
+
+    if (input.inventoryPolicy === 'CONTINUE' || input.inventoryPolicy === 'DENY') {
+      await this.persistShopifyContinue(db, tenantId, variant.id, input.inventoryPolicy === 'CONTINUE')
     }
 
     await db.product.update({
@@ -908,5 +913,23 @@ export class CatalogSyncService {
       `syncConnectionCatalog stub — use ShopifyCatalogSyncService for connection=${connection.id}`,
     )
     return { upserted: 0 }
+  }
+
+  private async persistShopifyContinue(
+    db: Db,
+    tenantId: string,
+    variantId: string,
+    continues: boolean,
+  ) {
+    const row = await db.tenantInventorySettings.findUnique({
+      where: { tenantId },
+      select: { stockRules: true },
+    })
+    const next = writeShopifyContinueForVariant(row?.stockRules, variantId, continues)
+    await db.tenantInventorySettings.upsert({
+      where: { tenantId },
+      create: { tenantId, stockRules: next as Prisma.InputJsonValue },
+      update: { stockRules: next as Prisma.InputJsonValue },
+    })
   }
 }

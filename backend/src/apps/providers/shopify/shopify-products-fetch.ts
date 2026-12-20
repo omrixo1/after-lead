@@ -37,6 +37,7 @@ query ProductsPage($cursor: String, $first: Int!) {
                   productVariant { legacyResourceId }
                 }
               }
+              inventoryPolicy
               inventoryItem {
                 legacyResourceId
                 tracked
@@ -95,6 +96,7 @@ query ProductsPageLight($cursor: String, $first: Int!) {
                   productVariant { legacyResourceId }
                 }
               }
+              inventoryPolicy
               inventoryItem {
                 legacyResourceId
                 tracked
@@ -281,6 +283,9 @@ export function mapGraphqlProductsPage(
           ? normalizeShopifyGidOrId(invItem.legacyResourceId)
           : null,
         inventoryTracked: stock.tracked,
+        inventoryPolicy: (String(v.inventoryPolicy ?? '').toUpperCase() === 'CONTINUE'
+          ? 'CONTINUE'
+          : 'DENY') as 'CONTINUE' | 'DENY',
         requiresShipping,
         channelOnHand,
         requiresComponents,
@@ -337,6 +342,9 @@ export function mapShopifyProductWebhook(payload: unknown): CatalogVariantInput[
         inventoryItemId:
           v.inventory_item_id != null ? normalizeShopifyGidOrId(v.inventory_item_id as string | number) : null,
         inventoryTracked: tracked,
+        inventoryPolicy: (String(v.inventory_policy ?? '').toLowerCase() === 'continue'
+          ? 'CONTINUE'
+          : 'DENY') as 'CONTINUE' | 'DENY',
         requiresShipping,
         channelOnHand:
           tracked && v.inventory_quantity != null && Number.isFinite(Number(v.inventory_quantity))

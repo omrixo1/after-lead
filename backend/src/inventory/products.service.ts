@@ -37,6 +37,11 @@ import {
 } from './movement-scope'
 import { OffersService } from './offers.service'
 import { kitAvailability } from './kit-availability'
+import {
+  readProductSellWithoutStockOverride,
+  writeProductSellWithoutStockOverride,
+  type SellWithoutStockOverride,
+} from './sell-without-stock'
 import { loadComponentAvailableMap } from './kit-component-stock'
 
 const STATS_CACHE_MS = 60_000
@@ -654,6 +659,7 @@ export class ProductsService {
       available,
       lowStock,
       outOfStock: available != null && available <= 0,
+      negativeStock: available != null && available < 0,
       untrackedCount: untracked,
       missingSku: variants.some((v) => !v.isQuantityOffer && !String(v.sku ?? '').trim()),
       /** Quantity offers of this product (catalog badge "Offres ×2 ×3"). */
@@ -901,6 +907,7 @@ export class ProductsService {
     id: string,
     patch: {
       sellWithoutStock?: boolean
+      sellWithoutStockOverride?: 'INHERIT' | 'YES' | 'NO'
       status?: ProductStatus
       title?: string
       description?: string | null
@@ -934,12 +941,31 @@ export class ProductsService {
       if (category.archivedAt) throw new BadRequestException(apiMessage('inventory.categoryArchived'))
     }
     const title = patch.title?.trim()
+    const override: SellWithoutStockOverride | undefined =
+      patch.sellWithoutStockOverride ??
+      (patch.sellWithoutStock === true ? 'YES' : patch.sellWithoutStock === false ? 'INHERIT' : undefined)
+    if (override) {
+      const settings = await this.prisma.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { stockRules: true },
+      })
+      await this.prisma.tenantInventorySettings.upsert({
+        where: { tenantId },
+        create: {
+          tenantId,
+          stockRules: writeProductSellWithoutStockOverride({}, id, override) as Prisma.InputJsonValue,
+        },
+        update: {
+          stockRules: writeProductSellWithoutStockOverride(settings?.stockRules, id, override) as Prisma.InputJsonValue,
+        },
+      })
+    }
+    const sellWithoutStock =
+      override === 'YES' ? true : override === 'NO' || override === 'INHERIT' ? false : undefined
     return this.prisma.product.update({
       where: { id },
       data: {
-        ...(patch.sellWithoutStock !== undefined
-          ? { sellWithoutStock: patch.sellWithoutStock }
-          : {}),
+        ...(sellWithoutStock !== undefined ? { sellWithoutStock } : {}),
         ...(patch.status != null ? { status: patch.status } : {}),
         ...(title ? { title } : {}),
         ...(patch.description !== undefined
@@ -959,6 +985,19 @@ export class ProductsService {
         suggestedProductIds: true,
         updatedAt: true,
       },
+    }).then(async (row) => {
+      const settings = await this.prisma.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { stockRules: true },
+      })
+      return {
+        ...row,
+        sellWithoutStockOverride: readProductSellWithoutStockOverride(
+          settings?.stockRules,
+          row.id,
+          row.sellWithoutStock,
+        ),
+      }
     })
   }
 
@@ -1153,7 +1192,18 @@ export class ProductsService {
       return row ? [row] : []
     })
     const brandSales = this.mapBrandSales(variants)
-    return { ...product, variants, ordersSection, suggestedProducts, brandSales }
+    return {
+      ...product,
+      variants,
+      ordersSection,
+      suggestedProducts,
+      brandSales,
+      sellWithoutStockOverride: readProductSellWithoutStockOverride(
+        invSettings?.stockRules,
+        product.id,
+        product.sellWithoutStock,
+      ),
+    }
   }
 
   /** Commercial presentation per marque (BrandListing) for the product detail card. */
@@ -1684,6 +1734,7 @@ export class ProductsService {
       lastMovementAt: string | null
       inventoryTracked: boolean
       sellWithoutStock: boolean
+      negativeStock: boolean
       isBundle?: boolean
       kitComponentCount?: number
       kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
@@ -1769,6 +1820,7 @@ export class ProductsService {
         lastMovementAt: lastMoveMap.get(v.id)?.toISOString() ?? null,
         inventoryTracked,
         sellWithoutStock: v.product.sellWithoutStock,
+        negativeStock: available != null && available < 0,
         isBundle: isKit || undefined,
         kitComponentCount: isKit ? v.bundleComponents.length : undefined,
         kitLimiting,

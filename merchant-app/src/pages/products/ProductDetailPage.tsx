@@ -1450,6 +1450,39 @@ export function ProductDetailSheet({
                         </SelectContent>
                       </Select>
                     </div>
+                    <div>
+                      <span className={cn('mb-1.5 block text-body-sm', dt.secondary)}>
+                        {t('productsUi.detail.sellWithoutStock')}
+                      </span>
+                      <Select
+                        value={
+                          data?.sellWithoutStockOverride === 'YES' || data?.sellWithoutStockOverride === 'NO'
+                            ? String(data.sellWithoutStockOverride)
+                            : 'INHERIT'
+                        }
+                        disabled={!canManage}
+                        onValueChange={(next) => {
+                          if (!token || !id || !canManage) return
+                          const sellWithoutStockOverride =
+                            next === 'YES' || next === 'NO' ? next : 'INHERIT'
+                          void patchProduct(token, id, { sellWithoutStockOverride })
+                            .then(() => {
+                              setData((prev) => (prev ? { ...prev, sellWithoutStockOverride } : prev))
+                              onUpdated?.()
+                            })
+                            .catch((err: Error) => setError(err.message))
+                        }}
+                      >
+                        <SelectTrigger className="h-9 w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="INHERIT">{t('productsUi.detail.sellWithoutStock.inherit')}</SelectItem>
+                          <SelectItem value="YES">{t('productsUi.detail.sellWithoutStock.yes')}</SelectItem>
+                          <SelectItem value="NO">{t('productsUi.detail.sellWithoutStock.no')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     {token && id ? (
                       <SuggestedProductsField
                         token={token}

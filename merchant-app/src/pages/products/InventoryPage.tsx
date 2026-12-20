@@ -22,6 +22,7 @@ import {
   toast,
   FilterSelect,
   FilterSelectItem,
+  StatusBadge,
 } from '@afterlead/ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
@@ -672,13 +673,16 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             )
           }
           return r.inventoryTracked && !channelLocked && canManage && r.available != null ? (
-            <div className="inline-flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+            <div className="inline-flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
               <WarehouseStockChevron
                 total={r.available}
                 byWarehouse={r.byWarehouse}
                 reorderPoint={r.reorderPoint}
                 singleWarehouseId={warehouseId || null}
               />
+              {r.negativeStock || r.available < 0 ? (
+                <StatusBadge tone="critical">{t('productsUi.stock.negative')}</StatusBadge>
+              ) : null}
               {countTargetOf(r) ? (
                 <IconButton
                   variant="ghost"
@@ -691,8 +695,11 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               ) : null}
             </div>
           ) : (
-            <span className={cn('tabular-nums font-semibold', dt.nums)}>
+            <span className={cn('inline-flex items-center justify-end gap-1 tabular-nums font-semibold', dt.nums)}>
               {r.inventoryTracked ? (r.available ?? '—') : t('productsUi.untracked')}
+              {r.available != null && r.available < 0 ? (
+                <StatusBadge tone="critical">{t('productsUi.stock.negative')}</StatusBadge>
+              ) : null}
             </span>
           )
         },

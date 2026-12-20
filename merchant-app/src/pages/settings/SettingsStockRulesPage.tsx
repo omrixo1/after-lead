@@ -34,6 +34,7 @@ import {
 } from '@/lib/stock-rules-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
+import { SettingsSellWithoutStockCard } from '@/pages/settings/inventory/SettingsSellWithoutStockCard'
 import {
   SettingsModalBody,
   SettingsModalContent,
@@ -337,6 +338,7 @@ export function SettingsStockRulesPage() {
   return (
     <div>
       {!canManage ? <SettingsReadonlyBanner /> : null}
+      <SettingsSellWithoutStockCard />
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           {error}

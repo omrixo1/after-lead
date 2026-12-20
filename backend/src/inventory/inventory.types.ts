@@ -66,6 +66,8 @@ export type CatalogVariantInput = {
   inventoryItemId?: string | null
   /** false si inventaire non suivi côté canal. */
   inventoryTracked?: boolean
+  /** Shopify inventoryPolicy: CONTINUE allows selling at 0. */
+  inventoryPolicy?: 'DENY' | 'CONTINUE' | null
   /** false = digital / gift card / pas d’expédition. */
   requiresShipping?: boolean
   /** Qty available Shopify (somme locations) — import seulement si demandé. */
