@@ -13,6 +13,10 @@ export type ShopifyCredentials = {
   /** Mode dev : clé de signature webhook admin store */
   webhookSecret?: string
   shop?: string
+  refreshToken?: string
+  accessTokenExpiresAt?: string
+  refreshTokenExpiresAt?: string
+  refreshRejected?: boolean
 }
 
 export function verifyShopifyHmac(

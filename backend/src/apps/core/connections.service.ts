@@ -17,6 +17,11 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { serializeConnection, serializeConnections, type PublicAppConnection } from './connection-serializer'
 import { CredentialsCryptoService } from './credentials-crypto'
 import { NotificationsService } from './notifications.service'
+import {
+  shopifyOfflineTokenKind,
+  shopifyReconnectRequired,
+  type ShopifyOfflineCredentials,
+} from '../providers/shopify/shopify-offline-token'
 
 @Injectable()
 export class ConnectionsService {
@@ -57,6 +62,7 @@ export class ConnectionsService {
         lastBootResyncError: true,
         authFailureCount: true,
         settings: true,
+        credentialsEnc: true,
         createdAt: true,
         updatedAt: true,
         _count: { select: { orders: true } },
@@ -73,7 +79,16 @@ export class ConnectionsService {
             _count: { _all: true },
           })
     const todayById = new Map(todayGroups.map((g) => [g.connectionId, g._count._all]))
-    return serializeConnections(rows.map((r) => ({ ...r, ordersToday: todayById.get(r.id) ?? 0 })))
+    return serializeConnections(
+      rows.map((r) => {
+        const { credentialsEnc, ...rest } = r
+        return {
+          ...rest,
+          ordersToday: todayById.get(r.id) ?? 0,
+          ...this.shopifyPublicFlags(r.provider, credentialsEnc, r.lastError),
+        }
+      }),
+    )
   }
 
   async getOwned(tenantId: string, connectionId: string) {
@@ -369,7 +384,15 @@ export class ConnectionsService {
     } catch {
       return this.setDisconnected(connectionId)
     }
-    const { accessToken: _drop, oauthState: _o, ...rest } = creds
+    const {
+      accessToken: _drop,
+      refreshToken: _rt,
+      accessTokenExpiresAt: _ae,
+      refreshTokenExpiresAt: _re,
+      refreshRejected: _rr,
+      oauthState: _o,
+      ...rest
+    } = creds
     return this.prisma.appConnection.update({
       where: { id: connectionId },
       data: {
@@ -394,7 +417,33 @@ export class ConnectionsService {
   }
 
   toPublic(row: Parameters<typeof serializeConnection>[0]): PublicAppConnection {
-    return serializeConnection(row)
+    const flags = this.shopifyPublicFlags(
+      row.provider,
+      typeof row.credentialsEnc === 'string' ? row.credentialsEnc : undefined,
+      row.lastError,
+    )
+    const { credentialsEnc: _enc, ...rest } = row
+    return serializeConnection({ ...rest, ...flags })
+  }
+
+  private shopifyPublicFlags(
+    provider: string,
+    credentialsEnc: string | undefined,
+    lastError: string | null,
+  ): { shopifyOfflineToken: 'expiring' | 'legacy' | null; shopifyReconnectRequired: boolean } {
+    if (provider !== 'shopify' || !credentialsEnc) {
+      return { shopifyOfflineToken: null, shopifyReconnectRequired: false }
+    }
+    try {
+      const creds = this.crypto.decryptJson<ShopifyOfflineCredentials>(credentialsEnc)
+      return {
+        shopifyOfflineToken: shopifyOfflineTokenKind(creds),
+        shopifyReconnectRequired:
+          shopifyReconnectRequired(creds) || /reconnexion requise/i.test(lastError ?? ''),
+      }
+    } catch {
+      return { shopifyOfflineToken: null, shopifyReconnectRequired: false }
+    }
   }
 
   async assertTenantOwnsExternal(tenantId: string, provider: string, externalAccountId: string) {

@@ -21,11 +21,15 @@ describe('shopify HTTP error details', () => {
       'protected customer data',
     )
     expect(classifyShopify403('Required access: read_orders scope')).toBe('missing scope')
+    expect(
+      classifyShopify403('[API] Non-expiring access tokens are no longer accepted for the Admin API'),
+    ).toBe('non-expiring token rejected')
   })
 
   it('ne journalise jamais le token', () => {
-    const raw = 'access_token=shpat_abc123XYZ and {"errors":"nope"}'
+    const raw = 'access_token=shpat_abc123XYZ refresh_token=shprt_abc123XYZ and {"errors":"nope"}'
     expect(redactShopifySecrets(raw)).not.toMatch(/shpat_/)
+    expect(redactShopifySecrets(raw)).not.toMatch(/shprt_/)
     expect(
       formatShopifyHttpError({
         operation: 'webhookSubscriptions',

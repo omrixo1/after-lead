@@ -34,6 +34,8 @@ export type AppConnectionRow = {
   requiredScopes?: string[]
   missingScopes?: string[]
   scopesNeedUpdate?: boolean
+  shopifyOfflineToken?: 'expiring' | 'legacy' | null
+  shopifyReconnectRequired?: boolean
 }
 
 export type WebhookReceiptRow = {

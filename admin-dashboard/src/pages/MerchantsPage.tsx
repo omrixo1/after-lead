@@ -907,6 +907,14 @@ export function MerchantDetailPage() {
                             Granted : {c.grantedScopes.join(', ')}
                           </p>
                         ) : null}
+                        {c.shopifyOfflineToken === 'legacy' ? (
+                          <p className="font-medium text-amber-800 dark:text-amber-200">
+                            {t('apps.shopify.legacyToken')}
+                          </p>
+                        ) : null}
+                        {c.shopifyReconnectRequired ? (
+                          <p className="font-medium text-red-600">{t('apps.shopify.reconnectRequired')}</p>
+                        ) : null}
                       </div>
                     </div>
                     {c.provider === 'shopify' ? (
@@ -946,7 +954,9 @@ export function MerchantDetailPage() {
                                 .finally(() => setBusy(false))
                             }}
                           >
-                            Ré-autoriser
+                            {c.shopifyReconnectRequired
+                              ? t('apps.shopify.reconnect')
+                              : t('apps.shopify.reauthorize')}
                           </Button>
                         ) : null}
                         {c.status === 'CONNECTED' ? (

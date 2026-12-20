@@ -30,6 +30,8 @@ export const APPS_FLOW_I18N = {
     'apps.flow.shopify.reconnectPrep': 'Reconnexion à préparer par notre équipe',
     'apps.flow.shopify.reconnectUnavailable': 'Lien de reconnexion indisponible',
     'apps.flow.shopify.reconnect': 'Reconnecter la boutique',
+    'apps.flow.shopify.reconnectRequired':
+      'Reconnexion requise — le jeton Shopify a expiré ou a été refusé. Reconnectez la boutique.',
     'apps.flow.shopify.syncNow': 'Réimporter les commandes',
     'apps.flow.shopify.retryWebhooks': 'Réessayer les webhooks',
     'apps.flow.shopify.webhooksWarn': 'Boutique connectée. Les webhooks Shopify n’ont pas pu être enregistrés — réessayez ci-dessous.',
@@ -87,6 +89,8 @@ export const APPS_FLOW_I18N = {
     'apps.flow.shopify.reconnectPrep': 'Our team needs to prepare the reconnection',
     'apps.flow.shopify.reconnectUnavailable': 'Reconnection link unavailable',
     'apps.flow.shopify.reconnect': 'Reconnect store',
+    'apps.flow.shopify.reconnectRequired':
+      'Reconnect required — the Shopify token expired or was rejected. Reconnect the store.',
     'apps.flow.shopify.syncNow': 'Re-import orders',
     'apps.flow.shopify.retryWebhooks': 'Retry webhooks',
     'apps.flow.shopify.webhooksWarn': 'Store connected. Shopify webhooks could not be registered — retry below.',
@@ -144,6 +148,8 @@ export const APPS_FLOW_I18N = {
     'apps.flow.shopify.reconnectPrep': 'يجب أن يُحضّر فريقنا إعادة الربط',
     'apps.flow.shopify.reconnectUnavailable': 'رابط إعادة الربط غير متاح',
     'apps.flow.shopify.reconnect': 'إعادة ربط المتجر',
+    'apps.flow.shopify.reconnectRequired':
+      'إعادة الربط مطلوبة — انتهت صلاحية رمز Shopify أو رُفض. أعد ربط المتجر.',
     'apps.flow.shopify.syncNow': 'إعادة استيراد الطلبات',
     'apps.flow.shopify.retryWebhooks': 'إعادة محاولة الويب هوك',
     'apps.flow.shopify.webhooksWarn': 'المتجر متصل. تعذّر تسجيل ويب هوك Shopify — أعد المحاولة أدناه.',

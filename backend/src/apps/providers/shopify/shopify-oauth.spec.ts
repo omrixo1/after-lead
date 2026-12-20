@@ -220,6 +220,72 @@ describe('Shopify OAuth callback', () => {
     }
   })
 
+  it('exchanges the OAuth code with expiring=1 and stores refresh fields', async () => {
+    const markConnected = jest.fn().mockImplementation(async (_id: string, patch?: { credentials?: Record<string, unknown> }) => ({
+      ...connection,
+      status: 'CONNECTED',
+      credentialsEnc: 'enc-connected',
+      settings: connection.settings,
+      stored: patch?.credentials,
+    }))
+    const adapter = makeAdapter({
+      getById: jest.fn().mockResolvedValue(connection),
+      decryptJson: jest.fn().mockReturnValue({ ...creds, accessToken: 'shpat_live' }),
+      markConnected,
+    })
+    const state = buildOAuthState({
+      tenantId: 'tenant_1',
+      connectionId: 'conn_1',
+      nonce: 'nonce-1',
+      secret: SECRET,
+    })
+    const query: Record<string, string> = { shop, code: 'code', state, timestamp: '1' }
+    query.hmac = signQuery(query, creds.clientSecret)
+    const before = Date.now()
+    const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/admin/oauth/access_token')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            access_token: 'shpat_live',
+            refresh_token: 'shprt_live',
+            expires_in: 3600,
+            refresh_token_expires_in: 7776000,
+            scope: 'read_orders',
+          }),
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({ data: { webhookSubscriptions: { edges: [] }, currentAppInstallation: { accessScopes: [] } } }),
+        text: async () => '',
+      }
+    })
+    const prev = globalThis.fetch
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+    try {
+      await adapter.handleOAuthCallback(query)
+      const tokenCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/admin/oauth/access_token'))
+      expect(tokenCall).toBeTruthy()
+      const body = String((tokenCall?.[1] as RequestInit | undefined)?.body ?? '')
+      expect(body).toContain('expiring=1')
+      expect(body).toContain('code=code')
+      expect(body).not.toContain('shpat_')
+      const stored = markConnected.mock.calls[0][1].credentials as Record<string, unknown>
+      expect(stored.accessToken).toBe('shpat_live')
+      expect(stored.refreshToken).toBe('shprt_live')
+      expect(Date.parse(String(stored.accessTokenExpiresAt))).toBeGreaterThanOrEqual(before + 3500_000)
+      expect(Date.parse(String(stored.refreshTokenExpiresAt))).toBeGreaterThanOrEqual(before + 7770000_000)
+      expect(JSON.stringify(stored)).not.toMatch(/shpat_live.*logger/)
+    } finally {
+      globalThis.fetch = prev
+    }
+  })
+
   it('verifyShopifyOAuthQuery accepte un HMAC valide', () => {
     const query: Record<string, string> = {
       shop,

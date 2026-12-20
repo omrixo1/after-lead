@@ -40,4 +40,22 @@ describe('merchant connection card — reconnect', () => {
     expect(card.webhookWarning).toMatch(/Shopify 403/)
     expect(card.healthMessage).toMatch(/notifications Shopify/)
   })
+
+  it('ERROR + Reconnexion requise → needsReconnect + message clair', () => {
+    const card = buildMerchantConnectionCard(
+      {
+        id: 'c1',
+        name: 'Shop',
+        externalAccountId: 'rdyxjm-b0.myshopify.com',
+        status: 'ERROR',
+        lastSyncAt: null,
+        lastError: 'Reconnexion requise — le jeton Shopify a expiré ou a été refusé. Reconnectez la boutique.',
+        authFailureCount: 1,
+        settings: {},
+      },
+      { ordersToday: 0, ordersTotal: 0, productsSynced: 0 },
+    )
+    expect(card.needsReconnect).toBe(true)
+    expect(card.healthMessage).toMatch(/Reconnexion requise/)
+  })
 })

@@ -623,9 +623,22 @@ export function SettingsChannelConnectionPage() {
               </ul>
               {connection.health !== 'ok' && connection.healthMessage ? (
                 <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-5 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                  {connection.healthMessage}
+                  {connection.needsReconnect
+                    ? t('channelsUi.conn.reconnectRequired')
+                    : connection.healthMessage}
                   {connection.health === 'sync_late' ? t('channelsUi.conn.health.teamNotified') : ''}
                 </p>
+              ) : null}
+              {connection.needsReconnect && channel.integration === 'shopify' ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-3"
+                  loading={busy}
+                  onClick={() => void reconnect()}
+                >
+                  {t('channelsUi.conn.reconnectNow')}
+                </Button>
               ) : null}
               {connection.lastError && connection.health === 'ok' ? (
                 <p className="mt-3 text-body-sm text-neutral-400">
@@ -633,6 +646,7 @@ export function SettingsChannelConnectionPage() {
                 </p>
               ) : null}
               {channel.integration === 'shopify' &&
+              !connection.needsReconnect &&
               (connection.health !== 'ok' || connection.lastError) ? (
                 <Button
                   type="button"

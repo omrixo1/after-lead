@@ -40,6 +40,8 @@ export type ConnectionRequestRow = {
     status: string
     lastError: string | null
     lastBootResyncError?: string | null
+    shopifyOfflineToken?: 'expiring' | 'legacy' | null
+    shopifyReconnectRequired?: boolean
   } | null
 }
 

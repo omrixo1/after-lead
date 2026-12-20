@@ -71,6 +71,8 @@ export type PlatformTenantConnection = {
   requiredScopes?: string[]
   missingScopes?: string[]
   scopesNeedUpdate?: boolean
+  shopifyOfflineToken?: 'expiring' | 'legacy' | null
+  shopifyReconnectRequired?: boolean
   _count?: { orders: number }
 }
 

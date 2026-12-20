@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { AppConnection } from '@prisma/client'
@@ -12,6 +13,7 @@ import {
   type ShopifyGraphqlResponse,
 } from '../apps/providers/shopify/shopify-graphql'
 import type { ShopifyCredentials } from '../apps/providers/shopify/shopify-verify'
+import { ShopifyOfflineTokenService } from '../apps/providers/shopify/shopify-offline-token.service'
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -65,6 +67,7 @@ export class CategoriesService {
     private readonly prisma: PrismaService,
     private readonly crypto: CredentialsCryptoService,
     private readonly config: ConfigService,
+    @Optional() private readonly tokens?: ShopifyOfflineTokenService,
   ) {}
 
   async list(tenantId: string): Promise<CategoryRow[]> {
@@ -276,6 +279,9 @@ export class CategoriesService {
   }
 
   private async fetchShopifyCategoryNames(connection: AppConnection): Promise<string[]> {
+    if (this.tokens) {
+      connection = await this.tokens.ensureFreshConnection(connection)
+    }
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) {
       throw new BadRequestException(apiMessage('inventory.shopifyNoToken'))
@@ -286,14 +292,19 @@ export class CategoriesService {
 
     let cursor: string | null = null
     for (let page = 0; page < 4; page += 1) {
-      const result: ShopifyGraphqlResponse<TypesPage> = await shopifyGraphqlRequest<TypesPage>({
-        shop: creds.shop,
-        accessToken: creds.accessToken,
+      const gqlArgs = {
         apiVersion,
         operation: 'CategoryTypes',
         query: TYPES_QUERY,
         variables: { cursor, first: 250 },
-      })
+      }
+      const result: ShopifyGraphqlResponse<TypesPage> = this.tokens
+        ? await this.tokens.runGraphql<TypesPage>(connection, gqlArgs)
+        : await shopifyGraphqlRequest<TypesPage>({
+            shop: creds.shop,
+            accessToken: creds.accessToken,
+            ...gqlArgs,
+          })
       for (const edge of result.data.products.edges) {
         const type = edge.node.productType?.trim()
         if (type) names.add(type)
@@ -302,14 +313,19 @@ export class CategoriesService {
       cursor = result.data.products.pageInfo.endCursor
     }
 
-    const collections = await shopifyGraphqlRequest<CollectionsPage>({
-      shop: creds.shop,
-      accessToken: creds.accessToken,
+    const collectionsArgs = {
       apiVersion,
       operation: 'CategoryCollections',
       query: COLLECTIONS_QUERY,
       variables: { first: 250 },
-    })
+    }
+    const collections = this.tokens
+      ? await this.tokens.runGraphql<CollectionsPage>(connection, collectionsArgs)
+      : await shopifyGraphqlRequest<CollectionsPage>({
+          shop: creds.shop,
+          accessToken: creds.accessToken,
+          ...collectionsArgs,
+        })
     for (const edge of collections.data.collections.edges) {
       const title = edge.node.title?.trim()
       if (title) names.add(title)

@@ -61,6 +61,13 @@ import {
 import { ShopifyLogoSyncService } from './shopify-logo-sync.service'
 import { getExternalWebhookMutationBlockReason } from '../../../common/external-webhook-guard'
 import { readShopifyErrorResponse } from './shopify-http-error'
+import { ShopifyOfflineTokenService } from './shopify-offline-token.service'
+import {
+  applyShopifyTokenResponse,
+  isNonExpiringTokenRejected,
+  SHOPIFY_RECONNECT_REQUIRED_MESSAGE,
+  type ShopifyTokenEndpointResponse,
+} from './shopify-offline-token'
 import {
   isBenignWebhookAlreadyTaken,
   planShopifyWebhookSync,
@@ -125,6 +132,7 @@ export class ShopifyAdapter implements AppAdapter {
     @Optional()
     @Inject(forwardRef(() => ShopifyLogoSyncService))
     private readonly logoSync?: ShopifyLogoSyncService,
+    @Optional() private readonly tokens?: ShopifyOfflineTokenService,
   ) {
     const oauthSecret = this.config.get<string>(OAUTH_STATE_SECRET)?.trim()
     if (!oauthSecret) {
@@ -402,6 +410,7 @@ export class ShopifyAdapter implements AppAdapter {
 
   /** Lit les scopes réellement accordés via Admin GraphQL. */
   async fetchGrantedScopes(connection: AppConnection): Promise<string[]> {
+    connection = await this.liveConnection(connection)
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) return []
     const data = await this.graphql<{
@@ -607,11 +616,15 @@ export class ShopifyAdapter implements AppAdapter {
 
     const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: new URLSearchParams({
         client_id: creds.clientId,
         client_secret: creds.clientSecret,
         code,
+        expiring: '1',
       }),
     })
     if (!tokenRes.ok) {
@@ -619,18 +632,18 @@ export class ShopifyAdapter implements AppAdapter {
       this.logger.error(`Shopify ${detail.message}`)
       throw new BadRequestException(apiMessage('apps.shopifyTokenExchangeFailed'))
     }
-    const tokenJson = (await tokenRes.json()) as { access_token?: string; scope?: string }
+    const tokenJson = (await tokenRes.json()) as ShopifyTokenEndpointResponse
     if (!tokenJson.access_token) throw new BadRequestException(apiMessage('apps.accessTokenMissing'))
 
-    const { oauthState: _used, ...rest } = creds
+    const { oauthState: _used, refreshRejected: _rej, ...rest } = creds
     const requiredScopes = parseShopifyScopes(this.scopesRequested())
     let grantedScopes = parseShopifyScopes(tokenJson.scope ?? '')
+    const stored = applyShopifyTokenResponse(
+      { ...rest, webhookSecret: creds.clientSecret },
+      tokenJson,
+    )
     const updated = await this.connections.markConnected(connection.id, {
-      credentials: {
-        ...rest,
-        accessToken: tokenJson.access_token,
-        webhookSecret: creds.clientSecret,
-      },
+      credentials: stored as Record<string, unknown>,
       settings: {
         ...((connection.settings as Record<string, unknown>) ?? {}),
         mode: 'oauth',
@@ -719,16 +732,26 @@ export class ShopifyAdapter implements AppAdapter {
     }
     if (creds.accessToken && creds.shop) {
       try {
-        await this.deleteAllWebhookSubscriptions(connection)
+        connection = await this.liveConnection(connection)
+        creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
       } catch (err) {
         this.logger.warn(
-          `disconnect delete webhooks: ${err instanceof Error ? err.message : String(err)}`,
+          `disconnect token refresh: ${err instanceof Error ? err.message : String(err)}`,
         )
       }
-      try {
-        await this.revokeAccessToken(creds.shop, creds.accessToken)
-      } catch (err) {
-        this.logger.warn(`disconnect revoke: ${err instanceof Error ? err.message : String(err)}`)
+      if (creds.accessToken && creds.shop) {
+        try {
+          await this.deleteAllWebhookSubscriptions(connection)
+        } catch (err) {
+          this.logger.warn(
+            `disconnect delete webhooks: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        }
+        try {
+          await this.revokeAccessToken(creds.shop, creds.accessToken)
+        } catch (err) {
+          this.logger.warn(`disconnect revoke: ${err instanceof Error ? err.message : String(err)}`)
+        }
       }
     }
     await this.connections.wipeAccessToken(connection.id)
@@ -795,6 +818,7 @@ export class ShopifyAdapter implements AppAdapter {
     expectedCallbackUrl: string
     subscriptions: ShopifyWebhookSubscriptionRow[]
   }> {
+    connection = await this.liveConnection(connection)
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     const expectedCallbackUrl = this.webhookCallbackUrl(connection)
     if (!creds.accessToken || !creds.shop) {
@@ -877,6 +901,7 @@ export class ShopifyAdapter implements AppAdapter {
     }
 
     this.publicApi?.assertUsableForWebhookRegistration()
+    connection = await this.liveConnection(connection)
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     const callbackUrl = this.webhookCallbackUrl(connection)
     if (!creds.accessToken || !creds.shop) {
@@ -1095,6 +1120,7 @@ export class ShopifyAdapter implements AppAdapter {
    * Fetch paginé GraphQL (cursors) jusqu’à épuisement. Respecte throttleStatus / 429 Retry-After.
    */
   async fetchOrdersSince(connection: AppConnection, since: Date): Promise<NormalizedOrder[]> {
+    connection = await this.liveConnection(connection)
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) return []
 
@@ -1202,6 +1228,31 @@ export class ShopifyAdapter implements AppAdapter {
     return full.data
   }
 
+  private async liveConnection(connection: AppConnection): Promise<AppConnection> {
+    if (!this.tokens) return connection
+    return this.tokens.ensureFreshConnection(connection)
+  }
+
+  private async withFreshConnection<T>(
+    connection: AppConnection,
+    fn: (live: AppConnection) => Promise<T>,
+  ): Promise<T> {
+    const live = await this.liveConnection(connection)
+    try {
+      return await fn(live)
+    } catch (err) {
+      if (this.tokens && isProviderAuthError(err) && err.statusCode === 401) {
+        const retried = await this.tokens.ensureFreshConnection(live, { force: true })
+        return fn(retried)
+      }
+      if (this.tokens && isProviderAuthError(err) && err.statusCode === 403 && isNonExpiringTokenRejected(err.message)) {
+        await this.tokens.markReconnectRequired(live.id)
+        throw err
+      }
+      throw err
+    }
+  }
+
   private async graphqlFull<T>(
     connection: AppConnection,
     args: {
@@ -1213,6 +1264,16 @@ export class ShopifyAdapter implements AppAdapter {
     },
   ) {
     try {
+      if (this.tokens) {
+        return await this.tokens.runGraphql<T>(connection, {
+          apiVersion: this.apiVersion(),
+          operation: args.operation,
+          query: args.query,
+          variables: args.variables,
+          logger: this.logger,
+          sleep: sleepMs,
+        })
+      }
       return await shopifyGraphqlRequest<T>({
         shop: args.shop,
         accessToken: args.accessToken,
@@ -1225,7 +1286,16 @@ export class ShopifyAdapter implements AppAdapter {
       })
     } catch (err) {
       if (isProviderAuthError(err)) {
-        if (err.statusCode === 401) {
+        const reconnect =
+          /reconnexion requise/i.test(err.message) ||
+          (err.statusCode === 403 && isNonExpiringTokenRejected(err.message))
+        if (reconnect) {
+          if (!this.tokens) {
+            await this.connections
+              .markError(connection.id, SHOPIFY_RECONNECT_REQUIRED_MESSAGE)
+              .catch(() => undefined)
+          }
+        } else if (err.statusCode === 401) {
           await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
         } else {
           await this.connections.noteLastError(connection.id, err.message).catch(() => undefined)
@@ -1251,38 +1321,44 @@ export class ShopifyAdapter implements AppAdapter {
   }
 
   async fetchLocations(connection: AppConnection): Promise<ExternalLocation[]> {
-    return shopifyFetchLocations({
-      connection,
-      crypto: this.crypto,
-      apiVersion: this.apiVersion(),
-    })
+    return this.withFreshConnection(connection, (live) =>
+      shopifyFetchLocations({
+        connection: live,
+        crypto: this.crypto,
+        apiVersion: this.apiVersion(),
+      }),
+    )
   }
 
   async writeInventoryLevel(
     connection: AppConnection,
     args: { inventoryItemId: string; externalLocationId: string; quantity: number },
   ): Promise<void> {
-    await shopifySetAvailableQuantity({
-      connection,
-      crypto: this.crypto,
-      inventoryItemId: args.inventoryItemId,
-      locationId: args.externalLocationId,
-      quantity: args.quantity,
-      apiVersion: this.apiVersion(),
-    })
+    await this.withFreshConnection(connection, (live) =>
+      shopifySetAvailableQuantity({
+        connection: live,
+        crypto: this.crypto,
+        inventoryItemId: args.inventoryItemId,
+        locationId: args.externalLocationId,
+        quantity: args.quantity,
+        apiVersion: this.apiVersion(),
+      }),
+    )
   }
 
   async writeVariantSku(
     connection: AppConnection,
     args: { inventoryItemId: string; sku: string },
   ): Promise<void> {
-    await shopifyUpdateInventoryItemSku({
-      connection,
-      crypto: this.crypto,
-      inventoryItemId: args.inventoryItemId,
-      sku: args.sku,
-      apiVersion: this.apiVersion(),
-    })
+    await this.withFreshConnection(connection, (live) =>
+      shopifyUpdateInventoryItemSku({
+        connection: live,
+        crypto: this.crypto,
+        inventoryItemId: args.inventoryItemId,
+        sku: args.sku,
+        apiVersion: this.apiVersion(),
+      }),
+    )
   }
 
   async fetchInventoryAvailable(
@@ -1290,25 +1366,29 @@ export class ShopifyAdapter implements AppAdapter {
     inventoryItemId: string,
     externalLocationId?: string | null,
   ): Promise<number | null> {
-    return shopifyFetchAvailableSum({
-      connection,
-      crypto: this.crypto,
-      inventoryItemId,
-      locationFilterId: externalLocationId,
-      apiVersion: this.apiVersion(),
-    })
+    return this.withFreshConnection(connection, (live) =>
+      shopifyFetchAvailableSum({
+        connection: live,
+        crypto: this.crypto,
+        inventoryItemId,
+        locationFilterId: externalLocationId,
+        apiVersion: this.apiVersion(),
+      }),
+    )
   }
 
   async fetchInventoryByLocation(
     connection: AppConnection,
     inventoryItemId: string,
   ): Promise<Map<string, number>> {
-    return shopifyFetchAvailableByLocation({
-      connection,
-      crypto: this.crypto,
-      inventoryItemId,
-      apiVersion: this.apiVersion(),
-    })
+    return this.withFreshConnection(connection, (live) =>
+      shopifyFetchAvailableByLocation({
+        connection: live,
+        crypto: this.crypto,
+        inventoryItemId,
+        apiVersion: this.apiVersion(),
+      }),
+    )
   }
 
   /** Version Admin API : SHOPIFY_API_VERSION ou défaut 2026-10. */

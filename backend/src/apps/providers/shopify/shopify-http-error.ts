@@ -1,10 +1,13 @@
 /** Parse / classify Shopify HTTP errors. Never include access tokens. */
 
 const TOKENISH =
-  /(?:access[_-]?token|client[_-]?secret|x-shopify-access-token)\s*[:=]\s*["']?[^\s"',}]+/gi
+  /(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|x-shopify-access-token)\s*[:=]\s*["']?[^\s"',}]+/gi
 
 export function redactShopifySecrets(raw: string): string {
-  return raw.replace(TOKENISH, '[redacted]').replace(/shpat_[A-Za-z0-9]+/g, '[redacted]')
+  return raw
+    .replace(TOKENISH, '[redacted]')
+    .replace(/shpat_[A-Za-z0-9]+/g, '[redacted]')
+    .replace(/shprt_[A-Za-z0-9]+/g, '[redacted]')
 }
 
 export function parseShopifyErrorBody(raw: string): string {
@@ -44,6 +47,9 @@ export function classifyShopify403(detail: string): string {
   const hay = detail.toLowerCase()
   if (/ip.?allow|not allowed from|whitelist|allowlist|restricted ip|this ip|ip address/.test(hay)) {
     return 'IP allowlist'
+  }
+  if (/non-expiring access tokens are no longer accepted/.test(hay)) {
+    return 'non-expiring token rejected'
   }
   if (/protected customer|not approved to access|customer data/.test(hay)) {
     return 'protected customer data'

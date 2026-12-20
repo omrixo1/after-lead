@@ -337,6 +337,16 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                         {row.lastSyncAt ? formatDateTime(row.lastSyncAt, getAppLocale()) : '—'}
                       </span>
                       {row.lastError ? <span className="mt-0.5 block truncate text-[11px] text-red-600">{row.lastError}</span> : null}
+                      {row.shopifyOfflineToken === 'legacy' ? (
+                        <span className="mt-0.5 block text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                          {t('apps.shopify.legacyToken')}
+                        </span>
+                      ) : null}
+                      {row.shopifyReconnectRequired ? (
+                        <span className="mt-0.5 block text-[11px] font-medium text-red-600">
+                          {t('apps.shopify.reconnectRequired')}
+                        </span>
+                      ) : null}
                     </DataTableCell>
                     <DataTableCell><span className={tone.nums}>{row._count?.orders ?? 0}</span></DataTableCell>
                     <DataTableCell align="end">
@@ -414,7 +424,9 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                                   .finally(() => setBusy(false))
                               }}
                             >
-                              Ré-autoriser
+                              {row.shopifyReconnectRequired
+                                ? t('apps.shopify.reconnect')
+                                : t('apps.shopify.reauthorize')}
                             </Button>
                             {row.status === 'CONNECTED' ? (
                               <Button

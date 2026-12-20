@@ -35,6 +35,8 @@ import { SuperAdminOrTenantsManageGuard } from './guards/super-admin-or-tenants-
 import { CustomApiStubAdapter } from './providers/stubs/custom-api.stub'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
 import { ShopifyLogoSyncService } from './providers/shopify/shopify-logo-sync.service'
+import { ShopifyOfflineTokenCron } from './providers/shopify/shopify-offline-token.cron'
+import { ShopifyOfflineTokenService } from './providers/shopify/shopify-offline-token.service'
 import { ShopifyWebhookBootstrapService } from './providers/shopify/shopify-webhook-bootstrap.service'
 import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
 
@@ -77,6 +79,8 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     AppRegistry,
     ShopifyAdapter,
     ShopifyLogoSyncService,
+    ShopifyOfflineTokenService,
+    ShopifyOfflineTokenCron,
     ShopifyWebhookBootstrapService,
     WooCommerceAdapter,
     CustomApiStubAdapter,
@@ -91,6 +95,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     ReconcileService,
     PublicApiUrlService,
     ShopifyAdapter,
+    ShopifyOfflineTokenService,
     AppsObservabilityService,
     NotificationsModule,
   ],

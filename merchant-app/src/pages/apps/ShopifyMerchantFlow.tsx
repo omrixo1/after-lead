@@ -359,7 +359,9 @@ export function StoreCard({
               : 'text-neutral-600 dark:text-neutral-400',
         )}
       >
-        {store.healthMessage}
+        {store.needsReconnect
+          ? t('apps.flow.shopify.reconnectRequired')
+          : store.healthMessage}
       </p>
 
       {manageApps ? (

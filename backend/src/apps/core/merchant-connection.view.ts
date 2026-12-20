@@ -124,7 +124,9 @@ export function buildMerchantConnectionCard(
   } else if (needsReconnect) {
     health = 'action_required'
     displayStatus = 'action_required'
-    healthMessage = 'Connexion à renouveler — reconnectez la boutique pour reprendre.'
+    healthMessage = /reconnexion requise/i.test(row.lastError ?? '')
+      ? 'Reconnexion requise — le jeton Shopify a expiré ou a été refusé. Reconnectez la boutique.'
+      : 'Connexion à renouveler — reconnectez la boutique pour reprendre.'
   } else if (webhookWarning && row.status === 'CONNECTED') {
     health = 'action_required'
     displayStatus = 'action_required'

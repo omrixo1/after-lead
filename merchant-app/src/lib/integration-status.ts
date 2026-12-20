@@ -36,7 +36,7 @@ export function actionRequiredReasonLabelKey(reason: ActionRequiredReason): Mess
 /** True when the shop credentials cannot be decrypted — must reconnect (not « réseau »). */
 export function isCredentialsReconnectError(lastError?: string | null): boolean {
   const err = (lastError ?? '').toLowerCase()
-  return /identifiants illisibles|credentials unreadable|credentialsReconnect|à reconnecter/i.test(err)
+  return /identifiants illisibles|credentials unreadable|credentialsReconnect|à reconnecter|reconnexion requise/i.test(err)
 }
 
 /** Infer the one-line reason under Action requise. */

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger, Optional } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { AppConnection } from '@prisma/client'
 
@@ -7,6 +7,7 @@ import { PrismaService } from '../../../prisma/prisma.service'
 import { CredentialsCryptoService } from '../../core/credentials-crypto'
 import { ConnectionsService } from '../../core/connections.service'
 import { shopifyGraphqlRequest } from './shopify-graphql'
+import { ShopifyOfflineTokenService } from './shopify-offline-token.service'
 
 const DEFAULT_API_VERSION = '2026-10'
 
@@ -60,6 +61,7 @@ export class ShopifyLogoSyncService {
     private readonly connections: ConnectionsService,
     private readonly crypto: CredentialsCryptoService,
     private readonly config: ConfigService,
+    @Optional() private readonly tokens?: ShopifyOfflineTokenService,
   ) {}
 
   private apiVersion() {
@@ -83,6 +85,16 @@ export class ShopifyLogoSyncService {
   async refreshForConnection(connection: AppConnection): Promise<string | null> {
     const shop = connection.externalAccountId?.trim().toLowerCase()
     if (!shop) return null
+    if (this.tokens) {
+      try {
+        connection = await this.tokens.ensureFreshConnection(connection)
+      } catch (err) {
+        this.logger.warn(
+          `logo sync token refresh connection=${connection.id}: ${err instanceof Error ? err.message : String(err)}`,
+        )
+        return null
+      }
+    }
     let creds: ShopifyCreds
     try {
       creds = this.crypto.decryptJson<ShopifyCreds>(connection.credentialsEnc)
@@ -151,27 +163,41 @@ export class ShopifyLogoSyncService {
     const existing = creds.storefrontAccessToken?.trim()
     if (existing) return existing
     try {
-      const data = await shopifyGraphqlRequest<{
-        storefrontAccessTokenCreate?: {
-          storefrontAccessToken?: { accessToken?: string } | null
-          userErrors?: Array<{ message?: string }>
-        }
-      }>({
-        shop,
-        accessToken: adminToken,
+      const gqlArgs = {
         apiVersion: this.apiVersion(),
         operation: 'storefrontAccessTokenCreate',
         query: CREATE_SF_TOKEN,
         variables: { input: { title: 'After Lead brand logo' } },
         logger: this.logger,
-      })
+      }
+      const data = this.tokens
+        ? await this.tokens.runGraphql<{
+            storefrontAccessTokenCreate?: {
+              storefrontAccessToken?: { accessToken?: string } | null
+              userErrors?: Array<{ message?: string }>
+            }
+          }>(connection, gqlArgs)
+        : await shopifyGraphqlRequest<{
+            storefrontAccessTokenCreate?: {
+              storefrontAccessToken?: { accessToken?: string } | null
+              userErrors?: Array<{ message?: string }>
+            }
+          }>({
+            shop,
+            accessToken: adminToken,
+            ...gqlArgs,
+          })
       const token = data.data.storefrontAccessTokenCreate?.storefrontAccessToken?.accessToken?.trim()
       if (!token) {
         const msgs = data.data.storefrontAccessTokenCreate?.userErrors?.map((e) => e.message).filter(Boolean)
         this.logger.warn(`storefrontAccessTokenCreate empty: ${msgs?.join('; ') || 'no token'}`)
         return null
       }
-      const nextCreds = { ...creds, storefrontAccessToken: token }
+      const latest = await this.prisma.appConnection.findUnique({ where: { id: connection.id } })
+      const latestCreds = latest
+        ? this.crypto.decryptJson<ShopifyCreds>(latest.credentialsEnc)
+        : creds
+      const nextCreds = { ...latestCreds, storefrontAccessToken: token }
       await this.connections.markConnected(connection.id, { credentials: nextCreds })
       return token
     } catch (err) {
@@ -234,22 +260,35 @@ export class ShopifyLogoSyncService {
     connection: AppConnection,
   ): Promise<string | null> {
     try {
-      const data = await shopifyGraphqlRequest<{
-        themes?: {
-          nodes?: Array<{
-            files?: {
-              nodes?: Array<{ body?: { content?: string } | null }>
-            }
-          }>
-        }
-      }>({
-        shop,
-        accessToken: adminToken,
+      const gqlArgs = {
         apiVersion: this.apiVersion(),
         operation: 'MainThemeLogo',
         query: MAIN_THEME_SETTINGS,
         logger: this.logger,
-      })
+      }
+      const data = this.tokens
+        ? await this.tokens.runGraphql<{
+            themes?: {
+              nodes?: Array<{
+                files?: {
+                  nodes?: Array<{ body?: { content?: string } | null }>
+                }
+              }>
+            }
+          }>(connection, gqlArgs)
+        : await shopifyGraphqlRequest<{
+            themes?: {
+              nodes?: Array<{
+                files?: {
+                  nodes?: Array<{ body?: { content?: string } | null }>
+                }
+              }>
+            }
+          }>({
+            shop,
+            accessToken: adminToken,
+            ...gqlArgs,
+          })
       const content = data.data.themes?.nodes?.[0]?.files?.nodes?.[0]?.body?.content
       if (!content) return null
       return extractThemeLogoUrl(content, shop)

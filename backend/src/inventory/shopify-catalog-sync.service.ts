@@ -26,6 +26,7 @@ import {
 import type { ShopifyCredentials } from '../apps/providers/shopify/shopify-verify'
 import { parseShopifyScopes, resolveShopifyScopesCsv } from '../apps/providers/shopify/shopify-scopes'
 import { isProviderAuthError } from '../apps/core/provider-auth-error'
+import { ShopifyOfflineTokenService } from '../apps/providers/shopify/shopify-offline-token.service'
 import { apiMessage } from '../common/api-text'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -55,13 +56,17 @@ export class ShopifyCatalogSyncService {
     @Optional()
     @Inject(forwardRef(() => OrderLineBackfillService))
     private readonly backfill?: OrderLineBackfillService,
+    @Optional() private readonly tokens?: ShopifyOfflineTokenService,
   ) {}
 
   async importConnection(
     connection: AppConnection,
     opts?: { importChannelStock?: boolean },
   ): Promise<CatalogSyncResult> {
-    const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
+    if (this.tokens) {
+      connection = await this.tokens.ensureFreshConnection(connection)
+    }
+    let creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) {
       throw new BadRequestException(apiMessage('inventory.shopifyNoToken'))
     }
@@ -85,6 +90,7 @@ export class ShopifyCatalogSyncService {
           } as Prisma.InputJsonValue,
         },
       })
+      creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     } catch (err) {
       this.logger.warn(`scopes refresh: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -123,9 +129,7 @@ export class ShopifyCatalogSyncService {
       let result: Awaited<ReturnType<typeof shopifyGraphqlRequest>>
       try {
         const withStock = importChannelStock
-        result = await shopifyGraphqlRequest({
-          shop: creds.shop,
-          accessToken: creds.accessToken,
+        const gqlArgs = {
           apiVersion: version,
           operation: withStock ? 'ProductsPage' : 'ProductsPageLight',
           query: withStock ? PRODUCTS_BULK_QUERY : PRODUCTS_BULK_QUERY_LIGHT,
@@ -135,10 +139,19 @@ export class ShopifyCatalogSyncService {
           },
           logger: this.logger,
           sleep: sleepMs,
-        })
+        }
+        result = this.tokens
+          ? await this.tokens.runGraphql(connection, gqlArgs)
+          : await shopifyGraphqlRequest({
+              shop: creds.shop!,
+              accessToken: creds.accessToken!,
+              ...gqlArgs,
+            })
       } catch (err) {
         if (isProviderAuthError(err)) {
-          await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
+          if (!/reconnexion requise/i.test(err.message)) {
+            await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
+          }
           throw err
         }
         const message = err instanceof Error ? err.message : String(err)

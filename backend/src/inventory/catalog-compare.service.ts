@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { AppConnection } from '@prisma/client'
 
@@ -21,6 +21,7 @@ import {
 } from '../apps/providers/shopify/shopify-graphql'
 import type { ShopifyCredentials } from '../apps/providers/shopify/shopify-verify'
 import { isProviderAuthError } from '../apps/core/provider-auth-error'
+import { ShopifyOfflineTokenService } from '../apps/providers/shopify/shopify-offline-token.service'
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { loadOfferInfo, offerAvailable } from './quantity-offers'
@@ -63,11 +64,15 @@ export class CatalogCompareService {
     private readonly crypto: CredentialsCryptoService,
     private readonly config: ConfigService,
     private readonly warehouses: WarehouseService,
+    @Optional() private readonly tokens?: ShopifyOfflineTokenService,
   ) {}
 
   async compareConnection(connection: AppConnection): Promise<CatalogCompareResult> {
     if (connection.provider !== 'shopify') {
       throw new BadRequestException(apiMessage('inventory.shopifyCompareOnly'))
+    }
+    if (this.tokens) {
+      connection = await this.tokens.ensureFreshConnection(connection)
     }
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) {
@@ -87,19 +92,26 @@ export class CatalogCompareService {
     do {
       let result: Awaited<ReturnType<typeof shopifyGraphqlRequest>>
       try {
-        result = await shopifyGraphqlRequest({
-          shop: creds.shop,
-          accessToken: creds.accessToken,
+        const gqlArgs = {
           apiVersion: version,
           operation: 'ProductsPageCompare',
           query: PRODUCTS_BULK_QUERY,
           variables: { cursor, first: COMPARE_PAGE_SIZE },
           logger: this.logger,
           sleep: sleepMs,
-        })
+        }
+        result = this.tokens
+          ? await this.tokens.runGraphql(connection, gqlArgs)
+          : await shopifyGraphqlRequest({
+              shop: creds.shop,
+              accessToken: creds.accessToken,
+              ...gqlArgs,
+            })
       } catch (err) {
         if (isProviderAuthError(err)) {
-          await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
+          if (!/reconnexion requise/i.test(err.message)) {
+            await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
+          }
           throw err
         }
         if (isShopifyGraphqlError(err)) throw new BadRequestException(err.message)

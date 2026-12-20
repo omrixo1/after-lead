@@ -29,6 +29,9 @@ export type PublicAppConnection = {
   requiredScopes?: string[]
   missingScopes?: string[]
   scopesNeedUpdate?: boolean
+  /** expiring = refreshable offline token; legacy = old non-expiring token. Never the token itself. */
+  shopifyOfflineToken?: 'expiring' | 'legacy' | null
+  shopifyReconnectRequired?: boolean
 }
 
 type ConnectionLike = {
@@ -75,6 +78,15 @@ export function serializeConnection(row: ConnectionLike): PublicAppConnection {
     ...(row._count ? { _count: row._count } : {}),
     ...(typeof row.ordersToday === 'number' ? { ordersToday: row.ordersToday } : {}),
     ...(scopeFields ?? {}),
+    ...(row.provider === 'shopify'
+      ? {
+          shopifyOfflineToken:
+            row.shopifyOfflineToken === 'expiring' || row.shopifyOfflineToken === 'legacy'
+              ? row.shopifyOfflineToken
+              : null,
+          shopifyReconnectRequired: Boolean(row.shopifyReconnectRequired),
+        }
+      : {}),
   }
 }
 
@@ -116,5 +128,9 @@ function sanitizeSettings(settings: unknown): unknown {
   delete out.accessToken
   delete out.consumerSecret
   delete out.webhookSecret
+  delete out.refreshToken
+  delete out.accessTokenExpiresAt
+  delete out.refreshTokenExpiresAt
+  delete out.refreshRejected
   return out
 }

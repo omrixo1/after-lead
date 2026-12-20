@@ -14,7 +14,7 @@ import {
   rejectConnectionRequest,
   type ConnectionRequestRow,
 } from '@/lib/connection-requests-api'
-import { reregisterConnectionWebhooks } from '@/lib/apps-api'
+import { reauthorizeShopifyConnection, reregisterConnectionWebhooks } from '@/lib/apps-api'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@afterlead/shared'
 import { getAppLocale, useI18n } from '@/lib/i18n'
@@ -248,22 +248,49 @@ export function ConnectionRequestDetailPage() {
               ? ` — ${t('apps.webhookRegisterError')}: ${row.connection.lastBootResyncError || row.connection.lastError}`
               : ''}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy || !token}
-            onClick={() => {
-              if (!token || !row.connection) return
-              setBusy(true)
-              reregisterConnectionWebhooks(token, row.connection.id, row.tenantId)
-                .then(() => reload())
-                .catch((err: Error) => setError(err.message))
-                .finally(() => setBusy(false))
-            }}
-          >
-            {t('apps.retryWebhooks')}
-          </Button>
+          {row.connection.shopifyOfflineToken === 'legacy' ? (
+            <p className="text-[12px] font-medium text-amber-800 dark:text-amber-200">
+              {t('apps.shopify.legacyToken')}
+            </p>
+          ) : null}
+          {row.connection.shopifyReconnectRequired ? (
+            <p className="text-[12px] font-medium text-red-600">{t('apps.shopify.reconnectRequired')}</p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {row.connection.shopifyReconnectRequired ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy || !token}
+                onClick={() => {
+                  if (!token || !row.connection) return
+                  setBusy(true)
+                  reauthorizeShopifyConnection(token, row.connection.id, row.tenantId)
+                    .then((res) => window.open(res.authorizeUrl, '_blank', 'noopener,noreferrer'))
+                    .catch((err: Error) => setError(err.message))
+                    .finally(() => setBusy(false))
+                }}
+              >
+                {t('apps.shopify.reconnect')}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy || !token}
+              onClick={() => {
+                if (!token || !row.connection) return
+                setBusy(true)
+                reregisterConnectionWebhooks(token, row.connection.id, row.tenantId)
+                  .then(() => reload())
+                  .catch((err: Error) => setError(err.message))
+                  .finally(() => setBusy(false))
+              }}
+            >
+              {t('apps.retryWebhooks')}
+            </Button>
+          </div>
         </section>
       ) : null}
 
