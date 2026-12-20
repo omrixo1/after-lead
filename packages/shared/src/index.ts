@@ -27,6 +27,7 @@ export * from './table-print-html.js'
 export * from './wms-label-html.js'
 export * from './stored-reasons.js'
 export * from './shopify-pcd.js'
+export * from './shopify-domain.js'
 
 /** Version du contrat API staff (mobile). */
 export const STAFF_API_VERSION = 'v1' as const

@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Check, CirclePlus, ExternalLink, MoreHorizontal } from 'lucide-react'
 import { RefreshIcon, WizardProgress } from '@afterlead/ui'
-import { isShopifyProtectedCustomerDataError } from '@afterlead/shared'
+import {
+  findShopifyLookalike,
+  isShopifyProtectedCustomerDataError,
+  parseShopifyShopDomain,
+} from '@afterlead/shared'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -50,6 +54,7 @@ export function ShopifyMerchantFlow({
   onChanged,
   onError,
   onDisconnect,
+  onDelete,
 }: {
   token: string
   manageApps: boolean
@@ -57,12 +62,14 @@ export function ShopifyMerchantFlow({
   onChanged: () => void
   onError: (message: string) => void
   onDisconnect: (row: MerchantConnectionCard) => void
+  onDelete: (row: MerchantConnectionCard) => void
 }) {
   const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const [shop, setShop] = useState('')
   const [busy, setBusy] = useState(false)
   const [addingAnother, setAddingAnother] = useState(false)
+  const [lookalike, setLookalike] = useState<{ entered: string; existing: string } | null>(null)
   const addFromQuery = searchParams.get('add') === '1'
   const webhooksWarn = searchParams.get('webhooks') === 'warn'
   const showAddAnotherForm = addingAnother || addFromQuery
@@ -93,11 +100,34 @@ export function ShopifyMerchantFlow({
     return () => window.clearInterval(id)
   }, [oauthInProgress])
 
-  async function submitRequest() {
+  function knownShops() {
+    return [
+      ...stores.map((s) => s.externalAccountId),
+      ...(view.request?.externalAccountId ? [view.request.externalAccountId] : []),
+    ]
+  }
+
+  async function submitRequest(acknowledgeLookalike = false) {
+    const parsed = parseShopifyShopDomain(shop)
+    if (!parsed.ok) {
+      onError(t('apps.flow.shopify.domainInvalid'))
+      return
+    }
+    if (!acknowledgeLookalike) {
+      const existing = findShopifyLookalike(parsed.shop, knownShops())
+      if (existing) {
+        setLookalike({ entered: parsed.shop, existing })
+        return
+      }
+    }
     setBusy(true)
     try {
-      await createConnectionRequest(token, 'shopify', { externalAccountId: shop })
+      await createConnectionRequest(token, 'shopify', {
+        externalAccountId: parsed.shop,
+        acknowledgeLookalike,
+      })
       setShop('')
+      setLookalike(null)
       setAddingAnother(false)
       onChanged()
     } catch (err) {
@@ -129,6 +159,14 @@ export function ShopifyMerchantFlow({
             <Button type="button" className="w-full" disabled={busy || !shop.trim()} onClick={() => void submitRequest()} loading={busy}>
               {t('apps.flow.continue')}
             </Button>
+            {lookalike ? (
+              <LookalikeWarning
+                entered={lookalike.entered}
+                existing={lookalike.existing}
+                busy={busy}
+                onConfirm={() => void submitRequest(true)}
+              />
+            ) : null}
           </div>
         ) : (
           <Empty>{t('apps.flow.shopify.noStore')}</Empty>
@@ -174,7 +212,11 @@ export function ShopifyMerchantFlow({
 
       {view.state === 'READY_TO_INSTALL' || pendingRequestStatus === 'READY_TO_INSTALL' ? (
         <div className="max-w-xl space-y-3">
-          <StatusBlock tone="blue" title={t('apps.flow.shopify.readyTitle')} meta={t('apps.flow.shopify.readyMeta')} />
+          <StatusBlock
+            tone="blue"
+            title={t('apps.flow.shopify.readyTitle')}
+            meta={view.request?.externalAccountId ?? t('apps.flow.shopify.readyMeta')}
+          />
           {manageApps && view.installUrl ? (
             <Button
               type="button"
@@ -215,6 +257,7 @@ export function ShopifyMerchantFlow({
                 disabled={busy}
                 onClick={() => {
                   setShop('')
+                  setLookalike(null)
                   setAddingAnother(false)
                   if (addFromQuery) {
                     const next = new URLSearchParams(searchParams)
@@ -226,6 +269,14 @@ export function ShopifyMerchantFlow({
                 {t('common.cancel')}
               </Button>
             </div>
+            {lookalike ? (
+              <LookalikeWarning
+                entered={lookalike.entered}
+                existing={lookalike.existing}
+                busy={busy}
+                onConfirm={() => void submitRequest(true)}
+              />
+            ) : null}
           </div>
         ) : (
           <div>
@@ -253,6 +304,7 @@ export function ShopifyMerchantFlow({
                 onChanged={onChanged}
                 onError={onError}
                 onDisconnect={onDisconnect}
+                onDelete={onDelete}
               />
             </li>
           ))}
@@ -267,6 +319,7 @@ export function ShopifyMerchantFlow({
           onChanged={onChanged}
           onError={onError}
           onDisconnect={onDisconnect}
+          onDelete={onDelete}
         />
       ) : null}
 
@@ -303,6 +356,7 @@ export function StoreCard({
   onChanged,
   onError,
   onDisconnect,
+  onDelete,
 }: {
   token: string
   manageApps: boolean
@@ -310,6 +364,7 @@ export function StoreCard({
   onChanged: () => void
   onError: (m: string) => void
   onDisconnect: (row: MerchantConnectionCard) => void
+  onDelete: (row: MerchantConnectionCard) => void
 }) {
   const { t, locale } = useI18n()
   const [busy, setBusy] = useState(false)
@@ -435,23 +490,29 @@ export function StoreCard({
             </Button>
           )}
 
-          {store.status !== 'DISCONNECTED' ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="icon" className="size-8 shrink-0" aria-label={t('apps.flow.shopify.moreActions')}>
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="icon" className="size-8 shrink-0" aria-label={t('apps.flow.shopify.moreActions')}>
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {store.status !== 'DISCONNECTED' ? (
                 <DropdownMenuItem
                   variant="destructive"
                   onClick={() => onDisconnect(store)}
                 >
                   {t('apps.flow.shopify.disconnect')}
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
+              ) : null}
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => onDelete(store)}
+              >
+                {t('apps.flow.shopify.delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ) : null}
     </div>
@@ -587,6 +648,30 @@ function StatusBlock({
         <p className="mt-0.5 truncate text-body-sm text-neutral-600 dark:text-neutral-400">{meta}</p>
       </div>
       {actions}
+    </div>
+  )
+}
+
+function LookalikeWarning({
+  entered,
+  existing,
+  busy,
+  onConfirm,
+}: {
+  entered: string
+  existing: string
+  busy: boolean
+  onConfirm: () => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 dark:border-amber-900/50 dark:bg-amber-950/30">
+      <p className="text-body-sm text-amber-950 dark:text-amber-100">
+        {t('apps.flow.shopify.lookalike', { entered, existing })}
+      </p>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onConfirm}>
+        {t('apps.flow.shopify.lookalikeConfirm')}
+      </Button>
     </div>
   )
 }

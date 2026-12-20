@@ -198,6 +198,7 @@ describe('Shopify reconnect after disconnect', () => {
     const prisma = {
       appConnection: {
         findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       connectionRequest: {
         findFirst: jest
@@ -205,6 +206,7 @@ describe('Shopify reconnect after disconnect', () => {
           .mockResolvedValueOnce(null) // activeElsewhere
           .mockResolvedValueOnce(null) // active same tenant
           .mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
           id: 'r-new',
           tenantId: 't1',
@@ -244,5 +246,109 @@ describe('Shopify reconnect after disconnect', () => {
     })
     expect(created.status).toBe(ConnectionRequestStatus.REQUESTED)
     expect(prisma.connectionRequest.create).toHaveBeenCalled()
+  })
+
+  it('reconnect uses the card shop and does not rewrite another store request', async () => {
+    const enc = crypto.encryptJson({
+      clientId: 'cid',
+      clientSecret: 'sec',
+      shop: 'rdyxjm-b0.myshopify.com',
+      mode: 'oauth',
+    })
+    const connection = {
+      id: 'c-real',
+      tenantId: 't1',
+      provider: 'shopify',
+      name: 'rdyxjm-b0',
+      externalAccountId: 'rdyxjm-b0.myshopify.com',
+      status: 'DISCONNECTED',
+      credentialsEnc: enc,
+      settings: {},
+    }
+    const requestUpdate = jest.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => ({
+      id: where.id,
+      tenantId: 't1',
+      provider: 'shopify',
+      externalAccountId: 'rdyxjm-b0.myshopify.com',
+      ...data,
+    }))
+    const prisma = {
+      appConnection: {
+        findFirst: jest.fn(async () => connection),
+        findUnique: jest.fn(async () => connection),
+      },
+      connectionRequest: {
+        findFirst: jest.fn(async ({ where }: { where: { connectionId?: string; externalAccountId?: string } }) => {
+          if (where.externalAccountId && where.externalAccountId !== 'rdyxjm-b0.myshopify.com') {
+            return {
+              id: 'r-typo',
+              tenantId: 't1',
+              provider: 'shopify',
+              externalAccountId: 'rdyxjm-bo.myshopify.com',
+              status: ConnectionRequestStatus.READY_TO_INSTALL,
+              connectionId: 'c-typo',
+              installTokenHash: 'keep-me',
+            }
+          }
+          return {
+            id: 'r-real',
+            tenantId: 't1',
+            provider: 'shopify',
+            externalAccountId: 'rdyxjm-b0.myshopify.com',
+            status: ConnectionRequestStatus.COMPLETED,
+            connectionId: 'c-real',
+          }
+        }),
+        update: requestUpdate,
+        create: jest.fn(),
+      },
+    }
+    const connections = makeConnectionsService(prisma)
+    jest.spyOn(connections, 'getOwned').mockResolvedValue(connection as never)
+    const svc = new ConnectionRequestsService(
+      prisma as never,
+      connections,
+      { get: () => ({}) } as never,
+      { notifyPlatformAdmins: jest.fn(), notifyTenantManagers: jest.fn() } as never,
+      { getBaseUrl: () => 'https://api.test' } as never,
+    )
+    const res = await svc.beginMerchantReconnect('t1', 'c-real', 'u1')
+    expect(res.needsAdminPrep).toBe(false)
+    expect(requestUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'r-real' },
+      }),
+    )
+    expect(requestUpdate.mock.calls.every((call) => call[0].where.id === 'r-real')).toBe(true)
+  })
+
+  it('createRequest refuse un domaine 0/o proche d’une boutique existante', async () => {
+    const prisma = {
+      appConnection: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([{ externalAccountId: 'rdyxjm-b0.myshopify.com' }]),
+      },
+      connectionRequest: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn(),
+      },
+    }
+    const svc = new ConnectionRequestsService(
+      prisma as never,
+      makeConnectionsService(prisma),
+      { get: () => ({}) } as never,
+      { notifyPlatformAdmins: jest.fn() } as never,
+      { getBaseUrl: () => 'https://api.test' } as never,
+    )
+    await expect(
+      svc.createRequest({
+        tenantId: 't1',
+        userId: 'u1',
+        provider: 'shopify',
+        externalAccountId: 'rdyxjm-bo.myshopify.com',
+      }),
+    ).rejects.toMatchObject({ status: 409 })
+    expect(prisma.connectionRequest.create).not.toHaveBeenCalled()
   })
 })

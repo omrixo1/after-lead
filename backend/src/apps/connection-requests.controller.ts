@@ -58,7 +58,13 @@ export class ConnectionRequestsController {
   async createRequest(
     @Req() req: AuthedRequest,
     @Param('provider') provider: string,
-    @Body() body: { externalAccountId?: string; shop?: string; contactPhone?: string },
+    @Body()
+    body: {
+      externalAccountId?: string
+      shop?: string
+      contactPhone?: string
+      acknowledgeLookalike?: boolean
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.requests.createRequest({
@@ -67,6 +73,7 @@ export class ConnectionRequestsController {
       provider,
       externalAccountId: body.externalAccountId || body.shop || '',
       contactPhone: body.contactPhone,
+      acknowledgeLookalike: body.acknowledgeLookalike === true,
     })
   }
 

@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common'
 import { ConnectionRequestStatus, type AppConnection } from '@prisma/client'
 
+import { findShopifyLookalike, parseShopifyShopDomain } from '@afterlead/shared'
+
 import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
@@ -38,19 +40,13 @@ const ACTIVE_STATUSES: ConnectionRequestStatus[] = [
 ]
 
 export function normalizeShopifyShopDomain(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, '')
-    .replace(/\/$/, '')
-    .split('/')[0]
-  if (!cleaned.endsWith('.myshopify.com')) {
-    throw new BadRequestException(apiMessage('apps.myshopifyDomainRequired'))
+  const parsed = parseShopifyShopDomain(raw)
+  if (!parsed.ok) {
+    throw new BadRequestException(
+      apiMessage(parsed.reason === 'required' ? 'apps.myshopifyDomainRequired' : 'apps.invalidShopifyDomain'),
+    )
   }
-  if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(cleaned)) {
-    throw new BadRequestException(apiMessage('apps.invalidShopifyDomain'))
-  }
-  return cleaned
+  return parsed.shop
 }
 
 @Injectable()
@@ -69,8 +65,12 @@ export class ConnectionRequestsService {
       where: { tenantId, provider },
       orderBy: { updatedAt: 'desc' },
     })
-    const connection = connections[0] ?? null
-    const request = await this.prisma.connectionRequest.findFirst({
+    const connection =
+      connections.find((c) => c.status === 'CONNECTED') ??
+      connections.find((c) => c.status === 'ERROR') ??
+      connections[0] ??
+      null
+    const activeRequests = await this.prisma.connectionRequest.findMany({
       where: {
         tenantId,
         provider,
@@ -78,13 +78,22 @@ export class ConnectionRequestsService {
       },
       orderBy: { createdAt: 'desc' },
     })
+    const connectedShops = new Set(
+      connections
+        .filter((c) => c.status === 'CONNECTED')
+        .map((c) => c.externalAccountId.toLowerCase()),
+    )
+    const request =
+      activeRequests.find((r) => !connectedShops.has(r.externalAccountId.toLowerCase())) ??
+      activeRequests[0] ??
+      null
     const stores = await Promise.all(
       connections.map(async (c) => {
         const counts = await this.connectionStats(c)
         return buildMerchantConnectionCard(c, counts)
       }),
     )
-    const store = stores[0] ?? null
+    const store = stores.find((s) => s.id === connection?.id) ?? stores[0] ?? null
 
     const activeInstallUrl =
       request?.status === ConnectionRequestStatus.READY_TO_INSTALL
@@ -199,6 +208,7 @@ export class ConnectionRequestsService {
     provider: string
     externalAccountId: string
     contactPhone?: string
+    acknowledgeLookalike?: boolean
   }) {
     if (input.provider !== 'shopify') {
       throw new BadRequestException(apiMessage('apps.requestsShopifyOnly'))
@@ -231,16 +241,18 @@ export class ConnectionRequestsService {
       throw new ConflictException(apiMessage('apps.shopCannotConnect'))
     }
 
-    const alreadyConnected = await this.prisma.appConnection.findFirst({
+    const alreadyInWorkspace = await this.prisma.appConnection.findFirst({
       where: {
         tenantId: input.tenantId,
         provider: 'shopify',
         externalAccountId: shop,
-        status: 'CONNECTED',
       },
     })
-    if (alreadyConnected) {
+    if (alreadyInWorkspace?.status === 'CONNECTED') {
       throw new BadRequestException(apiMessage('apps.shopAlreadyConnected'))
+    }
+    if (alreadyInWorkspace) {
+      throw new ConflictException(apiMessage('apps.shopAlreadyInWorkspace'))
     }
 
     const active = await this.prisma.connectionRequest.findFirst({
@@ -253,6 +265,32 @@ export class ConnectionRequestsService {
     })
     if (active) {
       throw new ConflictException(apiMessage('apps.requestAlreadyPending'))
+    }
+
+    if (!input.acknowledgeLookalike) {
+      const [tenantConnections, tenantRequests] = await Promise.all([
+        this.prisma.appConnection.findMany({
+          where: { tenantId: input.tenantId, provider: 'shopify' },
+          select: { externalAccountId: true },
+        }),
+        this.prisma.connectionRequest.findMany({
+          where: {
+            tenantId: input.tenantId,
+            provider: 'shopify',
+            status: { in: [...ACTIVE_STATUSES, ConnectionRequestStatus.COMPLETED] },
+          },
+          select: { externalAccountId: true },
+        }),
+      ])
+      const lookalike = findShopifyLookalike(shop, [
+        ...tenantConnections.map((c) => c.externalAccountId),
+        ...tenantRequests.map((r) => r.externalAccountId),
+      ])
+      if (lookalike) {
+        throw new ConflictException(
+          apiMessage('apps.shopLookalike', { entered: shop, existing: lookalike }),
+        )
+      }
     }
 
     const created = await this.prisma.connectionRequest.create({
@@ -626,10 +664,24 @@ export class ConnectionRequestsService {
       where: {
         tenantId: connection.tenantId,
         provider: 'shopify',
-        OR: [{ connectionId: connection.id }, { externalAccountId: shop }],
+        connectionId: connection.id,
+        externalAccountId: shop,
       },
       orderBy: { createdAt: 'desc' },
     })
+    if (!request) {
+      request = await this.prisma.connectionRequest.findFirst({
+        where: {
+          tenantId: connection.tenantId,
+          provider: 'shopify',
+          externalAccountId: shop,
+        },
+        orderBy: { createdAt: 'desc' },
+      })
+    }
+    if (request && request.externalAccountId !== shop) {
+      request = null
+    }
 
     if (!request) {
       if (!userId) {

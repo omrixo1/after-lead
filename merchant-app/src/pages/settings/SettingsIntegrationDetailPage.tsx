@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import {
   connectApp,
+  deleteAppConnection,
   disconnectAppConnection,
   fetchAppConnections,
   fetchProviderRequest,
@@ -61,6 +62,7 @@ type DeleteState = {
   usage: ConnectionUsageResult | null
   checking: boolean
   busy: boolean
+  purge?: boolean
 }
 
 export function SettingsIntegrationDetailPage() {
@@ -279,6 +281,7 @@ export function SettingsIntegrationDetailPage() {
     setDeleteState({ ...deleteState, busy: true })
     try {
       if (deleteState.kind === 'shipper') await disconnectShipper(token)
+      else if (deleteState.purge) await deleteAppConnection(token, deleteState.id)
       else await disconnectAppConnection(token, deleteState.id, undefined, { force: true })
       showSuccess(t('settings.integrations.deleted'))
       setDeleteState(null)
@@ -291,6 +294,18 @@ export function SettingsIntegrationDetailPage() {
 
   function onShopifyDisconnect(card: MerchantConnectionCard) {
     openDelete({ id: card.id, name: card.name, kind: 'app' })
+  }
+
+  function onShopifyDelete(card: MerchantConnectionCard) {
+    setDeleteState({
+      id: card.id,
+      name: card.name || card.externalAccountId,
+      kind: 'app',
+      usage: null,
+      checking: false,
+      busy: false,
+      purge: true,
+    })
   }
 
   const blockReason = deleteState?.usage?.blockReason ?? null
@@ -383,6 +398,7 @@ export function SettingsIntegrationDetailPage() {
                   onChanged={reloadAll}
                   onError={showError}
                   onDisconnect={onShopifyDisconnect}
+                  onDelete={onShopifyDelete}
                 />
               ) : (
                 <SkeletonForm fields={3} />
@@ -646,7 +662,13 @@ export function SettingsIntegrationDetailPage() {
               tone="danger"
               icon={<Trash2 className="size-4" />}
               title={t('settings.integrations.deleteTitle', { name: deleteState.name })}
-              description={deleteState.checking ? '…' : (blockReason ?? t('settings.integrations.deleteBody'))}
+              description={
+                deleteState.checking
+                  ? '…'
+                  : deleteState.purge
+                    ? t('apps.flow.shopify.deleteBody', { name: deleteState.name })
+                    : (blockReason ?? t('settings.integrations.deleteBody'))
+              }
               onClose={() => !deleteState.busy && setDeleteState(null)}
             />
             <ModalFooter>

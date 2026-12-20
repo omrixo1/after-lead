@@ -10,6 +10,7 @@ import { DataTable, DataTableCell, DataTableRow, dt as tone, type DataColumn } f
 import { Button } from '@/components/ui/button'
 import { ConfirmModal } from '@/components/ui/dialog'
 import {
+  deleteAppConnection,
   disconnectAppConnection,
   fetchAppConnections,
   fetchProviderRequest,
@@ -60,6 +61,7 @@ export function AppsDetailPage() {
   const [pendingDelete, setPendingDelete] = useState<MerchantConnectionCard | AppConnectionRow | null>(
     null,
   )
+  const [pendingPurge, setPendingPurge] = useState<MerchantConnectionCard | null>(null)
   const [providerView, setProviderView] = useState<ConnectionRequestView | null>(null)
   const [loadingView, setLoadingView] = useState(true)
   const [loadingRows, setLoadingRows] = useState(true)
@@ -208,6 +210,7 @@ export function AppsDetailPage() {
                   onChanged={() => reload({ soft: true })}
                   onError={setError}
                   onDisconnect={setPendingDelete}
+                  onDelete={setPendingPurge}
                 />
               )}
             </Panel>
@@ -338,6 +341,32 @@ export function AppsDetailPage() {
           disconnectAppConnection(token, pendingDelete.id, undefined, { force: true })
             .then(() => {
               setPendingDelete(null)
+              return reload()
+            })
+            .catch((err: Error) => setError(err.message))
+        }}
+      />
+      <ConfirmModal
+        open={pendingPurge != null}
+        onOpenChange={(open) => {
+          if (!open) setPendingPurge(null)
+        }}
+        title={t('apps.flow.shopify.delete')}
+        description={
+          pendingPurge
+            ? t('apps.flow.shopify.deleteBody', {
+                name: pendingPurge.name || pendingPurge.externalAccountId,
+              })
+            : undefined
+        }
+        confirmLabel={t('apps.flow.shopify.delete')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        onConfirm={() => {
+          if (!pendingPurge || !token) return
+          deleteAppConnection(token, pendingPurge.id)
+            .then(() => {
+              setPendingPurge(null)
               return reload()
             })
             .catch((err: Error) => setError(err.message))

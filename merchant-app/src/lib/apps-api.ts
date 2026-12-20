@@ -164,6 +164,13 @@ export function disconnectAppConnection(
   })
 }
 
+export function deleteAppConnection(token: string, id: string) {
+  return apiFetch<{ ok: true; id: string; shop: string }>(
+    `/apps/connections/${id}?purge=true`,
+    { method: 'DELETE', token },
+  )
+}
+
 export function fetchShopifyStatus(token: string, tenantId?: string) {
   const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
   return apiFetch<ShopifyStatus>(`/apps/shopify/status${q}`, { token })
@@ -204,7 +211,7 @@ export function fetchProviderRequest(token: string, provider: string) {
 export function createConnectionRequest(
   token: string,
   provider: string,
-  body: { externalAccountId: string; contactPhone?: string },
+  body: { externalAccountId: string; contactPhone?: string; acknowledgeLookalike?: boolean },
 ) {
   return apiFetch(`/apps/${provider}/request`, {
     method: 'POST',

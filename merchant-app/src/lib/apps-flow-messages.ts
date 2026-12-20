@@ -39,6 +39,13 @@ export const APPS_FLOW_I18N = {
     'apps.flow.shopify.webhooksWarn': 'Boutique connectée. Les webhooks Shopify n’ont pas pu être enregistrés — réessayez ci-dessous.',
     'apps.flow.shopify.moreActions': 'Plus d’actions',
     'apps.flow.shopify.disconnect': 'Déconnecter',
+    'apps.flow.shopify.delete': 'Supprimer',
+    'apps.flow.shopify.deleteBody':
+      'Supprimer « {name} » ? La demande, le canal vide et la connexion seront retirés. Impossible s’il y a des commandes.',
+    'apps.flow.shopify.domainInvalid': 'Indiquez un domaine Shopify valide (ex. ma-boutique.myshopify.com).',
+    'apps.flow.shopify.lookalike':
+      '« {entered} » ressemble à « {existing} » (0 / o). Vérifiez le domaine avant de continuer.',
+    'apps.flow.shopify.lookalikeConfirm': 'Continuer quand même',
     'apps.flow.shopify.status.connected': 'Connectée',
     'apps.flow.shopify.status.syncLate': 'Synchronisation en retard',
     'apps.flow.shopify.status.disconnected': 'Déconnectée',
@@ -100,6 +107,13 @@ export const APPS_FLOW_I18N = {
     'apps.flow.shopify.webhooksWarn': 'Store connected. Shopify webhooks could not be registered — retry below.',
     'apps.flow.shopify.moreActions': 'More actions',
     'apps.flow.shopify.disconnect': 'Disconnect',
+    'apps.flow.shopify.delete': 'Delete',
+    'apps.flow.shopify.deleteBody':
+      'Delete “{name}”? The request, empty channel and connection will be removed. Not possible if the store has orders.',
+    'apps.flow.shopify.domainInvalid': 'Enter a valid Shopify domain (e.g. my-store.myshopify.com).',
+    'apps.flow.shopify.lookalike':
+      '“{entered}” looks like “{existing}” (0 / o). Check the domain before continuing.',
+    'apps.flow.shopify.lookalikeConfirm': 'Continue anyway',
     'apps.flow.shopify.status.connected': 'Connected',
     'apps.flow.shopify.status.syncLate': 'Sync delayed',
     'apps.flow.shopify.status.disconnected': 'Disconnected',
@@ -161,6 +175,13 @@ export const APPS_FLOW_I18N = {
     'apps.flow.shopify.webhooksWarn': 'المتجر متصل. تعذّر تسجيل ويب هوك Shopify — أعد المحاولة أدناه.',
     'apps.flow.shopify.moreActions': 'إجراءات أخرى',
     'apps.flow.shopify.disconnect': 'قطع الاتصال',
+    'apps.flow.shopify.delete': 'حذف',
+    'apps.flow.shopify.deleteBody':
+      'حذف «{name}»؟ سيُزال الطلب والقناة الفارغة والاتصال. غير ممكن إذا كانت هناك طلبات.',
+    'apps.flow.shopify.domainInvalid': 'أدخل نطاق Shopify صالحًا (مثال: my-store.myshopify.com).',
+    'apps.flow.shopify.lookalike':
+      '«{entered}» يشبه «{existing}» (0 / o). تحقق من النطاق قبل المتابعة.',
+    'apps.flow.shopify.lookalikeConfirm': 'المتابعة على أي حال',
     'apps.flow.shopify.status.connected': 'متصل',
     'apps.flow.shopify.status.syncLate': 'المزامنة متأخرة',
     'apps.flow.shopify.status.disconnected': 'غير متصل',
