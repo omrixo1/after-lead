@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common'
 import { AppConnectionStatus, Prisma, type AppConnection } from '@prisma/client'
 
+import { rewriteShopifyProtectedCustomerDataError } from '@afterlead/shared'
+
 import { apiMessage } from '../../common/api-text'
 import {
   JOB_TIMESTAMP_THROTTLE_MS,
@@ -205,7 +207,10 @@ export class ConnectionsService {
   async markError(connectionId: string, message: string) {
     return this.prisma.appConnection.update({
       where: { id: connectionId },
-      data: { status: 'ERROR', lastError: message.slice(0, 2000) },
+      data: {
+        status: 'ERROR',
+        lastError: (rewriteShopifyProtectedCustomerDataError(message) ?? message).slice(0, 2000),
+      },
     })
   }
 
@@ -213,7 +218,9 @@ export class ConnectionsService {
   async noteLastError(connectionId: string, message: string) {
     return this.prisma.appConnection.update({
       where: { id: connectionId },
-      data: { lastError: message.slice(0, 2000) },
+      data: {
+        lastError: (rewriteShopifyProtectedCustomerDataError(message) ?? message).slice(0, 2000),
+      },
     })
   }
 
@@ -367,7 +374,11 @@ export class ConnectionsService {
   async setBootResyncError(connectionId: string, message: string | null) {
     return this.prisma.appConnection.update({
       where: { id: connectionId },
-      data: { lastBootResyncError: message ? message.slice(0, 2000) : null },
+      data: {
+        lastBootResyncError: message
+          ? (rewriteShopifyProtectedCustomerDataError(message) ?? message).slice(0, 2000)
+          : null,
+      },
     })
   }
 

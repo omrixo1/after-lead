@@ -15,6 +15,8 @@ import {
 import { disconnectAppConnection } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { currentAppDateLocale } from '@/lib/date-format'
+import { shopifyUserFacingError } from '@afterlead/shared'
+
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   useConnectionStatesQuery,
@@ -174,8 +176,13 @@ export function SettingsIntegrationsConnectionsPage() {
           <span className="block min-w-0">
             <span className="font-medium text-neutral-900 dark:text-neutral-50">{row.name}</span>
             {row.lastError ? (
-              <span className="block max-w-[260px] truncate text-[11.5px] font-normal text-red-500" title={row.lastError}>
-                {row.lastError}
+              <span
+                className="block max-w-[260px] truncate text-[11.5px] font-normal text-red-500"
+                title={
+                  shopifyUserFacingError(row.lastError, t('channelsUi.conn.pcdWebhookFix')) ?? row.lastError
+                }
+              >
+                {shopifyUserFacingError(row.lastError, t('channelsUi.conn.pcdWebhookFix'))}
               </span>
             ) : null}
           </span>

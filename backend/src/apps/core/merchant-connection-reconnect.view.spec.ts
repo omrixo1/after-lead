@@ -41,6 +41,31 @@ describe('merchant connection card — reconnect', () => {
     expect(card.healthMessage).toMatch(/notifications Shopify/)
   })
 
+  it('CONNECTED + refus protected customer data → correctif, pas le texte Shopify brut', () => {
+    const raw =
+      'orders/create: Shopify 403 · webhookSubscriptionCreate · protected customer data · not approved to subscribe to webhook topics containing protected customer data'
+    const card = buildMerchantConnectionCard(
+      {
+        id: 'c1',
+        name: 'Shop',
+        externalAccountId: 'rdyxjm-b0.myshopify.com',
+        status: 'CONNECTED',
+        lastSyncAt: null,
+        lastError: raw,
+        lastBootResyncError: raw,
+        authFailureCount: 0,
+        settings: {},
+      },
+      { ordersToday: 0, ordersTotal: 0, productsSynced: 0 },
+    )
+    expect(card.needsReconnect).toBe(false)
+    expect(card.health).toBe('action_required')
+    expect(card.webhookWarning).toMatch(/Request access/)
+    expect(card.healthMessage).toMatch(/Protected customer data/)
+    expect(card.healthMessage).not.toMatch(/not approved to subscribe/)
+    expect(card.lastError).not.toMatch(/not approved to subscribe/)
+  })
+
   it('ERROR + Reconnexion requise → needsReconnect + message clair', () => {
     const card = buildMerchantConnectionCard(
       {

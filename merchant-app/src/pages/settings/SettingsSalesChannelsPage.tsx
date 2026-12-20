@@ -50,6 +50,8 @@ import {
   sx,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
+import { shopifyUserFacingError } from '@afterlead/shared'
+
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
@@ -99,7 +101,10 @@ function StatePill({
     <button
       type="button"
       onClick={onClick}
-      title={lastError?.trim() || t('channelsUi.sales.openConnection')}
+      title={
+        shopifyUserFacingError(lastError, t('channelsUi.conn.pcdWebhookFix'))?.trim() ||
+        t('channelsUi.sales.openConnection')
+      }
       className={classes}
     >
       {line}
@@ -417,8 +422,14 @@ export function SettingsSalesChannelsPage() {
             </span>
             {c.connectionState === 'action_required' && c.connection?.lastError?.trim() ? (
               <span className="flex flex-col items-start gap-0.5 text-[11.5px] text-neutral-500">
-                <span className="text-amber-800/90 dark:text-amber-300/90" title={c.connection.lastError}>
-                  {c.connection.lastError}
+                <span
+                  className="text-amber-800/90 dark:text-amber-300/90"
+                  title={
+                    shopifyUserFacingError(c.connection.lastError, t('channelsUi.conn.pcdWebhookFix')) ??
+                    c.connection.lastError
+                  }
+                >
+                  {shopifyUserFacingError(c.connection.lastError, t('channelsUi.conn.pcdWebhookFix'))}
                 </span>
                 <span className="flex flex-wrap items-center gap-2">
                   {c.connection.updatedAt ? (

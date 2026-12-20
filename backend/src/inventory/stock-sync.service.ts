@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { rewriteShopifyProtectedCustomerDataError } from '@afterlead/shared'
 import { StockSourceMode, type Prisma } from '@prisma/client'
 
 import { AppRegistry } from '../apps/core/app-registry'
@@ -202,7 +203,7 @@ export class StockSyncService {
           health: healthOf(connection.status, connection.authFailureCount),
           lastSyncAt: connection.lastSyncAt?.toISOString() ?? null,
           lastWebhookAt: connection.lastWebhookAt?.toISOString() ?? null,
-          lastError: connection.lastError,
+          lastError: rewriteShopifyProtectedCustomerDataError(connection.lastError),
           sourceMode: (channelMode ? 'CHANNEL' : 'AFTER_LEAD') as 'AFTER_LEAD' | 'CHANNEL',
           pushEnabled: !isMaster && push.enabled,
           pushScopeState: pushScopeState(connection),
@@ -253,7 +254,7 @@ export class StockSyncService {
         health: healthOf(connection.status, connection.authFailureCount),
         lastSyncAt: connection.lastSyncAt?.toISOString() ?? null,
         lastWebhookAt: null,
-        lastError: connection.lastError,
+        lastError: rewriteShopifyProtectedCustomerDataError(connection.lastError),
         sourceMode: 'AFTER_LEAD',
         pushEnabled: false,
         pushScopeState: pushScopeState(connection),

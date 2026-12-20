@@ -60,6 +60,8 @@ import {
 } from './shopify-scopes'
 import { ShopifyLogoSyncService } from './shopify-logo-sync.service'
 import { getExternalWebhookMutationBlockReason } from '../../../common/external-webhook-guard'
+import { rewriteShopifyProtectedCustomerDataError } from '@afterlead/shared'
+
 import { readShopifyErrorResponse } from './shopify-http-error'
 import { ShopifyOfflineTokenService } from './shopify-offline-token.service'
 import {
@@ -74,6 +76,10 @@ import {
   SHOPIFY_WEBHOOK_TOPICS,
   type ShopifyWebhookSyncAction,
 } from './shopify-webhook-sync'
+
+function shopifyFacingWebhookError(message: string): string {
+  return rewriteShopifyProtectedCustomerDataError(message) ?? message
+}
 
 export const OAUTH_STATE_SECRET = 'OAUTH_STATE_SECRET'
 
@@ -492,7 +498,7 @@ export class ShopifyAdapter implements AppAdapter {
           row.callbackUrl = (match ?? any)?.callbackUrl ?? null
         }
       } catch (err) {
-        liveError = err instanceof Error ? err.message : String(err)
+        liveError = shopifyFacingWebhookError(err instanceof Error ? err.message : String(err))
       }
     }
     const registered = connection.lastRegisteredCallbackUrl
@@ -517,13 +523,13 @@ export class ShopifyAdapter implements AppAdapter {
         liveError,
         topics,
         lastWebhookAt: connection.lastWebhookAt?.toISOString() ?? null,
-        lastBootResyncError: connection.lastBootResyncError,
+        lastBootResyncError: rewriteShopifyProtectedCustomerDataError(connection.lastBootResyncError),
       },
       apiVersion: this.apiVersionStatus(),
       sync: {
         lastSyncAt: connection.lastSyncAt?.toISOString() ?? null,
         lastReconciledAt: connection.lastReconciledAt?.toISOString() ?? null,
-        lastError: connection.lastError,
+        lastError: rewriteShopifyProtectedCustomerDataError(connection.lastError),
         lastReconcileError: connection.lastReconcileError,
       },
     }
@@ -661,18 +667,19 @@ export class ShopifyAdapter implements AppAdapter {
     try {
       const registered = await this.registerWebhooksDetailed(updated)
       if (!registered.results.every((r) => r.ok)) {
-        webhookWarning =
+        webhookWarning = shopifyFacingWebhookError(
           registered.results
             .filter((r) => !r.ok)
             .map((r) => `${r.topic}: ${r.errors.join('; ') || 'échec'}`)
-            .join(' | ') || 'Webhook registration failed'
+            .join(' | ') || 'Webhook registration failed',
+        )
         await this.connections.noteLastError(updated.id, webhookWarning).catch(() => undefined)
         await this.connections.setBootResyncError(updated.id, webhookWarning).catch(() => undefined)
       } else {
         await this.connections.setBootResyncError(updated.id, null).catch(() => undefined)
       }
     } catch (err) {
-      webhookWarning = err instanceof Error ? err.message : String(err)
+      webhookWarning = shopifyFacingWebhookError(err instanceof Error ? err.message : String(err))
       this.logger.warn(`registerWebhooks after OAuth: ${webhookWarning}`)
       await this.connections.noteLastError(updated.id, webhookWarning).catch(() => undefined)
       await this.connections.setBootResyncError(updated.id, webhookWarning).catch(() => undefined)
@@ -701,7 +708,7 @@ export class ShopifyAdapter implements AppAdapter {
       return { connection: withScopes, webhookWarning }
     } catch (err) {
       this.logger.warn(
-        `fetchGrantedScopes after OAuth: ${err instanceof Error ? err.message : String(err)}`,
+        `fetchGrantedScopes after OAuth: ${shopifyFacingWebhookError(err instanceof Error ? err.message : String(err))}`,
       )
       if (webhookWarning) {
         await this.connections.noteLastError(updated.id, webhookWarning).catch(() => undefined)
@@ -918,7 +925,7 @@ export class ShopifyAdapter implements AppAdapter {
     try {
       listed = await this.listWebhookSubscriptions(connection)
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = shopifyFacingWebhookError(err instanceof Error ? err.message : String(err))
       if (isProviderAuthError(err) && err.statusCode === 401) {
         await this.connections.recordAuthFailure(connection.id, message)
         await this.connections.setBootResyncError(connection.id, message)
@@ -1030,12 +1037,12 @@ export class ShopifyAdapter implements AppAdapter {
           if (err.statusCode === 401) {
             await this.connections.recordAuthFailure(connection.id, err.message)
           } else {
-            await this.connections.noteLastError(connection.id, err.message)
+            await this.connections.noteLastError(connection.id, shopifyFacingWebhookError(err.message))
           }
-          await this.connections.setBootResyncError(connection.id, err.message)
+          await this.connections.setBootResyncError(connection.id, shopifyFacingWebhookError(err.message))
           throw err
         }
-        const message = err instanceof Error ? err.message : String(err)
+        const message = shopifyFacingWebhookError(err instanceof Error ? err.message : String(err))
         this.logger.warn(`Shopify webhook sync ${action.op} ${action.topic}: ${message}`)
         results.push({ topic: action.topic, ok: false, errors: [message], action: action.op })
       }
@@ -1060,10 +1067,12 @@ export class ShopifyAdapter implements AppAdapter {
 
     const failed = topicResults.filter((r) => !r.ok)
     if (failed.length) {
-      const summary = failed
-        .map((r) => `${r.topic}: ${r.errors.join('; ') || 'échec'}`)
-        .join(' | ')
-        .slice(0, 2000)
+      const summary = shopifyFacingWebhookError(
+        failed
+          .map((r) => `${r.topic}: ${r.errors.join('; ') || 'échec'}`)
+          .join(' | ')
+          .slice(0, 2000),
+      )
       await this.connections.noteLastError(connection.id, summary)
       await this.connections.setBootResyncError(connection.id, summary)
     } else {
@@ -1079,7 +1088,13 @@ export class ShopifyAdapter implements AppAdapter {
       }
     }
 
-    return { callbackUrl, results: topicResults }
+    return {
+      callbackUrl,
+      results: topicResults.map((r) => ({
+        ...r,
+        errors: r.errors.map((e) => shopifyFacingWebhookError(e)),
+      })),
+    }
   }
 
   /**

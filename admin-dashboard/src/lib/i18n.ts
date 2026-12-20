@@ -145,6 +145,10 @@ const messages = {
     'apps.shopify.reconnectRequired': 'Reconnexion requise',
     'apps.shopify.reconnect': 'Reconnecter',
     'apps.shopify.reauthorize': 'Ré-autoriser',
+    'apps.shopify.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → niveau 1 + niveau 2 (Name, Email, Phone, Address) → Request access',
+    'apps.requests.pcdConfirm':
+      'J’ai demandé l’accès Protected customer data (obligatoire avant « Marquer prêt », apps custom créées après le 10 déc. 2026) : Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → niveau 1 + niveau 2 (Name, Email, Phone, Address) → Request access',
     'apps.webhookRegisterError': 'Erreur webhooks',
     'apps.webhooksEmpty': 'Aucun webhook enregistré chez Shopify.',
     'apps.webhooksMismatch': 'Attention : au moins une URL ne correspond pas à PUBLIC_API_URL.',
@@ -821,6 +825,10 @@ const messages = {
     'apps.shopify.reconnectRequired': 'Reconnect required',
     'apps.shopify.reconnect': 'Reconnect',
     'apps.shopify.reauthorize': 'Re-authorize',
+    'apps.shopify.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → level 1 + level 2 (Name, Email, Phone, Address) → Request access',
+    'apps.requests.pcdConfirm':
+      'I requested Protected customer data access (required before “Mark ready”, custom apps created after 10 Dec 2026): Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → level 1 + level 2 (Name, Email, Phone, Address) → Request access',
     'apps.webhookRegisterError': 'Webhook error',
     'apps.webhooksEmpty': 'No webhooks registered on Shopify.',
     'apps.webhooksMismatch': 'Warning: at least one URL does not match PUBLIC_API_URL.',
@@ -1497,6 +1505,10 @@ const messages = {
     'apps.shopify.reconnectRequired': 'إعادة الربط مطلوبة',
     'apps.shopify.reconnect': 'إعادة الربط',
     'apps.shopify.reauthorize': 'إعادة التفويض',
+    'apps.shopify.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → المستوى 1 + المستوى 2 (Name, Email, Phone, Address) → Request access',
+    'apps.requests.pcdConfirm':
+      'طلبت صلاحية Protected customer data (إلزامي قبل «تعليم كجاهز»، للتطبيقات المخصّصة المنشأة بعد 10 ديسمبر 2026): Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → المستوى 1 + المستوى 2 (Name, Email, Phone, Address) → Request access',
     'apps.webhookRegisterError': 'خطأ الويب هوك',
     'apps.webhooksEmpty': 'لا توجد ويب هوك مسجّلة في Shopify.',
     'apps.webhooksMismatch': 'عنوان واحد على الأقل لا يطابق الاستدعاء المتوقع.',

@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { fetchShopifyHealth, migrateShopifyWebhooks, type ShopifyConnectionHealth } from '@/lib/apps-api'
 import { currentAppDateLocale } from '@/lib/date-format'
+import { shopifyUserFacingError } from '@afterlead/shared'
+
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -139,7 +141,11 @@ export function ShopifyHealthCard({ connectionId, onMessage }: { connectionId: s
               : t('channelsUi.shopifyHealth.registeredKo')}
           </p>
           <p>{t('channelsUi.shopifyHealth.lastWebhook', { when: fmt(webhooks.lastWebhookAt) })}</p>
-          {webhooks.liveError ? <p className="font-medium text-red-700 dark:text-red-300">{webhooks.liveError}</p> : null}
+          {webhooks.liveError ? (
+            <p className="font-medium text-red-700 dark:text-red-300">
+              {shopifyUserFacingError(webhooks.liveError, t('channelsUi.conn.pcdWebhookFix'))}
+            </p>
+          ) : null}
           {webhooks.live && !webhooks.liveError ? (
             <p className={cn(liveMissing.length && 'font-medium text-red-700 dark:text-red-300')}>
               {liveMissing.length
@@ -203,7 +209,12 @@ export function ShopifyHealthCard({ connectionId, onMessage }: { connectionId: s
           <p>{t('channelsUi.shopifyHealth.lastSync', { when: fmt(sync.lastSyncAt) })}</p>
           <p>{t('channelsUi.shopifyHealth.lastReconcile', { when: fmt(sync.lastReconciledAt) })}</p>
           {sync.lastError || sync.lastReconcileError ? (
-            <p className="text-amber-700 dark:text-amber-300">{sync.lastError || sync.lastReconcileError}</p>
+            <p className="text-amber-700 dark:text-amber-300">
+              {shopifyUserFacingError(
+                sync.lastError || sync.lastReconcileError,
+                t('channelsUi.conn.pcdWebhookFix'),
+              )}
+            </p>
           ) : null}
         </Row>
       </ul>

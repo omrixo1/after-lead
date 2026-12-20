@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { rewriteShopifyProtectedCustomerDataError } from '@afterlead/shared'
 
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
@@ -127,7 +128,7 @@ export class IntegrationsService {
         account: app.externalAccountId,
         status: unifiedStatus(app.status, app.authFailureCount, app.lastError),
         rawStatus: app.status,
-        lastError: app.lastError,
+        lastError: rewriteShopifyProtectedCustomerDataError(app.lastError),
         usedBy: channel
           ? [{ kind: 'sales_channel', label: channel.name }]
           : [],

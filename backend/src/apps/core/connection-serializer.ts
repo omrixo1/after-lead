@@ -1,5 +1,7 @@
 import type { AppConnection } from '@prisma/client'
 
+import { rewriteShopifyProtectedCustomerDataError } from '@afterlead/shared'
+
 import {
   DEFAULT_SHOPIFY_SCOPES,
   missingShopifyScopes,
@@ -69,8 +71,8 @@ export function serializeConnection(row: ConnectionLike): PublicAppConnection {
     lastSyncAt: row.lastSyncAt,
     lastWebhookAt: row.lastWebhookAt ?? null,
     lastReconciledAt: row.lastReconciledAt ?? null,
-    lastError: row.lastError,
-    lastBootResyncError: row.lastBootResyncError ?? null,
+    lastError: rewriteShopifyProtectedCustomerDataError(row.lastError),
+    lastBootResyncError: rewriteShopifyProtectedCustomerDataError(row.lastBootResyncError ?? null),
     authFailureCount: row.authFailureCount ?? 0,
     settings: sanitizeSettings(row.settings),
     createdAt: row.createdAt,

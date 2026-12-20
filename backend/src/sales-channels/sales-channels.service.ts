@@ -6,7 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { sanitizeStageNameI18n } from '@afterlead/shared'
+import { rewriteShopifyProtectedCustomerDataError, sanitizeStageNameI18n } from '@afterlead/shared'
 import { ConnectionRequestStatus, Prisma, StockSourceMode } from '@prisma/client'
 
 import { AppRegistry } from '../apps/core/app-registry'
@@ -1174,7 +1174,7 @@ export class SalesChannelsService {
             createdAt: connection.createdAt.toISOString(),
             lastSyncAt: connection.lastSyncAt?.toISOString() ?? null,
             lastWebhookAt: connection.lastWebhookAt?.toISOString() ?? null,
-            lastError: connection.lastError,
+            lastError: rewriteShopifyProtectedCustomerDataError(connection.lastError),
             displayStatus: card?.displayStatus ?? 'disconnected',
             health: card?.health ?? 'disconnected',
             healthMessage: card?.healthMessage ?? '',

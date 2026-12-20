@@ -51,7 +51,7 @@ import {
   type PlatformTenantMember,
 } from '@/lib/platform-tenants-api'
 import { cn } from '@/lib/utils'
-import { formatDateTime } from '@afterlead/shared'
+import { formatDateTime, shopifyUserFacingError } from '@afterlead/shared'
 
 type OwnerAccessMode = 'password' | 'invite'
 
@@ -889,7 +889,9 @@ export function MerchantDetailPage() {
                         {(c.authFailureCount ?? 0) > 0 ? (
                           <p className="font-medium text-red-600">
                             Auth failures : {c.authFailureCount}
-                            {c.lastError ? ` — ${c.lastError}` : ''}
+                            {c.lastError
+                              ? ` — ${shopifyUserFacingError(c.lastError, t('apps.shopify.pcdWebhookFix'))}`
+                              : ''}
                           </p>
                         ) : null}
                         {silent ? (
@@ -1079,7 +1081,7 @@ export function MerchantDetailPage() {
               </div>
               {selectedConn.lastError || selectedConn.lastSyncAt ? (
                 <div className="border-t border-neutral-100 px-3 py-2 text-[12px] text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
-                  Sync log : {selectedConn.lastError ?? 'OK'}
+                  Sync log : {shopifyUserFacingError(selectedConn.lastError, t('apps.shopify.pcdWebhookFix')) ?? 'OK'}
                   {selectedConn.lastSyncAt
                     ? ` · lastSyncAt ${formatDateTime(selectedConn.lastSyncAt, getAppLocale())}`
                     : ''}
@@ -1170,7 +1172,11 @@ export function MerchantDetailPage() {
                       {webhookReregister.results.map((r) => (
                         <li key={r.topic} className={r.ok ? 'text-green-700' : 'text-red-600'}>
                           <span className="font-medium">{r.topic}</span>
-                          {r.errors.length ? ` — ${r.errors.join('; ')}` : r.ok ? ' ✓' : ''}
+                          {r.errors.length
+                            ? ` — ${r.errors.map((e) => shopifyUserFacingError(e, t('apps.shopify.pcdWebhookFix'))).join('; ')}`
+                            : r.ok
+                              ? ' ✓'
+                              : ''}
                         </li>
                       ))}
                     </ul>

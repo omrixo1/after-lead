@@ -34,6 +34,8 @@ export const APPS_FLOW_I18N = {
       'Reconnexion requise — le jeton Shopify a expiré ou a été refusé. Reconnectez la boutique.',
     'apps.flow.shopify.syncNow': 'Réimporter les commandes',
     'apps.flow.shopify.retryWebhooks': 'Réessayer les webhooks',
+    'apps.flow.shopify.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → niveau 1 + niveau 2 (Name, Email, Phone, Address) → Request access',
     'apps.flow.shopify.webhooksWarn': 'Boutique connectée. Les webhooks Shopify n’ont pas pu être enregistrés — réessayez ci-dessous.',
     'apps.flow.shopify.moreActions': 'Plus d’actions',
     'apps.flow.shopify.disconnect': 'Déconnecter',
@@ -93,6 +95,8 @@ export const APPS_FLOW_I18N = {
       'Reconnect required — the Shopify token expired or was rejected. Reconnect the store.',
     'apps.flow.shopify.syncNow': 'Re-import orders',
     'apps.flow.shopify.retryWebhooks': 'Retry webhooks',
+    'apps.flow.shopify.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → level 1 + level 2 (Name, Email, Phone, Address) → Request access',
     'apps.flow.shopify.webhooksWarn': 'Store connected. Shopify webhooks could not be registered — retry below.',
     'apps.flow.shopify.moreActions': 'More actions',
     'apps.flow.shopify.disconnect': 'Disconnect',
@@ -152,6 +156,8 @@ export const APPS_FLOW_I18N = {
       'إعادة الربط مطلوبة — انتهت صلاحية رمز Shopify أو رُفض. أعد ربط المتجر.',
     'apps.flow.shopify.syncNow': 'إعادة استيراد الطلبات',
     'apps.flow.shopify.retryWebhooks': 'إعادة محاولة الويب هوك',
+    'apps.flow.shopify.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → المستوى 1 + المستوى 2 (Name, Email, Phone, Address) → Request access',
     'apps.flow.shopify.webhooksWarn': 'المتجر متصل. تعذّر تسجيل ويب هوك Shopify — أعد المحاولة أدناه.',
     'apps.flow.shopify.moreActions': 'إجراءات أخرى',
     'apps.flow.shopify.disconnect': 'قطع الاتصال',

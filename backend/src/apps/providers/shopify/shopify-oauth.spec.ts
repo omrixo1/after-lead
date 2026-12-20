@@ -206,10 +206,16 @@ describe('Shopify OAuth callback', () => {
     try {
       const result = await adapter.handleOAuthCallback(query)
       expect(result.connection.status).toBe('CONNECTED')
-      expect(result.webhookWarning).toMatch(/Shopify 403/)
-      expect(result.webhookWarning).toMatch(/protected customer data/)
-      expect(result.webhookWarning).toMatch(/x-request-id=rid-oauth-403/)
+      expect(result.webhookWarning).toBe(
+        'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → niveau 1 + niveau 2 (Name, Email, Phone, Address) → Request access',
+      )
+      expect(result.webhookWarning).not.toMatch(/Shopify 403/)
+      expect(result.webhookWarning).not.toMatch(/not approved to access protected customer data/)
       expect(result.webhookWarning).not.toMatch(/shpat_live/)
+      expect(noteLastError).toHaveBeenCalledWith(
+        expect.anything(),
+        'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → niveau 1 + niveau 2 (Name, Email, Phone, Address) → Request access',
+      )
       expect(markConnected).toHaveBeenCalled()
       expect(markError).not.toHaveBeenCalled()
       expect(recordAuthFailure).not.toHaveBeenCalled()

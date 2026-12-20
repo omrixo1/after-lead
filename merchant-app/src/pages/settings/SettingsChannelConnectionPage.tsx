@@ -52,6 +52,8 @@ import { SeparateStoreCard } from '@/pages/settings/SeparateStoreCard'
 import { ShopifyHealthCard } from '@/pages/settings/ShopifyHealthCard'
 import { SettingsToast, useSettingsToast } from '@/pages/settings/settings-ui'
 import { currentAppDateLocale } from '@/lib/date-format'
+import { isShopifyProtectedCustomerDataError, shopifyUserFacingError } from '@afterlead/shared'
+
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { useStageLabel } from '@/lib/stage-label'
 
@@ -625,7 +627,10 @@ export function SettingsChannelConnectionPage() {
                 <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-5 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
                   {connection.needsReconnect
                     ? t('channelsUi.conn.reconnectRequired')
-                    : connection.healthMessage}
+                    : isShopifyProtectedCustomerDataError(connection.healthMessage) ||
+                        isShopifyProtectedCustomerDataError(connection.lastError)
+                      ? t('channelsUi.conn.pcdWebhookFix')
+                      : connection.healthMessage}
                   {connection.health === 'sync_late' ? t('channelsUi.conn.health.teamNotified') : ''}
                 </p>
               ) : null}
@@ -642,7 +647,11 @@ export function SettingsChannelConnectionPage() {
               ) : null}
               {connection.lastError && connection.health === 'ok' ? (
                 <p className="mt-3 text-body-sm text-neutral-400">
-                  {t('channelsUi.conn.lastError', { error: connection.lastError })}
+                  {t('channelsUi.conn.lastError', {
+                    error:
+                      shopifyUserFacingError(connection.lastError, t('channelsUi.conn.pcdWebhookFix')) ??
+                      connection.lastError,
+                  })}
                 </p>
               ) : null}
               {channel.integration === 'shopify' &&

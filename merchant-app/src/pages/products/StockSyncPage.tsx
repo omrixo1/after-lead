@@ -10,6 +10,8 @@ import { Switch } from '@/components/ui/switch'
 import { syncAppConnection } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { currentAppDateLocale } from '@/lib/date-format'
+import { shopifyUserFacingError } from '@afterlead/shared'
+
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   fetchStockSync,
@@ -303,9 +305,11 @@ export function StockSyncPage() {
             {row.lastError ? (
               <span
                 className="mt-1 block max-w-56 truncate text-body-sm text-red-600 dark:text-red-300"
-                title={row.lastError}
+                title={
+                  shopifyUserFacingError(row.lastError, t('channelsUi.conn.pcdWebhookFix')) ?? row.lastError
+                }
               >
-                {row.lastError}
+                {shopifyUserFacingError(row.lastError, t('channelsUi.conn.pcdWebhookFix'))}
               </span>
             ) : null}
             {row.variantErrors.length ? (

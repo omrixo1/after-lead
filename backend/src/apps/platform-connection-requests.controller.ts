@@ -54,7 +54,13 @@ export class PlatformConnectionRequestsController {
   @Post('requests/:id/register')
   register(
     @Param('id') id: string,
-    @Body() body: { clientId: string; clientSecret: string; name?: string },
+    @Body()
+    body: {
+      clientId: string
+      clientSecret: string
+      name?: string
+      protectedCustomerDataRequested?: boolean
+    },
   ) {
     return this.requests.registerFromRequest(id, body)
   }

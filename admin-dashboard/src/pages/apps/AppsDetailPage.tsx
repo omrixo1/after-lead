@@ -37,7 +37,7 @@ import { cn } from '@/lib/utils'
 
 import type { AppsScope } from './AppsCatalogPage'
 import { ShopifyConnectPanel } from './ShopifyConnectPanel'
-import { formatDateTime } from '@afterlead/shared'
+import { formatDateTime, shopifyUserFacingError } from '@afterlead/shared'
 
 const STATUS_LABEL = {
   PENDING: 'apps.status.pending',
@@ -262,7 +262,11 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                       <span className={cn('text-[12px]', tone.nums, tone.secondary)}>{shopifyStatus.externalAccountId}</span>
                     ) : null}
                   </div>
-                  {shopifyStatus.lastError ? <p className="text-[12px] text-red-600">{shopifyStatus.lastError}</p> : null}
+                  {shopifyStatus.lastError ? (
+                    <p className="text-[12px] text-red-600">
+                      {shopifyUserFacingError(shopifyStatus.lastError, t('apps.shopify.pcdWebhookFix'))}
+                    </p>
+                  ) : null}
                   {shopifyStatus.installUrl ? (
                     <Button type="button" className="w-full" onClick={() => window.open(shopifyStatus.installUrl!, '_blank', 'noopener,noreferrer')}>
                       {t('apps.installShopify')}
@@ -336,7 +340,11 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                       <span className={cn('text-[12px]', tone.secondary)}>
                         {row.lastSyncAt ? formatDateTime(row.lastSyncAt, getAppLocale()) : '—'}
                       </span>
-                      {row.lastError ? <span className="mt-0.5 block truncate text-[11px] text-red-600">{row.lastError}</span> : null}
+                      {row.lastError ? (
+                        <span className="mt-0.5 block truncate text-[11px] text-red-600">
+                          {shopifyUserFacingError(row.lastError, t('apps.shopify.pcdWebhookFix'))}
+                        </span>
+                      ) : null}
                       {row.shopifyOfflineToken === 'legacy' ? (
                         <span className="mt-0.5 block text-[11px] font-medium text-amber-800 dark:text-amber-200">
                           {t('apps.shopify.legacyToken')}
@@ -664,7 +672,11 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                   {webhookReregister.results.map((r) => (
                     <li key={r.topic} className={r.ok ? 'text-green-700 dark:text-green-300' : 'text-red-600'}>
                       <span className="font-medium">{r.topic}</span>
-                      {r.errors.length ? ` — ${r.errors.join('; ')}` : r.ok ? ' ✓' : ''}
+                      {r.errors.length
+                        ? ` — ${r.errors.map((e) => shopifyUserFacingError(e, t('apps.shopify.pcdWebhookFix'))).join('; ')}`
+                        : r.ok
+                          ? ' ✓'
+                          : ''}
                     </li>
                   ))}
                 </ul>

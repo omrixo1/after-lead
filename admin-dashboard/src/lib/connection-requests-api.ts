@@ -73,7 +73,12 @@ export function rejectConnectionRequest(token: string, id: string, reason?: stri
 export function registerFromConnectionRequest(
   token: string,
   id: string,
-  body: { clientId: string; clientSecret: string; name?: string },
+  body: {
+    clientId: string
+    clientSecret: string
+    name?: string
+    protectedCustomerDataRequested: boolean
+  },
 ) {
   return apiFetch<{
     request: ConnectionRequestRow

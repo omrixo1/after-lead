@@ -410,7 +410,12 @@ export class ConnectionRequestsService {
   /** Enregistre les credentials Shopify depuis la demande → READY_TO_INSTALL. */
   async registerFromRequest(
     id: string,
-    body: { clientId: string; clientSecret: string; name?: string },
+    body: {
+      clientId: string
+      clientSecret: string
+      name?: string
+      protectedCustomerDataRequested?: boolean
+    },
   ) {
     this.assertCanIssueInstallLink()
     const row = await this.requireRequest(id)
@@ -420,6 +425,9 @@ export class ConnectionRequestsService {
       row.status !== ConnectionRequestStatus.READY_TO_INSTALL
     ) {
       throw new BadRequestException(apiMessage('apps.requestNotEligibleRegister'))
+    }
+    if (body.protectedCustomerDataRequested !== true) {
+      throw new BadRequestException(apiMessage('apps.protectedCustomerDataRequired'))
     }
     const clientId = body.clientId?.trim()
     const clientSecret = body.clientSecret?.trim()
@@ -864,9 +872,10 @@ export class ConnectionRequestsService {
         'Créer une app dans le Dev Dashboard After Lead (org « After Lead ») : « After Lead – {Client} »',
         'Renseigner App URL et Redirect URL (ci-dessous)',
         'Configurer les 3 URLs compliance GDPR (ci-dessous) dans la version Dev Dashboard',
-        'Ajouter les scopes, créer une version et la publier (release obligatoire après tout changement d’URL)',
-        'Partner Dashboard → API access requests → Protected customer data (name, email, phone, address)',
-        'Distribution → Custom → domaine xxx.myshopify.com du client → générer le lien (obligatoire hors org)',
+        'Ajouter les scopes, puis Release a version (publier une version — obligatoire après tout changement d’URL ou de scopes)',
+        'Distribution → Custom → domaine xxx.myshopify.com du client (store domain) → générer le lien (obligatoire hors org)',
+        'IP allowlist : 217.76.50.105 lorsque la boutique l’exige',
+        'OBLIGATOIRE avant « Marquer prêt » — requis pour les apps custom créées après le 10 déc. 2026 : Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → niveau 1 + niveau 2 (Name, Email, Phone, Address) → Request access',
         'Le client clique Install — aucun compte staff client requis côté After Lead',
       ],
     }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Check, CirclePlus, ExternalLink, MoreHorizontal } from 'lucide-react'
 import { RefreshIcon, WizardProgress } from '@afterlead/ui'
+import { isShopifyProtectedCustomerDataError } from '@afterlead/shared'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -361,7 +362,10 @@ export function StoreCard({
       >
         {store.needsReconnect
           ? t('apps.flow.shopify.reconnectRequired')
-          : store.healthMessage}
+          : isShopifyProtectedCustomerDataError(store.webhookWarning) ||
+              isShopifyProtectedCustomerDataError(store.healthMessage)
+            ? t('apps.flow.shopify.pcdWebhookFix')
+            : store.healthMessage}
       </p>
 
       {manageApps ? (

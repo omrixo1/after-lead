@@ -1,3 +1,5 @@
+import { shopifyUserFacingError } from '@afterlead/shared'
+
 import { APP_LOGO_SRC, appLogoBg } from '@/lib/apps-logos'
 import { useI18n } from '@/lib/i18n'
 import {
@@ -48,7 +50,7 @@ export function IntegrationStatusPill({
         display === 'disconnected' &&
           'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400',
       )}
-      title={lastError?.trim() || undefined}
+      title={shopifyUserFacingError(lastError, t('channelsUi.conn.pcdWebhookFix'))?.trim() || undefined}
     >
       {text}
     </span>

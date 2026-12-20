@@ -260,6 +260,11 @@ export const APPS_API_MESSAGES = {
     en: 'clientId and clientSecret required',
     ar: 'clientId و clientSecret مطلوبان',
   },
+  'apps.protectedCustomerDataRequired': {
+    fr: 'Confirmez d’abord la demande Protected customer data (niveau 1 + niveau 2) avant de marquer prêt.',
+    en: 'Confirm the Protected customer data request (level 1 + level 2) before marking the request ready.',
+    ar: 'أكّد أولاً طلب Protected customer data (المستوى 1 + المستوى 2) قبل وضع الطلب كجاهز.',
+  },
   'apps.regenOnlyWhenReady': {
     fr: 'Régénération disponible uniquement quand la demande est prête à installer',
     en: 'Regeneration only available when the request is ready to install',

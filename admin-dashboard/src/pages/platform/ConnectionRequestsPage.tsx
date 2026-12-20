@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { SkeletonTable, SkeletonCard, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { SkeletonTable, SkeletonCard, FilterSelect, FilterSelectItem, Checkbox } from '@afterlead/ui'
 import { Check, ClipboardCopy } from 'lucide-react'
+import { shopifyUserFacingError } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -155,6 +156,7 @@ export function ConnectionRequestDetailPage() {
   const [clientSecret, setClientSecret] = useState('')
   const [whatsapp, setWhatsapp] = useState('')
   const [copied, setCopied] = useState<string | null>(null)
+  const [pcdConfirmed, setPcdConfirmed] = useState(false)
 
   async function reload() {
     if (!token || !requestId) return
@@ -167,6 +169,10 @@ export function ConnectionRequestDetailPage() {
     reload().catch((err: Error) => setError(err.message))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, requestId])
+
+  useEffect(() => {
+    setPcdConfirmed(false)
+  }, [requestId])
 
   function copy(text: string, key: string) {
     void navigator.clipboard.writeText(text)
@@ -245,7 +251,12 @@ export function ConnectionRequestDetailPage() {
           <p className="text-[13px] text-neutral-600">
             {row.connection.status}
             {row.connection.lastError || row.connection.lastBootResyncError
-              ? ` — ${t('apps.webhookRegisterError')}: ${row.connection.lastBootResyncError || row.connection.lastError}`
+              ? ` — ${t('apps.webhookRegisterError')}: ${
+                  shopifyUserFacingError(
+                    row.connection.lastBootResyncError || row.connection.lastError,
+                    t('apps.shopify.pcdWebhookFix'),
+                  ) ?? ''
+                }`
               : ''}
           </p>
           {row.connection.shopifyOfflineToken === 'legacy' ? (
@@ -366,13 +377,25 @@ export function ConnectionRequestDetailPage() {
               className="mt-1 h-9 w-full rounded-md border px-2"
             />
           </label>
+          <label className="flex items-start gap-2 text-[13px] text-neutral-700 dark:text-neutral-200">
+            <Checkbox
+              checked={pcdConfirmed}
+              onCheckedChange={(next) => setPcdConfirmed(next === true)}
+              className="mt-0.5"
+            />
+            <span>{t('apps.requests.pcdConfirm')}</span>
+          </label>
           <Button
             type="button"
             variant="primary"
-            disabled={busy || !clientId || !clientSecret}
+            disabled={busy || !clientId || !clientSecret || !pcdConfirmed}
             onClick={() => {
               setBusy(true)
-              registerFromConnectionRequest(token!, row.id, { clientId, clientSecret })
+              registerFromConnectionRequest(token!, row.id, {
+                clientId,
+                clientSecret,
+                protectedCustomerDataRequested: true,
+              })
                 .then((res) => {
                   setWhatsapp(res.whatsappMessage || '')
                   return reload()

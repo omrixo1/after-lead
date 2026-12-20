@@ -1,4 +1,8 @@
 import type { AppConnection } from '@prisma/client'
+import {
+  isShopifyProtectedCustomerDataError,
+  rewriteShopifyProtectedCustomerDataError,
+} from '@afterlead/shared'
 
 import { missingShopifyScopes, parseShopifyScopes, DEFAULT_SHOPIFY_SCOPES } from '../providers/shopify/shopify-scopes'
 
@@ -61,10 +65,10 @@ function isAuthInvalid(row: {
 }
 
 function webhookWarningOf(row: { lastError: string | null; lastBootResyncError?: string | null }): string | null {
-  const boot = row.lastBootResyncError?.trim()
+  const boot = rewriteShopifyProtectedCustomerDataError(row.lastBootResyncError?.trim() || null)
   if (boot) return boot
-  const err = row.lastError?.trim() ?? ''
-  if (err && /webhook|shopify 403|protected customer|missing scope/i.test(err)) return err
+  const err = rewriteShopifyProtectedCustomerDataError(row.lastError?.trim() || null) ?? ''
+  if (err && /webhook|shopify 403|protected customer|missing scope|request access/i.test(err)) return err
   return null
 }
 
@@ -130,7 +134,9 @@ export function buildMerchantConnectionCard(
   } else if (webhookWarning && row.status === 'CONNECTED') {
     health = 'action_required'
     displayStatus = 'action_required'
-    healthMessage = `Boutique connectée, mais les notifications Shopify n’ont pas pu être activées. ${webhookWarning}`
+    healthMessage = isShopifyProtectedCustomerDataError(webhookWarning)
+      ? webhookWarning
+      : `Boutique connectée, mais les notifications Shopify n’ont pas pu être activées. ${webhookWarning}`
   } else if (row.status === 'ERROR' || scopesIssue) {
     health = 'action_required'
     displayStatus = 'action_required'
@@ -163,7 +169,7 @@ export function buildMerchantConnectionCard(
     ordersTotal: counts.ordersTotal,
     productsSynced: counts.productsSynced,
     needsReconnect,
-    lastError: row.lastError,
+    lastError: rewriteShopifyProtectedCustomerDataError(row.lastError),
     webhookWarning,
   }
 }

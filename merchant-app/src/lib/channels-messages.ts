@@ -256,6 +256,8 @@ export const CHANNELS_UI_I18N = {
     'channelsUi.conn.health.teamNotified': ' Notre équipe est prévenue.',
     'channelsUi.conn.lastError': 'Dernière erreur : {error}',
     'channelsUi.conn.retryWebhooks': 'Réessayer les webhooks',
+    'channelsUi.conn.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → niveau 1 + niveau 2 (Name, Email, Phone, Address) → Request access',
     'channelsUi.conn.reconnectRequired':
       'Reconnexion requise — le jeton Shopify a expiré ou a été refusé. Reconnectez la boutique.',
     'channelsUi.conn.reconnectNow': 'Reconnecter la boutique',
@@ -538,6 +540,8 @@ export const CHANNELS_UI_I18N = {
     'channelsUi.conn.health.teamNotified': ' Our team has been notified.',
     'channelsUi.conn.lastError': 'Last error: {error}',
     'channelsUi.conn.retryWebhooks': 'Retry webhooks',
+    'channelsUi.conn.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → level 1 + level 2 (Name, Email, Phone, Address) → Request access',
     'channelsUi.conn.reconnectRequired':
       'Reconnect required — the Shopify token expired or was rejected. Reconnect the store.',
     'channelsUi.conn.reconnectNow': 'Reconnect store',
@@ -820,6 +824,8 @@ export const CHANNELS_UI_I18N = {
     'channelsUi.conn.health.teamNotified': ' تم إبلاغ فريقنا.',
     'channelsUi.conn.lastError': 'آخر خطأ: {error}',
     'channelsUi.conn.retryWebhooks': 'إعادة محاولة الويب هوك',
+    'channelsUi.conn.pcdWebhookFix':
+      'Dev Dashboard → app → Settings → Access requests → Protected customer data → Manage → المستوى 1 + المستوى 2 (Name, Email, Phone, Address) → Request access',
     'channelsUi.conn.reconnectRequired':
       'إعادة الربط مطلوبة — انتهت صلاحية رمز Shopify أو رُفض. أعد ربط المتجر.',
     'channelsUi.conn.reconnectNow': 'إعادة ربط المتجر',
