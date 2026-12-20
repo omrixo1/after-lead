@@ -23,6 +23,10 @@ import { apiMessage } from '../common/api-text'
 import { isWarehouseAutoReleaseEnabled } from '../common/feature-flags'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { parseStockRules, validateStockRules, type StockRulePreset } from '../orders/stock-rules'
+import {
+  readBlockOrdersWithoutStockBeforeConfirm,
+  writeBlockOrdersWithoutStockBeforeConfirm,
+} from './ingress-stock-block'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
@@ -45,6 +49,7 @@ const LOGGED_SETTING_KEYS = [
   'manualOrderShippingFee',
   'addShippingToFreeChannelOrders',
   'allowConfirmWithoutParcel',
+  'blockOrdersWithoutStockBeforeConfirm',
   'channelInventoryLocationId',
   'stockRules',
 ] as const
@@ -70,6 +75,8 @@ export type InventorySettingsView = {
   addShippingToFreeChannelOrders: boolean
   /** Mode colis prêts : « Confirmer » autorisé sans colis prêt (défaut OFF = strict). */
   allowConfirmWithoutParcel: boolean
+  /** Bloquer les commandes sans stock avant confirmation (défaut OFF : elles entrent en En attente). */
+  blockOrdersWithoutStockBeforeConfirm: boolean
   warehouseSelectionMode: WarehouseSelectionMode
   /** Expédition fractionnée — bientôt (toujours false). */
   allowSplitShipment: boolean
@@ -181,6 +188,7 @@ export class InventorySettingsService {
       manualOrderShippingFee: Number(s.manualOrderShippingFee ?? 0),
       addShippingToFreeChannelOrders: Boolean((s as { addShippingToFreeChannelOrders?: boolean }).addShippingToFreeChannelOrders),
       allowConfirmWithoutParcel: Boolean(s.allowConfirmWithoutParcel),
+      blockOrdersWithoutStockBeforeConfirm: readBlockOrdersWithoutStockBeforeConfirm(s.stockRules),
       warehouseSelectionMode: s.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
       allowSplitShipment: false, // bientôt
       wmsEnabled: 'wmsEnabled' in s ? Boolean((s as { wmsEnabled?: boolean }).wmsEnabled) : false,
@@ -241,6 +249,7 @@ export class InventorySettingsService {
       manualOrderShippingFee: number
       addShippingToFreeChannelOrders: boolean
       allowConfirmWithoutParcel: boolean
+      blockOrdersWithoutStockBeforeConfirm: boolean
       qcAlertHours: number
       wmsEnabled?: boolean
       wmsPackVerify?: boolean
@@ -306,15 +315,25 @@ export class InventorySettingsService {
       const changed =
         previous.deductAt !== nextRules.deductAt ||
         previous.failedDeliveryRestock !== nextRules.failedDeliveryRestock
+      const keepBlock = readBlockOrdersWithoutStockBeforeConfirm(current?.stockRules)
+      const storedRules = writeBlockOrdersWithoutStockBeforeConfirm(nextRules, keepBlock)
       if (changed && current) {
         const history = Array.isArray(current.stockRuleHistory) ? [...current.stockRuleHistory] : []
         history[Math.max(0, current.stockRuleVersion - 1)] = previous
-        data.stockRules = nextRules as unknown as Prisma.InputJsonValue
+        data.stockRules = storedRules as unknown as Prisma.InputJsonValue
         data.stockRuleVersion = current.stockRuleVersion + 1
         data.stockRuleHistory = history as unknown as Prisma.InputJsonValue
       } else {
-        data.stockRules = nextRules as unknown as Prisma.InputJsonValue
+        data.stockRules = storedRules as unknown as Prisma.InputJsonValue
       }
+    }
+    if (patch.blockOrdersWithoutStockBeforeConfirm != null) {
+      const current = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })
+      const stored = writeBlockOrdersWithoutStockBeforeConfirm(
+        data.stockRules ?? current?.stockRules,
+        Boolean(patch.blockOrdersWithoutStockBeforeConfirm),
+      )
+      data.stockRules = stored as unknown as Prisma.InputJsonValue
     }
     if (patch.manualOrderStageId !== undefined) {
       if (patch.manualOrderStageId) {
@@ -367,6 +386,7 @@ export class InventorySettingsService {
         warehouseSelectionMode:
           (patch.warehouseSelectionMode as WarehouseSelectionMode | undefined) ??
           WarehouseSelectionMode.DEFAULT,
+        ...(data.stockRules != null ? { stockRules: data.stockRules } : {}),
       },
       update: data,
     })
@@ -392,9 +412,15 @@ export class InventorySettingsService {
       const plain = (v: unknown) => (v != null && typeof v === 'object' && 'toNumber' in v ? Number(v) : v ?? null)
       const changes: Record<string, ChangeEntry> = {}
       for (const key of LOGGED_SETTING_KEYS) {
-        if (!patchedKeys.includes(key)) continue
-        const b = plain(before?.[key])
-        const a = plain(after[key])
+        if (!patchedKeys.includes(key) && !(key === 'blockOrdersWithoutStockBeforeConfirm' && patchedKeys.includes('stockRules'))) continue
+        const b =
+          key === 'blockOrdersWithoutStockBeforeConfirm'
+            ? readBlockOrdersWithoutStockBeforeConfirm(before?.stockRules)
+            : plain(before?.[key])
+        const a =
+          key === 'blockOrdersWithoutStockBeforeConfirm'
+            ? readBlockOrdersWithoutStockBeforeConfirm(after.stockRules)
+            : plain(after[key])
         if (JSON.stringify(b) !== JSON.stringify(a)) changes[key] = { before: b, after: a }
       }
       const fields = Object.keys(changes)

@@ -410,6 +410,39 @@ describe('StockService evaluateIngressStock / promote', () => {
     expect(transitioned).not.toContain('o-uncalled:PENDING')
   })
 
+  it('confirm + stock OK → reserve succeeds (En préparation path)', async () => {
+    const { stock, prisma } = makeStock({ onHand: 4, sellWithoutStock: false })
+    prisma.order.findFirst = jest.fn(async () => ({
+      shippingGov: null,
+      warehouseId: 'wh1',
+    }))
+    prisma.$transaction = jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma))
+    const result = await stock.tryReserveOrder({
+      tenantId: 't1',
+      orderId: 'o1',
+      lines: mappedLines,
+    })
+    expect(result.ok).toBe(true)
+  })
+
+  it('confirm + 0 stock → reserve fails with the shortage (Attente stock path)', async () => {
+    const { stock, prisma } = makeStock({ onHand: 0, sellWithoutStock: false })
+    prisma.order.findFirst = jest.fn(async () => ({
+      shippingGov: null,
+      warehouseId: 'wh1',
+    }))
+    prisma.$transaction = jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma))
+    const result = await stock.tryReserveOrder({
+      tenantId: 't1',
+      orderId: 'o1',
+      lines: mappedLines,
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.shortages[0]).toMatchObject({ variantId: 'v1', need: 1, available: 0 })
+    }
+  })
+
   it('tryReserve fails at 0 even with Vente sans stock ON', async () => {
     const { stock, prisma } = makeStock({ onHand: 0, sellWithoutStock: true })
     prisma.order.findFirst = jest.fn(async () => ({

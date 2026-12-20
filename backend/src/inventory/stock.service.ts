@@ -99,6 +99,7 @@ export class StockService {
       manualOrderShippingFee: number
       addShippingToFreeChannelOrders: boolean
       allowConfirmWithoutParcel: boolean
+      blockOrdersWithoutStockBeforeConfirm: boolean
       qcAlertHours: number
       wmsEnabled: boolean
       wmsPackVerify: boolean

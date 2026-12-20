@@ -6,6 +6,10 @@ import { ConfirmationQueueEventsService } from '../../confirmation/confirmation-
 import { storeZip } from '../../orders/address-details'
 import { CatalogSyncService } from '../../inventory/catalog-sync.service'
 import type { StoredOrderLine } from '../../inventory/inventory.types'
+import {
+  nextOpenIngressStatus,
+  readBlockOrdersWithoutStockBeforeConfirm,
+} from '../../inventory/ingress-stock-block'
 import { StockService } from '../../inventory/stock.service'
 import { appendOrderEvents, productIdsFromLines } from '../../orders/order-domain-events'
 import { firstEnabledStageId } from '../../orders/order-stages'
@@ -157,7 +161,13 @@ export class OrderIngestService {
           })
         ).ok
       : true
-    const ingressStatus: OrderStatus = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
+    const blockBeforeConfirm = await this.blockOrdersWithoutStockBeforeConfirm(db, tenantId)
+    const ingressStatus: OrderStatus = nextOpenIngressStatus({
+      current: OrderStatus.PENDING,
+      confirmedAt: null,
+      stockOk,
+      blockBeforeConfirm,
+    })
     let ingressStageId =
       typeof db.orderStage?.count === 'function' ? await firstEnabledStageId(db, tenantId, ingressStatus) : null
 
@@ -288,6 +298,7 @@ export class OrderIngestService {
         tenantId,
         order: created,
         stockOk,
+        blockBeforeConfirm,
         db,
       })
       const result: OrderUpsertResult = {
@@ -345,17 +356,24 @@ export class OrderIngestService {
     }
 
     const hintStatus = this.pickStatus(existing.status, order.externalStatus)
-    // Gate stock prioritaire sur PENDING/AWAITING_STOCK (sauf hint externe plus avancé).
+    // Open orders: confirmation first unless « Bloquer les commandes sans stock avant confirmation » is ON.
     let nextStatus = hintStatus
     if (
       (existing.status === OrderStatus.PENDING || existing.status === OrderStatus.AWAITING_STOCK) &&
       hintStatus === existing.status
     ) {
-      nextStatus = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
+      nextStatus = nextOpenIngressStatus({
+        current: existing.status,
+        confirmedAt: existing.confirmedAt,
+        stockOk,
+        blockBeforeConfirm,
+      })
     } else if (
       hintStatus === OrderStatus.PENDING &&
+      blockBeforeConfirm &&
       !stockOk &&
-      (existing.status === OrderStatus.PENDING || existing.status === OrderStatus.AWAITING_STOCK)
+      (existing.status === OrderStatus.PENDING || existing.status === OrderStatus.AWAITING_STOCK) &&
+      !existing.confirmedAt
     ) {
       nextStatus = OrderStatus.AWAITING_STOCK
     }
@@ -433,15 +451,32 @@ export class OrderIngestService {
     return result
   }
 
-  /** Après create/upsert : aligner status sur le gate stock. */
+  private async blockOrdersWithoutStockBeforeConfirm(
+    db: Prisma.TransactionClient | PrismaService,
+    tenantId: string,
+  ): Promise<boolean> {
+    const row = await db.tenantInventorySettings.findUnique({
+      where: { tenantId },
+      select: { stockRules: true },
+    })
+    return readBlockOrdersWithoutStockBeforeConfirm(row?.stockRules)
+  }
+
+  /** Après create/upsert : aligner status sur le gate stock (si le réglage est ON). */
   private async applyStockStatusAfterUpsert(args: {
     tenantId: string
     order: Order
     stockOk: boolean
+    blockBeforeConfirm: boolean
     db: Prisma.TransactionClient | PrismaService
   }): Promise<Order> {
-    const { tenantId, order, stockOk, db } = args
-    const want = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
+    const { tenantId, order, stockOk, blockBeforeConfirm, db } = args
+    const want = nextOpenIngressStatus({
+      current: order.status,
+      confirmedAt: order.confirmedAt,
+      stockOk,
+      blockBeforeConfirm,
+    })
     if (order.status === want) return order
     if (
       order.status !== OrderStatus.PENDING &&
@@ -455,7 +490,7 @@ export class OrderIngestService {
     await this.transitions.transition(order.id, want, {
       tenantId,
       source: 'system',
-      reason: stockOk ? 'ingress_stock_ok' : 'ingress_stock_gate',
+      reason: want === OrderStatus.PENDING ? 'ingress_stock_ok' : 'ingress_stock_gate',
       tx: this.asTx(db),
       silent: true,
     })

@@ -42,6 +42,7 @@ import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.servi
 import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import type { StoredOrderLine } from '../inventory/inventory.types'
+import { ingressStatusForStock, readBlockOrdersWithoutStockBeforeConfirm } from '../inventory/ingress-stock-block'
 import { StockService } from '../inventory/stock.service'
 import { KitCandidatesService } from '../inventory/kit-candidates.service'
 import { orderPrepackSignature } from '../inventory/wms-prepack-match'
@@ -1895,17 +1896,32 @@ export class OrdersService {
         where: { tenantId },
         create: { tenantId, manualOrderSeq: 1 },
         update: { manualOrderSeq: { increment: 1 } },
-        select: { manualOrderStageId: true, manualOrderShippingFee: true, manualOrderSeq: true },
+        select: {
+          manualOrderStageId: true,
+          manualOrderShippingFee: true,
+          manualOrderSeq: true,
+          stockRules: true,
+        },
       })
+      const blockBeforeConfirm = readBlockOrdersWithoutStockBeforeConfirm(creationSettings.stockRules)
+      const stockOk = (
+        await this.stock.evaluateIngressStock({
+          tenantId,
+          lines,
+          shippingGov: body.shippingGov?.trim() || null,
+          tx,
+        })
+      ).ok
+      const ingressStatus = ingressStatusForStock({ stockOk, blockBeforeConfirm })
       const manualSeq = creationSettings.manualOrderSeq
-      let stageId = await firstEnabledStageId(tx, tenantId, OrderStatus.PENDING)
+      let stageId = await firstEnabledStageId(tx, tenantId, ingressStatus)
       if (creationSettings?.manualOrderStageId) {
         const wanted = await tx.orderStage.findFirst({
           where: {
             id: creationSettings.manualOrderStageId,
             tenantId,
             enabled: true,
-            globalStatus: OrderStatus.PENDING,
+            globalStatus: ingressStatus,
           },
           select: { id: true },
         })
@@ -1942,7 +1958,7 @@ export class OrdersService {
           source: 'manual',
           externalId: null,
           externalNumber: `#M${manualSeq}`,
-          status: 'PENDING',
+          status: ingressStatus,
           stageId,
           currency: body.currency?.trim() || 'TND',
           total: new Prisma.Decimal(total),
@@ -1968,7 +1984,7 @@ export class OrdersService {
           data: {
           orderId: row.id,
           fromStatus: null,
-          toStatus: 'PENDING',
+          toStatus: ingressStatus,
           actorUserId,
           ...storedReason('manualCreation'),
         },
@@ -1979,7 +1995,7 @@ export class OrdersService {
           tenantId,
           orderId: row.id,
           fromStatus: null,
-          toStatus: 'PENDING',
+          toStatus: ingressStatus,
           fromStageId: null,
           toStageId: stageId,
           actor: { kind: 'user', userId: actorUserId },
