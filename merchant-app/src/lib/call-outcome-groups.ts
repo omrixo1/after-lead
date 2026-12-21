@@ -2,7 +2,7 @@
  * Call-outcome colouring — shared by the queue picker, settings « Résultats »,
  * order Historique, activity dots, and analytics bars.
  *
- * FLAT v5: one solid colour + one Lucide icon per outcome ({@link OUTCOME_STYLE}).
+ * FLAT v6: one solid colour + one Lucide icon per outcome ({@link OUTCOME_STYLE}).
  * Group ids stay for layout only (Client joint / Pas de réponse / Invalide).
  * Green (`success`) is reserved for the Confirmer CTA — never for outcome tiles.
  */
@@ -75,7 +75,7 @@ export type OutcomeStyleDef = {
   cssVar: `var(--${OutcomeColorToken})`
   icon: LucideIcon
   /**
-   * Light-mode solid hex (≥ 4.5:1 on white). For contrast unit tests only —
+   * Light-mode solid hex (v6 design palette). For palette unit tests only —
    * components must use {@link bgClass} / {@link cssVar}.
    */
   hexLight: string
@@ -124,7 +124,7 @@ const CANCEL_DEFAULT_OUTCOMES = new Set([
 ])
 
 /**
- * One colour + one icon per outcome (FLAT v5). Defined once — used by picker,
+ * One colour + one icon per outcome (FLAT v6). Defined once — used by picker,
  * historique chips, settings, activity dots, analytics.
  */
 export const OUTCOME_STYLE: Record<string, OutcomeStyleDef> = {
@@ -132,109 +132,109 @@ export const OUTCOME_STYLE: Record<string, OutcomeStyleDef> = {
     bgClass: 'bg-outcome-recall',
     cssVar: 'var(--outcome-recall)',
     icon: Clock,
-    hexLight: '#2563eb',
+    hexLight: '#3566aa',
   },
   postpone: {
     bgClass: 'bg-outcome-recall',
     cssVar: 'var(--outcome-recall)',
     icon: Clock,
-    hexLight: '#2563eb',
+    hexLight: '#3566aa',
   },
   hesitant: {
     bgClass: 'bg-outcome-hesitant',
     cssVar: 'var(--outcome-hesitant)',
     icon: CircleHelp,
-    hexLight: '#af6005',
+    hexLight: '#aa7b35',
   },
   cancelled: {
     bgClass: 'bg-outcome-cancelled',
     cssVar: 'var(--outcome-cancelled)',
     icon: X,
-    hexLight: '#dc2626',
+    hexLight: '#aa3935',
   },
   price_refuse: {
     bgClass: 'bg-outcome-price-refuse',
     cssVar: 'var(--outcome-price-refuse)',
     icon: Tag,
-    hexLight: '#db2777',
+    hexLight: '#aa3570',
   },
   delivery_refuse: {
     bgClass: 'bg-outcome-delivery-refuse',
     cssVar: 'var(--outcome-delivery-refuse)',
     icon: Truck,
-    hexLight: '#ca4c0a',
+    hexLight: '#b55234',
   },
   out_of_zone: {
     bgClass: 'bg-outcome-out-of-zone',
     cssVar: 'var(--outcome-out-of-zone)',
     icon: MapPin,
-    hexLight: '#7c3aed',
+    hexLight: '#6635aa',
   },
   product_unavailable: {
     bgClass: 'bg-outcome-stockout',
     cssVar: 'var(--outcome-stockout)',
     icon: Package,
-    hexLight: '#92400e',
+    hexLight: '#775135',
   },
   no_answer: {
     bgClass: 'bg-outcome-no-answer',
     cssVar: 'var(--outcome-no-answer)',
     icon: Phone,
-    hexLight: '#976703',
+    hexLight: '#999232',
   },
   busy: {
     bgClass: 'bg-outcome-busy',
     cssVar: 'var(--outcome-busy)',
     icon: Hourglass,
-    hexLight: '#0b8076',
+    hexLight: '#35aa9a',
   },
   phone_off: {
     bgClass: 'bg-outcome-phone-off',
     cssVar: 'var(--outcome-phone-off)',
     icon: PhoneOff,
-    hexLight: '#475569',
+    hexLight: '#535e6e',
   },
   rejected: {
     bgClass: 'bg-outcome-rejected',
     cssVar: 'var(--outcome-rejected)',
     icon: PhoneMissed,
-    hexLight: '#c026d3',
+    hexLight: '#a035aa',
   },
   fake_number: {
     bgClass: 'bg-outcome-wrong-number',
     cssVar: 'var(--outcome-wrong-number)',
     icon: Hash,
-    hexLight: '#1f2937',
+    hexLight: '#3a3f4a',
   },
   wrong_number: {
     bgClass: 'bg-outcome-wrong-number',
     cssVar: 'var(--outcome-wrong-number)',
     icon: Hash,
-    hexLight: '#1f2937',
+    hexLight: '#3a3f4a',
   },
   duplicate: {
     bgClass: 'bg-outcome-duplicate',
     cssVar: 'var(--outcome-duplicate)',
     icon: Copy,
-    hexLight: '#4f46e5',
+    hexLight: '#3535aa',
   },
   disqualified: {
     bgClass: 'bg-outcome-disqualified',
     cssVar: 'var(--outcome-disqualified)',
     icon: Ban,
-    hexLight: '#27272a',
+    hexLight: '#333333',
   },
   do_not_call: {
     bgClass: 'bg-outcome-do-not-call',
     cssVar: 'var(--outcome-do-not-call)',
     icon: BellOff,
-    hexLight: '#9f1239',
+    hexLight: '#8b2c43',
   },
   other: {
     bgClass: 'bg-outcome-other',
     cssVar: 'var(--outcome-other)',
     icon: MessageSquare,
-    hexLight: '#027bb9',
+    hexLight: '#3587aa',
   },
 }
 

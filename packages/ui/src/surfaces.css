@@ -67,25 +67,25 @@
   --ai-soft-active: #c9b4ff;
   --neutral-soft-active: rgba(0, 0, 0, 0.2);
   /*
-   * Call-outcome solids (FLAT tiles / chips) — white text ≥ 4.5:1.
-   * Amber / yellow / teal / orange / sky darkened vs Tailwind defaults where needed.
+   * Call-outcome solids (FLAT v6) — harmonised muted palette
+   * (docs/design/outcome-picker-v6.html). White label on tile.
    */
-  --outcome-recall: #2563eb;
-  --outcome-hesitant: #af6005;
-  --outcome-cancelled: #dc2626;
-  --outcome-price-refuse: #db2777;
-  --outcome-delivery-refuse: #ca4c0a;
-  --outcome-out-of-zone: #7c3aed;
-  --outcome-stockout: #92400e;
-  --outcome-no-answer: #976703;
-  --outcome-busy: #0b8076;
-  --outcome-phone-off: #475569;
-  --outcome-rejected: #c026d3;
-  --outcome-wrong-number: #1f2937;
-  --outcome-duplicate: #4f46e5;
-  --outcome-disqualified: #27272a;
-  --outcome-do-not-call: #9f1239;
-  --outcome-other: #027bb9;
+  --outcome-recall: #3566aa;
+  --outcome-hesitant: #aa7b35;
+  --outcome-cancelled: #aa3935;
+  --outcome-price-refuse: #aa3570;
+  --outcome-delivery-refuse: #b55234;
+  --outcome-out-of-zone: #6635aa;
+  --outcome-stockout: #775135;
+  --outcome-no-answer: #999232;
+  --outcome-busy: #35aa9a;
+  --outcome-phone-off: #535e6e;
+  --outcome-rejected: #a035aa;
+  --outcome-wrong-number: #3a3f4a;
+  --outcome-duplicate: #3535aa;
+  --outcome-disqualified: #333333;
+  --outcome-do-not-call: #8b2c43;
+  --outcome-other: #3587aa;
   /* Card §5 — inset 1px ring (never clipped by overflow) + optional soft outer shadow */
   --elevation-card:
     inset 0 0 0 1px rgba(0, 0, 0, 0.08),
@@ -151,23 +151,23 @@
   --critical-soft-active: #5c1512;
   --ai-soft-active: #321f6b;
   --neutral-soft-active: rgba(255, 255, 255, 0.22);
-  /* Call-outcome solids — keep light WCAG-safe values (white label on tile). */
-  --outcome-recall: #2563eb;
-  --outcome-hesitant: #af6005;
-  --outcome-cancelled: #dc2626;
-  --outcome-price-refuse: #db2777;
-  --outcome-delivery-refuse: #ca4c0a;
-  --outcome-out-of-zone: #7c3aed;
-  --outcome-stockout: #92400e;
-  --outcome-no-answer: #976703;
-  --outcome-busy: #0b8076;
-  --outcome-phone-off: #475569;
-  --outcome-rejected: #c026d3;
-  --outcome-wrong-number: #1f2937;
-  --outcome-duplicate: #4f46e5;
-  --outcome-disqualified: #27272a;
-  --outcome-do-not-call: #9f1239;
-  --outcome-other: #027bb9;
+  /* Call-outcome solids — same hues, slightly lighter than light mode. */
+  --outcome-recall: #4a75b4;
+  --outcome-hesitant: #b58a49;
+  --outcome-cancelled: #b54e4a;
+  --outcome-price-refuse: #b54d82;
+  --outcome-delivery-refuse: #be674c;
+  --outcome-out-of-zone: #784db4;
+  --outcome-stockout: #88664d;
+  --outcome-no-answer: #a4a04b;
+  --outcome-busy: #4db4a6;
+  --outcome-phone-off: #68717f;
+  --outcome-rejected: #ab4db4;
+  --outcome-wrong-number: #525660;
+  --outcome-duplicate: #4d4db4;
+  --outcome-disqualified: #4b4b4b;
+  --outcome-do-not-call: #99455a;
+  --outcome-other: #4d95b4;
   --elevation-card:
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
     0 1px 2px rgba(0, 0, 0, 0.35);

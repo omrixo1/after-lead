@@ -336,13 +336,13 @@ export function OutcomeGroupedPicker({
     <div className={cn('flex flex-col gap-1', className)}>
       {showSearch ? (
         <label className="relative mb-1 block">
-          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('confirmationQueue.picker.search')}
-            className="h-9 w-full rounded-[10px] border border-surface-border bg-surface-secondary pe-2 ps-8 text-body-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="h-9 w-full rounded-[10px] border-0 bg-[#F6F6F7] pe-3 ps-9 text-[12.5px] text-content-primary outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-white/5"
           />
         </label>
       ) : null}
@@ -353,12 +353,12 @@ export function OutcomeGroupedPicker({
         const oddLast = rows.length % 2 === 1
         const showPanelHere = panel !== 'none' && panelGroupId === group.id
         return (
-          <section key={group.id} className="mt-3.5 first:mt-0">
-            {/* typography-ignore — FLAT v5 outcome picker sizes from docs/design/outcome-picker-v5.html */}
-            <p className="mb-[7px] px-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-secondary">
+          <section key={group.id} className="mt-4 first:mt-0">
+            {/* typography-ignore — FLAT v6 section header from docs/design/outcome-picker-v6.html */}
+            <p className="mb-2 px-0.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#9A9AA2]">
               {t(`confirmationQueue.group.${group.id}` as MessageKey)}
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               {rows.map((row, idx) => {
                 const shortcutIdx = shortcutOutcomes.findIndex((s) => s.outcome === row.outcome)
                 const shortcut = shortcutIdx >= 0 ? String(shortcutIdx + 1) : null
@@ -375,40 +375,41 @@ export function OutcomeGroupedPicker({
                     data-shortcut={shortcut ?? undefined}
                     onClick={() => fire(row.outcome, group.id)}
                     className={cn(
-                      'relative flex min-h-[54px] items-center gap-2.5 rounded-[10px] border-0 px-3 py-2.5 text-start text-white shadow-none',
+                      'flex h-[50px] items-center gap-[11px] rounded-xl border-0 py-0 pe-3 ps-3.5 text-start text-white shadow-none',
+                      'shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]',
                       'transition-[filter,transform] duration-[120ms]',
-                      'hover:brightness-[1.08] active:scale-[0.97]',
+                      'hover:brightness-[1.07] active:scale-[0.98]',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1',
                       'disabled:opacity-45',
                       style.bgClass,
                       spanFull && 'col-span-2',
                     )}
                   >
-                    {shortcut ? (
-                      // typography-ignore — FLAT v5 kbd
-                      <kbd className="pointer-events-none absolute end-2 top-[7px] rounded-[5px] bg-white/20 px-[5px] text-[10.5px] font-semibold leading-4 tabular-nums text-white">
-                        {shortcut}
-                      </kbd>
-                    ) : null}
-                    <span className="grid size-[18px] shrink-0 place-items-center" aria-hidden>
+                    <span className="grid size-[17px] shrink-0 place-items-center opacity-[0.92]" aria-hidden>
                       {pending ? (
-                        <Spinner className="size-[18px] text-white" />
+                        <Spinner className="size-[17px] text-white" />
                       ) : (
-                        <Icon className="size-[18px] text-white" strokeWidth={2.2} />
+                        <Icon className="size-[17px] text-white" strokeWidth={1.8} />
                       )}
                     </span>
-                    <span className={cn('min-w-0 flex-1', shortcut && 'pe-5')}>
-                      {/* typography-ignore — FLAT v5 label 13.5 */}
-                      <span className="block text-[13.5px] font-semibold tracking-[-0.005em] text-white">
+                    <span className="min-w-0 flex-1">
+                      {/* typography-ignore — FLAT v6 label 13 */}
+                      <span className="block text-[13px] font-semibold leading-[1.15] tracking-[-0.005em] text-white">
                         {row.label}
                       </span>
                       {row.hint ? (
-                        // typography-ignore — FLAT v5 hint 11.5
-                        <span className="mt-0.5 block text-[11.5px] font-medium text-white/85">
+                        // typography-ignore — FLAT v6 hint 11
+                        <span className="mt-[3px] block text-[11px] font-normal text-white/72">
                           {row.hint}
                         </span>
                       ) : null}
                     </span>
+                    {shortcut ? (
+                      // typography-ignore — FLAT v6 kbd on the right
+                      <kbd className="grid size-5 shrink-0 place-items-center rounded-md border border-white/28 text-[10.5px] font-medium tabular-nums text-white/80">
+                        {shortcut}
+                      </kbd>
+                    ) : null}
                   </button>
                 )
               })}
