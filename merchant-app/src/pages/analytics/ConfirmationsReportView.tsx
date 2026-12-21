@@ -6,6 +6,7 @@ import { ReportTable, type ReportColumn } from '@/components/analytics'
 import { MetricCard } from '@/components/analytics/MetricCard'
 import { ChartCard, ChartGrid, ChartLine } from '@/components/charts'
 import { rateSpark } from '@/lib/analytics-spark'
+import { outcomeStyle } from '@/lib/call-outcome-groups'
 import { confirmationOutcomeLabel } from '@/lib/confirmation-api'
 import type { DashboardSeriesPoint } from '@/lib/dashboard-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -600,15 +601,15 @@ export function ConfirmationsReportView({
             <p className="text-body-sm text-content-secondary">{t('analytics.conf.outcomeBreakdown.empty')}</p>
           ) : (
             <HorizontalBarList
-              items={outcomeRows.map((r) => ({
-                label: reasonLabel(String(r.outcome ?? '—')),
-                count: Number(r.count ?? 0),
-                pct: r.pct != null ? Number(r.pct) : null,
-                color:
-                  String(r.outcome) === 'disqualified' || String(r.outcome) === 'other'
-                    ? 'var(--chart-indigo)'
-                    : 'var(--chart-blue)',
-              }))}
+              items={outcomeRows.map((r) => {
+                const outcome = String(r.outcome ?? '')
+                return {
+                  label: reasonLabel(outcome || '—'),
+                  count: Number(r.count ?? 0),
+                  pct: r.pct != null ? Number(r.pct) : null,
+                  color: outcomeStyle(outcome).cssVar,
+                }
+              })}
               valueKey="count"
             />
           )}

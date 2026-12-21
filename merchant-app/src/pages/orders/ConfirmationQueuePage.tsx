@@ -32,7 +32,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { OUTCOME_EFFECT_TONE_CLASS, outcomeEffectTone } from '@/lib/call-outcome-groups'
+import { OutcomeChip } from '@/components/confirmation/OutcomeChip'
 import {
   OutcomeGroupedPicker,
   outcomeShortcutMap,
@@ -440,10 +440,6 @@ function formatHistoryWhen(iso: string): string {
   }
 }
 
-function callOutcomeTone(outcome: string): string {
-  return OUTCOME_EFFECT_TONE_CLASS[outcomeEffectTone(outcome)].soft
-}
-
 function orderStatusLabel(status: string): string {
   return (tr(`workflow.status.${status}` as MessageKey) as string | undefined) ?? status
 }
@@ -480,9 +476,11 @@ export function CallHistoryCard({ order }: { order: ConfirmationOrderCard }) {
         <ul className="-me-2 min-h-0 flex-1 overflow-y-auto pe-2 text-call-meta text-foreground">
           {attempts.map((a) => (
             <li key={a.id} className={row}>
-              <Badge className={cn('shrink-0 border-0', callOutcomeTone(a.outcome))}>
-                {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
-              </Badge>
+              <OutcomeChip
+                outcome={a.outcome}
+                label={OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
+                className="shrink-0"
+              />
               <span className="min-w-0 truncate">
                 {a.reason && /Tentative|Attempt|محاولة|prochain|plan|dernière|last attempt/i.test(a.reason)
                   ? a.reason
@@ -654,6 +652,8 @@ export function DecisionPanel(props: {
   onCompleteAddress: () => void
   /** Tenant call-outcome rules (hints + delays); falls back to empty → picker uses static hints. */
   outcomeRules?: CallOutcomeRule[]
+  /** Outcome currently submitting — FLAT tile shows a spinner instead of the icon. */
+  pendingOutcome?: string | null
 }) {
   const {
     order,
@@ -1046,6 +1046,7 @@ export function DecisionPanel(props: {
           className="mt-3"
           rules={props.outcomeRules ?? []}
           disabled={disabled}
+          pendingOutcome={props.pendingOutcome}
           onRecallOpen={() => {
             props.onRecallMenuChange(true)
             onChipPanelChange('none')
@@ -1202,6 +1203,7 @@ export function ConfirmationQueuePage() {
   const [loading, setLoading] = useState(true)
   const bootTokenRef = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [pendingOutcome, setPendingOutcome] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -1969,9 +1971,11 @@ export function ConfirmationQueuePage() {
       return
     }
     outcomeInflightRef.current.add(order.id)
+    setPendingOutcome(outcome)
     // Unsaved address edits go with the outcome (saved first); a failed save keeps the card and sends nothing.
     if (!(await flushAddressDraft())) {
       outcomeInflightRef.current.delete(order.id)
+      setPendingOutcome(null)
       return
     }
     // Pending line changes first: the card (and its updatedAt) must be current for the outcome.
@@ -1979,6 +1983,7 @@ export function ConfirmationQueuePage() {
       await flushLineOps()
       if (outcome === 'confirmed' && (orderRef.current?.lines.length ?? 0) === 0) {
         outcomeInflightRef.current.delete(order.id)
+        setPendingOutcome(null)
         toast.error(t('confirmationQueue.emptyOrderHint'))
         return
       }
@@ -2039,6 +2044,7 @@ export function ConfirmationQueuePage() {
     }
 
     promoteOptimistic()
+    setPendingOutcome(null)
 
     const confirmedBump =
       outcome === 'confirmed' &&
@@ -3645,6 +3651,7 @@ export function ConfirmationQueuePage() {
               attemptCount={order.attemptCount}
               maxAttempts={order.maxAttempts ?? 5}
               onCompleteAddress={focusAddressSearch}
+              pendingOutcome={pendingOutcome}
               outcomeRules={
                 confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
               }
@@ -3804,6 +3811,7 @@ export function ConfirmationQueuePage() {
                 attemptCount={order.attemptCount}
                 maxAttempts={order.maxAttempts ?? 5}
                 onCompleteAddress={focusAddressSearch}
+                pendingOutcome={pendingOutcome}
                 outcomeRules={
                   confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
                 }

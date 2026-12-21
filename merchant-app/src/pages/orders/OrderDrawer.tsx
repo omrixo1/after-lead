@@ -39,6 +39,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { SkeletonBar, SkeletonText, skeletonRootClass, type SoftTone } from '@afterlead/ui'
 import { Switch } from '@/components/ui/switch'
 import { useBelow900 } from '@/components/layout/use-breakpoint'
+import { outcomeStyle } from '@/lib/call-outcome-groups'
 import { confirmationOutcomeLabel } from '@/lib/confirmation-api'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { translateDiscountLabel } from '@/lib/discount-label'
@@ -681,7 +682,7 @@ export function OrderDrawer({
           </>
         ),
         detail: a.reason ? localizeStoredReason({ reason: a.reason }, t) : undefined,
-        color: '#46a31c',
+        color: outcomeStyle(a.outcome).cssVar,
       })
     }
     return events

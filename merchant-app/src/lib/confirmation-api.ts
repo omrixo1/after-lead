@@ -214,6 +214,8 @@ export type CallOutcomeRule = {
   failureStatus: string | null
   countsAsNoContact: boolean
   requiresReason: boolean
+  /** Optional FLAT style key for custom outcomes (`OUTCOME_STYLE` / picker). */
+  styleKey?: string | null
 }
 
 export type PriorityCriterionKey =

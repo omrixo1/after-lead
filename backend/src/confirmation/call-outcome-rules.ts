@@ -13,6 +13,8 @@ export type CallOutcomeRule = {
   failureStatus: OrderStatus | null
   countsAsNoContact: boolean
   requiresReason: boolean
+  /** Optional FLAT style key for custom outcomes (UI colour/icon picker). */
+  styleKey?: string | null
 }
 
 export type PlannedCall = {
@@ -245,6 +247,11 @@ function normalizeRule(rule: CallOutcomeRule): CallOutcomeRule {
     ...rule,
     maxAttempts: Math.min(20, Math.max(1, Math.round(Number(rule.maxAttempts) || 1))),
     delayMinutes: Math.max(0, Math.round(Number(rule.delayMinutes) || 0)),
+  }
+  if (typeof rule.styleKey === 'string' && rule.styleKey.trim()) {
+    next.styleKey = rule.styleKey.trim().toLowerCase().replace(/-/g, '_')
+  } else if (rule.styleKey === null) {
+    next.styleKey = null
   }
   if (isFinalOutcome(next.outcome)) {
     next.retryable = false

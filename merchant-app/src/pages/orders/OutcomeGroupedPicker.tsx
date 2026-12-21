@@ -1,11 +1,12 @@
 /* i18n: all user-visible strings via t() */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Ban, Clock, Copy, MessageSquare, Search, X, type LucideIcon } from 'lucide-react'
+import { Spinner } from '@afterlead/ui'
+import { Search } from 'lucide-react'
 
 import {
   OUTCOME_COLOR_GROUPS,
-  OUTCOME_EFFECT_TONE_CLASS,
   outcomeEffectTone,
+  outcomeStyle,
   type OutcomeEffectId,
 } from '@/lib/call-outcome-groups'
 import {
@@ -35,18 +36,6 @@ export type OutcomePickOpts = {
 }
 
 type PanelKind = 'none' | 'cancelled' | 'disqualified' | 'other'
-
-function effectIcon(outcome: string, effect: OutcomeEffectId): LucideIcon {
-  if (effect === 'retry') return Clock
-  if (effect === 'cancel') return X
-  if (effect === 'info') return MessageSquare
-  if (normalizeDup(outcome)) return Copy
-  return Ban
-}
-
-function normalizeDup(outcome: string) {
-  return outcome.trim().toLowerCase().replace(/-/g, '_') === 'duplicate'
-}
 
 function outcomeHint(
   rule: CallOutcomeRule | undefined,
@@ -88,12 +77,15 @@ function displayLabel(outcome: string, t: (key: MessageKey) => string): string {
 export function OutcomeGroupedPicker({
   rules,
   disabled,
+  pendingOutcome,
   onPick,
   onRecallOpen,
   className,
 }: {
   rules: CallOutcomeRule[]
   disabled?: boolean
+  /** Outcome currently submitting — shows a spinner instead of the icon. */
+  pendingOutcome?: string | null
   onPick: (outcome: CallOutcome, opts?: OutcomePickOpts) => void
   /** Opens the existing Rappeler preset menu instead of firing immediately. */
   onRecallOpen?: () => void
@@ -350,31 +342,10 @@ export function OutcomeGroupedPicker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('confirmationQueue.picker.search')}
-            className="h-9 w-full rounded-lg border border-surface-border bg-surface-2 pe-2 ps-8 text-body-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="h-9 w-full rounded-[10px] border border-surface-border bg-surface-secondary pe-2 ps-8 text-body-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           />
         </label>
       ) : null}
-
-      <div
-        className="mb-1 flex flex-wrap items-center gap-x-3.5 gap-y-1 px-0.5 text-body-xs text-content-secondary"
-        aria-hidden={false}
-      >
-        {(
-          [
-            ['retry', 'confirmationQueue.legend.retry'],
-            ['cancel', 'confirmationQueue.legend.cancel'],
-            ['closed', 'confirmationQueue.legend.closed'],
-          ] as const
-        ).map(([id, key]) => (
-          <span key={id} className="inline-flex items-center gap-1.5">
-            <span
-              className={cn('size-2 shrink-0 rounded-full', OUTCOME_EFFECT_TONE_CLASS[id].dot)}
-              aria-hidden
-            />
-            {t(key)}
-          </span>
-        ))}
-      </div>
 
       {OUTCOME_COLOR_GROUPS.map((group) => {
         const rows = filtered.filter((it) => it.groupId === group.id)
@@ -382,17 +353,19 @@ export function OutcomeGroupedPicker({
         const oddLast = rows.length % 2 === 1
         const showPanelHere = panel !== 'none' && panelGroupId === group.id
         return (
-          <section key={group.id} className="mt-2 first:mt-0">
-            <p className="mb-1.5 px-0.5 text-body-xs font-semibold uppercase tracking-[0.04em] text-content-secondary">
+          <section key={group.id} className="mt-3.5 first:mt-0">
+            {/* typography-ignore — FLAT v5 outcome picker sizes from docs/design/outcome-picker-v5.html */}
+            <p className="mb-[7px] px-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-secondary">
               {t(`confirmationQueue.group.${group.id}` as MessageKey)}
             </p>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {rows.map((row, idx) => {
                 const shortcutIdx = shortcutOutcomes.findIndex((s) => s.outcome === row.outcome)
                 const shortcut = shortcutIdx >= 0 ? String(shortcutIdx + 1) : null
-                const tone = OUTCOME_EFFECT_TONE_CLASS[row.effect]
-                const Icon = effectIcon(row.outcome, row.effect)
+                const style = outcomeStyle(row.outcome, ruleByOutcome.get(row.outcome))
+                const Icon = style.icon
                 const spanFull = oddLast && idx === rows.length - 1
+                const pending = pendingOutcome === row.outcome
                 return (
                   <button
                     key={row.outcome}
@@ -402,34 +375,36 @@ export function OutcomeGroupedPicker({
                     data-shortcut={shortcut ?? undefined}
                     onClick={() => fire(row.outcome, group.id)}
                     className={cn(
-                      'relative flex min-h-[50px] items-start gap-2 rounded-[10px] border border-surface-border bg-card px-2.5 py-2 text-start transition-[border-color,background-color,transform] duration-[120ms]',
-                      'active:scale-[0.97] disabled:opacity-50',
-                      'focus-visible:outline-none focus-visible:ring-2',
-                      tone.hover,
-                      tone.ring,
+                      'relative flex min-h-[54px] items-center gap-2.5 rounded-[10px] border-0 px-3 py-2.5 text-start text-white shadow-none',
+                      'transition-[filter,transform] duration-[120ms]',
+                      'hover:brightness-[1.08] active:scale-[0.97]',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1',
+                      'disabled:opacity-45',
+                      style.bgClass,
                       spanFull && 'col-span-2',
                     )}
                   >
                     {shortcut ? (
-                      <kbd className="pointer-events-none absolute end-1.5 top-1.5 rounded border border-surface-border-subtle px-1 text-body-xs leading-[15px] tabular-nums text-content-secondary">
+                      // typography-ignore — FLAT v5 kbd
+                      <kbd className="pointer-events-none absolute end-2 top-[7px] rounded-[5px] bg-white/20 px-[5px] text-[10.5px] font-semibold leading-4 tabular-nums text-white">
                         {shortcut}
                       </kbd>
                     ) : null}
-                    <span
-                      className={cn(
-                        'mt-0.5 grid size-[22px] shrink-0 place-items-center rounded-[7px]',
-                        tone.icon,
+                    <span className="grid size-[18px] shrink-0 place-items-center" aria-hidden>
+                      {pending ? (
+                        <Spinner className="size-[18px] text-white" />
+                      ) : (
+                        <Icon className="size-[18px] text-white" strokeWidth={2.2} />
                       )}
-                      aria-hidden
-                    >
-                      <Icon className="size-3.5" strokeWidth={2.2} />
                     </span>
                     <span className={cn('min-w-0 flex-1', shortcut && 'pe-5')}>
-                      <span className="block text-body-md font-medium text-content-primary">
+                      {/* typography-ignore — FLAT v5 label 13.5 */}
+                      <span className="block text-[13.5px] font-semibold tracking-[-0.005em] text-white">
                         {row.label}
                       </span>
                       {row.hint ? (
-                        <span className={cn('mt-0.5 block text-body-xs font-medium', tone.hint)}>
+                        // typography-ignore — FLAT v5 hint 11.5
+                        <span className="mt-0.5 block text-[11.5px] font-medium text-white/85">
                           {row.hint}
                         </span>
                       ) : null}

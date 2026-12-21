@@ -12,7 +12,7 @@ import { ChevronDown, Copy } from 'lucide-react'
 
 import { Button as UiButton } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { OUTCOME_EFFECT_TONE_CLASS, outcomeEffectTone } from '@/lib/call-outcome-groups'
+import { OutcomeDot } from '@/components/confirmation/OutcomeChip'
 import { confirmationOutcomeLabel } from '@/lib/confirmation-api'
 import type {
   ActivityTimelineChip,
@@ -99,14 +99,10 @@ function EventDot({ item }: { item: ActivityTimelineItem }) {
     )
   }
   if (item.kind === 'call') {
-    const effect = outcomeEffectTone(String(item.summaryParams.outcome ?? ''))
     return (
-      <span
-        aria-hidden
-        className={cn(
-          'absolute start-[7px] top-[6px] z-[1] size-2 rounded-full',
-          OUTCOME_EFFECT_TONE_CLASS[effect].dot,
-        )}
+      <OutcomeDot
+        outcome={String(item.summaryParams.outcome ?? '')}
+        className="absolute start-[7px] top-[6px] z-[1]"
       />
     )
   }

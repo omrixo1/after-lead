@@ -1,16 +1,35 @@
 /**
- * Call-outcome colouring — shared by the queue picker, settings « Plan de relance »,
- * and order Historique dots.
+ * Call-outcome colouring — shared by the queue picker, settings « Résultats »,
+ * order Historique, activity dots, and analytics bars.
  *
- * Colour by EFFECT (retry / cancel / closed / info), derived from the tenant rule
- * when present so a merchant-edited rule (e.g. Hésitant → cancel) retints automatically.
+ * FLAT v5: one solid colour + one Lucide icon per outcome ({@link OUTCOME_STYLE}).
  * Group ids stay for layout only (Client joint / Pas de réponse / Invalide).
  * Green (`success`) is reserved for the Confirmer CTA — never for outcome tiles.
  */
 
+import type { LucideIcon } from 'lucide-react'
+import {
+  Ban,
+  BellOff,
+  CircleHelp,
+  Clock,
+  Copy,
+  Hash,
+  Hourglass,
+  MapPin,
+  MessageSquare,
+  Package,
+  Phone,
+  PhoneMissed,
+  PhoneOff,
+  Tag,
+  Truck,
+  X,
+} from 'lucide-react'
+
 export type OutcomeGroupId = 'reached' | 'noAnswer' | 'invalid' | 'other'
 
-/** @deprecated Group soft headers — prefer {@link OutcomeEffectId} for colour. */
+/** @deprecated Group soft headers — prefer {@link OutcomeEffectId} for behaviour hints. */
 export type OutcomeGroupTone = 'success' | 'warning' | 'critical' | 'info'
 
 export type OutcomeGroupDef = {
@@ -20,13 +39,47 @@ export type OutcomeGroupDef = {
   outcomes: readonly string[]
 }
 
-/** Visual effect of picking the outcome — drives tile / dot / icon colour. */
+/** Visual effect of picking the outcome — drives hints (relance / annule / clôture). */
 export type OutcomeEffectId = 'retry' | 'cancel' | 'closed' | 'info'
 
 export type OutcomeEffectRule = {
   retryable?: boolean
   targetStatus?: string | null
+  /** Optional override of {@link OUTCOME_STYLE} key for custom outcomes. */
+  styleKey?: string | null
 } | null | undefined
+
+/** CSS colour token id (maps to `--outcome-*` / `bg-outcome-*`). */
+export type OutcomeColorToken =
+  | 'outcome-recall'
+  | 'outcome-hesitant'
+  | 'outcome-cancelled'
+  | 'outcome-price-refuse'
+  | 'outcome-delivery-refuse'
+  | 'outcome-out-of-zone'
+  | 'outcome-stockout'
+  | 'outcome-no-answer'
+  | 'outcome-busy'
+  | 'outcome-phone-off'
+  | 'outcome-rejected'
+  | 'outcome-wrong-number'
+  | 'outcome-duplicate'
+  | 'outcome-disqualified'
+  | 'outcome-do-not-call'
+  | 'outcome-other'
+
+export type OutcomeStyleDef = {
+  /** Tailwind bg utility — never hardcode hex in components. */
+  bgClass: `bg-${OutcomeColorToken}`
+  /** CSS variable for charts / inline fills. */
+  cssVar: `var(--${OutcomeColorToken})`
+  icon: LucideIcon
+  /**
+   * Light-mode solid hex (≥ 4.5:1 on white). For contrast unit tests only —
+   * components must use {@link bgClass} / {@link cssVar}.
+   */
+  hexLight: string
+}
 
 /** Group order = picker / settings card order. */
 export const OUTCOME_COLOR_GROUPS: readonly OutcomeGroupDef[] = [
@@ -70,7 +123,144 @@ const CANCEL_DEFAULT_OUTCOMES = new Set([
   'product_unavailable',
 ])
 
-/** Token classes for effect chips, hints, hover borders, and history dots. */
+/**
+ * One colour + one icon per outcome (FLAT v5). Defined once — used by picker,
+ * historique chips, settings, activity dots, analytics.
+ */
+export const OUTCOME_STYLE: Record<string, OutcomeStyleDef> = {
+  recall: {
+    bgClass: 'bg-outcome-recall',
+    cssVar: 'var(--outcome-recall)',
+    icon: Clock,
+    hexLight: '#2563eb',
+  },
+  postpone: {
+    bgClass: 'bg-outcome-recall',
+    cssVar: 'var(--outcome-recall)',
+    icon: Clock,
+    hexLight: '#2563eb',
+  },
+  hesitant: {
+    bgClass: 'bg-outcome-hesitant',
+    cssVar: 'var(--outcome-hesitant)',
+    icon: CircleHelp,
+    hexLight: '#af6005',
+  },
+  cancelled: {
+    bgClass: 'bg-outcome-cancelled',
+    cssVar: 'var(--outcome-cancelled)',
+    icon: X,
+    hexLight: '#dc2626',
+  },
+  price_refuse: {
+    bgClass: 'bg-outcome-price-refuse',
+    cssVar: 'var(--outcome-price-refuse)',
+    icon: Tag,
+    hexLight: '#db2777',
+  },
+  delivery_refuse: {
+    bgClass: 'bg-outcome-delivery-refuse',
+    cssVar: 'var(--outcome-delivery-refuse)',
+    icon: Truck,
+    hexLight: '#ca4c0a',
+  },
+  out_of_zone: {
+    bgClass: 'bg-outcome-out-of-zone',
+    cssVar: 'var(--outcome-out-of-zone)',
+    icon: MapPin,
+    hexLight: '#7c3aed',
+  },
+  product_unavailable: {
+    bgClass: 'bg-outcome-stockout',
+    cssVar: 'var(--outcome-stockout)',
+    icon: Package,
+    hexLight: '#92400e',
+  },
+  no_answer: {
+    bgClass: 'bg-outcome-no-answer',
+    cssVar: 'var(--outcome-no-answer)',
+    icon: Phone,
+    hexLight: '#976703',
+  },
+  busy: {
+    bgClass: 'bg-outcome-busy',
+    cssVar: 'var(--outcome-busy)',
+    icon: Hourglass,
+    hexLight: '#0b8076',
+  },
+  phone_off: {
+    bgClass: 'bg-outcome-phone-off',
+    cssVar: 'var(--outcome-phone-off)',
+    icon: PhoneOff,
+    hexLight: '#475569',
+  },
+  rejected: {
+    bgClass: 'bg-outcome-rejected',
+    cssVar: 'var(--outcome-rejected)',
+    icon: PhoneMissed,
+    hexLight: '#c026d3',
+  },
+  fake_number: {
+    bgClass: 'bg-outcome-wrong-number',
+    cssVar: 'var(--outcome-wrong-number)',
+    icon: Hash,
+    hexLight: '#1f2937',
+  },
+  wrong_number: {
+    bgClass: 'bg-outcome-wrong-number',
+    cssVar: 'var(--outcome-wrong-number)',
+    icon: Hash,
+    hexLight: '#1f2937',
+  },
+  duplicate: {
+    bgClass: 'bg-outcome-duplicate',
+    cssVar: 'var(--outcome-duplicate)',
+    icon: Copy,
+    hexLight: '#4f46e5',
+  },
+  disqualified: {
+    bgClass: 'bg-outcome-disqualified',
+    cssVar: 'var(--outcome-disqualified)',
+    icon: Ban,
+    hexLight: '#27272a',
+  },
+  do_not_call: {
+    bgClass: 'bg-outcome-do-not-call',
+    cssVar: 'var(--outcome-do-not-call)',
+    icon: BellOff,
+    hexLight: '#9f1239',
+  },
+  other: {
+    bgClass: 'bg-outcome-other',
+    cssVar: 'var(--outcome-other)',
+    icon: MessageSquare,
+    hexLight: '#027bb9',
+  },
+}
+
+/** Style keys available in the settings colour/icon picker (custom outcomes). */
+export const OUTCOME_STYLE_PICKER_KEYS = [
+  'recall',
+  'hesitant',
+  'cancelled',
+  'price_refuse',
+  'delivery_refuse',
+  'out_of_zone',
+  'product_unavailable',
+  'no_answer',
+  'busy',
+  'phone_off',
+  'rejected',
+  'fake_number',
+  'duplicate',
+  'disqualified',
+  'do_not_call',
+  'other',
+] as const
+
+export type OutcomeStylePickerKey = (typeof OUTCOME_STYLE_PICKER_KEYS)[number]
+
+/** Token classes for effect chips / hints (legacy soft tones — not FLAT tiles). */
 export const OUTCOME_EFFECT_TONE_CLASS: Record<
   OutcomeEffectId,
   {
@@ -116,7 +306,7 @@ export const OUTCOME_EFFECT_TONE_CLASS: Record<
   },
 }
 
-/** @deprecated Prefer {@link OUTCOME_EFFECT_TONE_CLASS} for outcome colour. */
+/** @deprecated Prefer {@link OUTCOME_STYLE} / {@link outcomeStyle}. */
 export const OUTCOME_GROUP_TONE_CLASS: Record<
   OutcomeGroupTone,
   { header: string; item: string; dot: string }
@@ -152,7 +342,7 @@ export function outcomeGroupFor(outcome: string): OutcomeGroupDef | null {
   return OUTCOME_COLOR_GROUPS.find((g) => g.outcomes.includes(key)) ?? null
 }
 
-/** @deprecated Prefer {@link outcomeEffectTone} for colour. */
+/** @deprecated Prefer {@link outcomeEffectTone} for behaviour hints. */
 export function outcomeGroupTone(outcome: string): OutcomeGroupTone | null {
   return outcomeGroupFor(outcome)?.tone ?? null
 }
@@ -184,4 +374,16 @@ export function outcomeEffectTone(
   }
   if (CANCEL_DEFAULT_OUTCOMES.has(key)) return 'cancel'
   return 'info'
+}
+
+/**
+ * Resolve FLAT colour + icon for an outcome.
+ * Built-ins use {@link OUTCOME_STYLE}; custom outcomes may set `rule.styleKey`.
+ */
+export function outcomeStyle(outcome: string, rule?: OutcomeEffectRule): OutcomeStyleDef {
+  const key = normalizeOutcomeKey(outcome)
+  if (OUTCOME_STYLE[key]) return OUTCOME_STYLE[key]!
+  const override = rule?.styleKey ? normalizeOutcomeKey(rule.styleKey) : ''
+  if (override && OUTCOME_STYLE[override]) return OUTCOME_STYLE[override]!
+  return OUTCOME_STYLE.other!
 }

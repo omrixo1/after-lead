@@ -1,19 +1,6 @@
-import { useState, type ComponentType } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  Ban,
-  CheckCircle2,
-  Copy,
-  HelpCircle,
-  MapPinOff,
-  PackageX,
-  Phone,
-  PhoneCall,
-  PhoneMissed,
-  PhoneOff,
-  Tag,
-  XCircle,
-} from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
@@ -31,9 +18,11 @@ import { useStageLabel, workflowStatusKey } from '@/lib/stage-label'
 import { cn } from '@/lib/utils'
 import {
   OUTCOME_COLOR_GROUPS,
-  OUTCOME_EFFECT_TONE_CLASS,
   OUTCOME_GROUP_TONE_CLASS,
-  outcomeEffectTone,
+  OUTCOME_STYLE,
+  OUTCOME_STYLE_PICKER_KEYS,
+  normalizeOutcomeKey,
+  outcomeStyle,
 } from '@/lib/call-outcome-groups'
 import {
   defaultRuleFor,
@@ -48,29 +37,15 @@ import {
 import { sx } from '@/pages/settings/settings-ui'
 import type { WorkflowStage } from '@/lib/workflow-api'
 
-const OUTCOME_ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  confirmed: CheckCircle2,
-  cancelled: XCircle,
-  recall: PhoneCall,
-  hesitant: HelpCircle,
-  price_refuse: Tag,
-  delivery_refuse: XCircle,
-  busy: Phone,
-  no_answer: PhoneMissed,
-  phone_off: PhoneOff,
-  rejected: PhoneOff,
-  fake_number: Ban,
-  duplicate: Copy,
-  out_of_zone: MapPinOff,
-  do_not_call: Ban,
-  product_unavailable: PackageX,
-  disqualified: Ban,
-  other: HelpCircle,
-}
-
 function outcomeLabel(rule: CallOutcomeRule, t: (key: MessageKey) => string): string {
   const key = OUTCOME_LABEL_KEYS[rule.outcome]
   return key ? t(key) : rule.label.replace(/\s*\(.*\)$/, '')
+}
+
+/** Built-in outcomes keep a fixed style; unknown/custom ones pick from the palette. */
+function isCustomOutcome(outcome: string): boolean {
+  const key = normalizeOutcomeKey(outcome)
+  return !(key in OUTCOME_STYLE) && key !== 'confirmed'
 }
 
 /**
@@ -91,9 +66,8 @@ export function OutcomeSummaryRow({
   onEdit: () => void
 }) {
   const { t } = useI18n()
-  const Icon = OUTCOME_ICONS[rule.outcome] ?? Phone
-  const effect = outcomeEffectTone(rule.outcome, rule)
-  const effectTone = OUTCOME_EFFECT_TONE_CLASS[effect]
+  const style = outcomeStyle(rule.outcome, rule)
+  const Icon = rule.outcome === 'confirmed' ? CheckCircle2 : style.icon
   return (
     <div
       className={cn(
@@ -105,12 +79,13 @@ export function OutcomeSummaryRow({
       <span className="flex min-w-0 shrink items-center gap-2 sm:max-w-[40%]">
         <span
           className={cn(
-            'inline-flex size-2 shrink-0 rounded-full',
-            effectTone.dot,
+            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-white',
+            rule.outcome === 'confirmed' ? 'bg-success-strong' : style.bgClass,
           )}
           aria-hidden
-        />
-        <Icon className={cn('size-4 shrink-0', effectTone.hint)} />
+        >
+          <Icon className="size-3.5" strokeWidth={2.2} />
+        </span>
         <span className="truncate whitespace-nowrap text-label text-neutral-800 dark:text-neutral-100">
           {outcomeLabel(rule, t)}
         </span>
@@ -262,6 +237,59 @@ export function OutcomeRuleDrawer({
         </ModalHeader>
 
         <ModalBody className="flex flex-col gap-4">
+          {(() => {
+            const style = outcomeStyle(draft.outcome, draft)
+            const Icon = draft.outcome === 'confirmed' ? CheckCircle2 : style.icon
+            const custom = isCustomOutcome(draft.outcome)
+            const selectedKey = draft.styleKey
+              ? normalizeOutcomeKey(draft.styleKey)
+              : normalizeOutcomeKey(draft.outcome)
+            return (
+              <div className="grid gap-2">
+                <span className="text-label-sm font-medium text-neutral-500">
+                  {t('settings.outcomes.drawer.style')}
+                </span>
+                {custom ? (
+                  <div className="grid grid-cols-8 gap-1.5">
+                    {OUTCOME_STYLE_PICKER_KEYS.map((key) => {
+                      const opt = OUTCOME_STYLE[key]!
+                      const OptIcon = opt.icon
+                      const active = selectedKey === key
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          disabled={!canManage}
+                          title={key}
+                          onClick={() => setDraft((d) => ({ ...d, styleKey: key }))}
+                          className={cn(
+                            'inline-flex size-8 items-center justify-center rounded-lg text-white transition-[filter,transform] duration-[120ms]',
+                            'hover:brightness-[1.08] active:scale-[0.97]',
+                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                            'disabled:opacity-45',
+                            opt.bgClass,
+                            active && 'ring-2 ring-offset-2 ring-neutral-900 dark:ring-white',
+                          )}
+                        >
+                          <OptIcon className="size-3.5" strokeWidth={2.2} aria-hidden />
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <span
+                    className={cn(
+                      'inline-flex h-9 w-fit items-center gap-2 rounded-lg px-2.5 text-body-sm font-medium text-white',
+                      draft.outcome === 'confirmed' ? 'bg-success-strong' : style.bgClass,
+                    )}
+                  >
+                    <Icon className="size-3.5" strokeWidth={2.2} aria-hidden />
+                    {outcomeLabel(draft, t)}
+                  </span>
+                )}
+              </div>
+            )
+          })()}
           {isOther ? (
             <label className="block">
               <span className="mb-1 block text-label-sm font-medium text-neutral-500">

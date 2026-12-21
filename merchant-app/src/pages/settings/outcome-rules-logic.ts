@@ -149,6 +149,7 @@ const COMPARED_FIELDS: Array<keyof CallOutcomeRule> = [
   'failureStatus',
   'countsAsNoContact',
   'requiresReason',
+  'styleKey',
 ]
 
 /** Vrai si la règle s'écarte du défaut usine de la même issue. */
