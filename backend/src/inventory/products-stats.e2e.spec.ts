@@ -140,7 +140,7 @@ describe('ProductsService.stats (single query)', () => {
       stockValue: 2 * 10 + 3 * 4,
       stockValueMissingCosts: false,
       lowStock: 1,
-      outOfStock: 2,
+      outOfStock: 3,
       unmapped: 2,
       categoriesCount: 1,
     })

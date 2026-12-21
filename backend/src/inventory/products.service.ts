@@ -401,7 +401,10 @@ export class ProductsService {
       loadComponentAvailableMap(this.prisma, { tenantId, variantIds: ids, warehouseId }),
     ])
     for (const v of variants) {
-      titles.set(v.id, v.title?.trim() || v.product.title || v.sku || v.id)
+      const title = v.title?.trim() ?? ''
+      const shown =
+        !title || /^(default(\s*title)?|d[ée]faut)$/i.test(title) ? v.product.title : title
+      titles.set(v.id, shown || v.sku || v.id)
     }
     return { free, titles }
   }
@@ -545,6 +548,7 @@ export class ProductsService {
           inventoryTracked: v.inventoryTracked,
           hasLocalLevel: v.levels.length > 0,
           mappedToMaster,
+          afterLeadSource: !channelMode,
         })
       // Boutique: available = onHand (pas de reserved local) ; Non suivi → pas de qty.
       // Sinon : la même règle que l'Inventaire (En main − Engagé − QC − Endommagé − Sécurité).
@@ -740,6 +744,7 @@ export class ProductsService {
       requiresShipping: boolean | null
       inventoryTracked: boolean | null
       isQuantityOffer: boolean | null
+      isBundle: boolean | null
       costPrice: number | null
       onHand: number
       reserved: number
@@ -778,7 +783,7 @@ export class ProductsService {
       ),
       r AS (
         SELECT p.id AS "productId", p.title AS "productTitle",
-               v.id AS "variantId", v.title, v."requiresShipping", v."inventoryTracked", v."isQuantityOffer",
+               v.id AS "variantId", v.title, v."requiresShipping", v."inventoryTracked", v."isQuantityOffer", v."isBundle",
                v."costPrice"::float8 AS "costPrice",
                COALESCE(lv."onHand", 0) AS "onHand",
                COALESCE(lv."reserved", 0) AS "reserved",
@@ -831,12 +836,14 @@ export class ProductsService {
       let trackedAny = false
       for (const v of p.variants) {
         if (v.isQuantityOffer) continue
+        if (v.isBundle) continue
         if (!isPhysicalVariant({ requiresShipping: v.requiresShipping, title: v.title, productTitle: p.title })) continue
         const mappedToMaster = !channelMode || !masterConnectionId || v.mappedToMaster
         const inventoryTracked = isInventoryDisplayTracked({
           inventoryTracked: v.inventoryTracked,
           hasLocalLevel: v.levels > 0,
           mappedToMaster,
+          afterLeadSource: !channelMode,
         })
         if (!inventoryTracked) continue
         trackedAny = true
@@ -1648,6 +1655,8 @@ export class ProductsService {
                   { sku: { contains: q, mode: 'insensitive' } },
                   { barcode: { contains: q, mode: 'insensitive' } },
                   { product: { title: { contains: q, mode: 'insensitive' } } },
+                  // Kits stay loaded so component rows can show « Utilisé dans ».
+                  { isBundle: true, isQuantityOffer: false },
                 ],
               }
             : {}),
@@ -1721,7 +1730,7 @@ export class ProductsService {
     )
     const ids = variants.map((v) => v.id)
     const [kitFree, lastMoves] = await Promise.all([
-      this.componentFreeMap(args.tenantId, kitComponentIds, channelMode, bag),
+      this.componentFreeMap(args.tenantId, kitComponentIds, channelMode, bag, args.warehouseId),
       ids.length === 0
         ? Promise.resolve([] as Array<{ variantId: string; _max: { createdAt: Date | null } }>)
         : this.prisma.inventoryMovement.groupBy({
@@ -1768,7 +1777,9 @@ export class ProductsService {
       negativeStock: boolean
       isBundle?: boolean
       kitComponentCount?: number
+      kitComponents?: Array<{ variantId: string; qty: number; title: string | null }>
       kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
+      usedInKits?: Array<{ variantId: string; productTitle: string; variantTitle: string; qty: number }>
       brands: Array<{ id: string; name: string; logo: string | null }>
       byWarehouse: Array<{
         warehouseId: string
@@ -1791,13 +1802,20 @@ export class ProductsService {
         !masterConnectionId ||
         v.mappings.some((m) => m.connectionId === masterConnectionId)
       const isKit = Boolean(v.isBundle && !v.isQuantityOffer)
+      const physical = isPhysicalVariant({
+        requiresShipping: v.requiresShipping,
+        title: v.title,
+        productTitle: v.product.title,
+      })
       const inventoryTracked =
         isKit ||
-        isInventoryDisplayTracked({
-          inventoryTracked: v.inventoryTracked,
-          hasLocalLevel: v.levels.length > 0,
-          mappedToMaster,
-        })
+        (physical &&
+          isInventoryDisplayTracked({
+            inventoryTracked: v.inventoryTracked,
+            hasLocalLevel: v.levels.length > 0,
+            mappedToMaster,
+            afterLeadSource: !channelMode,
+          }))
       const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))
       const onHand = summed.onHand
       const reserved = channelMode ? 0 : summed.reserved
@@ -1854,11 +1872,47 @@ export class ProductsService {
         negativeStock: available != null && available < 0,
         isBundle: isKit || undefined,
         kitComponentCount: isKit ? v.bundleComponents.length : undefined,
+        kitComponents: isKit
+          ? v.bundleComponents.map((c) => ({
+              variantId: c.componentVariantId,
+              qty: c.qty,
+              title: componentTitles.get(c.componentVariantId) ?? null,
+            }))
+          : undefined,
         kitLimiting,
         brands,
         byWarehouse: isKit ? [] : summed.byWarehouse,
       }
     })
+
+    const usedIn = new Map<string, Array<{ variantId: string; productTitle: string; variantTitle: string; qty: number }>>()
+    for (const v of variants) {
+      if (!v.isBundle || v.isQuantityOffer) continue
+      for (const c of v.bundleComponents) {
+        const list = usedIn.get(c.componentVariantId) ?? []
+        list.push({
+          variantId: v.id,
+          productTitle: v.product.title,
+          variantTitle: v.title,
+          qty: c.qty,
+        })
+        usedIn.set(c.componentVariantId, list)
+      }
+    }
+    for (const list of usedIn.values()) {
+      list.sort((a, b) => `${a.productTitle} ${a.variantTitle}`.localeCompare(`${b.productTitle} ${b.variantTitle}`, 'fr'))
+    }
+    for (const r of rows) {
+      if (!r.isBundle) r.usedInKits = usedIn.get(r.variantId)
+    }
+
+    const kitRows = rows.filter((r) => r.isBundle)
+    rows = rows.filter((r) => !r.isBundle)
+    const needle = q?.toLocaleLowerCase()
+    const matches = (r: Row) =>
+      `${r.productTitle} ${r.variantTitle} ${r.sku ?? ''} ${r.barcode ?? ''}`.toLocaleLowerCase().includes(needle ?? '')
+    if (q) rows = rows.filter(matches)
+    const matchedComponentIds = new Set(rows.map((r) => r.variantId))
 
     const stock = args.stock ?? 'all'
     if (stock === 'in') {
@@ -1891,7 +1945,26 @@ export class ProductsService {
 
     const total = rows.length
     const slice = rows.slice((page - 1) * pageSize, page * pageSize)
-    return { items: slice, total, page, pageSize }
+    const kits = kitRows
+      .filter((r) => {
+        if (!q) return true
+        if (matches(r)) return true
+        return (r.kitComponents ?? []).some((c) => matchedComponentIds.has(c.variantId))
+      })
+      .sort((a, b) =>
+        `${a.productTitle} ${a.variantTitle}`.localeCompare(`${b.productTitle} ${b.variantTitle}`, 'fr'),
+      )
+      .map((r) => ({
+        variantId: r.variantId,
+        productId: r.productId,
+        productTitle: r.productTitle,
+        variantTitle: r.variantTitle,
+        sku: r.sku,
+        kitsPossible: r.available ?? 0,
+        kitComponents: r.kitComponents ?? [],
+        kitLimiting: r.kitLimiting ?? null,
+      }))
+    return { items: slice, total, page, pageSize, kits }
   }
 
   async stockInventoryStats(
@@ -1921,6 +1994,8 @@ export class ProductsService {
           include: { warehouse: { select: { id: true, name: true } }, ...LEVEL_LOCATION_SELECT },
         },
         mappings: { where: { active: true }, select: { connectionId: true } },
+        bundleComponents: { select: { componentVariantId: true, qty: true } },
+        product: { select: { title: true } },
       },
     })
     const bag = await loadBagEngaged(this.prisma, tenantId)
@@ -1933,8 +2008,19 @@ export class ProductsService {
     let inStock = 0
     let untracked = 0
     const productIds = new Set<string>()
+    const freeByVariant = new Map<string, number>()
+    const kits = variants.filter((v) => v.isBundle && !v.isQuantityOffer)
     for (const v of variants) {
-      productIds.add(v.productId)
+      if (v.isBundle && !v.isQuantityOffer) continue
+      if (
+        !isPhysicalVariant({
+          requiresShipping: v.requiresShipping,
+          title: v.title,
+          productTitle: v.product.title,
+        })
+      ) {
+        continue
+      }
       const mappedToMaster =
         !channelMode ||
         !masterConnectionId ||
@@ -1943,14 +2029,17 @@ export class ProductsService {
         inventoryTracked: v.inventoryTracked,
         hasLocalLevel: v.levels.length > 0,
         mappedToMaster,
+        afterLeadSource: !channelMode,
       })
       if (!inventoryTracked) {
         untracked += 1
         continue
       }
+      productIds.add(v.productId)
       const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))
       const onHand = summed.onHand
       const available = summed.available
+      freeByVariant.set(v.id, Math.max(0, available))
       unitsOnHand += onHand
       const cost = v.costPrice != null ? Number(v.costPrice) : null
       if (onHand > 0) {
@@ -1962,6 +2051,16 @@ export class ProductsService {
         inStock += 1
         if (available <= summed.reorderPoint) lowStock += 1
       }
+    }
+    let kitsPossible = 0
+    for (const v of kits) {
+      kitsPossible += kitAvailability(
+        v.bundleComponents.map((c) => ({
+          variantId: c.componentVariantId,
+          qty: c.qty,
+          available: freeByVariant.get(c.componentVariantId) ?? 0,
+        })),
+      ).kitsPossible
     }
 
     const awaitingStockOrders = await this.prisma.order.count({
@@ -1978,6 +2077,8 @@ export class ProductsService {
       trackedProducts: productIds.size,
       untracked,
       awaitingStockOrders,
+      kits: kits.length,
+      kitsPossible,
     }
   }
 

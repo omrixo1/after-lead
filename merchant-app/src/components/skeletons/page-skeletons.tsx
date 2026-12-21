@@ -891,6 +891,9 @@ export function StockInventoryBodySkeleton() {
           <Field className="h-8 w-24" />
         </div>
       </div>
+      <div className="mt-3 rounded-xl border border-surface-border bg-surface-2 px-3 py-2.5 shadow-card">
+        <SkeletonBar width={160} />
+      </div>
     </div>
   )
 }

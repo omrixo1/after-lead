@@ -40,4 +40,15 @@ describe('isInventoryDisplayTracked', () => {
       }),
     ).toBe(false)
   })
+
+  it('After Lead tracks every physical variant even when Shopify says untracked', () => {
+    expect(
+      isInventoryDisplayTracked({
+        inventoryTracked: false,
+        hasLocalLevel: false,
+        mappedToMaster: false,
+        afterLeadSource: true,
+      }),
+    ).toBe(true)
+  })
 })

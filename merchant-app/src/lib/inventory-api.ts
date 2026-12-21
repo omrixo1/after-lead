@@ -1307,8 +1307,21 @@ export type StockVariantRow = {
   isBundle?: boolean
   kitComponentCount?: number
   kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
+  /** Kits that consume this physical variant. */
+  usedInKits?: Array<{ variantId: string; productTitle: string; variantTitle: string; qty: number }>
   brands?: Array<{ id: string; name: string; logo: string | null; color?: string | null }>
   byWarehouse?: WarehouseStockBreakdown[]
+}
+
+export type StockKitRow = {
+  variantId: string
+  productId: string
+  productTitle: string
+  variantTitle: string
+  sku: string | null
+  kitsPossible: number
+  kitComponents: Array<{ variantId: string; qty: number; title: string | null }>
+  kitLimiting: { variantId: string; title: string; available: number; qty: number } | null
 }
 
 export type StockInventoryStats = {
@@ -1321,6 +1334,8 @@ export type StockInventoryStats = {
   inStock?: number
   trackedProducts?: number
   untracked?: number
+  kits?: number
+  kitsPossible?: number
 }
 
 export function fetchStockVariants(
@@ -1348,10 +1363,13 @@ export function fetchStockVariants(
   if (params?.pageSize) q.set('pageSize', String(params.pageSize))
   if (params?.includeNonPhysical) q.set('includeNonPhysical', '1')
   const qs = q.toString()
-  return apiFetch<{ items: StockVariantRow[]; total: number; page: number; pageSize: number }>(
-    `/inventory/stock/variants${qs ? `?${qs}` : ''}`,
-    { token },
-  )
+  return apiFetch<{
+    items: StockVariantRow[]
+    kits?: StockKitRow[]
+    total: number
+    page: number
+    pageSize: number
+  }>(`/inventory/stock/variants${qs ? `?${qs}` : ''}`, { token })
 }
 
 export function fetchStockInventoryStats(

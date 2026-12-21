@@ -97,15 +97,17 @@ export function mapChannelProductStatus(
 
 /**
  * Affichage « suivi » inventaire.
- * Root cause historique : `inventoryTracked && mappedToMaster` masquait la qty même
- * quand un InventoryLevel local existait (ex. sync tracked=false ou mapping master manquant).
- * Règle : « Non suivi » seulement si tracking Shopify off ET aucun niveau local.
+ * After Lead owns stock: every physical variant is tracked (Shopify `inventoryTracked` is ignored).
+ * Channel mode: « Non suivi » only when Shopify tracking is off AND there is no local level.
  */
 export function isInventoryDisplayTracked(args: {
   inventoryTracked?: boolean | null
   hasLocalLevel: boolean
   mappedToMaster?: boolean
+  /** True when stockSourceMode is After Lead (not CHANNEL). */
+  afterLeadSource?: boolean
 }): boolean {
+  if (args.afterLeadSource) return true
   if (args.hasLocalLevel) return true
   if (args.inventoryTracked === false) return false
   return args.mappedToMaster !== false

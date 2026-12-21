@@ -24,8 +24,6 @@ import {
   FilterSelectItem,
   StatusBadge,
 } from '@afterlead/ui'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { BrandChipsList } from '@/components/BrandChipsList'
@@ -68,12 +66,13 @@ import {
   type QcItem,
   type QcItemsResponse,
   type StockInventoryStats,
+  type StockKitRow,
   type StockVariantRow,
   type WarehouseRow,
 } from '@/lib/inventory-api'
 import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
-import { variantSubtitle } from '@/lib/variant-display'
+import { displayProductTitle, isDefaultVariantTitle, variantSubtitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { FREE_RECEPTION_PATH, type FreeReceptionState } from '@/lib/free-reception'
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
@@ -118,6 +117,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const { t } = useI18n()
   const canManage = canManageApps(user)
   const [items, setItems] = useState<StockVariantRow[]>([])
+  const [kits, setKits] = useState<StockKitRow[]>([])
+  const [kitsOpen, setKitsOpen] = useState(true)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [stats, setStats] = useState<StockInventoryStats | null>(null)
@@ -256,6 +257,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         }),
       ])
       setItems(list.items)
+      setKits(list.kits ?? [])
       setTotal(list.total)
       setStats(st)
       hasPaintedRowsRef.current = true
@@ -578,10 +580,24 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         hasSubtitle: true,
         cell: (r) => {
           const sub = variantSubtitle(r.variantTitle)
+          const used = (r.usedInKits ?? [])
+            .map((k) => {
+              const name = isDefaultVariantTitle(k.variantTitle) ? k.productTitle : k.variantTitle
+              return `${name} ×${k.qty}`
+            })
+            .join(' · ')
+          const usedLine = used ? t('productsUi.inv.usedIn', { list: used }) : null
           return (
             <DataTableIdentity
               name={r.productTitle}
-              subtitle={sub ?? undefined}
+              subtitle={
+                sub || usedLine ? (
+                  <>
+                    {sub ? <span className="block truncate">{sub}</span> : null}
+                    {usedLine ? <span className="block truncate">{usedLine}</span> : null}
+                  </>
+                ) : undefined
+              }
               imageUrl={r.imageUrl}
               avatar={
                 !r.imageUrl ? (
@@ -651,27 +667,6 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         header: t('productsUi.inv.col.available'),
         align: 'end',
         cell: (r) => {
-          if (r.isBundle) {
-            const label = t('packs.kitsPossible', { count: r.available ?? 0 })
-            const tip = r.kitLimiting
-              ? t('packs.kitsPossibleTip', {
-                  name: r.kitLimiting.title,
-                  available: r.kitLimiting.available,
-                  qty: r.kitLimiting.qty,
-                })
-              : null
-            const body = <span className={cn('tabular-nums font-semibold', dt.nums)}>{label}</span>
-            return tip ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="cursor-help">{body}</span>
-                </TooltipTrigger>
-                <TooltipContent>{tip}</TooltipContent>
-              </Tooltip>
-            ) : (
-              body
-            )
-          }
           return r.inventoryTracked && !channelLocked && canManage && r.available != null ? (
             <div className="inline-flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
               <WarehouseStockChevron
@@ -958,7 +953,11 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
 
       <div
         data-skeleton-block="kpi"
-        className={cn('mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-5', stockFilter === 'qc' && 'hidden')}
+        className={cn(
+          'mb-3 grid shrink-0 grid-cols-2 gap-2',
+          channelLocked ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5',
+          stockFilter === 'qc' && 'hidden',
+        )}
       >
         {(
           [
@@ -966,7 +965,16 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             { label: t('productsUi.filter.inStock'), value: stats?.inStock ?? '—', hint: null },
             { label: t('productsUi.kpi.lowStock'), value: stats?.lowStock ?? '—', hint: null },
             { label: t('productsUi.kpi.outOfStock'), value: stats?.outOfStock ?? '—', hint: null },
-            { label: t('productsUi.untracked'), value: stats?.untracked ?? '—', hint: null },
+            ...(channelLocked
+              ? [{ label: t('productsUi.untracked'), value: stats?.untracked ?? '—', hint: null as string | null }]
+              : []),
+            {
+              label: t('productsUi.inv.kits'),
+              value: stats
+                ? t('productsUi.inv.kits.kpiValue', { count: stats.kits ?? kits.length, possible: stats.kitsPossible ?? 0 })
+                : '—',
+              hint: null,
+            },
           ] as const
         ).map((k, i) => (
           <div
@@ -1236,6 +1244,62 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           </>
         )}
       </div>
+      ) : null}
+
+      {stockFilter !== 'qc' && kits.length > 0 ? (
+        <div className="mt-3 shrink-0 rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-start"
+            aria-expanded={kitsOpen}
+            onClick={() => setKitsOpen((v) => !v)}
+          >
+            <ChevronDown className={cn('size-4 text-content-secondary transition-transform', !kitsOpen && '-rotate-90')} />
+            <span className={cn('text-body-md font-medium', dt.primary)}>{t('productsUi.inv.kits')}</span>
+            <span className={cn('text-body-sm', dt.secondary)}>
+              {t('productsUi.inv.kits.kpiValue', {
+                count: stats?.kits ?? kits.length,
+                possible: stats?.kitsPossible ?? 0,
+              })}
+            </span>
+          </button>
+          {kitsOpen ? (
+            <div className="border-t border-surface-border-subtle">
+              <table className="w-full text-body-sm">
+                <thead>
+                  <tr className={cn('text-th text-content-secondary', dt.secondary)}>
+                    <th className="px-3 py-2 text-start font-medium">{t('productsUi.col.product')}</th>
+                    <th className="px-3 py-2 text-start font-medium">{t('productsUi.inv.kits.composition')}</th>
+                    <th className="px-3 py-2 text-end font-medium">{t('productsUi.inv.kits.possible')}</th>
+                    <th className="px-3 py-2 text-start font-medium">{t('productsUi.inv.kits.limiting')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {kits.map((k) => {
+                    const name = displayProductTitle(k.productTitle, k.variantTitle, k.productTitle)
+                    const composition = k.kitComponents
+                      .map((c) => `${c.qty}× ${c.title ?? '—'}`)
+                      .join(' + ')
+                    return (
+                      <tr
+                        key={k.variantId}
+                        className="cursor-pointer border-t border-surface-border-subtle hover:bg-surface-hover"
+                        onClick={() => setDetailId(k.productId)}
+                      >
+                        <td className={cn('px-3 py-2', dt.primary)}>{name}</td>
+                        <td className={cn('px-3 py-2', dt.secondary)}>{composition || '—'}</td>
+                        <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums, dt.primary)}>
+                          {t('packs.kitsPossible', { count: k.kitsPossible })}
+                        </td>
+                        <td className={cn('px-3 py-2', dt.secondary)}>{k.kitLimiting?.title ?? '—'}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       <StockCountDialog target={countTarget} onClose={() => setCountTarget(null)} onDone={() => void reload()} />
