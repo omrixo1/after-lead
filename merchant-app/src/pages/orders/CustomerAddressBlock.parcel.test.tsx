@@ -2,7 +2,8 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Root } from 'react-dom/client'
 
 vi.mock('@/auth/auth-context', () => ({ useAuth: () => ({ token: null }) }))
 vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => null }))
@@ -21,12 +22,15 @@ const order = {
   history: { count: 0 },
 }
 
+let root: Root | null = null
+
 function render(parcelBadge: { ready: boolean; label: string; title?: string } | null) {
   document.body.innerHTML = ''
   const host = document.createElement('div')
   document.body.appendChild(host)
+  root = createRoot(host)
   act(() => {
-    createRoot(host).render(
+    root!.render(
       <QueryClientProvider client={new QueryClient()}>
         <CustomerAddressBlock
           layout="confirmation"
@@ -43,6 +47,13 @@ function render(parcelBadge: { ready: boolean; label: string; title?: string } |
 }
 
 describe('CustomerAddressBlock — parcel badge on the confirmation card', () => {
+  afterEach(() => {
+    act(() => {
+      root?.unmount()
+    })
+    root = null
+  })
+
   it('shows « Colis prêt ✓ » in green when a ready bag exists', () => {
     const badge = render({ ready: true, label: 'Colis prêt ✓' })
     expect(badge?.textContent).toBe('Colis prêt ✓')
