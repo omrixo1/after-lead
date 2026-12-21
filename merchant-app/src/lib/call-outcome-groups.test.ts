@@ -32,11 +32,11 @@ const V6_PALETTE: Record<(typeof OUTCOME_STYLE_PICKER_KEYS)[number], string> = {
 }
 
 describe('call outcome color groups', () => {
-  it('groups outcomes into reached / noAnswer / invalid / other', () => {
+  it('groups outcomes into noAnswer / invalid / reached / other', () => {
     expect(OUTCOME_COLOR_GROUPS.map((g) => g.id)).toEqual([
-      'reached',
       'noAnswer',
       'invalid',
+      'reached',
       'other',
     ])
     expect(outcomeGroupFor('confirmed')?.id).toBe('reached')

@@ -81,8 +81,18 @@ export type OutcomeStyleDef = {
   hexLight: string
 }
 
-/** Group order = picker / settings card order. */
+/** Group order = picker / settings card order (no-answer + invalid first — most frequent). */
 export const OUTCOME_COLOR_GROUPS: readonly OutcomeGroupDef[] = [
+  {
+    id: 'noAnswer',
+    tone: 'warning',
+    outcomes: ['no_answer', 'busy', 'phone_off', 'rejected'],
+  },
+  {
+    id: 'invalid',
+    tone: 'critical',
+    outcomes: ['fake_number', 'wrong_number', 'duplicate', 'disqualified', 'do_not_call'],
+  },
   {
     id: 'reached',
     tone: 'success',
@@ -96,16 +106,6 @@ export const OUTCOME_COLOR_GROUPS: readonly OutcomeGroupDef[] = [
       'out_of_zone',
       'product_unavailable',
     ],
-  },
-  {
-    id: 'noAnswer',
-    tone: 'warning',
-    outcomes: ['no_answer', 'busy', 'phone_off', 'rejected'],
-  },
-  {
-    id: 'invalid',
-    tone: 'critical',
-    outcomes: ['fake_number', 'wrong_number', 'duplicate', 'disqualified', 'do_not_call'],
   },
   {
     id: 'other',
