@@ -101,6 +101,8 @@ describe('address model', () => {
     })
     expect(addressIssues({ ...complete, shippingCity: '' }, { requireDelegation: false }).incomplete).toBe(false)
     expect(addressIssues({ ...complete, shippingAddress: ' - ' }, { requireDelegation: false }).first).toBe('shippingAddress')
+    expect(addressIssues({ ...complete, shippingAddress: 'ab' }, { requireDelegation: false }).first).toBe('shippingAddress')
+    expect(addressIssues({ ...complete, shippingAddress: '', shippingLandmark: 'près de la mosquée' }, { requireDelegation: false }).incomplete).toBe(false)
     expect(addressIssues({ ...complete, shippingGov: '' }, { requireDelegation: false }).first).toBe('shippingGov')
   })
 
@@ -272,7 +274,7 @@ describe('AddressCard', () => {
       { ...complete, shippingLandmark: 'face à la poste', shippingLocality: 'Marsa Plage', shippingZip: '2070' },
       { customerRaw: 'rue marseille lafayette, marsa, 2070' },
     )
-    expect($('address-line1')!.textContent).toBe('12 rue de Marseille, Lafayette · face à la poste')
+    expect($('address-line1')!.textContent).toBe('12 rue de Marseille, Lafayette — face à la poste')
     expect($('address-line2')!.textContent).toBe('Marsa Plage, La Marsa, Tunis · 2070')
     expect($('address-raw')!.textContent).toBe('address.customerRaw|value=rue marseille lafayette, marsa, 2070')
   })

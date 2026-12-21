@@ -65,6 +65,12 @@ function type(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+function typeArea(el: HTMLTextAreaElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
 
 let root: Root | null = null
 function mount(
@@ -126,11 +132,13 @@ describe('ConfirmationAddressCard', () => {
     expect(options()[0].textContent).not.toContain('address.search.covered')
     expect($('address-gov')).not.toBeNull()
     expect($('address-deleg')).not.toBeNull()
-    expect($('address-locality')).not.toBeNull()
-    expect($('address-zip')).not.toBeNull()
+    expect($('address-locality')).toBeNull()
+    expect($('address-zip')).toBeNull()
+    expect($('address-landmark')).toBeNull()
+    expect($('address-street')!.tagName).toBe('TEXTAREA')
   })
 
-  it('Enter picks the best guess: gouvernorat, délégation, localité and code postal at once, then saves itself', async () => {
+  it('Enter picks the best guess: gouvernorat, délégation, silent localité and code postal, locality at the start of the exact address', async () => {
     const { onSave, onDraftChange } = mount(incomplete, { customerRaw: raw })
     await flushGeo()
     await wait(0)
@@ -141,10 +149,14 @@ describe('ConfirmationAddressCard', () => {
         shippingCity: 'Ariana Médina',
         shippingLocality: 'El Menzah 6',
         shippingZip: '2091',
+        shippingAddress: 'El Menzah 6, Rue Ibn Khaldoun, imm. Les Jasmins',
       }),
     )
     expect($('address-status')!.dataset.status).toBe('complete')
     expect(options()).toHaveLength(0)
+    expect(($('address-street') as HTMLTextAreaElement).value).toBe(
+      'El Menzah 6, Rue Ibn Khaldoun, imm. Les Jasmins',
+    )
     expect(onSave).not.toHaveBeenCalled()
     await wait(ADDRESS_AUTOSAVE_MS)
     expect(onSave).toHaveBeenCalledTimes(1)
@@ -153,6 +165,7 @@ describe('ConfirmationAddressCard', () => {
       shippingCity: 'Ariana Médina',
       shippingLocality: 'El Menzah 6',
       shippingZip: '2091',
+      shippingAddress: 'El Menzah 6, Rue Ibn Khaldoun, imm. Les Jasmins',
     })
     expect($('address-save-hint')!.textContent).toBe('address.autoSaved')
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'address.save')).toBe(false)
@@ -206,13 +219,14 @@ describe('ConfirmationAddressCard', () => {
     expect(document.activeElement).not.toBe(search())
   })
 
-  it('complete: one line « Localité · Délégation · Gouvernorat · code postal », street — repère below, fee once', async () => {
+  it('complete: one line « Délégation · Gouvernorat », exact address with the landmark appended, fee once', async () => {
     mount(complete)
     await wait(0)
     expect($('address-search')).toBeNull()
     expect($('address-status')!.dataset.status).toBe('complete')
     const summary = $('address-summary')!
-    expect(summary.textContent).toContain('Marsa Plage · La Marsa · Tunis · 2070')
+    expect(summary.textContent).toContain('La Marsa · Tunis')
+    expect(summary.textContent).not.toContain('2070')
     expect(summary.textContent).toContain('12 rue de Marseille — face à la poste')
     expect(vi.mocked(fetchGeoCarrierCoverage).mock.calls[0][1]).toBe('ca1')
     expect($('address-fee')!.textContent).toContain('address.deliveryFee')
@@ -225,7 +239,8 @@ describe('ConfirmationAddressCard', () => {
     act(() => $('address-edit')!.click())
     await wait(0)
     expect(document.activeElement).toBe(search())
-    expect(search().value).toBe('Marsa Plage · La Marsa · Tunis')
+    expect(search().value).toBe('La Marsa · Tunis')
+    expect(($('address-street') as HTMLTextAreaElement).value).toBe('12 rue de Marseille — face à la poste')
     act(() => search().blur())
     await wait(0)
     expect($('address-search')).toBeNull()
@@ -234,21 +249,36 @@ describe('ConfirmationAddressCard', () => {
     expect(document.activeElement).toBe(search())
   })
 
-  it('street: typed changes save once, 600 ms after the last key; Ctrl/Cmd+S at once', async () => {
+  it('exact address: typed changes save once, 600 ms after the last key; Ctrl/Cmd+S at once; landmark cleared', async () => {
     const { onSave } = mount(incomplete, { customerRaw: raw })
     await wait(0)
-    const street = $('address-street') as HTMLInputElement
-    type(street, 'Rue Ibn')
+    const street = $('address-street') as HTMLTextAreaElement
+    typeArea(street, 'Rue Ibn')
     await wait(ADDRESS_AUTOSAVE_MS - 100)
-    type(street, 'Rue Ibn Khaldoun 4')
+    typeArea(street, 'Rue Ibn Khaldoun 4')
     await wait(ADDRESS_AUTOSAVE_MS - 1)
     expect(onSave).not.toHaveBeenCalled()
     await wait(1)
     expect(onSave).toHaveBeenCalledTimes(1)
     expect(onSave).toHaveBeenCalledWith({ shippingAddress: 'Rue Ibn Khaldoun 4' })
-    type(street, 'Rue Ibn Khaldoun 5')
+    typeArea(street, 'Rue Ibn Khaldoun 5')
     await key(street, 's', { metaKey: true })
     expect(onSave).toHaveBeenLastCalledWith({ shippingAddress: 'Rue Ibn Khaldoun 5' })
+  })
+
+  it('editing an order with a landmark writes the composed text and clears the landmark', async () => {
+    const { onSave } = mount(complete)
+    await wait(0)
+    act(() => $('address-edit')!.click())
+    await wait(0)
+    const street = $('address-street') as HTMLTextAreaElement
+    expect(street.value).toBe('12 rue de Marseille — face à la poste')
+    typeArea(street, '12 rue de Marseille — face à la poste, étage 2')
+    await wait(ADDRESS_AUTOSAVE_MS)
+    expect(onSave).toHaveBeenCalledWith({
+      shippingAddress: '12 rue de Marseille — face à la poste, étage 2',
+      shippingLandmark: '',
+    })
   })
 
   it('a failed save keeps the draft as typed (no hint) and still reports it', async () => {
@@ -268,7 +298,7 @@ describe('ConfirmationAddressCard', () => {
     expect($('address-save-hint')!.textContent).toBe('')
   })
 
-  it('changing the gouvernorat clears délégation and localité; the code postal is editable', async () => {
+  it('changing the gouvernorat clears délégation and localité; locality, zip and landmark stay off the card', async () => {
     const { onDraftChange } = mount(complete)
     await wait(0)
     act(() => $('address-edit')!.click())
@@ -280,15 +310,24 @@ describe('ConfirmationAddressCard', () => {
     expect(onDraftChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ shippingGov: 'Ariana', shippingCity: '', shippingLocality: '' }),
     )
-    type($('address-zip') as HTMLInputElement, '20a91x')
-    expect(($('address-zip') as HTMLInputElement).value).toBe('2091')
-    expect($('address-landmark')).not.toBeNull()
+    expect($('address-zip')).toBeNull()
+    expect($('address-locality')).toBeNull()
+    expect($('address-landmark')).toBeNull()
   })
 
-  it('missing street only: the street takes the keyboard, highlighted', async () => {
-    mount({ ...complete, shippingAddress: '' })
+  it('missing exact address only: the textarea takes the keyboard, highlighted', async () => {
+    mount({ ...complete, shippingAddress: '', shippingLandmark: '' })
     await wait(0)
     expect($('address-status')!.dataset.status).toBe('street')
     expect(document.activeElement).toBe($('address-street'))
+  })
+
+  it('« Adresse manquante » stays until the exact address has 3 characters', async () => {
+    const { onDraftChange } = mount({ ...complete, shippingAddress: 'ab', shippingLandmark: '' })
+    await wait(0)
+    expect($('address-status')!.dataset.status).toBe('street')
+    typeArea($('address-street') as HTMLTextAreaElement, 'abc')
+    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingAddress: 'abc' }))
+    expect($('address-status')!.dataset.status).toBe('complete')
   })
 })

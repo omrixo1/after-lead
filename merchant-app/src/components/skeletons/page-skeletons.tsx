@@ -336,7 +336,7 @@ export function ConfirmationQueueSkeleton() {
             <SkeletonBar value width={160} />
             <SkeletonBar width={240} />
           </Card>
-          {/* Address: « Le client a écrit », the 44px place search, linked zone fields, street, landmark. */}
+          {/* Address: « Le client a écrit », the 44px place search, gouvernorat + délégation, exact address. */}
           <Card className="space-y-2.5 p-4">
             <div className="mb-3 flex items-center justify-between">
               <SkeletonBar width={144} />
@@ -346,7 +346,7 @@ export function ConfirmationQueueSkeleton() {
               <SkeletonBar width={260} className="max-w-full" />
             </div>
             <Field className="h-11 rounded-xl" />
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5">
               <div className="grid gap-1">
                 <SkeletonBar width={88} />
                 <Field className="h-10" />
@@ -355,19 +355,12 @@ export function ConfirmationQueueSkeleton() {
                 <SkeletonBar width={80} />
                 <Field className="h-10" />
               </div>
-              <div className="grid gap-1">
-                <SkeletonBar width={96} />
-                <Field className="h-10" />
-              </div>
-              <div className="grid gap-1">
-                <SkeletonBar width={72} />
-                <Field className="h-10" />
-              </div>
             </div>
-            <SkeletonBar width={88} />
-            <Field className="h-10" />
-            <SkeletonBar width={120} />
-            <Field className="h-10" />
+            <div className="min-h-5">
+              <SkeletonBar width={180} />
+            </div>
+            <SkeletonBar width={96} />
+            <Field className="h-16" />
           </Card>
           <Card className="space-y-4 p-4">
             <SkeletonBar width={96} />

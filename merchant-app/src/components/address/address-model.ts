@@ -40,6 +40,31 @@ export const blankAddressPart = (v: string | null | undefined) => {
   return s === '' || s === '-'
 }
 
+/** Exact address shown in the single textarea: street, then an existing landmark appended. */
+export function composeExactAddress(v: Pick<AddressValue, 'shippingAddress' | 'shippingLandmark'>): string {
+  const street = blankAddressPart(v.shippingAddress) ? '' : v.shippingAddress.trim()
+  const landmark = blankAddressPart(v.shippingLandmark) ? '' : v.shippingLandmark.trim()
+  if (!landmark) return street
+  if (!street) return landmark
+  if (street.includes(landmark)) return street
+  return `${street} — ${landmark}`
+}
+
+/** Prefill a locality name at the start of the exact address (no duplicate). */
+export function prependLocalityToExactAddress(exact: string, locality: string): string {
+  const name = locality.trim()
+  const current = exact.trim()
+  if (!name) return current
+  if (!current) return name
+  if (current.toLocaleLowerCase().startsWith(name.toLocaleLowerCase())) return current
+  return `${name}, ${current}`
+}
+
+/** Confirm / badge: exact address needs at least 3 characters. */
+export function exactAddressMissing(v: Pick<AddressValue, 'shippingAddress' | 'shippingLandmark'>): boolean {
+  return composeExactAddress(v).trim().length < 3
+}
+
 export function toAddressValue(o: {
   shippingGov?: string | null
   shippingCity?: string | null
@@ -63,7 +88,7 @@ export function toAddressValue(o: {
  * of that gouvernorat picked from the list. A délégation of another gouvernorat is always wrong, required or not.
  */
 export function addressIssues(value: AddressValue, opts: { requireDelegation: boolean }) {
-  const street = blankAddressPart(value.shippingAddress)
+  const street = exactAddressMissing(value)
   const governorate = !canonicalGovernorate(value.shippingGov)
   const inList = Boolean(matchDelegation(value.shippingGov, value.shippingCity))
   const zone = checkDelegation(value.shippingGov, value.shippingCity)
@@ -113,10 +138,7 @@ export function savableAddressPatch(
   return { patch, held }
 }
 
-/** Read view, line 1: « Rue / adresse · Repère ». */
+/** Read view, line 1: exact address, landmark appended when the order still has one. */
 export function addressStreetLine(v: AddressValue): string {
-  return [v.shippingAddress, v.shippingLandmark]
-    .map((x) => x.trim())
-    .filter((x) => x && x !== '-')
-    .join(' · ')
+  return composeExactAddress(v)
 }

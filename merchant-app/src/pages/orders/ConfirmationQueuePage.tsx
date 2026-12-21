@@ -1939,7 +1939,7 @@ export function ConfirmationQueuePage() {
     if (!token || !order || orderTabForeign) return
     if (order.recallTask) return
     if (outcomeInflightRef.current.has(order.id)) return
-    // Never confirm without gouvernorat + délégation (the address card is already open on the missing field).
+    // Never confirm without gouvernorat + délégation + exact address (the card is already open on the missing field).
     // The card as the agent sees it counts: a délégation picked but not saved yet is saved just below.
     if (outcome === 'confirmed' && zoneBlocks(currentAddress(order))) {
       toast.error(t('confirmationQueue.zoneRequired'))

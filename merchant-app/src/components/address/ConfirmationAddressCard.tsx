@@ -1,12 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, Search } from 'lucide-react'
-import { canonicalGovernorate, delegationLabel, governorateLabel, matchDelegation } from '@afterlead/shared'
+import { canonicalGovernorate, delegationLabel, governorateLabel } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import {
   coverageOfPlace,
   fetchGeoCarrierCoverage,
@@ -24,13 +25,19 @@ import { cn } from '@/lib/utils'
 
 import { customerRawText } from './AddressCard'
 import { AddressSearchOverlay } from './AddressSearchOverlay'
-import { addressIssues, zipInvalid, type AddressValue } from './address-model'
+import {
+  addressIssues,
+  composeExactAddress,
+  prependLocalityToExactAddress,
+  type AddressValue,
+} from './address-model'
 import { DelegationCombobox } from './DelegationCombobox'
 import { GovernorateCombobox } from './GovernorateCombobox'
-import { LocalityCombobox, type LocalityOption } from './LocalityCombobox'
 import { useAddressAutoSave } from './use-address-autosave'
 
 const SEARCH_LIMIT = 8
+/** Two lines of the exact-address textarea, including padding. */
+const EXACT_MIN_H = 64
 
 type Carrier = { name: string; carrierKey: string } | null
 
@@ -45,9 +52,9 @@ function placeParts(p: GeoPlace, locale: AppLocale): { name: string; where: stri
   return { name: gov, where: '' }
 }
 
-/** « Locality · Délégation · Gouvernorat » of the address on the order (the parts it has). */
+/** « Délégation · Gouvernorat » of the address on the order (the parts it has). */
 function zoneLine(v: AddressValue, locale: AppLocale): string {
-  return [v.shippingLocality, delegationLabel(v.shippingGov, v.shippingCity, locale), governorateLabel(v.shippingGov, locale)]
+  return [delegationLabel(v.shippingGov, v.shippingCity, locale), governorateLabel(v.shippingGov, locale)]
     .map((x) => x?.trim())
     .filter((x) => x && x !== '-')
     .join(' · ')
@@ -73,10 +80,15 @@ function DeliveryFeeLine({ coverage, carrier }: { coverage: GeoCoverage | null |
   )
 }
 
+function autosizeExact(el: HTMLTextAreaElement) {
+  el.style.height = 'auto'
+  el.style.height = `${Math.max(EXACT_MIN_H, el.scrollHeight)}px`
+}
+
 /**
- * Delivery address card: global place search (localités on the client), then linked Gouvernorat → Délégation →
- * Localité → Code postal, then street and landmark. Saves itself 600 ms after the last change.
- * Used on the confirmation screen and in the order drawer Livraison card.
+ * Delivery address card: global place search (localités on the client), then Gouvernorat → Délégation on one row,
+ * then one exact-address textarea. Localité and code postal stay stored when the search provides them.
+ * Saves itself 600 ms after the last change. Used on the confirmation screen and in the order drawer Livraison card.
  */
 export function ConfirmationAddressCard({
   value,
@@ -178,20 +190,10 @@ export function ConfirmationAddressCard({
   const current = Math.min(active, Math.max(0, items.length - 1))
   const listOpen = open && query !== null && q.length >= 2
 
-  const localityOptions: LocalityOption[] = useMemo(() => {
-    if (!geo || !draft.shippingGov || !draft.shippingCity) return []
-    const del = matchDelegation(draft.shippingGov, draft.shippingCity)
-    if (!del) return []
-    return geo.localitiesOf(canonicalGovernorate(draft.shippingGov) ?? draft.shippingGov, del.name).map(([name, zip, ar]) => ({
-      name,
-      zip,
-      ar: ar ?? null,
-    }))
-  }, [geo, draft.shippingGov, draft.shippingCity])
-
   const searchRef = useRef<HTMLInputElement>(null)
-  const streetRef = useRef<HTMLInputElement>(null)
+  const streetRef = useRef<HTMLTextAreaElement>(null)
   const sectionRef = useRef<HTMLElement>(null)
+  const exactShown = composeExactAddress(draft)
 
   // Opened incomplete (or asked for by the page): the search takes the keyboard; a missing street only, the street.
   useEffect(() => {
@@ -207,14 +209,26 @@ export function ConfirmationAddressCard({
     searchRef.current?.focus()
   }, [focusSearchRequest, requestOpenEdit])
 
+  const showEditor = editing && canEdit
+  useLayoutEffect(() => {
+    if (!showEditor || !streetRef.current) return
+    autosizeExact(streetRef.current)
+  }, [exactShown, showEditor])
+
   function pick(p: GeoPlace) {
-    setDraft((d) => ({
-      ...d,
-      shippingGov: p.governorate,
-      shippingCity: p.delegation ?? '',
-      shippingLocality: p.locality ?? '',
-      shippingZip: p.zip ?? '',
-    }))
+    setDraft((d) => {
+      const exact = composeExactAddress(d)
+      const nextExact = p.locality ? prependLocalityToExactAddress(exact, p.locality) : exact
+      const merged = nextExact !== exact
+      return {
+        ...d,
+        shippingGov: p.governorate,
+        shippingCity: p.delegation ?? '',
+        shippingLocality: p.locality ?? '',
+        shippingZip: p.zip ?? '',
+        ...(merged ? { shippingAddress: nextExact, shippingLandmark: '' } : {}),
+      }
+    })
     setActive(0)
     if (p.kind === 'governorate') {
       // A gouvernorat alone is not enough: keep searching inside it (its délégations come first).
@@ -243,13 +257,9 @@ export function ConfirmationAddressCard({
     }
   }
 
-  /** Enter in a text field saves at once; Esc leaves the field (the page shortcuts work again). */
-  const onFieldKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      e.stopPropagation()
-      e.currentTarget.blur()
-    } else if (e.key === 'Escape') {
+  /** Esc leaves the exact-address field (Enter inserts a new line). */
+  const onExactKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
       e.currentTarget.blur()
@@ -298,12 +308,8 @@ export function ConfirmationAddressCard({
   )
 
   const zone = zoneLine(draft, locale)
-  const streetLine = [draft.shippingAddress, draft.shippingLandmark]
-    .map((x) => x.trim())
-    .filter((x) => x && x !== '-')
-    .join(' — ')
+  const streetLine = composeExactAddress(draft)
   const missingRing = 'border-caution-strong ring-2 ring-caution-soft dark:border-caution-strong'
-  const showEditor = editing && canEdit
 
   return (
     <section
@@ -348,12 +354,9 @@ export function ConfirmationAddressCard({
               <MapPin className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="break-words text-foreground">
-                {zone}
-                {draft.shippingZip.trim() ? <span className="tabular-nums"> · {draft.shippingZip.trim()}</span> : null}
-              </p>
+              <p className="break-words text-foreground">{zone}</p>
               {streetLine ? <p className="mt-0.5 break-words text-body-md text-content-secondary">{streetLine}</p> : null}
-              <div className="mt-1 flex flex-wrap items-center gap-2">
+              <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2">
                 <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
                 <OutOfZoneChip coverage={placeCoverage} />
               </div>
@@ -469,8 +472,8 @@ export function ConfirmationAddressCard({
             </AddressSearchOverlay>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
-            <label className="grid gap-1">
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="grid min-w-0 gap-1">
               <span className="text-body-sm font-medium text-content-secondary">{t('address.governorate')}</span>
               <div data-testid="address-gov">
                 <GovernorateCombobox
@@ -489,7 +492,7 @@ export function ConfirmationAddressCard({
                 />
               </div>
             </label>
-            <label className="grid gap-1">
+            <label className="grid min-w-0 gap-1">
               <span className="text-body-sm font-medium text-content-secondary">{t('address.delegation')}</span>
               <div data-testid="address-deleg">
                 <DelegationCombobox
@@ -503,72 +506,31 @@ export function ConfirmationAddressCard({
                 />
               </div>
             </label>
-            <label className="grid gap-1">
-              <span className="text-body-sm font-medium text-content-secondary">{t('address.localityCity')}</span>
-              <LocalityCombobox
-                id={`${fieldId}-locality`}
-                options={localityOptions}
-                value={draft.shippingLocality}
-                disabled={!draft.shippingCity}
-                placeholder={draft.shippingCity ? t('address.searchLocality') : t('address.pickDelegationFirst')}
-                onChange={(loc) => {
-                  setDraft((d) => ({
-                    ...d,
-                    shippingLocality: loc?.name ?? '',
-                    shippingZip: loc?.zip ?? d.shippingZip,
-                  }))
-                }}
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-body-sm font-medium text-content-secondary">{t('address.zip')}</span>
-              <Input
-                id={`${fieldId}-zip`}
-                data-testid="address-zip"
-                inputMode="numeric"
-                maxLength={4}
-                aria-label={t('address.zip')}
-                aria-invalid={zipInvalid(draft.shippingZip) || undefined}
-                value={draft.shippingZip}
-                onChange={(e) => setDraft((d) => ({ ...d, shippingZip: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
-                onKeyDown={onFieldKeyDown}
-                className="h-10 text-center tabular-nums"
-              />
-            </label>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-h-5 flex-wrap items-center gap-2">
             <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
             <OutOfZoneChip coverage={placeCoverage} />
           </div>
 
           <label className="grid gap-1">
-            <span className="text-body-sm font-medium text-content-secondary">{t('address.streetBuilding')}</span>
-            <Input
+            <span className="text-body-sm font-medium text-content-secondary">{t('address.exact')}</span>
+            <Textarea
               ref={streetRef}
               data-testid="address-street"
-              value={draft.shippingAddress}
-              placeholder={t('address.streetHint')}
-              onChange={(e) => setDraft((d) => ({ ...d, shippingAddress: e.target.value }))}
-              onKeyDown={onFieldKeyDown}
+              rows={2}
+              value={exactShown}
+              placeholder={t('address.exactHint')}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, shippingAddress: e.target.value, shippingLandmark: '' }))
+              }
+              onKeyDown={onExactKeyDown}
+              onInput={(e) => autosizeExact(e.currentTarget)}
               dir="auto"
-              className={cn('h-10 text-call-action font-normal', !zoneMissing && issues.street && missingRing)}
-            />
-          </label>
-
-          <label className="grid gap-1">
-            <span className="text-body-sm font-medium text-content-secondary">
-              {t('address.landmarkForCourier')}
-              <span className="ms-1 font-normal">({t('address.optional')})</span>
-            </span>
-            <Input
-              data-testid="address-landmark"
-              value={draft.shippingLandmark}
-              placeholder={t('address.landmarkHint')}
-              onChange={(e) => setDraft((d) => ({ ...d, shippingLandmark: e.target.value }))}
-              onKeyDown={onFieldKeyDown}
-              dir="auto"
-              className="h-10 text-call-action font-normal"
+              className={cn(
+                'min-h-16 resize-none overflow-hidden text-call-action font-normal',
+                !zoneMissing && issues.street && missingRing,
+              )}
             />
           </label>
 
