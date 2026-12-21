@@ -65,7 +65,10 @@ export type PlatformTenantConnection = {
   lastSyncAt: string | null
   lastWebhookAt?: string | null
   lastReconciledAt?: string | null
+  missedByWebhook?: number
+  webhookDeliveryFailed?: boolean
   lastError: string | null
+  settings?: unknown
   authFailureCount?: number
   grantedScopes?: string[]
   requiredScopes?: string[]

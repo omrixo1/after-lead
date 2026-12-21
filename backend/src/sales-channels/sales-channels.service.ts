@@ -1180,6 +1180,7 @@ export class SalesChannelsService {
             healthMessage: card?.healthMessage ?? '',
             needsReconnect: card?.needsReconnect ?? false,
             lastUpdatedAt: card?.lastUpdatedAt ?? null,
+            missedByWebhook: card?.missedByWebhook ?? 0,
           }
         : null,
       kpis: {

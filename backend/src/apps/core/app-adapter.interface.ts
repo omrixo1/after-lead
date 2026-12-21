@@ -158,6 +158,11 @@ export interface AppAdapter {
 
   registerWebhooks?(connection: AppConnection): Promise<void>
   fetchOrdersSince?(connection: AppConnection, since: Date): Promise<NormalizedOrder[]>
+  /**
+   * True when the channel reports webhook delivery failures (for Shopify: order
+   * subscriptions dropped after consecutive failed deliveries).
+   */
+  reportWebhookDeliveryFailure?(connection: AppConnection): Promise<boolean>
   pushFulfillment?(connection: AppConnection, orderExternalId: string, tracking: FulfillmentPush): Promise<void>
   cancelOrder?(connection: AppConnection, orderExternalId: string): Promise<void>
 

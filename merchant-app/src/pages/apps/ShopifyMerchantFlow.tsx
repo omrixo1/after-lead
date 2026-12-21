@@ -396,6 +396,9 @@ export function StoreCard({
                 : t('apps.flow.shopify.never'),
             })}
           </p>
+          <p className="mt-0.5 text-body-sm text-neutral-600 dark:text-neutral-400">
+            {t('apps.flow.shopify.missedByWebhook', { count: store.missedByWebhook ?? 0 })}
+          </p>
         </div>
       </div>
 

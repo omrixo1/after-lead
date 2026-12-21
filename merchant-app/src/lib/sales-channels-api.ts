@@ -268,6 +268,7 @@ export type ChannelOverview = {
     healthMessage: string
     needsReconnect: boolean
     lastUpdatedAt: string | null
+    missedByWebhook: number
   } | null
   kpis: {
     ordersToday: number

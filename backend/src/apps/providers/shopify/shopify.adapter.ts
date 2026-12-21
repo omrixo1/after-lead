@@ -881,6 +881,25 @@ export class ShopifyAdapter implements AppAdapter {
     return { expectedCallbackUrl, subscriptions }
   }
 
+  /**
+   * Shopify removes Admin-API webhook subscriptions after consecutive delivery
+   * failures. Missing order topics after we already registered a callback is that signal.
+   */
+  async reportWebhookDeliveryFailure(connection: AppConnection): Promise<boolean> {
+    if (!connection.lastRegisteredCallbackUrl) return false
+    const listed = await this.listWebhookSubscriptions(connection)
+    const expected = listed.expectedCallbackUrl || connection.lastRegisteredCallbackUrl
+    const needed = ['ORDERS_CREATE', 'ORDERS_UPDATED', 'ORDERS_CANCELLED']
+    return needed.some(
+      (topic) =>
+        !listed.subscriptions.some(
+          (s) =>
+            s.topic === topic &&
+            (s.callbackUrl === expected || s.callbackUrl === connection.lastRegisteredCallbackUrl),
+        ),
+    )
+  }
+
   async registerWebhooks(connection: AppConnection): Promise<void> {
     await this.registerWebhooksDetailed(connection)
   }

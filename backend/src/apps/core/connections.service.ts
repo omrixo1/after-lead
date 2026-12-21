@@ -17,6 +17,10 @@ import {
 import { readTenantArchiveMeta } from '../../common/tenant/tenant-archive'
 import { PrismaService } from '../../prisma/prisma.service'
 import { serializeConnection, serializeConnections, type PublicAppConnection } from './connection-serializer'
+import {
+  LAST_RECONCILE_MISSED_COUNT_KEY,
+  WEBHOOK_DELIVERY_FAILED_KEY,
+} from './connection-sync-health'
 import { CredentialsCryptoService } from './credentials-crypto'
 import { NotificationsService } from './notifications.service'
 import {
@@ -424,6 +428,28 @@ export class ConnectionsService {
       where: { id: connectionId },
       data,
     })
+  }
+
+  /**
+   * Persist last-reconcile miss count (and optional delivery-failure flag) without
+   * rewriting other settings keys written concurrently.
+   */
+  async recordReconcileSyncHealth(
+    connectionId: string,
+    health: { missedByWebhook: number; webhookDeliveryFailed?: boolean },
+  ) {
+    const missed = Math.max(0, Math.floor(health.missedByWebhook) || 0)
+    const patch: Record<string, unknown> = { [LAST_RECONCILE_MISSED_COUNT_KEY]: missed }
+    if (typeof health.webhookDeliveryFailed === 'boolean') {
+      patch[WEBHOOK_DELIVERY_FAILED_KEY] = health.webhookDeliveryFailed
+    }
+    // tenant-scope-ignore: keyed by connection primary key (jobs / reconcile path)
+    await this.prisma.$executeRaw`
+      UPDATE "AppConnection"
+      SET settings = COALESCE(settings, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb,
+          "updatedAt" = NOW()
+      WHERE id = ${connectionId}
+    `
   }
 
   async setReconcileError(connectionId: string, message: string) {

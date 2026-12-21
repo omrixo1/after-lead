@@ -64,6 +64,7 @@ export type MerchantConnectionCard = {
   needsReconnect: boolean
   lastError?: string | null
   webhookWarning?: string | null
+  missedByWebhook: number
 }
 
 export type ShopifyStatus = {

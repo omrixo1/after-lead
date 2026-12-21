@@ -326,6 +326,11 @@ export function SettingsChannelConnectionPage() {
               {t('channelsUi.conn.shopBadge', { name: channel.boutique.name })}
             </span>
           </p>
+          {connection ? (
+            <p className="mt-0.5 text-body-sm text-neutral-500 dark:text-neutral-400">
+              {t('channelsUi.conn.missedByWebhook', { count: connection.missedByWebhook ?? 0 })}
+            </p>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {connection ? (
@@ -631,7 +636,7 @@ export function SettingsChannelConnectionPage() {
                         isShopifyProtectedCustomerDataError(connection.lastError)
                       ? t('channelsUi.conn.pcdWebhookFix')
                       : connection.healthMessage}
-                  {connection.health === 'sync_late' ? t('channelsUi.conn.health.teamNotified') : ''}
+                  {connection.health === 'sync_slow' ? t('channelsUi.conn.health.teamNotified') : ''}
                 </p>
               ) : null}
               {connection.needsReconnect && channel.integration === 'shopify' ? (

@@ -254,6 +254,7 @@ export const CHANNELS_UI_I18N = {
     'channelsUi.conn.health.stock': 'Stock (source : boutique)',
     'channelsUi.conn.health.permissions': 'Permissions',
     'channelsUi.conn.health.teamNotified': ' Notre équipe est prévenue.',
+    'channelsUi.conn.missedByWebhook': 'Manquées à la dernière synchro : {count}',
     'channelsUi.conn.lastError': 'Dernière erreur : {error}',
     'channelsUi.conn.retryWebhooks': 'Réessayer les webhooks',
     'channelsUi.conn.pcdWebhookFix':
@@ -538,6 +539,7 @@ export const CHANNELS_UI_I18N = {
     'channelsUi.conn.health.stock': 'Stock (source: store)',
     'channelsUi.conn.health.permissions': 'Permissions',
     'channelsUi.conn.health.teamNotified': ' Our team has been notified.',
+    'channelsUi.conn.missedByWebhook': 'Missed on last sync: {count}',
     'channelsUi.conn.lastError': 'Last error: {error}',
     'channelsUi.conn.retryWebhooks': 'Retry webhooks',
     'channelsUi.conn.pcdWebhookFix':
@@ -822,6 +824,7 @@ export const CHANNELS_UI_I18N = {
     'channelsUi.conn.health.stock': 'المخزون (المصدر: المتجر)',
     'channelsUi.conn.health.permissions': 'الأذونات',
     'channelsUi.conn.health.teamNotified': ' تم إبلاغ فريقنا.',
+    'channelsUi.conn.missedByWebhook': 'الفائتة في آخر مزامنة: {count}',
     'channelsUi.conn.lastError': 'آخر خطأ: {error}',
     'channelsUi.conn.retryWebhooks': 'إعادة محاولة الويب هوك',
     'channelsUi.conn.pcdWebhookFix':

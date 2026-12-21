@@ -5,6 +5,7 @@ import { type ApiText, obsText } from '../../common/api-text'
 import { AppRegistry } from './app-registry'
 import { PublicApiUrlService } from './public-api-url.service'
 import { ShopifyAdapter } from '../providers/shopify/shopify.adapter'
+import { isConnectionSyncLate, readMissedByWebhook } from './connection-sync-health'
 
 export type WebhookDiagnoseCheck = {
   name: string
@@ -127,10 +128,9 @@ export class WebhookDiagnoseService {
       connection.lastSyncAt?.getTime() ?? 0,
     )
     const ageMs = webhookAt != null ? Date.now() - webhookAt : null
-    const silent =
-      webhookAt == null ||
-      (ageMs != null && ageMs > 15 * 60_000 && syncAt > 0 && syncAt > webhookAt)
-    const flag = silent ? ' · SYNC-ONLY' : ''
+    const silent = isConnectionSyncLate(connection)
+    const missed = readMissedByWebhook(connection.settings)
+    const flag = silent ? ` · missedByWebhook=${missed}` : ''
     checks.push({
       ...obsText('name', 'apps.diag.lastWebhook'),
       ok: !silent,

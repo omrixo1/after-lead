@@ -6,9 +6,9 @@ import {
   type TenantConsistencyReport,
 } from '../../inventory/inventory-consistency.service'
 import { PrismaService } from '../../prisma/prisma.service'
-import { formatDurationFr } from './format-duration'
 import { NotificationsService } from './notifications.service'
 import { PublicApiUrlService } from './public-api-url.service'
+import { isConnectionSyncLate, readMissedByWebhook, readWebhookDeliveryFailed } from './connection-sync-health'
 
 export type AppsAlert = {
   severity: 'P0' | 'P1' | 'P2'
@@ -144,50 +144,40 @@ export class AppsObservabilityService {
       })
     }
 
-    // CONNECTED : sync/reconcile plus récent que les webhooks (seuil 15 min) → chemin live cassé
-    const since15m = new Date(Date.now() - 15 * 60 * 1000)
-    const silentWebhooks = await this.prisma.appConnection.findMany({
-      where: {
-        provider: 'shopify',
-        status: 'CONNECTED',
-        lastReconciledAt: { gte: since15m },
-        OR: [{ lastWebhookAt: null }, { lastWebhookAt: { lt: since15m } }],
-      },
+    // CONNECTED : last reconcile caught orders webhooks missed, or Shopify dropped subscriptions
+    const shopifyConnected = await this.prisma.appConnection.findMany({
+      where: { provider: 'shopify', status: 'CONNECTED' },
       select: {
         id: true,
+        status: true,
         externalAccountId: true,
         lastWebhookAt: true,
         lastReconciledAt: true,
         lastSyncAt: true,
+        settings: true,
         tenant: { select: { name: true } },
       },
-      take: 30,
     })
+    const silentWebhooks = shopifyConnected.filter((c) => isConnectionSyncLate(c)).slice(0, 30)
     for (const c of silentWebhooks) {
-      // Uniquement si la sync a vraiment « rattrapé » des commandes après le silence webhook
-      const webhookAt = c.lastWebhookAt?.getTime() ?? 0
-      const syncAt = Math.max(
-        c.lastReconciledAt?.getTime() ?? 0,
-        c.lastSyncAt?.getTime() ?? 0,
-      )
-      if (syncAt <= webhookAt) continue
-      const silentMs = Date.now() - (webhookAt || syncAt)
-      const silentLabel = formatDurationFr(silentMs)
+      const missedByWebhook = readMissedByWebhook(c.settings)
+      const webhookDeliveryFailed = readWebhookDeliveryFailed(c.settings)
       const silentAlert = {
         severity: 'P0' as const,
         code: 'webhook_path_silent',
-        ...obsText('title', 'apps.obs.webhookPathSilent', { durationMs: silentMs }),
+        ...obsText('title', 'apps.obs.webhookPathSilent', { count: missedByWebhook }),
         ...obsText('detail', 'apps.obs.webhookPathSilentDetail', {
           tenant: c.tenant.name,
           account: c.externalAccountId,
           lastWebhookAt: c.lastWebhookAt?.toISOString() ?? 'never',
           lastReconciledAt: c.lastReconciledAt?.toISOString() ?? 'never',
+          count: missedByWebhook,
         }),
         href: '/monitoring',
         meta: {
           connectionId: c.id,
-          silentMs,
-          silentLabel,
+          missedByWebhook,
+          webhookDeliveryFailed,
           lastWebhookAt: c.lastWebhookAt?.toISOString() ?? null,
           lastReconciledAt: c.lastReconciledAt?.toISOString() ?? null,
         },

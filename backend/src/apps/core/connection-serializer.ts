@@ -7,6 +7,7 @@ import {
   missingShopifyScopes,
   parseShopifyScopes,
 } from '../providers/shopify/shopify-scopes'
+import { readMissedByWebhook, readWebhookDeliveryFailed } from './connection-sync-health'
 
 /** Champs sûrs à exposer via l’API — jamais credentialsEnc ni secrets déchiffrés. */
 export type PublicAppConnection = {
@@ -34,6 +35,8 @@ export type PublicAppConnection = {
   /** expiring = refreshable offline token; legacy = old non-expiring token. Never the token itself. */
   shopifyOfflineToken?: 'expiring' | 'legacy' | null
   shopifyReconnectRequired?: boolean
+  missedByWebhook: number
+  webhookDeliveryFailed: boolean
 }
 
 type ConnectionLike = {
@@ -71,6 +74,8 @@ export function serializeConnection(row: ConnectionLike): PublicAppConnection {
     lastSyncAt: row.lastSyncAt,
     lastWebhookAt: row.lastWebhookAt ?? null,
     lastReconciledAt: row.lastReconciledAt ?? null,
+    missedByWebhook: readMissedByWebhook(row.settings),
+    webhookDeliveryFailed: readWebhookDeliveryFailed(row.settings),
     lastError: rewriteShopifyProtectedCustomerDataError(row.lastError),
     lastBootResyncError: rewriteShopifyProtectedCustomerDataError(row.lastBootResyncError ?? null),
     authFailureCount: row.authFailureCount ?? 0,

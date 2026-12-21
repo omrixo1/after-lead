@@ -853,7 +853,8 @@ export function MerchantDetailPage() {
           </div>
           <ul className="divide-y rounded-xl border border-neutral-200 dark:border-neutral-800">
             {connections.map((c) => {
-              const silent = isWebhookSilent(c)
+              const missedByWebhook = c.missedByWebhook ?? 0
+              const silent = c.status === 'CONNECTED' && (missedByWebhook > 0 || c.webhookDeliveryFailed === true)
               const selected = selectedConnId === c.id
               return (
                 <li
@@ -886,6 +887,7 @@ export function MerchantDetailPage() {
                             ? formatDateTime(c.lastReconciledAt ?? c.lastSyncAt!, getAppLocale())
                             : 'jamais'}
                         </p>
+                        <p>{t('apps.shopify.missedByWebhook', { count: missedByWebhook })}</p>
                         {(c.authFailureCount ?? 0) > 0 ? (
                           <p className="font-medium text-red-600">
                             Auth failures : {c.authFailureCount}
@@ -896,7 +898,9 @@ export function MerchantDetailPage() {
                         ) : null}
                         {silent ? (
                           <p className="font-medium text-amber-800 dark:text-amber-200">
-                            ⚠ Webhooks silencieux alors que la sync avance
+                            {c.webhookDeliveryFailed
+                              ? t('apps.shopify.webhookDeliveryFailed')
+                              : t('apps.shopify.missedByWebhook', { count: missedByWebhook })}
                           </p>
                         ) : null}
                         {c.scopesNeedUpdate ? (
@@ -1355,13 +1359,3 @@ export function MerchantDetailPage() {
   )
 }
 
-function isWebhookSilent(c: PlatformTenantConnection): boolean {
-  if (c.status !== 'CONNECTED') return false
-  const webhookAt = c.lastWebhookAt ? new Date(c.lastWebhookAt).getTime() : 0
-  const syncAt = Math.max(
-    c.lastReconciledAt ? new Date(c.lastReconciledAt).getTime() : 0,
-    c.lastSyncAt ? new Date(c.lastSyncAt).getTime() : 0,
-  )
-  if (syncAt <= 0 || syncAt <= webhookAt) return false
-  return Date.now() - (webhookAt || syncAt) >= 15 * 60_000
-}

@@ -1,4 +1,9 @@
 import { buildMerchantConnectionCard } from './merchant-connection.view'
+import { DEFAULT_SHOPIFY_SCOPES, parseShopifyScopes } from '../providers/shopify/shopify-scopes'
+
+const grantedSettings = {
+  grantedScopes: parseShopifyScopes(DEFAULT_SHOPIFY_SCOPES),
+}
 
 describe('merchant connection card — reconnect', () => {
   it('DISCONNECTED → needsReconnect + message de reconnexion', () => {
@@ -82,5 +87,66 @@ describe('merchant connection card — reconnect', () => {
     )
     expect(card.needsReconnect).toBe(true)
     expect(card.healthMessage).toMatch(/Reconnexion requise/)
+  })
+
+  it('quiet store with no webhook for 15 min stays Connectée', () => {
+    const stale = new Date(Date.now() - 20 * 60_000)
+    const card = buildMerchantConnectionCard(
+      {
+        id: 'c1',
+        name: 'Shop',
+        externalAccountId: 'quiet.myshopify.com',
+        status: 'CONNECTED',
+        lastSyncAt: stale,
+        lastWebhookAt: null,
+        lastReconciledAt: stale,
+        lastError: null,
+        authFailureCount: 0,
+        settings: { ...grantedSettings, lastReconcileMissedCount: 0 },
+      },
+      { ordersToday: 0, ordersTotal: 0, productsSynced: 0 },
+    )
+    expect(card.displayStatus).toBe('connected')
+    expect(card.health).toBe('ok')
+    expect(card.missedByWebhook).toBe(0)
+  })
+
+  it('reconcile imports a missed order → Synchronisation en retard', () => {
+    const card = buildMerchantConnectionCard(
+      {
+        id: 'c1',
+        name: 'Shop',
+        externalAccountId: 'busy.myshopify.com',
+        status: 'CONNECTED',
+        lastSyncAt: new Date(),
+        lastWebhookAt: new Date(),
+        lastReconciledAt: new Date(),
+        lastError: null,
+        authFailureCount: 0,
+        settings: { ...grantedSettings, lastReconcileMissedCount: 1 },
+      },
+      { ordersToday: 1, ordersTotal: 1, productsSynced: 0 },
+    )
+    expect(card.displayStatus).toBe('sync_late')
+    expect(card.health).toBe('sync_slow')
+    expect(card.missedByWebhook).toBe(1)
+  })
+
+  it('Shopify webhook delivery failure → Synchronisation en retard', () => {
+    const card = buildMerchantConnectionCard(
+      {
+        id: 'c1',
+        name: 'Shop',
+        externalAccountId: 'busy.myshopify.com',
+        status: 'CONNECTED',
+        lastSyncAt: new Date(),
+        lastError: null,
+        authFailureCount: 0,
+        settings: { ...grantedSettings, webhookDeliveryFailed: true },
+      },
+      { ordersToday: 0, ordersTotal: 0, productsSynced: 0 },
+    )
+    expect(card.displayStatus).toBe('sync_late')
+    expect(card.missedByWebhook).toBe(0)
   })
 })

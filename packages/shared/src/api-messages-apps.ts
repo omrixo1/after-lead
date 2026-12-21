@@ -491,14 +491,14 @@ export const APPS_API_MESSAGES = {
     ar: 'خطأ في التسوية — {account}',
   },
   'apps.obs.webhookPathSilent': {
-    fr: 'Webhooks non reçus depuis {duration} alors que des commandes arrivent par synchronisation',
-    en: 'No webhooks received for {duration} while orders keep arriving through sync',
-    ar: 'لم تصل أي webhooks منذ {duration} بينما تصل الطلبات عبر المزامنة',
+    fr: 'Synchronisation en retard — {count} commande(s) manquée(s) par les webhooks',
+    en: 'Sync delayed — {count} order(s) missed by webhooks',
+    ar: 'المزامنة متأخرة — {count} طلب(ات) فاتت الـ webhooks',
   },
   'apps.obs.webhookPathSilentDetail': {
-    fr: '{tenant} · {account} : lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — vérifier tunnel / PUBLIC_API_URL / subscriptions Shopify.',
-    en: '{tenant} · {account}: lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — check the tunnel / PUBLIC_API_URL / Shopify subscriptions.',
-    ar: '{tenant} · {account}: lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — تحقق من النفق / PUBLIC_API_URL / اشتراكات Shopify.',
+    fr: '{tenant} · {account} : missedByWebhook={count} · lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — vérifier tunnel / PUBLIC_API_URL / subscriptions Shopify.',
+    en: '{tenant} · {account}: missedByWebhook={count} · lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — check the tunnel / PUBLIC_API_URL / Shopify subscriptions.',
+    ar: '{tenant} · {account}: missedByWebhook={count} · lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — تحقق من النفق / PUBLIC_API_URL / اشتراكات Shopify.',
   },
   'apps.obs.stockMismatch': {
     fr: 'Écart stock — {tenant}',

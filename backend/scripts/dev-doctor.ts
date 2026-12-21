@@ -16,6 +16,7 @@ import { AppRegistry } from '../src/apps/core/app-registry'
 import { PrismaService } from '../src/prisma/prisma.service'
 import { PublicApiUrlService } from '../src/apps/core/public-api-url.service'
 import { ShopifyAdapter } from '../src/apps/providers/shopify/shopify.adapter'
+import { isConnectionSyncLate, readMissedByWebhook } from '../src/apps/core/connection-sync-health'
 
 type Line = { name: string; ok: boolean; detail: string }
 
@@ -169,22 +170,16 @@ async function main() {
 
       const age = ageMin(conn.lastWebhookAt)
       const reconcileAge = ageMin(conn.lastReconciledAt)
-      // FAIL if no webhook ever, or webhook older than 30 min while reconcile newer than webhook
-      const silent =
-        age == null ||
-        (age > 30 &&
-          conn.lastReconciledAt != null &&
-          conn.lastWebhookAt != null &&
-          conn.lastReconciledAt > conn.lastWebhookAt)
+      const missed = readMissedByWebhook(conn.settings)
+      const silent = isConnectionSyncLate(conn)
       lines.push({
         name: 'Last webhook age',
         ok: !silent,
         detail:
-          age == null
-            ? 'never'
-            : `${age} min ago` +
-              (reconcileAge != null ? ` · last reconcile ${reconcileAge} min ago` : '') +
-              (silent ? ' · SYNC-ONLY (tunnel/webhooks dead?)' : ''),
+          (age == null ? 'never' : `${age} min ago`) +
+          (reconcileAge != null ? ` · last reconcile ${reconcileAge} min ago` : '') +
+          ` · missedByWebhook=${missed}` +
+          (silent ? ' · sync late' : ''),
       })
     }
   } finally {

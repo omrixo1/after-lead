@@ -5,6 +5,7 @@ import {
 } from '@afterlead/shared'
 
 import { missingShopifyScopes, parseShopifyScopes, DEFAULT_SHOPIFY_SCOPES } from '../providers/shopify/shopify-scopes'
+import { isConnectionSyncLate, readMissedByWebhook } from './connection-sync-health'
 
 /** Santé affichée côté marchand (jamais de jargon webhook/tunnel). */
 export type MerchantConnectionHealth = 'ok' | 'sync_slow' | 'action_required' | 'disconnected' | 'error'
@@ -31,9 +32,9 @@ export type MerchantConnectionCard = {
   needsReconnect: boolean
   lastError: string | null
   webhookWarning: string | null
+  /** Orders/updates the last reconcile imported because webhooks missed them. */
+  missedByWebhook: number
 }
-
-const SILENT_MS = 15 * 60_000
 
 function shopifyScopesNeedUpdate(settings: unknown): boolean {
   const s =
@@ -72,24 +73,6 @@ function webhookWarningOf(row: { lastError: string | null; lastBootResyncError?:
   return null
 }
 
-function isWebhookSilent(row: {
-  status: AppConnection['status']
-  lastWebhookAt?: Date | null
-  lastReconciledAt?: Date | null
-  lastSyncAt?: Date | null
-}): boolean {
-  if (row.status !== 'CONNECTED') return false
-  const webhookAt = row.lastWebhookAt?.getTime() ?? 0
-  const syncAt = Math.max(
-    row.lastReconciledAt?.getTime() ?? 0,
-    row.lastSyncAt?.getTime() ?? 0,
-  )
-  if (syncAt <= 0) return false
-  if (syncAt <= webhookAt) return false
-  const silentSince = Date.now() - (webhookAt || syncAt)
-  return silentSince >= SILENT_MS
-}
-
 export function buildMerchantConnectionCard(
   row: {
     id: string
@@ -114,7 +97,8 @@ export function buildMerchantConnectionCard(
   const lastUpdatedAt = lastUpdatedMs > 0 ? new Date(lastUpdatedMs).toISOString() : null
   const needsReconnect = row.status === 'DISCONNECTED' || isAuthInvalid(row)
   const scopesIssue = shopifyScopesNeedUpdate(row.settings)
-  const silent = isWebhookSilent(row)
+  const missedByWebhook = readMissedByWebhook(row.settings)
+  const silent = isConnectionSyncLate(row)
   const webhookWarning = webhookWarningOf(row)
 
   let health: MerchantConnectionHealth
@@ -171,5 +155,6 @@ export function buildMerchantConnectionCard(
     needsReconnect,
     lastError: rewriteShopifyProtectedCustomerDataError(row.lastError),
     webhookWarning,
+    missedByWebhook,
   }
 }
