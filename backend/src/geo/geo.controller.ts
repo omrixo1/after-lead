@@ -12,7 +12,12 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
-import { GeoCoverageService, type CarrierCoverageRef, type PlaceCoverage } from './geo-coverage.service'
+import {
+  GeoCoverageService,
+  type CarrierCoverageRef,
+  type CarrierCoverageSnapshot,
+  type PlaceCoverage,
+} from './geo-coverage.service'
 import { searchGeo, type GeoPlace } from './geo-search'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -32,6 +37,21 @@ export class GeoController {
     private readonly tenantContext: TenantContextService,
     private readonly coverage: GeoCoverageService,
   ) {}
+
+  /**
+   * Carrier zones + tariff, fetched once per session. The address search then scores coverage on the client.
+   */
+  @RequirePermission('confirmation.act', 'orders.manage', 'orders.view')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('coverage')
+  async coverageSnapshot(
+    @Req() req: AuthedRequest,
+    @Query('carrierAccountId') carrierAccountId?: string,
+  ): Promise<CarrierCoverageSnapshot | { carrier: null }> {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ctx = await this.coverage.carrierContext(tenantId, carrierAccountId)
+    return ctx ? this.coverage.snapshotOf(ctx) : { carrier: null }
+  }
 
   /**
    * Tunisian places (localités, délégations, gouvernorats) for the address search, with the carrier's coverage and fee

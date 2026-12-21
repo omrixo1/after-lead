@@ -1,5 +1,5 @@
 /**
- * Builds backend/src/geo/tn-localities-data.ts — the localities (with code postal) of every délégation of our reference
+ * Builds packages/shared/src/tn-localities-data.ts — the localities (with code postal) of every délégation of our reference
  * list (TN_DELEGATIONS), for the address search of the confirmation screen. Offline, no database.
  *
  * Sources:
@@ -17,7 +17,7 @@ import { join } from 'node:path'
 
 import { TN_DELEGATIONS, canonicalGovernorate, matchDelegation } from '@afterlead/shared'
 
-import { geoSkeleton, geoTokens } from '../src/geo/geo-normalize'
+import { geoSkeleton, geoTokens } from '@afterlead/shared'
 
 const ZIP_URL = 'https://raw.githubusercontent.com/TangoRythm/Tunisia-Geodata-API/master/zipcodes.csv'
 const SECTOR_URL =
@@ -180,7 +180,7 @@ export const TN_LOCALITIES: Readonly<Record<string, ReadonlyArray<readonly [name
 ${lines.join('\n')}
 }
 `
-  writeFileSync(join(__dirname, '../src/geo/tn-localities-data.ts'), out)
+  writeFileSync(join(__dirname, '../../packages/shared/src/tn-localities-data.ts'), out)
   console.log(`localities: ${total} (arabic names: ${withAr}, sectors without code postal: ${sectorOnly})`)
   if (skipped.size) console.log('skipped (délégation not found):', Object.fromEntries(skipped))
 }

@@ -10,6 +10,10 @@
     "sourceMap": true,
     "outDir": "./dist",
     "baseUrl": "./",
+    "paths": {
+      "@afterlead/shared/geo-search": ["../node_modules/@afterlead/shared/dist/cjs/geo-search"],
+      "@afterlead/shared/tn-localities": ["../node_modules/@afterlead/shared/dist/cjs/tn-localities-data"]
+    },
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,

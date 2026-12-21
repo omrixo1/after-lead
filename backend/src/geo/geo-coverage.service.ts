@@ -11,6 +11,15 @@ export type CarrierCoverageRef = { id: string; name: string; carrierKey: string 
 /** Does the order's carrier deliver this place, and for how much (its tariff, read only). */
 export type PlaceCoverage = { covered: boolean | null; fee: number }
 
+/** Serializable carrier zones + tariff so the client can score coverage without a request per place. */
+export type CarrierCoverageSnapshot = {
+  carrier: CarrierCoverageRef
+  /** Gouvernorats the carrier delivers; null = no list known (treated as delivered). */
+  coveredGovernorates: string[] | null
+  baseFee: number
+  tariff: { baseDeliveryFee: number; zones: Array<{ governorate: string; delegation: string | null; deliveryFee: number }> } | null
+}
+
 type CarrierContext = {
   carrier: CarrierCoverageRef
   /** Gouvernorats the carrier delivers; null = no list known (treated as delivered). */
@@ -81,5 +90,23 @@ export class GeoCoverageService {
     const fee = ctx.version ? resolveDeliveryFee(ctx.version, place.governorate, place.delegation).fee : ctx.baseFee
     const gov = canonicalGovernorate(place.governorate) ?? place.governorate
     return { covered: ctx.governorates ? ctx.governorates.has(gov) : null, fee: round3(fee) }
+  }
+
+  snapshotOf(ctx: CarrierContext): CarrierCoverageSnapshot {
+    return {
+      carrier: ctx.carrier,
+      coveredGovernorates: ctx.governorates ? [...ctx.governorates] : null,
+      baseFee: round3(ctx.baseFee),
+      tariff: ctx.version
+        ? {
+            baseDeliveryFee: ctx.version.baseDeliveryFee,
+            zones: ctx.version.zones.map((z) => ({
+              governorate: z.governorate,
+              delegation: z.delegation ?? null,
+              deliveryFee: z.deliveryFee,
+            })),
+          }
+        : null,
+    }
   }
 }

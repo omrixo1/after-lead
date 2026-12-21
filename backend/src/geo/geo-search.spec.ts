@@ -73,6 +73,6 @@ describe('geo search', () => {
     const queries = ['menzah', 'bnarous', 'المنزه', 'cite ennasr 2', 'Tunis, menzah 6 près de la pharmacie', '2080']
     const t0 = performance.now()
     for (let i = 0; i < 10; i++) for (const q of queries) searchGeo(q, { mode: i % 2 ? 'guess' : 'typed' })
-    expect((performance.now() - t0) / (10 * queries.length)).toBeLessThan(100)
+    expect((performance.now() - t0) / (10 * queries.length)).toBeLessThan(50)
   })
 })

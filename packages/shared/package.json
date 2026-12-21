@@ -11,6 +11,18 @@
       "import": "./dist/esm/index.js",
       "require": "./dist/cjs/index.js",
       "default": "./dist/esm/index.js"
+    },
+    "./geo-search": {
+      "types": "./dist/esm/geo-search.d.ts",
+      "import": "./dist/esm/geo-search.js",
+      "require": "./dist/cjs/geo-search.js",
+      "default": "./dist/esm/geo-search.js"
+    },
+    "./tn-localities": {
+      "types": "./dist/esm/tn-localities-data.d.ts",
+      "import": "./dist/esm/tn-localities-data.js",
+      "require": "./dist/cjs/tn-localities-data.js",
+      "default": "./dist/esm/tn-localities-data.js"
     }
   },
   "scripts": {

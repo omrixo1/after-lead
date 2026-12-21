@@ -71,4 +71,21 @@ describe('GeoCoverageService', () => {
     const { svc } = setup({ account: null })
     expect(await svc.carrierContext('t1', 'other')).toBeNull()
   })
+
+  it('snapshotOf serialises zones and the tariff for the client', async () => {
+    const { svc } = setup({ governorates: ['Tunis', 'Ariana'], tariff })
+    const ctx = (await svc.carrierContext('t1', 'ca1'))!
+    expect(svc.snapshotOf(ctx)).toEqual({
+      carrier: { id: 'ca1', name: 'Intigo', carrierKey: 'intigo' },
+      coveredGovernorates: ['Tunis', 'Ariana'],
+      baseFee: 7,
+      tariff: {
+        baseDeliveryFee: 8,
+        zones: [
+          { governorate: 'Tunis', delegation: null, deliveryFee: 6 },
+          { governorate: 'Tunis', delegation: 'La Marsa', deliveryFee: 6.5 },
+        ],
+      },
+    })
+  })
 })
