@@ -159,7 +159,6 @@ export function ConfirmationAddressCard({
     staleTime: 5 * 60_000,
   })
   const carrierSnap = coverageQ.data
-  const carrier: Carrier = carrierSnap?.carrier ?? null
   const placeGov = issues.governorate ? '' : draft.shippingGov
   const placeDel = issues.delegation ? '' : draft.shippingCity
   const placeCoverage =
