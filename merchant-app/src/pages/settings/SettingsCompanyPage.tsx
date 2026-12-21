@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
   SettingsField,
+  SettingsFieldGrid,
   SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
@@ -230,9 +231,9 @@ export function SettingsCompanyPage() {
         </div>
       ) : null}
 
-      <div className="space-y-5">
+      <div className={sx.sections}>
         <SettingsSection title={t('settings.companyPage.identity')} tip={t('settings.companyPage.identityDesc')}>
-          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
+          <SettingsFieldGrid>
             <SettingsField label={t('settings.companyPage.legalName')}>
               <Input
                 className={sx.control}
@@ -253,7 +254,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label={t('settings.companyPage.taxId')} className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.taxId')}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -264,7 +265,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label={t('settings.companyPage.rne')} className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.rne')}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -274,7 +275,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-          </div>
+          </SettingsFieldGrid>
           <SettingsField label={t('settings.companyPage.logoOptional')}>
             <div className="flex flex-wrap items-center gap-3">
               {draft.logo ? (
@@ -320,10 +321,10 @@ export function SettingsCompanyPage() {
         </SettingsSection>
 
         <SettingsSection title={t('settings.company.section.contact')} tip={t('settings.companyPage.contactDesc')}>
-          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
+          <SettingsFieldGrid>
             <SettingsField label={t('settings.companyPage.phoneRequired')}>
               <Input
-                className={sx.control}
+                className={cn(sx.control, sx.fieldPhone)}
                 disabled={!canManage}
                 inputMode="tel"
                 value={draft.phone ?? ''}
@@ -343,7 +344,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label={t('settings.companyPage.website')} className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.website')} span={2}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -354,12 +355,12 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-          </div>
+          </SettingsFieldGrid>
         </SettingsSection>
 
         <SettingsSection title={t('settings.company.address')} tip={t('settings.companyPage.addressDesc')}>
-          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
-            <SettingsField label={t('settings.companyPage.addressRequired')} className="md:col-span-2 xl:col-span-3">
+          <SettingsFieldGrid>
+            <SettingsField label={t('settings.companyPage.addressRequired')} span={2}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -381,7 +382,7 @@ export function SettingsCompanyPage() {
             </SettingsField>
             <SettingsField label={t('settings.company.postalCode')}>
               <Input
-                className={sx.control}
+                className={cn(sx.control, sx.fieldPostal)}
                 disabled={!canManage}
                 value={draft.postalCode ?? ''}
                 onChange={(e) =>
@@ -389,9 +390,9 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label={t('settings.companyPage.governorate')} className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.governorate')}>
               <select
-                className={sx.control}
+                className={cn(sx.control, sx.fieldSelect)}
                 disabled={!canManage}
                 value={draft.governorate ?? ''}
                 onChange={(e) =>
@@ -410,18 +411,18 @@ export function SettingsCompanyPage() {
                 ))}
               </select>
             </SettingsField>
-          </div>
+          </SettingsFieldGrid>
         </SettingsSection>
 
         <SettingsSection title={t('settings.company.section.tax')} tip={t('settings.companyPage.taxDesc')}>
-          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
+          <SettingsFieldGrid>
           <SettingsField label={t('settings.companyPage.defaultVat')}>
             <Input
               type="number"
               min={0}
               max={100}
               step={0.01}
-              className={sx.control}
+              className={cn(sx.control, sx.fieldPostal)}
               disabled={!canManage}
               value={draft.vatRate ?? 19}
               onChange={(e) =>
@@ -429,17 +430,17 @@ export function SettingsCompanyPage() {
               }
             />
           </SettingsField>
-          </div>
+          </SettingsFieldGrid>
           <p className={sx.help}>
             {t('settings.companyPage.senderPreview', { summary: companySenderSummary(draft) })}
           </p>
         </SettingsSection>
 
         <SettingsSection title={t('settings.companyPage.documents')} tip={t('settings.companyPage.documentsDesc')}>
-          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
+          <SettingsFieldGrid>
             <SettingsField label={t('settings.companyPage.documentLocale')}>
               <select
-                className={sx.control}
+                className={cn(sx.control, sx.fieldSelect)}
                 disabled={!canManage}
                 value={draft.documentLocale ?? 'fr'}
                 onChange={(e) =>
@@ -453,7 +454,7 @@ export function SettingsCompanyPage() {
                 ))}
               </select>
             </SettingsField>
-          </div>
+          </SettingsFieldGrid>
           <p className={sx.help}>{t('settings.companyPage.documentLocaleHelp')}</p>
         </SettingsSection>
       </div>

@@ -34,17 +34,22 @@ export { SettingsPageSkeleton } from './settings-page-skeleton'
  * Neutral scale chosen for WCAG AA on both light cards and dark surfaces.
  */
 export const sx = {
-  // Settings forms keep a readable measure (FORM_CONTENT_MAX_W = 720).
-  // Checkpoint pages wrap content in max-w-[720px] themselves.
-  page: 'w-full pb-8',
+  // Settings forms: Shopify-admin measure, 960 px, centered.
+  page: 'mx-auto w-full max-w-[960px] pb-8',
   title: 'text-chart-value leading-7 text-neutral-900 dark:text-neutral-50',
   pageDesc: 'mt-1 text-heading-md text-neutral-600 dark:text-neutral-300',
   sectionTitle: 'text-heading-lg leading-5 text-neutral-900 dark:text-neutral-50',
-  sectionDesc: 'mt-1 text-label leading-5 text-neutral-600 dark:text-neutral-300',
+  sectionDesc: 'mt-1 text-label-sm leading-4 text-neutral-600 dark:text-neutral-300',
   label: 'text-label text-neutral-800 dark:text-neutral-100',
-  help: 'mt-1 text-body-sm font-normal leading-4 text-neutral-600 dark:text-neutral-300',
-  card: 'rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card sm:p-6',
-  helperLine: 'mt-1 text-details text-neutral-500 dark:text-neutral-400',
+  help: 'mt-1.5 text-label-sm font-normal leading-4 text-neutral-600 dark:text-neutral-300',
+  card: 'rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card',
+  helperLine: 'mt-1 text-label-sm text-neutral-500 dark:text-neutral-400',
+  fieldGrid: 'grid grid-cols-1 gap-4 lg:grid-cols-2',
+  fieldPhone: 'max-w-[240px]',
+  fieldPostal: 'max-w-[120px]',
+  fieldSelect: 'max-w-[240px]',
+  fieldPassword: 'max-w-[360px]',
+  sections: 'space-y-6',
   control: cn(
     'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-body-md text-neutral-900 outline-none',
     'placeholder:text-neutral-400',
@@ -99,7 +104,7 @@ export function SettingsPageHeader({
   )
 }
 
-/** Settings card: title + optional InfoTip + controls (one column). */
+/** Settings section: title + one-line help on the left, field card on the right. */
 export function SettingsSection({
   title,
   tip,
@@ -117,17 +122,32 @@ export function SettingsSection({
   children: ReactNode
   className?: string
 }) {
+  const help = helper ?? description ?? tip
   return (
-    <section className={cn(sx.card, className)}>
-      <div className="mb-4 flex flex-wrap items-center gap-1.5">
-        <h2 className={sx.sectionTitle}>{title}</h2>
-        {tip ? <InfoTip text={tip} /> : null}
+    <section className={cn('flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6', className)}>
+      <div className="w-full shrink-0 lg:w-[280px]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <h2 className={sx.sectionTitle}>{title}</h2>
+          {tip && help !== tip ? <InfoTip text={tip} /> : null}
+        </div>
+        {help ? <p className={sx.sectionDesc}>{help}</p> : null}
       </div>
-      {!tip && description ? <p className={cn(sx.sectionDesc, 'mb-4')}>{description}</p> : null}
-      {helper ? <p className={cn(sx.helperLine, 'mb-3')}>{helper}</p> : null}
-      <div className="min-w-0 space-y-0">{children}</div>
+      <div className={cn(sx.card, 'min-w-0 flex-1')}>
+        <div className="flex min-w-0 flex-col gap-4">{children}</div>
+      </div>
     </section>
   )
+}
+
+/** Two-column field grid inside a settings card (gap 16). */
+export function SettingsFieldGrid({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return <div className={cn(sx.fieldGrid, className)}>{children}</div>
 }
 
 /** Alias used by the simplification pass. */
@@ -159,6 +179,7 @@ export function SettingsField({
   tip,
   children,
   className,
+  span,
 }: {
   label: string
   /** @deprecated Prefer `tip`. */
@@ -166,9 +187,11 @@ export function SettingsField({
   tip?: string
   children: ReactNode
   className?: string
+  /** Span both columns of `SettingsFieldGrid` (address, description). */
+  span?: 1 | 2
 }) {
   return (
-    <div className={cn('py-3 first:pt-0 last:pb-0', className)}>
+    <div className={cn(span === 2 && 'lg:col-span-2', className)}>
       <label className="block">
         <span className="inline-flex flex-wrap items-center gap-1.5">
           <span className={sx.label}>{label}</span>
@@ -201,7 +224,7 @@ export function SettingsToggleRow({
   disabled?: boolean
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-neutral-200 py-3.5 last:border-b-0 dark:border-neutral-700">
+    <div className="flex items-center justify-between gap-4 border-b border-neutral-200 py-3 last:border-b-0 dark:border-neutral-700">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={sx.label}>{label}</span>
@@ -326,20 +349,18 @@ export function SettingsDirtyBar({
                 >
                   {dirty ? t('settings.common.unsavedChanges') : t('common.error')}
                 </p>
-                <p
-                  className={cn(
-                    'text-body-sm',
-                    isError
-                      ? 'text-red-700/90 dark:text-red-200/80'
-                      : 'text-neutral-500 dark:text-neutral-400',
-                  )}
-                >
-                  {error
-                    ? error
-                    : summary?.trim()
-                      ? summary
-                      : t('settings.common.saveOrCancel')}
-                </p>
+                {error || summary?.trim() ? (
+                  <p
+                    className={cn(
+                      'text-label-sm',
+                      isError
+                        ? 'text-red-700/90 dark:text-red-200/80'
+                        : 'text-neutral-500 dark:text-neutral-400',
+                    )}
+                  >
+                    {error ? error : summary}
+                  </p>
+                ) : null}
               </div>
             </div>
             <div className="flex items-center gap-2">

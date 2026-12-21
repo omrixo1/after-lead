@@ -703,7 +703,7 @@ export function ShippingCarriersTab() {
         </div>
       ) : null}
 
-      <section className="space-y-5">
+      <section className="space-y-6">
         <div>
           <h2 className="text-heading-lg tracking-tight text-neutral-900 dark:text-neutral-100">
             {t('livreur.settings.title')}

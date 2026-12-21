@@ -53,7 +53,7 @@ import {
 } from '@/pages/hr/hr-settings-fields'
 import { HrMockBanner, hrInputClass } from '@/pages/hr/hr-ui'
 import { HrVariablePrimesSection } from '@/pages/hr/HrVariablePrimesSection'
-import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
+import { SettingsDirtyBar, SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 type SettingsSectionId = 'payroll' | 'leaves' | 'holidays' | 'primes' | 'access'
 
@@ -133,7 +133,7 @@ export function HrSettingsPage() {
           </nav>
         </aside>
         <div className={cn('min-h-0 flex-1 overflow-y-auto', PAGE_SCROLL_PAD)}>
-          <div className={cn(sx.page, 'w-full max-w-[1100px]')}>
+          <div className={sx.page}>
             <SettingsPageHeader title={t(SECTIONS.find((s) => s.id === section)!.labelKey)} />
             {section === 'payroll' ? <PayrollParamsPanel /> : null}
             {section === 'leaves' ? <LeaveRulesPanel /> : null}
@@ -198,6 +198,21 @@ function PayrollParamsPanel() {
   }, [sets, selectedId])
 
   const readonly = draft?.status === 'VALIDATED'
+  const selected = sets?.find((s) => s.id === (selectedId ?? sets[0]?.id))
+  const payrollDirty = Boolean(
+    draft &&
+      selected &&
+      JSON.stringify(cloneSet(draft)) !==
+        JSON.stringify(
+          cloneSet({
+            ...selected,
+            smig40HourlyMillimes:
+              selected.smig40HourlyMillimes ?? HR_PAYROLL_PARAMS_2026.smig40HourlyMillimes,
+            smig48HourlyMillimes:
+              selected.smig48HourlyMillimes ?? HR_PAYROLL_PARAMS_2026.smig48HourlyMillimes,
+          }),
+        ),
+  )
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -295,7 +310,26 @@ function PayrollParamsPanel() {
       : t('hr.settings.params.pending')
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      {!readonly ? (
+        <SettingsDirtyBar
+          dirty={payrollDirty}
+          saving={saveMutation.isPending}
+          onCancel={() => {
+            if (!selected) return
+            setDraft(
+              cloneSet({
+                ...selected,
+                smig40HourlyMillimes:
+                  selected.smig40HourlyMillimes ?? HR_PAYROLL_PARAMS_2026.smig40HourlyMillimes,
+                smig48HourlyMillimes:
+                  selected.smig48HourlyMillimes ?? HR_PAYROLL_PARAMS_2026.smig48HourlyMillimes,
+              }),
+            )
+          }}
+          onSave={() => saveMutation.mutate()}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-border bg-surface-2 px-4 py-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -326,16 +360,6 @@ function PayrollParamsPanel() {
               onClick={() => validateMutation.mutate()}
             >
               {t('hr.settings.params.validate')}
-            </Button>
-          ) : null}
-          {!readonly ? (
-            <Button
-              type="button"
-              size="sm"
-              disabled={saveMutation.isPending}
-              onClick={() => saveMutation.mutate()}
-            >
-              {t('hr.settings.save')}
             </Button>
           ) : null}
         </div>
@@ -800,9 +824,31 @@ function LeaveRulesPanel() {
   }
 
   const readonly = draft.status === 'VALIDATED'
+  const leavesDirty = Boolean(
+    active &&
+      settings &&
+      (leaveYear !== settings.leaveYearStartMonth ||
+        annualDays !== settings.defaultAnnualLeaveDays ||
+        JSON.stringify(draft.leaveAccrual) !== JSON.stringify(active.leaveAccrual) ||
+        JSON.stringify(draft.workingDays) !== JSON.stringify(active.workingDays)),
+  )
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      {!readonly ? (
+        <SettingsDirtyBar
+          dirty={leavesDirty}
+          saving={saveMutation.isPending}
+          onCancel={() => {
+            if (active) setDraft(cloneSet(active))
+            if (settings) {
+              setLeaveYear(settings.leaveYearStartMonth)
+              setAnnualDays(settings.defaultAnnualLeaveDays)
+            }
+          }}
+          onSave={() => saveMutation.mutate()}
+        />
+      ) : null}
       <HrSettingsCard title={t('hr.settings.leaves.accrual')}>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block py-3">
@@ -1012,14 +1058,6 @@ function LeaveRulesPanel() {
         )}
       </HrSettingsCard>
 
-      <Button
-        type="button"
-        size="sm"
-        disabled={saveMutation.isPending || readonly}
-        onClick={() => saveMutation.mutate()}
-      >
-        {t('hr.settings.save')}
-      </Button>
     </div>
   )
 }
@@ -1121,7 +1159,7 @@ function HolidaysPanel() {
   }, [t, deleteMutation])
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="block">
           <span className={sx.label}>{t('hr.settings.holidays.year')}</span>
@@ -1223,18 +1261,23 @@ function PrimesPanel() {
     onError: () => toast.error(t('hr.settings.error')),
   })
 
+  const primesDirty = Boolean(settings && enabled !== settings.taskPayEnabled)
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      <SettingsDirtyBar
+        dirty={primesDirty}
+        saving={saveMutation.isPending}
+        onCancel={() => settings && setEnabled(settings.taskPayEnabled)}
+        onSave={() => saveMutation.mutate(enabled)}
+      />
       <HrSettingsCard title={t('hr.settings.primesEnabled')}>
         <div className="flex items-center justify-between gap-4">
           <p className="text-body-sm text-content-secondary">{t('hr.settings.primesEnabledHint')}</p>
           <Switch
             size="sm"
             checked={enabled}
-            onCheckedChange={(v) => {
-              setEnabled(v)
-              saveMutation.mutate(v)
-            }}
+            onCheckedChange={setEnabled}
             aria-label={t('hr.settings.primesEnabled')}
           />
         </div>
@@ -1280,8 +1323,24 @@ function AccessPanel() {
     return <SkeletonBar width="100%" className="!h-24" />
   }
 
+  const accessDirty = Boolean(
+    settings &&
+      (visible !== settings.payrollVisibleToAdmins ||
+        JSON.stringify([...roles].sort()) !== JSON.stringify([...settings.payrollViewerRoles].sort())),
+  )
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      <SettingsDirtyBar
+        dirty={accessDirty}
+        saving={saveMutation.isPending}
+        onCancel={() => {
+          if (!settings) return
+          setRoles([...settings.payrollViewerRoles])
+          setVisible(settings.payrollVisibleToAdmins)
+        }}
+        onSave={() => saveMutation.mutate()}
+      />
       <HrSettingsCard title={t('hr.settings.access.roles')}>
         <p className={sx.help}>{t('hr.settings.access.rolesHint')}</p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -1322,9 +1381,6 @@ function AccessPanel() {
           />
         </div>
       </HrSettingsCard>
-      <Button type="button" size="sm" disabled={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-        {t('hr.settings.save')}
-      </Button>
     </div>
   )
 }

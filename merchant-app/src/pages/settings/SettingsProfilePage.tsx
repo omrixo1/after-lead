@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, Trash2 } from 'lucide-react'
+import { Check, Eye, EyeOff, Trash2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { Dialog } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
 import { APP_LOCALE_OPTIONS, persistUserLocale, type AppLocale } from '@/lib/locale-preferences'
 import {
@@ -21,6 +22,11 @@ import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
   SettingsField,
+  SettingsFieldGrid,
+  SettingsModalBody,
+  SettingsModalContent,
+  SettingsModalFooter,
+  SettingsModalHeader,
   SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsSection,
@@ -29,7 +35,7 @@ import {
   useSettingsToast,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 
 const PHONE_RE = /^(\+216|00216)?\s*([24579]\d{7})$/
 
@@ -77,7 +83,7 @@ export function SettingsProfilePage() {
   const fileRef = useRef<HTMLInputElement>(null)
 
   // E-mail
-  const [emailEditing, setEmailEditing] = useState(false)
+  const [emailModalOpen, setEmailModalOpen] = useState(false)
   const [newEmail, setNewEmail] = useState('')
   const [emailPassword, setEmailPassword] = useState('')
   const [emailBusy, setEmailBusy] = useState(false)
@@ -91,6 +97,10 @@ export function SettingsProfilePage() {
   const [keepSession, setKeepSession] = useState(true)
   const [pwBusy, setPwBusy] = useState(false)
   const [pwError, setPwError] = useState<string | null>(null)
+  const [pwOpen, setPwOpen] = useState(false)
+  const [pwShowCurrent, setPwShowCurrent] = useState(false)
+  const [pwShowNew, setPwShowNew] = useState(false)
+  const [pwShowConfirm, setPwShowConfirm] = useState(false)
 
   // Zone sensible
   const [leaveConfirming, setLeaveConfirming] = useState(false)
@@ -206,7 +216,7 @@ export function SettingsProfilePage() {
       const res = await requestEmailChange(token, newEmail.trim(), emailPassword)
       setEmailSentTo(res.pendingEmail)
       await bumpAccount()
-      setEmailEditing(false)
+      setEmailModalOpen(false)
       setEmailPassword('')
       setNewEmail('')
     } catch (e) {
@@ -238,6 +248,10 @@ export function SettingsProfilePage() {
       setPwCurrent('')
       setPwNew('')
       setPwConfirm('')
+      setPwOpen(false)
+      setPwShowCurrent(false)
+      setPwShowNew(false)
+      setPwShowConfirm(false)
       showSuccess(t('settings.account.passwordChanged', { count: res.revokedSessions }))
       if (!keepSession) {
         logout()
@@ -315,264 +329,320 @@ export function SettingsProfilePage() {
       <SettingsPageHeader title={t('settings.account.title')} />
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
-      <div className="mb-5 space-y-5">
+      <div className={cn(sx.sections, 'mb-6')}>
         <SettingsSection title={t('settings.account.profileTitle')} tip={t('settings.account.profileDesc')}>
-          <div className="flex items-center gap-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
             {account.avatarDataUrl ? (
               <img
                 src={account.avatarDataUrl}
                 alt=""
-                className="size-16 shrink-0 rounded-full object-cover"
+                className="size-10 shrink-0 rounded-full object-cover"
               />
             ) : (
               <div
                 aria-hidden
-                className="flex size-16 shrink-0 items-center justify-center rounded-full bg-primary text-heading-lg text-primary-foreground"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-label text-primary-foreground"
               >
                 {initialsOf(account.fullName || account.email)}
               </div>
             )}
-            <div className="min-w-0">
-              <div className={sx.label}>{t('settings.account.avatar')}</div>
-              <p className={sx.help}>{t('settings.account.avatarHelp')}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button variant="secondary"
-                  type="button"
-                  loading={avatarBusy}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  {t('settings.account.avatarChange')}
-                </Button>
-                {account.avatarDataUrl ? (
-                  <button
-                    type="button"
-                    className={sx.btnSecondary}
-                    disabled={avatarBusy}
-                    onClick={() => void removeAvatar()}
-                  >
-                    <Trash2 className="size-4" />
-                    {t('settings.account.avatarRemove')}
-                  </button>
-                ) : null}
-              </div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={(e) => void onAvatarFile(e.target.files?.[0] ?? null)}
-              />
-            </div>
+            <Button
+              variant="secondary"
+              type="button"
+              size="sm"
+              loading={avatarBusy}
+              onClick={() => fileRef.current?.click()}
+            >
+              {t('settings.account.avatarChange')}
+            </Button>
+            {account.avatarDataUrl ? (
+              <button
+                type="button"
+                className={sx.btnSecondary}
+                disabled={avatarBusy}
+                onClick={() => void removeAvatar()}
+              >
+                <Trash2 className="size-4" />
+                {t('settings.account.avatarRemove')}
+              </button>
+            ) : null}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(e) => void onAvatarFile(e.target.files?.[0] ?? null)}
+            />
           </div>
 
-          <SettingsField label={t('settings.account.fullName')}>
-            <input
-              className={sx.control}
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              autoComplete="name"
-            />
-          </SettingsField>
-          <SettingsField label={t('settings.account.phone')} tip={t('settings.account.phoneHelp')}>
-            <input
-              className={cn(sx.control, phoneError && 'border-red-400')}
-              value={phone}
-              onChange={(e) => {
-                setPhone(e.target.value)
-                setPhoneError(false)
-              }}
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder="+216 98 123 456"
-            />
-            {phoneError ? (
-              <p className="mt-1 text-body-sm text-red-600 dark:text-red-400">{t('settings.account.phoneHelp')}</p>
-            ) : null}
-          </SettingsField>
-          <SettingsField label={t('settings.account.jobTitle')}>
-            <input
-              className={sx.control}
-              value={jobTitle}
-              onChange={(e) => setJobTitle(e.target.value)}
-              autoComplete="organization-title"
-            />
-          </SettingsField>
-          <SettingsField label={t('settings.account.language')}>
-            <select className={sx.control} value={locale} onChange={(e) => setLocale(e.target.value as AppLocale)}>
-              {APP_LOCALE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </SettingsField>
+          <SettingsFieldGrid>
+            <SettingsField label={t('settings.account.fullName')}>
+              <input
+                className={sx.control}
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                autoComplete="name"
+              />
+            </SettingsField>
+            <SettingsField label={t('settings.account.phone')} tip={t('settings.account.phoneHelp')}>
+              <input
+                className={cn(sx.control, sx.fieldPhone, phoneError && 'border-red-400')}
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value)
+                  setPhoneError(false)
+                }}
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="+216 98 123 456"
+              />
+              {phoneError ? (
+                <p className="mt-1 text-label-sm text-red-600 dark:text-red-400">{t('settings.account.phoneHelp')}</p>
+              ) : null}
+            </SettingsField>
+            <SettingsField label={t('settings.account.jobTitle')}>
+              <input
+                className={sx.control}
+                value={jobTitle}
+                onChange={(e) => setJobTitle(e.target.value)}
+                autoComplete="organization-title"
+              />
+            </SettingsField>
+            <SettingsField label={t('settings.account.language')}>
+              <select
+                className={cn(sx.control, sx.fieldSelect)}
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as AppLocale)}
+              >
+                {APP_LOCALE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </SettingsField>
+          </SettingsFieldGrid>
         </SettingsSection>
 
         <SettingsSection title={t('settings.account.emailTitle')} tip={t('settings.account.emailDesc')}>
-          <SettingsField label={t('settings.account.currentEmail')}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-body-md text-neutral-900 dark:text-neutral-50">{account.email}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 text-body-md text-neutral-900 dark:text-neutral-50">
+              {account.email}
+              <span className="text-neutral-400"> · </span>
               {account.pendingEmail ? (
-                <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-body-xs text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
-                  {t('settings.account.emailPendingBadge')}
-                </span>
-              ) : null}
-              {!emailEditing ? (
-                <button type="button" className={sx.btnSecondary} onClick={() => setEmailEditing(true)}>
-                  {t('settings.account.changeEmail')}
-                </button>
-              ) : null}
-            </div>
-          </SettingsField>
+                <span className="text-amber-800 dark:text-amber-200">{t('settings.account.emailPendingBadge')}</span>
+              ) : (
+                <span className="text-emerald-700 dark:text-emerald-300">{t('settings.account.emailVerified')}</span>
+              )}
+            </p>
+            <Button
+              variant="secondary"
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEmailModalOpen(true)
+                setEmailError(null)
+              }}
+            >
+              {t('settings.account.changeEmail')}
+            </Button>
+          </div>
           {emailSentTo ? (
-            <p className="py-2 text-body-md text-emerald-700 dark:text-emerald-300">
+            <p className="text-body-md text-emerald-700 dark:text-emerald-300">
               {t('settings.account.emailPending', { email: emailSentTo })}
             </p>
           ) : null}
-          {emailEditing ? (
-            <>
-              <SettingsField label={t('settings.account.newEmail')}>
-                <input
-                  className={sx.control}
-                  type="email"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  autoComplete="email"
-                />
-              </SettingsField>
+        </SettingsSection>
+
+        <Dialog
+          open={emailModalOpen}
+          onOpenChange={(open) => {
+            setEmailModalOpen(open)
+            if (!open) {
+              setEmailError(null)
+              setEmailPassword('')
+              setNewEmail('')
+            }
+          }}
+        >
+          <SettingsModalContent size="sm">
+            <SettingsModalHeader title={t('settings.account.emailTitle')} description={t('settings.account.emailDesc')} />
+            <SettingsModalBody>
+              <div className="flex flex-col gap-4">
+                <SettingsField label={t('settings.account.newEmail')}>
+                  <input
+                    className={sx.control}
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    autoComplete="email"
+                  />
+                </SettingsField>
+                <SettingsField label={t('settings.account.currentPassword')}>
+                  <input
+                    className={sx.control}
+                    type="password"
+                    value={emailPassword}
+                    onChange={(e) => setEmailPassword(e.target.value)}
+                    autoComplete="current-password"
+                  />
+                </SettingsField>
+                {emailError ? (
+                  <p className="text-label-sm text-red-600 dark:text-red-400">{emailError}</p>
+                ) : null}
+              </div>
+            </SettingsModalBody>
+            <SettingsModalFooter>
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={() => {
+                  setEmailModalOpen(false)
+                  setEmailError(null)
+                }}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="button"
+                disabled={emailBusy || !newEmail.trim() || !emailPassword}
+                onClick={() => void submitEmailChange()}
+                loading={emailBusy}
+              >
+                {t('settings.account.sendVerification')}
+              </Button>
+            </SettingsModalFooter>
+          </SettingsModalContent>
+        </Dialog>
+
+        <SettingsSection title={t('settings.account.passwordTitle')} tip={t('settings.account.passwordDesc')}>
+          {!pwOpen ? (
+            <Button variant="secondary" type="button" onClick={() => setPwOpen(true)}>
+              {t('settings.account.changePassword')}
+            </Button>
+          ) : (
+            <div className={cn('flex flex-col gap-4', sx.fieldPassword)}>
               <SettingsField label={t('settings.account.currentPassword')}>
-                <input
-                  className={sx.control}
-                  type="password"
-                  value={emailPassword}
-                  onChange={(e) => setEmailPassword(e.target.value)}
+                <PasswordInput
+                  value={pwCurrent}
+                  onChange={setPwCurrent}
+                  revealed={pwShowCurrent}
+                  onToggle={() => setPwShowCurrent((v) => !v)}
                   autoComplete="current-password"
+                  showLabel={t('auth.password.show')}
+                  hideLabel={t('auth.password.hide')}
                 />
               </SettingsField>
-              {emailError ? (
-                <p className="py-1 text-body-sm text-red-600 dark:text-red-400">{emailError}</p>
-              ) : null}
-              <div className="flex gap-2 py-2">
+              <SettingsField label={t('settings.account.newPassword')}>
+                <PasswordInput
+                  value={pwNew}
+                  onChange={setPwNew}
+                  revealed={pwShowNew}
+                  onToggle={() => setPwShowNew((v) => !v)}
+                  autoComplete="new-password"
+                  showLabel={t('auth.password.show')}
+                  hideLabel={t('auth.password.hide')}
+                />
+                {pwNew ? (
+                  <div className="mt-2">
+                    <div className="flex gap-1" aria-hidden>
+                      {[0, 1, 2, 3].map((i) => (
+                        <span
+                          key={i}
+                          className={cn(
+                            'h-1.5 flex-1 rounded-full',
+                            i < pwScore
+                              ? pwScore <= 1
+                                ? 'bg-red-500'
+                                : pwScore === 2
+                                  ? 'bg-amber-500'
+                                  : 'bg-emerald-500'
+                              : 'bg-neutral-200 dark:bg-neutral-700',
+                          )}
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-1 text-label-sm text-neutral-500 dark:text-neutral-400">
+                      {pwScore <= 1
+                        ? t('settings.account.pwWeak')
+                        : pwScore === 2
+                          ? t('settings.account.pwMedium')
+                          : t('settings.account.pwStrong')}
+                    </p>
+                    <ul className="mt-2 space-y-1">
+                      {pwRules.map((r) => (
+                        <li
+                          key={r.label}
+                          className={cn(
+                            'flex items-center gap-1.5 text-label-sm',
+                            r.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500 dark:text-neutral-400',
+                          )}
+                        >
+                          <Check className={cn('size-3.5', !r.ok && 'opacity-30')} />
+                          {r.label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </SettingsField>
+              <SettingsField label={t('settings.account.confirmPassword')}>
+                <PasswordInput
+                  value={pwConfirm}
+                  onChange={setPwConfirm}
+                  revealed={pwShowConfirm}
+                  onToggle={() => setPwShowConfirm((v) => !v)}
+                  autoComplete="new-password"
+                  showLabel={t('auth.password.show')}
+                  hideLabel={t('auth.password.hide')}
+                />
+                {pwConfirm && pwConfirm !== pwNew ? (
+                  <p className="mt-1 text-label-sm text-red-600 dark:text-red-400">{t('settings.account.pwMismatch')}</p>
+                ) : null}
+              </SettingsField>
+              <label className="flex cursor-pointer items-center gap-2 text-label text-neutral-800 dark:text-neutral-100">
+                <input
+                  type="checkbox"
+                  checked={keepSession}
+                  onChange={(e) => setKeepSession(e.target.checked)}
+                  className="size-4 rounded"
+                />
+                {t('settings.account.keepSession')}
+              </label>
+              {pwError ? <p className="text-label-sm text-red-600 dark:text-red-400">{pwError}</p> : null}
+              <div className="flex gap-2">
                 <Button
                   type="button"
-                  disabled={emailBusy || !newEmail.trim() || !emailPassword}
-                  onClick={() => void submitEmailChange()}
-                  loading={emailBusy}
+                  disabled={pwBusy || !pwValid}
+                  onClick={() => void submitPassword()}
+                  loading={pwBusy}
                 >
-                  {t('settings.account.sendVerification')}
+                  {t('common.save')}
                 </Button>
-                <button
+                <Button
+                  variant="secondary"
                   type="button"
-                  className={sx.btnSecondary}
+                  disabled={pwBusy}
                   onClick={() => {
-                    setEmailEditing(false)
-                    setEmailError(null)
+                    setPwOpen(false)
+                    setPwCurrent('')
+                    setPwNew('')
+                    setPwConfirm('')
+                    setPwError(null)
+                    setPwShowCurrent(false)
+                    setPwShowNew(false)
+                    setPwShowConfirm(false)
                   }}
                 >
                   {t('common.cancel')}
-                </button>
+                </Button>
               </div>
-            </>
-          ) : null}
-        </SettingsSection>
-
-        <SettingsSection title={t('settings.account.passwordTitle')} tip={t('settings.account.passwordDesc')}>
-          <SettingsField label={t('settings.account.currentPassword')}>
-            <input
-              className={sx.control}
-              type="password"
-              value={pwCurrent}
-              onChange={(e) => setPwCurrent(e.target.value)}
-              autoComplete="current-password"
-            />
-          </SettingsField>
-          <SettingsField label={t('settings.account.newPassword')}>
-            <input
-              className={sx.control}
-              type="password"
-              value={pwNew}
-              onChange={(e) => setPwNew(e.target.value)}
-              autoComplete="new-password"
-            />
-            {pwNew ? (
-              <div className="mt-2">
-                <div className="flex gap-1" aria-hidden>
-                  {[0, 1, 2, 3].map((i) => (
-                    <span
-                      key={i}
-                      className={cn(
-                        'h-1.5 flex-1 rounded-full',
-                        i < pwScore
-                          ? pwScore <= 1
-                            ? 'bg-red-500'
-                            : pwScore === 2
-                              ? 'bg-amber-500'
-                              : 'bg-emerald-500'
-                          : 'bg-neutral-200 dark:bg-neutral-700',
-                      )}
-                    />
-                  ))}
-                </div>
-                <p className="mt-1 text-body-sm text-neutral-500 dark:text-neutral-400">
-                  {pwScore <= 1
-                    ? t('settings.account.pwWeak')
-                    : pwScore === 2
-                      ? t('settings.account.pwMedium')
-                      : t('settings.account.pwStrong')}
-                </p>
-                <ul className="mt-2 space-y-1">
-                  {pwRules.map((r) => (
-                    <li
-                      key={r.label}
-                      className={cn(
-                        'flex items-center gap-1.5 text-body-sm',
-                        r.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500 dark:text-neutral-400',
-                      )}
-                    >
-                      <Check className={cn('size-3.5', !r.ok && 'opacity-30')} />
-                      {r.label}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </SettingsField>
-          <SettingsField label={t('settings.account.confirmPassword')}>
-            <input
-              className={sx.control}
-              type="password"
-              value={pwConfirm}
-              onChange={(e) => setPwConfirm(e.target.value)}
-              autoComplete="new-password"
-            />
-            {pwConfirm && pwConfirm !== pwNew ? (
-              <p className="mt-1 text-body-sm text-red-600 dark:text-red-400">{t('settings.account.pwMismatch')}</p>
-            ) : null}
-          </SettingsField>
-          <label className="flex cursor-pointer items-center gap-2 py-2 text-label text-neutral-800 dark:text-neutral-100">
-            <input
-              type="checkbox"
-              checked={keepSession}
-              onChange={(e) => setKeepSession(e.target.checked)}
-              className="size-4 rounded"
-            />
-            {t('settings.account.keepSession')}
-          </label>
-          {pwError ? <p className="py-1 text-label-sm text-red-600 dark:text-red-400">{pwError}</p> : null}
-          <div className="py-2">
-            <Button
-              type="button"
-              disabled={pwBusy || !pwValid}
-              onClick={() => void submitPassword()}
-              loading={pwBusy}
-            >
-              {t('settings.account.changePassword')}
-            </Button>
-          </div>
+            </div>
+          )}
         </SettingsSection>
 
         <SettingsSection title={t('settings.account.roleTitle')} tip={t('settings.account.roleDesc')}>
-          <div className="grid gap-x-3 md:grid-cols-2">
+          <SettingsFieldGrid>
             <SettingsField label={t('settings.account.roleLabel')}>
               <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-body-sm text-primary">
                 {t(roleKey)}
@@ -618,7 +688,7 @@ export function SettingsProfilePage() {
                 <span className="text-body-md text-neutral-900 dark:text-neutral-50">{account.tenantName}</span>
               </SettingsField>
             ) : null}
-          </div>
+          </SettingsFieldGrid>
         </SettingsSection>
 
         <SettingsSection title={t('settings.account.dangerTitle')} tip={t('settings.account.leaveHelp')}>
@@ -695,6 +765,46 @@ export function SettingsProfilePage() {
           setPhoneError(false)
         }}
         onSave={() => void saveProfile()}
+      />
+    </div>
+  )
+}
+
+function PasswordInput({
+  value,
+  onChange,
+  revealed,
+  onToggle,
+  autoComplete,
+  showLabel,
+  hideLabel,
+}: {
+  value: string
+  onChange: (v: string) => void
+  revealed: boolean
+  onToggle: () => void
+  autoComplete: string
+  showLabel: string
+  hideLabel: string
+}) {
+  return (
+    <div className="relative">
+      <input
+        className={cn(sx.control, 'pe-10')}
+        type={revealed ? 'text' : 'password'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoComplete={autoComplete}
+      />
+      <IconButton
+        type="button"
+        icon={revealed ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+        label={revealed ? hideLabel : showLabel}
+        variant="ghost"
+        size="icon"
+        className="absolute end-1 top-1/2 -translate-y-1/2"
+        onClick={onToggle}
+        aria-pressed={revealed}
       />
     </div>
   )

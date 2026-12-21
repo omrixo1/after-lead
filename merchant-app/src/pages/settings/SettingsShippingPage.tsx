@@ -210,7 +210,7 @@ export function SettingsShippingPage() {
       {tab === 'transporteurs' ? (
         <ShippingCarriersTab />
       ) : (
-      <div className="space-y-5">
+      <div className="space-y-6">
         <SettingsSection
           title={t('shippingUi.settings.cutoffSection')}
           tip={t('shippingUi.settings.cutoffSectionHelp')}
@@ -220,7 +220,7 @@ export function SettingsShippingPage() {
             tip={t('shippingUi.settings.cutoffHelp', { time: settings.dailyCutoffTime })}
           >
             <Time24Input
-              className={sx.control}
+              className={cn(sx.control, sx.fieldSelect)}
               disabled={!canManage}
               value={settings.dailyCutoffTime}
               onChange={(v) =>
@@ -233,7 +233,7 @@ export function SettingsShippingPage() {
             tip={t('scheduledDelivery.settings.leadDaysHelp')}
           >
             <select
-              className={sx.control}
+              className={cn(sx.control, sx.fieldSelect)}
               disabled={!canManage}
               value={settings.scheduledPrepLeadDays ?? 1}
               data-testid="scheduled-lead-days"
@@ -257,7 +257,7 @@ export function SettingsShippingPage() {
             tip={t('shippingUi.settings.labelFormatHelp')}
           >
             <select
-              className={sx.control}
+              className={cn(sx.control, sx.fieldSelect)}
               disabled={!canManage}
               value={settings.labelFormat}
               onChange={(e) =>
@@ -338,7 +338,7 @@ export function SettingsShippingPage() {
             tip={t('shippingUi.settings.packageOpenHelp')}
           >
             <select
-              className={sx.control}
+              className={cn(sx.control, sx.fieldSelect)}
               disabled={!canManage}
               value={settings.packageOpenDefault !== false ? 'oui' : 'non'}
               onChange={(e) =>
@@ -353,7 +353,7 @@ export function SettingsShippingPage() {
           </SettingsField>
           <SettingsField label={t('shippingUi.settings.decimals')}>
             <select
-              className={sx.control}
+              className={cn(sx.control, sx.fieldSelect)}
               disabled={!canManage}
               value={settings.labelDecimals === 2 ? 2 : 3}
               onChange={(e) =>

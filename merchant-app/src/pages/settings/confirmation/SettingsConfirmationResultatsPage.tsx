@@ -65,7 +65,7 @@ export function SettingsConfirmationResultatsPage() {
         onCancel={cancel}
         onSave={() => void save()}
       />
-      <div className="space-y-5">
+      <div className="space-y-6">
         <SettingsSection title={t('settings.relance.title')} tip={t('settings.relance.desc')}>
           <RelancePlanCard
             plan={normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan())}

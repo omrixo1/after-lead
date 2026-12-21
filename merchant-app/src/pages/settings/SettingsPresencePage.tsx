@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Button } from '@/components/ui/button'
 
 import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -10,6 +9,7 @@ import { useMyAccess } from '@/lib/use-my-access'
 import { InfoTip } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import {
+  SettingsDirtyBar,
   SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
@@ -17,6 +17,7 @@ import {
   SettingsToast,
   sx,
   useSettingsToast,
+  useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 
 export function SettingsPresencePage() {
@@ -27,8 +28,12 @@ export function SettingsPresencePage() {
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const [enabled, setEnabled] = useState(false)
   const [idleMinutes, setIdleMinutes] = useState(15)
+  const [savedEnabled, setSavedEnabled] = useState(false)
+  const [savedIdle, setSavedIdle] = useState(15)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const dirty = enabled !== savedEnabled || idleMinutes !== savedIdle
+  useUnsavedGuard(dirty)
 
   useEffect(() => {
     if (!token) return
@@ -36,6 +41,8 @@ export function SettingsPresencePage() {
       .then((res) => {
         setEnabled(res.autoAbsentEnabled)
         setIdleMinutes(res.idleMinutes)
+        setSavedEnabled(res.autoAbsentEnabled)
+        setSavedIdle(res.idleMinutes)
       })
       .catch((err) => showError(err instanceof Error ? err.message : t('common.error')))
       .finally(() => setLoading(false))
@@ -54,6 +61,28 @@ export function SettingsPresencePage() {
 
   return (
     <div className={sx.page}>
+      <SettingsDirtyBar
+        dirty={dirty}
+        saving={saving}
+        onCancel={() => {
+          setEnabled(savedEnabled)
+          setIdleMinutes(savedIdle)
+        }}
+        onSave={async () => {
+          if (!token) return
+          setSaving(true)
+          try {
+            await savePresenceSettings(token, { autoAbsentEnabled: enabled, idleMinutes })
+            setSavedEnabled(enabled)
+            setSavedIdle(idleMinutes)
+            showSuccess(t('settings.presence.saved'))
+          } catch (err) {
+            showError(err instanceof Error ? err.message : t('common.error'))
+          } finally {
+            setSaving(false)
+          }
+        }}
+      />
       <SettingsPageHeader
         title={t('settings.presence.title')}
         tip={t('settings.presence.desc')}
@@ -87,26 +116,6 @@ export function SettingsPresencePage() {
             />
             <span className={sx.help}>{t('settings.presence.idleDefault')}</span>
           </label>
-        </div>
-
-        <div className="flex justify-end pt-1">
-          <Button variant="primary" type="button"
-            loading={saving}
-            onClick={async () => {
-              if (!token) return
-              setSaving(true)
-              try {
-                await savePresenceSettings(token, { autoAbsentEnabled: enabled, idleMinutes })
-                showSuccess(t('settings.presence.saved'))
-              } catch (err) {
-                showError(err instanceof Error ? err.message : t('common.error'))
-              } finally {
-                setSaving(false)
-              }
-            }}
-          >
-            {t('common.save')}
-          </Button>
         </div>
       </SettingsSection>
 

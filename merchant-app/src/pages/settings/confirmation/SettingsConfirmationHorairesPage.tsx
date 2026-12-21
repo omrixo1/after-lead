@@ -120,12 +120,12 @@ export function SettingsConfirmationHorairesPage() {
         onCancel={cancel}
         onSave={() => void save()}
       />
-      <div className="space-y-5">
+      <div className="space-y-6">
         <SettingsSection
           title={t('settings.confirmationGroup.tab.horaires')}
           tip={t('settings.confirmation.horaires.desc')}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <SettingsField label={t('settings.confirmation.horaires.mode')} className="py-0 sm:col-span-2">
               <div
                 className="inline-flex rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-700 dark:bg-neutral-950"

@@ -2,9 +2,8 @@ import { Skeleton, SkeletonForm, SkeletonTable, skeletonRootClass } from '@after
 import { useI18n } from '@/lib/i18n'
 
 /**
- * Skeleton des pages Réglages, bâti sur les primitives @afterlead/ui :
- * section « libellé à gauche (280 px) + champs à droite », comme la vraie
- * mise en page `SettingsSection` — aucun décalage à l’arrivée des données.
+ * Skeleton des pages Réglages : titre + aide à gauche (280 px), carte de champs à droite,
+ * comme `SettingsSection`.
  */
 export function SettingsPageSkeleton({
   variant = 'inventory',
@@ -17,7 +16,11 @@ export function SettingsPageSkeleton({
 }) {
   const { t } = useI18n()
   return (
-    <div className={`${skeletonRootClass} w-full pb-8`} aria-busy="true" aria-label={t('common.loading')}>
+    <div
+      className={`${skeletonRootClass} mx-auto w-full max-w-[960px] pb-8`}
+      aria-busy="true"
+      aria-label={t('common.loading')}
+    >
       {withHeader ? (
         <div className="mb-6 space-y-2">
           <Skeleton className="h-7 w-40" />
@@ -26,7 +29,6 @@ export function SettingsPageSkeleton({
       ) : null}
 
       {variant === 'stages' ? (
-        // Order workflow: toolbar, flow banner, then stages grouped by phase (header row + stage rows).
         <div aria-hidden>
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="h-9 w-full max-w-sm rounded-lg border border-input" />
@@ -55,22 +57,18 @@ export function SettingsPageSkeleton({
       ) : null}
 
       {variant !== 'stages' ? (
-      <div className="space-y-5">
+      <div className="space-y-6">
         {Array.from({ length: sections }).map((_, s) => (
-          <section
-            key={s}
-            className="rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card sm:p-6"
-          >
-            <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
-              <div className="w-full shrink-0 space-y-2 lg:w-[280px]">
-                <Skeleton className="h-5 w-36" />
-                <Skeleton variant="line" className="w-full max-w-[240px]" />
-                <Skeleton variant="line" className="w-4/5 max-w-[200px]" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-3">
+          <section key={s} className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+            <div className="w-full shrink-0 space-y-2 lg:w-[280px]">
+              <Skeleton className="h-5 w-36" />
+              <Skeleton variant="line" className="w-full max-w-[240px]" />
+            </div>
+            <div className="min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card">
+              <div className="space-y-4">
                 {variant === 'inventory' ? (
                   <>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       {[0, 1].map((i) => (
                         <div
                           key={i}

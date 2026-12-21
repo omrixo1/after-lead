@@ -28,6 +28,7 @@ import { activityEntityLabel, changeFieldLabel, changeValueLabel, summarizeActiv
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
+  SettingsDirtyBar,
   SettingsField,
   SettingsPageHeader,
   SettingsPageSkeleton,
@@ -35,6 +36,7 @@ import {
   SettingsToast,
   sx,
   useSettingsToast,
+  useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 import {
   DropdownMenu,
@@ -141,6 +143,10 @@ export function SettingsActivityPage() {
   const [detail, setDetail] = useState<ActivityDetail | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [retention, setRetention] = useState<number | null>(null)
+  const [savedRetention, setSavedRetention] = useState<number | null>(null)
+  const [savingRetention, setSavingRetention] = useState(false)
+  const retentionDirty = retention != null && savedRetention != null && retention !== savedRetention
+  useUnsavedGuard(retentionDirty)
   const [savedViews, setSavedViews] = useState<SavedView[]>(() => {
     try {
       return storageGet<SavedView[]>('activitySavedViews') ?? []
@@ -234,7 +240,10 @@ export function SettingsActivityPage() {
   useEffect(() => {
     if (!token || !isOwner) return
     void fetchActivityRetention(token)
-      .then((r) => setRetention(r.activityLogRetentionMonths))
+      .then((r) => {
+        setRetention(r.activityLogRetentionMonths)
+        setSavedRetention(r.activityLogRetentionMonths)
+      })
       .catch(() => undefined)
   }, [token, isOwner])
 
@@ -403,6 +412,24 @@ export function SettingsActivityPage() {
 
   return (
     <div className="space-y-4">
+      {isOwner ? (
+        <SettingsDirtyBar
+          dirty={retentionDirty}
+          saving={savingRetention}
+          onCancel={() => setRetention(savedRetention)}
+          onSave={() => {
+            if (!token || retention == null) return
+            setSavingRetention(true)
+            void patchActivityRetention(token, retention)
+              .then(() => {
+                setSavedRetention(retention)
+                showSuccess(t('activity.retentionSaved'))
+              })
+              .catch((err) => showError(err instanceof Error ? err.message : t('errors.generic')))
+              .finally(() => setSavingRetention(false))
+          }}
+        />
+      ) : null}
       <SettingsPageHeader
         title={t('settings.nav.activity')}
         tip={
@@ -414,16 +441,9 @@ export function SettingsActivityPage() {
         <SettingsSection title={t('activity.retention')} tip={t('activity.retentionHelp')}>
           <SettingsField label={t('activity.retentionMonths')}>
             <select
-              className={sx.control}
+              className={cn(sx.control, sx.fieldSelect)}
               value={retention}
-              onChange={(e) => {
-                const months = Number(e.target.value)
-                setRetention(months)
-                if (!token) return
-                void patchActivityRetention(token, months)
-                  .then(() => showSuccess(t('activity.retentionSaved')))
-                  .catch((err) => showError(err instanceof Error ? err.message : t('errors.generic')))
-              }}
+              onChange={(e) => setRetention(Number(e.target.value))}
             >
               {[6, 12, 24, 36, 60, 120].map((m) => (
                 <option key={m} value={m}>

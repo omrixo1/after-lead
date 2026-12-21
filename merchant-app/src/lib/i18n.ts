@@ -16,6 +16,7 @@ import { PACKS_I18N } from '@/lib/packs-messages'
 import { QUANTITY_OFFERS_I18N } from '@/lib/quantity-offers-messages'
 import { SKU_CONFLICTS_I18N } from '@/lib/sku-conflicts-messages'
 import { NAV_CONSOLIDATION_I18N } from '@/lib/nav-consolidation-messages'
+import { SETTINGS_FORMS_I18N } from '@/lib/settings-forms-messages'
 import { ORDER_FLOW_I18N } from '@/lib/order-flow-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
 import { ANALYTICS_UI_I18N } from '@/lib/analytics-ui-messages'
@@ -740,6 +741,7 @@ const messages = {
     ...SKU_CONFLICTS_I18N.fr,
     ...BRAND_I18N.fr,
     ...NAV_CONSOLIDATION_I18N.fr,
+    ...SETTINGS_FORMS_I18N.fr,
     ...ORDER_FLOW_I18N.fr,
     ...ANALYTICS_HUB_I18N.fr,
     ...ANALYTICS_UI_I18N.fr,
@@ -4124,6 +4126,7 @@ const messages = {
     ...SKU_CONFLICTS_I18N.en,
     ...BRAND_I18N.en,
     ...NAV_CONSOLIDATION_I18N.en,
+    ...SETTINGS_FORMS_I18N.en,
     ...ORDER_FLOW_I18N.en,
     ...ANALYTICS_HUB_I18N.en,
     ...ANALYTICS_UI_I18N.en,
@@ -7505,6 +7508,7 @@ const messages = {
     ...SKU_CONFLICTS_I18N.ar,
     ...BRAND_I18N.ar,
     ...NAV_CONSOLIDATION_I18N.ar,
+    ...SETTINGS_FORMS_I18N.ar,
     ...ORDER_FLOW_I18N.ar,
     ...ANALYTICS_HUB_I18N.ar,
     ...ANALYTICS_UI_I18N.ar,

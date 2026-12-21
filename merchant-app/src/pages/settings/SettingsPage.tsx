@@ -153,7 +153,7 @@ export function SettingsLayout() {
           </nav>
         </aside>
         <div data-page-scroll="" className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}>
-          <div className="mx-auto w-full max-w-[1600px]">
+          <div className="mx-auto w-full max-w-[960px]">
             <Outlet />
           </div>
         </div>

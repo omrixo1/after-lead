@@ -45,7 +45,7 @@ export function InventorySettingsShell({
       ) : (
         <SettingsReadonlyBanner />
       )}
-      <div className="space-y-5">{children({ settings, draft, baseline })}</div>
+      <div className="space-y-6">{children({ settings, draft, baseline })}</div>
     </>
   )
 }

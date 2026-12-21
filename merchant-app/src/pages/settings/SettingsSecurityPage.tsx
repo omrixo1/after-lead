@@ -229,7 +229,7 @@ export function SettingsSecurityPage() {
         </div>
       ) : null}
 
-      <div className="space-y-5">
+      <div className="space-y-6">
         <SettingsSection title={t('settings.security.totpTitle')} tip={t('settings.security.totpDesc')}>
           <div className="flex items-center gap-3 py-3">
             {status.enabled ? (

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, Sparkles } from 'lucide-react'
+import { Search } from 'lucide-react'
 
-import { Button, InfoTip } from '@afterlead/ui'
+import { Button } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import {
   resolveEffectiveAccess,
@@ -26,9 +26,12 @@ import { cn } from '@/lib/utils'
 import { Avatar } from '@/pages/settings/SettingsUsersPage'
 import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import {
+  SettingsDirtyBar,
   SettingsField,
+  SettingsPageHeader,
   SettingsSection,
   sx,
+  useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 
@@ -172,12 +175,15 @@ export function SettingsAiAccessPage() {
   const scope = useQueryScope()
   const invalidateConfig = useInvalidateConfig()
   const [config, setConfig] = useState<AiAccessConfig | null>(null)
+  const [baseline, setBaseline] = useState<AiAccessConfig | null>(null)
   const [teams, setTeams] = useState<Array<{ id: string; name: string }>>([])
   const [members, setMembers] = useState<AiAccessMemberRow[]>([])
   const [roleTab, setRoleTab] = useState<RoleKey>('AGENT')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const dirty = Boolean(config && baseline && JSON.stringify(config) !== JSON.stringify(baseline))
+  useUnsavedGuard(dirty)
   const [peopleQ, setPeopleQ] = useState('')
   const [peopleRole, setPeopleRole] = useState<'all' | RoleKey>('all')
   const [bulkTeamId, setBulkTeamId] = useState('')
@@ -187,6 +193,7 @@ export function SettingsAiAccessPage() {
     void getAiAccessConfig(token)
       .then((res) => {
         setConfig(res.config)
+        setBaseline(res.config)
         setTeams(res.teams)
         setMembers(res.members)
       })
@@ -201,6 +208,7 @@ export function SettingsAiAccessPage() {
     try {
       const res = await updateAiAccessConfig(token, config)
       setConfig(res.config)
+      setBaseline(res.config)
       // Refresh members effective flags from server.
       const fresh = await getAiAccessConfig(token)
       setMembers(fresh.members)
@@ -370,19 +378,24 @@ export function SettingsAiAccessPage() {
   const scopesVisible = subject.access === 'allowed'
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-page-title tracking-tight">
-          <Sparkles className="size-5 text-[var(--brand-orange)]" />
-          {t('settings.nav.aiAccess')}
-          <InfoTip text={t('assistant.access.auditTip')} />
-        </h1>
-        <p className="mt-1 max-w-2xl text-page-title text-neutral-500">{t('assistant.access.pageDesc')}</p>
-      </div>
+    <div className={sx.page}>
+      <SettingsDirtyBar
+        dirty={dirty}
+        saving={busy}
+        error={err}
+        onCancel={() => {
+          if (baseline) setConfig(baseline)
+          setErr(null)
+        }}
+        onSave={() => void save()}
+      />
+      <SettingsPageHeader title={t('settings.nav.aiAccess')} tip={t('assistant.access.auditTip')} />
+      <p className="mb-6 text-label-sm text-neutral-600 dark:text-neutral-300">{t('assistant.access.pageDesc')}</p>
 
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
 
+      <div className={sx.sections}>
       <SettingsSection title={t('assistant.access.rolesTitle')} tip={t('assistant.access.rolesDesc')}>
         <div className="mb-4 flex flex-wrap gap-2">
           {(Object.keys(ROLE_LABELS) as RoleKey[]).map((r) => (
@@ -489,12 +502,8 @@ export function SettingsAiAccessPage() {
           aria-label={t('assistant.access.peopleTitle')}
         />
       </SettingsSection>
-
-      <div className="flex justify-end">
-        <Button type="button" onClick={() => void save()} loading={busy}>
-          {t('assistant.access.save')}
-        </Button>
       </div>
+
     </div>
   )
 }

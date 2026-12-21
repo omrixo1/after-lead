@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import { SkeletonBar } from '@afterlead/ui'
 
-import { Button } from '@/components/ui/button'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
-import { SettingsChoiceCard, SettingsSection, useSettingsToast } from '@/pages/settings/settings-ui'
+import {
+  SettingsChoiceCard,
+  SettingsDirtyBar,
+  SettingsSection,
+  useSettingsToast,
+  useUnsavedGuard,
+} from '@/pages/settings/settings-ui'
 
 type Mode = 'NEVER' | 'ALWAYS' | 'FOLLOW_SHOPIFY'
 
@@ -26,6 +31,8 @@ export function SettingsSellWithoutStockCard() {
   const [saved, setSaved] = useState<Mode>('NEVER')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const dirty = mode !== saved
+  useUnsavedGuard(dirty)
 
   useEffect(() => {
     if (!token) return
@@ -64,43 +71,43 @@ export function SettingsSellWithoutStockCard() {
   }
 
   return (
-    <SettingsSection
-      className="mb-6"
-      title={t('settings.inv.sellWithoutStock.title')}
-      tip={t('settings.inv.sellWithoutStock.tip')}
-    >
-      {loading ? (
-        <div className="space-y-2">
-          <SkeletonBar width="100%" />
-          <SkeletonBar width="100%" />
-          <SkeletonBar width="100%" />
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {MODES.map((id) => (
-            <SettingsChoiceCard
-              key={id}
-              selected={mode === id}
-              onSelect={() => {
-                if (!canManage) return
-                setMode(id)
-              }}
-              title={t(`settings.inv.sellWithoutStock.${id}` as MessageKey)}
-              description={t(`settings.inv.sellWithoutStock.${id}Help` as MessageKey)}
-            />
-          ))}
-        </div>
-      )}
-      <div className="mt-4 flex justify-end">
-        <Button
-          variant="primary"
-          type="button"
-          disabled={!canManage || loading || saving || mode === saved}
-          onClick={() => void save()}
-        >
-          {saving ? t('common.saving') : t('common.save')}
-        </Button>
-      </div>
-    </SettingsSection>
+    <>
+      {canManage ? (
+        <SettingsDirtyBar
+          dirty={dirty}
+          saving={saving}
+          onCancel={() => setMode(saved)}
+          onSave={() => void save()}
+        />
+      ) : null}
+      <SettingsSection
+        className="mb-6"
+        title={t('settings.inv.sellWithoutStock.title')}
+        tip={t('settings.inv.sellWithoutStock.tip')}
+      >
+        {loading ? (
+          <div className="space-y-2">
+            <SkeletonBar width="100%" />
+            <SkeletonBar width="100%" />
+            <SkeletonBar width="100%" />
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {MODES.map((id) => (
+              <SettingsChoiceCard
+                key={id}
+                selected={mode === id}
+                onSelect={() => {
+                  if (!canManage) return
+                  setMode(id)
+                }}
+                title={t(`settings.inv.sellWithoutStock.${id}` as MessageKey)}
+                description={t(`settings.inv.sellWithoutStock.${id}Help` as MessageKey)}
+              />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
+    </>
   )
 }

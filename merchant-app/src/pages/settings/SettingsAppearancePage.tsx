@@ -33,6 +33,7 @@ import {
 } from '@/lib/me-api'
 import { cn } from '@/lib/utils'
 import {
+  SettingsDirtyBar,
   SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsSection,
@@ -417,7 +418,16 @@ export function SettingsAppearancePage() {
       ) : null}
 
       {tab === 'team' && isAdmin ? (
-        <div className="space-y-5">
+        <SettingsDirtyBar
+          dirty={wsDirty}
+          saving={savingWs}
+          onCancel={() => setWsDraft(savedWorkspace)}
+          onSave={() => void saveWorkspace()}
+        />
+      ) : null}
+
+      {tab === 'team' && isAdmin ? (
+        <div className="space-y-6">
           <SettingsSection
             title={t('settings.appearance.theme')}
             tip={t('settings.appearance.themeHelp')}
@@ -464,19 +474,9 @@ export function SettingsAppearancePage() {
             </div>
           </SettingsSection>
 
-          <div className="flex justify-end">
-            <Button
-              variant="primary"
-              type="button"
-              disabled={!wsDirty || savingWs}
-              onClick={() => void saveWorkspace()}
-            >
-              {savingWs ? t('common.saving') : t('settings.appearance.workspaceSave')}
-            </Button>
-          </div>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-6">
           <SettingsSection
             title={t('settings.appearance.theme')}
             tip={t('settings.appearance.themeHelp')}

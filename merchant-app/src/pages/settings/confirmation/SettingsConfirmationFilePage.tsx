@@ -63,7 +63,7 @@ export function SettingsConfirmationFilePage() {
         onCancel={cancel}
         onSave={() => void save()}
       />
-      <div className="space-y-5">
+      <div className="space-y-6">
         <SettingsSection
           title={t('settings.confirmationGroup.tab.file')}
           tip={t('settings.confirmation.file.desc')}

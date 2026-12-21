@@ -55,7 +55,7 @@ export function SettingsConfirmationPriorisationPage() {
         onCancel={cancel}
         onSave={() => void save()}
       />
-      <div className="space-y-5">
+      <div className="space-y-6">
         <SettingsSection
           title={t('settings.confirmation.priority.queueTitle')}
           tip={t('settings.confirmation.priority.queueDesc')}

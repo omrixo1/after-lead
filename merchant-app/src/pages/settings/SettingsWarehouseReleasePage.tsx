@@ -9,11 +9,14 @@ import { useI18n } from '@/lib/i18n'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
 import {
   SettingsChoiceCard,
+  SettingsDirtyBar,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
   SettingsToast,
+  sx,
   useSettingsToast,
+  useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 
 type ReleaseMode = 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
@@ -66,6 +69,7 @@ export function SettingsWarehouseReleasePage() {
   const timesKey = times.slice().sort().join(',')
   const savedTimesKey = savedTimes.slice().sort().join(',')
   const dirty = mode !== savedMode || timesKey !== savedTimesKey
+  useUnsavedGuard(dirty)
 
   const sortedTimes = useMemo(() => [...times].sort(), [times])
 
@@ -112,7 +116,20 @@ export function SettingsWarehouseReleasePage() {
   if (loading) return <SettingsPageSkeleton variant="form" />
 
   return (
-    <div>
+    <div className={sx.page}>
+      {canManage ? (
+        <SettingsDirtyBar
+          dirty={dirty}
+          saving={saving}
+          error={error}
+          onCancel={() => {
+            setMode(savedMode)
+            setTimes(savedTimes)
+            setError(null)
+          }}
+          onSave={() => void save()}
+        />
+      ) : null}
       {!canManage ? <SettingsReadonlyBanner /> : null}
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
@@ -186,13 +203,6 @@ export function SettingsWarehouseReleasePage() {
         </SettingsSection>
       ) : null}
 
-      {canManage ? (
-        <div className="mt-6 flex justify-end">
-          <Button variant="primary" type="button" disabled={!dirty || saving} onClick={() => void save()}>
-            {saving ? t('common.saving') : t('common.save')}
-          </Button>
-        </div>
-      ) : null}
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
     </div>

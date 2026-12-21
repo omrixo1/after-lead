@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
-import { sx } from '@/pages/settings/settings-ui'
+import { SettingsSection, sx } from '@/pages/settings/settings-ui'
 import { hrInputClass } from '@/pages/hr/hr-ui'
 
 export function HrMoneyField({
@@ -18,7 +18,7 @@ export function HrMoneyField({
   disabled?: boolean
 }) {
   return (
-    <label className="block py-3 first:pt-0 last:pb-0">
+    <label className="block">
       {label ? <span className={sx.label}>{label}</span> : null}
       <div className={cn('relative', label ? 'mt-1.5' : undefined)}>
         <input
@@ -52,7 +52,7 @@ export function HrPercentField({
   disabled?: boolean
 }) {
   return (
-    <label className="block py-3 first:pt-0 last:pb-0">
+    <label className="block">
       {label ? <span className={sx.label}>{label}</span> : null}
       <div className={cn('relative', label ? 'mt-1.5' : undefined)}>
         <input
@@ -89,7 +89,7 @@ export function HrNumberField({
   min?: number
 }) {
   return (
-    <label className="block py-3 first:pt-0 last:pb-0">
+    <label className="block">
       {label ? <span className={sx.label}>{label}</span> : null}
       <input
         className={cn(hrInputClass(), label ? 'mt-1.5' : undefined)}
@@ -115,10 +115,9 @@ export function HrSettingsCard({
   className?: string
 }) {
   return (
-    <section className={cn(sx.card, className)}>
-      <h2 className={cn(sx.sectionTitle, 'mb-3')}>{title}</h2>
-      <div className="min-w-0">{children}</div>
-    </section>
+    <SettingsSection title={title} className={className}>
+      {children}
+    </SettingsSection>
   )
 }
 
