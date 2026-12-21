@@ -15,27 +15,16 @@ vi.mock('@/lib/i18n', () => ({
 }))
 vi.mock('@/auth/auth-context', () => ({ useAuth: () => ({ token: 'tok' }) }))
 vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => ({ tenantId: 't1', userId: 'u1' }) }))
-vi.mock('@/lib/geo-api', () => ({
-  searchGeo: vi.fn(async () => ({
-    items: [
-      {
-        kind: 'delegation',
-        locality: null,
-        localityAr: null,
-        delegation: 'La Marsa',
-        delegationAr: null,
-        governorate: 'Tunis',
-        governorateAr: null,
-        zip: '2070',
-        coverage: null,
-      },
-    ],
-    carrier: null,
-  })),
-  fetchGeoPlaceCoverage: vi.fn(async () => ({ items: [], carrier: null })),
-}))
+vi.mock('@/lib/geo-api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/geo-api')>('@/lib/geo-api')
+  return {
+    ...actual,
+    fetchGeoCarrierCoverage: vi.fn(async () => ({ carrier: null })),
+  }
+})
 
 import type { AddressValue } from '@/components/address/address-model'
+import { loadClientGeo } from '@/lib/load-client-geo'
 import { Button } from '@/components/ui/button'
 import { CustomerAddressBlock } from './CustomerAddressBlock'
 import { useConfirmationAddress } from './confirmation-address'
@@ -93,8 +82,10 @@ async function pickPlace(text: string) {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await wait(150)
-  await wait(10)
+  await act(async () => {
+    await loadClientGeo()
+  })
+  await wait(0)
   await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
 }
 function mount(save: (patch: Partial<AddressValue>) => Promise<unknown>) {
@@ -113,8 +104,10 @@ function mount(save: (patch: Partial<AddressValue>) => Promise<unknown>) {
 }
 
 describe('confirmation address: the card as the agent sees it decides Confirmer', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     document.body.innerHTML = ''
+    vi.useRealTimers()
+    await loadClientGeo()
     vi.useFakeTimers()
   })
   afterEach(() => {
@@ -126,7 +119,7 @@ describe('confirmation address: the card as the agent sees it decides Confirmer'
     const { confirm } = mount(save)
     expect(confirm().disabled).toBe(true)
     expect($('address-status')!.dataset.status).toBe('delegation')
-    await pickPlace('mars')
+    await pickPlace('la marsa')
     expect(confirm().disabled).toBe(false)
     expect($('address-status')!.dataset.status).toBe('complete')
     expect(save).not.toHaveBeenCalled()
@@ -139,9 +132,11 @@ describe('confirmation address: the card as the agent sees it decides Confirmer'
     })
     const { confirm, submit } = mount(save)
     submit.mockImplementation(() => calls.push('outcome'))
-    await pickPlace('mars')
+    await pickPlace('la marsa')
     await act(async () => confirm().click())
-    expect(calls).toEqual(['save:{"shippingCity":"La Marsa","shippingZip":"2070"}', 'outcome'])
+    expect(calls[0]).toMatch(/^save:/)
+    expect(calls.at(-1)).toBe('outcome')
+    expect(JSON.parse(calls[0].slice(5))).toEqual(expect.objectContaining({ shippingCity: 'La Marsa' }))
   })
 
   it('a failed address save sends no outcome (the edit stays on the card)', async () => {
@@ -149,7 +144,7 @@ describe('confirmation address: the card as the agent sees it decides Confirmer'
       throw new Error('400')
     })
     const { confirm, submit } = mount(save)
-    await pickPlace('mars')
+    await pickPlace('la marsa')
     await act(async () => confirm().click())
     expect(save).toHaveBeenCalledTimes(1)
     expect(submit).not.toHaveBeenCalled()

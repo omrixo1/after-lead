@@ -1,3 +1,5 @@
+import { canonicalGovernorate } from '@afterlead/shared'
+
 import { apiFetch } from '@/lib/api'
 
 export type GeoPlaceKind = 'locality' | 'delegation' | 'governorate'
@@ -24,9 +26,69 @@ export type GeoSearchResponse = {
   carrier: { id: string; name: string; carrierKey: string } | null
 }
 
+export type GeoCarrierCoverage = {
+  carrier: { id: string; name: string; carrierKey: string }
+  coveredGovernorates: string[] | null
+  baseFee: number
+  tariff: {
+    baseDeliveryFee: number
+    zones: Array<{ governorate: string; delegation: string | null; deliveryFee: number }>
+  } | null
+}
+
+export type GeoCarrierCoverageResponse = GeoCarrierCoverage | { carrier: null }
+
+function fold(s: string | null | undefined): string {
+  return (s ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+}
+
+function round3(n: number) {
+  return Math.round(n * 1000) / 1000
+}
+
+/** Same délégation → gouvernorat → base resolution as the API tariff. */
+export function coverageOfPlace(
+  ctx: GeoCarrierCoverageResponse | null | undefined,
+  place: Pick<GeoPlace, 'governorate' | 'delegation'>,
+): GeoCoverage | null {
+  if (!ctx?.carrier) return null
+  const gov = fold(place.governorate)
+  const del = fold(place.delegation)
+  let fee = ctx.baseFee
+  if (ctx.tariff) {
+    fee = ctx.tariff.baseDeliveryFee
+    if (gov && del) {
+      const hit = ctx.tariff.zones.find(
+        (z) => fold(z.governorate) === gov && z.delegation != null && fold(z.delegation) === del,
+      )
+      if (hit) fee = hit.deliveryFee
+      else {
+        const govHit = ctx.tariff.zones.find(
+          (z) => fold(z.governorate) === gov && (z.delegation == null || z.delegation === ''),
+        )
+        if (govHit) fee = govHit.deliveryFee
+      }
+    } else if (gov) {
+      const govHit = ctx.tariff.zones.find(
+        (z) => fold(z.governorate) === gov && (z.delegation == null || z.delegation === ''),
+      )
+      if (govHit) fee = govHit.deliveryFee
+    }
+  }
+  const canon = canonicalGovernorate(place.governorate) ?? place.governorate
+  const covered = ctx.coveredGovernorates
+    ? ctx.coveredGovernorates.some((g) => (canonicalGovernorate(g) ?? g) === canon)
+    : null
+  return { covered, fee: round3(fee) }
+}
+
 /**
  * `typed`: what the agent types in the address search. `guess`: the customer's raw address, the most specific place
- * named in it first.
+ * named in it first. Kept for API clients; the merchant app searches locally.
  */
 export function searchGeo(
   token: string,
@@ -50,4 +112,10 @@ export function fetchGeoPlaceCoverage(
   if (args.locality) p.set('locality', args.locality)
   if (args.zip) p.set('zip', args.zip)
   return apiFetch<GeoSearchResponse>(`/geo/search?${p}`, { token, signal })
+}
+
+/** Carrier zones + tariff, once per session. */
+export function fetchGeoCarrierCoverage(token: string, carrierAccountId: string, signal?: AbortSignal) {
+  const p = new URLSearchParams({ carrierAccountId })
+  return apiFetch<GeoCarrierCoverageResponse>(`/geo/coverage?${p}`, { token, signal })
 }

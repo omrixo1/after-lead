@@ -54,7 +54,7 @@ import { useAuth } from '@/auth/auth-context'
 import { claimHelpKey } from '@/lib/keyboard-shortcuts'
 import { queryKeys } from '@/lib/query-keys'
 import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
-import { fetchGeoPlaceCoverage } from '@/lib/geo-api'
+import { coverageOfPlace, fetchGeoCarrierCoverage } from '@/lib/geo-api'
 import { LivreurPopover } from '@/components/livreur/LivreurPopover'
 import { livreurName, livreurUncoveredFor, useLivreursQuery } from '@/lib/livreur'
 import { Badge } from '@/components/ui/badge'
@@ -1302,14 +1302,16 @@ export function ConfirmationQueuePage() {
   const feeDelegation = addressNow?.shippingCity ?? order?.shippingCity ?? ''
   const carrierFeeQ = useQuery({
     queryKey: queryScope
-      ? queryKeys.confirmation.geoSearch(queryScope, { gov: feeGov, delegation: feeDelegation, carrier: carrierPreview?.carrierId ?? '' })
-      : ['confirmation', 'geoSearch', 'place', 'off'],
-    queryFn: ({ signal }) =>
-      fetchGeoPlaceCoverage(token!, { gov: feeGov, delegation: feeDelegation, carrierAccountId: carrierPreview!.carrierId! }, signal),
-    enabled: Boolean(token && queryScope && carrierPreview?.carrierId && feeGov && feeDelegation),
-    staleTime: 60_000,
+      ? queryKeys.confirmation.geoCoverage(queryScope, carrierPreview?.carrierId ?? '')
+      : ['confirmation', 'geoCoverage', 'off'],
+    queryFn: ({ signal }) => fetchGeoCarrierCoverage(token!, carrierPreview!.carrierId!, signal),
+    enabled: Boolean(token && queryScope && carrierPreview?.carrierId),
+    staleTime: 5 * 60_000,
   })
-  const carrierFee = carrierFeeQ.data?.items[0]?.coverage?.fee ?? null
+  const carrierFee =
+    feeGov && feeDelegation
+      ? (coverageOfPlace(carrierFeeQ.data, { governorate: feeGov, delegation: feeDelegation })?.fee ?? null)
+      : null
   /** The order's carrier when it does not deliver the gouvernorat on the card (unsaved edit included). */
   const outOfZoneCarrierFor = (address: AddressValue | null) =>
     address && !zoneBlocks(address) && carrierPreview?.carrierId &&

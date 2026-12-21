@@ -1,16 +1,21 @@
-import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { MapPin, Plus, Search } from 'lucide-react'
-import { canonicalGovernorate, delegationLabel, governorateLabel } from '@afterlead/shared'
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { MapPin, Search } from 'lucide-react'
+import { canonicalGovernorate, delegationLabel, governorateLabel, matchDelegation } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { SearchResults } from '@/components/ui/search-results'
 import { Input } from '@/components/ui/input'
-import { fetchGeoPlaceCoverage, searchGeo, type GeoCoverage, type GeoSearchItem } from '@/lib/geo-api'
+import {
+  coverageOfPlace,
+  fetchGeoCarrierCoverage,
+  type GeoCoverage,
+  type GeoPlace,
+} from '@/lib/geo-api'
 import { useI18n } from '@/lib/i18n'
 import { livreurName } from '@/lib/livreur'
+import { useClientGeo } from '@/lib/load-client-geo'
 import type { AppLocale } from '@/lib/locale-preferences'
 import { formatMoney } from '@/lib/money'
 import { queryKeys } from '@/lib/query-keys'
@@ -18,16 +23,19 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
 import { customerRawText } from './AddressCard'
-import { addressIssues, blankAddressPart, type AddressValue } from './address-model'
+import { AddressSearchOverlay } from './AddressSearchOverlay'
+import { addressIssues, zipInvalid, type AddressValue } from './address-model'
+import { DelegationCombobox } from './DelegationCombobox'
+import { GovernorateCombobox } from './GovernorateCombobox'
+import { LocalityCombobox, type LocalityOption } from './LocalityCombobox'
 import { useAddressAutoSave } from './use-address-autosave'
 
-const SEARCH_DEBOUNCE_MS = 150
 const SEARCH_LIMIT = 8
 
 type Carrier = { name: string; carrierKey: string } | null
 
 /** « Locality · Délégation · Gouvernorat » of a search result: its own name first, then where it is. */
-function placeParts(p: GeoSearchItem, locale: AppLocale): { name: string; where: string } {
+function placeParts(p: GeoPlace, locale: AppLocale): { name: string; where: string } {
   const ar = locale === 'ar'
   const gov = ar ? (p.governorateAr ?? governorateLabel(p.governorate, locale)) : p.governorate
   const del = p.delegation ? (ar ? (p.delegationAr ?? p.delegation) : p.delegation) : null
@@ -45,25 +53,30 @@ function zoneLine(v: AddressValue, locale: AppLocale): string {
     .join(' · ')
 }
 
-function CoverageBadge({ coverage, carrier }: { coverage: GeoCoverage | null | undefined; carrier: Carrier }) {
+function OutOfZoneChip({ coverage }: { coverage: GeoCoverage | null | undefined }) {
   const { t } = useI18n()
-  if (!coverage || !carrier) return null
-  const name = livreurName(carrier, t)
-  return coverage.covered === false ? (
+  if (coverage?.covered !== false) return null
+  return (
     <Badge variant="critical" data-testid="address-coverage" data-covered="false">
       {t('address.search.outOfZone')}
-    </Badge>
-  ) : (
-    <Badge variant="success" data-testid="address-coverage" data-covered="true">
-      {t('address.search.covered', { carrier: name, fee: formatMoney(coverage.fee) })}
     </Badge>
   )
 }
 
+function DeliveryFeeLine({ coverage, carrier }: { coverage: GeoCoverage | null | undefined; carrier: Carrier }) {
+  const { t } = useI18n()
+  if (!coverage || !carrier) return null
+  return (
+    <p data-testid="address-fee" className="text-body-sm text-content-secondary">
+      {t('address.deliveryFee', { fee: formatMoney(coverage.fee), carrier: livreurName(carrier, t) })}
+    </p>
+  )
+}
+
 /**
- * Confirmation address card, built for speed: what the customer wrote on top, ONE place search (localité, délégation,
- * gouvernorat or code postal, FR / AR / common spellings) that fills gouvernorat + délégation + localité + code postal
- * at once, then the street. Saves itself 600 ms after the last change. A complete address folds to one line.
+ * Delivery address card: global place search (localités on the client), then linked Gouvernorat → Délégation →
+ * Localité → Code postal, then street and landmark. Saves itself 600 ms after the last change.
+ * Used on the confirmation screen and in the order drawer Livraison card.
  */
 export function ConfirmationAddressCard({
   value,
@@ -72,34 +85,59 @@ export function ConfirmationAddressCard({
   customerRaw,
   carrierAccountId,
   focusSearchRequest = 0,
+  hideChrome = false,
+  hideInlineEditButton = false,
+  requestOpenEdit = 0,
+  readOnly = false,
+  autoOpenMissing = true,
+  className,
 }: {
   value: AddressValue
-  onSave: (patch: Partial<AddressValue>) => Promise<unknown> | void
+  onSave?: (patch: Partial<AddressValue>) => Promise<unknown> | void
   /** Every edit, saved or not: the page checks what the agent sees, not only the saved order. */
   onDraftChange?: (draft: AddressValue) => void
   customerRaw?: string | null
-  /** The order's carrier: coverage + fee next to each place. */
+  /** The order's carrier: coverage + fee of the selected place. */
   carrierAccountId?: string | null
   /** Bumped by the page (shortcut D, « Compléter l'adresse ») to open the card on the search. */
   focusSearchRequest?: number
+  hideChrome?: boolean
+  hideInlineEditButton?: boolean
+  requestOpenEdit?: number
+  readOnly?: boolean
+  autoOpenMissing?: boolean
+  className?: string
 }) {
   const { t, locale } = useI18n()
   const { token } = useAuth()
   const scope = useQueryScope()
   const listId = useId()
-  const { draft, setDraft, saving, savedHint, saveNow } = useAddressAutoSave({ value, onSave, onDraftChange })
+  const fieldId = useId()
+  const geo = useClientGeo()
+  const canEdit = !readOnly && Boolean(onSave)
+  const { draft, setDraft, saving, savedHint, saveNow } = useAddressAutoSave({
+    value,
+    onSave: onSave ?? (async () => undefined),
+    onDraftChange,
+    enabled: canEdit,
+  })
   const issues = addressIssues(draft, { requireDelegation: true })
   const zoneMissing = issues.governorate || issues.delegation
   const raw = customerRawText(customerRaw)
 
-  const [editing, setEditing] = useState(() => addressIssues(value, { requireDelegation: true }).incomplete)
+  const [editing, setEditing] = useState(
+    () => canEdit && autoOpenMissing && addressIssues(value, { requireDelegation: true }).incomplete,
+  )
   const [seenFocusRequest, setSeenFocusRequest] = useState(focusSearchRequest)
   if (focusSearchRequest !== seenFocusRequest) {
     setSeenFocusRequest(focusSearchRequest)
     setEditing(true)
   }
-  const [landmarkOpen, setLandmarkOpen] = useState(false)
-  const [zipEditing, setZipEditing] = useState(false)
+  const [seenOpenEdit, setSeenOpenEdit] = useState(requestOpenEdit)
+  if (requestOpenEdit !== seenOpenEdit) {
+    setSeenOpenEdit(requestOpenEdit)
+    if (canEdit && requestOpenEdit > 0) setEditing(true)
+  }
 
   // Opened on a missing zone: the search starts on the customer's text, best guess first.
   const [startOnGuess] = useState(() => {
@@ -111,54 +149,48 @@ export function ConfirmationAddressCard({
   const [open, setOpen] = useState(startOnGuess)
   const [active, setActive] = useState(0)
   const guess = query !== null && raw !== undefined && query === raw
-  const [debounced, setDebounced] = useState(query)
-  useEffect(() => {
-    const id = window.setTimeout(() => setDebounced(query), guess ? 0 : SEARCH_DEBOUNCE_MS)
-    return () => window.clearTimeout(id)
-  }, [query, guess])
-  const q = (debounced ?? '').trim()
+  const q = (query ?? '').trim()
   const mode = guess ? 'guess' : 'typed'
-  const searchQ = useQuery({
+
+  const coverageQ = useQuery({
     queryKey: scope
-      ? queryKeys.confirmation.geoSearch(scope, { q, mode, carrier: carrierAccountId ?? '' })
-      : ['confirmation', 'geoSearch', 'off'],
-    queryFn: ({ signal }) => searchGeo(token!, { q, mode, carrierAccountId, limit: SEARCH_LIMIT }, signal),
-    enabled: Boolean(token && scope && editing && q.length >= 2),
+      ? queryKeys.confirmation.geoCoverage(scope, carrierAccountId ?? '')
+      : ['confirmation', 'geoCoverage', 'off'],
+    queryFn: ({ signal }) => fetchGeoCarrierCoverage(token!, carrierAccountId!, signal),
+    enabled: Boolean(token && scope && carrierAccountId),
     staleTime: 5 * 60_000,
-    placeholderData: keepPreviousData,
   })
+  const carrierSnap = coverageQ.data
+  const carrier: Carrier = carrierSnap?.carrier ?? null
+  const placeGov = issues.governorate ? '' : draft.shippingGov
+  const placeDel = issues.delegation ? '' : draft.shippingCity
+  const placeCoverage =
+    placeGov && placeDel ? coverageOfPlace(carrierSnap, { governorate: placeGov, delegation: placeDel }) : null
+
   // The gouvernorat already on the address is no answer to « Délégation manquante »: its délégations lead.
   const chosenGov = issues.governorate ? null : canonicalGovernorate(draft.shippingGov)
-  const items =
-    query !== null && q.length >= 2
-      ? (searchQ.data?.items ?? []).filter((p) => !(p.kind === 'governorate' && canonicalGovernorate(p.governorate) === chosenGov))
-      : []
-  const waitingDebounce =
-    query !== null && q.length >= 2 && !guess && debounced !== query
-  const geoPending = searchQ.isPending || waitingDebounce
-  const geoFetching = searchQ.isFetching || waitingDebounce
-  const geoFetched = searchQ.isFetched && !waitingDebounce
+  const items = useMemo(() => {
+    if (!geo || query === null || q.length < 2) return []
+    return geo
+      .searchGeo(q, { mode, limit: SEARCH_LIMIT })
+      .filter((p) => !(p.kind === 'governorate' && canonicalGovernorate(p.governorate) === chosenGov))
+  }, [geo, query, q, mode, chosenGov])
   const current = Math.min(active, Math.max(0, items.length - 1))
   const listOpen = open && query !== null && q.length >= 2
 
-  const placeGov = issues.governorate ? '' : draft.shippingGov
-  const placeDel = issues.delegation ? '' : draft.shippingCity
-  const coverageQ = useQuery({
-    queryKey: scope
-      ? queryKeys.confirmation.geoSearch(scope, { gov: placeGov, delegation: placeDel, carrier: carrierAccountId ?? '' })
-      : ['confirmation', 'geoSearch', 'place', 'off'],
-    queryFn: ({ signal }) =>
-      fetchGeoPlaceCoverage(token!, { gov: placeGov, delegation: placeDel, carrierAccountId: carrierAccountId! }, signal),
-    enabled: Boolean(token && scope && carrierAccountId && placeGov && placeDel),
-    staleTime: 60_000,
-  })
-  const placeCoverage = coverageQ.data?.items[0]?.coverage ?? null
-  const carrier: Carrier = coverageQ.data?.carrier ?? searchQ.data?.carrier ?? null
+  const localityOptions: LocalityOption[] = useMemo(() => {
+    if (!geo || !draft.shippingGov || !draft.shippingCity) return []
+    const del = matchDelegation(draft.shippingGov, draft.shippingCity)
+    if (!del) return []
+    return geo.localitiesOf(canonicalGovernorate(draft.shippingGov) ?? draft.shippingGov, del.name).map(([name, zip, ar]) => ({
+      name,
+      zip,
+      ar: ar ?? null,
+    }))
+  }, [geo, draft.shippingGov, draft.shippingCity])
 
   const searchRef = useRef<HTMLInputElement>(null)
   const streetRef = useRef<HTMLInputElement>(null)
-  const landmarkRef = useRef<HTMLInputElement>(null)
-  const zipRef = useRef<HTMLInputElement>(null)
   const sectionRef = useRef<HTMLElement>(null)
 
   // Opened incomplete (or asked for by the page): the search takes the keyboard; a missing street only, the street.
@@ -170,18 +202,12 @@ export function ConfirmationAddressCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
-    if (!focusSearchRequest) return
+    if (!focusSearchRequest && !requestOpenEdit) return
     sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     searchRef.current?.focus()
-  }, [focusSearchRequest])
-  useEffect(() => {
-    if (landmarkOpen) landmarkRef.current?.focus()
-  }, [landmarkOpen])
-  useEffect(() => {
-    if (zipEditing) zipRef.current?.focus()
-  }, [zipEditing])
+  }, [focusSearchRequest, requestOpenEdit])
 
-  function pick(p: GeoSearchItem) {
+  function pick(p: GeoPlace) {
     setDraft((d) => ({
       ...d,
       shippingGov: p.governorate,
@@ -202,9 +228,10 @@ export function ConfirmationAddressCard({
 
   /** Focus left the card: save now and, once complete, fold to one line. */
   function onCardBlur(e: FocusEvent<HTMLElement>) {
-    if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget as Node)) return
+    const next = e.relatedTarget as Node | null
+    if (next && e.currentTarget.contains(next)) return
+    if (next && (next as HTMLElement).closest?.('[data-testid="address-search-overlay"]')) return
     void saveNow()
-    setZipEditing(false)
     if (!issues.incomplete) setEditing(false)
   }
 
@@ -276,51 +303,62 @@ export function ConfirmationAddressCard({
     .filter((x) => x && x !== '-')
     .join(' — ')
   const missingRing = 'border-caution-strong ring-2 ring-caution-soft dark:border-caution-strong'
+  const showEditor = editing && canEdit
 
   return (
     <section
       ref={sectionRef}
       data-testid="address-card"
       data-incomplete={issues.incomplete || undefined}
-      data-editing={editing || undefined}
-      className="rounded-[var(--radius-lg)] border-0 bg-card p-4 shadow-card"
-      onBlur={editing ? onCardBlur : undefined}
+      data-editing={showEditor || undefined}
+      className={cn(
+        hideChrome ? 'p-0' : 'rounded-[var(--radius-lg)] border-0 bg-card p-4 shadow-card',
+        className,
+      )}
+      onBlur={showEditor ? onCardBlur : undefined}
       onKeyDown={onCardKeyDown}
     >
-      <div className="mb-3 flex min-h-7 items-center gap-2">
-        <h3 className="text-call-title text-foreground">{t('address.title')}</h3>
-        <span className="ms-auto" />
-        {statusBadge}
-        {!editing ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2.5"
-            data-testid="address-edit"
-            onClick={() => {
-              setEditing(true)
-              window.setTimeout(() => searchRef.current?.focus(), 0)
-            }}
-          >
-            {t('address.edit')}
-          </Button>
-        ) : null}
-      </div>
+      {hideChrome ? null : (
+        <div className="mb-3 flex min-h-7 items-center gap-2">
+          <h3 className="text-call-title text-foreground">{t('address.title')}</h3>
+          <span className="ms-auto" />
+          {statusBadge}
+          {!showEditor && canEdit && !hideInlineEditButton ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2.5"
+              data-testid="address-edit"
+              onClick={() => {
+                setEditing(true)
+                window.setTimeout(() => searchRef.current?.focus(), 0)
+              }}
+            >
+              {t('address.edit')}
+            </Button>
+          ) : null}
+        </div>
+      )}
 
-      {!editing ? (
-        <div className="flex items-start gap-2.5 text-call-action font-normal" data-testid="address-summary" dir="auto">
-          <span className="grid size-7 shrink-0 place-items-center rounded-md bg-fill text-content-secondary" aria-hidden>
-            <MapPin className="size-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="break-words text-foreground">
-              {zone}
-              {draft.shippingZip.trim() ? <span className="tabular-nums"> · {draft.shippingZip.trim()}</span> : null}
-            </p>
-            {streetLine ? <p className="mt-0.5 break-words text-body-md text-content-secondary">{streetLine}</p> : null}
+      {!showEditor ? (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-start gap-2.5 text-call-action font-normal" data-testid="address-summary" dir="auto">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-fill text-content-secondary" aria-hidden>
+              <MapPin className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-foreground">
+                {zone}
+                {draft.shippingZip.trim() ? <span className="tabular-nums"> · {draft.shippingZip.trim()}</span> : null}
+              </p>
+              {streetLine ? <p className="mt-0.5 break-words text-body-md text-content-secondary">{streetLine}</p> : null}
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
+                <OutOfZoneChip coverage={placeCoverage} />
+              </div>
+            </div>
           </div>
-          <CoverageBadge coverage={placeCoverage} carrier={carrier} />
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
@@ -384,26 +422,18 @@ export function ConfirmationAddressCard({
             >
               D
             </kbd>
-            {listOpen ? (
-              <div
-                id={listId}
-                className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-surface-border bg-card p-1 shadow-lg"
-              >
-                <SearchResults
-                  query={q}
-                  isPending={geoPending}
-                  isFetching={geoFetching}
-                  isFetched={geoFetched}
-                  itemCount={items.length}
-                  isError={searchQ.isError}
-                  onRetry={() => void searchQ.refetch()}
-                  emptyLabel={t('address.search.none')}
-                  emptyGeneric
-                  rowKind="text"
-                  listProps={{ role: 'listbox', 'aria-label': t('address.search.label') }}
-                >
+            <AddressSearchOverlay open={listOpen} anchorRef={searchRef} id={listId}>
+              {items.length === 0 ? (
+                geo ? (
+                  <p className="px-2.5 py-2 text-body-md text-content-secondary" data-testid="address-search-empty">
+                    {t('address.search.none')}
+                  </p>
+                ) : null
+              ) : (
+                <ul role="listbox" aria-label={t('address.search.label')} className="py-0">
                   {items.map((p, i) => {
                     const { name, where } = placeParts(p, locale)
+                    const rowCoverage = coverageOfPlace(carrierSnap, p)
                     return (
                       <li key={`${p.kind}:${p.governorate}:${p.delegation ?? ''}:${p.locality ?? ''}:${p.zip ?? ''}`}>
                         <Button
@@ -429,14 +459,87 @@ export function ConfirmationAddressCard({
                             {where}
                           </span>
                           <span className="text-body-sm text-content-secondary tabular-nums">{p.zip ?? ''}</span>
-                          <CoverageBadge coverage={p.coverage} carrier={searchQ.data?.carrier ?? null} />
+                          <OutOfZoneChip coverage={rowCoverage} />
                         </Button>
                       </li>
                     )
                   })}
-                </SearchResults>
+                </ul>
+              )}
+            </AddressSearchOverlay>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+            <label className="grid gap-1">
+              <span className="text-body-sm font-medium text-content-secondary">{t('address.governorate')}</span>
+              <div data-testid="address-gov">
+                <GovernorateCombobox
+                  id={`${fieldId}-gov`}
+                  value={draft.shippingGov}
+                  invalid={issues.governorate}
+                  onChange={(nextGov) => {
+                    setDraft((d) => ({
+                      ...d,
+                      shippingGov: nextGov,
+                      shippingCity: '',
+                      shippingLocality: '',
+                      shippingZip: '',
+                    }))
+                  }}
+                />
               </div>
-            ) : null}
+            </label>
+            <label className="grid gap-1">
+              <span className="text-body-sm font-medium text-content-secondary">{t('address.delegation')}</span>
+              <div data-testid="address-deleg">
+                <DelegationCombobox
+                  id={`${fieldId}-deleg`}
+                  governorate={draft.shippingGov}
+                  value={draft.shippingCity}
+                  invalid={issues.delegation}
+                  onChange={(name) => {
+                    setDraft((d) => ({ ...d, shippingCity: name, shippingLocality: '', shippingZip: d.shippingZip }))
+                  }}
+                />
+              </div>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-body-sm font-medium text-content-secondary">{t('address.localityCity')}</span>
+              <LocalityCombobox
+                id={`${fieldId}-locality`}
+                options={localityOptions}
+                value={draft.shippingLocality}
+                disabled={!draft.shippingCity}
+                placeholder={draft.shippingCity ? t('address.searchLocality') : t('address.pickDelegationFirst')}
+                onChange={(loc) => {
+                  setDraft((d) => ({
+                    ...d,
+                    shippingLocality: loc?.name ?? '',
+                    shippingZip: loc?.zip ?? d.shippingZip,
+                  }))
+                }}
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-body-sm font-medium text-content-secondary">{t('address.zip')}</span>
+              <Input
+                id={`${fieldId}-zip`}
+                data-testid="address-zip"
+                inputMode="numeric"
+                maxLength={4}
+                aria-label={t('address.zip')}
+                aria-invalid={zipInvalid(draft.shippingZip) || undefined}
+                value={draft.shippingZip}
+                onChange={(e) => setDraft((d) => ({ ...d, shippingZip: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
+                onKeyDown={onFieldKeyDown}
+                className="h-10 text-center tabular-nums"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
+            <OutOfZoneChip coverage={placeCoverage} />
           </div>
 
           <label className="grid gap-1">
@@ -453,78 +556,21 @@ export function ConfirmationAddressCard({
             />
           </label>
 
-          {landmarkOpen || !blankAddressPart(draft.shippingLandmark) ? (
-            <label className="grid gap-1">
-              <span className="text-body-sm font-medium text-content-secondary">{t('address.landmarkForCourier')}</span>
-              <Input
-                ref={landmarkRef}
-                data-testid="address-landmark"
-                value={draft.shippingLandmark}
-                placeholder={t('address.landmarkHint')}
-                onChange={(e) => setDraft((d) => ({ ...d, shippingLandmark: e.target.value }))}
-                onKeyDown={onFieldKeyDown}
-                dir="auto"
-                className="h-10 text-call-action font-normal"
-              />
-            </label>
-          ) : null}
-
-          <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
-            {!landmarkOpen && blankAddressPart(draft.shippingLandmark) ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="-ms-2 h-7 gap-1 px-2"
-                data-testid="address-landmark-toggle"
-                onClick={() => setLandmarkOpen(true)}
-              >
-                <Plus className="size-3.5" aria-hidden />
-                {t('address.landmarkForCourier')}
-              </Button>
-            ) : null}
-            <span className="ms-auto inline-flex items-center gap-1.5 text-body-sm text-content-secondary">
-              {t('address.zip')}
-              {zipEditing ? (
-                <Input
-                  ref={zipRef}
-                  data-testid="address-zip"
-                  inputMode="numeric"
-                  maxLength={4}
-                  aria-label={t('address.zip')}
-                  aria-invalid={draft.shippingZip.trim() !== '' && !/^\d{4}$/.test(draft.shippingZip.trim()) ? true : undefined}
-                  value={draft.shippingZip}
-                  onChange={(e) => setDraft((d) => ({ ...d, shippingZip: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === 'Escape') {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      setZipEditing(false)
-                      void saveNow()
-                    }
-                  }}
-                  className="h-7 w-[4.5rem] text-center tabular-nums"
-                />
-              ) : (
-                <>
-                  <span className="font-medium text-foreground tabular-nums" data-testid="address-zip-value">
-                    {draft.shippingZip.trim() || '—'}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0 text-body-sm text-content-secondary underline underline-offset-2"
-                    data-testid="address-zip-edit"
-                    onClick={() => setZipEditing(true)}
-                  >
-                    {t('address.zipEdit')}
-                  </Button>
-                </>
-              )}
+          <label className="grid gap-1">
+            <span className="text-body-sm font-medium text-content-secondary">
+              {t('address.landmarkForCourier')}
+              <span className="ms-1 font-normal">({t('address.optional')})</span>
             </span>
-            <CoverageBadge coverage={placeCoverage} carrier={carrier} />
-          </div>
+            <Input
+              data-testid="address-landmark"
+              value={draft.shippingLandmark}
+              placeholder={t('address.landmarkHint')}
+              onChange={(e) => setDraft((d) => ({ ...d, shippingLandmark: e.target.value }))}
+              onKeyDown={onFieldKeyDown}
+              dir="auto"
+              className="h-10 text-call-action font-normal"
+            />
+          </label>
 
           <p
             data-testid="address-save-hint"

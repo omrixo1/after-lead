@@ -138,6 +138,9 @@ export const queryKeys = {
     /** Address search results (places + the carrier's coverage and fee). Not persisted. */
     geoSearch: (scope: QueryScope, params: Record<string, string>) =>
       ['confirmation', ...scopePrefix(scope), 'geoSearch', params] as const,
+    /** Carrier zones + tariff for the address card. Fetched once per session. Not persisted. */
+    geoCoverage: (scope: QueryScope, carrierAccountId: string) =>
+      ['confirmation', ...scopePrefix(scope), 'geoCoverage', carrierAccountId] as const,
   },
   dashboard: {
     overview: (scope: QueryScope, filters: Record<string, unknown>) =>

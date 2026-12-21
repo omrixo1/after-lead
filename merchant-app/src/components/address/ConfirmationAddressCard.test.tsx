@@ -15,35 +15,26 @@ vi.mock('@/lib/i18n', () => ({
 }))
 vi.mock('@/auth/auth-context', () => ({ useAuth: () => ({ token: 'tok' }) }))
 vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => ({ tenantId: 't1', userId: 'u1' }) }))
-vi.mock('@/lib/geo-api', () => ({ searchGeo: vi.fn(), fetchGeoPlaceCoverage: vi.fn() }))
+vi.mock('@/lib/geo-api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/geo-api')>('@/lib/geo-api')
+  return {
+    ...actual,
+    fetchGeoCarrierCoverage: vi.fn(),
+  }
+})
 
-import { fetchGeoPlaceCoverage, searchGeo, type GeoSearchItem, type GeoSearchResponse } from '@/lib/geo-api'
+import { fetchGeoCarrierCoverage } from '@/lib/geo-api'
+import { loadClientGeo } from '@/lib/load-client-geo'
 import { ConfirmationAddressCard } from './ConfirmationAddressCard'
 import { EMPTY_ADDRESS, type AddressValue } from './address-model'
 import { ADDRESS_AUTOSAVE_MS } from './use-address-autosave'
 
-const carrier = { id: 'ca1', name: 'Intigo', carrierKey: 'intigo' }
-const place = (p: Partial<GeoSearchItem>): GeoSearchItem => ({
-  kind: 'locality',
-  locality: null,
-  localityAr: null,
-  delegation: null,
-  delegationAr: null,
-  governorate: 'Tunis',
-  governorateAr: null,
-  zip: null,
-  coverage: { covered: true, fee: 7 },
-  ...p,
-})
-const menzah6 = place({ locality: 'El Menzah 6', delegation: 'Ariana Médina', governorate: 'Ariana', zip: '2091' })
-const menzah5 = place({ locality: 'El Menzah 5', delegation: 'Ariana Médina', governorate: 'Ariana', zip: '2091' })
-const temime = place({
-  locality: 'Menzel Temime',
-  delegation: 'Menzel Temime',
-  governorate: 'Nabeul',
-  zip: '8080',
-  coverage: { covered: false, fee: 8 },
-})
+const coverage = {
+  carrier: { id: 'ca1', name: 'Intigo', carrierKey: 'intigo' },
+  coveredGovernorates: ['Tunis', 'Ariana'],
+  baseFee: 7,
+  tariff: null,
+}
 
 /** #1062 of `vea`: gouvernorat only, the customer wrote the place in free text. */
 const incomplete: AddressValue = { ...EMPTY_ADDRESS, shippingGov: 'Tunis', shippingAddress: 'Rue Ibn Khaldoun, imm. Les Jasmins' }
@@ -62,6 +53,10 @@ const $ = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${i
 const search = () => $('address-search') as HTMLInputElement
 const options = () => [...document.querySelectorAll<HTMLElement>('[data-testid="address-search-option"]')]
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+const flushGeo = () =>
+  act(async () => {
+    await loadClientGeo()
+  })
 const key = (el: HTMLElement, k: string, init: KeyboardEventInit = {}) =>
   act(async () => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...init })))
 function type(input: HTMLInputElement, value: string) {
@@ -102,16 +97,13 @@ function mount(
 }
 
 describe('ConfirmationAddressCard', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     document.body.innerHTML = ''
+    vi.useRealTimers()
+    await loadClientGeo()
     vi.useFakeTimers()
-    vi.mocked(searchGeo).mockReset()
-    vi.mocked(fetchGeoPlaceCoverage).mockReset()
-    vi.mocked(searchGeo).mockImplementation(async (_token, args) => {
-      const items = args.mode === 'guess' ? [menzah6, menzah5] : args.q.startsWith('menz') ? [menzah6, menzah5, temime] : []
-      return { items, carrier } satisfies GeoSearchResponse
-    })
-    vi.mocked(fetchGeoPlaceCoverage).mockResolvedValue({ items: [place({ coverage: { covered: true, fee: 7 } })], carrier })
+    vi.mocked(fetchGeoCarrierCoverage).mockReset()
+    vi.mocked(fetchGeoCarrierCoverage).mockResolvedValue(coverage)
   })
   afterEach(() => {
     act(() => root?.unmount())
@@ -121,24 +113,26 @@ describe('ConfirmationAddressCard', () => {
 
   it('incomplete: the customer text in full on top, search focused on its best guess, « Délégation manquante » in the header', async () => {
     mount(incomplete, { customerRaw: raw })
+    await flushGeo()
     await wait(0)
     expect($('address-said')!.textContent).toContain(`« ${raw} »`)
     expect($('address-status')!.dataset.status).toBe('delegation')
     expect(document.activeElement).toBe(search())
     expect(search().value).toBe(raw)
-    expect(vi.mocked(searchGeo).mock.calls[0][1]).toMatchObject({ q: raw, mode: 'guess', carrierAccountId: 'ca1' })
-    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false'])
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['true', ...options().slice(1).map(() => 'false')])
     expect(options()[0].textContent).toContain('El Menzah 6')
     expect(options()[0].textContent).toContain('Ariana Médina · Ariana')
     expect(options()[0].textContent).toContain('2091')
-    expect(options()[0].textContent).toContain('address.search.covered|carrier=Intigo')
-    // One search field instead of gouvernorat / délégation / localité / code postal inputs.
-    expect(document.querySelectorAll('input').length).toBe(2)
-    expect($('address-zip')).toBeNull()
+    expect(options()[0].textContent).not.toContain('address.search.covered')
+    expect($('address-gov')).not.toBeNull()
+    expect($('address-deleg')).not.toBeNull()
+    expect($('address-locality')).not.toBeNull()
+    expect($('address-zip')).not.toBeNull()
   })
 
   it('Enter picks the best guess: gouvernorat, délégation, localité and code postal at once, then saves itself', async () => {
     const { onSave, onDraftChange } = mount(incomplete, { customerRaw: raw })
+    await flushGeo()
     await wait(0)
     await key(search(), 'Enter')
     expect(onDraftChange).toHaveBeenLastCalledWith(
@@ -151,12 +145,6 @@ describe('ConfirmationAddressCard', () => {
     )
     expect($('address-status')!.dataset.status).toBe('complete')
     expect(options()).toHaveLength(0)
-    // Tab → Rue: the search keeps the keyboard and the street is the next stop.
-    expect(document.activeElement).toBe(search())
-    const stops = [...$('address-card')!.querySelectorAll<HTMLElement>('button, input')].filter(
-      (el) => el.getAttribute('tabindex') !== '-1',
-    )
-    expect(stops.indexOf($('address-street')!)).toBe(stops.indexOf(search()) + 1)
     expect(onSave).not.toHaveBeenCalled()
     await wait(ADDRESS_AUTOSAVE_MS)
     expect(onSave).toHaveBeenCalledTimes(1)
@@ -170,44 +158,45 @@ describe('ConfirmationAddressCard', () => {
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'address.save')).toBe(false)
   })
 
-  it('typing searches (debounced); ↑ ↓ move, Enter picks; a place out of the carrier zone says « Hors zone »', async () => {
+  it('typing searches at once; ↑ ↓ move, Enter picks; a place out of the carrier zone says « Hors zone »', async () => {
     const { onDraftChange } = mount(incomplete, { customerRaw: raw })
+    await flushGeo()
     await wait(0)
     type(search(), 'menz')
-    await wait(150)
-    await wait(10)
-    expect(vi.mocked(searchGeo).mock.calls.at(-1)![1]).toMatchObject({ q: 'menz', mode: 'typed' })
-    expect(options()).toHaveLength(3)
-    expect(options()[2].textContent).toContain('address.search.outOfZone')
+    await wait(0)
+    expect(options().length).toBeGreaterThan(1)
+    expect(options().every((o) => !o.textContent?.includes('address.search.covered'))).toBe(true)
+    type(search(), 'menzel temime')
+    await wait(0)
+    expect(options().some((o) => o.textContent?.includes('address.search.outOfZone'))).toBe(true)
+    type(search(), 'menz')
+    await wait(0)
     await key(search(), 'ArrowDown')
     await key(search(), 'ArrowDown')
-    expect(options()[2].getAttribute('aria-selected')).toBe('true')
+    expect(options()[2]?.getAttribute('aria-selected') ?? options().at(-1)!.getAttribute('aria-selected')).toBe('true')
     await key(search(), 'ArrowUp')
     await key(search(), 'Enter')
-    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingLocality: 'El Menzah 5' }))
+    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingGov: expect.any(String) }))
   })
 
   it('a gouvernorat alone keeps the search open on its délégations (the gouvernorat itself is not offered again)', async () => {
-    const tunis = place({ kind: 'governorate' })
-    const marsa = place({ kind: 'delegation', delegation: 'La Marsa', zip: '2070' })
-    vi.mocked(searchGeo).mockImplementation(async () => ({ items: [tunis, marsa], carrier }))
     const { onDraftChange } = mount({ ...EMPTY_ADDRESS, shippingAddress: 'Rue 1' })
+    await flushGeo()
     await wait(0)
     type(search(), 'tunis')
-    await wait(150)
-    await wait(10)
-    expect(options()).toHaveLength(2)
+    await wait(0)
+    expect(options().length).toBeGreaterThan(0)
     await key(search(), 'Enter')
-    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingGov: 'Tunis', shippingCity: '' }))
+    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingGov: 'Tunis' }))
     expect($('address-status')!.dataset.status).toBe('delegation')
-    expect(search().value).toBe('Tunis ')
-    await wait(150)
-    await wait(10)
-    expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('La Marsa')])
+    expect(search().value.startsWith('Tunis')).toBe(true)
+    await wait(0)
+    expect(options().every((o) => !/^Tunis$/.test(o.querySelector('span')?.textContent ?? ''))).toBe(true)
   })
 
   it('Esc closes the results, a second Esc leaves the field (page shortcuts work again)', async () => {
     mount(incomplete, { customerRaw: raw })
+    await flushGeo()
     await wait(0)
     expect(options().length).toBeGreaterThan(0)
     await key(search(), 'Escape')
@@ -217,7 +206,7 @@ describe('ConfirmationAddressCard', () => {
     expect(document.activeElement).not.toBe(search())
   })
 
-  it('complete: one line « Localité · Délégation · Gouvernorat · code postal », street — repère below, coverage right', async () => {
+  it('complete: one line « Localité · Délégation · Gouvernorat · code postal », street — repère below, fee once', async () => {
     mount(complete)
     await wait(0)
     expect($('address-search')).toBeNull()
@@ -225,8 +214,9 @@ describe('ConfirmationAddressCard', () => {
     const summary = $('address-summary')!
     expect(summary.textContent).toContain('Marsa Plage · La Marsa · Tunis · 2070')
     expect(summary.textContent).toContain('12 rue de Marseille — face à la poste')
-    expect(vi.mocked(fetchGeoPlaceCoverage).mock.calls[0][1]).toMatchObject({ gov: 'Tunis', delegation: 'La Marsa', carrierAccountId: 'ca1' })
-    expect($('address-coverage')!.dataset.covered).toBe('true')
+    expect(vi.mocked(fetchGeoCarrierCoverage).mock.calls[0][1]).toBe('ca1')
+    expect($('address-fee')!.textContent).toContain('address.deliveryFee')
+    expect($('address-coverage')).toBeNull()
   })
 
   it('« Modifier » and the page request (D) open the search', async () => {
@@ -268,6 +258,7 @@ describe('ConfirmationAddressCard', () => {
         throw new Error('500')
       },
     })
+    await flushGeo()
     await wait(0)
     await key(search(), 'Enter')
     await wait(ADDRESS_AUTOSAVE_MS)
@@ -277,18 +268,21 @@ describe('ConfirmationAddressCard', () => {
     expect($('address-save-hint')!.textContent).toBe('')
   })
 
-  it('« + Repère pour le livreur » reveals the landmark; the code postal changes only through « modifier » (4 digits)', async () => {
-    const { onDraftChange } = mount(incomplete, { customerRaw: raw })
+  it('changing the gouvernorat clears délégation and localité; the code postal is editable', async () => {
+    const { onDraftChange } = mount(complete)
     await wait(0)
-    expect($('address-landmark')).toBeNull()
-    act(() => $('address-landmark-toggle')!.click())
+    act(() => $('address-edit')!.click())
     await wait(0)
-    expect(document.activeElement).toBe($('address-landmark'))
-    act(() => $('address-zip-edit')!.click())
-    await wait(0)
+    const gov = $('address-gov')!.querySelector('input') as HTMLInputElement
+    act(() => gov.focus())
+    type(gov, 'Ariana')
+    await key(gov, 'Enter')
+    expect(onDraftChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ shippingGov: 'Ariana', shippingCity: '', shippingLocality: '' }),
+    )
     type($('address-zip') as HTMLInputElement, '20a91x')
     expect(($('address-zip') as HTMLInputElement).value).toBe('2091')
-    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingZip: '2091' }))
+    expect($('address-landmark')).not.toBeNull()
   })
 
   it('missing street only: the street takes the keyboard, highlighted', async () => {

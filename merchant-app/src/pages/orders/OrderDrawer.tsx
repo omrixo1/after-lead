@@ -24,7 +24,7 @@ import {
 import type { MembershipRole } from '@/auth/types'
 import { useAuth } from '@/auth/auth-context'
 import { dt } from '@/components/data-table'
-import { AddressCard } from '@/components/address/AddressCard'
+import { ConfirmationAddressCard } from '@/components/address/ConfirmationAddressCard'
 import type { AddressValue } from '@/components/address/address-model'
 import { Banner } from '@/components/ui/banner'
 import { Button, IconButton } from '@/components/ui/button'
@@ -590,7 +590,6 @@ export function OrderDrawer({
       }
     : null
   const canEditAddress = Boolean(onAddressSave && order && canEditNotes && !order.trackingNumber)
-  const requireDelegation = canEditAddress
 
   const currency = detail?.currency ?? 'TND'
   const lines =
@@ -1299,13 +1298,13 @@ export function OrderDrawer({
                     }
                   >
                     {addressValue ? (
-                      <AddressCard
+                      <ConfirmationAddressCard
                         key={order.internalId}
                         value={addressValue}
-                        requireDelegation={requireDelegation}
                         readOnly={!canEditAddress}
                         onSave={canEditAddress ? onAddressSave : undefined}
                         customerRaw={detail?.customerAddressRaw}
+                        carrierAccountId={detail?.carrierAccountId ?? null}
                         hideChrome
                         hideInlineEditButton
                         autoOpenMissing={false}

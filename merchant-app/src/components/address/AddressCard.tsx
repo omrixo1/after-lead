@@ -33,7 +33,7 @@ export function customerRawText(raw: string | null | undefined): string | undefi
  * Gouvernorat · Code postal ») with one « Modifier » button that opens every field in place. A missing required part
  * turns the card orange. The order drawer keeps the editor closed and shows « Compléter » on the warning row.
  * The address as the customer typed it sits underneath.
- * The confirmation screen has its own card (`ConfirmationAddressCard`: place search, auto-save).
+ * The confirmation screen and the order drawer Livraison card use `ConfirmationAddressCard` (place search, linked fields, auto-save).
  */
 export function AddressCard({
   value,
