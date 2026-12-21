@@ -41,6 +41,7 @@ import {
   type FinanceOverview,
 } from '@/lib/finance-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { FINANCE_TABS } from '@/lib/nav-config'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
@@ -161,9 +162,10 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
     return <Navigate to={`/app/finance?tab=${path}`} replace />
   }
 
-  const tabDefs = sections
-    .filter((s) => s.path !== 'achats')
-    .map((s) => ({ id: s.path, label: t(s.key) }))
+  const tabDefs = FINANCE_TABS.filter((tab) => sections.some((s) => s.path === tab.id)).map((tab) => ({
+    id: tab.id,
+    label: t(tab.labelKey),
+  }))
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
@@ -560,7 +562,7 @@ function RemittancesPanel({
             }}
           >
             <FinanceField label={t('finance.col.date')}>
-              <input type="date" className={financeInputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+              <DatePicker value={date} onChange={setDate} />
             </FinanceField>
             <FinanceField label={t('finance.col.amount')}>
               <input

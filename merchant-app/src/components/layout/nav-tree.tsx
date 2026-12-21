@@ -694,17 +694,20 @@ export function NavTreeLink({
   end,
   className,
   activeClassName,
+  forceActive,
   children,
 }: {
   to: string
   end?: boolean
   className?: string
   activeClassName?: string
+  forceActive?: boolean
   children: ReactNode
 }) {
   const ctx = useContext(NavTreeContext)
   const location = useLocation()
-  const isActive = Boolean(matchPath({ path: to, end: Boolean(end) }, location.pathname))
+  const isActive =
+    forceActive === true || Boolean(matchPath({ path: to, end: Boolean(end) }, location.pathname))
 
   useEffect(() => {
     ctx?.reportActive(to, isActive)
@@ -718,6 +721,7 @@ export function NavTreeLink({
       data-navtree-item={to}
       ref={(el) => ctx?.register(to, el)}
       className={cn('relative z-[1]', className, isActive && activeClassName)}
+      aria-current={isActive ? 'page' : undefined}
     >
       {children}
     </NavLink>

@@ -1,19 +1,18 @@
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { UrlTabs } from '@/components/layout/UrlTabs'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
+import { SETTINGS_BRANDS_TABS } from '@/lib/nav-config'
 import { CatalogSyncPage } from '@/pages/products/CatalogSyncPage'
 import { StockSyncPage } from '@/pages/products/StockSyncPage'
 import { SettingsAdvanced } from '@/pages/settings/settings-ui'
 import { SettingsBoutiquesPage } from '@/pages/settings/SettingsBoutiquesPage'
 import { SettingsSalesChannelsPage } from '@/pages/settings/SettingsSalesChannelsPage'
 
-const MAIN_TABS = [
-  { id: 'marques', key: 'settings.nav.brands' as MessageKey },
-  { id: 'canaux', key: 'settings.channelsGroup.tab.salesChannels' as MessageKey },
-] as const
-
-const EXTRA_TAB_IDS = ['sync-stock', 'sync-catalogue'] as const
+const MAIN_TABS = SETTINGS_BRANDS_TABS.filter((tab) => tab.id === 'marques' || tab.id === 'canaux')
+const EXTRA_TAB_IDS = SETTINGS_BRANDS_TABS.filter((tab) => tab.id === 'sync-stock' || tab.id === 'sync-catalogue').map(
+  (tab) => tab.id,
+)
 
 function BrandsMarquesTab() {
   const { t } = useI18n()
@@ -44,7 +43,7 @@ export function SettingsBrandsWorkspace() {
   const { t } = useI18n()
   const [searchParams] = useSearchParams()
   const webhooksWarn = searchParams.get('webhooks') === 'warn'
-  const tabs = MAIN_TABS.map((x) => ({ id: x.id, label: t(x.key) }))
+  const tabs = MAIN_TABS.map((x) => ({ id: x.id, label: t(x.labelKey) }))
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {webhooksWarn ? (

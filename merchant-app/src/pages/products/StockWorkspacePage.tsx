@@ -2,11 +2,12 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { UrlTabs } from '@/components/layout/UrlTabs'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
+import { STOCK_PAGE_TABS } from '@/lib/nav-config'
 import { useMyAccess } from '@/lib/use-my-access'
 import { InventoryPage } from '@/pages/products/InventoryPage'
 import { MovementsPage } from '@/pages/products/MovementsPage'
-import { legacyStockTab, STOCK_TABS } from '@/pages/products/stock-tabs'
+import { legacyStockTab } from '@/pages/products/stock-tabs'
 
 /** Produits › Stock — available · movements · counts · damaged (the one stock page). */
 export function StockWorkspacePage() {
@@ -26,10 +27,10 @@ export function StockWorkspacePage() {
 
   const canView = can('inventory.view') || user?.membershipRole === 'PREPARATEUR'
   const canCount = can('wms.counts') || can('inventory.adjust') || user?.membershipRole === 'PREPARATEUR'
-  const visible = STOCK_TABS.filter((id) => (id === 'comptage' ? canCount : canView))
-  const tabs = (visible.length ? visible : STOCK_TABS).map((id) => ({
-    id,
-    label: t(`nav.tab.${id}` as MessageKey),
+  const visible = STOCK_PAGE_TABS.filter((tab) => (tab.id === 'comptage' ? canCount : canView))
+  const tabs = (visible.length ? visible : STOCK_PAGE_TABS).map((tab) => ({
+    id: tab.id,
+    label: t(tab.labelKey),
   }))
 
   return (

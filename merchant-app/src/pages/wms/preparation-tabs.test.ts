@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
-/** Mirrors WmsPreparationPage tab sets (keep in sync). */
-const CLASSIC_TABS = ['vagues', 'commande-seule', 'colis-prets', 'emballage'] as const
-const PARCEL_TABS = ['emballage', 'colis-prets'] as const
+import { PREP_CLASSIC_TABS, PREP_PARCEL_TABS } from '@/lib/nav-config'
 
 describe('preparation tabs by reservationMode', () => {
   it('classic keeps waves and single-order pick', () => {
-    expect([...CLASSIC_TABS]).toEqual(['vagues', 'commande-seule', 'colis-prets', 'emballage'])
+    expect(PREP_CLASSIC_TABS.map((tab) => tab.id)).toEqual(['vagues', 'commande-seule', 'colis-prets', 'emballage'])
   })
 
   it('parcel mode is Emballage / Colis prêts only (labels live on Expédition › Expédier)', () => {
-    expect([...PARCEL_TABS]).toEqual(['emballage', 'colis-prets'])
-    expect(PARCEL_TABS).not.toContain('etiquetage')
-    expect(PARCEL_TABS).not.toContain('vagues')
-    expect(PARCEL_TABS).not.toContain('commande-seule')
+    const ids = PREP_PARCEL_TABS.map((tab) => tab.id)
+    expect(ids).toEqual(['emballage', 'colis-prets'])
+    expect(ids).not.toContain('etiquetage')
+    expect(ids).not.toContain('vagues')
+    expect(ids).not.toContain('commande-seule')
   })
 })

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Bell, ChevronRight, RefreshCw, Trash2, Truck } from 'lucide-react'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Bell, RefreshCw, Trash2, Truck } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -21,6 +21,8 @@ import {
   type MerchantConnectionCard,
 } from '@/lib/apps-api'
 import { useI18n } from '@/lib/i18n'
+import { SHIPPING_SETTINGS_KEYS } from '@/lib/integrations'
+import { usePageBreadcrumbDetail } from '@/components/layout/page-breadcrumb-detail'
 import {
   fetchConnectionUsage,
   fetchIntegrationsCatalog,
@@ -311,28 +313,15 @@ export function SettingsIntegrationDetailPage() {
   const blockReason = deleteState?.usage?.blockReason ?? null
   const firstChannel = deleteState?.usage?.salesChannels[0] ?? null
 
-  // Intigo lives under Livraison (breadcrumb + left nav).
-  if (provider === 'intigo') {
-    return <Navigate to="/app/settings/livraison/intigo" replace />
+  usePageBreadcrumbDetail(entry?.displayName ?? null)
+
+  // Shipping carriers live under Livraison.
+  if (SHIPPING_SETTINGS_KEYS.has(provider)) {
+    return <Navigate to={`/app/settings/livraison/${provider}`} replace />
   }
 
   return (
     <div>
-      <nav
-        aria-label={t('settings.nav.integrations')}
-        className="mb-4 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400"
-      >
-        <span>{t('settings.integrations.breadcrumb.settings')}</span>
-        <ChevronRight className="size-3.5" />
-        <Link to="/app/settings/integrations" className="transition-colors hover:text-neutral-700 dark:hover:text-neutral-200">
-          {t('settings.integrations.breadcrumb.integrations')}
-        </Link>
-        <ChevronRight className="size-3.5" />
-        <span className="font-medium text-neutral-700 dark:text-neutral-200">
-          {entry?.displayName ?? provider}
-        </span>
-      </nav>
-
       {!manage ? <SettingsReadonlyBanner /> : null}
 
       {loading ? (

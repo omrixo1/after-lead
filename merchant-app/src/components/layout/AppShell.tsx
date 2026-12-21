@@ -70,7 +70,10 @@ import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { isApiDown, pollWhileApiUp, subscribeApiReachability } from '@/lib/api-reachability'
 import { NavProgressBar } from '@/components/layout/NavProgressBar'
 import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
+import { PageBreadcrumb } from '@/components/layout/PageBreadcrumb'
+import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrumb-detail'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
+import { resolveNav } from '@/lib/nav-config'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { AccountSwitcher } from '@/components/layout/account-switcher'
 import { KeyboardShortcutsHost } from '@/components/layout/keyboard-shortcuts-dialog'
@@ -305,6 +308,7 @@ export function AppShell() {
   const lotsEnabled = shipSettingsQ.data?.lotsEnabled === true
 
   const path = navLocation.pathname
+  const resolvedNav = resolveNav(navLocation.pathname, navLocation.search)
   const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
   const shippingActive = ['/app/orders/expedition', '/app/orders/returns'].some(under)
   const ordersActive = under('/app/orders') && !shippingActive
@@ -560,6 +564,7 @@ export function AppShell() {
           key={item.id}
           to={item.to}
           end={item.end}
+          forceActive={resolvedNav.menuItemId === item.id}
           className={cn(childLinkClass, badge && 'justify-between')}
           activeClassName={childPillClass}
         >
@@ -628,7 +633,7 @@ export function AppShell() {
             {rail ? (
               <RailLink to="/app" end icon={<Home />} label={t('nav.home')} />
             ) : (
-              <NavLink to="/app" end className={({ isActive }) => shellNavClass({ isActive })}>
+              <NavLink to="/app" end className={() => shellNavClass({ isActive: resolvedNav.menuItemId === 'home' })}>
                 <Home />
                 <span className={sidebarFadeClass(false)}>{t('nav.home')}</span>
               </NavLink>
@@ -636,7 +641,7 @@ export function AppShell() {
             {rail ? (
               <RailLink to="/app/calendar" icon={<CalendarDays />} label={t('nav.calendar')} />
             ) : (
-              <NavLink to="/app/calendar" className={({ isActive }) => shellNavClass({ isActive })}>
+              <NavLink to="/app/calendar" className={() => shellNavClass({ isActive: resolvedNav.menuItemId === 'calendar' })}>
                 <CalendarDays />
                 <span className={sidebarFadeClass(false)}>{t('nav.calendar')}</span>
               </NavLink>
@@ -716,7 +721,7 @@ export function AppShell() {
               rail ? (
                 <RailLink to="/app/finance" end icon={<Wallet />} label={t('nav.finance')} />
               ) : (
-                <NavLink to="/app/finance" end className={({ isActive }) => shellNavClass({ isActive })}>
+                <NavLink to="/app/finance" end className={() => shellNavClass({ isActive: resolvedNav.menuItemId === 'finance.home' })}>
                   <Wallet />
                   <span className={sidebarFadeClass(false)}>{t('nav.finance')}</span>
                 </NavLink>
@@ -743,7 +748,7 @@ export function AppShell() {
               rail ? (
                 <RailLink to="/app/analytics" end icon={<BarChart3 />} label={t('nav.analytics')} />
               ) : (
-                <NavLink to="/app/analytics" end className={({ isActive }) => shellNavClass({ isActive })}>
+                <NavLink to="/app/analytics" end className={() => shellNavClass({ isActive: resolvedNav.menuItemId === 'analytics.home' })}>
                   <BarChart3 />
                   <span className={sidebarFadeClass(false)}>{t('nav.analytics')}</span>
                 </NavLink>
@@ -766,12 +771,12 @@ export function AppShell() {
       ) : (
         <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
           {moduleEnabled('pos') && !isPreparateur ? (
-            <NavLink to="/app/pos" className={({ isActive }) => shellNavClass({ isActive })}>
+            <NavLink to="/app/pos" className={() => shellNavClass({ isActive: resolvedNav.menuItemId === 'pos' })}>
               <Store />
               <span className={sidebarFadeClass(false)}>{t('nav.pos')}</span>
             </NavLink>
           ) : null}
-          <NavLink to="/app/settings" className={({ isActive }) => shellNavClass({ isActive })}>
+          <NavLink to="/app/settings" className={() => shellNavClass({ isActive: resolvedNav.menuItemId === 'settings' })}>
             <Settings />
             <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
           </NavLink>
@@ -867,17 +872,20 @@ export function AppShell() {
                 className="flex h-full min-h-0 flex-1 flex-col"
                 data-route-frame=""
               >
-                <Suspense
-                  key={location.key}
-                  fallback={
-                    <RouteSkeleton
-                      pathname={pendingLocation?.pathname ?? location.pathname}
-                      search={pendingLocation?.search ?? location.search}
-                    />
-                  }
-                >
-                  {outlet}
-                </Suspense>
+                <PageBreadcrumbDetailProvider>
+                  <PageBreadcrumb />
+                  <Suspense
+                    key={location.key}
+                    fallback={
+                      <RouteSkeleton
+                        pathname={pendingLocation?.pathname ?? location.pathname}
+                        search={pendingLocation?.search ?? location.search}
+                      />
+                    }
+                  >
+                    {outlet}
+                  </Suspense>
+                </PageBreadcrumbDetailProvider>
               </MotionPage>
             </div>
           </main>

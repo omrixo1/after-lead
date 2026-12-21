@@ -20,6 +20,7 @@ import {
   type ShippingSettings,
 } from '@/lib/shipping-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { SETTINGS_SHIPPING_TABS } from '@/lib/nav-config'
 import { CarrierLabelToggles } from '@/pages/settings/CarrierLabelToggles'
 import { ScannerTestBox } from '@/pages/settings/ScannerTestBox'
 import { ShippingCarriersTab } from '@/pages/settings/ShippingCarriersTab'
@@ -201,10 +202,7 @@ export function SettingsShippingPage() {
         variant="underline"
         ariaLabel={t('settings.nav.shipping')}
         className="mb-6"
-        items={[
-          { id: 'options', label: t('settings.shipping.tab.options') },
-          { id: 'transporteurs', label: t('settings.shipping.tab.carriers') },
-        ]}
+        items={SETTINGS_SHIPPING_TABS.map((tab) => ({ id: tab.id, label: t(tab.labelKey) }))}
         value={tab}
         onChange={(id) => setSearchParams(id === 'transporteurs' ? { tab: 'transporteurs' } : {}, { replace: true })}
       />

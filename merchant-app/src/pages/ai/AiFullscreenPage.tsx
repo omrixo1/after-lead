@@ -33,6 +33,8 @@ import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogTitle, Modal, ModalContent } from '@/components/ui/dialog'
 import type { AiEntity, AiMentionItem } from '@/lib/ask-ai-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { PageBreadcrumb } from '@/components/layout/PageBreadcrumb'
+import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrumb-detail'
 import { cn } from '@/lib/utils'
 
 import '@/components/ask-ai/ask-ai.css'
@@ -375,6 +377,9 @@ export function AiFullscreenPage() {
 
       {/* Main */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">
+        <PageBreadcrumbDetailProvider>
+          <PageBreadcrumb className="px-4 pt-2" />
+        </PageBreadcrumbDetailProvider>
         <header className="relative z-20 flex shrink-0 items-center justify-end px-4 py-2">
           <button
             type="button"

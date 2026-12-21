@@ -2,7 +2,8 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatedTabs } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
-import { WORKFLOW_HUB_TABS, workflowHubTabId } from '@/pages/settings/settings-hub-tabs'
+import { WORKFLOW_HUB_TABS } from '@/lib/nav-config'
+import { workflowHubTabId } from '@/pages/settings/settings-hub-tabs'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 /** Groupe « Workflow des commandes » : onglets URL sur les sous-pages. */

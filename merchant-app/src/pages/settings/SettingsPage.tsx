@@ -16,12 +16,26 @@ import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { resolveNav, SETTINGS_NAV } from '@/lib/nav-config'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import { SettingsDirtyProvider } from '@/pages/settings/settings-ui'
 
 type SettingsIcon = ComponentType<{ className?: string; strokeWidth?: number }>
+
+const SETTINGS_ICONS: Record<string, SettingsIcon> = {
+  'settings.account': User,
+  'settings.company': Building2,
+  'settings.brands': Store,
+  'settings.team': UsersRound,
+  'settings.workflow': GitBranch,
+  'settings.confirmation': ClipboardCheck,
+  'settings.inventory': Package,
+  'settings.shipping': Truck,
+  'settings.ai': Sparkles,
+  'settings.activity': ScrollText,
+}
 
 function ReadOnlyBadge() {
   const { t } = useI18n()
@@ -97,7 +111,18 @@ export function SettingsLayout() {
     return <Navigate to="/app/settings/compte" replace />
   }
 
-  const path = location.pathname
+  const resolved = resolveNav(location.pathname, location.search)
+  const visible = SETTINGS_NAV.filter((item) => {
+    if (item.id === 'settings.account') return true
+    if (item.id === 'settings.company' || item.id === 'settings.brands') return canWorkspace
+    if (item.id === 'settings.team' || item.id === 'settings.ai') return canUsers
+    if (item.id === 'settings.workflow') return canWorkflow
+    if (item.id === 'settings.confirmation') return canConfirmation
+    if (item.id === 'settings.inventory') return canInventory
+    if (item.id === 'settings.shipping') return canDelivery
+    if (item.id === 'settings.activity') return canActivity
+    return true
+  })
 
   return (
     <SettingsDirtyProvider>
@@ -112,93 +137,19 @@ export function SettingsLayout() {
             {t('nav.settings')}
           </p>
           <nav className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:gap-0.5 md:overflow-x-visible md:pb-0">
-            <SettingsNavItem
-              to="/app/settings/compte"
-              labelKey="settings.nav.accountHub"
-              icon={User}
-              forceActive={['/app/settings/profil', '/app/settings/apparence', '/app/settings/notifications', '/app/settings/securite'].some((p) => path.startsWith(p))}
-            />
-
-            {canWorkspace ? (
-              <>
-                <SettingsNavItem
-                  to="/app/settings/entreprise"
-                  labelKey="settings.nav.company"
-                  icon={Building2}
-                  forceActive={path.startsWith('/app/settings/modules')}
-                />
-                <SettingsNavItem
-                  to="/app/settings/marques"
-                  labelKey="settings.nav.brands"
-                  icon={Store}
-                  forceActive={
-                    path.startsWith('/app/settings/canaux') ||
-                    path.startsWith('/app/settings/integrations') ||
-                    path.startsWith('/app/products/stock-sync')
-                  }
-                />
-              </>
-            ) : null}
-
-            {canUsers ? (
+            {visible.map((item) => (
               <SettingsNavItem
-                to="/app/settings/equipe"
-                labelKey="settings.nav.usersTeamsGroup"
-                icon={UsersRound}
-                forceActive={
-                  path.startsWith('/app/settings/users') ||
-                  path.startsWith('/app/settings/teams') ||
-                  path.startsWith('/app/settings/presence')
+                key={item.id}
+                to={item.to}
+                labelKey={item.labelKey}
+                icon={SETTINGS_ICONS[item.id] ?? User}
+                forceActive={resolved.settingsMenuId === item.id}
+                readOnly={
+                  (item.id === 'settings.shipping' && !canDeliveryEdit) ||
+                  (item.id === 'settings.activity' && !canActivityEdit)
                 }
               />
-            ) : null}
-
-            {canWorkflow ? (
-              <SettingsNavItem to="/app/settings/workflow" labelKey="settings.nav.workflow" icon={GitBranch} />
-            ) : null}
-
-            {canConfirmation ? (
-              <SettingsNavItem
-                to="/app/settings/confirmation"
-                labelKey="settings.nav.confirmation"
-                icon={ClipboardCheck}
-              />
-            ) : null}
-
-            {canInventory ? (
-              <SettingsNavItem
-                to="/app/settings/inventaire"
-                labelKey="settings.nav.stockHub"
-                icon={Package}
-                forceActive={path.startsWith('/app/wms/structure') || path.startsWith('/app/wms/layout')}
-              />
-            ) : null}
-
-            {canDelivery ? (
-              <SettingsNavItem
-                to="/app/settings/livraison"
-                labelKey="settings.nav.shipping"
-                icon={Truck}
-                readOnly={!canDeliveryEdit}
-              />
-            ) : null}
-
-            {canUsers ? (
-              <SettingsNavItem
-                to="/app/settings/assistant-ia"
-                labelKey="settings.nav.aiAccess"
-                icon={Sparkles}
-              />
-            ) : null}
-
-            {canActivity ? (
-              <SettingsNavItem
-                to="/app/settings/activite"
-                labelKey="settings.nav.activity"
-                icon={ScrollText}
-                readOnly={!canActivityEdit}
-              />
-            ) : null}
+            ))}
           </nav>
         </aside>
         <div data-page-scroll="" className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}>

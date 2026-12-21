@@ -10,7 +10,8 @@ import { dt } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { CATALOG_SYNCED_EVENT } from '@/lib/catalog-events'
 import { fetchOfferCandidateCount } from '@/lib/inventory-api'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
+import { CATALOG_TABS } from '@/lib/nav-config'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useSkuConflictCountQuery } from '@/lib/stock-queries'
 import { cn } from '@/lib/utils'
@@ -25,7 +26,7 @@ import { ProductsPage } from '@/pages/products/ProductsPage'
 import { QuantityOffersReviewPage } from '@/pages/products/QuantityOffersReviewPage'
 import { SkuConflictsPage } from '@/pages/products/SkuConflictsPage'
 
-const TABS = ['produits', 'packs', 'categories', 'a-lier', 'offres', 'conflits'] as const
+const TABS = CATALOG_TABS
 
 /** Produits › Catalogue — products · kits · categories · unmapped · quantity offers · SKU conflicts. */
 export function CatalogWorkspacePage() {
@@ -97,14 +98,14 @@ export function CatalogWorkspacePage() {
   if (params.get('tab') === 'modeles') return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
 
   // No empty tabs: offers / SKU conflicts only appear when there is something to review or manage.
-  const tabs = TABS.filter((id) => (id === 'offres' ? offersTabVisible : id === 'conflits' ? skuConflicts > 0 : true)).map(
-    (id) => ({
-      id,
-      label: t(`nav.tab.${id}` as MessageKey),
-      ...(id === 'offres' && candidates > 0 ? { count: candidates } : {}),
-      ...(id === 'conflits' && skuConflicts > 0 ? { count: skuConflicts } : {}),
-    }),
-  )
+  const tabs = TABS.filter((tab) =>
+    tab.id === 'offres' ? offersTabVisible : tab.id === 'conflits' ? skuConflicts > 0 : true,
+  ).map((tab) => ({
+    id: tab.id,
+    label: t(tab.labelKey),
+    ...(tab.id === 'offres' && candidates > 0 ? { count: candidates } : {}),
+    ...(tab.id === 'conflits' && skuConflicts > 0 ? { count: skuConflicts } : {}),
+  }))
 
   const conflictBanner = skuConflicts > 0 ? (
     <div

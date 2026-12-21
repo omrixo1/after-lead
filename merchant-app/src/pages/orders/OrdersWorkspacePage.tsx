@@ -4,7 +4,8 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { useStickyStack } from '@/hooks/use-sticky-stack'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
+import { ORDERS_TABS } from '@/lib/nav-config'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
@@ -40,10 +41,7 @@ export function OrdersWorkspacePage() {
 
   const activeTab = wantSupervision && canSupervise ? 'supervision' : 'list'
   const tabs = canSupervise
-    ? ([
-        { id: 'list' as const, label: t('nav.tab.list' as MessageKey) },
-        { id: 'supervision' as const, label: t('nav.tab.supervision' as MessageKey) },
-      ] as const)
+    ? ORDERS_TABS.map((tab) => ({ id: tab.id as 'list' | 'supervision', label: t(tab.labelKey) }))
     : null
 
   function setTab(id: 'list' | 'supervision') {

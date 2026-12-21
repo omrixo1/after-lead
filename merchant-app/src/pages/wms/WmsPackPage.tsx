@@ -114,11 +114,6 @@ export function WmsPackPage() {
       }
       help={packOrder?.customerName || t('wms.pack.subtitle')}
       meta={<WmsMyStats kind="pack" />}
-      back={
-        orderIdParam
-          ? { to: '/app/wms/pack', label: t('wms.st.packQueue.title') }
-          : { to: '/app/orders?stage=packing', label: t('orders.packing') }
-      }
     >
 
       {!orderIdParam ? <MyHandoutStrip /> : null}

@@ -10,7 +10,10 @@ import {
 import { useEffect, useState } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { PageBreadcrumb } from '@/components/layout/PageBreadcrumb'
+import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrumb-detail'
 import { useAuth } from '@/auth/auth-context'
+import { POS_NAV } from '@/lib/nav-config'
 import {
   Tooltip,
   TooltipContent,
@@ -59,21 +62,20 @@ export function PosLayout() {
     )
   }
 
-  const links = [
-    { to: '/app/pos', end: true, icon: ShoppingCart, label: t('pos.nav.sell') },
-    { to: '/app/pos/ventes', end: false, icon: Receipt, label: t('pos.nav.sales') },
-    { to: '/app/pos/produits', end: false, icon: Package, label: t('pos.nav.products') },
-    ...(can('pos.settings')
-      ? [
-          {
-            to: '/app/pos/reglages',
-            end: false,
-            icon: Settings2,
-            label: t('pos.nav.settings'),
-          },
-        ]
-      : []),
-  ]
+  const posIcons = {
+    'pos.sell': ShoppingCart,
+    'pos.sales': Receipt,
+    'pos.products': Package,
+    'pos.settings': Settings2,
+  } as const
+  const links = POS_NAV.filter((item) => item.id !== 'pos.checkout')
+    .filter((item) => item.id !== 'pos.settings' || can('pos.settings'))
+    .map((item) => ({
+      to: item.to!,
+      end: Boolean(item.end),
+      icon: posIcons[item.id as keyof typeof posIcons] ?? ShoppingCart,
+      label: t(item.labelKey),
+    }))
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -195,7 +197,10 @@ export function PosLayout() {
               {t('pos.offlineBanner')}
             </div>
           ) : null}
-          <Outlet context={{ online }} />
+          <PageBreadcrumbDetailProvider>
+            <PageBreadcrumb />
+            <Outlet context={{ online }} />
+          </PageBreadcrumbDetailProvider>
         </div>
       </div>
     </TooltipProvider>

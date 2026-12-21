@@ -227,7 +227,6 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
   return (
     <WmsStation
       title={title}
-      back={{ to: '/app/wms/preparation', label: t('wmsWave.board.title') }}
       meta={
         wave ? (
           <span className="font-mono text-body-sm">

@@ -372,9 +372,7 @@ export function ShippingCarriersTab() {
     const cta = connected
       ? t('settings.shipping.carriers.configure')
       : t('apps.connect')
-    const href = connected
-      ? `${DETAIL_BASE}/${app.key}`
-      : `/app/settings/integrations/p/${app.key}`
+    const href = `${DETAIL_BASE}/${app.key}`
     const usage = usageLines(app, badge)
 
     return (
@@ -687,14 +685,7 @@ export function ShippingCarriersTab() {
               {app.displayName}
             </h3>
             <Button asChild size="sm" variant="outline" className="mt-auto self-start">
-              {/* Intigo → Livraison detail (breadcrumb + menu). Other carriers keep integrations route. */}
-              <Link
-                to={
-                  app.key === 'intigo'
-                    ? `${DETAIL_BASE}/intigo`
-                    : `/app/settings/integrations/p/${app.key}`
-                }
-              >
+              <Link to={`${DETAIL_BASE}/${app.key}`}>
                 {t('livreur.connect')}
               </Link>
             </Button>

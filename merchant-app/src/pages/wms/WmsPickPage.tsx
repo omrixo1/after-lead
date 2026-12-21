@@ -200,7 +200,6 @@ export function WmsPickPage() {
       }
       help={taskId && task?.order?.customerName ? task.order.customerName : t('wms.pick.subtitle')}
       meta={<WmsMyStats kind="pick" />}
-      back={taskId ? { to: '/app/wms/pick', label: t('wms.pick.title') } : undefined}
     >
 
       <WmsOfflineBanner />

@@ -2,7 +2,8 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatedTabs } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
-import { CONFIRMATION_HUB_TABS, confirmationHubTabId } from '@/pages/settings/settings-hub-tabs'
+import { CONFIRMATION_HUB_TABS } from '@/lib/nav-config'
+import { confirmationHubTabId } from '@/pages/settings/settings-hub-tabs'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 /** Groupe « Confirmation » : onglets URL sur les sous-pages. */

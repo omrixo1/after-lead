@@ -170,7 +170,6 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
   return (
     <WmsStation
       title={t('wms.move.title')}
-      back={{ to: '/app/products/locations', label: t('nav.warehouse.locations') }}
       meta={stepLabel}
     >
 

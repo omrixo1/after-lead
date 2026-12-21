@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { usePageBreadcrumbDetail } from '@/components/layout/page-breadcrumb-detail'
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -150,6 +151,8 @@ export function SettingsChannelConnectionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, channelId])
 
+  usePageBreadcrumbDetail(overview?.channel.name ?? null)
+
   if (loading) return <ConnectionSkeleton />
   if (!canManage) {
     return (
@@ -263,19 +266,6 @@ export function SettingsChannelConnectionPage() {
 
   return (
     <div className="w-full">
-      {/* Fil d’Ariane */}
-      <nav aria-label={t('channelsUi.conn.breadcrumb')} className="mb-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400">
-        <Link to="/app/settings/profil" className="hover:text-neutral-700 dark:hover:text-neutral-200">
-          {t('channelsUi.conn.settings')}
-        </Link>
-        <ChevronRight className="size-3.5" />
-        <Link to="/app/settings/canaux/canaux-vente" className="hover:text-neutral-700 dark:hover:text-neutral-200">
-          {t('channelsUi.title')}
-        </Link>
-        <ChevronRight className="size-3.5" />
-        <span className="font-medium text-neutral-700 dark:text-neutral-200">{channel.name}</span>
-      </nav>
-
       {/* En-tête */}
       <header className="mb-5 flex flex-wrap items-center gap-4">
         <span

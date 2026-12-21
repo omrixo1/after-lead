@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ChevronRight, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ import {
   type CarrierAccount,
 } from '@/lib/shipping-api'
 import { useI18n } from '@/lib/i18n'
+import { usePageBreadcrumbDetail } from '@/components/layout/page-breadcrumb-detail'
 import { cn } from '@/lib/utils'
 import { IntigoSettingsPanel } from '@/pages/settings/IntigoSettingsPanel'
 import {
@@ -50,27 +51,10 @@ import {
 
 const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 
-/** Fil d’Ariane : Réglages / Livraison / {nom}. */
-function ShippingBreadcrumb({ name }: { name: string }) {
-  const { t } = useI18n()
-  return (
-    <nav aria-label={t('shippingUi.app.breadcrumb')} className="mb-4 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400">
-      <Link to="/app/settings/profil" className="hover:text-neutral-700 dark:hover:text-neutral-200">
-        {t('nav.settings')}
-      </Link>
-      <ChevronRight className="size-3.5" />
-      <Link to="/app/settings/livraison?tab=transporteurs" className="hover:text-neutral-700 dark:hover:text-neutral-200">
-        {t('settings.nav.shipping')}
-      </Link>
-      <ChevronRight className="size-3.5" />
-      <span className="font-medium text-neutral-700 dark:text-neutral-200">{name}</span>
-    </nav>
-  )
-}
-
 function ShipperConnectPanel() {
   const { token, user } = useAuth()
   const { t } = useI18n()
+  usePageBreadcrumbDetail('Shipper')
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const [account, setAccount] = useState<ShipperAccount | null>(null)
   const [loading, setLoading] = useState(true)
@@ -121,8 +105,6 @@ function ShipperConnectPanel() {
   return (
     <section className="min-h-full bg-surface-1 px-4 py-5">
       <div className="mx-auto max-w-3xl">
-        <ShippingBreadcrumb name="Shipper" />
-
         <header className="mb-6 flex items-center gap-3.5">
           <img
             src="/apps/shipper.svg?v=favicon"
@@ -320,9 +302,9 @@ function ShipperConnectPanel() {
 
 function IntigoAppPage() {
   const { t } = useI18n()
+  usePageBreadcrumbDetail('Intigo')
   return (
     <section className="mx-auto w-full max-w-[1600px] px-4 py-5 lg:px-6" style={{ fontFamily: 'var(--font-sans)' }}>
-      <ShippingBreadcrumb name="Intigo" />
       <Link
         to="/app/settings/livraison?tab=transporteurs"
         className="mb-5 inline-flex items-center gap-1.5 text-button text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
@@ -338,7 +320,12 @@ function IntigoAppPage() {
 export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
   if (meta.key === 'shipper') return <ShipperConnectPanel />
   if (meta.key === 'intigo') return <IntigoAppPage />
+  return <GenericFulfillmentAppPage meta={meta} />
+}
+
+function GenericFulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
   const { token, user } = useAuth()
+  usePageBreadcrumbDetail(meta.displayName)
   const { t } = useI18n()
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
@@ -384,7 +371,6 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
 
   return (
     <section className="min-h-full bg-surface-1 px-4 py-4">
-      <ShippingBreadcrumb name={meta.displayName} />
       <div className="mb-5 flex items-start gap-3">
         <div className="flex size-12 items-center justify-center rounded-xl bg-neutral-100 dark:bg-neutral-800">
           <Truck className="size-6 text-neutral-700 dark:text-neutral-200" />

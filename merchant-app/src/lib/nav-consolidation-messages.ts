@@ -40,6 +40,10 @@ export const NAV_CONSOLIDATION_I18N = {
     'settings.nav.brands': 'Marques & boutiques',
     'settings.nav.accountHub': 'Mon compte',
     'settings.nav.stockHub': 'Stock & entrepôts',
+    'nav.provider.shopify': 'Shopify',
+    'nav.provider.woocommerce': 'WooCommerce',
+    'nav.provider.intigo': 'Intigo',
+    'nav.provider.shipper': 'Shipper',
   },
   en: {
     'nav.wms.preparation': 'Preparation',
@@ -81,6 +85,10 @@ export const NAV_CONSOLIDATION_I18N = {
     'settings.nav.brands': 'Brands & shops',
     'settings.nav.accountHub': 'My account',
     'settings.nav.stockHub': 'Stock & warehouses',
+    'nav.provider.shopify': 'Shopify',
+    'nav.provider.woocommerce': 'WooCommerce',
+    'nav.provider.intigo': 'Intigo',
+    'nav.provider.shipper': 'Shipper',
   },
   ar: {
     'nav.wms.preparation': 'التحضير',
@@ -122,5 +130,9 @@ export const NAV_CONSOLIDATION_I18N = {
     'settings.nav.brands': 'العلامات والمتاجر',
     'settings.nav.accountHub': 'حسابي',
     'settings.nav.stockHub': 'المخزون والمستودعات',
+    'nav.provider.shopify': 'Shopify',
+    'nav.provider.woocommerce': 'WooCommerce',
+    'nav.provider.intigo': 'Intigo',
+    'nav.provider.shipper': 'Shipper',
   },
 } as const

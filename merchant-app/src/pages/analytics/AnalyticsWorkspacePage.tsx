@@ -5,7 +5,8 @@ import { AnalyticsPageHeader } from '@/components/analytics'
 import { useAnalyticsUrlFilters } from '@/components/analytics/use-analytics-filters'
 import { useAuth } from '@/auth/auth-context'
 import { fetchAnalyticsHub, fetchAnalyticsReport } from '@/lib/analytics-api'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
+import { ANALYTICS_TABS } from '@/lib/nav-config'
 import { PAGE_GUTTER_X } from '@/lib/page-layout'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -17,34 +18,10 @@ import { AnalyticsPrepPage } from '@/pages/analytics/AnalyticsPrepPage'
 import { AnalyticsReportPage } from '@/pages/analytics/AnalyticsReportPage'
 import { AnalyticsEntrepotPage } from '@/pages/analytics/AnalyticsEntrepotPage'
 
-const REPORT_TABS = [
-  'overview',
-  'commandes',
-  'confirmations',
-  'agents',
-  'equipes',
-  'presence',
-  'entrepot',
-  'preparation',
-  'livraison',
-  'produits',
-] as const
+const REPORT_TABS = ANALYTICS_TABS.map((tab) => tab.id)
 
 /** Legacy `?tab=handout` (Dotations) → Préparation. */
 const EXTRA_TAB_IDS = ['handout'] as const
-
-const REPORT_LABEL: Record<(typeof REPORT_TABS)[number], MessageKey> = {
-  overview: 'nav.tab.overview',
-  commandes: 'nav.analytics.orders',
-  confirmations: 'nav.analytics.confirmations',
-  agents: 'nav.analytics.agents',
-  equipes: 'nav.analytics.teams',
-  presence: 'nav.analytics.presence',
-  entrepot: 'nav.tab.entrepot',
-  preparation: 'nav.analytics.preparation',
-  livraison: 'nav.analytics.delivery',
-  produits: 'nav.analytics.products',
-}
 
 /** Analytique — filters above underline tabs; full panel width. */
 export function AnalyticsWorkspacePage() {
@@ -121,7 +98,7 @@ export function AnalyticsWorkspacePage() {
     if (id === 'overview') return true
     if (id === 'entrepot' || id === 'preparation') return canWarehouse
     return canReports
-  }).map((id) => ({ id, label: t(REPORT_LABEL[id]) }))
+  }).map((id) => ({ id, label: t(ANALYTICS_TABS.find((tab) => tab.id === id)!.labelKey) }))
 
   const shops = boutiques.map((b) => ({ id: b.id, name: b.name }))
 

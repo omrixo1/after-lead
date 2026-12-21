@@ -110,7 +110,6 @@ export function WmsPutawayPage() {
     <WmsStation
       title={taskId && task ? putawaySourceLabel(t, task.sourceType) : t('wms.putaway.title')}
       help={t('wms.putaway.subtitle')}
-      back={taskId ? { to: '/app/wms/putaway', label: t('wms.putaway.title') } : undefined}
     >
 
       <WmsOfflineBanner />

@@ -4,7 +4,8 @@ import { UrlTabs } from '@/components/layout/UrlTabs'
 import { OverdueHandoutsBanner } from '@/components/wms/OverdueHandoutsBanner'
 import { useAuth } from '@/auth/auth-context'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
+import { PREP_CLASSIC_TABS, PREP_PARCEL_TABS } from '@/lib/nav-config'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { WmsPackPage } from '@/pages/wms/WmsPackPage'
@@ -14,15 +15,8 @@ import { PrepackStockPanel } from '@/pages/wms/handouts/PrepackStockPanel'
 import { WmsHandoutsPage } from '@/pages/wms/handouts/WmsHandoutsPage'
 import { WmsPreparationSkeleton } from '@/components/skeletons/page-skeletons'
 
-const CLASSIC_TABS = ['vagues', 'commande-seule', 'colis-prets', 'emballage'] as const
-const PARCEL_TABS = ['emballage', 'colis-prets'] as const
-
-const TAB_LABEL: Record<(typeof CLASSIC_TABS)[number], MessageKey> = {
-  vagues: 'wmsWave.list',
-  'commande-seule': 'wmsWave.fallback',
-  'colis-prets': 'nav.tab.colis-prets',
-  emballage: 'nav.tab.emballage',
-}
+const CLASSIC_TABS = PREP_CLASSIC_TABS
+const PARCEL_TABS = PREP_PARCEL_TABS
 
 /** Entrepôt › Préparation — classic waves/pack OR parcel Emballage / Colis prêts (labels are printed on Expédition › Expédier). */
 export function WmsPreparationPage() {
@@ -34,8 +28,8 @@ export function WmsPreparationPage() {
   const invQ = useInventorySettingsQuery(token, queryScope)
   const settingsPending = invQ.isPending
   const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
-  const tabIds = parcelOnly ? PARCEL_TABS : CLASSIC_TABS
-  const tabs = tabIds.map((id) => ({ id, label: t(TAB_LABEL[id]) }))
+  const tabDefs = parcelOnly ? PARCEL_TABS : CLASSIC_TABS
+  const tabs = tabDefs.map((tab) => ({ id: tab.id, label: t(tab.labelKey) }))
 
   const tab = settingsPending ? null : params.get('tab')
   if (!settingsPending && tab === 'etiquetage') return <Navigate to="/app/orders/expedition" replace />

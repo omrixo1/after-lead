@@ -6,28 +6,21 @@ import { DataTable, DataTableCell, DataTableRow, EmptyState, PageHeader, dt } fr
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-/** WMS scan station page: full width, header with a breadcrumb back to the list and (?) help. */
+/** WMS scan station page: full width, header and (?) help. Breadcrumb comes from PageBreadcrumb. */
 export function WmsStation({
   title,
   help,
-  back,
   meta,
   children,
 }: {
   title: string
   help?: string
-  back?: { to: string; label: string }
   meta?: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="flex w-full flex-col p-4 md:p-5">
-      <PageHeader
-        title={title}
-        help={help}
-        meta={meta}
-        breadcrumb={back ? [<Link key="back" to={back.to}>{back.label}</Link>] : undefined}
-      />
+      <PageHeader title={title} help={help} meta={meta} />
       {children}
     </div>
   )
