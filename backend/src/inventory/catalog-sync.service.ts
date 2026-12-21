@@ -846,7 +846,7 @@ export class CatalogSyncService {
 
       let isBundle: boolean | undefined
       let bundleComponents:
-        | Array<{ variantId: string; qty: number; title?: string }>
+        | Array<{ variantId: string; componentVariantId: string; qty: number; title?: string }>
         | undefined
 
       if (variantId && mappingStatus === 'MAPPED') {
@@ -877,6 +877,7 @@ export class CatalogSyncService {
             isBundle = true
             bundleComponents = v.bundleComponents.map((c) => ({
               variantId: c.componentVariantId,
+              componentVariantId: c.componentVariantId,
               qty: c.qty,
               title: c.componentVariant.title || undefined,
             }))

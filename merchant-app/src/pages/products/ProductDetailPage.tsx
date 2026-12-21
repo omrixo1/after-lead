@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ExternalLink, Package } from 'lucide-react'
-import { Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { Checkbox, Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { SearchResults } from '@/components/ui/search-results'
@@ -14,6 +14,7 @@ import { SuggestedProductsField, type SuggestedProduct } from '@/pages/products/
 
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
+import { ApiError } from '@/lib/api'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -30,7 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ModalHeader } from '@/components/ui/dialog'
+import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -106,6 +107,7 @@ type VariantRow = {
   bundleComponents?: Array<{
     qty: number
     componentVariantId: string
+    free?: boolean
     componentVariant?: { id: string; title: string; sku: string | null }
   }>
 }
@@ -227,6 +229,11 @@ export function ProductDetailSheet({
   const [movements, setMovements] = useState<InventoryMovementRow[]>([])
   const [moveFilter, setMoveFilter] = useState('')
   const [busy, setBusy] = useState(false)
+  const [bundleApply, setBundleApply] = useState<{
+    variantId: string
+    components: Array<{ componentVariantId: string; qty: number }>
+    count: number
+  } | null>(null)
   const [loading, setLoading] = useState(false)
   const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
   const [detailDraft, setDetailDraft] = useState({ title: '', description: '' })
@@ -477,7 +484,7 @@ export function ProductDetailSheet({
                   {t('packs.badgeCount', { count: v.bundleComponents!.length })}
                 </span>
               ) : v.isBundle ? (
-                <span className="ms-1 text-body-xs text-neutral-500">{t('productsUi.detail.pack')}</span>
+                <span className="ms-1 text-body-xs text-neutral-500">{t('packs.badgeUnconfigured')}</span>
               ) : null}
             </span>
           )
@@ -616,7 +623,7 @@ export function ProductDetailSheet({
           const available = channelLocked ? onHand : (v.available ?? onHand - reserved)
           const reorder =
             v.reorderPoint ?? v.levels?.reduce((m, l) => Math.max(m, l.reorderPoint), 0) ?? 0
-          const isKit = Boolean(v.isBundle && !v.isQuantityOffer && (v.bundleComponents?.length ?? 0) > 0)
+          const isKit = Boolean(v.isBundle && !v.isQuantityOffer)
           const tip = channelLocked
             ? t('productsUi.detail.managedByStore')
             : isKit && v.kitLimiting
@@ -1519,6 +1526,17 @@ export function ProductDetailSheet({
                         try {
                           await setBundleComponents(token, variantId, components)
                           await reload()
+                        } catch (e) {
+                          if (e instanceof ApiError && e.status === 409) {
+                            const body = e.body as { openOrderCount?: number } | undefined
+                            setBundleApply({
+                              variantId,
+                              components,
+                              count: body?.openOrderCount ?? 1,
+                            })
+                            return
+                          }
+                          throw e
                         } finally {
                           setBusy(false)
                         }
@@ -1587,6 +1605,36 @@ export function ProductDetailSheet({
           </div>
         </Tabs>
       </SheetContent>
+      <Modal open={bundleApply != null} onOpenChange={(next) => !next && setBundleApply(null)}>
+        <ModalContent>
+          <ModalHeader title={t('packs.applyOpenTitle')} />
+          <ModalBody>
+            <p className="text-body-sm">{t('packs.applyOpenBody', { count: bundleApply?.count ?? 0 })}</p>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('packs.applyOpenNo')}
+            confirmLabel={t('packs.applyOpenYes')}
+            onCancel={() => {
+              const pending = bundleApply
+              setBundleApply(null)
+              if (!pending || !token) return
+              setBusy(true)
+              void setBundleComponents(token, pending.variantId, pending.components, false)
+                .then(() => reload())
+                .finally(() => setBusy(false))
+            }}
+            onConfirm={() => {
+              const pending = bundleApply
+              setBundleApply(null)
+              if (!pending || !token) return
+              setBusy(true)
+              void setBundleComponents(token, pending.variantId, pending.components, true)
+                .then(() => reload())
+                .finally(() => setBusy(false))
+            }}
+          />
+        </ModalContent>
+      </Modal>
     </Sheet>
   )
 }
@@ -1690,7 +1738,7 @@ function BundleEditor({
   busy: boolean
   onSave: (
     variantId: string,
-    components: Array<{ componentVariantId: string; qty: number }>,
+    components: Array<{ componentVariantId: string; qty: number; free?: boolean }>,
   ) => Promise<void>
 }) {
   const { token } = useAuth()
@@ -1740,6 +1788,25 @@ function BundleEditor({
                 </span>
                 <span className={cn('tabular-nums', dt.nums)}>×{c.qty}</span>
                 {canManage ? (
+                  <label className="inline-flex items-center gap-1 text-body-xs text-content-secondary">
+                    <Checkbox
+                      checked={Boolean(c.free)}
+                      disabled={busy}
+                      onCheckedChange={(checked) => {
+                        const next = (variant.bundleComponents ?? []).map((x) => ({
+                          componentVariantId: x.componentVariantId,
+                          qty: x.qty,
+                          free: x.componentVariantId === c.componentVariantId ? checked === true : Boolean(x.free),
+                        }))
+                        void onSave(variant.id, next)
+                      }}
+                    />
+                    <span title={t('packs.freeHint')}>{t('packs.free')}</span>
+                  </label>
+                ) : c.free ? (
+                  <span className="text-body-xs text-content-secondary">{t('packs.free')}</span>
+                ) : null}
+                {canManage ? (
                   <button
                     type="button"
                     className="text-button text-red-600"
@@ -1747,7 +1814,11 @@ function BundleEditor({
                     onClick={() => {
                       const next = (variant.bundleComponents ?? [])
                         .filter((x) => x.componentVariantId !== c.componentVariantId)
-                        .map((x) => ({ componentVariantId: x.componentVariantId, qty: x.qty }))
+                        .map((x) => ({
+                          componentVariantId: x.componentVariantId,
+                          qty: x.qty,
+                          free: Boolean(x.free),
+                        }))
                       void onSave(variant.id, next)
                     }}
                   >
@@ -1796,8 +1867,9 @@ function BundleEditor({
                                 ...(variant.bundleComponents ?? []).map((x) => ({
                                   componentVariantId: x.componentVariantId,
                                   qty: x.qty,
+                                  free: Boolean(x.free),
                                 })),
-                                { componentVariantId: h.id, qty: 1 },
+                                { componentVariantId: h.id, qty: 1, free: false },
                               ]
                               void onSave(variant.id, next)
                               setBundleSearch('')

@@ -604,6 +604,8 @@ export function DecisionPanel(props: {
   willAwaitStock: boolean
   /** No product line: « Confirmer » is disabled (the server rejects it too). */
   emptyOrder: boolean
+  /** Pack still « À définir »: confirm is blocked until the composition is saved. */
+  undefinedKit?: boolean
   /** The order's carrier needs a délégation and it is empty: « Confirmer » is disabled. */
   zoneMissing: boolean
   /** Name of the order's carrier when it does not deliver the chosen place: « Confirmer » is disabled with the reason. */
@@ -660,6 +662,7 @@ export function DecisionPanel(props: {
     copied,
     willAwaitStock,
     emptyOrder,
+    undefinedKit,
     zoneMissing,
     outOfZone,
     parcelMode,
@@ -670,7 +673,7 @@ export function DecisionPanel(props: {
   } = props
   const { t } = useI18n()
   const disabled = busy || !active
-  const confirmBlocked = emptyOrder || zoneMissing || Boolean(outOfZone) || Boolean(parcelBlock)
+  const confirmBlocked = emptyOrder || Boolean(undefinedKit) || zoneMissing || Boolean(outOfZone) || Boolean(parcelBlock)
   const checking = Boolean(props.parcelChecking) && !confirmBlocked
   const confirmOff = confirmBlocked || checking
   const statusOptions = confirmStatusOptions(parcelMode)
@@ -778,6 +781,8 @@ export function DecisionPanel(props: {
             title={
               emptyOrder
                 ? t('confirmationQueue.emptyOrderHint')
+                : undefinedKit
+                  ? t('confirmationQueue.undefinedKit')
                 : zoneMissing
                   ? t('confirmationQueue.zoneRequired')
                   : outOfZone
@@ -3399,6 +3404,18 @@ export function ConfirmationQueuePage() {
                 </div>
               ) : null}
 
+              {order.hasUndefinedKit ? (
+                <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-critical-strong">
+                  <span>{t('confirmationQueue.undefinedKit')}</span>
+                  <Link
+                    to="/app/products?tab=packs&kits=todo"
+                    className="font-medium underline underline-offset-2"
+                  >
+                    {t('confirmationQueue.undefinedKit.link')}
+                  </Link>
+                </div>
+              ) : null}
+
               {/* Panier */}
               {(() => {
                 // Channel discount (EasySell / Shopify quantity offers): lines are at the pre-discount unit price, the total is net.
@@ -3598,6 +3615,7 @@ export function ConfirmationQueuePage() {
               copied={copied}
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               emptyOrder={(order.lines ?? []).length === 0}
+              undefinedKit={Boolean(order.hasUndefinedKit)}
               zoneMissing={zoneMissing}
               outOfZone={outOfZoneCarrier}
               onChangeCarrier={openCarrierMenu}
@@ -3657,7 +3675,7 @@ export function ConfirmationQueuePage() {
               <button
                 type="button"
                 disabled={
-                  busy || !active || (order.lines ?? []).length === 0 || zoneMissing || Boolean(outOfZoneCarrier) || Boolean(parcelBlock) || parcelChecking
+                  busy || !active || (order.lines ?? []).length === 0 || Boolean(order.hasUndefinedKit) || zoneMissing || Boolean(outOfZoneCarrier) || Boolean(parcelBlock) || parcelChecking
                 }
                 aria-busy={parcelChecking || undefined}
                 title={parcelBlock ?? undefined}
@@ -3665,7 +3683,7 @@ export function ConfirmationQueuePage() {
                 className={cn(
                   'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-body-md disabled:opacity-50',
                   parcelChecking && 'skeleton-pulse',
-                  (order.lines ?? []).length === 0 || zoneMissing || outOfZoneCarrier || parcelBlock || parcelChecking
+                  (order.lines ?? []).length === 0 || Boolean(order.hasUndefinedKit) || zoneMissing || outOfZoneCarrier || parcelBlock || parcelChecking
                     ? 'bg-fill text-content-secondary'
                     : orderStockPreview?.willAwaitStock
                       ? 'bg-warning-strong text-on-inverse'
@@ -3753,6 +3771,7 @@ export function ConfirmationQueuePage() {
                 copied={copied}
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 emptyOrder={(order.lines ?? []).length === 0}
+                undefinedKit={Boolean(order.hasUndefinedKit)}
                 zoneMissing={zoneMissing}
                 outOfZone={outOfZoneCarrier}
                 onChangeCarrier={() => {

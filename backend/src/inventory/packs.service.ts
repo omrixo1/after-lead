@@ -13,8 +13,10 @@ import { WmsPrepackService } from './wms-prepack.service'
 import { kitsPossibleForComponents } from './kit-availability'
 import { loadComponentAvailableMap } from './kit-component-stock'
 import { isKitShopifyFromState, loadKitStateMap } from './kit-state'
+import { loadBundleFreeMap } from './kit-component-free'
+import { KitSnapshotService } from './kit-snapshot.service'
 
-export type PackComponentInput = { componentVariantId: string; qty: number }
+export type PackComponentInput = { componentVariantId: string; qty: number; free?: boolean }
 
 /**
  * Commercial kits (= Variant.isBundle, not quantity offers) + synced WmsPackTemplate.
@@ -27,6 +29,7 @@ export class PacksService {
     private readonly prisma: PrismaService,
     private readonly products: ProductsService,
     @Optional() private readonly prepack?: WmsPrepackService,
+    @Optional() private readonly kitSnapshot?: KitSnapshotService,
   ) {}
 
   async list(tenantId: string, opts?: { boutiqueId?: string; warehouseId?: string; q?: string }) {
@@ -103,9 +106,12 @@ export class PacksService {
       tenantId,
       rows.map((r) => r.id),
     )
+    const freeFlags = await loadBundleFreeMap(
+      this.prisma,
+      rows.map((r) => r.id),
+    )
 
-    return {
-      items: rows.map((r) => {
+    const items = rows.map((r) => {
         const listing = r.brandListings[0] ?? null
         const prepackFree = (r.packTemplate?.stocks ?? []).reduce(
           (s, x) => s + Math.max(0, x.qtyParcels - x.qtyReserved),
@@ -163,6 +169,7 @@ export class PacksService {
           components: r.bundleComponents.map((c) => ({
             variantId: c.componentVariantId,
             qty: c.qty,
+            free: freeFlags.get(`${r.id}:${c.componentVariantId}`) ?? false,
             title:
               c.componentVariant.title ||
               c.componentVariant.product.title ||
@@ -183,9 +190,15 @@ export class PacksService {
           prepackFree,
           marginHint: costSum == null ? null : price - costSum,
           marginMissingCost: missingCostTitle,
+          openOrderCount: 0,
         }
-      }),
+    })
+    if (this.kitSnapshot) {
+      for (const item of items) {
+        item.openOrderCount = await this.kitSnapshot.countOpenOrders(tenantId, item.id)
+      }
     }
+    return { items }
   }
 
   /**
@@ -223,6 +236,16 @@ export class PacksService {
         actorUserId,
       })
     }
+    await this.kitSnapshot?.stampMissingSnapshots(tenantId, variantId)
+    await this.kitSnapshot?.auditComposition({
+      tenantId,
+      actorUserId,
+      variantId,
+      title: variant.title || variant.product.title,
+      openOrderCount: (await this.kitSnapshot?.countOpenOrders(tenantId, variantId)) ?? 0,
+      applyToOpenOrders: false,
+      components: body.components,
+    })
     return this.get(tenantId, variantId)
   }
 
@@ -327,6 +350,7 @@ export class PacksService {
       imageUrl?: string | null
       components?: PackComponentInput[]
       active?: boolean
+      applyToOpenOrders?: boolean
     },
   ) {
     const variant = await this.prisma.variant.findFirst({
@@ -342,11 +366,26 @@ export class PacksService {
       if (variant.kitSource === 'SHOPIFY') {
         throw new BadRequestException(apiMessage('inventory.bundleSyncedReadonly'))
       }
+      const openOrderCount = this.kitSnapshot
+        ? await this.kitSnapshot.assertApplyChoice(tenantId, variantId, body.applyToOpenOrders)
+        : 0
       await this.products.setBundleComponents({
         tenantId,
         bundleVariantId: variantId,
         components: body.components,
         source: 'MANUAL',
+      })
+      if (body.applyToOpenOrders) {
+        await this.kitSnapshot?.resnapshotOpenOrders({ tenantId, variantId, actorUserId })
+      }
+      await this.kitSnapshot?.auditComposition({
+        tenantId,
+        actorUserId,
+        variantId,
+        title: variant.title || variant.product.title,
+        openOrderCount,
+        applyToOpenOrders: Boolean(body.applyToOpenOrders),
+        components: body.components,
       })
     }
 

@@ -30,9 +30,16 @@ export type StoredOrderLine = {
   /** Ligne ajoutée par l'agent depuis « + Ajouter » : même produit qu'une ligne d'origine = upsell, autre produit = cross_sell.
    * Absent = ligne d'origine (canal / saisie). */
   source?: 'upsell' | 'cross_sell'
-  /** Pack commercial (Variant.isBundle) — composants figés pour UI / retours. */
+  /** Pack commercial (Variant.isBundle) — composants figés à la confirmation. */
   isBundle?: boolean
-  bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
+  bundleComponents?: Array<{
+    variantId: string
+    componentVariantId?: string
+    qty: number
+    title?: string
+    unitCost?: number | null
+    free?: boolean
+  }>
 }
 
 /** États où la commande détient une réservation locale (After Lead). */

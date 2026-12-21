@@ -228,7 +228,7 @@ export class WmsPickService implements OnModuleInit {
         quantity?: number
         title?: string
         isBundle?: boolean
-        bundleComponents?: Array<{ variantId: string; qty: number }>
+        bundleComponents?: Array<{ variantId?: string; componentVariantId?: string; qty: number }>
       }>
       const demand = new Map<string, number>()
       const lineVariantIds = [
@@ -249,7 +249,10 @@ export class WmsPickService implements OnModuleInit {
         if (!l.variantId || !l.quantity) continue
         const comps =
           l.bundleComponents?.length
-            ? l.bundleComponents.map((c) => ({ componentVariantId: c.variantId, qty: c.qty }))
+            ? l.bundleComponents.map((c) => ({
+                componentVariantId: c.componentVariantId || c.variantId || '',
+                qty: c.qty,
+              })).filter((c) => c.componentVariantId)
             : bundleMap.get(l.variantId)
         if (comps?.length) {
           for (const c of comps) {

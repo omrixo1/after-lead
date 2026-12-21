@@ -183,8 +183,15 @@ export class FinanceService {
     for (const o of orders) {
       const lines = Array.isArray(o.lines) ? o.lines : []
       for (const raw of lines) {
-        const line = raw as { variantId?: string }
+        const line = raw as {
+          variantId?: string
+          bundleComponents?: Array<{ variantId?: string; componentVariantId?: string }>
+        }
         if (line.variantId) variantIds.add(line.variantId)
+        for (const c of line.bundleComponents ?? []) {
+          const id = c.componentVariantId || c.variantId
+          if (id) variantIds.add(id)
+        }
       }
     }
     const variants =
@@ -202,9 +209,31 @@ export class FinanceService {
       const lines = Array.isArray(o.lines) ? o.lines : []
       let cogs = 0
       for (const raw of lines) {
-        const line = raw as { variantId?: string; quantity?: number }
+        const line = raw as {
+          variantId?: string
+          quantity?: number
+          bundleComponents?: Array<{
+            variantId?: string
+            componentVariantId?: string
+            qty?: number
+            unitCost?: number | null
+          }>
+        }
         if (!line.variantId) continue
         const qty = Number(line.quantity) || 0
+        const comps = line.bundleComponents ?? []
+        if (comps.length) {
+          for (const c of comps) {
+            const id = c.componentVariantId || c.variantId
+            if (!id) continue
+            const unit =
+              c.unitCost != null && Number.isFinite(Number(c.unitCost))
+                ? dinarsToMillimes(c.unitCost)
+                : (costByVariant.get(id) ?? 0)
+            cogs += unit * (Number(c.qty) || 0) * qty
+          }
+          continue
+        }
         cogs += (costByVariant.get(line.variantId) ?? 0) * qty
       }
       return {

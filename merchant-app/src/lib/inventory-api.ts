@@ -32,6 +32,7 @@ export type ProductVariantRow = {
   /** Commercial kit parent (not a quantity offer). */
   isBundle?: boolean
   kitComponentCount?: number
+  kitComponents?: Array<{ variantId: string; qty: number; title?: string | null }>
   /** Component that caps « N kits possibles ». */
   kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
   offer?: { baseVariantId: string; qty: number; baseProductId: string; baseProductTitle: string } | null
@@ -70,6 +71,7 @@ export type ProductListItem = {
   /** Commercial kit (mixed parcel) — badge « Kit · N produits ». */
   isKit?: boolean
   kitComponentCount?: number
+  kitComponents?: Array<{ variantId: string; qty: number; title?: string | null }>
   kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
   categoryId?: string | null
   category?: { id: string; name: string } | null
@@ -860,12 +862,13 @@ export function setReorderPoint(token: string, variantId: string, reorderPoint: 
 export function setBundleComponents(
   token: string,
   bundleVariantId: string,
-  components: Array<{ componentVariantId: string; qty: number }>,
+  components: Array<{ componentVariantId: string; qty: number; free?: boolean }>,
+  applyToOpenOrders?: boolean,
 ) {
   return apiFetch(`/inventory/variants/${bundleVariantId}/bundle`, {
     method: 'PATCH',
     token,
-    body: JSON.stringify({ components }),
+    body: JSON.stringify({ components, applyToOpenOrders }),
   })
 }
 

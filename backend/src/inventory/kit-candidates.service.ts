@@ -3,6 +3,7 @@ import { OrderStatus, Prisma, ProductStatus } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
+import { loadBundleFreeMap } from './kit-component-free'
 import { titleLooksLikeKit } from './kit-shopify-marker'
 import type { StoredOrderLine } from './inventory.types'
 
@@ -150,6 +151,8 @@ export class KitCandidatesService {
         },
       })
     }
+    // Snapshot missing compositions on open lines so confirmation / UI see the kit.
+    // Existing snapshots stay frozen until the merchant re-applies an edit.
     await this.releaseOrdersWithVariant(tenantId, variantId)
   }
 
@@ -177,8 +180,6 @@ export class KitCandidatesService {
   async undefinedKitVariantIds(tenantId: string, variantIds: string[]): Promise<Set<string>> {
     const ids = [...new Set(variantIds.filter(Boolean))]
     if (!ids.length) return new Set()
-    const ignored = await this.ignoredIds(tenantId)
-    const pending = await this.pendingShopifyIds(tenantId)
     const rows = await this.prisma.variant.findMany({
       where: {
         tenantId,
@@ -189,15 +190,22 @@ export class KitCandidatesService {
         id: true,
         title: true,
         isBundle: true,
+        kitIgnoredAt: true,
+        kitPendingShopify: true,
         product: { select: { title: true } },
         bundleComponents: { select: { id: true }, take: 1 },
       },
     })
     const out = new Set<string>()
     for (const r of rows) {
-      if (ignored.has(r.id)) continue
+      if (r.kitIgnoredAt) continue
       if (r.isBundle && r.bundleComponents.length > 0) continue
-      if (pending.has(r.id) || titleLooksLikeKit(r.product.title, r.title)) {
+      // A catalogue kit with no composition is « À définir », whatever the title.
+      if (r.isBundle && r.bundleComponents.length === 0) {
+        out.add(r.id)
+        continue
+      }
+      if (r.kitPendingShopify || titleLooksLikeKit(r.product.title, r.title)) {
         out.add(r.id)
       }
     }
@@ -213,7 +221,9 @@ export class KitCandidatesService {
           select: {
             componentVariantId: true,
             qty: true,
-            componentVariant: { select: { title: true, product: { select: { title: true } } } },
+            componentVariant: {
+              select: { title: true, costPrice: true, product: { select: { title: true } } },
+            },
           },
         },
         product: { select: { title: true } },
@@ -221,10 +231,14 @@ export class KitCandidatesService {
     })
     if (!kit?.bundleComponents.length) return
 
+    const freeMap = await loadBundleFreeMap(this.prisma, [kit.id])
     const components = kit.bundleComponents.map((c) => ({
       variantId: c.componentVariantId,
+      componentVariantId: c.componentVariantId,
       qty: c.qty,
       title: c.componentVariant.title || c.componentVariant.product.title || undefined,
+      unitCost: c.componentVariant.costPrice != null ? Number(c.componentVariant.costPrice) : null,
+      free: freeMap.get(`${kit.id}:${c.componentVariantId}`) ?? false,
     }))
 
     const orders = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`

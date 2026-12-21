@@ -736,9 +736,19 @@ export const INVENTORY_API_MESSAGES = {
     ar: '«{title}» مستخدم في الطقم «{kit}» — أزله من الطقم قبل الحذف',
   },
   'inventory.undefinedKit': {
-    fr: 'Kit non défini — définissez la composition de « {title} » dans Catalogue › Kits avant de confirmer',
-    en: 'Undefined kit — define the composition of "{title}" in Catalogue › Kits before confirming',
-    ar: 'طقم غير معرّف — عرّف تركيبة «{title}» في الكتالوج › الأطقم قبل التأكيد',
+    fr: 'Pack non configuré — définissez la composition de « {title} » avant de confirmer ou de préparer',
+    en: 'Pack not configured — define the composition of "{title}" before confirming or preparing',
+    ar: 'الطقم غير مُعدّ — عرّف تركيبة «{title}» قبل التأكيد أو التحضير',
+  },
+  'inventory.bundleZeroQty': {
+    fr: 'Chaque composant du kit doit avoir une quantité d’au moins 1',
+    en: 'Each kit component must have a quantity of at least 1',
+    ar: 'يجب أن تكون كمية كل مكوّن في الطقم 1 على الأقل',
+  },
+  'inventory.kitOpenOrders': {
+    fr: 'Cette composition est utilisée par {count} commande(s) ouverte(s). Choisissez si elle s’applique aussi à ces commandes.',
+    en: 'This composition is used by {count} open order(s). Choose whether it also applies to those orders.',
+    ar: 'هذه التركيبة مستخدمة في {count} طلب(ات) مفتوحة. اختر إن كانت تُطبَّق أيضاً على تلك الطلبات.',
   },
   'inventory.componentNotFound': {
     fr: 'Composant introuvable: {id}',

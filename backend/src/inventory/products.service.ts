@@ -37,6 +37,7 @@ import {
 } from './movement-scope'
 import { OffersService } from './offers.service'
 import { kitAvailability } from './kit-availability'
+import { loadBundleFreeMap, writeBundleFreeFlags } from './kit-component-free'
 import {
   readProductSellWithoutStockOverride,
   writeProductSellWithoutStockOverride,
@@ -551,7 +552,7 @@ export class ProductsService {
       const reorderPoint = summed.reorderPoint
       const price = Number(v.price)
       const cost = v.costPrice != null ? Number(v.costPrice) : null
-      const isKit = Boolean(v.isBundle && !v.isQuantityOffer && (v.bundleComponents?.length ?? 0) > 0)
+      const isKit = Boolean(v.isBundle && !v.isQuantityOffer)
       const kitComponents = isKit ? (v.bundleComponents?.length ?? 0) : 0
       if (!inventoryTracked && !isKit) untracked += 1
       if (v.sku) skus.push(v.sku)
@@ -614,7 +615,14 @@ export class ProductsService {
         imageUrl: listing?.imageUrl ?? v.imageUrl,
         inventoryTracked: isKit ? true : inventoryTracked,
         isBundle: isKit,
-        kitComponentCount: kitComponents || undefined,
+        kitComponentCount: isKit ? kitComponents : undefined,
+        kitComponents: isKit
+          ? (v.bundleComponents ?? []).map((c) => ({
+              variantId: c.componentVariantId,
+              qty: c.qty,
+              title: opts?.componentTitles?.get(c.componentVariantId) ?? null,
+            }))
+          : undefined,
         kitLimiting,
         onHand: isKit ? available : inventoryTracked ? vOnHand : null,
         reserved: isKit ? 0 : inventoryTracked && !channelMode ? vReserved : inventoryTracked ? 0 : null,
@@ -637,7 +645,7 @@ export class ProductsService {
           outVariants < trackedCount &&
           variants.some((v) => v.lowStock)))
 
-    const kitVariant = p.variants.find((v) => v.isBundle && !v.isQuantityOffer && (v.bundleComponents?.length ?? 0) > 0)
+    const kitVariant = p.variants.find((v) => v.isBundle && !v.isQuantityOffer)
     const kitComponentCount = kitVariant?.bundleComponents?.length ?? 0
 
     return {
@@ -670,8 +678,16 @@ export class ProductsService {
         ),
       ].sort((a, b) => a - b),
       /** Commercial kit (mixed parcel) — badge « Kit · N produits ». */
-      isKit: kitComponentCount > 0,
-      kitComponentCount: kitComponentCount || undefined,
+      isKit: Boolean(kitVariant),
+      kitComponentCount: kitVariant ? kitComponentCount : undefined,
+      kitComponents: kitVariant
+        ? (variants.find((v) => v.id === kitVariant.id)?.kitComponents ??
+          (kitVariant.bundleComponents ?? []).map((c) => ({
+            variantId: c.componentVariantId,
+            qty: c.qty,
+            title: null as string | null,
+          })))
+        : undefined,
       kitLimiting: variants.find((v) => v.isBundle)?.kitLimiting ?? null,
       channels,
       brands: [
@@ -1146,7 +1162,7 @@ export class ProductsService {
           byWarehouse: [],
         }
       }
-      if (v.isBundle && !v.isQuantityOffer && v.bundleComponents.length > 0) {
+      if (v.isBundle && !v.isQuantityOffer) {
         const kit = kitAvailability(
           v.bundleComponents.map((c) => ({
             variantId: c.componentVariantId,
@@ -1168,6 +1184,7 @@ export class ProductsService {
           byWarehouse: [],
           kitLimiting: kit.limiting,
           kitComponentCount: v.bundleComponents.length,
+          isBundle: true,
         }
       }
       return {
@@ -1177,6 +1194,20 @@ export class ProductsService {
         available: summed.available,
         reorderPoint: summed.reorderPoint,
         byWarehouse: summed.byWarehouse,
+      }
+    })
+    const kitFreeFlags = await loadBundleFreeMap(
+      this.prisma,
+      variants.filter((v) => v.isBundle && !v.isQuantityOffer).map((v) => v.id),
+    )
+    const variantsWithKitFlags = variants.map((v) => {
+      if (!v.isBundle || v.isQuantityOffer || !v.bundleComponents?.length) return v
+      return {
+        ...v,
+        bundleComponents: v.bundleComponents.map((c) => ({
+          ...c,
+          free: kitFreeFlags.get(`${v.id}:${c.componentVariantId}`) ?? false,
+        })),
       }
     })
     // « Produits suggérés » with their names (kept in the admin's order; archived / deleted ones drop out).
@@ -1191,10 +1222,10 @@ export class ProductsService {
       const row = suggestedById.get(sid)
       return row ? [row] : []
     })
-    const brandSales = this.mapBrandSales(variants)
+    const brandSales = this.mapBrandSales(variantsWithKitFlags)
     return {
       ...product,
-      variants,
+      variants: variantsWithKitFlags,
       ordersSection,
       suggestedProducts,
       brandSales,
@@ -1759,7 +1790,7 @@ export class ProductsService {
         !channelMode ||
         !masterConnectionId ||
         v.mappings.some((m) => m.connectionId === masterConnectionId)
-      const isKit = Boolean(v.isBundle && !v.isQuantityOffer && v.bundleComponents.length > 0)
+      const isKit = Boolean(v.isBundle && !v.isQuantityOffer)
       const inventoryTracked =
         isKit ||
         isInventoryDisplayTracked({
@@ -2694,7 +2725,7 @@ export class ProductsService {
   async setBundleComponents(args: {
     tenantId: string
     bundleVariantId: string
-    components: Array<{ componentVariantId: string; qty: number }>
+    components: Array<{ componentVariantId: string; qty: number; free?: boolean }>
     /** Shopify catalog sync owns the composition (read-only in the Kits UI). */
     source?: 'MANUAL' | 'SHOPIFY'
     /** Skip the Shopify read-only guard (used by catalog sync). */
@@ -2718,12 +2749,24 @@ export class ProductsService {
       throw new BadRequestException(apiMessage('inventory.bundleSyncedReadonly'))
     }
 
-    const cleaned = args.components
-      .filter((c) => c.componentVariantId && c.qty > 0)
-      .map((c) => ({
+    for (const c of args.components) {
+      if (!c.componentVariantId) {
+        throw new BadRequestException(apiMessage('common.required', { field: 'componentVariantId' }))
+      }
+      if (!Number.isFinite(c.qty) || Math.floor(c.qty) < 1) {
+        throw new BadRequestException(apiMessage('inventory.bundleZeroQty'))
+      }
+    }
+    const merged = new Map<string, { componentVariantId: string; qty: number; free: boolean }>()
+    for (const c of args.components) {
+      const prev = merged.get(c.componentVariantId)
+      merged.set(c.componentVariantId, {
         componentVariantId: c.componentVariantId,
-        qty: Math.floor(c.qty),
-      }))
+        qty: Math.floor(c.qty) + (prev?.qty ?? 0),
+        free: Boolean(c.free) || Boolean(prev?.free),
+      })
+    }
+    const cleaned = [...merged.values()]
 
     for (const c of cleaned) {
       if (c.componentVariantId === args.bundleVariantId) {
@@ -2769,6 +2812,7 @@ export class ProductsService {
             qty: c.qty,
           })),
         })
+        await writeBundleFreeFlags(tx, args.bundleVariantId, cleaned)
       }
       await tx.variant.update({
         where: { id: args.bundleVariantId },

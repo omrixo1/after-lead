@@ -45,7 +45,8 @@ import {
 } from '@/lib/packs-api'
 import { fetchBoutiques } from '@/lib/sales-channels-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
-import { formatBadgeCount, IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
+import { Checkbox, formatBadgeCount, IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
+import { ApiError } from '@/lib/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { VariantSearchHit } from '@/lib/inventory-api'
@@ -60,7 +61,11 @@ export function PacksPage() {
   const { token } = useAuth()
   const { t } = useI18n()
   const { warehouseId } = useWmsWarehouse()
-  const [subTab, setSubTab] = useState<KitsSubTab>('defined')
+  const [subTab, setSubTab] = useState<KitsSubTab>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('kits') === 'todo'
+      ? 'todo'
+      : 'defined',
+  )
   const [items, setItems] = useState<PackRow[]>([])
   const [candidates, setCandidates] = useState<KitCandidate[]>([])
   const [candidateTotal, setCandidateTotal] = useState(0)
@@ -84,6 +89,7 @@ export function PacksPage() {
   const [compareAt, setCompareAt] = useState('')
   const [active, setActive] = useState(true)
   const [components, setComponents] = useState<DraftComponent[]>([])
+  const [applyPrompt, setApplyPrompt] = useState<number | null>(null)
   const [search, setSearch] = useState('')
   const [compSearchOpen, setCompSearchOpen] = useState(false)
 
@@ -228,6 +234,7 @@ export function PacksPage() {
       row.components.map((c) => ({
         ...c,
         componentVariantId: c.variantId,
+        free: Boolean(c.free),
       })),
     )
     setSearch('')
@@ -243,6 +250,7 @@ export function PacksPage() {
         componentVariantId: h.id,
         variantId: h.id,
         qty: 1,
+        free: false,
         title: h.product.title + (h.title ? ` — ${h.title}` : ''),
         sku: h.sku,
         imageUrl: h.imageUrl ?? h.product.imageUrl ?? null,
@@ -252,8 +260,21 @@ export function PacksPage() {
     setCompSearchOpen(false)
   }
 
-  async function onSave() {
+  async function onSave(applyToOpenOrders?: boolean) {
     if (!token || busy) return
+    if (components.some((c) => !Number.isFinite(c.qty) || c.qty < 1)) {
+      setError(t('packs.needQty'))
+      return
+    }
+    if (
+      editing &&
+      !syncedReadonly &&
+      (editing.openOrderCount ?? 0) > 0 &&
+      applyToOpenOrders === undefined
+    ) {
+      setApplyPrompt(editing.openOrderCount ?? 0)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -271,6 +292,7 @@ export function PacksPage() {
           components: components.map((c) => ({
             componentVariantId: c.componentVariantId,
             qty: c.qty,
+            free: Boolean(c.free),
           })),
         })
       } else if (mode === 'manual' && !editing) {
@@ -301,6 +323,7 @@ export function PacksPage() {
           components: components.map((c) => ({
             componentVariantId: c.componentVariantId,
             qty: c.qty,
+            free: Boolean(c.free),
           })),
           active,
         })
@@ -322,13 +345,21 @@ export function PacksPage() {
           body.components = components.map((c) => ({
             componentVariantId: c.componentVariantId,
             qty: c.qty,
+            free: Boolean(c.free),
           }))
+          body.applyToOpenOrders = Boolean(applyToOpenOrders)
         }
         await updatePack(token, editing.id, body)
       }
+      setApplyPrompt(null)
       setOpen(false)
       await reload()
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        const body = e.body as { openOrderCount?: number } | undefined
+        setApplyPrompt(body?.openOrderCount ?? 1)
+        return
+      }
       setError(e instanceof Error ? e.message : t('packs.error'))
     } finally {
       setBusy(false)
@@ -551,14 +582,30 @@ export function PacksPage() {
                 className="h-8 w-14 rounded-md border border-neutral-200 bg-white px-1.5 text-center dark:border-neutral-700 dark:bg-neutral-900 disabled:opacity-60"
                 value={c.qty}
                 onChange={(e) => {
-                  const qty = Math.max(1, Math.floor(Number(e.target.value) || 1))
+                  const raw = Math.floor(Number(e.target.value) || 0)
                   setComponents((prev) =>
                     prev.map((x) =>
-                      x.componentVariantId === c.componentVariantId ? { ...x, qty } : x,
+                      x.componentVariantId === c.componentVariantId ? { ...x, qty: raw } : x,
                     ),
                   )
                 }}
               />
+              <label className="inline-flex items-center gap-1 text-body-xs text-content-secondary">
+                <Checkbox
+                  disabled={syncedReadonly}
+                  checked={Boolean(c.free)}
+                  onCheckedChange={(checked) =>
+                    setComponents((prev) =>
+                      prev.map((x) =>
+                        x.componentVariantId === c.componentVariantId
+                          ? { ...x, free: checked === true }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+                <span title={t('packs.freeHint')}>{t('packs.free')}</span>
+              </label>
               {!syncedReadonly ? (
                 <Button
                   type="button"
@@ -1012,6 +1059,26 @@ export function PacksPage() {
                 return
               }
               void onSave()
+            }}
+          />
+        </ModalContent>
+      </Modal>
+      <Modal open={applyPrompt != null} onOpenChange={(next) => !next && setApplyPrompt(null)}>
+        <ModalContent>
+          <ModalHeader title={t('packs.applyOpenTitle')} />
+          <ModalBody>
+            <p className="text-body-sm">{t('packs.applyOpenBody', { count: applyPrompt ?? 0 })}</p>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('packs.applyOpenNo')}
+            confirmLabel={t('packs.applyOpenYes')}
+            onCancel={() => {
+              setApplyPrompt(null)
+              void onSave(false)
+            }}
+            onConfirm={() => {
+              setApplyPrompt(null)
+              void onSave(true)
             }}
           />
         </ModalContent>

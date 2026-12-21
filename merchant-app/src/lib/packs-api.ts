@@ -3,6 +3,7 @@ import { apiFetch } from '@/lib/api'
 export type PackComponent = {
   variantId: string
   qty: number
+  free?: boolean
   title?: string
   sku?: string | null
   barcode?: string | null
@@ -31,6 +32,7 @@ export type PackRow = {
   /** null when a component is missing costPrice. */
   marginHint: number | null
   marginMissingCost?: string | null
+  openOrderCount?: number
 }
 
 export function fetchPacks(
@@ -77,7 +79,7 @@ export function ignoreKitCandidates(token: string, variantIds: string[]) {
 /** Attach kit components to an existing catalogue variant (keeps SKU / price / name). */
 export function definePack(
   token: string,
-  body: { variantId: string; components: Array<{ componentVariantId: string; qty: number }> },
+  body: { variantId: string; components: Array<{ componentVariantId: string; qty: number; free?: boolean }> },
 ) {
   return apiFetch<PackRow>(`/inventory/packs/define`, {
     method: 'POST',
@@ -96,7 +98,7 @@ export function createPack(
     price: number
     compareAtPrice?: number | null
     imageUrl?: string | null
-    components: Array<{ componentVariantId: string; qty: number }>
+    components: Array<{ componentVariantId: string; qty: number; free?: boolean }>
     active?: boolean
   },
 ) {
@@ -118,8 +120,9 @@ export function updatePack(
     price: number
     compareAtPrice: number | null
     imageUrl: string | null
-    components: Array<{ componentVariantId: string; qty: number }>
+    components: Array<{ componentVariantId: string; qty: number; free?: boolean }>
     active: boolean
+    applyToOpenOrders: boolean
   }>,
 ) {
   return apiFetch<PackRow>(`/inventory/packs/${encodeURIComponent(id)}`, {

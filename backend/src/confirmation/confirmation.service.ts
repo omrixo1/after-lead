@@ -45,6 +45,7 @@ import {
 } from '@afterlead/shared'
 import { OffersService } from '../inventory/offers.service'
 import { StockService } from '../inventory/stock.service'
+import { KitCandidatesService } from '../inventory/kit-candidates.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { firstEnabledStageId } from '../orders/order-stages'
 import { OrderTransitionService } from '../orders/order-transition.service'
@@ -188,6 +189,7 @@ export class ConfirmationService {
     @Optional() private readonly stores?: StoreAccessService,
     @Optional() private readonly offers?: OffersService,
     @Optional() private readonly moduleRef?: ModuleRef,
+    @Optional() private readonly kitCandidates?: KitCandidatesService,
   ) {
     this.stock?.setQueueEvents(this.queueEvents)
   }
@@ -895,6 +897,10 @@ export class ConfirmationService {
         if (claimed.leanRow?.status) {
           const card = this.leanCardFromClaimRow(claimed.leanRow)
           const siblingIds = claimed.siblingOrderIds ?? []
+          const leanLines = Array.isArray(claimed.leanRow.lines_json)
+            ? (claimed.leanRow.lines_json as StoredOrderLine[])
+            : []
+          const undefinedKit = await this.hasUndefinedKit(tenantId, leanLines)
           // Boutique label is no longer shown on the card (one store per workspace).
           // Warm the boutiques cache in the background; never block first paint on it.
           void boutiquesP
@@ -904,6 +910,7 @@ export class ConfirmationService {
             ...card,
             order: {
               ...card.order,
+              hasUndefinedKit: undefinedKit,
               boutique: null,
               relatedOrders: siblingIds.map((id) => ({ id })),
               relatedCount: siblingIds.length,
@@ -1053,6 +1060,9 @@ export class ConfirmationService {
           lineType: l.lineType ?? 'PRODUCT',
             ...(l.source ? { source: l.source } : {}),
           ...(Number(l.unitsPerItem) > 1 ? { unitsPerItem: Number(l.unitsPerItem), channelQuantity: Number(l.channelQuantity) || undefined } : {}),
+          ...(l.isBundle
+            ? { isBundle: true as const, bundleComponents: l.bundleComponents ?? [] }
+            : {}),
         })),
         subtotal,
         shippingFee,
@@ -3481,9 +3491,11 @@ export class ConfirmationService {
       const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
       const money = this.orderMoney(order, lines)
       const discountPcts = effectiveLineDiscountPcts(lines, { total: money.total, shippingFee: money.shippingFee })
+      const undefinedKit = await this.hasUndefinedKit(tenantId, lines)
       return {
         empty: false as const,
         order: {
+          hasUndefinedKit: undefinedKit,
           id: order.id,
           externalNumber: order.externalNumber,
           status: order.status,
@@ -3538,6 +3550,9 @@ export class ConfirmationService {
             mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
             lineType: l.lineType ?? 'PRODUCT',
             ...(l.source ? { source: l.source } : {}),
+            ...(l.isBundle
+              ? { isBundle: true as const, bundleComponents: l.bundleComponents ?? [] }
+              : {}),
           })),
           subtotal: money.subtotal,
           shippingFee: money.shippingFee,
@@ -3780,10 +3795,12 @@ export class ConfirmationService {
       ]),
     )
 
+    const undefinedKit = await this.hasUndefinedKit(tenantId, lines)
     return {
       empty: false as const,
       order: {
         id: order.id,
+        hasUndefinedKit: undefinedKit,
         externalNumber: order.externalNumber,
         status: order.status,
         source: order.source,
@@ -3905,6 +3922,22 @@ export class ConfirmationService {
    * The stored shipping fee is the channel's shipping line (0 = free shipping) or the fee set at manual creation /
    * removed by an agent: it is never re-injected here, so the COD total always equals the stored order total.
    */
+  private async hasUndefinedKit(tenantId: string, lines: StoredOrderLine[]) {
+    if (!this.kitCandidates) return false
+    const vids = lines
+      .filter((l) => l.variantId && l.lineType !== 'CUSTOM' && !(l.isBundle && l.bundleComponents?.length))
+      .map((l) => l.variantId!)
+    if (!vids.length) return false
+    const blocked = await this.kitCandidates.undefinedKitVariantIds(tenantId, vids)
+    return lines.some(
+      (l) =>
+        l.variantId &&
+        blocked.has(l.variantId) &&
+        !(l.isBundle && l.bundleComponents?.length) &&
+        l.lineType !== 'CUSTOM',
+    )
+  }
+
   private orderMoney(
     order: { shippingFee: Prisma.Decimal | number; total: Prisma.Decimal | number },
     lines: StoredOrderLine[],

@@ -18,6 +18,9 @@ import { CARRIER_NONE } from '../common/feature-flags'
 import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.types'
 import { STAGED_BAG_SQL } from '../inventory/stock-position'
 import { expandPackReturn } from '../inventory/pack-returns'
+import { lineKitComponents } from '../inventory/kit-snapshot'
+import { KitSnapshotService } from '../inventory/kit-snapshot.service'
+import { KitCandidatesService } from '../inventory/kit-candidates.service'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
 import { WmsPrepackService } from '../inventory/wms-prepack.service'
@@ -106,6 +109,8 @@ export class OrderTransitionService implements OnModuleInit {
     @Optional() private readonly outbox?: OrderOutboxService,
     @Optional() private readonly stockRuleService?: StockRuleService,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
+    @Optional() private readonly kitSnapshot?: KitSnapshotService,
+    @Optional() private readonly kitCandidates?: KitCandidatesService,
   ) {}
 
   onModuleInit() {
@@ -521,8 +526,44 @@ export class OrderTransitionService implements OnModuleInit {
       stockAlreadyOut = Boolean(seen) || fromStatus === OrderStatus.DELIVERED
     }
 
-    const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+    let lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
     let shortages: TransitionResult['shortages']
+
+    const confirming =
+      NOT_RESERVED_FROM.has(fromStatus) &&
+      (toStatus === OrderStatus.CONFIRMED ||
+        toStatus === OrderStatus.AWAITING_STOCK ||
+        toStatus === OrderStatus.AWAITING_PARCEL)
+    const preparing = toStatus === OrderStatus.PACKING || toStatus === OrderStatus.READY_TO_SHIP
+    if ((confirming || preparing) && this.kitCandidates) {
+      const vids = lines
+        .filter((l) => l.lineType !== 'CUSTOM' && l.mappingStatus !== 'CUSTOM' && l.variantId)
+        .filter((l) => !(l.isBundle && l.bundleComponents?.length))
+        .map((l) => l.variantId!)
+      const blocked = await this.kitCandidates.undefinedKitVariantIds(ctx.tenantId, vids)
+      if (blocked.size) {
+        const first = lines.find((l) => l.variantId && blocked.has(l.variantId))
+        throw new BadRequestException(
+          apiMessage('inventory.undefinedKit', {
+            title: first?.catalogTitle || first?.title || first?.variantId || '',
+          }),
+        )
+      }
+    }
+    if (this.kitSnapshot && (confirming || lines.some((l) => l.variantId && l.isBundle && !l.bundleComponents?.length))) {
+      const frozen = await this.kitSnapshot.freezeLines(ctx.tenantId, lines, tx, {
+        refreshFromCatalog: confirming,
+      })
+      if (frozen.changed) {
+        lines = frozen.lines
+        await tx.order.update({
+          where: { id: orderId },
+          data: { lines: lines as unknown as Prisma.InputJsonValue },
+        })
+      } else {
+        lines = frozen.lines
+      }
+    }
 
     // ── Règles de stock déclaratives (déclencheur étape > statut global) ──
     let stockEffect: StockEffect = 'NONE'
@@ -1087,8 +1128,9 @@ export class OrderTransitionService implements OnModuleInit {
               }),
             )
           : false
-      const comps = line.bundleComponents?.length
-        ? line.bundleComponents
+      const snapped = lineKitComponents(line)
+      const comps = snapped.length
+        ? snapped
         : line.isBundle || isOfferNow
           ? (
               await tx.bundleComponent.findMany({

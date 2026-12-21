@@ -373,6 +373,7 @@ export type ConfirmationOrderCard = {
     isBundle?: boolean
     bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
   }>
+  hasUndefinedKit?: boolean
   subtotal: number
   shippingFee: number
   /** The agent changed the delivery fee (badge « Modifié »); otherwise it is the channel's. */

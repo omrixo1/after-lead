@@ -962,10 +962,23 @@ export function ProductsPage() {
                       </TooltipTrigger>
                       <TooltipContent>{p.title}</TooltipContent>
                     </Tooltip>
-                    {p.isKit && (p.kitComponentCount ?? 0) > 0 ? (
-                      <span className="ms-1 shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                        {t('packs.badgeCount', { count: p.kitComponentCount ?? 0 })}
-                      </span>
+                    {p.isKit ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="ms-1 inline-flex shrink-0">
+                            <StatusBadge tone="neutral">
+                              {(p.kitComponentCount ?? 0) > 0
+                                ? t('packs.badgeCount', { count: p.kitComponentCount ?? 0 })
+                                : t('packs.badgeUnconfigured')}
+                            </StatusBadge>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {(p.kitComponents ?? [])
+                            .map((c) => `${c.qty}× ${c.title || c.variantId}`)
+                            .join(' · ') || t('packs.badgeUnconfigured')}
+                        </TooltipContent>
+                      </Tooltip>
                     ) : null}
                     {p.missingSku ? (
                       <StatusBadge tone="caution" className="ms-1 shrink-0">
@@ -1130,10 +1143,7 @@ export function ProductsPage() {
           </DataTableRow>
           {canExpand && open
             ? realVariants.map((v) => {
-                const kit =
-                  v.isBundle && (v.kitComponentCount ?? 0) > 0
-                    ? kitStockLabel(v.available, v.kitLimiting, t)
-                    : null
+                const kit = v.isBundle ? kitStockLabel(v.available, v.kitLimiting, t) : null
                 return (
                   <DataTableRow key={v.id} className="h-11 bg-neutral-50/80 dark:bg-white/[0.02]">
                     <DataTableCell>{null}</DataTableCell>

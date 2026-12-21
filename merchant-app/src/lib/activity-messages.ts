@@ -54,6 +54,7 @@ export const ACTIVITY_I18N = {
     'activity.action.website.create': 'a créé une boutique',
     'activity.action.wms.structure.racks_created': 'a créé des rayons dans l’entrepôt',
     'activity.action.account.profile.updated': 'a modifié son profil',
+    'activity.action.inventory.kit.composition_updated': 'a modifié la composition du kit {ref}',
   },
   en: {
     'activity.change': '{field}: {before} → {after}',
@@ -109,6 +110,7 @@ export const ACTIVITY_I18N = {
     'activity.action.website.create': 'created a store',
     'activity.action.wms.structure.racks_created': 'created racks in the warehouse',
     'activity.action.account.profile.updated': 'updated their profile',
+    'activity.action.inventory.kit.composition_updated': 'updated the kit composition {ref}',
   },
   ar: {
     'activity.change': '{field}: {before} ← {after}',
@@ -164,5 +166,6 @@ export const ACTIVITY_I18N = {
     'activity.action.website.create': 'أنشأ متجرًا',
     'activity.action.wms.structure.racks_created': 'أنشأ رفوفًا في المستودع',
     'activity.action.account.profile.updated': 'عدّل ملفه الشخصي',
+    'activity.action.inventory.kit.composition_updated': 'عدّل تركيبة الطقم {ref}',
   },
 } as const

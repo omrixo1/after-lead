@@ -911,7 +911,7 @@ export function OrderDrawer({
                 <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-critical-strong">
                   <span>{t('orderDrawer.undefinedKit')}</span>
                   <Link
-                    to="/app/products?tab=packs"
+                    to="/app/products?tab=packs&kits=todo"
                     className="font-medium underline underline-offset-2"
                   >
                     {t('orderDrawer.undefinedKit.link')}

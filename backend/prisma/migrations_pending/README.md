@@ -25,6 +25,10 @@ Data copy lots → manifests. Parked (data risk / needs review).
 
 Tenant archive columns. Parked until product OK.
 
+### `20261221180000_bundle_component_free`
+
+`BundleComponent.free` — kit component « gratuit » (cost only, no revenue share). Additive, default false. Parked until product OK.
+
 ## Applied on new prod (sogddoq) — folders live under `prisma/migrations/`
 
 - HR phases 1–3

@@ -7,12 +7,10 @@ import { tunisDay } from '../shipping/shipment-lots.service'
 import {
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
   Optional,
-  forwardRef,
 } from '@nestjs/common'
 import {
   clampDiscountPct,
@@ -44,7 +42,6 @@ import { displayProductTitle } from '../confirmation/confirmation.types'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { ingressStatusForStock, readBlockOrdersWithoutStockBeforeConfirm } from '../inventory/ingress-stock-block'
 import { StockService } from '../inventory/stock.service'
-import { KitCandidatesService } from '../inventory/kit-candidates.service'
 import { orderPrepackSignature } from '../inventory/wms-prepack-match'
 import { PrismaService } from '../prisma/prisma.service'
 import { SalesChannelsService } from '../sales-channels/sales-channels.service'
@@ -268,9 +265,6 @@ export class OrdersService {
     private readonly metaCache: TenantMetaCacheService,
     @Optional() private readonly salesChannels?: SalesChannelsService,
     @Optional() private readonly moduleRef?: ModuleRef,
-    @Optional()
-    @Inject(forwardRef(() => KitCandidatesService))
-    private readonly kitCandidates?: KitCandidatesService,
     @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
@@ -344,11 +338,17 @@ export class OrdersService {
         ), '[]'::json) AS peers,
         COALESCE((
           SELECT json_agg(json_build_object('id', v.id)) FROM "Variant" v
+          JOIN "Product" p ON p.id = v."productId"
           WHERE v."tenantId" = ${args.tenantId}
             AND v.id = ANY(${vids}::text[])
             AND v."isQuantityOffer" = false
-            AND v."isBundle" = true
+            AND v."kitIgnoredAt" IS NULL
             AND NOT EXISTS (SELECT 1 FROM "BundleComponent" bc WHERE bc."bundleVariantId" = v.id)
+            AND (
+              v."isBundle" = true
+              OR v."kitPendingShopify" = true
+              OR (COALESCE(p.title, '') || ' ' || COALESCE(v.title, '')) ~* '(\\+|&|\\ycoffret\\y|\\ykit\\y|\\ybundle\\y|\\ypack\\s+mixte\\y)'
+            )
         ), '[]'::json) AS "undefinedKits",
         COALESCE((
           SELECT json_agg(json_build_object('orderId', i."orderId", 'fullName', u."fullName", 'status', i."status"::text))
@@ -1144,7 +1144,29 @@ export class OrdersService {
         (SELECT id FROM dup) AS dup_id,
         (SELECT rows FROM packs)::json AS pack_units,
         (SELECT rows FROM actors)::json AS actors,
-        false AS undefined_kit,
+        EXISTS (
+          SELECT 1
+          FROM "Order" o
+          CROSS JOIN LATERAL jsonb_array_elements(COALESCE(o.lines, '[]'::jsonb)) l
+          JOIN "Variant" v ON v.id = l->>'variantId' AND v."tenantId" = o."tenantId"
+          JOIN "Product" p ON p.id = v."productId"
+          WHERE o.id = ${args.orderId}
+            AND o."tenantId" = ${args.tenantId}
+            AND COALESCE(l->>'lineType', 'PRODUCT') <> 'CUSTOM'
+            AND NOT (
+              COALESCE((l->>'isBundle')::boolean, false)
+              AND jsonb_typeof(l->'bundleComponents') = 'array'
+              AND jsonb_array_length(l->'bundleComponents') > 0
+            )
+            AND v."isQuantityOffer" = false
+            AND v."kitIgnoredAt" IS NULL
+            AND NOT EXISTS (SELECT 1 FROM "BundleComponent" bc WHERE bc."bundleVariantId" = v.id)
+            AND (
+              v."isBundle" = true
+              OR v."kitPendingShopify" = true
+              OR (COALESCE(p.title, '') || ' ' || COALESCE(v.title, '')) ~* '(\\+|&|\\ycoffret\\y|\\ykit\\y|\\ybundle\\y|\\ypack\\s+mixte\\y)'
+            )
+        ) AS undefined_kit,
         COALESCE((SELECT status FROM pp_alloc), CASE WHEN EXISTS (SELECT 1 FROM pp_avail) THEN 'AVAILABLE' ELSE NULL END) AS pp_status,
         COALESCE((SELECT code FROM pp_alloc), (SELECT code FROM pp_avail)) AS pp_code,
         COALESCE((SELECT name FROM pp_alloc), (SELECT name FROM pp_avail)) AS pp_name,

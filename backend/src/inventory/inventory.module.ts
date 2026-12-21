@@ -35,6 +35,7 @@ import { WmsPickService } from './wms-pick.service'
 import { WmsWavePlanningService } from './wms-wave-planning.service'
 import { PacksService } from './packs.service'
 import { KitCandidatesService } from './kit-candidates.service'
+import { KitSnapshotService } from './kit-snapshot.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsStructureController } from './wms-structure.controller'
 import { WmsStructureService } from './wms-structure.service'
@@ -94,6 +95,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsLocationsGuard,
     PacksService,
     KitCandidatesService,
+    KitSnapshotService,
     QuantityOffersService,
     OffersService,
     QuantityOfferCandidatesService,
@@ -151,6 +153,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsWavePlanningService,
     PacksService,
     KitCandidatesService,
+    KitSnapshotService,
     QuantityOffersService,
     QuantityOfferCandidatesService,
     SkuConflictsService,

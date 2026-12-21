@@ -254,12 +254,20 @@ export class StockService {
       },
     })
     const variantById = new Map(variants.map((v) => [v.id, v]))
+    const snapshotIds = linesPerOrder.flatMap((lines) =>
+      lines.flatMap((line) =>
+        (line.bundleComponents ?? [])
+          .map((c) => c.componentVariantId || c.variantId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    )
     const componentIds = [
-      ...new Set(
-        variants.flatMap((v) =>
+      ...new Set([
+        ...variants.flatMap((v) =>
           v.isBundle ? v.bundleComponents.map((c) => c.componentVariantId) : [],
         ),
-      ),
+        ...snapshotIds,
+      ]),
     ]
     const components =
       componentIds.length === 0
@@ -292,8 +300,16 @@ export class StockService {
       if (!variant) continue
       // Digital / gift card / requires_shipping=false (title fallback for older imports): no stock checks.
       if (!isPhysicalVariant({ requiresShipping: variant.requiresShipping, title: variant.title, productTitle: variant.product?.title })) continue
-      if (variant.isBundle && variant.bundleComponents.length) {
-        for (const c of variant.bundleComponents) {
+      const snapshot = (line.bundleComponents ?? [])
+        .map((c) => ({
+          componentVariantId: c.componentVariantId || c.variantId,
+          qty: c.qty,
+        }))
+        .filter((c) => c.componentVariantId && c.qty > 0)
+      const live = variant.isBundle && variant.bundleComponents.length ? variant.bundleComponents : []
+      const comps = snapshot.length ? snapshot : live
+      if (comps.length) {
+        for (const c of comps) {
           const need = c.qty * line.quantity
           const comp = componentById.get(c.componentVariantId)
           if (comp && !isPhysicalVariant({ requiresShipping: comp.requiresShipping, title: comp.title, productTitle: comp.product?.title })) continue

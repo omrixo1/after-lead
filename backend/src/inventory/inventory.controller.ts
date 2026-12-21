@@ -66,6 +66,7 @@ import { WmsPickService } from './wms-pick.service'
 import { WmsWavePlanningService } from './wms-wave-planning.service'
 import { PacksService } from './packs.service'
 import { KitCandidatesService } from './kit-candidates.service'
+import { KitSnapshotService } from './kit-snapshot.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { PickWaveKind, PickWavePriorityMode, PickWaveStatus } from '@prisma/client'
 import { WmsService } from './wms.service'
@@ -128,6 +129,7 @@ export class InventoryController {
     private readonly wmsWavePlanning: WmsWavePlanningService,
     private readonly packs: PacksService,
     private readonly kitCandidates: KitCandidatesService,
+    private readonly kitSnapshot: KitSnapshotService,
     private readonly wmsPack: WmsPackService,
     private readonly warehouseStaff: WarehouseStaffService,
     private readonly warehouseAccess: WarehouseAccessService,
@@ -2489,16 +2491,43 @@ export class InventoryController {
   async setBundle(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { components: Array<{ componentVariantId: string; qty: number }> },
+    @Body()
+    body: {
+      components: Array<{ componentVariantId: string; qty: number; free?: boolean }>
+      applyToOpenOrders?: boolean
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!Array.isArray(body?.components)) throw new BadRequestException(apiMessage('common.required', { field: 'components' }))
-    return this.products.setBundleComponents({
+    const previous = await this.kitSnapshot.countOpenOrders(tenantId, id)
+    const current = await this.kitSnapshot.catalogSnapshot(tenantId, id)
+    if (current.length && body.components.length) {
+      await this.kitSnapshot.assertApplyChoice(tenantId, id, body.applyToOpenOrders)
+    }
+    const saved = await this.products.setBundleComponents({
       tenantId,
       bundleVariantId: id,
       components: body.components,
       source: 'MANUAL',
     })
+    if (body.applyToOpenOrders) {
+      await this.kitSnapshot.resnapshotOpenOrders({
+        tenantId,
+        variantId: id,
+        actorUserId: req.user.sub,
+      })
+    } else if (!current.length) {
+      await this.kitSnapshot.stampMissingSnapshots(tenantId, id)
+    }
+    await this.kitSnapshot.auditComposition({
+      tenantId,
+      actorUserId: req.user.sub,
+      variantId: id,
+      openOrderCount: previous,
+      applyToOpenOrders: Boolean(body.applyToOpenOrders),
+      components: body.components,
+    })
+    return saved
   }
 
   // ——— Quantity offers ("1 pièce / 2 pièces / 3 pièces" = variants of ONE physical item) ———
@@ -2668,7 +2697,7 @@ export class InventoryController {
   @TenantRoles(...MANAGERS)
   async definePack(
     @Req() req: AuthedRequest,
-    @Body() body: { variantId: string; components: Array<{ componentVariantId: string; qty: number }> },
+    @Body() body: { variantId: string; components: Array<{ componentVariantId: string; qty: number; free?: boolean }> },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const row = await this.packs.define(tenantId, req.user.sub, body)
@@ -2703,7 +2732,7 @@ export class InventoryController {
       price: number
       compareAtPrice?: number | null
       imageUrl?: string | null
-      components: Array<{ componentVariantId: string; qty: number }>
+      components: Array<{ componentVariantId: string; qty: number; free?: boolean }>
       active?: boolean
     },
   ) {
@@ -2726,8 +2755,9 @@ export class InventoryController {
       price?: number
       compareAtPrice?: number | null
       imageUrl?: string | null
-      components?: Array<{ componentVariantId: string; qty: number }>
+      components?: Array<{ componentVariantId: string; qty: number; free?: boolean }>
       active?: boolean
+      applyToOpenOrders?: boolean
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
