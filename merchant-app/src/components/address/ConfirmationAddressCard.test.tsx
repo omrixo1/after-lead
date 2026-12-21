@@ -219,7 +219,7 @@ describe('ConfirmationAddressCard', () => {
     expect(document.activeElement).not.toBe(search())
   })
 
-  it('complete: one line « Délégation · Gouvernorat », exact address with the landmark appended, fee once', async () => {
+  it('complete: one line « Délégation · Gouvernorat », exact address with the landmark appended (no fee line)', async () => {
     mount(complete)
     await wait(0)
     expect($('address-search')).toBeNull()
@@ -229,7 +229,7 @@ describe('ConfirmationAddressCard', () => {
     expect(summary.textContent).not.toContain('2070')
     expect(summary.textContent).toContain('12 rue de Marseille — face à la poste')
     expect(vi.mocked(fetchGeoCarrierCoverage).mock.calls[0][1]).toBe('ca1')
-    expect($('address-fee')!.textContent).toContain('address.deliveryFee')
+    expect($('address-fee')).toBeNull()
     expect($('address-coverage')).toBeNull()
   })
 

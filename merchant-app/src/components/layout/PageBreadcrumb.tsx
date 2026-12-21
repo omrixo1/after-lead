@@ -7,13 +7,16 @@ import { crumbLabel, resolveNav } from '@/lib/nav-config'
 import { cn } from '@/lib/utils'
 import { usePageBreadcrumbDetailValue } from '@/components/layout/page-breadcrumb-detail'
 
+/** Agent queue — title lives in the shell; a « Commandes › Appels… » crumb adds nothing. */
+const HIDE_BREADCRUMB = new Set(['/app/orders/confirmation'])
+
 /** Route-fed breadcrumb: section › menu item › tab › detail. Last crumb is the current page. */
 export function PageBreadcrumb({ className }: { className?: string }) {
   const { t } = useI18n()
   const { pathname, search } = useLocation()
   const detail = usePageBreadcrumbDetailValue()
   const { crumbs } = resolveNav(pathname, search, detail)
-  if (crumbs.length === 0) return null
+  if (crumbs.length === 0 || HIDE_BREADCRUMB.has(pathname)) return null
 
   return (
     <nav aria-label={t('uiChrome.kit.breadcrumb')} className={cn('mb-3 px-4 pt-3', className)}>

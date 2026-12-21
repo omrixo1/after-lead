@@ -15,10 +15,8 @@ import {
   type GeoPlace,
 } from '@/lib/geo-api'
 import { useI18n } from '@/lib/i18n'
-import { livreurName } from '@/lib/livreur'
 import { useClientGeo } from '@/lib/load-client-geo'
 import type { AppLocale } from '@/lib/locale-preferences'
-import { formatMoney } from '@/lib/money'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
@@ -38,8 +36,6 @@ import { useAddressAutoSave } from './use-address-autosave'
 const SEARCH_LIMIT = 8
 /** Two lines of the exact-address textarea, including padding. */
 const EXACT_MIN_H = 64
-
-type Carrier = { name: string; carrierKey: string } | null
 
 /** « Locality · Délégation · Gouvernorat » of a search result: its own name first, then where it is. */
 function placeParts(p: GeoPlace, locale: AppLocale): { name: string; where: string } {
@@ -67,16 +63,6 @@ function OutOfZoneChip({ coverage }: { coverage: GeoCoverage | null | undefined 
     <Badge variant="critical" data-testid="address-coverage" data-covered="false">
       {t('address.search.outOfZone')}
     </Badge>
-  )
-}
-
-function DeliveryFeeLine({ coverage, carrier }: { coverage: GeoCoverage | null | undefined; carrier: Carrier }) {
-  const { t } = useI18n()
-  if (!coverage || !carrier) return null
-  return (
-    <p data-testid="address-fee" className="text-body-sm text-content-secondary">
-      {t('address.deliveryFee', { fee: formatMoney(coverage.fee), carrier: livreurName(carrier, t) })}
-    </p>
   )
 }
 
@@ -356,10 +342,11 @@ export function ConfirmationAddressCard({
             <div className="min-w-0 flex-1">
               <p className="break-words text-foreground">{zone}</p>
               {streetLine ? <p className="mt-0.5 break-words text-body-md text-content-secondary">{streetLine}</p> : null}
-              <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2">
-                <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
-                <OutOfZoneChip coverage={placeCoverage} />
-              </div>
+              {placeCoverage?.covered === false ? (
+                <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2">
+                  <OutOfZoneChip coverage={placeCoverage} />
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
@@ -508,10 +495,11 @@ export function ConfirmationAddressCard({
             </label>
           </div>
 
-          <div className="flex min-h-5 flex-wrap items-center gap-2">
-            <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
-            <OutOfZoneChip coverage={placeCoverage} />
-          </div>
+          {placeCoverage?.covered === false ? (
+            <div className="flex min-h-5 flex-wrap items-center gap-2">
+              <OutOfZoneChip coverage={placeCoverage} />
+            </div>
+          ) : null}
 
           <label className="grid gap-1">
             <span className="text-body-sm font-medium text-content-secondary">{t('address.exact')}</span>
