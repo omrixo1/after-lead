@@ -10,6 +10,7 @@ import {
   ExpeditionLotParcelsSkeleton,
   ExpeditionPageSkeleton,
   HomePageSkeleton,
+  MyUpsellPointsSkeleton,
   OrdersPageSkeleton,
   PosSellSkeleton,
   PurchasingWorkspaceSkeleton,
@@ -39,6 +40,7 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path === '/app') return <HomeRouteSkeleton />
   if (path === '/app/calendar') return <CalendarRouteSkeleton />
   if (path === '/app/orders') return <OrdersPageSkeleton />
+  if (path === '/app/orders/mes-points') return <MyUpsellPointsSkeleton />
   if (path === '/app/orders/expedition') return <ExpeditionPageSkeleton />
   if (path === '/app/orders/returns') return <ReturnsPageSkeleton />
   if (path.startsWith('/app/orders/expedition/')) return <ExpeditionLotParcelsSkeleton />

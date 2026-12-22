@@ -129,6 +129,21 @@ describe('nav breadcrumbs mirror router.tsx', () => {
     ])
   })
 
+  it('Mes points sits under Commandes › Appels à confirmer', () => {
+    const resolved = resolveNav('/app/orders/mes-points')
+    expect(resolved.menuItemId).toBe('orders.confirmation')
+    expect(resolved.crumbs.map((c) => c.labelKey ?? c.label)).toEqual([
+      'nav.orders',
+      'nav.orders.confirmation',
+      'upsell.points.myPoints',
+    ])
+    expect(resolved.crumbs.map((c) => c.to)).toEqual([
+      '/app/orders',
+      '/app/orders/confirmation',
+      null,
+    ])
+  })
+
   it('Intigo and Shipper sit under Réglages › Livraison', () => {
     for (const provider of ['intigo', 'shipper'] as const) {
       const resolved = resolveNav(`/app/settings/livraison/${provider}`)

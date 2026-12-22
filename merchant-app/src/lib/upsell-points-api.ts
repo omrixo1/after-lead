@@ -90,23 +90,72 @@ export function fetchUpsellSummary(token: string) {
   return apiFetch<UpsellSummary>('/confirmation/upsell-points/me/summary', { token })
 }
 
-export function fetchMyUpsellHistory(token: string) {
-  return apiFetch<{
-    usage: UpsellSummary
-    rank: { rank: number | null; totalAgents: number; monthValidated: number }
-    tndPerPoint: number
-    convertedValidatedTnd: number
-    rows: Array<{
-      id: string
-      orderId: string
-      externalNumber: string | null
-      kind: string
-      addedValueTnd: number
+export type UpsellLedgerAjout = {
+  kind: string
+  method: 'AMOUNT' | 'QUANTITY' | null
+  beforeQty: number | null
+  afterQty: number | null
+  productTitle: string | null
+  addedValueTnd: number
+  fixed: boolean
+}
+
+export type UpsellMeHistory = {
+  from: string
+  to: string
+  tndPerPoint: number
+  convertedValidatedTnd: number
+  kpis: {
+    validatedPoints: number
+    pendingPoints: number
+    cancelledPoints: number
+    ordersWithAdd: number
+    confirmedOrders: number
+    addRate: number
+  }
+  rules: {
+    enabled: boolean
+    method: UpsellPointsMethod
+    pointsPerTndAdded: number
+    quantityLevelPoints: QuantityLevelPoint[]
+    extraUnitPoints: number | null
+    quantitySteps: Array<{ from: number; to: number | null; points: number }>
+    hasProductOverrides: boolean
+    fixedPointsQuantityUpsell: number
+    fixedPointsCrossSell: number
+    fixedPointsUpgrade: number
+    productBonuses: Array<{
+      productId?: string
+      variantId?: string
+      sku?: string
       points: number
-      status: string
-      createdAt: string
+      title: string | null
     }>
-  }>('/confirmation/upsell-points/me', { token })
+    tndPerPoint: number
+    validateOn: 'DELIVERED' | 'COD_COLLECTED'
+  }
+  rows: Array<{
+    id: string
+    orderId: string
+    externalNumber: string | null
+    orderStatus: string
+    kind: string
+    addedValueTnd: number
+    points: number
+    status: string
+    createdAt: string
+    validatedAt: string | null
+    ajout: UpsellLedgerAjout
+  }>
+}
+
+export function fetchMyUpsellHistory(
+  token: string,
+  params: { from: string; to: string; status?: string },
+) {
+  const qs = new URLSearchParams({ from: params.from, to: params.to })
+  if (params.status && params.status !== 'ALL') qs.set('status', params.status)
+  return apiFetch<UpsellMeHistory>(`/confirmation/upsell-points/me?${qs}`, { token })
 }
 
 export function fetchUpsellLeaderboard(token: string) {

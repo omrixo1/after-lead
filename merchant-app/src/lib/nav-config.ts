@@ -278,7 +278,16 @@ export const APP_NAV: readonly NavNode[] = [
     to: '/app/orders',
     labelKey: 'nav.orders',
     children: [
-      itemNode(ORDERS_NAV[0]!, { match: ['/app/orders/mes-points'] }),
+      itemNode(ORDERS_NAV[0]!, {
+        children: [
+          {
+            id: 'orders.mesPoints',
+            to: '/app/orders/mes-points',
+            labelKey: 'upsell.points.myPoints',
+            menuId: 'orders.confirmation',
+          },
+        ],
+      }),
       itemNode(ORDERS_NAV[1]!, {
         tabs: ORDERS_TABS,
         match: ['/app/orders/:id'],

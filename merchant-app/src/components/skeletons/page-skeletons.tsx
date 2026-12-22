@@ -39,6 +39,55 @@ export function withPagePad(node: ReactNode) {
   return <div className="p-4 md:p-5">{node}</div>
 }
 
+/** Agent « Mes points »: header + period, hero, 4 KPIs, how-to card, ledger. */
+export function MyUpsellPointsSkeleton() {
+  return (
+    <Root className="mx-auto w-full max-w-[960px] space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-2">
+          <SkeletonBar width={120} />
+          <SkeletonBar width={280} className="max-w-full" />
+        </div>
+        <SkeletonBar width={112} className="h-8 rounded-lg" />
+      </div>
+      <div className={cn(skeletonCardClass, 'space-y-3 p-5')}>
+        <SkeletonBar width={96} />
+        <SkeletonBar value width={140} />
+        <SkeletonBar width={180} />
+        <SkeletonBar width={160} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <SkeletonKpi key={i} index={i} className="min-h-[96px]" />
+        ))}
+      </div>
+      <div className={cn(skeletonCardClass, 'flex items-center justify-between p-4')}>
+        <SkeletonBar width={200} />
+        <SkeletonBar width={16} />
+      </div>
+      <div className={cn(skeletonCardClass, 'overflow-hidden p-0')}>
+        <div className="flex h-11 items-center gap-2 px-3.5">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <SkeletonBar key={i} width={64} className="h-7 rounded-lg" />
+          ))}
+        </div>
+        <div className="grid grid-cols-6 gap-3 border-b border-surface-border-subtle px-3 py-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <SkeletonBar key={i} width="70%" />
+          ))}
+        </div>
+        {Array.from({ length: 8 }).map((_, r) => (
+          <div key={r} className="grid h-11 grid-cols-6 items-center gap-3 px-3">
+            {Array.from({ length: 6 }).map((_, c) => (
+              <SkeletonBar key={c} width={c === 5 ? '40%' : '70%'} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </Root>
+  )
+}
+
 function Root({ className, children }: { className?: string; children: ReactNode }) {
   return (
     <div aria-busy="true" className={cn(skeletonRootClass, className)}>

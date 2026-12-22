@@ -48,7 +48,7 @@ export const CONFIRMATION_TEAM_I18N = {
     'supervision.forceOffline': 'Hors ligne',
     'supervision.footer': 'Mis à jour {time} · {n} en ligne',
 
-    'upsell.points.subtitle': 'Historique upsell / cross-sell — conversion en prime à la paie',
+    'upsell.points.subtitle': 'Points gagnés sur les ajouts que vous faites pendant la confirmation',
     'upsell.points.kind.QUANTITY_UPSELL': 'Upsell quantité',
     'upsell.points.kind.CROSS_SELL': 'Cross-sell',
     'upsell.points.kind.UPGRADE': 'Montée en gamme',
@@ -113,7 +113,7 @@ export const CONFIRMATION_TEAM_I18N = {
     'supervision.forceOffline': 'Offline',
     'supervision.footer': 'Updated {time} · {n} online',
 
-    'upsell.points.subtitle': 'Upsell / cross-sell history — converted into a payroll bonus',
+    'upsell.points.subtitle': 'Points earned on add-ons you make during confirmation',
     'upsell.points.kind.QUANTITY_UPSELL': 'Quantity upsell',
     'upsell.points.kind.CROSS_SELL': 'Cross-sell',
     'upsell.points.kind.UPGRADE': 'Upgrade',
@@ -178,7 +178,7 @@ export const CONFIRMATION_TEAM_I18N = {
     'supervision.forceOffline': 'غير متصل',
     'supervision.footer': 'آخر تحديث {time} · {n} متصل',
 
-    'upsell.points.subtitle': 'سجل البيع الإضافي / البيع المتقاطع — يُحوَّل إلى مكافأة مع الراتب',
+    'upsell.points.subtitle': 'النقاط المكتسبة على الإضافات التي تقترحها أثناء التأكيد',
     'upsell.points.kind.QUANTITY_UPSELL': 'زيادة الكمية',
     'upsell.points.kind.CROSS_SELL': 'بيع متقاطع',
     'upsell.points.kind.UPGRADE': 'ترقية المنتج',

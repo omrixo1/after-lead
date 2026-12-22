@@ -29,6 +29,13 @@ import {
   type QuantityProductOverride,
   type UpsellRuleSnapshot,
 } from './upsell-points.scoring'
+import {
+  describeLedgerAjout,
+  enrichEarnMeta,
+  parseHistoryStatus,
+  quantitySteps,
+  resolveHistoryRange,
+} from './upsell-points.history'
 import { NOT_HELD_LEVEL } from '../inventory/stock-position'
 
 @Injectable()
@@ -474,7 +481,11 @@ export class UpsellPointsService {
         addedValueTnd: new Prisma.Decimal(l.addedValueTnd),
         points: new Prisma.Decimal(l.points),
         status: UpsellPointStatus.PENDING,
-        meta: (l.meta ?? { capped: scored.capped }) as Prisma.InputJsonValue,
+        meta: enrichEarnMeta(
+          (l.meta ?? undefined) as Record<string, unknown> | undefined,
+          confirmed,
+          scored.capped,
+        ) as Prisma.InputJsonValue,
       })),
     })
     return { created: earnLines.length, totalPoints: scored.totalPoints }
@@ -601,38 +612,146 @@ export class UpsellPointsService {
     return row
   }
 
-  async myHistory(tenantId: string, agentUserId: string) {
+  async myHistory(
+    tenantId: string,
+    agentUserId: string,
+    query: { from?: string; to?: string; status?: string } = {},
+  ) {
     const rules = await this.getActiveRules(tenantId)
-    const [usage, rank, rows] = await Promise.all([
-      this.agentUsage(tenantId, agentUserId),
-      this.agentRank(tenantId, agentUserId),
-      this.prisma.upsellPointLedger.findMany({
-        where: { tenantId, agentUserId },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-        include: {
-          order: { select: { id: true, externalNumber: true, status: true } },
-        },
-      }),
-    ])
+    const range = resolveHistoryRange(query.from, query.to)
+    const statusFilter = parseHistoryStatus(query.status)
+    const periodWhere: Prisma.UpsellPointLedgerWhereInput = {
+      tenantId,
+      agentUserId,
+      createdAt: { gte: range.start, lt: range.endExclusive },
+      kind: { not: UpsellPointKind.DOWN_SELL },
+    }
+    const listWhere: Prisma.UpsellPointLedgerWhereInput = {
+      ...periodWhere,
+      ...(statusFilter === 'VALIDATED'
+        ? { status: { in: [UpsellPointStatus.VALIDATED, UpsellPointStatus.PAID] } }
+        : statusFilter === 'PENDING' || statusFilter === 'CANCELLED'
+          ? { status: statusFilter }
+          : {}),
+    }
+
+    const serialized = this.serializeRules(rules)
+    const bonuses = (Array.isArray(serialized.productBonuses)
+      ? serialized.productBonuses
+      : []) as ProductBonusRule[]
+    const bonusProductIds = bonuses
+      .map((bonus) => bonus.productId)
+      .filter((id): id is string => Boolean(id))
+
+    const [validated, pending, cancelled, addOrders, confirmedOrders, rows, productRows] =
+      await Promise.all([
+        this.prisma.upsellPointLedger.aggregate({
+          where: {
+            ...periodWhere,
+            status: { in: [UpsellPointStatus.VALIDATED, UpsellPointStatus.PAID] },
+          },
+          _sum: { points: true },
+        }),
+        this.prisma.upsellPointLedger.aggregate({
+          where: { ...periodWhere, status: UpsellPointStatus.PENDING },
+          _sum: { points: true },
+        }),
+        this.prisma.upsellPointLedger.aggregate({
+          where: { ...periodWhere, status: UpsellPointStatus.CANCELLED },
+          _sum: { points: true },
+        }),
+        this.prisma.upsellPointLedger.groupBy({
+          by: ['orderId'],
+          where: { ...periodWhere, points: { gt: 0 } },
+        }),
+        this.prisma.order.count({
+          where: {
+            tenantId,
+            sellChangeAgentId: agentUserId,
+            confirmedAt: { gte: range.start, lt: range.endExclusive },
+          },
+        }),
+        this.prisma.upsellPointLedger.findMany({
+          where: listWhere,
+          orderBy: { createdAt: 'desc' },
+          take: 500,
+          include: {
+            order: {
+              select: { id: true, externalNumber: true, status: true, lines: true },
+            },
+          },
+        }),
+        bonusProductIds.length
+          ? this.prisma.product.findMany({
+              where: { tenantId, id: { in: bonusProductIds } },
+              select: { id: true, title: true },
+            })
+          : Promise.resolve([] as Array<{ id: string; title: string }>),
+      ])
+
+    const titles = new Map(productRows.map((p) => [p.id, p.title]))
     const tnd = Number(rules.tndPerPoint)
+    const validatedPoints = Number(validated._sum.points ?? 0)
+    const pendingPoints = Number(pending._sum.points ?? 0)
+    const cancelledPoints = Number(cancelled._sum.points ?? 0)
+    const ordersWithAdd = addOrders.length
+    const addRate =
+      confirmedOrders > 0 ? Math.round((ordersWithAdd / confirmedOrders) * 1000) / 10 : 0
+    const levels = parseQuantityLevels(rules.quantityLevelPoints)
+    const extra = parseExtraUnitPoints(rules.quantityLevelPoints)
+
     return {
-      usage,
-      rank,
+      from: range.from,
+      to: range.to,
       tndPerPoint: tnd,
-      convertedValidatedTnd: usage.validatedPoints * tnd,
-      rows: rows.map((r) => ({
-        id: r.id,
-        orderId: r.orderId,
-        externalNumber: r.order.externalNumber,
-        orderStatus: r.order.status,
-        kind: r.kind,
-        addedValueTnd: Number(r.addedValueTnd),
-        points: Number(r.points),
-        status: r.status,
-        createdAt: r.createdAt.toISOString(),
-        validatedAt: r.validatedAt?.toISOString() ?? null,
-      })),
+      convertedValidatedTnd: validatedPoints * tnd,
+      kpis: {
+        validatedPoints,
+        pendingPoints,
+        cancelledPoints,
+        ordersWithAdd,
+        confirmedOrders,
+        addRate,
+      },
+      rules: {
+        enabled: serialized.enabled,
+        method: serialized.method,
+        pointsPerTndAdded: serialized.pointsPerTndAdded,
+        quantityLevelPoints: levels,
+        extraUnitPoints: extra,
+        quantitySteps: quantitySteps(levels, extra),
+        hasProductOverrides: serialized.quantityProductOverrides.length > 0,
+        fixedPointsQuantityUpsell: serialized.fixedPointsQuantityUpsell,
+        fixedPointsCrossSell: serialized.fixedPointsCrossSell,
+        fixedPointsUpgrade: serialized.fixedPointsUpgrade,
+        productBonuses: bonuses.map((bonus) => ({
+          ...bonus,
+          title: bonus.productId ? (titles.get(bonus.productId) ?? null) : null,
+        })),
+        tndPerPoint: tnd,
+        validateOn: serialized.validateOn,
+      },
+      rows: rows.map((r) => {
+        const lines = (Array.isArray(r.order.lines) ? r.order.lines : []) as SellLine[]
+        return {
+          id: r.id,
+          orderId: r.orderId,
+          externalNumber: r.order.externalNumber,
+          orderStatus: r.order.status,
+          kind: r.kind,
+          addedValueTnd: Number(r.addedValueTnd),
+          points: Number(r.points),
+          status: r.status,
+          createdAt: r.createdAt.toISOString(),
+          validatedAt: r.validatedAt?.toISOString() ?? null,
+          ajout: describeLedgerAjout({
+            kind: r.kind,
+            addedValueTnd: Number(r.addedValueTnd),
+            meta: r.meta,
+            lines,
+          }),
+        }
+      }),
     }
   }
 

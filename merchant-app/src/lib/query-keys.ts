@@ -141,6 +141,9 @@ export const queryKeys = {
     /** Carrier zones + tariff for the address card. Fetched once per session. Not persisted. */
     geoCoverage: (scope: QueryScope, carrierAccountId: string) =>
       ['confirmation', ...scopePrefix(scope), 'geoCoverage', carrierAccountId] as const,
+    /** Agent « Mes points » ledger + period KPIs. */
+    upsellMe: (scope: QueryScope, params: Record<string, unknown>) =>
+      ['confirmation', ...scopePrefix(scope), 'upsellMe', params] as const,
   },
   dashboard: {
     overview: (scope: QueryScope, filters: Record<string, unknown>) =>

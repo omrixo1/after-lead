@@ -3037,9 +3037,13 @@ export function ConfirmationQueuePage() {
                   })}
                 </Link>
               ) : (
-                <span className={sessionStatChip}>
+                <Link
+                  to="/app/orders/mes-points"
+                  className={sessionStatChip}
+                  title={t('upsell.points.myPoints')}
+                >
                   {t('confirmationQueue.points.monthShort', { n: 0 })}
-                </span>
+                </Link>
               )}
               <button
                 type="button"

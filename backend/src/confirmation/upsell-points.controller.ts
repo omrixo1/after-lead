@@ -153,9 +153,14 @@ export class UpsellPointsController {
 
   @Get('me')
   @TenantRoles(...ALL)
-  async me(@Req() req: AuthedRequest) {
+  async me(
+    @Req() req: AuthedRequest,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('status') status?: string,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.points.myHistory(tenantId, req.user.sub)
+    return this.points.myHistory(tenantId, req.user.sub, { from, to, status })
   }
 
   @Get('me/summary')

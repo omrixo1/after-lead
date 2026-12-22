@@ -257,6 +257,18 @@
                   })) +
                   div('', flex + 'flex-wrap:wrap;gap:12px;margin-top:16px', px([64, 88, 72, 96, 80]))) +
                 div('p-g2', '', chart(240) + chart(240) + chart(240, 'grid-column:1/-1')))
+            } else if (path === '/app/orders/mes-points') {
+              body = div('', 'display:flex;flex-direction:column;gap:16px;padding:8px 16px 32px;max-width:960px;margin:0 auto;width:100%',
+                div('', flex + 'justify-content:space-between;align-items:flex-end;gap:12px',
+                  div('', '', bar('96px', 'p-v') + bar('240px', '', 'margin-top:8px;max-width:280px')) + pill(112)) +
+                div('p-card', 'padding:20px', bar('88px') + bar('120px', 'p-v', 'margin-top:12px') + bar('160px', '', 'margin-top:12px') + bar('140px', '', 'margin-top:8px')) +
+                div('p-g4', '', rep(4, function (i) {
+                  return div('p-card', 'padding:12px;min-height:96px', bar(W[i], '', 'max-width:120px') + bar('40px', 'p-v', 'margin-top:8px'))
+                })) +
+                div('p-card', 'padding:16px', bar('180px')) +
+                div('p-card', 'overflow:hidden',
+                  div('', flex + 'height:44px;gap:8px;padding:0 12px', pill(48) + pill(72) + pill(64) + pill(64)) +
+                  table(8, ['1fr', '88px', '1.2fr', '64px', '88px', '96px'], 44)))
             } else if (path === '/app/orders') {
               body = div('p-bs', flex + 'flex-shrink:0;height:48px;gap:24px;padding:0 20px',
                 bar('40px', '', 'margin-inline-start:8px') + bar('104px') +
