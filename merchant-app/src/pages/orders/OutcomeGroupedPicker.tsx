@@ -1,7 +1,6 @@
 /* i18n: all user-visible strings via t() */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Spinner } from '@afterlead/ui'
-import { Search } from 'lucide-react'
 
 import {
   OUTCOME_COLOR_GROUPS,
@@ -93,7 +92,6 @@ export function OutcomeGroupedPicker({
   className?: string
 }) {
   const { t } = useI18n()
-  const [query, setQuery] = useState('')
   const [panel, setPanel] = useState<PanelKind>('none')
   const [panelGroupId, setPanelGroupId] = useState<string | null>(null)
   const [disqReason, setDisqReason] = useState<(typeof DISQUALIFIED_REASONS)[number] | null>(null)
@@ -132,19 +130,7 @@ export function OutcomeGroupedPicker({
     return items
   }, [ruleByOutcome, rules, t])
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return flat
-    return flat.filter(
-      (it) =>
-        it.label.toLowerCase().includes(q) ||
-        it.outcome.toLowerCase().includes(q) ||
-        it.hint.toLowerCase().includes(q),
-    )
-  }, [flat, query])
-
-  const showSearch = flat.length > 10
-  const shortcutOutcomes = filtered.slice(0, 9)
+  const shortcutOutcomes = flat.slice(0, 9)
 
   useEffect(() => {
     if (panel === 'none') return
@@ -336,21 +322,8 @@ export function OutcomeGroupedPicker({
 
   return (
     <div className={cn('flex flex-col gap-1', className)}>
-      {showSearch ? (
-        <label className="relative mb-1 block">
-          <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('confirmationQueue.picker.search')}
-            className="h-9 w-full rounded-[10px] border-0 bg-[#F6F6F7] pe-3 ps-9 text-[12.5px] text-content-primary outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-white/5"
-          />
-        </label>
-      ) : null}
-
       {OUTCOME_COLOR_GROUPS.map((group) => {
-        const rows = filtered.filter((it) => it.groupId === group.id)
+        const rows = flat.filter((it) => it.groupId === group.id)
         if (rows.length === 0) return null
         const oddLast = rows.length % 2 === 1
         const showPanelHere = panel !== 'none' && panelGroupId === group.id

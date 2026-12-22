@@ -163,6 +163,7 @@ describe('DecisionPanel outcome picker', () => {
     expect(document.querySelector('[data-outcome="out_of_zone"]')).toBeNull()
     expect(document.querySelector('[data-outcome="product_unavailable"]')).toBeNull()
     expect(document.querySelector('[data-outcome="delivery_refuse"]')).toBeNull()
+    expect(document.querySelector('input[type="search"]')).toBeNull()
   })
 })
 
