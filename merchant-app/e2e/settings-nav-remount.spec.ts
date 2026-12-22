@@ -106,6 +106,9 @@ async function mockApi(page: Page) {
         })
       }
       if (path === '/shipping/settings') return json(route, { lotsEnabled: true })
+      if (path === '/orders/counts' || path.endsWith('/counts')) {
+        return json(route, { all: 0, returns: 0, byStatus: {}, byStage: {} })
+      }
       if (path.includes('/workflow') || path.includes('/stages')) return json(route, { stages: [] })
       if (path.includes('/boutiques') || path.includes('/sales-channels') || path.includes('/channels')) {
         return json(route, { items: [], boutiques: [], channels: [], connections: [] })

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import {
   AnimatedTabs,
@@ -431,11 +431,13 @@ export function HrLeavesPage() {
     queryKey: balancesKey ?? ['hr', 'leaveBalances', 'idle'],
     queryFn: () => adapter.listLeaveBalances(),
     enabled: Boolean(balancesKey && token),
+    placeholderData: keepPreviousData,
   })
   const requestsQuery = useQuery({
     queryKey: requestsKey ?? ['hr', 'leaveRequests', 'idle'],
     queryFn: () => adapter.listLeaveRequests(),
     enabled: Boolean(requestsKey && token),
+    placeholderData: keepPreviousData,
   })
   const typesQuery = useQuery({
     queryKey: typesKey ?? ['hr', 'leaveTypes', 'idle'],
@@ -466,6 +468,7 @@ export function HrLeavesPage() {
       : ['hr', 'holidays', 'idle'],
     queryFn: () => adapter.listPublicHolidays(calendarYear),
     enabled: Boolean(scope && token),
+    placeholderData: keepPreviousData,
   })
 
   const [sheetOpen, setSheetOpen] = useState(false)

@@ -35,6 +35,10 @@ describe('flowStepCount', () => {
   it('returns 0 without counts', () => {
     expect(flowStepCount(undefined, 'toConfirm')).toBe(0)
   })
+
+  it('returns 0 when the payload has no byStatus map', () => {
+    expect(flowStepCount({ all: 0, returns: 0 } as OrdersCountsResponse, 'toConfirm')).toBe(0)
+  })
 })
 
 describe('formatBadgeCount / badgeCount', () => {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Plus, Search, Users } from 'lucide-react'
 import {
   AnimatedTabs,
@@ -84,6 +84,7 @@ export function HrEmployeesPage() {
     queryKey: employeesKey ?? ['hr', 'employees', 'idle'],
     queryFn: () => adapter.listEmployees(),
     enabled: Boolean(employeesKey && token),
+    placeholderData: keepPreviousData,
   })
 
   const [sheetOpen, setSheetOpen] = useState(false)

@@ -23,7 +23,7 @@ export const ORDER_FLOW_STEPS = {
 export type OrderFlowStep = keyof typeof ORDER_FLOW_STEPS
 
 export function flowStepCount(counts: OrdersCountsResponse | null | undefined, step: OrderFlowStep): number {
-  if (!counts) return 0
+  if (!counts?.byStatus) return 0
   const statuses: readonly OrderStatusApi[] = ORDER_FLOW_STEPS[step]
   const total = statuses.reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0)
   // Held « livrer plus tard » orders wait for their release day, not for the warehouse.

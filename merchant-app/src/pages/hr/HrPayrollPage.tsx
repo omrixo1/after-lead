@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -821,6 +821,7 @@ function PayrollListEmbedded() {
     queryKey: runsKey ?? ['hr', 'payrollRuns', 'idle'],
     queryFn: () => adapter.listPayrollRuns(),
     enabled: Boolean(runsKey && token),
+    placeholderData: keepPreviousData,
   })
 
   const prepareMutation = useMutation({
