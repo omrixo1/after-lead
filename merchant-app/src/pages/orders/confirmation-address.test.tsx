@@ -74,9 +74,9 @@ function Card(props: {
 
 const $ = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
-/** Search « mars » in the place search and pick the first result with Enter. */
+/** Type a délégation (or localité) and pick the first result with Enter. */
 async function pickPlace(text: string) {
-  const input = $('address-search') as HTMLInputElement
+  const input = $('address-deleg-input') as HTMLInputElement
   act(() => input.focus())
   act(() => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, text)

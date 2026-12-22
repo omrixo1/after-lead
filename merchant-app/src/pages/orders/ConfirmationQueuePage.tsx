@@ -1294,7 +1294,7 @@ export function ConfirmationQueuePage() {
     currentAddress: draftAddressOf,
     flushAddressDraft: flushDraftOf,
   } = useConfirmationAddress(order)
-  /** Bumped by D / « Compléter l'adresse »: the address card opens on its place search. */
+  /** Bumped by D / « Compléter l'adresse »: the address card opens on the délégation combobox. */
   const [addressSearchRequest, setAddressSearchRequest] = useState(0)
   const focusAddressSearch = () => setAddressSearchRequest((n) => n + 1)
   /** « Changer de livreur » under « Confirmer » opens the carrier menu of the Livraison card. */

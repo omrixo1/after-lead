@@ -52,6 +52,7 @@ export const ADDRESS_I18N = {
     'address.search.none': 'Aucun lieu ne correspond',
     'address.search.covered': '{carrier} ✓ · {fee}',
     'address.search.outOfZone': 'Hors zone',
+    'address.search.everywhere': 'Chercher partout',
   },
   en: {
     'address.title': 'Delivery address',
@@ -102,6 +103,7 @@ export const ADDRESS_I18N = {
     'address.search.none': 'No place matches',
     'address.search.covered': '{carrier} ✓ · {fee}',
     'address.search.outOfZone': 'Out of zone',
+    'address.search.everywhere': 'Search everywhere',
   },
   ar: {
     'address.title': 'عنوان التسليم',
@@ -152,5 +154,6 @@ export const ADDRESS_I18N = {
     'address.search.none': 'لا يوجد مكان مطابق',
     'address.search.covered': '{carrier} ✓ · {fee}',
     'address.search.outOfZone': 'خارج منطقة التغطية',
+    'address.search.everywhere': 'ابحث في كل مكان',
   },
 } as const

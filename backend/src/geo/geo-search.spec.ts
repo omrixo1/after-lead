@@ -1,6 +1,6 @@
 import { TN_DELEGATIONS, matchDelegation } from '@afterlead/shared'
 
-import { geoIndex, searchGeo, type GeoPlace } from './geo-search'
+import { geoIndex, guessDeliveryZone, searchDelegations, searchGeo, type GeoPlace } from './geo-search'
 import { TN_LOCALITIES } from './tn-localities-data'
 
 const label = (p: GeoPlace) => [p.locality, p.delegation, p.governorate, p.zip].filter(Boolean).join(' · ')
@@ -67,6 +67,23 @@ describe('geo search', () => {
     })
     expect(searchGeo('بن عروس المروج 4', { mode: 'guess' })[0]).toMatchObject({ delegation: 'El Mourouj', governorate: 'Ben Arous' })
     expect(searchGeo('2ème étage, près de la pharmacie', { mode: 'guess' })).toEqual([])
+  })
+
+  it('guessDeliveryZone prefills only a confident gouvernorat + délégation', () => {
+    expect(guessDeliveryZone('Tunis, menzah 6 près de la pharmacie')).toEqual({
+      governorate: 'Ariana',
+      delegation: 'Ariana Médina',
+    })
+    expect(guessDeliveryZone('Sidi Bouzid Est')).toEqual({ governorate: 'Sidi Bouzid', delegation: 'Sidi Bouzid Est' })
+    expect(guessDeliveryZone('ezzouhour')).toBeNull()
+    expect(guessDeliveryZone('tunis')).toBeNull()
+    expect(guessDeliveryZone('cité 2')).toBeNull()
+  })
+
+  it('searchDelegations matches aliases and localité names, and can filter by gouvernorat', () => {
+    expect(searchDelegations('manzah')[0]).toMatchObject({ name: 'El Menzah', governorate: 'Tunis' })
+    expect(searchDelegations('marsa safsaf')[0]).toMatchObject({ name: 'La Marsa', governorate: 'Tunis' })
+    expect(searchDelegations('menzah', { governorate: 'Tunis' }).every((d) => d.governorate === 'Tunis')).toBe(true)
   })
 
   it('answers in well under 100 ms once the index is built', () => {

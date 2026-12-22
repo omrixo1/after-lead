@@ -4,6 +4,11 @@ import type { GeoPlace } from '@/lib/geo-api'
 
 export type ClientGeo = {
   searchGeo: (q: string, opts?: { limit?: number; mode?: 'typed' | 'guess' }) => GeoPlace[]
+  searchDelegations: (
+    q: string,
+    opts?: { governorate?: string | null; limit?: number },
+  ) => Array<{ name: string; ar: string; governorate: string; matchedLocality: string | null }>
+  guessDeliveryZone: (q: string) => { governorate: string; delegation: string } | null
   localitiesOf: (
     governorate: string,
     delegation: string,
@@ -23,7 +28,12 @@ export function loadClientGeo(): Promise<ClientGeo> {
   if (!pending) {
     pending = import('./client-geo-bundle').then((m) => {
       m.geoIndex()
-      cached = { searchGeo: m.searchGeo, localitiesOf: m.localitiesOf }
+      cached = {
+        searchGeo: m.searchGeo,
+        searchDelegations: m.searchDelegations,
+        guessDeliveryZone: m.guessDeliveryZone,
+        localitiesOf: m.localitiesOf,
+      }
       return cached
     })
   }

@@ -20,7 +20,7 @@ import { loadClientGeo } from '@/lib/load-client-geo'
 import { ConfirmationAddressCard } from './ConfirmationAddressCard'
 import { EMPTY_ADDRESS } from './address-model'
 
-describe('address search timing', () => {
+describe('délégation search timing', () => {
   it('keystroke to results stays under 50 ms once the reference chunk is loaded', async () => {
     await loadClientGeo()
     const host = document.createElement('div')
@@ -38,7 +38,8 @@ describe('address search timing', () => {
         </QueryClientProvider>,
       )
     })
-    const input = document.querySelector<HTMLInputElement>('[data-testid="address-search"]')!
+    const input = document.querySelector<HTMLInputElement>('[data-testid="address-deleg-input"]')!
+    act(() => input.focus())
     const queries = ['me', 'men', 'menz', 'menzah', 'la marsa', '2091']
     const times: number[] = []
     for (const q of queries) {
@@ -47,12 +48,11 @@ describe('address search timing', () => {
         Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, q)
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
-      const options = document.querySelectorAll('[data-testid="address-search-option"]')
+      const options = document.querySelectorAll('[data-testid="address-deleg-option"]')
       times.push(performance.now() - t0)
-      expect(options.length).toBeGreaterThan(0)
+      if (q !== '2091') expect(options.length).toBeGreaterThan(0)
     }
     const overlay = document.querySelector('[data-testid="address-search-overlay"]')
-    // happy-dom has no layout engine: a 0/0 pair still proves the overlay is portaled out of the card.
     expect(overlay).not.toBeNull()
     expect(overlay!.parentElement).toBe(document.body)
     expect(Math.max(...times)).toBeLessThan(50)

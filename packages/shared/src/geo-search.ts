@@ -1,5 +1,5 @@
 import { governorateLabel } from './governorates.js'
-import { TN_DELEGATIONS } from './tn-delegations.js'
+import { canonicalGovernorate, TN_DELEGATIONS } from './tn-delegations.js'
 
 import { applyGeoAliases } from './geo-aliases.js'
 import { GEO_STOPWORDS, geoSkeleton, geoTokens, nameTokenVariants, withoutFusedArticle } from './geo-normalize.js'
@@ -201,15 +201,11 @@ function guessScore(e: Entry, qs: Tok[], zips: Set<string>): number {
 
 const placeKey = (p: GeoPlace) => `${p.kind}|${p.governorate}|${p.delegation ?? ''}|${(p.locality ?? '').toLowerCase()}|${p.zip ?? ''}`
 
-/**
- * Search the Tunisian places. `typed`: what the agent types in the address search (prefixes, every word must match).
- * `guess`: the customer's raw address, best (most specific) place first.
- */
-export function searchGeo(q: string, opts: { limit?: number; mode?: 'typed' | 'guess' } = {}): GeoPlace[] {
-  const limit = Math.min(Math.max(opts.limit ?? 8, 1), 20)
+export type GeoHit = { place: GeoPlace; score: number }
+
+function scoredPlaces(q: string, mode: 'typed' | 'guess'): GeoHit[] {
   const qs = queryToks(q)
   if (!qs.length) return []
-  const mode = opts.mode ?? 'typed'
   const zips = new Set(geoTokens(q).filter((t) => /^\d{4}$/.test(t)))
   const scored: Array<{ e: Entry; s: number }> = []
   for (const e of geoIndex()) {
@@ -218,15 +214,138 @@ export function searchGeo(q: string, opts: { limit?: number; mode?: 'typed' | 'g
   }
   scored.sort((a, b) => b.s - a.s || a.e.len - b.e.len)
   const seen = new Set<string>()
-  const out: GeoPlace[] = []
-  for (const { e } of scored) {
+  const out: GeoHit[] = []
+  for (const { e, s } of scored) {
     const k = placeKey(e.place)
     if (seen.has(k)) continue
     seen.add(k)
-    out.push(e.place)
-    if (out.length >= limit) break
+    out.push({ place: e.place, score: s })
   }
   return out
+}
+
+/**
+ * Search the Tunisian places. `typed`: what the agent types in the address search (prefixes, every word must match).
+ * `guess`: the customer's raw address, best (most specific) place first.
+ */
+export function searchGeo(q: string, opts: { limit?: number; mode?: 'typed' | 'guess' } = {}): GeoPlace[] {
+  const limit = Math.min(Math.max(opts.limit ?? 8, 1), 20)
+  return scoredPlaces(q, opts.mode ?? 'typed')
+    .slice(0, limit)
+    .map((h) => h.place)
+}
+
+/** Same ranking as {@link searchGeo}, with scores (guess confidence, délégation grouping). */
+export function searchGeoScored(q: string, opts: { limit?: number; mode?: 'typed' | 'guess' } = {}): GeoHit[] {
+  const limit = Math.min(Math.max(opts.limit ?? 8, 1), 40)
+  return scoredPlaces(q, opts.mode ?? 'typed').slice(0, limit)
+}
+
+export type DelegationHit = {
+  name: string
+  ar: string
+  governorate: string
+  /** Localité that matched the query, when the hit is not the délégation's own name. */
+  matchedLocality: string | null
+}
+
+function allDelegations(): DelegationHit[] {
+  const out: DelegationHit[] = []
+  for (const gov of Object.keys(TN_DELEGATIONS)) {
+    for (const [name, ar] of TN_DELEGATIONS[gov]) {
+      out.push({ name, ar, governorate: gov, matchedLocality: null })
+    }
+  }
+  return out
+}
+
+/**
+ * Délégations matching a typed query: accent / alias insensitive, and a localité name returns its délégation.
+ * Empty query lists the pool (one gouvernorat, or every délégation).
+ */
+export function searchDelegations(
+  q: string,
+  opts: { governorate?: string | null; limit?: number } = {},
+): DelegationHit[] {
+  const govFilter = canonicalGovernorate(opts.governorate)
+  const limit = opts.limit ?? 12
+  const query = q.trim()
+  if (!query) {
+    const pool = allDelegations().filter((d) => !govFilter || d.governorate === govFilter)
+    return pool
+  }
+  const best = new Map<string, DelegationHit & { score: number; kind: GeoPlaceKind }>()
+  for (const { place, score } of scoredPlaces(query, 'typed')) {
+    if (!place.delegation) continue
+    if (govFilter && place.governorate !== govFilter) continue
+    const key = `${place.governorate}|${place.delegation}`
+    const prev = best.get(key)
+    const prefer =
+      !prev ||
+      score > prev.score ||
+      (score === prev.score && place.kind === 'delegation' && prev.kind !== 'delegation')
+    if (!prefer) continue
+    best.set(key, {
+      name: place.delegation,
+      ar: place.delegationAr ?? place.delegation,
+      governorate: place.governorate,
+      matchedLocality: place.kind === 'locality' ? place.locality : null,
+      score,
+      kind: place.kind,
+    })
+  }
+  return [...best.values()]
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+    .slice(0, Math.max(limit, 1))
+    .map(({ score: _s, kind: _k, ...hit }) => hit)
+}
+
+function queryIsGeneric(q: string): boolean {
+  const qs = queryToks(q)
+  return qs.length > 0 && qs.every((t) => GENERIC.has(t.t) || /^\d+$/.test(t.t))
+}
+
+function foldedIncludesName(q: string, name: string | null | undefined): boolean {
+  if (!name) return false
+  const n = foldName(name)
+  if (!n) return false
+  const hay = ` ${foldName(q)} `
+  return hay.includes(` ${n} `)
+}
+
+function foldName(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Confident gouvernorat + délégation from the customer's free text.
+ * Null when the best guess is only a gouvernorat, the query is generic, or two délégations score too close.
+ */
+export function guessDeliveryZone(q: string): { governorate: string; delegation: string } | null {
+  if (queryIsGeneric(q)) return null
+  const hits = scoredPlaces(q, 'guess').slice(0, 12)
+  if (!hits.length) return null
+  const top = hits[0]
+  if (!top.place.delegation || top.score < 3) return null
+  const key = `${top.place.governorate}|${top.place.delegation}`
+  const rival = hits.find(
+    (h) => h.place.delegation && `${h.place.governorate}|${h.place.delegation}` !== key,
+  )
+  const named =
+    foldedIncludesName(q, top.place.delegation) || foldedIncludesName(q, top.place.locality)
+  if (rival) {
+    const clear = top.score >= rival.score + 1.2 || top.score >= rival.score * 1.18
+    const namedLead = named && top.score >= rival.score + 0.8
+    if (!clear && !namedLead) return null
+  }
+  return { governorate: top.place.governorate, delegation: top.place.delegation }
 }
 
 /** Localités of one délégation of the reference list (empty when the pair is unknown). */

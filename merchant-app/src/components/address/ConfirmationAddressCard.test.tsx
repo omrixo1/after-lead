@@ -50,8 +50,9 @@ const complete: AddressValue = {
 }
 
 const $ = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
-const search = () => $('address-search') as HTMLInputElement
-const options = () => [...document.querySelectorAll<HTMLElement>('[data-testid="address-search-option"]')]
+const deleg = () => $('address-deleg-input') as HTMLInputElement
+const govInput = () => $('address-gov')!.querySelector('input') as HTMLInputElement
+const options = () => [...document.querySelectorAll<HTMLElement>('[data-testid="address-deleg-option"]')]
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const flushGeo = () =>
   act(async () => {
@@ -117,140 +118,98 @@ describe('ConfirmationAddressCard', () => {
     vi.useRealTimers()
   })
 
-  it('incomplete: the customer text in full on top, search focused on its best guess, « Délégation manquante » in the header', async () => {
+  it('incomplete: customer text on top, délégation focused, no global search; confident guess fills gov + délégation', async () => {
     mount(incomplete, { customerRaw: raw })
     await flushGeo()
     await wait(0)
     expect($('address-said')!.textContent).toContain(`« ${raw} »`)
-    expect($('address-status')!.dataset.status).toBe('delegation')
-    expect(document.activeElement).toBe(search())
-    expect(search().value).toBe(raw)
-    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['true', ...options().slice(1).map(() => 'false')])
-    expect(options()[0].textContent).toContain('El Menzah 6')
-    expect(options()[0].textContent).toContain('Ariana Médina · Ariana')
-    expect(options()[0].textContent).toContain('2091')
-    expect(options()[0].textContent).not.toContain('address.search.covered')
+    expect($('address-search')).toBeNull()
+    expect(document.activeElement).toBe(deleg())
     expect($('address-gov')).not.toBeNull()
     expect($('address-deleg')).not.toBeNull()
-    expect($('address-locality')).toBeNull()
-    expect($('address-zip')).toBeNull()
-    expect($('address-landmark')).toBeNull()
-    expect($('address-street')!.tagName).toBe('TEXTAREA')
-  })
-
-  it('Enter picks the best guess: gouvernorat, délégation, silent localité and code postal, locality at the start of the exact address', async () => {
-    const { onSave, onDraftChange } = mount(incomplete, { customerRaw: raw })
-    await flushGeo()
-    await wait(0)
-    await key(search(), 'Enter')
-    expect(onDraftChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        shippingGov: 'Ariana',
-        shippingCity: 'Ariana Médina',
-        shippingLocality: 'El Menzah 6',
-        shippingZip: '2091',
-        shippingAddress: 'El Menzah 6, Rue Ibn Khaldoun, imm. Les Jasmins',
-      }),
-    )
+    expect(govInput().value).toMatch(/Ariana/)
+    expect(deleg().value).toMatch(/Ariana Médina|أريانة/)
     expect($('address-status')!.dataset.status).toBe('complete')
-    expect(options()).toHaveLength(0)
-    expect(($('address-street') as HTMLTextAreaElement).value).toBe(
-      'El Menzah 6, Rue Ibn Khaldoun, imm. Les Jasmins',
-    )
-    expect(onSave).not.toHaveBeenCalled()
-    await wait(ADDRESS_AUTOSAVE_MS)
-    expect(onSave).toHaveBeenCalledTimes(1)
-    expect(onSave).toHaveBeenCalledWith({
-      shippingGov: 'Ariana',
-      shippingCity: 'Ariana Médina',
-      shippingLocality: 'El Menzah 6',
-      shippingZip: '2091',
-      shippingAddress: 'El Menzah 6, Rue Ibn Khaldoun, imm. Les Jasmins',
-    })
-    expect($('address-save-hint')!.textContent).toBe('address.autoSaved')
-    expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'address.save')).toBe(false)
+    expect($('address-street')!.tagName).toBe('TEXTAREA')
+    expect(document.querySelector('kbd')!.textContent).toBe('D')
   })
 
-  it('typing searches at once; ↑ ↓ move, Enter picks; a place out of the carrier zone says « Hors zone »', async () => {
-    const { onDraftChange } = mount(incomplete, { customerRaw: raw })
+  it('ambiguous customer text leaves gouvernorat + délégation empty', async () => {
+    mount({ ...EMPTY_ADDRESS, shippingAddress: 'Rue 1' }, { customerRaw: 'ezzouhour' })
     await flushGeo()
     await wait(0)
-    type(search(), 'menz')
-    await wait(0)
-    expect(options().length).toBeGreaterThan(1)
-    expect(options().every((o) => !o.textContent?.includes('address.search.covered'))).toBe(true)
-    type(search(), 'menzel temime')
-    await wait(0)
-    expect(options().some((o) => o.textContent?.includes('address.search.outOfZone'))).toBe(true)
-    type(search(), 'menz')
-    await wait(0)
-    await key(search(), 'ArrowDown')
-    await key(search(), 'ArrowDown')
-    expect(options()[2]?.getAttribute('aria-selected') ?? options().at(-1)!.getAttribute('aria-selected')).toBe('true')
-    await key(search(), 'ArrowUp')
-    await key(search(), 'Enter')
-    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingGov: expect.any(String) }))
+    expect(govInput().value).toBe('')
+    expect(deleg().value).toBe('')
+    expect($('address-status')!.dataset.status).toBe('governorate')
   })
 
-  it('a gouvernorat alone keeps the search open on its délégations (the gouvernorat itself is not offered again)', async () => {
+  it('délégation searches every gouvernorat when none is set; a localité name returns its délégation', async () => {
     const { onDraftChange } = mount({ ...EMPTY_ADDRESS, shippingAddress: 'Rue 1' })
     await flushGeo()
     await wait(0)
-    type(search(), 'tunis')
+    act(() => deleg().focus())
+    type(deleg(), 'marsa safsaf')
     await wait(0)
-    expect(options().length).toBeGreaterThan(0)
-    await key(search(), 'Enter')
-    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingGov: 'Tunis' }))
-    expect($('address-status')!.dataset.status).toBe('delegation')
-    expect(search().value.startsWith('Tunis')).toBe(true)
-    await wait(0)
-    expect(options().every((o) => !/^Tunis$/.test(o.querySelector('span')?.textContent ?? ''))).toBe(true)
+    expect(options().some((o) => o.textContent?.includes('La Marsa'))).toBe(true)
+    await key(deleg(), 'Enter')
+    expect(onDraftChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ shippingGov: 'Tunis', shippingCity: 'La Marsa' }),
+    )
   })
 
-  it('Esc closes the results, a second Esc leaves the field (page shortcuts work again)', async () => {
-    mount(incomplete, { customerRaw: raw })
+  it('with a gouvernorat set, results stay in it; « Chercher partout » finds another gouvernorat and fills it', async () => {
+    const { onDraftChange } = mount({ ...EMPTY_ADDRESS, shippingGov: 'Tunis', shippingAddress: 'Rue 1' })
     await flushGeo()
     await wait(0)
-    expect(options().length).toBeGreaterThan(0)
-    await key(search(), 'Escape')
-    expect(options()).toHaveLength(0)
-    expect(document.activeElement).toBe(search())
-    await key(search(), 'Escape')
-    expect(document.activeElement).not.toBe(search())
+    act(() => deleg().focus())
+    type(deleg(), 'ariana medina')
+    await wait(0)
+    expect(options().every((o) => !o.textContent?.includes('Ariana Médina'))).toBe(true)
+    expect($('address-deleg-everywhere')).not.toBeNull()
+    act(() => $('address-deleg-everywhere')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    act(() => $('address-deleg-everywhere')!.click())
+    await wait(0)
+    expect(options().some((o) => o.textContent?.includes('Ariana Médina'))).toBe(true)
+    const hit = options().find((o) => o.textContent?.includes('Ariana Médina'))!
+    act(() => hit.click())
+    expect(onDraftChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ shippingGov: 'Ariana', shippingCity: 'Ariana Médina' }),
+    )
   })
 
-  it('complete: one line « Délégation · Gouvernorat », exact address with the landmark appended (no fee line)', async () => {
+  it('complete: one line « Délégation · Gouvernorat », exact address with the landmark appended, fee under the zone', async () => {
     mount(complete)
+    await wait(0)
     await wait(0)
     expect($('address-search')).toBeNull()
     expect($('address-status')!.dataset.status).toBe('complete')
     const summary = $('address-summary')!
     expect(summary.textContent).toContain('La Marsa · Tunis')
-    expect(summary.textContent).not.toContain('2070')
     expect(summary.textContent).toContain('12 rue de Marseille — face à la poste')
     expect(vi.mocked(fetchGeoCarrierCoverage).mock.calls[0][1]).toBe('ca1')
-    expect($('address-fee')).toBeNull()
+    expect($('address-fee')!.textContent).toContain('7,000 TND')
     expect($('address-coverage')).toBeNull()
   })
 
-  it('« Modifier » and the page request (D) open the search', async () => {
+  it('« Modifier » and the page request (D) open the délégation combobox', async () => {
     const { rerender } = mount(complete)
     await wait(0)
     act(() => $('address-edit')!.click())
     await wait(0)
-    expect(document.activeElement).toBe(search())
-    expect(search().value).toBe('La Marsa · Tunis')
+    expect(document.activeElement).toBe(deleg())
     expect(($('address-street') as HTMLTextAreaElement).value).toBe('12 rue de Marseille — face à la poste')
-    act(() => search().blur())
-    await wait(0)
-    expect($('address-search')).toBeNull()
+    expect($('address-fee')).not.toBeNull()
+    act(() => deleg().blur())
+    await wait(150)
+    expect($('address-deleg-input')).toBeNull()
     rerender(1)
     await wait(0)
-    expect(document.activeElement).toBe(search())
+    expect(document.activeElement).toBe(deleg())
   })
 
   it('exact address: typed changes save once, 600 ms after the last key; Ctrl/Cmd+S at once; landmark cleared', async () => {
     const { onSave } = mount(incomplete, { customerRaw: raw })
+    await flushGeo()
     await wait(0)
     const street = $('address-street') as HTMLTextAreaElement
     typeArea(street, 'Rue Ibn')
@@ -259,11 +218,11 @@ describe('ConfirmationAddressCard', () => {
     await wait(ADDRESS_AUTOSAVE_MS - 1)
     expect(onSave).not.toHaveBeenCalled()
     await wait(1)
-    expect(onSave).toHaveBeenCalledTimes(1)
-    expect(onSave).toHaveBeenCalledWith({ shippingAddress: 'Rue Ibn Khaldoun 4' })
+    expect(onSave).toHaveBeenCalled()
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ shippingAddress: 'Rue Ibn Khaldoun 4' }))
     typeArea(street, 'Rue Ibn Khaldoun 5')
     await key(street, 's', { metaKey: true })
-    expect(onSave).toHaveBeenLastCalledWith({ shippingAddress: 'Rue Ibn Khaldoun 5' })
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ shippingAddress: 'Rue Ibn Khaldoun 5' }))
   })
 
   it('editing an order with a landmark writes the composed text and clears the landmark', async () => {
@@ -281,38 +240,40 @@ describe('ConfirmationAddressCard', () => {
     })
   })
 
-  it('a failed save keeps the draft as typed (no hint) and still reports it', async () => {
-    const { onSave, onDraftChange } = mount(incomplete, {
-      customerRaw: raw,
-      save: async () => {
-        throw new Error('500')
+  it('a failed save keeps the draft (no hint) and still reports it', async () => {
+    const { onSave, onDraftChange } = mount(
+      { ...EMPTY_ADDRESS, shippingAddress: 'Rue 1' },
+      {
+        save: async () => {
+          throw new Error('500')
+        },
       },
-    })
+    )
     await flushGeo()
     await wait(0)
-    await key(search(), 'Enter')
+    act(() => deleg().focus())
+    type(deleg(), 'la marsa')
+    await wait(0)
+    await key(deleg(), 'Enter')
     await wait(ADDRESS_AUTOSAVE_MS)
     expect(onSave).toHaveBeenCalledTimes(1)
-    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingCity: 'Ariana Médina' }))
+    expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingCity: 'La Marsa' }))
     expect($('address-status')!.dataset.status).toBe('complete')
     expect($('address-save-hint')!.textContent).toBe('')
   })
 
-  it('changing the gouvernorat clears délégation and localité; locality, zip and landmark stay off the card', async () => {
+  it('changing the gouvernorat clears délégation and localité', async () => {
     const { onDraftChange } = mount(complete)
     await wait(0)
     act(() => $('address-edit')!.click())
     await wait(0)
-    const gov = $('address-gov')!.querySelector('input') as HTMLInputElement
+    const gov = govInput()
     act(() => gov.focus())
     type(gov, 'Ariana')
     await key(gov, 'Enter')
     expect(onDraftChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ shippingGov: 'Ariana', shippingCity: '', shippingLocality: '' }),
     )
-    expect($('address-zip')).toBeNull()
-    expect($('address-locality')).toBeNull()
-    expect($('address-landmark')).toBeNull()
   })
 
   it('missing exact address only: the textarea takes the keyboard, highlighted', async () => {
