@@ -22,7 +22,6 @@ import {
   RefreshCw,
   Pencil,
   UserRound,
-  SkipForward,
   Square,
   Users,
   Volume2,
@@ -37,6 +36,7 @@ import {
   OutcomeGroupedPicker,
   outcomeShortcutMap,
 } from '@/pages/orders/OutcomeGroupedPicker'
+import { isCallOutcomeEnabled } from '@/lib/call-outcome-groups'
 
 import {
   hasOpenAlPop,
@@ -104,7 +104,6 @@ import {
   markUpsellOfferProposed,
   readPendingOutcomes,
   resumeConfirmationSession,
-  skipConfirmationOrder,
   submitRecallOutcome,
   startConfirmationSession,
   startConfirmationTabPresence,
@@ -644,7 +643,6 @@ export function DecisionPanel(props: {
   ) => void
   onRecallOutcome: (outcome: RecallOutcome, date?: string) => void
   onRecallChip: (chip: (typeof RECALL_CHIPS)[number]) => void
-  onSkip: () => void
   onEdit: () => void
   onCopyPhone: () => void
   attemptCount: number
@@ -1102,28 +1100,16 @@ export function DecisionPanel(props: {
         )}
 
         <div className="my-3 h-px shrink-0 bg-surface-border-subtle dark:bg-white/[0.06]" />
-        <div className="grid grid-cols-2 gap-[10px]">
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={props.onSkip}
-            className="inline-flex h-[44px] items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action text-content-secondary hover:bg-surface-hover disabled:opacity-50"
-          >
-            <SkipForward className="size-[18px]" />
-            {t('confirmationQueue.skip')}
-            <OutcomeHint>P</OutcomeHint>
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={props.onEdit}
-            className="inline-flex h-[44px] items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action text-content-secondary hover:bg-surface-hover disabled:opacity-50"
-          >
-            <Pencil className="size-[18px] shrink-0" />
-            {t('common.edit')}
-            <OutcomeHint>M</OutcomeHint>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={props.onEdit}
+          className="inline-flex h-[44px] w-full items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action text-content-secondary hover:bg-surface-hover disabled:opacity-50"
+        >
+          <Pencil className="size-[18px] shrink-0" />
+          {t('common.edit')}
+          <OutcomeHint>M</OutcomeHint>
+        </button>
       </section>
 
       <CallHistoryCard order={order} />
@@ -2186,16 +2172,6 @@ export function ConfirmationQueuePage() {
     })()
   }
 
-  async function onSkip() {
-    await run(async () => {
-      if (order) rejectBlockRef.current.delete(order.id)
-      setOutcomeReject(null)
-      const res = await skipConfirmationOrder(token!)
-      applyNextPayload(res)
-      void refreshSession()
-    })
-  }
-
   /** « Rappel avant envoi »: OK, envoyer / Décaler la date / Annuler, then the next card. */
   async function onRecallOutcome(outcome: RecallOutcome, date?: string) {
     if (!token || !order) return
@@ -2712,13 +2688,9 @@ export function ConfirmationQueuePage() {
       if (inField || !order || state?.state !== 'ACTIVE' || busy) return
       // « Livrer plus tard » panel: its own keys (1–5, Entrée).
       if (chipPanel === 'schedule' && (/^[0-9]$/.test(e.key) || e.key === 'Enter')) return
-      // « Rappel avant envoi »: only its three actions (on the card), Passer and the phone copy.
+      // « Rappel avant envoi »: only its three actions (on the card) and the phone copy.
       if (order.recallTask) {
-        const key = e.key.toLowerCase()
-        if (key === 'p') {
-          e.preventDefault()
-          void onSkip()
-        } else if (e.code === 'Space') {
+        if (e.code === 'Space') {
           e.preventDefault()
           copyPhone()
         }
@@ -2747,7 +2719,7 @@ export function ConfirmationQueuePage() {
           if (outcome === 'recall') {
             setRecallMenuOpen(true)
             setChipPanel('none')
-          } else if (outcome) {
+          } else if (outcome && isCallOutcomeEnabled(outcome, rules)) {
             void onOutcome(outcome as CallOutcome)
           }
         }
@@ -2793,19 +2765,24 @@ export function ConfirmationQueuePage() {
         setChipPanel((v) => (v === 'cancel' ? 'none' : 'cancel'))
       } else if (k === 'h') {
         e.preventDefault()
-        void onOutcome('hesitant')
+        const rules =
+          confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
+        if (isCallOutcomeEnabled('hesitant', rules)) void onOutcome('hesitant')
       } else if (k === 'n') {
         e.preventDefault()
-        void onOutcome('no_answer')
+        const rules =
+          confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
+        if (isCallOutcomeEnabled('no_answer', rules)) void onOutcome('no_answer')
       } else if (k === 'o') {
         e.preventDefault()
-        void onOutcome('busy')
+        const rules =
+          confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
+        if (isCallOutcomeEnabled('busy', rules)) void onOutcome('busy')
       } else if (k === 'e') {
         e.preventDefault()
-        void onOutcome('phone_off')
-      } else if (k === 'p') {
-        e.preventDefault()
-        void onSkip()
+        const rules =
+          confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
+        if (isCallOutcomeEnabled('phone_off', rules)) void onOutcome('phone_off')
       } else if (k === 'm') {
         e.preventDefault()
         openEdit(false)
@@ -3302,15 +3279,6 @@ export function ConfirmationQueuePage() {
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void onSkip()}
-                  >
-                    {t('confirmationQueue.outcomeRejectedSkip')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
                     variant="ghost"
                     onClick={() =>
                       openBugReport({
@@ -3649,7 +3617,6 @@ export function ConfirmationQueuePage() {
               onOutcome={(outcome, extra) => void onOutcome(outcome, extra)}
               onRecallChip={fireRecallChip}
               onRecallOutcome={(outcome, date) => void onRecallOutcome(outcome, date)}
-              onSkip={() => void onSkip()}
               onEdit={() => openEdit(false)}
               onCopyPhone={copyPhone}
               attemptCount={order.attemptCount}
@@ -3809,7 +3776,6 @@ export function ConfirmationQueuePage() {
                 onOutcome={(outcome, extra) => void onOutcome(outcome, extra)}
                 onRecallChip={fireRecallChip}
                 onRecallOutcome={(outcome, date) => void onRecallOutcome(outcome, date)}
-                onSkip={() => void onSkip()}
                 onEdit={() => openEdit(false)}
                 onCopyPhone={copyPhone}
                 attemptCount={order.attemptCount}
@@ -3908,8 +3874,8 @@ export function ConfirmationQueuePage() {
               <li><kbd className="font-mono">O</kbd> — {t('confirmationQueue.outcome.busy')}</li>
               <li><kbd className="font-mono">E</kbd> — {t('confirmationQueue.outcome.phoneOff')}</li>
               <li><kbd className="font-mono">A</kbd> — {t('confirmationQueue.help.cancel')}</li>
-              <li><kbd className="font-mono">P</kbd> — {t('confirmationQueue.skip')}</li>
               <li><kbd className="font-mono">M</kbd> — {t('confirmationQueue.edit.title')}</li>
+              <li><kbd className="font-mono">1</kbd>–<kbd className="font-mono">9</kbd> — {t('confirmationQueue.help.pickOutcome')}</li>
               <li><kbd className="font-mono">1</kbd>–<kbd className="font-mono">7</kbd> — {t('confirmationQueue.help.pick')}</li>
               <li><kbd className="font-mono">{t('confirmationQueue.help.escKey')}</kbd> — {t('confirmationQueue.help.closeChips')}</li>
               <li><kbd className="font-mono">{t('confirmationQueue.help.spaceKey')}</kbd> — {t('confirmationQueue.help.copyPhone')}</li>

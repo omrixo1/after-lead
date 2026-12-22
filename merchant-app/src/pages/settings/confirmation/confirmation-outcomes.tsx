@@ -21,6 +21,7 @@ import {
   OUTCOME_GROUP_TONE_CLASS,
   OUTCOME_STYLE,
   OUTCOME_STYLE_PICKER_KEYS,
+  isCallOutcomeEnabled,
   normalizeOutcomeKey,
   outcomeStyle,
 } from '@/lib/call-outcome-groups'
@@ -58,21 +59,26 @@ export function OutcomeSummaryRow({
   sentence,
   disabled,
   onEdit,
+  onToggle,
 }: {
   rule: CallOutcomeRule
   customized: boolean
   sentence: string
   disabled: boolean
   onEdit: () => void
+  onToggle?: (enabled: boolean) => void
 }) {
   const { t } = useI18n()
   const style = outcomeStyle(rule.outcome, rule)
   const Icon = rule.outcome === 'confirmed' ? CheckCircle2 : style.icon
+  const enabled = isCallOutcomeEnabled(rule.outcome, [rule])
+  const canToggle = Boolean(onToggle) && rule.outcome !== 'confirmed'
   return (
     <div
       className={cn(
         'flex min-h-14 items-center gap-3 border-b border-neutral-100 px-3 py-2 last:border-b-0 dark:border-white/[0.06]',
         !disabled && 'cursor-pointer transition-colors hover:bg-neutral-50 dark:hover:bg-white/[0.03]',
+        !enabled && 'opacity-70',
       )}
       onClick={disabled ? undefined : onEdit}
     >
@@ -96,6 +102,11 @@ export function OutcomeSummaryRow({
             {t('settings.outcomes.customized')}
           </span>
         ) : null}
+        {!enabled ? (
+          <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+            {t('settings.outcomes.disabled')}
+          </span>
+        ) : null}
       </span>
       <TooltipProvider delayDuration={200}>
         <Tooltip>
@@ -114,6 +125,21 @@ export function OutcomeSummaryRow({
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
+      {canToggle ? (
+        <span
+          className="shrink-0"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Switch
+            size="sm"
+            checked={enabled}
+            disabled={disabled}
+            aria-label={t('settings.outcomes.enabledAria')}
+            onCheckedChange={(next) => onToggle?.(next === true)}
+          />
+        </span>
+      ) : null}
       <Button
         type="button"
         variant="secondary"
@@ -535,6 +561,7 @@ export function OutcomesList({
   canManage,
   onResetAll,
   onEdit,
+  onToggle,
 }: {
   rules: CallOutcomeRule[]
   defaults: CallOutcomeRule[] | undefined
@@ -543,6 +570,7 @@ export function OutcomesList({
   canManage: boolean
   onResetAll: () => void
   onEdit: (index: number) => void
+  onToggle: (index: number, enabled: boolean) => void
 }) {
   const { t } = useI18n()
   const stageLabel = useStageLabel()
@@ -593,6 +621,7 @@ export function OutcomesList({
                   )}
                   disabled={!canManage}
                   onEdit={() => onEdit(index)}
+                  onToggle={(enabled) => onToggle(index, enabled)}
                 />
               ))}
             </div>
@@ -622,6 +651,7 @@ export function OutcomesList({
                   )}
                   disabled={!canManage}
                   onEdit={() => onEdit(index)}
+                  onToggle={(enabled) => onToggle(index, enabled)}
                 />
               ))}
           </div>

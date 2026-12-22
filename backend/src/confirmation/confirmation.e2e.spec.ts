@@ -772,20 +772,41 @@ describe('Confirmation queue', () => {
     expect((ok.body.attempts as unknown[]).length).toBeGreaterThanOrEqual(1)
   })
 
-  it('skip releases lock without attempt', async () => {
+  it('skip is retired (410) and leaves the lock in place', async () => {
     const order = await seedOrder(tenantId)
     await seedOrder(tenantId)
     await call('POST', '/confirmation/session/start', undefined, agentAToken)
     await call('GET', '/confirmation/next', undefined, agentAToken)
     const skipped = await call('POST', '/confirmation/skip', undefined, agentAToken)
-    expect(skipped.status).toBeLessThan(300)
+    expect(skipped.status).toBe(410)
     const attempts = await prisma.confirmationAttempt.count({ where: { orderId: order.id } })
     expect(attempts).toBe(0)
-    // skip → next() peut re-préfetcher l’ordre skippé ; CURRENT doit être libéré.
     const current = await prisma.confirmationLock.findFirst({
       where: { orderId: order.id, kind: ConfirmationLockKind.CURRENT },
     })
-    expect(current).toBeNull()
+    expect(current).toBeTruthy()
+  })
+
+  it('rejects a disabled outcome with 400 « Résultat désactivé »', async () => {
+    await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    const card = next.body.order as { id: string; updatedAt?: string } | null
+    expect(card?.id).toBeTruthy()
+    const refused = await call(
+      'POST',
+      '/confirmation/outcome',
+      {
+        outcome: 'rejected',
+        clientMutationId: `disabled-${stamp}`,
+        expectedUpdatedAt: card!.updatedAt,
+      },
+      agentAToken,
+    )
+    expect(refused.status).toBe(400)
+    expect(String(refused.body.message ?? '')).toMatch(/désactivé/i)
+    const attempts = await prisma.confirmationAttempt.count({ where: { orderId: card!.id } })
+    expect(attempts).toBe(0)
   })
 
   it('stats: traitées = all outcomes; confirmées ⊆ traitées', async () => {

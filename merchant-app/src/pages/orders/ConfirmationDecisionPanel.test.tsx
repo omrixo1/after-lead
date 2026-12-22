@@ -100,7 +100,6 @@ function Harness({
       onOutcome={() => undefined}
       onRecallOutcome={() => undefined}
       onRecallChip={() => undefined}
-      onSkip={() => undefined}
       onEdit={() => undefined}
       onCopyPhone={() => undefined}
       attemptCount={0}
@@ -127,6 +126,44 @@ async function flushMicrotasks() {
 
 afterEach(() => {
   document.body.innerHTML = ''
+})
+
+describe('DecisionPanel outcome picker', () => {
+  it('shows 12 enabled tiles, shortcuts 1–9, and no Skip', () => {
+    renderHarness(true, false)
+    const tiles = [...document.querySelectorAll<HTMLElement>('[data-outcome]')]
+    expect(tiles.map((el) => el.dataset.outcome)).toEqual([
+      'no_answer',
+      'busy',
+      'phone_off',
+      'fake_number',
+      'duplicate',
+      'disqualified',
+      'do_not_call',
+      'recall',
+      'hesitant',
+      'cancelled',
+      'price_refuse',
+      'other',
+    ])
+    expect(tiles).toHaveLength(12)
+    expect(tiles.slice(0, 9).map((el) => el.dataset.shortcut)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+    ])
+    expect(document.body.textContent).not.toMatch(/Passer|Skip/)
+    expect(document.querySelector('[data-outcome="rejected"]')).toBeNull()
+    expect(document.querySelector('[data-outcome="out_of_zone"]')).toBeNull()
+    expect(document.querySelector('[data-outcome="product_unavailable"]')).toBeNull()
+    expect(document.querySelector('[data-outcome="delivery_refuse"]')).toBeNull()
+  })
 })
 
 describe('DecisionPanel schedule popover', () => {

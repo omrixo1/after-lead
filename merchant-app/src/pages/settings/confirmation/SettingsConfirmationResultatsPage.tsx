@@ -116,6 +116,7 @@ export function SettingsConfirmationResultatsPage() {
               )
             }
             onEdit={setEditingRuleIndex}
+            onToggle={(index, enabled) => patchRule(index, { enabled })}
           />
         </SettingsSection>
 

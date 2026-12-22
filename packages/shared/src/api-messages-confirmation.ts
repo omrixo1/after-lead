@@ -120,6 +120,16 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Unknown outcome',
     ar: 'نتيجة غير معروفة',
   },
+  'confirmation.outcomeDisabled': {
+    fr: 'Résultat désactivé',
+    en: 'Outcome disabled',
+    ar: 'النتيجة معطّلة',
+  },
+  'confirmation.skipRetired': {
+    fr: 'Passer n’est plus disponible — enregistrez un résultat d’appel',
+    en: 'Skip is no longer available — record a call outcome',
+    ar: 'التخطي لم يعد متاحًا — سجّل نتيجة المكالمة',
+  },
   'confirmation.notLockedByYou': {
     fr: 'Commande non verrouillée par vous',
     en: 'Order not locked by you',

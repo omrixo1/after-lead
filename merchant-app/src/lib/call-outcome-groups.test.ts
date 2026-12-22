@@ -9,6 +9,7 @@ import {
   outcomeGroupFor,
   outcomeGroupTone,
   outcomeStyle,
+  isCallOutcomeEnabled,
 } from '@/lib/call-outcome-groups'
 
 /** PASTEL v7 — docs/design/outcome-picker-v7.html (bg · border · text). */
@@ -61,6 +62,17 @@ describe('call outcome color groups', () => {
     expect(outcomeGroupFor('fake_number')?.id).toBe('invalid')
     expect(outcomeGroupFor('disqualified')?.id).toBe('invalid')
     expect(outcomeGroupFor('other')?.id).toBe('other')
+    expect(outcomeGroupFor('rejected')?.id).toBe('noAnswer')
+    expect(outcomeGroupFor('out_of_zone')?.id).toBe('reached')
+  })
+
+  it('treats the four legacy outcomes as disabled unless the tenant re-enables them', () => {
+    expect(isCallOutcomeEnabled('rejected', [])).toBe(false)
+    expect(isCallOutcomeEnabled('out_of_zone', [])).toBe(false)
+    expect(isCallOutcomeEnabled('product_unavailable', [])).toBe(false)
+    expect(isCallOutcomeEnabled('delivery_refuse', [])).toBe(false)
+    expect(isCallOutcomeEnabled('no_answer', [])).toBe(true)
+    expect(isCallOutcomeEnabled('rejected', [{ outcome: 'rejected', enabled: true }])).toBe(true)
   })
 
   it('maps legacy wrong_number into the invalid group', () => {

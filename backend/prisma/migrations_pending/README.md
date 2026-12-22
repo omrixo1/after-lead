@@ -29,6 +29,10 @@ Tenant archive columns. Parked until product OK.
 
 `BundleComponent.free` — kit component « gratuit » (cost only, no revenue share). Additive, default false. Parked until product OK.
 
+### `20261222130000_disable_legacy_call_outcomes`
+
+JSON-only: set `enabled: false` on `rejected`, `out_of_zone`, `product_unavailable`, `delivery_refuse` in `TenantConfirmationSettings.callOutcomeRules` when `enabled` is missing. No schema change. Parked until product OK. Runtime defaults already hide these four.
+
 ## Applied on new prod (sogddoq) — folders live under `prisma/migrations/`
 
 - HR phases 1–3

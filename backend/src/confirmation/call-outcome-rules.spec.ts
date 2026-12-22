@@ -1,5 +1,6 @@
 import {
   defaultCallOutcomeRules,
+  isCallOutcomeEnabled,
   isFinalOutcome,
   isRetryOutcome,
   normalizeCallOutcomeRules,
@@ -167,5 +168,26 @@ describe('call outcome rules', () => {
     expect(rules.find((r) => r.outcome === 'fake_number')?.label).toBe('Mauvais numéro')
     expect(isFinalOutcome('fake_number')).toBe(true)
     expect(isFinalOutcome('wrong_number')).toBe(true)
+  })
+
+  it('disables rejected / out_of_zone / product_unavailable / delivery_refuse by default', () => {
+    for (const outcome of ['rejected', 'out_of_zone', 'product_unavailable', 'delivery_refuse']) {
+      expect(rules.find((r) => r.outcome === outcome)?.enabled).toBe(false)
+    }
+    expect(rules.find((r) => r.outcome === 'no_answer')?.enabled).toBe(true)
+    expect(rules.find((r) => r.outcome === 'confirmed')?.enabled).toBe(true)
+  })
+
+  it('treats a missing enabled flag as disabled for the four legacy outcomes', () => {
+    const out = normalizeCallOutcomeRules([
+      { outcome: 'rejected', retryable: true, failureStatus: 'UNREACHABLE' },
+      { outcome: 'no_answer', retryable: true, failureStatus: 'UNREACHABLE' },
+    ])
+    expect(out.find((r) => r.outcome === 'rejected')?.enabled).toBe(false)
+    expect(out.find((r) => r.outcome === 'no_answer')?.enabled).toBe(true)
+    const reenabled = normalizeCallOutcomeRules([{ outcome: 'rejected', enabled: true }])
+    expect(reenabled.find((r) => r.outcome === 'rejected')?.enabled).toBe(true)
+    expect(isCallOutcomeEnabled('rejected', out)).toBe(false)
+    expect(isCallOutcomeEnabled('no_answer', out)).toBe(true)
   })
 })

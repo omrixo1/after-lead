@@ -33,6 +33,8 @@ export type CallOutcome =
   | 'no_answer'
   | 'busy'
   | 'phone_off'
+  | 'rejected'
+  | 'do_not_call'
   | 'cancelled'
   | 'price_refuse'
   | 'delivery_refuse'
@@ -216,6 +218,8 @@ export type CallOutcomeRule = {
   requiresReason: boolean
   /** Optional FLAT style key for custom outcomes (`OUTCOME_STYLE` / picker). */
   styleKey?: string | null
+  /** false = hidden from the agent picker. Missing uses {@link defaultOutcomeEnabled}. */
+  enabled?: boolean
 }
 
 export type PriorityCriterionKey =
@@ -808,13 +812,6 @@ export function submitRecallOutcome(token: string, body: { outcome: RecallOutcom
     method: 'POST',
     token,
     body: JSON.stringify(body),
-  })
-}
-
-export function skipConfirmationOrder(token: string) {
-  return apiFetch<ConfirmationNextResponse>('/confirmation/skip', {
-    method: 'POST',
-    token,
   })
 }
 

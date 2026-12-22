@@ -191,6 +191,19 @@ describe('ConfirmationAddressCard', () => {
     expect($('address-coverage')).toBeNull()
   })
 
+  it('shows the Hors zone coverage chip when the carrier does not cover the place', async () => {
+    vi.mocked(fetchGeoCarrierCoverage).mockResolvedValue({
+      ...coverage,
+      coveredGovernorates: ['Sfax'],
+    })
+    mount(complete)
+    await wait(0)
+    await wait(0)
+    expect($('address-coverage')).not.toBeNull()
+    expect($('address-coverage')!.dataset.covered).toBe('false')
+    expect($('address-coverage')!.textContent).toContain('address.search.outOfZone')
+  })
+
   it('« Modifier » and the page request (D) open the délégation combobox', async () => {
     const { rerender } = mount(complete)
     await wait(0)

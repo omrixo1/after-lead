@@ -15,6 +15,35 @@ export type CallOutcomeRule = {
   requiresReason: boolean
   /** Optional FLAT style key for custom outcomes (UI colour/icon picker). */
   styleKey?: string | null
+  /**
+   * false = hidden from the agent picker and refused by POST /confirmation/outcome.
+   * Historical attempts still display. Missing → {@link defaultOutcomeEnabled}.
+   */
+  enabled?: boolean
+}
+
+/** Outcomes hidden from the agent picker unless the tenant re-enables them. */
+export const DEFAULT_DISABLED_OUTCOMES: ReadonlySet<string> = new Set([
+  'rejected',
+  'out_of_zone',
+  'product_unavailable',
+  'delivery_refuse',
+])
+
+export function defaultOutcomeEnabled(outcome: string): boolean {
+  if (outcome === 'confirmed') return true
+  return !DEFAULT_DISABLED_OUTCOMES.has(outcome)
+}
+
+export function isCallOutcomeEnabled(
+  outcome: string,
+  rules: ReadonlyArray<Pick<CallOutcomeRule, 'outcome' | 'enabled'>>,
+): boolean {
+  if (outcome === 'confirmed') return true
+  const key = outcome === 'postpone' ? 'recall' : outcome === 'wrong_number' ? 'fake_number' : outcome
+  const rule = rules.find((row) => row.outcome === key)
+  if (rule && typeof rule.enabled === 'boolean') return rule.enabled
+  return defaultOutcomeEnabled(key)
 }
 
 export type PlannedCall = {
@@ -122,6 +151,7 @@ const ROW = (
   failureStatus: 'UNREACHABLE',
   countsAsNoContact: false,
   requiresReason: false,
+  enabled: defaultOutcomeEnabled(outcome),
   ...patch,
 })
 
@@ -173,6 +203,7 @@ export function defaultCallOutcomeRules(): CallOutcomeRule[] {
     cancel('out_of_zone', 'Hors zone'),
     cancel('product_unavailable', 'Rupture de stock'),
     cancel('price_refuse', 'Refus prix'),
+    cancel('delivery_refuse', 'Refus livraison'),
     cancel('disqualified', 'Disqualifié', true),
     // Configurable: défaut = relance type Rappeler ; le tenant peut passer en
     // annulation finale ou rester en attente via les réglages.
@@ -228,6 +259,7 @@ export function normalizeCallOutcomeRules(raw: unknown): CallOutcomeRule[] {
         failureStatus: over.failureStatus ?? null,
         countsAsNoContact: over.countsAsNoContact === true,
         requiresReason: over.requiresReason === true,
+        enabled: typeof over.enabled === 'boolean' ? over.enabled : true,
       }),
     )
   }
@@ -252,6 +284,13 @@ function normalizeRule(rule: CallOutcomeRule): CallOutcomeRule {
     next.styleKey = rule.styleKey.trim().toLowerCase().replace(/-/g, '_')
   } else if (rule.styleKey === null) {
     next.styleKey = null
+  }
+  if (next.outcome === 'confirmed') {
+    next.enabled = true
+  } else if (typeof rule.enabled === 'boolean') {
+    next.enabled = rule.enabled
+  } else {
+    next.enabled = defaultOutcomeEnabled(next.outcome)
   }
   if (isFinalOutcome(next.outcome)) {
     next.retryable = false

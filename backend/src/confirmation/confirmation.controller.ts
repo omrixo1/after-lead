@@ -5,6 +5,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  GoneException,
   Param,
   Patch,
   Post,
@@ -334,11 +335,11 @@ export class ConfirmationController {
     })
   }
 
+  /** Retired: agents must record an outcome. Old clients get 410. Internal skip() stays for recall-outcome. */
   @RequirePermission('confirmation.act')
   @Post('skip')
-  async skip(@Req() req: AuthedRequest) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.confirmation.skip(tenantId, req.user.sub)
+  skip() {
+    throw new GoneException(apiMessage('confirmation.skipRetired'))
   }
 
   @RequirePermission('confirmation.act')

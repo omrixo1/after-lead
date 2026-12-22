@@ -5,6 +5,7 @@ import { Search } from 'lucide-react'
 
 import {
   OUTCOME_COLOR_GROUPS,
+  isCallOutcomeEnabled,
   outcomeEffectTone,
   outcomeStyle,
   type OutcomeEffectId,
@@ -116,6 +117,7 @@ export function OutcomeGroupedPicker({
     for (const group of OUTCOME_COLOR_GROUPS) {
       for (const outcome of group.outcomes) {
         if (PICKER_SKIP.has(outcome)) continue
+        if (!isCallOutcomeEnabled(outcome, rules)) continue
         const rule = ruleByOutcome.get(outcome)
         const effect = outcomeEffectTone(outcome, rule)
         items.push({
@@ -128,7 +130,7 @@ export function OutcomeGroupedPicker({
       }
     }
     return items
-  }, [ruleByOutcome, t])
+  }, [ruleByOutcome, rules, t])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -432,11 +434,11 @@ export function outcomeShortcutMap(
   for (const group of OUTCOME_COLOR_GROUPS) {
     for (const outcome of group.outcomes) {
       if (PICKER_SKIP.has(outcome)) continue
+      if (!isCallOutcomeEnabled(outcome, rules)) continue
       n += 1
       if (n > 9) return map
       map.set(String(n), outcome)
       void t
-      void rules
     }
   }
   return map

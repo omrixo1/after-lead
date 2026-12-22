@@ -56,6 +56,7 @@ import { resolveAgentPrioritySettings } from './agent-priority'
 import { AssignmentService } from './assignment.service'
 import {
   defaultCallOutcomeRules,
+  isCallOutcomeEnabled,
   normalizeCallOutcomeRules,
   validateOutcomeRules,
   type CallOutcomeRule,
@@ -1449,6 +1450,11 @@ export class ConfirmationService {
     const now = new Date()
     let outcome = args.outcome
     if (outcome === 'postpone') outcome = 'recall'
+    const outcomeRulesForGate =
+      settings.callOutcomeRules?.length ? settings.callOutcomeRules : defaultCallOutcomeRules()
+    if (!isCallOutcomeEnabled(outcome, outcomeRulesForGate)) {
+      throw new BadRequestException(apiMessage('confirmation.outcomeDisabled'))
+    }
     const schedule: SchedulePlan | null =
       args.deliverySchedule && outcome === 'confirmed' && (args.confirmStatus ?? 'CONFIRMED') === 'CONFIRMED'
         ? await (await this.scheduledDelivery()).plan({

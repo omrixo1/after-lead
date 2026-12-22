@@ -366,6 +366,32 @@ export function normalizeOutcomeKey(outcome: string): string {
   return outcome.trim().toLowerCase().replace(/-/g, '_')
 }
 
+/** Outcomes hidden from the agent picker unless the tenant re-enables them. */
+export const DEFAULT_DISABLED_OUTCOMES: ReadonlySet<string> = new Set([
+  'rejected',
+  'out_of_zone',
+  'product_unavailable',
+  'delivery_refuse',
+])
+
+export function defaultOutcomeEnabled(outcome: string): boolean {
+  const key = normalizeOutcomeKey(outcome)
+  if (key === 'confirmed') return true
+  return !DEFAULT_DISABLED_OUTCOMES.has(key)
+}
+
+export function isCallOutcomeEnabled(
+  outcome: string,
+  rules: ReadonlyArray<{ outcome: string; enabled?: boolean }> | undefined,
+): boolean {
+  const raw = normalizeOutcomeKey(outcome)
+  if (raw === 'confirmed') return true
+  const key = raw === 'postpone' ? 'recall' : raw === 'wrong_number' ? 'fake_number' : raw
+  const rule = rules?.find((row) => normalizeOutcomeKey(row.outcome) === key)
+  if (rule && typeof rule.enabled === 'boolean') return rule.enabled
+  return defaultOutcomeEnabled(key)
+}
+
 export function outcomeGroupFor(outcome: string): OutcomeGroupDef | null {
   const key = normalizeOutcomeKey(outcome)
   return OUTCOME_COLOR_GROUPS.find((g) => g.outcomes.includes(key)) ?? null
