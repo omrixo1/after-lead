@@ -11,24 +11,41 @@ import {
   outcomeStyle,
 } from '@/lib/call-outcome-groups'
 
-/** FLAT v6 palette — docs/design/outcome-picker-v6.html (must match packages/ui tokens). */
-const V6_PALETTE: Record<(typeof OUTCOME_STYLE_PICKER_KEYS)[number], string> = {
-  recall: '#3566aa',
-  hesitant: '#aa7b35',
-  cancelled: '#aa3935',
-  price_refuse: '#aa3570',
-  delivery_refuse: '#b55234',
-  out_of_zone: '#6635aa',
-  product_unavailable: '#775135',
-  no_answer: '#999232',
-  busy: '#35aa9a',
-  phone_off: '#535e6e',
-  rejected: '#a035aa',
-  fake_number: '#3a3f4a',
-  duplicate: '#3535aa',
-  disqualified: '#333333',
-  do_not_call: '#8b2c43',
-  other: '#3587aa',
+/** PASTEL v7 — docs/design/outcome-picker-v7.html (bg · border · text). */
+const V7_PALETTE: Record<
+  (typeof OUTCOME_STYLE_PICKER_KEYS)[number],
+  { bg: string; border: string; text: string }
+> = {
+  recall: { bg: '#d2e2f8', border: '#a9c6ee', text: '#0f3b7a' },
+  hesitant: { bg: '#f8ead2', border: '#eed5a9', text: '#61420c' },
+  cancelled: { bg: '#f8d3d2', border: '#eeaba9', text: '#7a130f' },
+  price_refuse: { bg: '#f8d2e5', border: '#eea9cc', text: '#7a0f44' },
+  delivery_refuse: { bg: '#f8dfd2', border: '#eec0a9', text: '#7a330f' },
+  out_of_zone: { bg: '#e2d2f8', border: '#c6a9ee', text: '#3b0f7a' },
+  product_unavailable: { bg: '#eee4dc', border: '#dccabb', text: '#614228' },
+  no_answer: { bg: '#f8f5d2', border: '#eee8a9', text: '#534d0a' },
+  busy: { bg: '#d2f8f3', border: '#a9eee5', text: '#0a554b' },
+  phone_off: { bg: '#e0e4ea', border: '#c3cad4', text: '#324156' },
+  rejected: { bg: '#f5d2f8', border: '#e8a9ee', text: '#710f7a' },
+  fake_number: { bg: '#e2e4e8', border: '#c6cad1', text: '#364053' },
+  duplicate: { bg: '#d2d2f8', border: '#a9a9ee', text: '#0f0f7a' },
+  disqualified: { bg: '#e5e5e5', border: '#cccccc', text: '#3f3f46' },
+  do_not_call: { bg: '#f8d2db', border: '#eea9ba', text: '#7a0f2a' },
+  other: { bg: '#d2edf8', border: '#a9d9ee', text: '#0d4c68' },
+}
+
+function mixHex(fg: string, bg: string, amount: number): string {
+  const parse = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16)
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const
+  }
+  const [fr, fgG, fb] = parse(fg)
+  const [br, bgG, bb] = parse(bg)
+  const ch = (a: number, b: number) =>
+    Math.max(0, Math.min(255, Math.round(a * amount + b * (1 - amount))))
+      .toString(16)
+      .padStart(2, '0')
+  return `#${ch(fr, br)}${ch(fgG, bgG)}${ch(fb, bb)}`
 }
 
 describe('call outcome color groups', () => {
@@ -75,15 +92,20 @@ describe('call outcome color groups', () => {
   })
 })
 
-describe('OUTCOME_STYLE FLAT v6', () => {
-  it('defines one colour + icon per picker outcome', () => {
+describe('OUTCOME_STYLE PASTEL v7', () => {
+  it('defines bg · border · text + icon per picker outcome', () => {
     for (const key of OUTCOME_STYLE_PICKER_KEYS) {
       const style = OUTCOME_STYLE[key]
+      const expected = V7_PALETTE[key]
       expect(style, key).toBeDefined()
-      expect(style!.bgClass).toMatch(/^bg-outcome-/)
-      expect(style!.cssVar).toMatch(/^var\(--outcome-/)
+      expect(style!.bgClass).toMatch(/^bg-outcome-.*-bg$/)
+      expect(style!.borderClass).toMatch(/^border-outcome-.*-border$/)
+      expect(style!.textClass).toMatch(/^text-outcome-.*-text$/)
+      expect(style!.cssVar).toMatch(/^var\(--outcome-.*-text\)$/)
       expect(style!.icon).toBeTruthy()
-      expect(style!.hexLight.toLowerCase()).toBe(V6_PALETTE[key])
+      expect(style!.hexLight.toLowerCase()).toBe(expected.bg)
+      expect(style!.hexBorder.toLowerCase()).toBe(expected.border)
+      expect(style!.hexText.toLowerCase()).toBe(expected.text)
     }
   })
 
@@ -99,16 +121,14 @@ describe('OUTCOME_STYLE FLAT v6', () => {
     expect(outcomeStyle('unknown_xyz').bgClass).toBe(OUTCOME_STYLE.other!.bgClass)
   })
 
-  it('locks the v6 muted palette hexes (white label; some hues are < 4.5:1 by design)', () => {
-    const white = '#ffffff'
-    const ratios = OUTCOME_STYLE_PICKER_KEYS.map((key) => ({
-      key,
-      hex: OUTCOME_STYLE[key]!.hexLight,
-      ratio: contrastRatio(OUTCOME_STYLE[key]!.hexLight, white),
-    }))
-    // Every tile still has a readable white label at ≥ 2.5:1 (design floor for this palette).
-    for (const row of ratios) {
-      expect(row.ratio, `${row.key} ${row.hex}`).toBeGreaterThanOrEqual(2.5)
+  it('keeps label and 80% hint at ≥ 4.5:1 on the pastel fill', () => {
+    for (const key of OUTCOME_STYLE_PICKER_KEYS) {
+      const style = OUTCOME_STYLE[key]!
+      const hint = mixHex(style.hexText, style.hexLight, 0.8)
+      expect(contrastRatio(style.hexText, style.hexLight), `${key} label`).toBeGreaterThanOrEqual(
+        4.5,
+      )
+      expect(contrastRatio(hint, style.hexLight), `${key} hint ${hint}`).toBeGreaterThanOrEqual(4.5)
     }
   })
 })

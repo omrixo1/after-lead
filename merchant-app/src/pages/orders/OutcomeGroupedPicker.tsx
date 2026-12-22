@@ -354,7 +354,7 @@ export function OutcomeGroupedPicker({
         const showPanelHere = panel !== 'none' && panelGroupId === group.id
         return (
           <section key={group.id} className="mt-4 first:mt-0">
-            {/* typography-ignore — FLAT v6 section header from docs/design/outcome-picker-v6.html */}
+            {/* typography-ignore — PASTEL v7 section header from docs/design/outcome-picker-v7.html */}
             <p className="mb-2 px-0.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#9A9AA2]">
               {t(`confirmationQueue.group.${group.id}` as MessageKey)}
             </p>
@@ -375,38 +375,38 @@ export function OutcomeGroupedPicker({
                     data-shortcut={shortcut ?? undefined}
                     onClick={() => fire(row.outcome, group.id)}
                     className={cn(
-                      'flex h-[50px] items-center gap-[11px] rounded-xl border-0 py-0 pe-3 ps-3.5 text-start text-white shadow-none',
-                      'shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]',
-                      'transition-[filter,transform] duration-[120ms]',
-                      'hover:brightness-[1.07] active:scale-[0.98]',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1',
+                      'outcome-tile flex h-[50px] items-center gap-[11px] rounded-xl border-0 py-0 pe-3 ps-3.5 text-start shadow-none',
                       'disabled:opacity-45',
-                      style.bgClass,
                       spanFull && 'col-span-2',
                     )}
+                    style={{
+                      ['--ot-bg' as string]: style.bgVar,
+                      ['--ot-bd' as string]: style.borderVar,
+                      ['--ot-tx' as string]: style.textVar,
+                    }}
                   >
-                    <span className="grid size-[17px] shrink-0 place-items-center opacity-[0.92]" aria-hidden>
+                    <span className="grid size-[17px] shrink-0 place-items-center" aria-hidden>
                       {pending ? (
-                        <Spinner className="size-[17px] text-white" />
+                        <Spinner className={cn('size-[17px]', style.textClass)} />
                       ) : (
-                        <Icon className="size-[17px] text-white" strokeWidth={1.8} />
+                        <Icon className={cn('size-[17px]', style.textClass)} strokeWidth={1.9} />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      {/* typography-ignore — FLAT v6 label 13 */}
-                      <span className="block text-[13px] font-semibold leading-[1.15] tracking-[-0.005em] text-white">
+                      {/* typography-ignore — PASTEL v7 label 13 */}
+                      <span className={cn('block text-[13px] font-semibold leading-[1.15] tracking-[-0.005em]', style.textClass)}>
                         {row.label}
                       </span>
                       {row.hint ? (
-                        // typography-ignore — FLAT v6 hint 11
-                        <span className="mt-[3px] block text-[11px] font-normal text-white/72">
+                        // typography-ignore — PASTEL v7 hint 11
+                        <span className="outcome-hint mt-[3px] block text-[11px] font-medium">
                           {row.hint}
                         </span>
                       ) : null}
                     </span>
                     {shortcut ? (
-                      // typography-ignore — FLAT v6 kbd on the right
-                      <kbd className="grid size-5 shrink-0 place-items-center rounded-md border border-white/28 text-[10.5px] font-medium tabular-nums text-white/80">
+                      // typography-ignore — PASTEL v7 kbd on the right
+                      <kbd className="grid size-5 shrink-0 place-items-center rounded-md text-[10.5px] font-semibold tabular-nums">
                         {shortcut}
                       </kbd>
                     ) : null}

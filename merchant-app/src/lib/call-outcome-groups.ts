@@ -2,7 +2,7 @@
  * Call-outcome colouring — shared by the queue picker, settings « Résultats »,
  * order Historique, activity dots, and analytics bars.
  *
- * FLAT v6: one solid colour + one Lucide icon per outcome ({@link OUTCOME_STYLE}).
+ * PASTEL v7: bg · border · text + one Lucide icon per outcome ({@link OUTCOME_STYLE}).
  * Group ids stay for layout only (Client joint / Pas de réponse / Invalide).
  * Green (`success`) is reserved for the Confirmer CTA — never for outcome tiles.
  */
@@ -49,7 +49,7 @@ export type OutcomeEffectRule = {
   styleKey?: string | null
 } | null | undefined
 
-/** CSS colour token id (maps to `--outcome-*` / `bg-outcome-*`). */
+/** CSS colour token id (maps to `--outcome-*` / pastel `-bg` `-border` `-text`). */
 export type OutcomeColorToken =
   | 'outcome-recall'
   | 'outcome-hesitant'
@@ -69,16 +69,24 @@ export type OutcomeColorToken =
   | 'outcome-other'
 
 export type OutcomeStyleDef = {
-  /** Tailwind bg utility — never hardcode hex in components. */
-  bgClass: `bg-${OutcomeColorToken}`
-  /** CSS variable for charts / inline fills. */
-  cssVar: `var(--${OutcomeColorToken})`
+  /** Pastel fill. */
+  bgClass: `bg-${OutcomeColorToken}-bg`
+  /** 1 px inset / chip border. */
+  borderClass: `border-${OutcomeColorToken}-border`
+  /** Icon + label colour. */
+  textClass: `text-${OutcomeColorToken}-text`
+  /** Solid hue for dots (readable on white; pastel bg is too faint). */
+  fillClass: `bg-${OutcomeColorToken}-text`
+  /** CSS variable for charts / history markers — text hue. */
+  cssVar: `var(--${OutcomeColorToken}-text)`
+  bgVar: `var(--${OutcomeColorToken}-bg)`
+  borderVar: `var(--${OutcomeColorToken}-border)`
+  textVar: `var(--${OutcomeColorToken}-text)`
   icon: LucideIcon
-  /**
-   * Light-mode solid hex (v6 design palette). For palette unit tests only —
-   * components must use {@link bgClass} / {@link cssVar}.
-   */
+  /** Light-mode pastel bg. Palette tests only. */
   hexLight: string
+  hexBorder: string
+  hexText: string
 }
 
 /** Group order = picker / settings card order (no-answer + invalid first — most frequent). */
@@ -123,119 +131,140 @@ const CANCEL_DEFAULT_OUTCOMES = new Set([
   'product_unavailable',
 ])
 
+function pastel(
+  token: OutcomeColorToken,
+  icon: LucideIcon,
+  hexLight: string,
+  hexBorder: string,
+  hexText: string,
+  classes: Pick<OutcomeStyleDef, 'bgClass' | 'borderClass' | 'textClass' | 'fillClass'>,
+): OutcomeStyleDef {
+  return {
+    ...classes,
+    cssVar: `var(--${token}-text)`,
+    bgVar: `var(--${token}-bg)`,
+    borderVar: `var(--${token}-border)`,
+    textVar: `var(--${token}-text)`,
+    icon,
+    hexLight,
+    hexBorder,
+    hexText,
+  }
+}
+
 /**
- * One colour + one icon per outcome (FLAT v6). Defined once — used by picker,
- * historique chips, settings, activity dots, analytics.
+ * Pastel bg · border · text + one icon per outcome (v7). Defined once — used by
+ * picker, historique chips, settings, activity dots, analytics.
  */
 export const OUTCOME_STYLE: Record<string, OutcomeStyleDef> = {
-  recall: {
-    bgClass: 'bg-outcome-recall',
-    cssVar: 'var(--outcome-recall)',
-    icon: Clock,
-    hexLight: '#3566aa',
-  },
-  postpone: {
-    bgClass: 'bg-outcome-recall',
-    cssVar: 'var(--outcome-recall)',
-    icon: Clock,
-    hexLight: '#3566aa',
-  },
-  hesitant: {
-    bgClass: 'bg-outcome-hesitant',
-    cssVar: 'var(--outcome-hesitant)',
-    icon: CircleHelp,
-    hexLight: '#aa7b35',
-  },
-  cancelled: {
-    bgClass: 'bg-outcome-cancelled',
-    cssVar: 'var(--outcome-cancelled)',
-    icon: X,
-    hexLight: '#aa3935',
-  },
-  price_refuse: {
-    bgClass: 'bg-outcome-price-refuse',
-    cssVar: 'var(--outcome-price-refuse)',
-    icon: Tag,
-    hexLight: '#aa3570',
-  },
-  delivery_refuse: {
-    bgClass: 'bg-outcome-delivery-refuse',
-    cssVar: 'var(--outcome-delivery-refuse)',
-    icon: Truck,
-    hexLight: '#b55234',
-  },
-  out_of_zone: {
-    bgClass: 'bg-outcome-out-of-zone',
-    cssVar: 'var(--outcome-out-of-zone)',
-    icon: MapPin,
-    hexLight: '#6635aa',
-  },
-  product_unavailable: {
-    bgClass: 'bg-outcome-stockout',
-    cssVar: 'var(--outcome-stockout)',
-    icon: Package,
-    hexLight: '#775135',
-  },
-  no_answer: {
-    bgClass: 'bg-outcome-no-answer',
-    cssVar: 'var(--outcome-no-answer)',
-    icon: Phone,
-    hexLight: '#999232',
-  },
-  busy: {
-    bgClass: 'bg-outcome-busy',
-    cssVar: 'var(--outcome-busy)',
-    icon: Hourglass,
-    hexLight: '#35aa9a',
-  },
-  phone_off: {
-    bgClass: 'bg-outcome-phone-off',
-    cssVar: 'var(--outcome-phone-off)',
-    icon: PhoneOff,
-    hexLight: '#535e6e',
-  },
-  rejected: {
-    bgClass: 'bg-outcome-rejected',
-    cssVar: 'var(--outcome-rejected)',
-    icon: PhoneMissed,
-    hexLight: '#a035aa',
-  },
-  fake_number: {
-    bgClass: 'bg-outcome-wrong-number',
-    cssVar: 'var(--outcome-wrong-number)',
-    icon: Hash,
-    hexLight: '#3a3f4a',
-  },
-  wrong_number: {
-    bgClass: 'bg-outcome-wrong-number',
-    cssVar: 'var(--outcome-wrong-number)',
-    icon: Hash,
-    hexLight: '#3a3f4a',
-  },
-  duplicate: {
-    bgClass: 'bg-outcome-duplicate',
-    cssVar: 'var(--outcome-duplicate)',
-    icon: Copy,
-    hexLight: '#3535aa',
-  },
-  disqualified: {
-    bgClass: 'bg-outcome-disqualified',
-    cssVar: 'var(--outcome-disqualified)',
-    icon: Ban,
-    hexLight: '#333333',
-  },
-  do_not_call: {
-    bgClass: 'bg-outcome-do-not-call',
-    cssVar: 'var(--outcome-do-not-call)',
-    icon: BellOff,
-    hexLight: '#8b2c43',
-  },
-  other: {
-    bgClass: 'bg-outcome-other',
-    cssVar: 'var(--outcome-other)',
-    icon: MessageSquare,
-    hexLight: '#3587aa',
-  },
+  recall: pastel('outcome-recall', Clock, '#d2e2f8', '#a9c6ee', '#0f3b7a', {
+    bgClass: 'bg-outcome-recall-bg',
+    borderClass: 'border-outcome-recall-border',
+    textClass: 'text-outcome-recall-text',
+    fillClass: 'bg-outcome-recall-text',
+  }),
+  postpone: pastel('outcome-recall', Clock, '#d2e2f8', '#a9c6ee', '#0f3b7a', {
+    bgClass: 'bg-outcome-recall-bg',
+    borderClass: 'border-outcome-recall-border',
+    textClass: 'text-outcome-recall-text',
+    fillClass: 'bg-outcome-recall-text',
+  }),
+  hesitant: pastel('outcome-hesitant', CircleHelp, '#f8ead2', '#eed5a9', '#61420c', {
+    bgClass: 'bg-outcome-hesitant-bg',
+    borderClass: 'border-outcome-hesitant-border',
+    textClass: 'text-outcome-hesitant-text',
+    fillClass: 'bg-outcome-hesitant-text',
+  }),
+  cancelled: pastel('outcome-cancelled', X, '#f8d3d2', '#eeaba9', '#7a130f', {
+    bgClass: 'bg-outcome-cancelled-bg',
+    borderClass: 'border-outcome-cancelled-border',
+    textClass: 'text-outcome-cancelled-text',
+    fillClass: 'bg-outcome-cancelled-text',
+  }),
+  price_refuse: pastel('outcome-price-refuse', Tag, '#f8d2e5', '#eea9cc', '#7a0f44', {
+    bgClass: 'bg-outcome-price-refuse-bg',
+    borderClass: 'border-outcome-price-refuse-border',
+    textClass: 'text-outcome-price-refuse-text',
+    fillClass: 'bg-outcome-price-refuse-text',
+  }),
+  delivery_refuse: pastel('outcome-delivery-refuse', Truck, '#f8dfd2', '#eec0a9', '#7a330f', {
+    bgClass: 'bg-outcome-delivery-refuse-bg',
+    borderClass: 'border-outcome-delivery-refuse-border',
+    textClass: 'text-outcome-delivery-refuse-text',
+    fillClass: 'bg-outcome-delivery-refuse-text',
+  }),
+  out_of_zone: pastel('outcome-out-of-zone', MapPin, '#e2d2f8', '#c6a9ee', '#3b0f7a', {
+    bgClass: 'bg-outcome-out-of-zone-bg',
+    borderClass: 'border-outcome-out-of-zone-border',
+    textClass: 'text-outcome-out-of-zone-text',
+    fillClass: 'bg-outcome-out-of-zone-text',
+  }),
+  product_unavailable: pastel('outcome-stockout', Package, '#eee4dc', '#dccabb', '#614228', {
+    bgClass: 'bg-outcome-stockout-bg',
+    borderClass: 'border-outcome-stockout-border',
+    textClass: 'text-outcome-stockout-text',
+    fillClass: 'bg-outcome-stockout-text',
+  }),
+  no_answer: pastel('outcome-no-answer', Phone, '#f8f5d2', '#eee8a9', '#534d0a', {
+    bgClass: 'bg-outcome-no-answer-bg',
+    borderClass: 'border-outcome-no-answer-border',
+    textClass: 'text-outcome-no-answer-text',
+    fillClass: 'bg-outcome-no-answer-text',
+  }),
+  busy: pastel('outcome-busy', Hourglass, '#d2f8f3', '#a9eee5', '#0a554b', {
+    bgClass: 'bg-outcome-busy-bg',
+    borderClass: 'border-outcome-busy-border',
+    textClass: 'text-outcome-busy-text',
+    fillClass: 'bg-outcome-busy-text',
+  }),
+  phone_off: pastel('outcome-phone-off', PhoneOff, '#e0e4ea', '#c3cad4', '#324156', {
+    bgClass: 'bg-outcome-phone-off-bg',
+    borderClass: 'border-outcome-phone-off-border',
+    textClass: 'text-outcome-phone-off-text',
+    fillClass: 'bg-outcome-phone-off-text',
+  }),
+  rejected: pastel('outcome-rejected', PhoneMissed, '#f5d2f8', '#e8a9ee', '#710f7a', {
+    bgClass: 'bg-outcome-rejected-bg',
+    borderClass: 'border-outcome-rejected-border',
+    textClass: 'text-outcome-rejected-text',
+    fillClass: 'bg-outcome-rejected-text',
+  }),
+  fake_number: pastel('outcome-wrong-number', Hash, '#e2e4e8', '#c6cad1', '#364053', {
+    bgClass: 'bg-outcome-wrong-number-bg',
+    borderClass: 'border-outcome-wrong-number-border',
+    textClass: 'text-outcome-wrong-number-text',
+    fillClass: 'bg-outcome-wrong-number-text',
+  }),
+  wrong_number: pastel('outcome-wrong-number', Hash, '#e2e4e8', '#c6cad1', '#364053', {
+    bgClass: 'bg-outcome-wrong-number-bg',
+    borderClass: 'border-outcome-wrong-number-border',
+    textClass: 'text-outcome-wrong-number-text',
+    fillClass: 'bg-outcome-wrong-number-text',
+  }),
+  duplicate: pastel('outcome-duplicate', Copy, '#d2d2f8', '#a9a9ee', '#0f0f7a', {
+    bgClass: 'bg-outcome-duplicate-bg',
+    borderClass: 'border-outcome-duplicate-border',
+    textClass: 'text-outcome-duplicate-text',
+    fillClass: 'bg-outcome-duplicate-text',
+  }),
+  disqualified: pastel('outcome-disqualified', Ban, '#e5e5e5', '#cccccc', '#3f3f46', {
+    bgClass: 'bg-outcome-disqualified-bg',
+    borderClass: 'border-outcome-disqualified-border',
+    textClass: 'text-outcome-disqualified-text',
+    fillClass: 'bg-outcome-disqualified-text',
+  }),
+  do_not_call: pastel('outcome-do-not-call', BellOff, '#f8d2db', '#eea9ba', '#7a0f2a', {
+    bgClass: 'bg-outcome-do-not-call-bg',
+    borderClass: 'border-outcome-do-not-call-border',
+    textClass: 'text-outcome-do-not-call-text',
+    fillClass: 'bg-outcome-do-not-call-text',
+  }),
+  other: pastel('outcome-other', MessageSquare, '#d2edf8', '#a9d9ee', '#0d4c68', {
+    bgClass: 'bg-outcome-other-bg',
+    borderClass: 'border-outcome-other-border',
+    textClass: 'text-outcome-other-text',
+    fillClass: 'bg-outcome-other-text',
+  }),
 }
 
 /** Style keys available in the settings colour/icon picker (custom outcomes). */
@@ -377,7 +406,7 @@ export function outcomeEffectTone(
 }
 
 /**
- * Resolve FLAT colour + icon for an outcome.
+ * Resolve pastel colour + icon for an outcome.
  * Built-ins use {@link OUTCOME_STYLE}; custom outcomes may set `rule.styleKey`.
  */
 export function outcomeStyle(outcome: string, rule?: OutcomeEffectRule): OutcomeStyleDef {

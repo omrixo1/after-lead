@@ -67,25 +67,76 @@
   --ai-soft-active: #c9b4ff;
   --neutral-soft-active: rgba(0, 0, 0, 0.2);
   /*
-   * Call-outcome solids (FLAT v6) — harmonised muted palette
-   * (docs/design/outcome-picker-v6.html). White label on tile.
+   * Call-outcome pastels (v7) — bg · border · text
+   * (docs/design/outcome-picker-v7.html). Four text hues are darkened so
+   * an 80 % hint still meets WCAG AA 4.5:1 on the pastel fill.
+   * `--outcome-*` aliases the text hue (charts / history dots).
    */
-  --outcome-recall: #3566aa;
-  --outcome-hesitant: #aa7b35;
-  --outcome-cancelled: #aa3935;
-  --outcome-price-refuse: #aa3570;
-  --outcome-delivery-refuse: #b55234;
-  --outcome-out-of-zone: #6635aa;
-  --outcome-stockout: #775135;
-  --outcome-no-answer: #999232;
-  --outcome-busy: #35aa9a;
-  --outcome-phone-off: #535e6e;
-  --outcome-rejected: #a035aa;
-  --outcome-wrong-number: #3a3f4a;
-  --outcome-duplicate: #3535aa;
-  --outcome-disqualified: #333333;
-  --outcome-do-not-call: #8b2c43;
-  --outcome-other: #3587aa;
+  --outcome-recall-bg: #d2e2f8;
+  --outcome-recall-border: #a9c6ee;
+  --outcome-recall-text: #0f3b7a;
+  --outcome-hesitant-bg: #f8ead2;
+  --outcome-hesitant-border: #eed5a9;
+  --outcome-hesitant-text: #61420c;
+  --outcome-cancelled-bg: #f8d3d2;
+  --outcome-cancelled-border: #eeaba9;
+  --outcome-cancelled-text: #7a130f;
+  --outcome-price-refuse-bg: #f8d2e5;
+  --outcome-price-refuse-border: #eea9cc;
+  --outcome-price-refuse-text: #7a0f44;
+  --outcome-delivery-refuse-bg: #f8dfd2;
+  --outcome-delivery-refuse-border: #eec0a9;
+  --outcome-delivery-refuse-text: #7a330f;
+  --outcome-out-of-zone-bg: #e2d2f8;
+  --outcome-out-of-zone-border: #c6a9ee;
+  --outcome-out-of-zone-text: #3b0f7a;
+  --outcome-stockout-bg: #eee4dc;
+  --outcome-stockout-border: #dccabb;
+  --outcome-stockout-text: #614228;
+  --outcome-no-answer-bg: #f8f5d2;
+  --outcome-no-answer-border: #eee8a9;
+  --outcome-no-answer-text: #534d0a;
+  --outcome-busy-bg: #d2f8f3;
+  --outcome-busy-border: #a9eee5;
+  --outcome-busy-text: #0a554b;
+  --outcome-phone-off-bg: #e0e4ea;
+  --outcome-phone-off-border: #c3cad4;
+  --outcome-phone-off-text: #324156;
+  --outcome-rejected-bg: #f5d2f8;
+  --outcome-rejected-border: #e8a9ee;
+  --outcome-rejected-text: #710f7a;
+  --outcome-wrong-number-bg: #e2e4e8;
+  --outcome-wrong-number-border: #c6cad1;
+  --outcome-wrong-number-text: #364053;
+  --outcome-duplicate-bg: #d2d2f8;
+  --outcome-duplicate-border: #a9a9ee;
+  --outcome-duplicate-text: #0f0f7a;
+  --outcome-disqualified-bg: #e5e5e5;
+  --outcome-disqualified-border: #cccccc;
+  --outcome-disqualified-text: #3f3f46;
+  --outcome-do-not-call-bg: #f8d2db;
+  --outcome-do-not-call-border: #eea9ba;
+  --outcome-do-not-call-text: #7a0f2a;
+  --outcome-other-bg: #d2edf8;
+  --outcome-other-border: #a9d9ee;
+  --outcome-other-text: #0d4c68;
+  --outcome-recall: var(--outcome-recall-text);
+  --outcome-hesitant: var(--outcome-hesitant-text);
+  --outcome-cancelled: var(--outcome-cancelled-text);
+  --outcome-price-refuse: var(--outcome-price-refuse-text);
+  --outcome-delivery-refuse: var(--outcome-delivery-refuse-text);
+  --outcome-out-of-zone: var(--outcome-out-of-zone-text);
+  --outcome-stockout: var(--outcome-stockout-text);
+  --outcome-no-answer: var(--outcome-no-answer-text);
+  --outcome-busy: var(--outcome-busy-text);
+  --outcome-phone-off: var(--outcome-phone-off-text);
+  --outcome-rejected: var(--outcome-rejected-text);
+  --outcome-wrong-number: var(--outcome-wrong-number-text);
+  --outcome-duplicate: var(--outcome-duplicate-text);
+  --outcome-disqualified: var(--outcome-disqualified-text);
+  --outcome-do-not-call: var(--outcome-do-not-call-text);
+  --outcome-other: var(--outcome-other-text);
+  --outcome-kbd-fill: rgba(255, 255, 255, 0.55);
   /* Card §5 — inset 1px ring (never clipped by overflow) + optional soft outer shadow */
   --elevation-card:
     inset 0 0 0 1px rgba(0, 0, 0, 0.08),
@@ -151,23 +202,72 @@
   --critical-soft-active: #5c1512;
   --ai-soft-active: #321f6b;
   --neutral-soft-active: rgba(255, 255, 255, 0.22);
-  /* Call-outcome solids — same hues, slightly lighter than light mode. */
-  --outcome-recall: #4a75b4;
-  --outcome-hesitant: #b58a49;
-  --outcome-cancelled: #b54e4a;
-  --outcome-price-refuse: #b54d82;
-  --outcome-delivery-refuse: #be674c;
-  --outcome-out-of-zone: #784db4;
-  --outcome-stockout: #88664d;
-  --outcome-no-answer: #a4a04b;
-  --outcome-busy: #4db4a6;
-  --outcome-phone-off: #68717f;
-  --outcome-rejected: #ab4db4;
-  --outcome-wrong-number: #525660;
-  --outcome-duplicate: #4d4db4;
-  --outcome-disqualified: #4b4b4b;
-  --outcome-do-not-call: #99455a;
-  --outcome-other: #4d95b4;
+  /* Call-outcome pastels — same hue at ~18 % tint on the dark surface. */
+  --outcome-recall-bg: color-mix(in srgb, #d2e2f8 18%, var(--surface-2));
+  --outcome-recall-border: color-mix(in srgb, #a9c6ee 28%, var(--surface-2));
+  --outcome-recall-text: #d2e2f8;
+  --outcome-hesitant-bg: color-mix(in srgb, #f8ead2 18%, var(--surface-2));
+  --outcome-hesitant-border: color-mix(in srgb, #eed5a9 28%, var(--surface-2));
+  --outcome-hesitant-text: #f8ead2;
+  --outcome-cancelled-bg: color-mix(in srgb, #f8d3d2 18%, var(--surface-2));
+  --outcome-cancelled-border: color-mix(in srgb, #eeaba9 28%, var(--surface-2));
+  --outcome-cancelled-text: #f8d3d2;
+  --outcome-price-refuse-bg: color-mix(in srgb, #f8d2e5 18%, var(--surface-2));
+  --outcome-price-refuse-border: color-mix(in srgb, #eea9cc 28%, var(--surface-2));
+  --outcome-price-refuse-text: #f8d2e5;
+  --outcome-delivery-refuse-bg: color-mix(in srgb, #f8dfd2 18%, var(--surface-2));
+  --outcome-delivery-refuse-border: color-mix(in srgb, #eec0a9 28%, var(--surface-2));
+  --outcome-delivery-refuse-text: #f8dfd2;
+  --outcome-out-of-zone-bg: color-mix(in srgb, #e2d2f8 18%, var(--surface-2));
+  --outcome-out-of-zone-border: color-mix(in srgb, #c6a9ee 28%, var(--surface-2));
+  --outcome-out-of-zone-text: #e2d2f8;
+  --outcome-stockout-bg: color-mix(in srgb, #eee4dc 18%, var(--surface-2));
+  --outcome-stockout-border: color-mix(in srgb, #dccabb 28%, var(--surface-2));
+  --outcome-stockout-text: #eee4dc;
+  --outcome-no-answer-bg: color-mix(in srgb, #f8f5d2 18%, var(--surface-2));
+  --outcome-no-answer-border: color-mix(in srgb, #eee8a9 28%, var(--surface-2));
+  --outcome-no-answer-text: #f8f5d2;
+  --outcome-busy-bg: color-mix(in srgb, #d2f8f3 18%, var(--surface-2));
+  --outcome-busy-border: color-mix(in srgb, #a9eee5 28%, var(--surface-2));
+  --outcome-busy-text: #d2f8f3;
+  --outcome-phone-off-bg: color-mix(in srgb, #e0e4ea 18%, var(--surface-2));
+  --outcome-phone-off-border: color-mix(in srgb, #c3cad4 28%, var(--surface-2));
+  --outcome-phone-off-text: #e0e4ea;
+  --outcome-rejected-bg: color-mix(in srgb, #f5d2f8 18%, var(--surface-2));
+  --outcome-rejected-border: color-mix(in srgb, #e8a9ee 28%, var(--surface-2));
+  --outcome-rejected-text: #f5d2f8;
+  --outcome-wrong-number-bg: color-mix(in srgb, #e2e4e8 18%, var(--surface-2));
+  --outcome-wrong-number-border: color-mix(in srgb, #c6cad1 28%, var(--surface-2));
+  --outcome-wrong-number-text: #e2e4e8;
+  --outcome-duplicate-bg: color-mix(in srgb, #d2d2f8 18%, var(--surface-2));
+  --outcome-duplicate-border: color-mix(in srgb, #a9a9ee 28%, var(--surface-2));
+  --outcome-duplicate-text: #d2d2f8;
+  --outcome-disqualified-bg: color-mix(in srgb, #e5e5e5 18%, var(--surface-2));
+  --outcome-disqualified-border: color-mix(in srgb, #cccccc 28%, var(--surface-2));
+  --outcome-disqualified-text: #e5e5e5;
+  --outcome-do-not-call-bg: color-mix(in srgb, #f8d2db 18%, var(--surface-2));
+  --outcome-do-not-call-border: color-mix(in srgb, #eea9ba 28%, var(--surface-2));
+  --outcome-do-not-call-text: #f8d2db;
+  --outcome-other-bg: color-mix(in srgb, #d2edf8 18%, var(--surface-2));
+  --outcome-other-border: color-mix(in srgb, #a9d9ee 28%, var(--surface-2));
+  --outcome-other-text: #d2edf8;
+  --outcome-recall: var(--outcome-recall-text);
+  --outcome-hesitant: var(--outcome-hesitant-text);
+  --outcome-cancelled: var(--outcome-cancelled-text);
+  --outcome-price-refuse: var(--outcome-price-refuse-text);
+  --outcome-delivery-refuse: var(--outcome-delivery-refuse-text);
+  --outcome-out-of-zone: var(--outcome-out-of-zone-text);
+  --outcome-stockout: var(--outcome-stockout-text);
+  --outcome-no-answer: var(--outcome-no-answer-text);
+  --outcome-busy: var(--outcome-busy-text);
+  --outcome-phone-off: var(--outcome-phone-off-text);
+  --outcome-rejected: var(--outcome-rejected-text);
+  --outcome-wrong-number: var(--outcome-wrong-number-text);
+  --outcome-duplicate: var(--outcome-duplicate-text);
+  --outcome-disqualified: var(--outcome-disqualified-text);
+  --outcome-do-not-call: var(--outcome-do-not-call-text);
+  --outcome-other: var(--outcome-other-text);
+  --outcome-kbd-fill: rgba(255, 255, 255, 0.12);
   --elevation-card:
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
     0 1px 2px rgba(0, 0, 0, 0.35);
@@ -239,6 +339,54 @@
   --color-outcome-disqualified: var(--outcome-disqualified);
   --color-outcome-do-not-call: var(--outcome-do-not-call);
   --color-outcome-other: var(--outcome-other);
+  --color-outcome-recall-bg: var(--outcome-recall-bg);
+  --color-outcome-recall-border: var(--outcome-recall-border);
+  --color-outcome-recall-text: var(--outcome-recall-text);
+  --color-outcome-hesitant-bg: var(--outcome-hesitant-bg);
+  --color-outcome-hesitant-border: var(--outcome-hesitant-border);
+  --color-outcome-hesitant-text: var(--outcome-hesitant-text);
+  --color-outcome-cancelled-bg: var(--outcome-cancelled-bg);
+  --color-outcome-cancelled-border: var(--outcome-cancelled-border);
+  --color-outcome-cancelled-text: var(--outcome-cancelled-text);
+  --color-outcome-price-refuse-bg: var(--outcome-price-refuse-bg);
+  --color-outcome-price-refuse-border: var(--outcome-price-refuse-border);
+  --color-outcome-price-refuse-text: var(--outcome-price-refuse-text);
+  --color-outcome-delivery-refuse-bg: var(--outcome-delivery-refuse-bg);
+  --color-outcome-delivery-refuse-border: var(--outcome-delivery-refuse-border);
+  --color-outcome-delivery-refuse-text: var(--outcome-delivery-refuse-text);
+  --color-outcome-out-of-zone-bg: var(--outcome-out-of-zone-bg);
+  --color-outcome-out-of-zone-border: var(--outcome-out-of-zone-border);
+  --color-outcome-out-of-zone-text: var(--outcome-out-of-zone-text);
+  --color-outcome-stockout-bg: var(--outcome-stockout-bg);
+  --color-outcome-stockout-border: var(--outcome-stockout-border);
+  --color-outcome-stockout-text: var(--outcome-stockout-text);
+  --color-outcome-no-answer-bg: var(--outcome-no-answer-bg);
+  --color-outcome-no-answer-border: var(--outcome-no-answer-border);
+  --color-outcome-no-answer-text: var(--outcome-no-answer-text);
+  --color-outcome-busy-bg: var(--outcome-busy-bg);
+  --color-outcome-busy-border: var(--outcome-busy-border);
+  --color-outcome-busy-text: var(--outcome-busy-text);
+  --color-outcome-phone-off-bg: var(--outcome-phone-off-bg);
+  --color-outcome-phone-off-border: var(--outcome-phone-off-border);
+  --color-outcome-phone-off-text: var(--outcome-phone-off-text);
+  --color-outcome-rejected-bg: var(--outcome-rejected-bg);
+  --color-outcome-rejected-border: var(--outcome-rejected-border);
+  --color-outcome-rejected-text: var(--outcome-rejected-text);
+  --color-outcome-wrong-number-bg: var(--outcome-wrong-number-bg);
+  --color-outcome-wrong-number-border: var(--outcome-wrong-number-border);
+  --color-outcome-wrong-number-text: var(--outcome-wrong-number-text);
+  --color-outcome-duplicate-bg: var(--outcome-duplicate-bg);
+  --color-outcome-duplicate-border: var(--outcome-duplicate-border);
+  --color-outcome-duplicate-text: var(--outcome-duplicate-text);
+  --color-outcome-disqualified-bg: var(--outcome-disqualified-bg);
+  --color-outcome-disqualified-border: var(--outcome-disqualified-border);
+  --color-outcome-disqualified-text: var(--outcome-disqualified-text);
+  --color-outcome-do-not-call-bg: var(--outcome-do-not-call-bg);
+  --color-outcome-do-not-call-border: var(--outcome-do-not-call-border);
+  --color-outcome-do-not-call-text: var(--outcome-do-not-call-text);
+  --color-outcome-other-bg: var(--outcome-other-bg);
+  --color-outcome-other-border: var(--outcome-other-border);
+  --color-outcome-other-text: var(--outcome-other-text);
   --shadow-card: var(--elevation-card);
   --shadow-pop: var(--elevation-pop);
   --shadow-modal: var(--elevation-modal);
@@ -257,4 +405,36 @@
 }
 @utility text-content-disabled {
   color: var(--content-disabled);
+}
+
+/* PASTEL v7 outcome tile — docs/design/outcome-picker-v7.html */
+.outcome-tile {
+  background: var(--ot-bg);
+  color: var(--ot-tx);
+  box-shadow: inset 0 0 0 1px var(--ot-bd);
+  transition:
+    background-color 120ms,
+    box-shadow 120ms,
+    transform 120ms;
+}
+.outcome-tile:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ot-bg) 97%, #000);
+  box-shadow:
+    inset 0 0 0 1.5px var(--ot-bd),
+    0 2px 8px -4px rgba(0, 0, 0, 0.15);
+}
+.outcome-tile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.outcome-tile:focus-visible {
+  outline: 2px solid var(--ot-tx);
+  outline-offset: 2px;
+}
+.outcome-tile .outcome-hint {
+  color: color-mix(in srgb, var(--ot-tx) 80%, var(--ot-bg));
+}
+.outcome-tile kbd {
+  border: 1px solid var(--ot-bd);
+  background: var(--outcome-kbd-fill);
+  color: var(--ot-tx);
 }

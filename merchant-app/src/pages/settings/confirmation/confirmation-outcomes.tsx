@@ -79,8 +79,10 @@ export function OutcomeSummaryRow({
       <span className="flex min-w-0 shrink items-center gap-2 sm:max-w-[40%]">
         <span
           className={cn(
-            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-white',
-            rule.outcome === 'confirmed' ? 'bg-success-strong' : style.bgClass,
+            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg border',
+            rule.outcome === 'confirmed'
+              ? 'border-transparent bg-success-strong text-white'
+              : cn(style.bgClass, style.borderClass, style.textClass),
           )}
           aria-hidden
         >
@@ -263,11 +265,13 @@ export function OutcomeRuleDrawer({
                           title={key}
                           onClick={() => setDraft((d) => ({ ...d, styleKey: key }))}
                           className={cn(
-                            'inline-flex size-8 items-center justify-center rounded-lg text-white transition-[filter,transform] duration-[120ms]',
-                            'hover:brightness-[1.08] active:scale-[0.97]',
+                            'inline-flex size-8 items-center justify-center rounded-lg border transition-[filter,transform] duration-[120ms]',
+                            'hover:brightness-[0.97] active:scale-[0.97]',
                             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
                             'disabled:opacity-45',
                             opt.bgClass,
+                            opt.borderClass,
+                            opt.textClass,
                             active && 'ring-2 ring-offset-2 ring-neutral-900 dark:ring-white',
                           )}
                         >
@@ -279,8 +283,10 @@ export function OutcomeRuleDrawer({
                 ) : (
                   <span
                     className={cn(
-                      'inline-flex h-9 w-fit items-center gap-2 rounded-lg px-2.5 text-body-sm font-medium text-white',
-                      draft.outcome === 'confirmed' ? 'bg-success-strong' : style.bgClass,
+                      'inline-flex h-9 w-fit items-center gap-2 rounded-lg border px-2.5 text-body-sm font-medium',
+                      draft.outcome === 'confirmed'
+                        ? 'border-transparent bg-success-strong text-white'
+                        : cn(style.bgClass, style.borderClass, style.textClass),
                     )}
                   >
                     <Icon className="size-3.5" strokeWidth={2.2} aria-hidden />
