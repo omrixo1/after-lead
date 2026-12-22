@@ -80,6 +80,11 @@ describe('nav breadcrumbs mirror router.tsx', () => {
   it.each(collected.map((row) => row.pattern))('%s has a breadcrumb whose links exist and whose parent menu matches', (pattern) => {
     const { pathname, search } = instantiate(pattern)
     const resolved = resolveNav(pathname, search)
+    if (pattern === '/app') {
+      expect(resolved.sectionLabelKey).toBe('nav.home')
+      expect(resolved.crumbs).toEqual([])
+      return
+    }
     expect(resolved.crumbs.length, `${pattern} is missing a breadcrumb`).toBeGreaterThan(0)
 
     const last = resolved.crumbs[resolved.crumbs.length - 1]!
@@ -98,6 +103,23 @@ describe('nav breadcrumbs mirror router.tsx', () => {
       (crumb) => crumb.id === activeId || (menu && 'labelKey' in menu && crumb.labelKey === menu.labelKey),
     )
     expect(inCrumbs, `${pattern} active menu ${activeId} is not the crumb parent`).toBe(true)
+  })
+
+  it('no live /app route resolves to Page not found', () => {
+    for (const pattern of patterns) {
+      if (pattern.endsWith('/*') || pattern.endsWith('*')) continue
+      const { pathname, search } = instantiate(pattern)
+      const resolved = resolveNav(pathname, search)
+      expect(resolved.sectionLabelKey, `${pattern} → ${pathname}`).not.toBe('notFound.title')
+      expect(
+        resolved.crumbs.some((c) => c.labelKey === 'notFound.title'),
+        `${pattern} breadcrumb is Page not found`,
+      ).toBe(false)
+    }
+    const home = resolveNav('/app')
+    expect(home.sectionLabelKey).toBe('nav.home')
+    expect(home.crumbs).toEqual([])
+    expect(home.menuItemId).toBe('home')
   })
 
   it('Shopify is Réglages › Marques & boutiques › Canaux de vente › Shopify', () => {

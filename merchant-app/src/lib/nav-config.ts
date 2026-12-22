@@ -544,9 +544,13 @@ function matchNode(node: NavNode, pathname: string): { params: Record<string, st
   let best: { params: Record<string, string>; score: number } | null = null
   for (const pattern of patternsOf(node)) {
     const end = node.end === true && pattern === node.to
-    const matched = matchPath({ path: pattern, end: pattern.includes(':') ? true : end }, pathname)
+    const matched = matchPath({ path: pattern, end: pattern.includes(':') || pattern.endsWith('/*') ? true : end }, pathname)
     if (!matched) continue
-    const score = pattern.split('/').filter(Boolean).length * 10 + (pattern.includes(':') ? 1 : 5)
+    // `/app/*` matches `/app` with an empty splat in React Router; that is the index, not a missing page.
+    if (pattern.endsWith('/*') && !String(matched.params['*'] ?? '').trim()) continue
+    const score = pattern.includes('*')
+      ? 0
+      : pattern.split('/').filter(Boolean).length * 10 + (pattern.includes(':') ? 1 : 5)
     if (!best || score > best.score) {
       best = { params: matched.params as Record<string, string>, score }
     }
@@ -627,6 +631,17 @@ export function resolveNav(
   if (!hit) {
     return {
       crumbs: [{ id: 'home', labelKey: 'nav.home', to: null }],
+      sectionId: 'home',
+      sectionLabelKey: 'nav.home',
+      menuItemId: 'home',
+      settingsMenuId: null,
+    }
+  }
+
+  // Index `/app`: page title « Home », no breadcrumb trail.
+  if (hit.chain[0]?.id === 'home' && loc.pathname === '/app') {
+    return {
+      crumbs: [],
       sectionId: 'home',
       sectionLabelKey: 'nav.home',
       menuItemId: 'home',

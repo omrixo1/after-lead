@@ -78,6 +78,17 @@ describe('geo search', () => {
     expect(guessDeliveryZone('ezzouhour')).toBeNull()
     expect(guessDeliveryZone('tunis')).toBeNull()
     expect(guessDeliveryZone('cité 2')).toBeNull()
+    expect(guessDeliveryZone('Test, Béja')).toBeNull()
+    expect(guessDeliveryZone('Béja')).toBeNull()
+  })
+
+  it('never prefills a gouvernorat that contradicts a gouvernorat named in the customer text', () => {
+    expect(guessDeliveryZone('Test, Béja')).toBeNull()
+    expect(guessDeliveryZone('Béja, Sidi Bouzid Est')).toBeNull()
+    expect(guessDeliveryZone('Sidi Bouzid Est')).toEqual({
+      governorate: 'Sidi Bouzid',
+      delegation: 'Sidi Bouzid Est',
+    })
   })
 
   it('searchDelegations matches aliases and localité names, and can filter by gouvernorat', () => {

@@ -143,6 +143,16 @@ describe('ConfirmationAddressCard', () => {
     expect($('address-status')!.dataset.status).toBe('governorate')
   })
 
+  it('« Test, Béja » does not prefill a délégation or a contradicting gouvernorat', async () => {
+    mount({ ...EMPTY_ADDRESS, shippingAddress: 'Test' }, { customerRaw: 'Test, Béja' })
+    await flushGeo()
+    await wait(0)
+    expect(govInput().value).toBe('')
+    expect(deleg().value).toBe('')
+    expect($('address-status')!.dataset.status).toBe('governorate')
+    expect($('address-status')!.textContent).toBe('address.missing.governorate')
+  })
+
   it('délégation searches every gouvernorat when none is set; a localité name returns its délégation', async () => {
     const { onDraftChange } = mount({ ...EMPTY_ADDRESS, shippingAddress: 'Rue 1' })
     await flushGeo()

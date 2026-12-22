@@ -324,9 +324,37 @@ function foldName(value: string): string {
     .trim()
 }
 
+function nameEqualsGovernorate(name: string | null | undefined): boolean {
+  if (!name) return false
+  const folded = foldName(name)
+  return Object.keys(TN_DELEGATIONS).some((gov) => foldName(gov) === folded)
+}
+
+/** Gouvernorat names (FR / AR) written as whole words in the customer's text. */
+function namedGovernoratesInText(q: string): string[] {
+  const found: string[] = []
+  for (const gov of Object.keys(TN_DELEGATIONS)) {
+    if (foldedIncludesName(q, gov) || foldedIncludesName(q, governorateLabel(gov, 'ar'))) found.push(gov)
+  }
+  return found
+}
+
+/** A délégation or localité whose own name is in the text, not merely the gouvernorat name. */
+function specificPlaceNamed(q: string, place: GeoPlace): boolean {
+  const qs = queryToks(q)
+  for (const name of [place.locality, place.delegation]) {
+    if (!name || nameEqualsGovernorate(name)) continue
+    for (const variant of nameToks(name)) {
+      if (variant.length > 0 && variant.every((w) => bestIn(w, qs, false).score >= 2)) return true
+    }
+  }
+  return false
+}
+
 /**
  * Confident gouvernorat + délégation from the customer's free text.
- * Null when the best guess is only a gouvernorat, the query is generic, or two délégations score too close.
+ * Null when the best guess is only a gouvernorat, the query is generic, two délégations score too close,
+ * or the text names a gouvernorat that the guess would contradict without a more specific place.
  */
 export function guessDeliveryZone(q: string): { governorate: string; delegation: string } | null {
   if (queryIsGeneric(q)) return null
@@ -345,6 +373,12 @@ export function guessDeliveryZone(q: string): { governorate: string; delegation:
     const namedLead = named && top.score >= rival.score + 0.8
     if (!clear && !namedLead) return null
   }
+  const namedGovs = namedGovernoratesInText(q)
+  const specific = specificPlaceNamed(q, top.place)
+  if (namedGovs.length > 1) return null
+  if (namedGovs.length > 0 && !namedGovs.includes(top.place.governorate) && !specific) return null
+  // « Béja » names the gouvernorat; Béja Nord vs Béja Sud is a guess, so leave the fields empty.
+  if (!specific && namedGovs.includes(top.place.governorate)) return null
   return { governorate: top.place.governorate, delegation: top.place.delegation }
 }
 
