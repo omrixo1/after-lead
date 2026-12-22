@@ -7,7 +7,7 @@
  * - popover/menu: in 200 ms cubic-bezier(0.2, 0.8, 0, 1), out 100 ms; item stagger 15 ms (cap 165 ms)
  * - modal: in 220 ms, out 160 ms ease-in
  * - drawer: in 280 ms cubic-bezier(0.32, 0.72, 0, 1), out 220 ms
- * - page enter: 180 ms opacity + 4 px (no exit)
+ * - page enter: 120 ms opacity + 4 px (no exit)
  * - charts: CHART_MOTION (documented exception)
  */
 export const MOTION_DURATION = {
@@ -27,8 +27,8 @@ export const MOTION_DURATION = {
   drawer: 0.28,
   /** Drawer exit */
   drawerOut: 0.22,
-  /** Route enter */
-  page: 0.18,
+  /** Route / content enter (opacity + 4 px) */
+  page: 0.12,
   /** @deprecated alias → hover */
   fast: 0.12,
   /** @deprecated alias → pop */

@@ -1,28 +1,13 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/lib/route-chunks', () => {
+vi.mock('@/lib/route-chunks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/route-chunks')>()
   const load = () => Promise.resolve({})
-  return {
-    loadAnalyticsWorkspacePage: load,
-    loadCalendarPage: load,
-    loadCatalogWorkspacePage: load,
-    loadExpeditionPage: load,
-    loadFinancePage: load,
-    loadHrEmployeesPage: load,
-    loadHrLeavesPage: load,
-    loadHrPresencePage: load,
-    loadHrPayrollPage: load,
-    loadHrSettingsPage: load,
-    loadHomePage: load,
-    loadOrdersWorkspacePage: load,
-    loadPurchasingWorkspacePage: load,
-    loadReturnsPage: load,
-    loadSettingsLayout: load,
-    loadStockWorkspacePage: load,
-    loadWmsPreparationPage: load,
-    loadWmsReceptionPage: load,
-  }
+  const mocked = Object.fromEntries(
+    Object.keys(actual).map((key) => [key, key === 'SETTINGS_CHUNK_LOADERS' ? [] : load]),
+  )
+  return { ...actual, ...mocked, SETTINGS_CHUNK_LOADERS: [] }
 })
 vi.mock('@/lib/dashboard-api', () => ({
   fetchDashboardAttention: vi.fn(() => Promise.resolve({ attention: true })),

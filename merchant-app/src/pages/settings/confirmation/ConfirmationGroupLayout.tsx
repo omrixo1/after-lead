@@ -1,9 +1,11 @@
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { AnimatedTabs } from '@afterlead/ui'
 
+import { LayoutContentOutlet } from '@/components/layout/LayoutContentOutlet'
 import { useI18n } from '@/lib/i18n'
 import { CONFIRMATION_HUB_TABS } from '@/lib/nav-config'
 import { confirmationHubTabId } from '@/pages/settings/settings-hub-tabs'
+import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 /** Groupe « Confirmation » : onglets URL sur les sous-pages. */
@@ -30,7 +32,7 @@ export function ConfirmationGroupLayout() {
           if (tab) void navigate(tab.to)
         }}
       />
-      <Outlet />
+      <LayoutContentOutlet fallback={<SettingsPageSkeleton variant="form" withHeader={false} />} />
     </div>
   )
 }

@@ -1,7 +1,9 @@
-import { useNavigate, useLocation, Outlet } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { AnimatedTabs } from '@afterlead/ui'
 
+import { LayoutContentOutlet } from '@/components/layout/LayoutContentOutlet'
 import { useI18n } from '@/lib/i18n'
+import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 const TABS = [
@@ -34,7 +36,7 @@ export function ChannelsGroupLayout() {
           if (tab) void navigate(tab.to)
         }}
       />
-      <Outlet />
+      <LayoutContentOutlet fallback={<SettingsPageSkeleton variant="form" withHeader={false} />} />
     </div>
   )
 }

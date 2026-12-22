@@ -11,6 +11,7 @@ import {
   loadAnalyticsWorkspacePage,
   loadCalendarPage,
   loadCatalogWorkspacePage,
+  loadConfirmationGroupLayout,
   loadExpeditionPage,
   loadFinancePage,
   loadHrEmployeesPage,
@@ -19,13 +20,29 @@ import {
   loadHrPayrollPage,
   loadHrSettingsPage,
   loadHomePage,
+  loadInventoryGroupLayout,
   loadOrdersWorkspacePage,
   loadPurchasingWorkspacePage,
   loadReturnsPage,
+  loadSettingsAccountWorkspace,
+  loadSettingsActivityPage,
+  loadSettingsAiAccessPage,
+  loadSettingsBrandsWorkspace,
+  loadSettingsCompanyWorkspace,
   loadSettingsLayout,
+  loadSettingsLocationCodesPage,
+  loadSettingsShippingPage,
+  loadSettingsStockAlertsPage,
+  loadSettingsStockRulesPage,
+  loadSettingsStockSourcePage,
+  loadSettingsTeamWorkspace,
+  loadSettingsWarehousesPage,
+  loadSettingsWmsPage,
   loadStockWorkspacePage,
+  loadWorkflowGroupLayout,
   loadWmsPreparationPage,
   loadWmsReceptionPage,
+  SETTINGS_CHUNK_LOADERS,
 } from '@/lib/route-chunks'
 
 export type RoutePrefetchContext = {
@@ -134,6 +151,28 @@ const ROUTES: RouteEntry[] = [
   },
   { match: under('/app/wms/preparation'), chunk: loadWmsPreparationPage },
   { match: under('/app/wms/reception'), chunk: loadWmsReceptionPage },
+  { match: under('/app/settings/compte'), chunk: loadSettingsAccountWorkspace },
+  { match: under('/app/settings/entreprise'), chunk: loadSettingsCompanyWorkspace },
+  { match: under('/app/settings/marques'), chunk: loadSettingsBrandsWorkspace },
+  { match: under('/app/settings/equipe'), chunk: loadSettingsTeamWorkspace },
+  { match: under('/app/settings/workflow'), chunk: loadWorkflowGroupLayout },
+  { match: under('/app/settings/confirmation'), chunk: loadConfirmationGroupLayout },
+  {
+    match: under('/app/settings/inventaire'),
+    chunk: () =>
+      Promise.all([
+        loadInventoryGroupLayout(),
+        loadSettingsStockSourcePage(),
+        loadSettingsStockAlertsPage(),
+        loadSettingsStockRulesPage(),
+        loadSettingsWmsPage(),
+        loadSettingsLocationCodesPage(),
+        loadSettingsWarehousesPage(),
+      ]).then(() => ({})),
+  },
+  { match: under('/app/settings/livraison'), chunk: loadSettingsShippingPage },
+  { match: under('/app/settings/assistant-ia'), chunk: loadSettingsAiAccessPage },
+  { match: under('/app/settings/activite'), chunk: loadSettingsActivityPage },
   { match: under('/app/settings'), chunk: loadSettingsLayout },
   {
     match: (path) => path === '/app',
@@ -142,6 +181,13 @@ const ROUTES: RouteEntry[] = [
   },
   { match: under('/app/calendar'), chunk: loadCalendarPage },
 ]
+
+/** Idle warm of every Réglages chunk once the settings layout mounts. */
+export function prefetchAllSettingsChunks() {
+  for (const load of SETTINGS_CHUNK_LOADERS) {
+    void load().catch(() => {})
+  }
+}
 
 const chunksRequested = new Set<RouteEntry>()
 const lastDataPrefetch = new Map<RouteEntry, number>()

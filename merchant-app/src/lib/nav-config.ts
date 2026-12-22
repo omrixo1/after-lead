@@ -247,7 +247,7 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = [
   },
   {
     id: 'settings.inventory',
-    to: '/app/settings/inventaire',
+    to: '/app/settings/inventaire/source',
     labelKey: 'settings.nav.stockHub',
     match: ['/app/settings/inventaire', '/app/settings/inventaire/source'],
     tabs: hubTabs(INVENTORY_HUB_TABS),

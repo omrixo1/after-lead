@@ -48,6 +48,8 @@ import { AskAiProviders } from '@/components/ask-ai/ask-ai-providers'
 import { BugReportProvider } from '@/components/bug-report/BugReportProvider'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
+import { LayoutContentOutlet } from '@/components/layout/LayoutContentOutlet'
+import { HrPageSkeleton } from '@/pages/hr/hr-ui'
 import { WmsRouteGuard } from '@/components/layout/WmsRouteGuard'
 import { PermissionGate } from '@/components/PermissionGate'
 import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
@@ -469,6 +471,14 @@ function HrRouteGate({ children }: { children: ReactNode }) {
   if (!HR_MODULE_ENABLED) return <Navigate to="/app" replace />
   if (!canManageApps(user)) return <Navigate to={homePathForUser(user)} replace />
   return <>{children}</>
+}
+
+function HrLayout() {
+  return (
+    <HrRouteGate>
+      <LayoutContentOutlet fallback={<HrPageSkeleton />} className="flex h-full min-h-0 flex-1 flex-col" />
+    </HrRouteGate>
+  )
 }
 
 /** Ancienne URL /app/apps/:provider → Réglages → Livraison / {provider}. */
@@ -1054,11 +1064,7 @@ export const appRoutes: RouteObject[] = [
               },
               {
                 path: 'hr',
-                element: (
-                  <HrRouteGate>
-                    <Outlet />
-                  </HrRouteGate>
-                ),
+                element: <HrLayout />,
                 children: [
                   {
                     index: true,

@@ -1,7 +1,8 @@
-import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatedTabs } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { LayoutContentOutlet } from '@/components/layout/LayoutContentOutlet'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useI18n } from '@/lib/i18n'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -10,6 +11,7 @@ import {
   inventoryHubTabId,
   inventoryHubTabsFor,
 } from '@/pages/settings/settings-hub-tabs'
+import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 /** Groupe « Stock & entrepôts » : onglets URL sur les sous-pages inventaire. */
@@ -46,7 +48,7 @@ export function InventoryGroupLayout() {
           if (tab) void navigate(tab.to)
         }}
       />
-      <Outlet />
+      <LayoutContentOutlet fallback={<SettingsPageSkeleton variant="inventory" withHeader={false} />} />
     </div>
   )
 }

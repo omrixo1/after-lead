@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { getAiStatus, type AiPublicStatus } from '@/lib/ask-ai-api'
 import {
@@ -37,6 +37,7 @@ export function useWorkflowQuery(token: string | null, scope: QueryScope | null)
     enabled: configEnabled(token, scope),
     staleTime: CONFIG_STALE_MS,
     gcTime: CONFIG_GC_MS,
+    placeholderData: keepPreviousData,
     // Stage names/overrides drive every tab and pill: the disk copy paints first, then is always revalidated.
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
@@ -77,6 +78,7 @@ export function useShippingSettingsQuery(token: string | null, scope: QueryScope
     enabled: configEnabled(token, scope),
     staleTime: CONFIG_STALE_MS,
     gcTime: CONFIG_GC_MS,
+    placeholderData: keepPreviousData,
     refetchOnMount: true,
     refetchOnWindowFocus: false,
   })
@@ -91,6 +93,7 @@ export function useInventorySettingsQuery(token: string | null, scope: QueryScop
     enabled: configEnabled(token, scope),
     staleTime: CONFIG_STALE_MS,
     gcTime: CONFIG_GC_MS,
+    placeholderData: keepPreviousData,
     refetchOnMount: true,
     refetchOnWindowFocus: false,
   })
@@ -126,6 +129,7 @@ export function useConfirmationSettingsQuery(token: string | null, scope: QueryS
     enabled: configEnabled(token, scope),
     staleTime: CONFIG_STALE_MS,
     gcTime: CONFIG_GC_MS,
+    placeholderData: keepPreviousData,
     refetchOnMount: true,
     refetchOnWindowFocus: false,
   })

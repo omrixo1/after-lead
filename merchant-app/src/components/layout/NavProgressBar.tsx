@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
-/** 2 px brand-orange bar at the very top, only once a navigation has been pending for 400 ms. */
-export const NAV_PROGRESS_DELAY_MS = 400
+/** 2 px brand-orange bar at the very top, only once a navigation has been pending for 150 ms. */
+export const NAV_PROGRESS_DELAY_MS = 150
 
 export function NavProgressBar({ pendingKey }: { pendingKey: string | null }) {
   const [shownFor, setShownFor] = useState<string | null>(null)

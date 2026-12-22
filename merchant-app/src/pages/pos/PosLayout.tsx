@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LogOut,
   Package,
@@ -8,8 +8,10 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { SkeletonBar } from '@afterlead/ui'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { LayoutContentOutlet } from '@/components/layout/LayoutContentOutlet'
 import { PageBreadcrumb } from '@/components/layout/PageBreadcrumb'
 import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrumb-detail'
 import { useAuth } from '@/auth/auth-context'
@@ -23,6 +25,16 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
+
+function PosContentSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-1 flex-col gap-3 p-4">
+      <SkeletonBar className="h-8 w-48" />
+      <SkeletonBar className="h-32 w-full" />
+      <SkeletonBar className="h-32 w-full" />
+    </div>
+  )
+}
 
 export function PosLayout() {
   const { t } = useI18n()
@@ -199,7 +211,11 @@ export function PosLayout() {
           ) : null}
           <PageBreadcrumbDetailProvider>
             <PageBreadcrumb />
-            <Outlet context={{ online }} />
+            <LayoutContentOutlet
+              fallback={<PosContentSkeleton />}
+              className="flex min-h-0 flex-1 flex-col"
+              outletContext={{ online }}
+            />
           </PageBreadcrumbDetailProvider>
         </div>
       </div>

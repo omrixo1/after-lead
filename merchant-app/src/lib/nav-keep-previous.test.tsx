@@ -23,7 +23,7 @@ const SlowPage = lazy(
     }),
 )
 
-/** Mirrors AppShell: Suspense keyed on location.key → new skeleton on first nav frame. */
+/** Mirrors AppShell after the remount fix: Suspense is NOT keyed → previous page stays. */
 function Shell() {
   const location = useLocation()
   const outlet = useOutlet()
@@ -39,18 +39,15 @@ function Shell() {
         <nav data-testid="active">{navLocation.pathname}</nav>
         <Link to="/slow">slow</Link>
       </UNSAFE_LocationContext.Provider>
-      <Suspense
-        key={location.key}
-        fallback={<p data-testid="skeleton">route skeleton</p>}
-      >
+      <Suspense fallback={<p data-testid="skeleton">route skeleton</p>}>
         <div data-testid="page">{outlet}</div>
       </Suspense>
     </div>
   )
 }
 
-describe('navigation shows the new skeleton on the first frame', () => {
-  it('sidebar switches at once and Suspense shows the skeleton while the chunk loads', async () => {
+describe('navigation keeps the previous page until the next chunk is ready', () => {
+  it('sidebar switches at once and the previous page stays while the chunk loads', async () => {
     const router = createMemoryRouter(
       [
         {
@@ -77,12 +74,13 @@ describe('navigation shows the new skeleton on the first frame', () => {
       void router.navigate('/slow')
     })
     expect(host.querySelector('[data-testid="active"]')?.textContent).toBe('/slow')
-    expect(host.querySelector('[data-testid="skeleton"]')?.textContent).toBe('route skeleton')
-    expect(host.textContent).not.toContain('home page')
+    // Previous page stays (no Suspense remount) until the lazy chunk resolves.
+    expect(host.querySelector('[data-testid="skeleton"]')).toBeNull()
+    expect(host.textContent).toContain('home page')
 
     await act(async () => resolveSlow({ default: () => <p>slow page</p> }))
     expect(host.textContent).toContain('slow page')
-    expect(host.querySelector('[data-testid="skeleton"]')).toBeNull()
+    expect(host.textContent).not.toContain('home page')
     act(() => root.unmount())
     host.remove()
   })
@@ -106,6 +104,7 @@ describe('navigation shows the new skeleton on the first frame', () => {
     const root = createRoot(host)
     await act(async () => root.render(<RouterProvider router={router} />))
     expect(host.textContent).not.toContain('home ready')
+    expect(host.querySelector('[data-testid="skeleton"]')?.textContent).toBe('route skeleton')
     await act(async () => resolveHome({ default: () => <p>home ready</p> }))
     expect(host.textContent).toContain('home ready')
     act(() => root.unmount())

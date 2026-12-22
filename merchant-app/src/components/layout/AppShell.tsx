@@ -854,17 +854,10 @@ export function AppShell() {
             )}
           >
             {/*
-              Key Suspense on location.key so navigations show the new RouteSkeleton on the
-              first frame (startTransition would otherwise keep the previous page until the
-              chunk resolves). Cached chunks skip the fallback and paint content / in-page skeleton.
-            */}
-            {/*
-              Same root chrome for fallback and content — an extra wrapper only on one
-              side was shifting layout ~0.012 CLS on every navigation.
-            */}
-            {/*
-              MotionPage wraps Suspense so route skeleton and content share the same
-              flex chrome — adding the wrapper only around content shifted Accueil ~0.012 CLS.
+              No key on Suspense: in-app navigations keep the previous page (and layout
+              chrome) until the next chunk resolves. Layouts own a content-only Suspense
+              for their Outlet. Cold boot / first visit still falls back to RouteSkeleton.
+              MotionPage routeKey = first two path segments → stable within a section.
             */}
             <div className="flex h-full min-h-0 flex-1 flex-col">
               <MotionPage
@@ -875,7 +868,6 @@ export function AppShell() {
                 <PageBreadcrumbDetailProvider>
                   <PageBreadcrumb />
                   <Suspense
-                    key={location.key}
                     fallback={
                       <RouteSkeleton
                         pathname={pendingLocation?.pathname ?? location.pathname}

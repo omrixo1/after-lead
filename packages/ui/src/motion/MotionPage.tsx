@@ -5,9 +5,10 @@ import { isMotionTestEnv, useMotionEnabled } from './motion-env'
 import { MOTION_DURATION, MOTION_EASE } from './tokens'
 
 /**
- * Route enter only: opacity fade. No Y translate — a 4 px slide was shifting
- * route skeletons vs content (and counting as a layout jump in audits).
- * No exit (keeps previous page stable under Suspense; AppShell owns the instance).
+ * Content enter: 120 ms opacity + 4 px translateY. No exit (keeps previous page
+ * stable under Suspense; AppShell / layout owns the instance).
+ * AppShell passes a section-stable `routeKey` (first two path segments) so chrome
+ * does not re-animate when only the child route changes.
  */
 export function MotionPage({
   routeKey,
@@ -31,8 +32,8 @@ export function MotionPage({
     <motion.div
       key={routeKey}
       className={className}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={enabled ? { opacity: 0, y: 4 } : false}
+      animate={{ opacity: 1, y: 0 }}
       transition={{
         duration: enabled ? MOTION_DURATION.page : 0,
         ease: MOTION_EASE.enter,

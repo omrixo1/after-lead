@@ -17,7 +17,7 @@
   --motion-duration-modal-out: 160ms;
   --motion-duration-drawer: 280ms;
   --motion-duration-drawer-out: 220ms;
-  --motion-duration-page: 180ms;
+  --motion-duration-page: 120ms;
   /* Deprecated aliases → hover / pop / drawer */
   --motion-duration-micro: var(--motion-duration-hover);
   --motion-duration-fast: var(--motion-duration-hover);
