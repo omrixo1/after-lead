@@ -164,6 +164,10 @@ describe('DecisionPanel outcome picker', () => {
     expect(document.querySelector('[data-outcome="product_unavailable"]')).toBeNull()
     expect(document.querySelector('[data-outcome="delivery_refuse"]')).toBeNull()
     expect(document.querySelector('input[type="search"]')).toBeNull()
+    expect(document.querySelector('[data-outcome="do_not_call"]')?.getAttribute('data-solid')).toBe(
+      'true',
+    )
+    expect(document.querySelector('[data-outcome="no_answer"] .outcome-badge')).not.toBeNull()
   })
 })
 

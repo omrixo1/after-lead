@@ -85,10 +85,10 @@ export function OutcomeSummaryRow({
       <span className="flex min-w-0 shrink items-center gap-2 sm:max-w-[40%]">
         <span
           className={cn(
-            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg border',
+            'inline-flex size-[30px] shrink-0 items-center justify-center rounded-[8px]',
             rule.outcome === 'confirmed'
-              ? 'border-transparent bg-success-strong text-white'
-              : cn(style.bgClass, style.borderClass, style.textClass),
+              ? 'bg-success-strong text-white'
+              : cn(style.badgeClass, 'text-white'),
           )}
           aria-hidden
         >
@@ -291,13 +291,11 @@ export function OutcomeRuleDrawer({
                           title={key}
                           onClick={() => setDraft((d) => ({ ...d, styleKey: key }))}
                           className={cn(
-                            'inline-flex size-8 items-center justify-center rounded-lg border transition-[filter,transform] duration-[120ms]',
+                            'inline-flex size-8 items-center justify-center rounded-[8px] text-white transition-[filter,transform] duration-[120ms]',
                             'hover:brightness-[0.97] active:scale-[0.97]',
                             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
                             'disabled:opacity-45',
-                            opt.bgClass,
-                            opt.borderClass,
-                            opt.textClass,
+                            opt.badgeClass,
                             active && 'ring-2 ring-offset-2 ring-neutral-900 dark:ring-white',
                           )}
                         >
@@ -315,7 +313,15 @@ export function OutcomeRuleDrawer({
                         : cn(style.bgClass, style.borderClass, style.textClass),
                     )}
                   >
-                    <Icon className="size-3.5" strokeWidth={2.2} aria-hidden />
+                    <span
+                      className={cn(
+                        'grid size-5 shrink-0 place-items-center rounded-[6px] text-white',
+                        draft.outcome === 'confirmed' ? 'bg-white/20' : style.badgeClass,
+                      )}
+                      aria-hidden
+                    >
+                      <Icon className="size-3" strokeWidth={2.2} />
+                    </span>
                     {outcomeLabel(draft, t)}
                   </span>
                 )}

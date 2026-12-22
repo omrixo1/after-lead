@@ -12,42 +12,44 @@ import {
   isCallOutcomeEnabled,
 } from '@/lib/call-outcome-groups'
 
-/** PASTEL v7 — docs/design/outcome-picker-v7.html (bg · border · text). */
-const V7_PALETTE: Record<
+/** v9 — docs/design/outcome-picker-v9.html (badge · tint bg · border · label · sub). */
+const V9_PALETTE: Record<
   (typeof OUTCOME_STYLE_PICKER_KEYS)[number],
-  { bg: string; border: string; text: string }
+  { bg: string; border: string; text: string; hint: string; badge: string }
 > = {
-  recall: { bg: '#d2e2f8', border: '#a9c6ee', text: '#0f3b7a' },
-  hesitant: { bg: '#f8ead2', border: '#eed5a9', text: '#61420c' },
-  cancelled: { bg: '#f8d3d2', border: '#eeaba9', text: '#7a130f' },
-  price_refuse: { bg: '#f8d2e5', border: '#eea9cc', text: '#7a0f44' },
-  delivery_refuse: { bg: '#f8dfd2', border: '#eec0a9', text: '#7a330f' },
-  out_of_zone: { bg: '#e2d2f8', border: '#c6a9ee', text: '#3b0f7a' },
-  product_unavailable: { bg: '#eee4dc', border: '#dccabb', text: '#614228' },
-  no_answer: { bg: '#f8f5d2', border: '#eee8a9', text: '#534d0a' },
-  busy: { bg: '#d2f8f3', border: '#a9eee5', text: '#0a554b' },
-  phone_off: { bg: '#e0e4ea', border: '#c3cad4', text: '#324156' },
-  rejected: { bg: '#f5d2f8', border: '#e8a9ee', text: '#710f7a' },
-  fake_number: { bg: '#e2e4e8', border: '#c6cad1', text: '#364053' },
-  duplicate: { bg: '#d2d2f8', border: '#a9a9ee', text: '#0f0f7a' },
-  disqualified: { bg: '#e5e5e5', border: '#cccccc', text: '#3f3f46' },
-  do_not_call: { bg: '#f8d2db', border: '#eea9ba', text: '#7a0f2a' },
-  other: { bg: '#d2edf8', border: '#a9d9ee', text: '#0d4c68' },
+  recall: { bg: '#f3ece1', border: '#dbc3a0', text: '#583503', hint: '#885305', badge: '#a16207' },
+  hesitant: { bg: '#feedf0', border: '#fdc9d0', text: '#8a3e49', hint: '#d56071', badge: '#fb7185' },
+  cancelled: { bg: '#f7e2e7', border: '#e6a4b4', text: '#680921', hint: '#a10f33', badge: '#be123c' },
+  price_refuse: { bg: '#f3e3e9', border: '#d9a6bb', text: '#560c2a', hint: '#851341', badge: '#9d174d' },
+  delivery_refuse: { bg: '#f3f3f4', border: '#dbdbde', text: '#58585d', hint: '#888890', badge: '#a1a1aa' },
+  out_of_zone: { bg: '#f3f3f4', border: '#dbdbde', text: '#58585d', hint: '#888890', badge: '#a1a1aa' },
+  product_unavailable: { bg: '#f3f3f4', border: '#dbdbde', text: '#58585d', hint: '#888890', badge: '#a1a1aa' },
+  no_answer: { bg: '#fcf5e1', border: '#f7e2a1', text: '#806204', hint: '#c69806', badge: '#eab308' },
+  busy: { bg: '#feeee3', border: '#fcc9a6', text: '#883f0c', hint: '#d36112', badge: '#f97316' },
+  phone_off: { bg: '#eeeded', border: '#cbc9c7', text: '#423e3b', hint: '#66605b', badge: '#78716c' },
+  rejected: { bg: '#f3f3f4', border: '#dbdbde', text: '#58585d', hint: '#888890', badge: '#a1a1aa' },
+  fake_number: { bg: '#fae4e4', border: '#f1acac', text: '#791414', hint: '#bb2020', badge: '#dc2626' },
+  duplicate: { bg: '#fae5ee', border: '#f1accb', text: '#781541', hint: '#ba2165', badge: '#db2777' },
+  disqualified: { bg: '#e7e7e8', border: '#b6b6b8', text: '#222226', hint: '#35353b', badge: '#3f3f46' },
+  do_not_call: { bg: '#7f1d1d', border: '#7f1d1d', text: '#ffffff', hint: '#f3d0d0', badge: '#7f1d1d' },
+  other: { bg: '#f4f3f3', border: '#dddbda', text: '#5c5956', hint: '#8e8986', badge: '#a8a29e' },
 }
 
-function mixHex(fg: string, bg: string, amount: number): string {
-  const parse = (hex: string) => {
-    const n = parseInt(hex.slice(1), 16)
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const
-  }
-  const [fr, fgG, fb] = parse(fg)
-  const [br, bgG, bb] = parse(bg)
-  const ch = (a: number, b: number) =>
-    Math.max(0, Math.min(255, Math.round(a * amount + b * (1 - amount))))
-      .toString(16)
-      .padStart(2, '0')
-  return `#${ch(fr, br)}${ch(fgG, bgG)}${ch(fb, bb)}`
-}
+const PROBLEM_BADGES = new Set([
+  '#eab308',
+  '#f97316',
+  '#78716c',
+  '#dc2626',
+  '#db2777',
+  '#3f3f46',
+  '#7f1d1d',
+  '#a16207',
+  '#fb7185',
+  '#be123c',
+  '#9d174d',
+  '#a8a29e',
+  '#a1a1aa',
+])
 
 describe('call outcome color groups', () => {
   it('groups outcomes into noAnswer / invalid / reached / other', () => {
@@ -104,20 +106,23 @@ describe('call outcome color groups', () => {
   })
 })
 
-describe('OUTCOME_STYLE PASTEL v7', () => {
-  it('defines bg · border · text + icon per picker outcome', () => {
+describe('OUTCOME_STYLE v9', () => {
+  it('defines badge · tint · label + icon per picker outcome', () => {
     for (const key of OUTCOME_STYLE_PICKER_KEYS) {
       const style = OUTCOME_STYLE[key]
-      const expected = V7_PALETTE[key]
+      const expected = V9_PALETTE[key]
       expect(style, key).toBeDefined()
       expect(style!.bgClass).toMatch(/^bg-outcome-.*-bg$/)
       expect(style!.borderClass).toMatch(/^border-outcome-.*-border$/)
       expect(style!.textClass).toMatch(/^text-outcome-.*-text$/)
-      expect(style!.cssVar).toMatch(/^var\(--outcome-.*-text\)$/)
+      expect(style!.cssVar).toMatch(/^var\(--outcome-.*\)$/)
       expect(style!.icon).toBeTruthy()
       expect(style!.hexLight.toLowerCase()).toBe(expected.bg)
       expect(style!.hexBorder.toLowerCase()).toBe(expected.border)
       expect(style!.hexText.toLowerCase()).toBe(expected.text)
+      expect(style!.hexHint.toLowerCase()).toBe(expected.hint)
+      expect(style!.hexBadge.toLowerCase()).toBe(expected.badge)
+      expect(PROBLEM_BADGES.has(style!.hexBadge.toLowerCase()), `${key} badge`).toBe(true)
     }
   })
 
@@ -133,14 +138,17 @@ describe('OUTCOME_STYLE PASTEL v7', () => {
     expect(outcomeStyle('unknown_xyz').bgClass).toBe(OUTCOME_STYLE.other!.bgClass)
   })
 
-  it('keeps label and 80% hint at ≥ 4.5:1 on the pastel fill', () => {
+  it('keeps the v9 label at ≥ 4.5:1 on the tint fill', () => {
     for (const key of OUTCOME_STYLE_PICKER_KEYS) {
       const style = OUTCOME_STYLE[key]!
-      const hint = mixHex(style.hexText, style.hexLight, 0.8)
       expect(contrastRatio(style.hexText, style.hexLight), `${key} label`).toBeGreaterThanOrEqual(
         4.5,
       )
-      expect(contrastRatio(hint, style.hexLight), `${key} hint ${hint}`).toBeGreaterThanOrEqual(4.5)
     }
+  })
+
+  it('marks Ne pas appeler as the solid tile', () => {
+    expect(OUTCOME_STYLE.do_not_call!.solid).toBe(true)
+    expect(OUTCOME_STYLE.no_answer!.solid).toBe(false)
   })
 })

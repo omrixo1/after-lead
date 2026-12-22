@@ -2,9 +2,10 @@
  * Call-outcome colouring — shared by the queue picker, settings « Résultats »,
  * order Historique, activity dots, and analytics bars.
  *
- * PASTEL v7: bg · border · text + one Lucide icon per outcome ({@link OUTCOME_STYLE}).
- * Group ids stay for layout only (Client joint / Pas de réponse / Invalide).
- * Green (`success`) is reserved for the Confirmer CTA — never for outcome tiles.
+ * v9: tint bg · solid badge · darker label + one Lucide icon per outcome
+ * ({@link OUTCOME_STYLE}). Group ids stay for layout only.
+ * Outcome colours are problem hues only — never green, blue or purple.
+ * Green (`success`) is reserved for the Confirmer CTA.
  */
 
 import type { LucideIcon } from 'lucide-react'
@@ -49,7 +50,7 @@ export type OutcomeEffectRule = {
   styleKey?: string | null
 } | null | undefined
 
-/** CSS colour token id (maps to `--outcome-*` / pastel `-bg` `-border` `-text`). */
+/** CSS colour token id (maps to `--outcome-*` / `-bg` `-border` `-text` `-badge` `-sub`). */
 export type OutcomeColorToken =
   | 'outcome-recall'
   | 'outcome-hesitant'
@@ -69,24 +70,33 @@ export type OutcomeColorToken =
   | 'outcome-other'
 
 export type OutcomeStyleDef = {
-  /** Pastel fill. */
+  /** Light tint fill. */
   bgClass: `bg-${OutcomeColorToken}-bg`
   /** 1 px inset / chip border. */
   borderClass: `border-${OutcomeColorToken}-border`
-  /** Icon + label colour. */
+  /** Label colour — darker shade of the base. */
   textClass: `text-${OutcomeColorToken}-text`
-  /** Solid hue for dots (readable on white; pastel bg is too faint). */
-  fillClass: `bg-${OutcomeColorToken}-text`
-  /** CSS variable for charts / history markers — text hue. */
-  cssVar: `var(--${OutcomeColorToken}-text)`
+  /** Hint / sub-text colour. */
+  hintClass: `text-${OutcomeColorToken}-sub`
+  /** Solid badge / history-dot fill (base hue). */
+  fillClass: `bg-${OutcomeColorToken}-badge` | `bg-outcome-do-not-call`
+  badgeClass: `bg-${OutcomeColorToken}-badge`
+  /** CSS variable for charts / history markers — badge hue. */
+  cssVar: `var(--${OutcomeColorToken})`
   bgVar: `var(--${OutcomeColorToken}-bg)`
   borderVar: `var(--${OutcomeColorToken}-border)`
   textVar: `var(--${OutcomeColorToken}-text)`
+  hintVar: `var(--${OutcomeColorToken}-sub)`
+  badgeVar: `var(--${OutcomeColorToken}-badge)`
   icon: LucideIcon
-  /** Light-mode pastel bg. Palette tests only. */
+  /** Solid tile (Ne pas appeler): bg = base, white label. */
+  solid: boolean
+  /** Light-mode tint bg. Palette tests only. */
   hexLight: string
   hexBorder: string
   hexText: string
+  hexHint: string
+  hexBadge: string
 }
 
 /** Group order = picker / settings card order (no-answer + invalid first — most frequent). */
@@ -131,140 +141,144 @@ const CANCEL_DEFAULT_OUTCOMES = new Set([
   'product_unavailable',
 ])
 
-function pastel(
+function v9(
   token: OutcomeColorToken,
   icon: LucideIcon,
   hexLight: string,
   hexBorder: string,
   hexText: string,
-  classes: Pick<OutcomeStyleDef, 'bgClass' | 'borderClass' | 'textClass' | 'fillClass'>,
+  hexHint: string,
+  hexBadge: string,
+  opts?: { solid?: boolean; fillClass?: OutcomeStyleDef['fillClass'] },
 ): OutcomeStyleDef {
   return {
-    ...classes,
-    cssVar: `var(--${token}-text)`,
+    bgClass: `bg-${token}-bg`,
+    borderClass: `border-${token}-border`,
+    textClass: `text-${token}-text`,
+    hintClass: `text-${token}-sub`,
+    fillClass: opts?.fillClass ?? `bg-${token}-badge`,
+    badgeClass: `bg-${token}-badge`,
+    cssVar: `var(--${token})`,
     bgVar: `var(--${token}-bg)`,
     borderVar: `var(--${token}-border)`,
     textVar: `var(--${token}-text)`,
+    hintVar: `var(--${token}-sub)`,
+    badgeVar: `var(--${token}-badge)`,
     icon,
+    solid: Boolean(opts?.solid),
     hexLight,
     hexBorder,
     hexText,
+    hexHint,
+    hexBadge,
   }
 }
 
+/** Muted grey for disabled legacy outcomes (history / settings only). */
+const LEGACY_GREY = {
+  hexLight: '#f3f3f4',
+  hexBorder: '#dbdbde',
+  hexText: '#58585d',
+  hexHint: '#888890',
+  hexBadge: '#a1a1aa',
+} as const
+
 /**
- * Pastel bg · border · text + one icon per outcome (v7). Defined once — used by
+ * v9 badge · tint · label + one icon per outcome. Defined once — used by
  * picker, historique chips, settings, activity dots, analytics.
  */
 export const OUTCOME_STYLE: Record<string, OutcomeStyleDef> = {
-  recall: pastel('outcome-recall', Clock, '#d2e2f8', '#a9c6ee', '#0f3b7a', {
-    bgClass: 'bg-outcome-recall-bg',
-    borderClass: 'border-outcome-recall-border',
-    textClass: 'text-outcome-recall-text',
-    fillClass: 'bg-outcome-recall-text',
-  }),
-  postpone: pastel('outcome-recall', Clock, '#d2e2f8', '#a9c6ee', '#0f3b7a', {
-    bgClass: 'bg-outcome-recall-bg',
-    borderClass: 'border-outcome-recall-border',
-    textClass: 'text-outcome-recall-text',
-    fillClass: 'bg-outcome-recall-text',
-  }),
-  hesitant: pastel('outcome-hesitant', CircleHelp, '#f8ead2', '#eed5a9', '#61420c', {
-    bgClass: 'bg-outcome-hesitant-bg',
-    borderClass: 'border-outcome-hesitant-border',
-    textClass: 'text-outcome-hesitant-text',
-    fillClass: 'bg-outcome-hesitant-text',
-  }),
-  cancelled: pastel('outcome-cancelled', X, '#f8d3d2', '#eeaba9', '#7a130f', {
-    bgClass: 'bg-outcome-cancelled-bg',
-    borderClass: 'border-outcome-cancelled-border',
-    textClass: 'text-outcome-cancelled-text',
-    fillClass: 'bg-outcome-cancelled-text',
-  }),
-  price_refuse: pastel('outcome-price-refuse', Tag, '#f8d2e5', '#eea9cc', '#7a0f44', {
-    bgClass: 'bg-outcome-price-refuse-bg',
-    borderClass: 'border-outcome-price-refuse-border',
-    textClass: 'text-outcome-price-refuse-text',
-    fillClass: 'bg-outcome-price-refuse-text',
-  }),
-  delivery_refuse: pastel('outcome-delivery-refuse', Truck, '#f8dfd2', '#eec0a9', '#7a330f', {
-    bgClass: 'bg-outcome-delivery-refuse-bg',
-    borderClass: 'border-outcome-delivery-refuse-border',
-    textClass: 'text-outcome-delivery-refuse-text',
-    fillClass: 'bg-outcome-delivery-refuse-text',
-  }),
-  out_of_zone: pastel('outcome-out-of-zone', MapPin, '#e2d2f8', '#c6a9ee', '#3b0f7a', {
-    bgClass: 'bg-outcome-out-of-zone-bg',
-    borderClass: 'border-outcome-out-of-zone-border',
-    textClass: 'text-outcome-out-of-zone-text',
-    fillClass: 'bg-outcome-out-of-zone-text',
-  }),
-  product_unavailable: pastel('outcome-stockout', Package, '#eee4dc', '#dccabb', '#614228', {
-    bgClass: 'bg-outcome-stockout-bg',
-    borderClass: 'border-outcome-stockout-border',
-    textClass: 'text-outcome-stockout-text',
-    fillClass: 'bg-outcome-stockout-text',
-  }),
-  no_answer: pastel('outcome-no-answer', Phone, '#f8f5d2', '#eee8a9', '#534d0a', {
-    bgClass: 'bg-outcome-no-answer-bg',
-    borderClass: 'border-outcome-no-answer-border',
-    textClass: 'text-outcome-no-answer-text',
-    fillClass: 'bg-outcome-no-answer-text',
-  }),
-  busy: pastel('outcome-busy', Hourglass, '#d2f8f3', '#a9eee5', '#0a554b', {
-    bgClass: 'bg-outcome-busy-bg',
-    borderClass: 'border-outcome-busy-border',
-    textClass: 'text-outcome-busy-text',
-    fillClass: 'bg-outcome-busy-text',
-  }),
-  phone_off: pastel('outcome-phone-off', PhoneOff, '#e0e4ea', '#c3cad4', '#324156', {
-    bgClass: 'bg-outcome-phone-off-bg',
-    borderClass: 'border-outcome-phone-off-border',
-    textClass: 'text-outcome-phone-off-text',
-    fillClass: 'bg-outcome-phone-off-text',
-  }),
-  rejected: pastel('outcome-rejected', PhoneMissed, '#f5d2f8', '#e8a9ee', '#710f7a', {
-    bgClass: 'bg-outcome-rejected-bg',
-    borderClass: 'border-outcome-rejected-border',
-    textClass: 'text-outcome-rejected-text',
-    fillClass: 'bg-outcome-rejected-text',
-  }),
-  fake_number: pastel('outcome-wrong-number', Hash, '#e2e4e8', '#c6cad1', '#364053', {
-    bgClass: 'bg-outcome-wrong-number-bg',
-    borderClass: 'border-outcome-wrong-number-border',
-    textClass: 'text-outcome-wrong-number-text',
-    fillClass: 'bg-outcome-wrong-number-text',
-  }),
-  wrong_number: pastel('outcome-wrong-number', Hash, '#e2e4e8', '#c6cad1', '#364053', {
-    bgClass: 'bg-outcome-wrong-number-bg',
-    borderClass: 'border-outcome-wrong-number-border',
-    textClass: 'text-outcome-wrong-number-text',
-    fillClass: 'bg-outcome-wrong-number-text',
-  }),
-  duplicate: pastel('outcome-duplicate', Copy, '#d2d2f8', '#a9a9ee', '#0f0f7a', {
-    bgClass: 'bg-outcome-duplicate-bg',
-    borderClass: 'border-outcome-duplicate-border',
-    textClass: 'text-outcome-duplicate-text',
-    fillClass: 'bg-outcome-duplicate-text',
-  }),
-  disqualified: pastel('outcome-disqualified', Ban, '#e5e5e5', '#cccccc', '#3f3f46', {
-    bgClass: 'bg-outcome-disqualified-bg',
-    borderClass: 'border-outcome-disqualified-border',
-    textClass: 'text-outcome-disqualified-text',
-    fillClass: 'bg-outcome-disqualified-text',
-  }),
-  do_not_call: pastel('outcome-do-not-call', BellOff, '#f8d2db', '#eea9ba', '#7a0f2a', {
-    bgClass: 'bg-outcome-do-not-call-bg',
-    borderClass: 'border-outcome-do-not-call-border',
-    textClass: 'text-outcome-do-not-call-text',
-    fillClass: 'bg-outcome-do-not-call-text',
-  }),
-  other: pastel('outcome-other', MessageSquare, '#d2edf8', '#a9d9ee', '#0d4c68', {
-    bgClass: 'bg-outcome-other-bg',
-    borderClass: 'border-outcome-other-border',
-    textClass: 'text-outcome-other-text',
-    fillClass: 'bg-outcome-other-text',
-  }),
+  recall: v9('outcome-recall', Clock, '#f3ece1', '#dbc3a0', '#583503', '#885305', '#a16207'),
+  postpone: v9('outcome-recall', Clock, '#f3ece1', '#dbc3a0', '#583503', '#885305', '#a16207'),
+  hesitant: v9('outcome-hesitant', CircleHelp, '#feedf0', '#fdc9d0', '#8a3e49', '#d56071', '#fb7185'),
+  cancelled: v9('outcome-cancelled', X, '#f7e2e7', '#e6a4b4', '#680921', '#a10f33', '#be123c'),
+  price_refuse: v9(
+    'outcome-price-refuse',
+    Tag,
+    '#f3e3e9',
+    '#d9a6bb',
+    '#560c2a',
+    '#851341',
+    '#9d174d',
+  ),
+  delivery_refuse: v9(
+    'outcome-delivery-refuse',
+    Truck,
+    LEGACY_GREY.hexLight,
+    LEGACY_GREY.hexBorder,
+    LEGACY_GREY.hexText,
+    LEGACY_GREY.hexHint,
+    LEGACY_GREY.hexBadge,
+  ),
+  out_of_zone: v9(
+    'outcome-out-of-zone',
+    MapPin,
+    LEGACY_GREY.hexLight,
+    LEGACY_GREY.hexBorder,
+    LEGACY_GREY.hexText,
+    LEGACY_GREY.hexHint,
+    LEGACY_GREY.hexBadge,
+  ),
+  product_unavailable: v9(
+    'outcome-stockout',
+    Package,
+    LEGACY_GREY.hexLight,
+    LEGACY_GREY.hexBorder,
+    LEGACY_GREY.hexText,
+    LEGACY_GREY.hexHint,
+    LEGACY_GREY.hexBadge,
+  ),
+  no_answer: v9('outcome-no-answer', Phone, '#fcf5e1', '#f7e2a1', '#806204', '#c69806', '#eab308'),
+  busy: v9('outcome-busy', Hourglass, '#feeee3', '#fcc9a6', '#883f0c', '#d36112', '#f97316'),
+  phone_off: v9('outcome-phone-off', PhoneOff, '#eeeded', '#cbc9c7', '#423e3b', '#66605b', '#78716c'),
+  rejected: v9(
+    'outcome-rejected',
+    PhoneMissed,
+    LEGACY_GREY.hexLight,
+    LEGACY_GREY.hexBorder,
+    LEGACY_GREY.hexText,
+    LEGACY_GREY.hexHint,
+    LEGACY_GREY.hexBadge,
+  ),
+  fake_number: v9(
+    'outcome-wrong-number',
+    Hash,
+    '#fae4e4',
+    '#f1acac',
+    '#791414',
+    '#bb2020',
+    '#dc2626',
+  ),
+  wrong_number: v9(
+    'outcome-wrong-number',
+    Hash,
+    '#fae4e4',
+    '#f1acac',
+    '#791414',
+    '#bb2020',
+    '#dc2626',
+  ),
+  duplicate: v9('outcome-duplicate', Copy, '#fae5ee', '#f1accb', '#781541', '#ba2165', '#db2777'),
+  disqualified: v9(
+    'outcome-disqualified',
+    Ban,
+    '#e7e7e8',
+    '#b6b6b8',
+    '#222226',
+    '#35353b',
+    '#3f3f46',
+  ),
+  do_not_call: v9(
+    'outcome-do-not-call',
+    BellOff,
+    '#7f1d1d',
+    '#7f1d1d',
+    '#ffffff',
+    '#f3d0d0',
+    '#7f1d1d',
+    { solid: true, fillClass: 'bg-outcome-do-not-call' },
+  ),
+  other: v9('outcome-other', MessageSquare, '#f4f3f3', '#dddbda', '#5c5956', '#8e8986', '#a8a29e'),
 }
 
 /** Style keys available in the settings colour/icon picker (custom outcomes). */
@@ -432,7 +446,7 @@ export function outcomeEffectTone(
 }
 
 /**
- * Resolve pastel colour + icon for an outcome.
+ * Resolve v9 colour + icon for an outcome.
  * Built-ins use {@link OUTCOME_STYLE}; custom outcomes may set `rule.styleKey`.
  */
 export function outcomeStyle(outcome: string, rule?: OutcomeEffectRule): OutcomeStyleDef {

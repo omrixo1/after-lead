@@ -329,7 +329,7 @@ export function OutcomeGroupedPicker({
         const showPanelHere = panel !== 'none' && panelGroupId === group.id
         return (
           <section key={group.id} className="mt-4 first:mt-0">
-            {/* typography-ignore — PASTEL v7 section header from docs/design/outcome-picker-v7.html */}
+            {/* typography-ignore — v9 section header from docs/design/outcome-picker-v9.html */}
             <p className="mb-2 px-0.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#9A9AA2]">
               {t(`confirmationQueue.group.${group.id}` as MessageKey)}
             </p>
@@ -349,6 +349,7 @@ export function OutcomeGroupedPicker({
                     data-outcome={row.outcome}
                     data-shortcut={shortcut ?? undefined}
                     onClick={() => fire(row.outcome, group.id)}
+                    data-solid={style.solid ? 'true' : undefined}
                     className={cn(
                       'outcome-tile flex h-[50px] items-center gap-[11px] rounded-xl border-0 py-0 pe-3 ps-3.5 text-start shadow-none',
                       'disabled:opacity-45',
@@ -358,29 +359,34 @@ export function OutcomeGroupedPicker({
                       ['--ot-bg' as string]: style.bgVar,
                       ['--ot-bd' as string]: style.borderVar,
                       ['--ot-tx' as string]: style.textVar,
+                      ['--ot-sub' as string]: style.hintVar,
+                      ['--ot-badge' as string]: style.badgeVar,
                     }}
                   >
-                    <span className="grid size-[17px] shrink-0 place-items-center" aria-hidden>
+                    <span
+                      className="outcome-badge grid size-[30px] shrink-0 place-items-center rounded-[8px]"
+                      aria-hidden
+                    >
                       {pending ? (
-                        <Spinner className={cn('size-[17px]', style.textClass)} />
+                        <Spinner className="size-[17px] text-white" />
                       ) : (
-                        <Icon className={cn('size-[17px]', style.textClass)} strokeWidth={1.9} />
+                        <Icon className="size-[17px] text-white" strokeWidth={1.9} />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      {/* typography-ignore — PASTEL v7 label 13 */}
+                      {/* typography-ignore — v9 label 13 */}
                       <span className={cn('block text-[13px] font-semibold leading-[1.15] tracking-[-0.005em]', style.textClass)}>
                         {row.label}
                       </span>
                       {row.hint ? (
-                        // typography-ignore — PASTEL v7 hint 11
+                        // typography-ignore — v9 hint 11
                         <span className="outcome-hint mt-[3px] block text-[11px] font-medium">
                           {row.hint}
                         </span>
                       ) : null}
                     </span>
                     {shortcut ? (
-                      // typography-ignore — PASTEL v7 kbd on the right
+                      // typography-ignore — v9 kbd on the right
                       <kbd className="grid size-5 shrink-0 place-items-center rounded-md text-[10.5px] font-semibold tabular-nums">
                         {shortcut}
                       </kbd>

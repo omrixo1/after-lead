@@ -5,7 +5,7 @@ import { type LucideIcon } from 'lucide-react'
 import { outcomeStyle, type OutcomeEffectRule } from '@/lib/call-outcome-groups'
 import { cn } from '@/lib/utils'
 
-/** Compact pastel chip — same bg · border · text as the v7 picker tile. */
+/** Compact v9 chip — tint bg · solid badge · darker label. */
 export function OutcomeChip({
   outcome,
   label,
@@ -32,13 +32,21 @@ export function OutcomeChip({
       )}
       title={label}
     >
-      <Icon className="size-3 shrink-0" strokeWidth={1.9} aria-hidden />
+      <span
+        className={cn(
+          'grid size-4 shrink-0 place-items-center rounded-[4px] text-white',
+          style.badgeClass,
+        )}
+        aria-hidden
+      >
+        <Icon className="size-2.5" strokeWidth={2.2} />
+      </span>
       {iconOnly ? <span className="sr-only">{label}</span> : <span className="truncate">{label}</span>}
     </span>
   )
 }
 
-/** 8 px history / timeline dot in the outcome text hue. */
+/** 8 px history / timeline dot in the outcome badge hue. */
 export function OutcomeDot({
   outcome,
   rule,
@@ -66,7 +74,18 @@ export function OutcomeIcon({
   const style = outcomeStyle(outcome, rule)
   const Icon: LucideIcon = style.icon
   if (pending) {
-    return <Spinner className={cn('size-[17px]', style.textClass, className)} />
+    return <Spinner className={cn('size-[17px] text-white', className)} />
   }
-  return <Icon className={cn('size-[17px] shrink-0', style.textClass, className)} strokeWidth={1.9} aria-hidden />
+  return (
+    <span
+      className={cn(
+        'grid size-[30px] shrink-0 place-items-center rounded-[8px] text-white',
+        style.badgeClass,
+        className,
+      )}
+      aria-hidden
+    >
+      <Icon className="size-[17px]" strokeWidth={1.9} />
+    </span>
+  )
 }
