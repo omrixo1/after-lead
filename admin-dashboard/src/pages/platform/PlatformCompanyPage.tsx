@@ -2,6 +2,7 @@ import { ImagePlus, MapPin, Percent, Phone } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
+import { LogoImg } from '@/components/layout/logo-mark'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
@@ -235,14 +236,16 @@ export function PlatformCompanyPage() {
                 }}
                 className="relative flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-neutral-300 bg-neutral-50 p-0 hover:border-neutral-900 active:scale-100 dark:border-white/20 dark:bg-white/5 dark:hover:border-white"
               >
-                {shown.logo ? (
-                  <img src={shown.logo} alt="" className="size-full object-cover" />
-                ) : (
-                  <span className="flex flex-col items-center gap-0.5 text-[#8a8a8a]">
-                    <ImagePlus className="size-4" />
-                    <span className="text-[10px] font-semibold leading-3">{t('settings.company.logo')}</span>
-                  </span>
-                )}
+                <LogoImg
+                  src={shown.logo}
+                  className="size-full object-cover"
+                  fallback={
+                    <span className="flex flex-col items-center gap-0.5 text-[#8a8a8a]">
+                      <ImagePlus className="size-4" />
+                      <span className="text-[10px] font-semibold leading-3">{t('settings.company.logo')}</span>
+                    </span>
+                  }
+                />
               </Button>
               <input
                 ref={fileRef}

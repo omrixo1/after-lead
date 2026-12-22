@@ -4,6 +4,7 @@ import type { AppConnection } from '@prisma/client'
 
 import { jobTenantIds, jobTenantIdFilter } from '../../../common/jobs-scope'
 import { PrismaService } from '../../../prisma/prisma.service'
+import { resolveStoredLogoUrl } from '../../../tenant/logo-url'
 import { CredentialsCryptoService } from '../../core/credentials-crypto'
 import { ConnectionsService } from '../../core/connections.service'
 import { shopifyGraphqlRequest } from './shopify-graphql'
@@ -33,23 +34,9 @@ const CREATE_SF_TOKEN = `mutation StorefrontAccessTokenCreate($input: Storefront
   }
 }`
 
-const MAIN_THEME_SETTINGS = `query MainThemeLogo {
-  themes(first: 1, roles: [MAIN]) {
-    nodes {
-      files(filenames: ["config/settings_data.json"], first: 1) {
-        nodes {
-          body {
-            ... on OnlineStoreThemeFileBodyText { content }
-          }
-        }
-      }
-    }
-  }
-}`
-
 /**
- * Resolve and cache a tenant workspace logo from the connected Shopify shop:
- * Brand squareLogo → Brand logo → theme logo → favicon.
+ * Resolve and cache a tenant workspace logo from Shopify Brand GraphQL only:
+ * squareLogo.image.url, else logo.image.url. Never the shop domain, theme, or favicon.
  * Manual TenantCompany.logo still wins at read time (see pickWorkspaceLogo).
  */
 @Injectable()
@@ -107,10 +94,9 @@ export class ShopifyLogoSyncService {
     const accessToken = creds.accessToken?.trim()
     if (!accessToken) return null
 
-    const url =
-      (await this.fetchBrandLogo(shop, accessToken, connection, creds)) ||
-      (await this.fetchThemeLogo(shop, accessToken, connection)) ||
-      (await this.fetchFavicon(shop))
+    const fetched = await this.fetchBrandLogo(shop, accessToken, connection, creds)
+    if (!fetched.ok) return null
+    const url = await resolveStoredLogoUrl(fetched.url)
 
     await this.prisma.tenant.update({
       where: { id: connection.tenantId },
@@ -213,9 +199,9 @@ export class ShopifyLogoSyncService {
     adminToken: string,
     connection: AppConnection,
     creds: ShopifyCreds,
-  ): Promise<string | null> {
+  ): Promise<{ ok: true; url: string | null } | { ok: false }> {
     const sfToken = await this.ensureStorefrontToken(shop, adminToken, connection, creds)
-    if (!sfToken) return null
+    if (!sfToken) return { ok: false }
     try {
       const res = await fetch(`https://${shop}/api/${this.apiVersion()}/graphql.json`, {
         method: 'POST',
@@ -227,7 +213,7 @@ export class ShopifyLogoSyncService {
       })
       if (!res.ok) {
         this.logger.warn(`Storefront brand HTTP ${res.status} shop=${shop}`)
-        return null
+        return { ok: false }
       }
       const json = (await res.json()) as {
         data?: {
@@ -242,157 +228,16 @@ export class ShopifyLogoSyncService {
       }
       if (json.errors?.length) {
         this.logger.warn(`Storefront brand errors: ${json.errors.map((e) => e.message).join('; ')}`)
+        if (!json.data?.shop) return { ok: false }
       }
       const brand = json.data?.shop?.brand
       const square = brand?.squareLogo?.image?.url?.trim()
-      if (square) return square
+      if (square) return { ok: true, url: square }
       const logo = brand?.logo?.image?.url?.trim()
-      return logo || null
+      return { ok: true, url: logo || null }
     } catch (err) {
       this.logger.warn(`Storefront brand fetch: ${err instanceof Error ? err.message : String(err)}`)
-      return null
+      return { ok: false }
     }
   }
-
-  private async fetchThemeLogo(
-    shop: string,
-    adminToken: string,
-    connection: AppConnection,
-  ): Promise<string | null> {
-    try {
-      const gqlArgs = {
-        apiVersion: this.apiVersion(),
-        operation: 'MainThemeLogo',
-        query: MAIN_THEME_SETTINGS,
-        logger: this.logger,
-      }
-      const data = this.tokens
-        ? await this.tokens.runGraphql<{
-            themes?: {
-              nodes?: Array<{
-                files?: {
-                  nodes?: Array<{ body?: { content?: string } | null }>
-                }
-              }>
-            }
-          }>(connection, gqlArgs)
-        : await shopifyGraphqlRequest<{
-            themes?: {
-              nodes?: Array<{
-                files?: {
-                  nodes?: Array<{ body?: { content?: string } | null }>
-                }
-              }>
-            }
-          }>({
-            shop,
-            accessToken: adminToken,
-            ...gqlArgs,
-          })
-      const content = data.data.themes?.nodes?.[0]?.files?.nodes?.[0]?.body?.content
-      if (!content) return null
-      return extractThemeLogoUrl(content, shop)
-    } catch (err) {
-      this.logger.warn(
-        `theme logo connection=${connection.id}: ${err instanceof Error ? err.message : String(err)}`,
-      )
-      return null
-    }
-  }
-
-  private async fetchFavicon(shop: string): Promise<string | null> {
-    const candidates = [
-      `https://${shop}/cdn/shop/favicon.ico`,
-      `https://${shop}/favicon.ico`,
-    ]
-    for (const url of candidates) {
-      try {
-        const res = await fetch(url, { method: 'HEAD', redirect: 'follow' })
-        if (res.ok) {
-          const type = res.headers.get('content-type') ?? ''
-          if (type.includes('image') || type.includes('icon') || !type) return url
-          if (res.status >= 200 && res.status < 400) return url
-        }
-      } catch {
-        /* try next */
-      }
-    }
-    return `https://${shop}/favicon.ico`
-  }
-}
-
-/** Pull logo URL from theme settings_data.json (current / presets). */
-export function extractThemeLogoUrl(raw: string, shop: string): string | null {
-  let text = raw.trim()
-  // Shopify often prefixes settings_data with a /* comment */ block.
-  if (text.startsWith('/*')) {
-    const end = text.indexOf('*/')
-    if (end >= 0) text = text.slice(end + 2).trim()
-  }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (!parsed || typeof parsed !== 'object') return null
-  const root = parsed as Record<string, unknown>
-  const current =
-    root.current && typeof root.current === 'object' && !Array.isArray(root.current)
-      ? (root.current as Record<string, unknown>)
-      : root
-  const candidates = [
-    current.logo,
-    current.logo_image,
-    current.brand_logo,
-    current.header_logo,
-    (current.sections as Record<string, unknown> | undefined)?.['header'] &&
-      typeof (current.sections as Record<string, unknown>)['header'] === 'object'
-      ? ((current.sections as Record<string, unknown>)['header'] as Record<string, unknown>).settings
-      : null,
-  ]
-  for (const c of candidates) {
-    const url = coerceLogoValue(c, shop)
-    if (url) return url
-  }
-  // Deep-ish scan for keys containing "logo"
-  const stack: unknown[] = [current]
-  while (stack.length) {
-    const node = stack.pop()
-    if (!node || typeof node !== 'object') continue
-    if (Array.isArray(node)) {
-      for (const item of node) stack.push(item)
-      continue
-    }
-    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-      if (/logo/i.test(k)) {
-        const url = coerceLogoValue(v, shop)
-        if (url) return url
-      }
-      if (v && typeof v === 'object') stack.push(v)
-    }
-  }
-  return null
-}
-
-function coerceLogoValue(value: unknown, shop: string): string | null {
-  if (typeof value === 'string') {
-    const t = value.trim()
-    if (!t) return null
-    if (/^https?:\/\//i.test(t)) return t
-    if (t.startsWith('//')) return `https:${t}`
-    if (t.startsWith('shopify://')) return null
-    if (t.startsWith('/')) return `https://${shop}${t}`
-    // Shopify CDN asset handle
-    if (!t.includes(' ') && t.includes('.')) return `https://${shop}/cdn/shop/${t.replace(/^\//, '')}`
-    return null
-  }
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    const o = value as Record<string, unknown>
-    for (const key of ['src', 'url', 'logo', 'image']) {
-      const inner = coerceLogoValue(o[key], shop)
-      if (inner) return inner
-    }
-  }
-  return null
 }

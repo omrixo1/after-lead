@@ -3,6 +3,7 @@ import { Plus, Store } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { LogoImg } from '@/components/layout/logo-mark'
 import { Dialog } from '@/components/ui/dialog'
 import { DropdownMenuItem, RowActions, ROW_ACTIONS_COLUMN_CLASS } from '@/components/ui/dropdown-menu'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
@@ -179,17 +180,15 @@ export function SettingsBoutiquesPage() {
         secondary: false,
         cell: (b) => (
           <span className="flex items-center gap-2.5">
-            {b.logo ? (
-              <img
-                src={b.logo}
-                alt=""
-                className="size-8 rounded-lg border border-black/5 object-contain dark:border-white/10"
-              />
-            ) : (
-              <span className="inline-flex size-8 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-white/[0.06]">
-                <Store className="size-4" />
-              </span>
-            )}
+            <LogoImg
+              src={b.logo}
+              className="size-8 rounded-lg border border-black/5 object-contain dark:border-white/10"
+              fallback={
+                <span className="inline-flex size-8 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-white/[0.06]">
+                  <Store className="size-4" />
+                </span>
+              }
+            />
             <span className="font-medium text-neutral-900 dark:text-neutral-50">{b.name}</span>
             {b.isDefault ? (
               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">

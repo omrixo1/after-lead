@@ -26,6 +26,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
+import { usableLogoUrl } from '@afterlead/shared'
 import { formatBadgeCount, MotionPage, RollingNumber, useScrollRestoration } from '@afterlead/ui'
 
 import { canManageApps, canViewHrPayroll } from '@/auth/access'
@@ -248,7 +249,7 @@ export function AppShell() {
 
   // Workspace logo → browser tab favicon (falls back to /favicon.svg).
   useEffect(() => {
-    const href = user?.tenantLogo?.trim() || '/favicon.svg'
+    const href = usableLogoUrl(user?.tenantLogo) || '/favicon.svg'
     let link = document.querySelector<HTMLLinkElement>("link[rel='icon'][data-workspace-favicon]")
     if (!link) {
       link = document.createElement('link')

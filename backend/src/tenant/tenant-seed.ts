@@ -6,6 +6,8 @@ import {
   type Warehouse,
 } from '@prisma/client'
 
+import { usableLogoUrl } from '@afterlead/shared'
+
 import { seedWarehouseLocations } from '../inventory/wms-location.service'
 import { seedOrderStages } from '../orders/order-stages'
 import { DEFAULT_STOCK_RULE_DEFS } from '../orders/stock-rule-defs'
@@ -63,7 +65,7 @@ export async function ensureDefaultBoutique(db: Db, tenantId: string): Promise<B
     company?.tradeName?.trim() || company?.legalName?.trim() || tenant?.name || 'Boutique'
   try {
     return await db.boutique.create({
-      data: { tenantId, name, logo: company?.logo ?? null, isDefault: true },
+      data: { tenantId, name, logo: usableLogoUrl(company?.logo), isDefault: true },
     })
   } catch (e) {
     if (!isUniqueViolation(e)) throw e

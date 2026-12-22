@@ -6,7 +6,8 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { rewriteShopifyProtectedCustomerDataError, sanitizeStageNameI18n } from '@afterlead/shared'
+import { rewriteShopifyProtectedCustomerDataError, sanitizeStageNameI18n, usableLogoUrl } from '@afterlead/shared'
+import { requireStoredLogoUrl } from '../tenant/logo-url'
 import { ConnectionRequestStatus, Prisma, StockSourceMode } from '@prisma/client'
 
 import { AppRegistry } from '../apps/core/app-registry'
@@ -192,7 +193,7 @@ export class SalesChannelsService {
       items: rows.map((b) => ({
         id: b.id,
         name: b.name,
-        logo: b.logo,
+        logo: usableLogoUrl(b.logo),
         labelName: b.labelName,
         senderPhone: b.senderPhone,
         senderAddress: b.senderAddress,
@@ -239,7 +240,7 @@ export class SalesChannelsService {
       data: {
         tenantId,
         name,
-        logo: clean(body.logo),
+        logo: await requireStoredLogoUrl(body.logo),
         labelName: clean(body.labelName),
         senderPhone: clean(body.senderPhone),
         senderAddress: clean(body.senderAddress),
@@ -277,7 +278,7 @@ export class SalesChannelsService {
       if (!name) throw new BadRequestException('Le nom de la marque est requis')
       data.name = name
     }
-    if (body.logo !== undefined) data.logo = clean(body.logo)
+    if (body.logo !== undefined) data.logo = await requireStoredLogoUrl(body.logo)
     if (body.labelName !== undefined) data.labelName = clean(body.labelName)
     if (body.senderPhone !== undefined) data.senderPhone = clean(body.senderPhone)
     if (body.senderAddress !== undefined) data.senderAddress = clean(body.senderAddress)
@@ -419,7 +420,7 @@ export class SalesChannelsService {
         id: c.id,
         name: c.name,
         integration: c.integration,
-        logo: c.logo,
+        logo: usableLogoUrl(c.logo),
         boutique: c.boutique,
         incomingStageId: c.incomingStageId,
         connection: c.connection
@@ -518,7 +519,7 @@ export class SalesChannelsService {
         name,
         integration,
         connectionId,
-        logo: clean(body.logo),
+        logo: await requireStoredLogoUrl(body.logo),
       },
     })
     return { id: created.id }
@@ -545,7 +546,7 @@ export class SalesChannelsService {
       if (!name) throw new BadRequestException('Le nom du canal est requis')
       data.name = name
     }
-    if (body.logo !== undefined) data.logo = clean(body.logo)
+    if (body.logo !== undefined) data.logo = await requireStoredLogoUrl(body.logo)
     if (body.active !== undefined) data.active = Boolean(body.active)
     if (body.hiddenFromFilters !== undefined) {
       if (body.hiddenFromFilters) {
@@ -659,7 +660,7 @@ export class SalesChannelsService {
     }
     const result = await this.prisma.$transaction(async (tx) => {
       const created = await tx.boutique.create({
-        data: { tenantId, name: suggestedName, logo: channel.logo },
+        data: { tenantId, name: suggestedName, logo: usableLogoUrl(channel.logo) },
         select: { id: true },
       })
       await tx.salesChannel.update({ where: { id: channel.id }, data: { boutiqueId: created.id } })
@@ -1147,7 +1148,7 @@ export class SalesChannelsService {
         id: channel.id,
         name: channel.name,
         integration: channel.integration,
-        logo: channel.logo,
+        logo: usableLogoUrl(channel.logo),
         isDefault: channel.isDefault,
         isSystem: channel.integration === 'manual' || channel.integration === 'pos',
         hiddenFromFilters: channel.hiddenFromFilters,
@@ -1256,7 +1257,7 @@ export class SalesChannelsService {
         id: b.id,
         name: b.name,
         isDefault: b.isDefault,
-        logo: b.logo ?? shopifyChannel?.logo ?? null,
+        logo: usableLogoUrl(b.logo) ?? usableLogoUrl(shopifyChannel?.logo) ?? null,
         color: b.color,
         shopDomain: shopifyChannel?.connection?.externalAccountId ?? null,
       }

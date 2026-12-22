@@ -124,6 +124,7 @@ function mount(
     workspaces?: WorkspaceRow[]
     role?: MembershipRole
     collapsed?: boolean
+    tenantLogo?: string | null
   } = {},
 ) {
   const {
@@ -133,6 +134,7 @@ function mount(
     workspaceCount = 1,
     role = 'OWNER',
     collapsed = false,
+    tenantLogo = null,
   } = opts
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const scope = { tenantId: 't1', userId: 'u1' }
@@ -158,6 +160,7 @@ function mount(
       fullName: 'Dali',
       tenantId: 't1',
       tenantName: 'Vea Group',
+      tenantLogo,
       membershipRole: role,
       isSuperAdmin: false,
       roles: [],
@@ -371,5 +374,42 @@ describe('AccountSwitcher', () => {
       requestOpenAccountSwitcher()
     })
     expect(popover()).not.toBeNull()
+  })
+
+  it('« Toutes les boutiques » uses the company mark, not a brand logo', async () => {
+    mount({
+      tenantLogo: null,
+      boutiques: [
+        boutique(1, { name: 'Vea', logo: 'https://cdn.shopify.com/s/files/1/vea.png' }),
+        boutique(2, { name: 'Aura' }),
+      ],
+    })
+    expect(trigger().querySelector('img')).toBeNull()
+    expect(trigger().textContent).toContain('V')
+    await openMenu()
+    const allRow = options()[0]!
+    expect(allRow.textContent).toContain('Toutes les boutiques')
+    expect(allRow.querySelector('img')).toBeNull()
+    expect(allRow.textContent).toContain('V')
+  })
+
+  it('falls back to company initials when the workspace logo image fails', async () => {
+    mount({
+      collapsed: true,
+      tenantLogo: 'https://cdn.shopify.com/s/files/1/missing-logo.png',
+    })
+    const img = trigger().querySelector('img')
+    expect(img).not.toBeNull()
+    await act(async () => {
+      img!.dispatchEvent(new Event('error'))
+    })
+    expect(trigger().querySelector('img')).toBeNull()
+    expect(trigger().textContent).toBe('V')
+  })
+
+  it('does not render a myshopify homepage as a logo image', () => {
+    mount({ collapsed: true, tenantLogo: 'https://rdyxjm-b0.myshopify.com/' })
+    expect(trigger().querySelector('img')).toBeNull()
+    expect(trigger().textContent).toBe('V')
   })
 })

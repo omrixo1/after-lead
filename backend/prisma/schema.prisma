@@ -17,7 +17,7 @@ model Tenant {
   /// Valeurs d’apparence par défaut de l’espace de travail (JSON partiel).
   /// May include `workspaceLogo` (data-URL / URL) for the workspace switcher.
   appearanceDefaults Json?
-  /// Cached auto logo (Shopify Brand → theme → favicon). Manual Entreprise logo wins at read time.
+  /// Cached auto logo (Shopify Brand GraphQL squareLogo / logo). Manual Entreprise logo wins at read time.
   logoUrl       String?
   /// Last successful auto-logo refresh (daily cron + Shopify connect).
   logoFetchedAt DateTime?

@@ -1,7 +1,10 @@
+import { usableLogoUrl } from '@afterlead/shared'
 import { Check, ChevronDown, Lock, Store } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
+import { useAuth } from '@/auth/auth-context'
+import { LogoImg } from '@/components/layout/logo-mark'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -30,22 +33,38 @@ function storeInitial(name?: string) {
 
 /** Store logo, else colour+initial, else neutral icon. */
 export function StoreMarkIcon({ name, logo, color, size = 'size-3.5' }: StoreMark) {
-  if (logo) return <img src={logo} alt="" className={cn(size, 'shrink-0 rounded-sm object-cover')} />
-  if (color) {
-    return (
-      <span
-        aria-hidden
-        className={cn(
-          size,
-          'inline-flex shrink-0 items-center justify-center rounded-sm text-body-xs text-white',
-        )}
-        style={{ backgroundColor: color }}
-      >
-        {storeInitial(name)}
-      </span>
-    )
+  const fallback = color ? (
+    <span
+      aria-hidden
+      className={cn(
+        size,
+        'inline-flex shrink-0 items-center justify-center rounded-sm text-body-xs text-white',
+      )}
+      style={{ backgroundColor: color }}
+    >
+      {storeInitial(name)}
+    </span>
+  ) : (
+    <span
+      aria-hidden
+      className={cn(
+        size,
+        'inline-flex shrink-0 items-center justify-center rounded-sm bg-neutral-200 text-body-xs text-neutral-700 dark:bg-white/10 dark:text-neutral-200',
+      )}
+    >
+      {name ? storeInitial(name) : <Store className="size-3 text-neutral-500" />}
+    </span>
+  )
+  if (!usableLogoUrl(logo) && !name && !color) {
+    return <Store className={cn(size, 'shrink-0 text-neutral-500')} />
   }
-  return <Store className={cn(size, 'shrink-0 text-neutral-500')} />
+  return (
+    <LogoImg
+      src={logo}
+      className={cn(size, 'shrink-0 rounded-sm object-cover')}
+      fallback={fallback}
+    />
+  )
 }
 
 type SwitcherVariant = 'sidebar' | 'topbar' | 'menu'
@@ -65,6 +84,7 @@ export function StoreSwitcher({
   compact?: boolean
 }) {
   const { t } = useI18n()
+  const { user } = useAuth()
   const { pathname } = useLocation()
   const opsLocked = isOpsCompanyWidePath(pathname)
   const {
@@ -165,7 +185,11 @@ export function StoreSwitcher({
             </>
           ) : (
             <>
-              <Store className={cn('shrink-0', isSidebar ? 'size-5 text-neutral-400' : 'size-3.5 text-neutral-500')} />
+              <StoreMarkIcon
+                name={user?.tenantName ?? t('brandFilter.all')}
+                logo={user?.tenantLogo ?? null}
+                size={isSidebar ? 'size-5' : 'size-3.5'}
+              />
               {compact ? null : <span className="min-w-0 flex-1 truncate text-start">{t('brandFilter.all')}</span>}
             </>
           )}
@@ -183,6 +207,11 @@ export function StoreSwitcher({
         {allowAllOption ? (
           <DropdownMenuItem onSelect={() => select(null)} className="gap-2">
             {!boutiqueId ? <Check className="size-3.5" /> : <span className="size-3.5" aria-hidden />}
+            <StoreMarkIcon
+              name={user?.tenantName ?? t('brandFilter.all')}
+              logo={user?.tenantLogo ?? null}
+              size="size-4"
+            />
             <span className="min-w-0 flex-1 truncate">{t('brandFilter.all')}</span>
           </DropdownMenuItem>
         ) : null}

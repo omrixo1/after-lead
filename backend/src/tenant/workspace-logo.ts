@@ -1,14 +1,16 @@
 /**
  * Workspace display logo resolution.
  * Manual Entreprise (TenantCompany.logo) always wins when set.
- * Then cached Tenant.logoUrl (Shopify Brand → theme → favicon).
+ * Then cached Tenant.logoUrl (Shopify Brand GraphQL).
  * Then create-time appearanceDefaults.workspaceLogo.
  */
+
+import { usableLogoUrl } from '@afterlead/shared'
 
 export function workspaceLogoFromAppearance(raw: unknown): string | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const logo = (raw as { workspaceLogo?: unknown }).workspaceLogo
-  return typeof logo === 'string' && logo.trim() ? logo.trim() : null
+  return typeof logo === 'string' ? usableLogoUrl(logo) : null
 }
 
 export function pickWorkspaceLogo(opts: {
@@ -16,12 +18,11 @@ export function pickWorkspaceLogo(opts: {
   tenantLogoUrl?: string | null
   appearanceLogo?: string | null
 }): string | null {
-  const manual = opts.companyLogo?.trim()
-  if (manual) return manual
-  const cached = opts.tenantLogoUrl?.trim()
-  if (cached) return cached
-  const appearance = opts.appearanceLogo?.trim()
-  return appearance || null
+  return (
+    usableLogoUrl(opts.companyLogo) ||
+    usableLogoUrl(opts.tenantLogoUrl) ||
+    usableLogoUrl(opts.appearanceLogo)
+  )
 }
 
 /** Stable pastel-ish HSL from a string (tenant id / name) for initial avatars. */

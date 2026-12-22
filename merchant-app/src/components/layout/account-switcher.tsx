@@ -4,7 +4,6 @@ import {
   ChevronsUpDown,
   CirclePlus,
   Clock,
-  Layers,
   LogOut,
   UserRound,
 } from 'lucide-react'
@@ -44,6 +43,8 @@ import {
 } from '@/lib/keyboard-shortcuts'
 import { useStoreScope, type StoreScopeBoutique } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
+import { LogoImg } from '@/components/layout/logo-mark'
+import { usableLogoUrl } from '@afterlead/shared'
 import { stableLogoGradient } from '@/lib/workspace-logo-color'
 import { isWorkspaceSwitchInFlight } from '@/lib/workspace-switch-state'
 
@@ -101,6 +102,8 @@ function StoreMark({
   const radius = MARK_RADIUS[sizePx]
   const initial = name.trim().slice(0, 1).toUpperCase() || '?'
   const trimmedColor = color?.trim() || null
+  const logoUrl = usableLogoUrl(logo)
+  const fallback = initial
   return (
     <span
       aria-hidden
@@ -110,19 +113,21 @@ function StoreMark({
         height: sizePx,
         borderRadius: radius,
         fontSize: MARK_FONT[sizePx],
-        backgroundColor: !logo && trimmedColor ? trimmedColor : undefined,
-        backgroundImage: !logo && !trimmedColor ? stableLogoGradient(seed) : undefined,
+        backgroundColor: trimmedColor ?? undefined,
+        backgroundImage: !trimmedColor ? stableLogoGradient(seed) : undefined,
       }}
     >
-      {logo ? (
-        <img src={logo} alt="" width={sizePx} height={sizePx} className="size-full object-cover" />
-      ) : (
-        initial
-      )}
+      <LogoImg
+        src={logoUrl}
+        width={sizePx}
+        height={sizePx}
+        className="size-full object-cover"
+        fallback={fallback}
+      />
       <span
         className={cn(
           'pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset',
-          logo && !onDark ? 'ring-black/10 dark:ring-white/12' : 'ring-white/12',
+          logoUrl && !onDark ? 'ring-black/10 dark:ring-white/12' : 'ring-white/12',
         )}
       />
     </span>
@@ -559,9 +564,12 @@ export function AccountSwitcher() {
                   allSelected && 'bg-black/[0.05] dark:bg-white/[0.07] focus:bg-black/[0.08] dark:focus:bg-white/[0.11]',
                 )}
               >
-                <RowIcon>
-                  <Layers aria-hidden />
-                </RowIcon>
+                <StoreMark
+                  name={user?.tenantName ?? t('acct.allStores')}
+                  logo={user?.tenantLogo ?? null}
+                  seed={user?.tenantId ?? 'all-stores'}
+                  sizePx={24}
+                />
                 <span className={cn('min-w-0 flex-1 truncate', allSelected ? 'font-semibold' : 'font-medium')}>
                   {t('acct.allStores')}
                 </span>

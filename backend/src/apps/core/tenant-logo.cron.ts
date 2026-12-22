@@ -4,7 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule'
 import { runScheduledJob } from '../../common/run-job'
 import { ShopifyLogoSyncService } from '../providers/shopify/shopify-logo-sync.service'
 
-/** Daily refresh of Tenant.logoUrl from Shopify Brand / theme / favicon. */
+/** Daily refresh of Tenant.logoUrl from Shopify Brand GraphQL (squareLogo / logo). */
 @Injectable()
 export class TenantLogoCron {
   private readonly logger = new Logger(TenantLogoCron.name)

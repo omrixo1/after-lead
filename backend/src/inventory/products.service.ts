@@ -8,6 +8,7 @@ import {
   forwardRef,
 } from '@nestjs/common'
 import { MembershipRole, OrderStatus, Prisma, ProductStatus, StockSourceMode } from '@prisma/client'
+import { usableLogoUrl } from '@afterlead/shared'
 
 import { apiMessage } from '../common/api-text'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
@@ -529,7 +530,7 @@ export class ProductsService {
           brands: (v.brandListings ?? []).map((l) => ({
             id: l.boutique.id,
             name: l.boutique.name,
-            logo: l.boutique.logo,
+            logo: usableLogoUrl(l.boutique.logo),
             color: l.boutique.color ?? null,
           })),
         }
@@ -583,7 +584,7 @@ export class ProductsService {
       const brands = listings.map((l) => ({
         id: l.boutique.id,
         name: l.boutique.name,
-        logo: l.boutique.logo,
+        logo: usableLogoUrl(l.boutique.logo),
         color: l.boutique.color ?? null,
       }))
       const displayPrice = listing ? Number(listing.price) : price
@@ -1843,7 +1844,7 @@ export class ProductsService {
       const brands = listings.map((l) => ({
         id: l.boutique.id,
         name: l.boutique.name,
-        logo: l.boutique.logo,
+        logo: usableLogoUrl(l.boutique.logo),
         color: l.boutique.color ?? null,
       }))
       return {

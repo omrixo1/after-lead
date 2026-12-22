@@ -684,7 +684,7 @@ export class ShopifyAdapter implements AppAdapter {
       await this.connections.noteLastError(updated.id, webhookWarning).catch(() => undefined)
       await this.connections.setBootResyncError(updated.id, webhookWarning).catch(() => undefined)
     }
-    // Fire-and-forget: Brand / theme / favicon → Tenant.logoUrl (manual Entreprise still wins).
+    // Fire-and-forget: Shopify Brand GraphQL logo → Tenant.logoUrl (manual Entreprise still wins).
     void this.logoSync?.refreshForConnection(updated).catch((err) => {
       this.logger.warn(
         `logo sync after OAuth: ${err instanceof Error ? err.message : String(err)}`,

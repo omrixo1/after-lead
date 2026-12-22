@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { LogoImg } from '@/components/layout/logo-mark'
 import { Input } from '@/components/ui/input'
 import {
   companySenderSummary,
@@ -278,17 +279,16 @@ export function SettingsCompanyPage() {
           </SettingsFieldGrid>
           <SettingsField label={t('settings.companyPage.logoOptional')}>
             <div className="flex flex-wrap items-center gap-3">
-              {draft.logo ? (
-                <img
-                  src={draft.logo}
-                  alt={t('settings.company.logo')}
-                  className="size-14 rounded-lg border border-neutral-200 object-contain dark:border-neutral-700"
-                />
-              ) : (
-                <div className="flex size-14 items-center justify-center rounded-lg border border-dashed border-neutral-300 text-body-xs text-neutral-400 dark:border-neutral-600">
-                  {t('settings.companyPage.noLogo')}
-                </div>
-              )}
+              <LogoImg
+                src={draft.logo}
+                alt={t('settings.company.logo')}
+                className="size-14 rounded-lg border border-neutral-200 object-contain dark:border-neutral-700"
+                fallback={
+                  <div className="flex size-14 items-center justify-center rounded-lg border border-dashed border-neutral-300 text-body-xs text-neutral-400 dark:border-neutral-600">
+                    {t('settings.companyPage.noLogo')}
+                  </div>
+                }
+              />
               <input
                 ref={fileRef}
                 type="file"

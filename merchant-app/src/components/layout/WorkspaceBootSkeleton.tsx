@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { LogoImg } from '@/components/layout/logo-mark'
 import { ShellFrame, readDeviceSidebarCollapsed } from '@/components/layout/shell-frame'
 import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
 import { useI18n } from '@/lib/i18n'
@@ -130,19 +131,8 @@ export function WorkspaceBootSkeleton({
 }
 
 function TargetMark({ name, logo, seed }: { name: string; logo: string | null; seed: string }) {
-  if (logo) {
-    return (
-      <img
-        src={logo}
-        alt=""
-        width={28}
-        height={28}
-        className="size-[22px] shrink-0 rounded-[6px] object-cover"
-      />
-    )
-  }
   const initial = name.trim().slice(0, 1).toUpperCase() || '?'
-  return (
+  const fallback = (
     <span
       aria-hidden
       className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-[6px] text-body-xs text-white"
@@ -150,5 +140,14 @@ function TargetMark({ name, logo, seed }: { name: string; logo: string | null; s
     >
       {initial}
     </span>
+  )
+  return (
+    <LogoImg
+      src={logo}
+      width={28}
+      height={28}
+      className="size-[22px] shrink-0 rounded-[6px] object-cover"
+      fallback={fallback}
+    />
   )
 }

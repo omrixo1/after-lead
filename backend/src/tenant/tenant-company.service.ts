@@ -5,11 +5,13 @@ import {
 } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import { MembershipRole, Prisma } from '@prisma/client'
+import { usableLogoUrl } from '@afterlead/shared'
 
 import { PrismaService } from '../prisma/prisma.service'
 import { IntigoService } from '../shipping/intigo/intigo.service'
 import { normalizeDocumentLocale, readDocumentLocale, type DocumentLocale } from './document-locale'
 import type { UpdateTenantCompanyDto } from './dto/update-tenant-company.dto'
+import { requireStoredLogoUrl } from './logo-url'
 import { pickWorkspaceLogo, workspaceLogoFromAppearance } from './workspace-logo'
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -49,13 +51,8 @@ function clean(value: string | null | undefined): string | null {
   return t || null
 }
 
-function cleanLogo(value: string | null | undefined): string | null {
-  const raw = value?.trim() ?? ''
-  if (!raw) return null
-  if (!raw.startsWith('data:image/') && !/^https?:\/\//i.test(raw)) {
-    throw new BadRequestException('Le logo doit être une image (data-URL ou URL http).')
-  }
-  return raw
+async function cleanLogo(value: string | null | undefined): Promise<string | null> {
+  return requireStoredLogoUrl(value)
 }
 
 @Injectable()
@@ -100,7 +97,7 @@ export class TenantCompanyService {
     const data: Prisma.TenantCompanyUpdateInput = {}
     if (dto.legalName !== undefined) data.legalName = clean(dto.legalName)
     if (dto.tradeName !== undefined) data.tradeName = clean(dto.tradeName)
-    if (dto.logo !== undefined) data.logo = cleanLogo(dto.logo)
+    if (dto.logo !== undefined) data.logo = await cleanLogo(dto.logo)
     if (dto.taxId !== undefined) data.taxId = clean(dto.taxId)
     if (dto.rne !== undefined) data.rne = clean(dto.rne)
     if (dto.phone !== undefined) data.phone = clean(dto.phone)
@@ -119,7 +116,7 @@ export class TenantCompanyService {
         tenantId,
         legalName: clean(dto.legalName),
         tradeName: clean(dto.tradeName),
-        logo: dto.logo !== undefined ? cleanLogo(dto.logo) : null,
+        logo: dto.logo !== undefined ? await cleanLogo(dto.logo) : null,
         taxId: clean(dto.taxId),
         rne: clean(dto.rne),
         phone: clean(dto.phone),
@@ -212,7 +209,8 @@ export class TenantCompanyService {
           gov = ''
         }
         if (boutique.senderMf?.trim()) mf = boutique.senderMf.trim()
-        if (boutique.logo) logo = boutique.logo
+        const boutiqueLogo = usableLogoUrl(boutique.logo)
+        if (boutiqueLogo) logo = boutiqueLogo
       }
     }
 
@@ -312,7 +310,7 @@ export class TenantCompanyService {
     return {
       legalName: row.legalName,
       tradeName: row.tradeName,
-      logo: row.logo,
+      logo: usableLogoUrl(row.logo),
       taxId: row.taxId,
       rne: row.rne,
       phone: row.phone,

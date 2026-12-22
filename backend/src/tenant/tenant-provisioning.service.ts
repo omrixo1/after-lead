@@ -4,6 +4,8 @@ import {
 } from '@nestjs/common'
 import { MembershipRole, type Prisma, type Tenant } from '@prisma/client'
 
+import { usableLogoUrl } from '@afterlead/shared'
+
 import { seedTenantDefaults } from './tenant-seed'
 
 /** URL-safe slug for tenant URLs; trims, lowercases ascii, hyphenates alphanumerics. */
@@ -50,7 +52,7 @@ export class TenantProvisioningService {
       suffix += 1
     }
 
-    const logo = input.logo?.trim() || null
+    const logo = usableLogoUrl(input.logo)
     const tenant = await tx.tenant.create({
       data: {
         name,
