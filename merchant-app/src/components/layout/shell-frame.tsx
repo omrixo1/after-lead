@@ -250,7 +250,7 @@ export function ShellFrame({
       {!phone ? (
         <div
           data-testid="settings-nav-slot"
-          className="shell-settings-nav h-full min-h-0 shrink-0 overflow-hidden"
+          className="shell-settings-nav h-full min-h-0 shrink-0 overflow-hidden bg-[var(--sidebar)]"
           style={{ width: navWidth }}
         >
           {settingsNavOpen ? settingsNav : null}

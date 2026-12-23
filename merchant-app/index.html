@@ -85,15 +85,19 @@
       .erp-boot aside{box-sizing:border-box;display:flex;flex-direction:column;flex-shrink:0;width:var(--erp-sidebar-expanded-width,220px);padding:8px}
       .erp-boot[data-collapsed] aside{width:64px;align-items:center}
       .erp-boot[data-settings] aside{width:60px;align-items:center}
-      .erp-boot .b-settings{box-sizing:border-box;width:240px;flex-shrink:0;padding:12px 16px;background:#f7f7f7}
-      html.dark .erp-boot .b-settings{background:#171717}
+      .erp-boot .b-settings{box-sizing:border-box;width:240px;flex-shrink:0;padding:12px 16px;background:#0a0a0a}
+      html.dark .erp-boot .b-settings{background:#050505}
+      .erp-boot .b-settings .b-bar,.erp-boot .b-settings .b-field,.erp-boot .b-settings .b-co{background:rgba(255,255,255,.12)}
+      .erp-boot .b-settings .b-field{display:block;height:28px;width:100%;margin-top:8px;border-radius:8px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.06)}
+      .erp-boot .b-settings .b-co{display:block;height:32px;width:100%;margin-top:8px;border-radius:8px;background:rgba(255,255,255,.1)}
+      .erp-boot .b-settings .b-bar{display:block;height:8px;margin-top:12px;border-radius:999px}
       .erp-boot .b-brand{display:flex;align-items:center;height:48px;margin-bottom:8px;padding:0 8px}
       .erp-boot .b-brand svg{display:block;height:18px;width:151px}
       .erp-boot[data-collapsed] .b-brand svg{height:20px;width:auto}
       .erp-boot .b-search{box-sizing:border-box;display:flex;align-items:center;gap:8px;height:36px;margin:0 4px 4px;padding:0 10px;border-radius:13px;background:rgba(255,255,255,.12)}
       .erp-boot .b-row{display:flex;align-items:center;gap:8px;height:30px;margin-top:2px;padding:0 8px}
       .erp-boot[data-collapsed] .b-search,.erp-boot[data-collapsed] .b-row{width:40px;height:40px;margin:0 0 4px;padding:0;justify-content:center;background:none}
-      .erp-boot[data-collapsed] .b-bar,.erp-boot[data-collapsed] .b-name{display:none}
+      .erp-boot[data-collapsed] aside .b-bar,.erp-boot[data-collapsed] .b-name{display:none}
       .erp-boot .b-ico{flex-shrink:0;width:16px;height:16px;border-radius:5px;background:rgba(255,255,255,.09)}
       .erp-boot .b-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.09)}
       .erp-boot .b-ws{display:flex;align-items:center;gap:10px;height:48px;margin-top:auto;padding:0 8px;color:#e3e3e3;font:500 13px/1.2 system-ui,sans-serif}
@@ -433,7 +437,7 @@
             rows +
             '<div class="b-ws" style="--row:' + (widths.length + 1) + '">' + av + (name ? '<span class="b-name">' + esc(name) + '</span>' : '') + '</div>' +
             '</aside>' +
-            (settingsBoot ? '<div class="b-settings" aria-hidden="true"></div>' : '') +
+            (settingsBoot ? '<div class="b-settings" aria-hidden="true"><span class="b-bar" style="width:80px;margin-top:0"></span><span class="b-field"></span><span class="b-co"></span><span class="b-bar" style="width:72px"></span><span class="b-bar" style="width:96px"></span><span class="b-bar" style="width:80px"></span><span class="b-bar" style="width:108px"></span><span class="b-bar" style="width:88px"></span><span class="b-bar" style="width:76px"></span></div>' : '') +
             '<main><div>' + (switching ? '' : bootPage(location.pathname, location.search)) + '</div></main>'
           document.body.appendChild(el)
         } catch (e) {}

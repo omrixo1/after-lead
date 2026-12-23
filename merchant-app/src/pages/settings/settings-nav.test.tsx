@@ -90,6 +90,12 @@ beforeEach(() => {
       if (path.endsWith('/team/my-access')) return json({ isAdmin: true, permissions: [], viewAssignedOnly: false })
       if (path.endsWith('/company')) return json({ tradeName: 'Vea', logo: null, website: null })
       if (path.endsWith('/users/me/account')) return json({ tenantName: 'Vea' })
+      if (path.endsWith('/sales-channels/options')) {
+        return json({
+          boutiques: [{ id: 'b1', name: 'Vea', isDefault: true, shopDomain: 'vea.myshopify.com' }],
+          channels: [],
+        })
+      }
       return json({})
     }),
   )
@@ -159,6 +165,10 @@ describe('settings nav — Shopify chrome', () => {
     const nav = host.querySelector('[data-testid="settings-nav"]')
     expect(nav).not.toBeNull()
     expect(settingsNavMountCount).toBe(1)
+    expect(nav?.className).toContain('bg-[var(--sidebar)]')
+    expect(nav?.querySelector('[data-testid="settings-company-domain"]')?.textContent).toBe(
+      'vea.myshopify.com',
+    )
 
     const pages = [
       '/app/settings/entreprise',

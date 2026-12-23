@@ -6,6 +6,7 @@ import { ShellFrame, readDeviceSidebarCollapsed } from '@/components/layout/shel
 import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { SettingsNavSkeleton } from '@/pages/settings/settings-page-skeleton'
 import { stableLogoColor } from '@/lib/workspace-logo-color'
 
 export type WorkspaceBootTarget = {
@@ -56,18 +57,7 @@ export function WorkspaceBootSkeleton({
         collapsed={collapsed}
         settingsRail={settingsBoot}
         settingsNavOpen={settingsBoot}
-        settingsNav={
-          settingsBoot ? (
-            <div className="flex h-full w-[240px] flex-col gap-2 bg-surface-1 px-4 py-3" aria-hidden>
-              <span className="boot-nav-chip block h-2 w-20" />
-              <span className="boot-nav-chip block h-7 w-full rounded-[8px]" />
-              <span className="boot-nav-chip mt-1 block h-8 w-full rounded-[8px]" />
-              {NAV_ROW_WIDTHS.slice(0, 8).map((width, i) => (
-                <span key={i} className="boot-nav-chip block h-2" style={{ width } as CSSProperties} />
-              ))}
-            </div>
-          ) : null
-        }
+        settingsNav={settingsBoot ? <SettingsNavSkeleton /> : null}
         sidebar={
           <div className={cn('boot-shell flex h-full min-h-0 flex-col', collapsed && 'items-center')} aria-hidden>
             <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'px-[8px]')}>

@@ -1,5 +1,30 @@
 import { Skeleton, SkeletonForm, SkeletonTable, skeletonRootClass } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
+import { settingsNavSx } from '@/pages/settings/settings-nav-sx'
+
+const NAV_SKELETON_WIDTHS = [72, 96, 80, 108, 88, 76, 92, 84]
+
+/** Dark settings nav chrome — same tokens as the live panel, so cold boot never flashes white. */
+export function SettingsNavSkeleton() {
+  return (
+    <div className={settingsNavSx.panel} aria-hidden data-testid="settings-nav-skeleton">
+      <div className="flex flex-col gap-2 px-4">
+        <span className="block h-2 w-20 rounded-full bg-[rgba(255,255,255,0.12)]" />
+        <span className="block h-7 w-full rounded-[8px] border border-[var(--sidebar-border)] bg-[rgba(255,255,255,0.06)]" />
+        <span className="mt-1 block h-8 w-full rounded-[8px] bg-[rgba(255,255,255,0.1)]" />
+      </div>
+      <div className="mt-3 flex flex-col gap-[2px] px-4">
+        {NAV_SKELETON_WIDTHS.map((width) => (
+          <span
+            key={width}
+            className="block h-2 rounded-full bg-[rgba(255,255,255,0.12)]"
+            style={{ width }}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
 
 /**
  * Skeleton des pages Réglages : titre + aide à gauche (280 px), carte de champs à droite,

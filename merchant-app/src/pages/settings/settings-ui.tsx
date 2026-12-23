@@ -28,6 +28,7 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export { SettingsPageSkeleton } from './settings-page-skeleton'
+export { settingsNavSx } from './settings-nav-sx'
 
 /**
  * Shared settings visual system.

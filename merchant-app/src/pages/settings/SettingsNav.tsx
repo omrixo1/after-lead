@@ -21,6 +21,7 @@ import { usableLogoUrl } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { fetchCompany } from '@/lib/company-api'
+import { useChannelOptionsQuery } from '@/lib/config-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { resolveNav } from '@/lib/nav-config'
 import { queryKeys } from '@/lib/query-keys'
@@ -38,6 +39,7 @@ import {
   isSettingsItemReadOnly,
   visibleSettingsNav,
 } from '@/pages/settings/settings-nav-access'
+import { settingsNavSx } from '@/pages/settings/settings-nav-sx'
 
 type SettingsIcon = ComponentType<{ className?: string; strokeWidth?: number }>
 
@@ -63,7 +65,7 @@ export function resetSettingsNavMountCount() {
 function ReadOnlyBadge() {
   const { t } = useI18n()
   return (
-    <span className="ms-auto rounded bg-neutral-100 px-1.5 py-0.5 text-body-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+    <span className={settingsNavSx.readOnly}>
       {t('settings.nav.readOnly')}
     </span>
   )
@@ -75,7 +77,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
   return (
     <>
       {parts.before}
-      <strong>{parts.match}</strong>
+      <strong className={settingsNavSx.match}>{parts.match}</strong>
       {parts.after}
     </>
   )
@@ -122,6 +124,7 @@ export function SettingsNav({
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
   })
+  const channelsQ = useChannelOptionsQuery(token, scope)
 
   const prefetchCtx: RoutePrefetchContext | null =
     token && scope ? { queryClient, token, scope, boutiqueId: null } : null
@@ -191,7 +194,12 @@ export function SettingsNav({
 
   const companyName =
     companyQ.data?.tradeName?.trim() || user?.tenantName?.trim() || t('settings.nav.companyAria')
-  const domain = user?.tenantSlug?.trim() || companyQ.data?.website?.replace(/^https?:\/\//, '') || ''
+  const stores = channelsQ.data?.boutiques ?? []
+  const shopDomain =
+    stores.find((b) => b.isDefault && b.shopDomain?.trim())?.shopDomain?.trim() ||
+    stores.find((b) => b.shopDomain?.trim())?.shopDomain?.trim() ||
+    ''
+  const domain = shopDomain.replace(/^https?:\/\//, '')
   const logo = usableLogoUrl(companyQ.data?.logo) || usableLogoUrl(user?.tenantLogo)
 
   return (
@@ -199,7 +207,7 @@ export function SettingsNav({
       data-testid="settings-nav"
       data-settings-nav-mounts={settingsNavMountCount}
       className={cn(
-        'flex h-full min-h-0 w-[240px] shrink-0 flex-col overflow-hidden bg-surface-1 px-0 py-[12px]',
+        settingsNavSx.panel,
         leaving ? 'settings-nav-leave' : 'settings-nav-enter',
         className,
       )}
@@ -209,17 +217,13 @@ export function SettingsNav({
           type="button"
           aria-label={t('settings.nav.backAria')}
           onClick={goBack}
-          className="flex h-[28px] items-center gap-[6px] rounded-[8px] px-[4px] text-nav font-medium text-neutral-800 hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800"
+          className={settingsNavSx.back}
         >
-          <ChevronLeft className="size-4 shrink-0 rtl:rotate-180" strokeWidth={1.75} aria-hidden />
+          <ChevronLeft className={cn(settingsNavSx.icon, 'rtl:rotate-180')} strokeWidth={1.75} aria-hidden />
           <span>{t('settings.nav.back')}</span>
         </button>
         <label className="relative block">
-          <Search
-            className="pointer-events-none absolute start-[8px] top-1/2 size-4 -translate-y-1/2 text-neutral-400"
-            strokeWidth={1.75}
-            aria-hidden
-          />
+          <Search className={settingsNavSx.searchIcon} strokeWidth={1.75} aria-hidden />
           <Input
             ref={searchRef}
             value={query}
@@ -228,27 +232,25 @@ export function SettingsNav({
             placeholder={t('settings.nav.search')}
             aria-label={t('settings.nav.search')}
             autoComplete="off"
-            className="h-[28px] rounded-[8px] ps-[28px] text-nav"
+            className={settingsNavSx.search}
           />
         </label>
         <NavLink
           to={visible.some((i) => i.id === 'settings.company') ? '/app/settings/entreprise' : '/app/settings/compte'}
           aria-label={t('settings.nav.companyAria')}
-          className="flex items-center gap-[8px] rounded-[8px] px-[4px] py-[6px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          className={settingsNavSx.company}
         >
           {logo ? (
             <img src={logo} alt="" className="size-8 shrink-0 rounded-[8px] object-cover" />
           ) : (
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-neutral-200 text-body-xs font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100">
-              {initialsOf(companyName)}
-            </span>
+            <span className={settingsNavSx.avatar}>{initialsOf(companyName)}</span>
           )}
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-nav font-medium text-neutral-900 dark:text-neutral-50">
-              {companyName}
-            </span>
+            <span className={settingsNavSx.companyName}>{companyName}</span>
             {domain ? (
-              <span className="block truncate text-body-sm text-neutral-500 dark:text-neutral-400">{domain}</span>
+              <span className={settingsNavSx.companyDomain} data-testid="settings-company-domain">
+                {domain}
+              </span>
             ) : null}
           </span>
         </NavLink>
@@ -258,7 +260,7 @@ export function SettingsNav({
         {searching ? (
           <div role="listbox" aria-label={t('settings.nav.search')} className="flex flex-col gap-[2px]">
             {hits.length === 0 ? (
-              <p className="px-[8px] py-[6px] text-nav text-neutral-500">{t('settings.nav.searchEmpty')}</p>
+              <p className={settingsNavSx.empty}>{t('settings.nav.searchEmpty')}</p>
             ) : (
               hits.map((hit, index) => (
                 <button
@@ -273,17 +275,12 @@ export function SettingsNav({
                   }}
                   onFocus={() => prefetchRoute(hit.to, prefetchCtx)}
                   onClick={() => goHit(index)}
-                  className={cn(
-                    'settings-nav-active flex min-h-[28px] w-full items-center rounded-[8px] px-[8px] text-start text-nav',
-                    index === activeHit
-                      ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-50'
-                      : 'text-neutral-700 hover:bg-neutral-50 dark:text-neutral-300 dark:hover:bg-neutral-800/70',
-                  )}
+                  className={cn(settingsNavSx.hit, index === activeHit && settingsNavSx.hitActive)}
                 >
                   <span className="min-w-0 flex-1 truncate">
                     <Highlighted text={hit.label} query={query} />
                     {hit.parentLabel ? (
-                      <span className="ms-1 text-neutral-400">
+                      <span className={cn('ms-1', settingsNavSx.muted)}>
                         · <Highlighted text={hit.parentLabel} query={query} />
                       </span>
                     ) : null}
@@ -304,12 +301,7 @@ export function SettingsNav({
                   onPointerEnter={() => prefetchRoute(item.to, prefetchCtx)}
                   onFocus={() => prefetchRoute(item.to, prefetchCtx)}
                   style={{ '--i': index + 1 } as CSSProperties}
-                  className={cn(
-                    'settings-nav-stagger settings-nav-active relative flex h-[28px] items-center gap-[8px] rounded-[8px] px-[8px] text-nav',
-                    active
-                      ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-50'
-                      : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800/70 dark:hover:text-neutral-100',
-                  )}
+                  className={cn(settingsNavSx.item, active && settingsNavSx.itemActive)}
                 >
                   <span
                     aria-hidden
@@ -318,7 +310,7 @@ export function SettingsNav({
                       active ? 'opacity-100' : 'opacity-0',
                     )}
                   />
-                  <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+                  <Icon className={active ? settingsNavSx.iconActive : settingsNavSx.icon} strokeWidth={1.75} />
                   <span className="min-w-0 flex-1 truncate">{t(item.labelKey as MessageKey)}</span>
                   {isSettingsItemReadOnly(item.id, settingsAccess) ? <ReadOnlyBadge /> : null}
                 </NavLink>

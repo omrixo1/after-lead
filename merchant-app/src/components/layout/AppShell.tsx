@@ -836,7 +836,10 @@ export function AppShell() {
           <ShellTopbar />
         )}
         {layoutMode === 'phone' && settingsChrome.showSettingsNav ? (
-          <SettingsNav leaving={settingsChrome.leaving} className="w-full border-b border-surface-border" />
+          <SettingsNav
+            leaving={settingsChrome.leaving}
+            className="h-auto max-h-[min(50vh,420px)] w-full border-b border-[var(--sidebar-border)]"
+          />
         ) : null}
         <KeyboardShortcutsHost />
         <ApiDownBanner />
