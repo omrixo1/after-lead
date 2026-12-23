@@ -16,6 +16,9 @@ import { cn } from '@/lib/utils'
 
 /** Width of the collapsed icon rail (px). */
 export const SIDEBAR_RAIL_WIDTH = 64
+/** Settings mode: icon rail next to the 240 px settings nav. */
+export const SETTINGS_RAIL_WIDTH = 60
+export const SETTINGS_NAV_WIDTH = 240
 /** Fallback when `--erp-sidebar-expanded-width` is unset (Shopify 2026 default). */
 const SIDEBAR_WIDTH_FALLBACK = 220
 
@@ -193,12 +196,19 @@ export function ShellFrame({
   children,
   collapsed = false,
   layoutMode = 'desktop',
+  settingsRail = false,
+  settingsNav,
+  settingsNavOpen = false,
 }: {
   sidebar?: ReactNode
   children: ReactNode
   collapsed?: boolean
   /** phone = no rail, flush panel; tablet = 64 px rail + drawer overlays; desktop = current. */
   layoutMode?: ShellLayoutMode
+  /** Settings chrome: 60 px rail (width animates 250 ms). */
+  settingsRail?: boolean
+  settingsNav?: ReactNode
+  settingsNavOpen?: boolean
 }) {
   const motionEnabled = useMotionEnabled()
   const [expandedWidth, setExpandedWidth] = useState(readExpandedSidebarWidth)
@@ -213,7 +223,9 @@ export function ShellFrame({
     return () => observer.disconnect()
   }, [])
 
-  const asideWidth = phone ? 0 : tablet || collapsed ? SIDEBAR_RAIL_WIDTH : expandedWidth
+  const railWidth = settingsRail ? SETTINGS_RAIL_WIDTH : SIDEBAR_RAIL_WIDTH
+  const asideWidth = phone ? 0 : tablet || collapsed || settingsRail ? railWidth : expandedWidth
+  const navWidth = !phone && settingsNavOpen ? SETTINGS_NAV_WIDTH : 0
 
   return (
     <div className={cn(academyShell, 'flex h-svh bg-surface-0')}>
@@ -221,12 +233,28 @@ export function ShellFrame({
         <motion.aside
           initial={false}
           animate={{ width: asideWidth }}
-          transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-          className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-nav font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased"
+          transition={
+            settingsRail || !motionEnabled
+              ? { duration: motionEnabled ? 0.25 : 0, ease: [0.2, 0.8, 0, 1] }
+              : MOTION_SPRING.snappy
+          }
+          className={cn(
+            'flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar px-[8px] pb-[8px] pt-[8px] text-nav font-[450] tracking-[-0.13px] text-sidebar-foreground antialiased',
+            settingsRail && 'shell-rail-settings',
+          )}
           style={shopifyFont}
         >
           {sidebar}
         </motion.aside>
+      ) : null}
+      {!phone ? (
+        <div
+          data-testid="settings-nav-slot"
+          className="shell-settings-nav h-full min-h-0 shrink-0 overflow-hidden"
+          style={{ width: navWidth }}
+        >
+          {settingsNavOpen ? settingsNav : null}
+        </div>
       ) : null}
       {/* §5: main panel radius 16px, 4px inset — phone: full bleed, no top radius */}
       <div

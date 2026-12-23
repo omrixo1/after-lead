@@ -1,12 +1,18 @@
 import type { QueryClient } from '@tanstack/react-query'
 
 import { fetchAnalyticsHub } from '@/lib/analytics-api'
+import { fetchCompany } from '@/lib/company-api'
+import { CONFIG_STALE_MS } from '@/lib/config-queries'
+import { fetchConfirmationSettings } from '@/lib/confirmation-api'
 import { prefetchHomeDashboard } from '@/lib/dashboard-queries'
 import { fetchExpeditionPage } from '@/lib/expedition-api'
 import { fetchFinanceOverview } from '@/lib/finance-api'
-import { fetchProductsPage } from '@/lib/inventory-api'
+import { fetchInventorySettings, fetchProductsPage } from '@/lib/inventory-api'
+import { fetchAccount, USER_ACCOUNT_STALE_MS } from '@/lib/me-api'
 import { prefetchLastOrdersList } from '@/lib/orders-queries'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
+import { fetchShippingSettings } from '@/lib/shipping-api'
+import { fetchWorkflow } from '@/lib/workflow-api'
 import {
   loadAnalyticsWorkspacePage,
   loadCalendarPage,
@@ -151,12 +157,60 @@ const ROUTES: RouteEntry[] = [
   },
   { match: under('/app/wms/preparation'), chunk: loadWmsPreparationPage },
   { match: under('/app/wms/reception'), chunk: loadWmsReceptionPage },
-  { match: under('/app/settings/compte'), chunk: loadSettingsAccountWorkspace },
-  { match: under('/app/settings/entreprise'), chunk: loadSettingsCompanyWorkspace },
-  { match: under('/app/settings/marques'), chunk: loadSettingsBrandsWorkspace },
+  {
+    match: under('/app/settings/compte'),
+    chunk: loadSettingsAccountWorkspace,
+    data: ({ queryClient, token, scope }) =>
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.me.account(scope),
+        queryFn: () => fetchAccount(token),
+        staleTime: USER_ACCOUNT_STALE_MS,
+      }),
+  },
+  {
+    match: under('/app/settings/entreprise'),
+    chunk: loadSettingsCompanyWorkspace,
+    data: ({ queryClient, token, scope }) =>
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.config.settings(scope, 'company'),
+        queryFn: () => fetchCompany(token),
+        staleTime: CONFIG_STALE_MS,
+      }),
+  },
+  {
+    match: under('/app/settings/marques'),
+    chunk: loadSettingsBrandsWorkspace,
+    data: ({ queryClient, token, scope }) =>
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.config.boutiques(scope),
+        queryFn: async () => {
+          const { fetchBoutiques } = await import('@/lib/sales-channels-api')
+          return fetchBoutiques(token)
+        },
+        staleTime: CONFIG_STALE_MS,
+      }),
+  },
   { match: under('/app/settings/equipe'), chunk: loadSettingsTeamWorkspace },
-  { match: under('/app/settings/workflow'), chunk: loadWorkflowGroupLayout },
-  { match: under('/app/settings/confirmation'), chunk: loadConfirmationGroupLayout },
+  {
+    match: under('/app/settings/workflow'),
+    chunk: loadWorkflowGroupLayout,
+    data: ({ queryClient, token, scope }) =>
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.config.stages(scope),
+        queryFn: () => fetchWorkflow(token),
+        staleTime: CONFIG_STALE_MS,
+      }),
+  },
+  {
+    match: under('/app/settings/confirmation'),
+    chunk: loadConfirmationGroupLayout,
+    data: ({ queryClient, token, scope }) =>
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.config.settings(scope, 'confirmation'),
+        queryFn: () => fetchConfirmationSettings(token),
+        staleTime: CONFIG_STALE_MS,
+      }),
+  },
   {
     match: under('/app/settings/inventaire'),
     chunk: () =>
@@ -169,8 +223,23 @@ const ROUTES: RouteEntry[] = [
         loadSettingsLocationCodesPage(),
         loadSettingsWarehousesPage(),
       ]).then(() => ({})),
+    data: ({ queryClient, token, scope }) =>
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.config.settings(scope, 'inventory'),
+        queryFn: () => fetchInventorySettings(token),
+        staleTime: CONFIG_STALE_MS,
+      }),
   },
-  { match: under('/app/settings/livraison'), chunk: loadSettingsShippingPage },
+  {
+    match: under('/app/settings/livraison'),
+    chunk: loadSettingsShippingPage,
+    data: ({ queryClient, token, scope }) =>
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.config.settings(scope, 'shipping'),
+        queryFn: () => fetchShippingSettings(token),
+        staleTime: CONFIG_STALE_MS,
+      }),
+  },
   { match: under('/app/settings/assistant-ia'), chunk: loadSettingsAiAccessPage },
   { match: under('/app/settings/activite'), chunk: loadSettingsActivityPage },
   { match: under('/app/settings'), chunk: loadSettingsLayout },

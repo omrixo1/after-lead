@@ -1,0 +1,10 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`settings nav — Shopify chrome > reduced-motion snapshot: settings nav uses opacity-only motion 1`] = `
+{
+  "enter": true,
+  "motion": "reduced",
+  "reducedRule": "100ms opacity, no translate/blur/stagger",
+  "stagger": true,
+}
+`;

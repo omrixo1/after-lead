@@ -32,6 +32,22 @@
   --motion-ease-emphasized: var(--motion-ease-enter);
   --motion-ease-control: var(--motion-ease-enter);
   --motion-press-scale: 0.97;
+  /* Settings chrome — SETTINGS_MOTION in tokens.ts */
+  --motion-settings-rail: 60px;
+  --motion-settings-nav: 240px;
+  --motion-settings-rail-ms: 250ms;
+  --motion-settings-labels-ms: 150ms;
+  --motion-settings-enter-ms: 400ms;
+  --motion-settings-stagger-ms: 10ms;
+  --motion-settings-leave-ms: 150ms;
+  --motion-settings-active-ms: 150ms;
+  --motion-settings-content-ms: 50ms;
+  --motion-settings-highlight-ms: 1000ms;
+  --motion-settings-reduced-ms: 100ms;
+  --motion-settings-progress-delay-ms: 800ms;
+  --motion-settings-progress-creep-ms: 6000ms;
+  --motion-settings-progress-complete-ms: 200ms;
+  --motion-settings-progress-fade-ms: 300ms;
 }
 
 /*
@@ -624,25 +640,150 @@ button:not([data-no-press]):active:not(:disabled):not([aria-disabled='true']),
 }
 
 @keyframes nav-progress-grow {
-  0% {
-    transform: scaleX(0);
+  from {
+    transform: scaleX(0.2);
   }
-  20% {
-    transform: scaleX(0.4);
-  }
-  60% {
-    transform: scaleX(0.75);
-  }
-  100% {
-    transform: scaleX(0.92);
+  to {
+    transform: scaleX(0.95);
   }
 }
 .nav-progress-bar {
   transform-origin: left;
-  animation: nav-progress-grow 6s var(--motion-ease-enter) forwards;
+  transform: scaleX(0.2);
+  animation: nav-progress-grow var(--motion-settings-progress-creep-ms) var(--motion-ease-enter) forwards;
+}
+.nav-progress-bar[data-complete] {
+  animation: none;
+  transform: scaleX(1);
+  transition: transform var(--motion-settings-progress-complete-ms) var(--motion-ease-enter);
+}
+.nav-progress[data-fade] {
+  opacity: 0;
+  transition: opacity var(--motion-settings-progress-fade-ms) var(--motion-ease-enter);
 }
 [dir='rtl'] .nav-progress-bar {
   transform-origin: right;
+}
+
+/* Settings nav enter / leave / active marker / content fade / section pulse */
+@keyframes settings-nav-in {
+  from {
+    transform: translateX(-60px);
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+    filter: none;
+  }
+}
+@keyframes settings-nav-out {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateX(60px);
+    opacity: 0;
+  }
+}
+@keyframes settings-nav-in-rtl {
+  from {
+    transform: translateX(60px);
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+    filter: none;
+  }
+}
+@keyframes settings-nav-out-rtl {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-60px);
+    opacity: 0;
+  }
+}
+@keyframes settings-content-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes settings-section-pulse {
+  0% {
+    background-color: color-mix(in srgb, var(--brand-orange, #fc5a31) 16%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.settings-nav-enter .settings-nav-stagger {
+  animation: settings-nav-in var(--motion-settings-enter-ms) var(--motion-ease-enter) both;
+  animation-delay: calc(var(--i, 0) * var(--motion-settings-stagger-ms));
+}
+.settings-nav-leave .settings-nav-stagger {
+  animation: settings-nav-out var(--motion-settings-leave-ms) var(--motion-ease-enter) both;
+}
+[dir='rtl'] .settings-nav-enter .settings-nav-stagger {
+  animation-name: settings-nav-in-rtl;
+}
+[dir='rtl'] .settings-nav-leave .settings-nav-stagger {
+  animation-name: settings-nav-out-rtl;
+}
+.settings-nav-active {
+  transition: opacity var(--motion-settings-active-ms) var(--motion-ease-enter),
+    background-color var(--motion-settings-active-ms) var(--motion-ease-enter),
+    color var(--motion-settings-active-ms) var(--motion-ease-enter);
+}
+.settings-content-fade {
+  animation: settings-content-in var(--motion-settings-content-ms) var(--motion-ease-enter) both;
+}
+.settings-section-highlight {
+  animation: settings-section-pulse var(--motion-settings-highlight-ms) var(--motion-ease-enter);
+  border-radius: 8px;
+}
+.shell-rail-settings {
+  transition: width var(--motion-settings-rail-ms) var(--motion-ease-enter);
+}
+.shell-settings-nav {
+  transition: width var(--motion-settings-rail-ms) var(--motion-ease-enter);
+}
+[data-motion='reduced'] .settings-nav-enter .settings-nav-stagger,
+[data-motion='reduced'] .settings-nav-leave .settings-nav-stagger {
+  animation-duration: var(--motion-settings-reduced-ms);
+  animation-delay: 0ms;
+  animation-name: settings-content-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='normal']) .settings-nav-enter .settings-nav-stagger,
+  :root:not([data-motion='normal']) .settings-nav-leave .settings-nav-stagger {
+    animation-duration: var(--motion-settings-reduced-ms);
+    animation-delay: 0ms;
+    animation-name: settings-content-in;
+  }
+  :root:not([data-motion='normal']) .settings-content-fade,
+  :root:not([data-motion='normal']) .settings-section-highlight,
+  :root:not([data-motion='normal']) .shell-rail-settings,
+  :root:not([data-motion='normal']) .shell-settings-nav {
+    animation-duration: var(--motion-settings-reduced-ms);
+    transition-duration: var(--motion-settings-reduced-ms);
+  }
+}
+[data-motion='reduced'] .settings-content-fade,
+[data-motion='reduced'] .settings-section-highlight,
+[data-motion='reduced'] .shell-rail-settings,
+[data-motion='reduced'] .shell-settings-nav {
+  animation-duration: var(--motion-settings-reduced-ms);
+  transition-duration: var(--motion-settings-reduced-ms);
 }
 
 [data-motion='reduced'] .motion-row-enter,

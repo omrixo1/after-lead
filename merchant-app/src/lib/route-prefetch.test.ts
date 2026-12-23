@@ -20,6 +20,7 @@ vi.mock('@/lib/finance-api', () => ({
 }))
 vi.mock('@/lib/inventory-api', () => ({
   fetchProductsPage: vi.fn(() => Promise.resolve({ items: [], total: 0 })),
+  fetchInventorySettings: vi.fn(() => Promise.resolve({ wmsEnabled: false })),
 }))
 
 import { HOME_DEFAULT_DASH_FILTERS } from '@/lib/dashboard-queries'

@@ -48,7 +48,7 @@ export function InventoryGroupLayout() {
           if (tab) void navigate(tab.to)
         }}
       />
-      <LayoutContentOutlet fallback={<SettingsPageSkeleton variant="inventory" withHeader={false} />} />
+      <LayoutContentOutlet fade="settings" fallback={<SettingsPageSkeleton variant="inventory" withHeader={false} />} />
     </div>
   )
 }

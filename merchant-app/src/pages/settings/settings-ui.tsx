@@ -113,6 +113,7 @@ export function SettingsSection({
   helper,
   children,
   className,
+  id,
 }: {
   title: string
   tip?: string
@@ -121,10 +122,11 @@ export function SettingsSection({
   helper?: string
   children: ReactNode
   className?: string
+  id?: string
 }) {
   const help = helper ?? description ?? tip
   return (
-    <section className={cn('flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6', className)}>
+    <section id={id} className={cn('flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6', className)}>
       <div className="w-full shrink-0 lg:w-[280px]">
         <div className="flex flex-wrap items-center gap-1.5">
           <h2 className={sx.sectionTitle}>{title}</h2>

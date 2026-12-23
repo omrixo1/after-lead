@@ -68,6 +68,30 @@ export const MOTION_MAX_ANIMATED_ROWS = 100
 /** Transition « instantanée » quand les animations sont réduites/désactivées. */
 export const MOTION_INSTANT = { duration: 0 } as const
 
+/**
+ * Settings chrome (Shopify admin model). CSS mirror in motion.css.
+ * ease is MOTION_EASE.enter. Reduced motion: 100 ms opacity only.
+ */
+export const SETTINGS_MOTION = {
+  railWidth: 60,
+  navWidth: 240,
+  railMs: 250,
+  labelsFadeMs: 150,
+  enterMs: 400,
+  staggerMs: 10,
+  leaveMs: 150,
+  activeMs: 150,
+  contentFadeMs: 50,
+  highlightMs: 1000,
+  reducedMs: 100,
+  progressDelayMs: 800,
+  progressCreepMs: 6000,
+  progressCompleteMs: 200,
+  progressFadeMs: 300,
+  progressFrom: 0.2,
+  progressTo: 0.95,
+} as const
+
 export const MOTION_TRANSITION = {
   hover: { duration: MOTION_DURATION.hover, ease: MOTION_EASE.hover } as const,
   press: { duration: MOTION_DURATION.press, ease: MOTION_EASE.enter } as const,

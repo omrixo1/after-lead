@@ -6,6 +6,7 @@ export {
   MOTION_TRANSITION,
   MOTION_STAGGER_MS,
   MOTION_MAX_ANIMATED_ROWS,
+  SETTINGS_MOTION,
 } from './tokens'
 export { isMotionTestEnv, useIsRtl, useMotionEnabled } from './motion-env'
 export { endColdBoot, installColdBootEnd, isColdBoot } from './cold-boot'

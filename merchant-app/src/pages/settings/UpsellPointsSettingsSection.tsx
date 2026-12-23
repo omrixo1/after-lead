@@ -1104,7 +1104,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                   </div>
                 )}
 
-                <p className="flex flex-wrap items-center gap-x-1">
+                <p id="point-worth" className="flex flex-wrap items-center gap-x-1">
                   <span>{t('settings.upsell.base.pointWorth')}</span>
                   <InlineNum
                     value={rules.tndPerPoint}

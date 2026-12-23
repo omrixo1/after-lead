@@ -84,6 +84,9 @@
       html.dark .erp-boot{background:#050505}
       .erp-boot aside{box-sizing:border-box;display:flex;flex-direction:column;flex-shrink:0;width:var(--erp-sidebar-expanded-width,220px);padding:8px}
       .erp-boot[data-collapsed] aside{width:64px;align-items:center}
+      .erp-boot[data-settings] aside{width:60px;align-items:center}
+      .erp-boot .b-settings{box-sizing:border-box;width:240px;flex-shrink:0;padding:12px 16px;background:#f7f7f7}
+      html.dark .erp-boot .b-settings{background:#171717}
       .erp-boot .b-brand{display:flex;align-items:center;height:48px;margin-bottom:8px;padding:0 8px}
       .erp-boot .b-brand svg{display:block;height:18px;width:151px}
       .erp-boot[data-collapsed] .b-brand svg{height:20px;width:auto}
@@ -174,7 +177,8 @@
           } catch (e) {}
           var name = (switching && switching.name) || (user && user.tenantName) || ''
           var logo = (switching && switching.logo) || (user && user.tenantLogo) || ''
-          var collapsed = localStorage.getItem('erp-sidebar-collapsed') === '1'
+          var settingsBoot = location.pathname.indexOf('/app/settings') === 0
+          var collapsed = settingsBoot || localStorage.getItem('erp-sidebar-collapsed') === '1'
           var mark =
             '<path fill="#fc5a31" d="M0,122.99C39.57,83.43,80.57,43.15,120.21,3.54c2.27-2.27,5.34-3.54,8.55-3.54h52.69v78.63c0,1.86,1.51,3.37,3.37,3.37h32.31s0,40.99,0,40.99h-36.44c-.23-11.8.17-24.88.05-36.9-.02-1.85-1.52-3.34-3.38-3.34-4.35,0-8.17,0-12.7,0-.92,0-1.81.36-2.46,1.01-12.31,12.31-25.91,25.93-38.22,38.24-.64.64-1.5.99-2.4.98-40.29-.23-81.32.25-121.59,0Z"/>'
           var word =
@@ -422,12 +426,15 @@
           el.className = 'erp-boot'
           el.setAttribute('aria-busy', 'true')
           if (collapsed) el.setAttribute('data-collapsed', '')
+          if (settingsBoot) el.setAttribute('data-settings', '')
           el.innerHTML =
             '<aside aria-hidden="true"><div class="b-brand">' + logoSvg + '</div>' +
             '<div class="b-search" style="--row:0"><span class="b-ico"></span><span class="b-bar" style="width:64px"></span></div>' +
             rows +
             '<div class="b-ws" style="--row:' + (widths.length + 1) + '">' + av + (name ? '<span class="b-name">' + esc(name) + '</span>' : '') + '</div>' +
-            '</aside><main><div>' + (switching ? '' : bootPage(location.pathname, location.search)) + '</div></main>'
+            '</aside>' +
+            (settingsBoot ? '<div class="b-settings" aria-hidden="true"></div>' : '') +
+            '<main><div>' + (switching ? '' : bootPage(location.pathname, location.search)) + '</div></main>'
           document.body.appendChild(el)
         } catch (e) {}
       })()

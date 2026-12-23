@@ -83,6 +83,9 @@ import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
 import { useNavGroupState } from '@/lib/nav-groups'
 import { markNavCommitted, usePendingLocation } from '@/lib/nav-pending'
 import { prefetchRoute } from '@/lib/route-prefetch'
+import { rememberNonSettingsPath } from '@/lib/settings-return'
+import { useSettingsChrome } from '@/components/layout/use-settings-chrome'
+import { SettingsNav } from '@/pages/settings/SettingsNav'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchUnmappedCount } from '@/lib/inventory-api'
 import { fetchConfirmationNavBadge } from '@/lib/confirmation-api'
@@ -221,14 +224,24 @@ export function AppShell() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement | null>(null)
   const brandToggleRef = useRef<HTMLButtonElement | null>(null)
-  /** Desktop: user pref. Tablet/phone rail (or none): always icon rail when present. */
-  const collapsed = layoutMode === 'desktop' ? collapsedPref : true
+  const location = useLocation()
+  const pendingLocation = usePendingLocation()
+  const navLocation = pendingLocation ?? location
+  const settingsChrome = useSettingsChrome(navLocation.pathname)
+  /** Desktop: user pref. Tablet/phone rail (or none): always icon rail when present. Settings forces the rail. */
+  const collapsed =
+    settingsChrome.railCollapsed || (layoutMode === 'desktop' ? collapsedPref : true)
+  const labelsCollapsed =
+    settingsChrome.labelsCollapsed || (layoutMode === 'desktop' ? collapsedPref : true)
   const toggleNav = useCallback(() => {
     if (layoutMode === 'desktop') toggle()
     else setDrawerOpen((o) => !o)
   }, [layoutMode, toggle])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
-  const sidebarState = useMemo(() => ({ collapsed, toggle: toggleNav }), [collapsed, toggleNav])
+  const sidebarState = useMemo(
+    () => ({ collapsed: labelsCollapsed, toggle: toggleNav }),
+    [labelsCollapsed, toggleNav],
+  )
   const drawerSidebarState = useMemo(
     () => ({ collapsed: false, toggle: closeDrawer }),
     [closeDrawer],
@@ -273,7 +286,6 @@ export function AppShell() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [toggleNav])
-  const location = useLocation()
   useEffect(() => {
     setDrawerOpen(false)
   }, [location.pathname])
@@ -283,8 +295,9 @@ export function AppShell() {
   const locationContext = useContext(UNSAFE_LocationContext)
   // Navigations are transitions: the page on screen stays until the next one is ready, but the
   // sidebar follows the target location at once.
-  const pendingLocation = usePendingLocation()
-  const navLocation = pendingLocation ?? location
+  useEffect(() => {
+    rememberNonSettingsPath(location.pathname, location.search)
+  }, [location.pathname, location.search])
   const sidebarLocationContext = useMemo(
     () => ({ ...locationContext, location: navLocation }),
     [locationContext, navLocation],
@@ -797,10 +810,17 @@ export function AppShell() {
       <ShellFrame
         collapsed={collapsed}
         layoutMode={layoutMode}
+        settingsRail={settingsChrome.settingsRail}
+        settingsNavOpen={layoutMode !== 'phone' && settingsChrome.showSettingsNav}
+        settingsNav={
+          settingsChrome.showSettingsNav ? <SettingsNav leaving={settingsChrome.leaving} /> : null
+        }
         sidebar={
           layoutMode === 'phone' ? undefined : (
             <UNSAFE_LocationContext.Provider value={sidebarLocationContext}>
-              {sidebarChrome(layoutMode === 'desktop' ? collapsed : true)}
+              {sidebarChrome(
+                layoutMode === 'desktop' ? labelsCollapsed : true,
+              )}
             </UNSAFE_LocationContext.Provider>
           )
         }
@@ -815,6 +835,9 @@ export function AppShell() {
         ) : (
           <ShellTopbar />
         )}
+        {layoutMode === 'phone' && settingsChrome.showSettingsNav ? (
+          <SettingsNav leaving={settingsChrome.leaving} className="w-full border-b border-surface-border" />
+        ) : null}
         <KeyboardShortcutsHost />
         <ApiDownBanner />
         {location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}

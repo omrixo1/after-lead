@@ -81,6 +81,7 @@ export function SettingsSellWithoutStockCard() {
         />
       ) : null}
       <SettingsSection
+        id="sell-without-stock"
         className="mb-6"
         title={t('settings.inv.sellWithoutStock.title')}
         tip={t('settings.inv.sellWithoutStock.tip')}

@@ -32,7 +32,7 @@ export function ConfirmationGroupLayout() {
           if (tab) void navigate(tab.to)
         }}
       />
-      <LayoutContentOutlet fallback={<SettingsPageSkeleton variant="form" withHeader={false} />} />
+      <LayoutContentOutlet fade="settings" fallback={<SettingsPageSkeleton variant="form" withHeader={false} />} />
     </div>
   )
 }
