@@ -212,41 +212,81 @@ function classifyClaimLoadError(err: unknown): ClaimLoadErrorKind {
 /** « SCHEDULED » = « Confirmer · livrer plus tard »: opens the date panel, then confirms as CONFIRMED. */
 type ConfirmMenuId = ConfirmStatusTarget | 'SCHEDULED'
 
-const CONFIRM_STATUS_OPTIONS: Array<{
+export type ConfirmMenuOption = {
   id: ConfirmMenuId
+  /** Status sent on confirm. SCHEDULED opens the date panel and later sends CONFIRMED. */
+  confirmStatus: ConfirmStatusTarget
   label: MessageKey
   hint: MessageKey
   Icon: typeof CheckCircle2
-}> = [
-  {
+}
+
+const CONFIRM_MENU = {
+  confirm: {
     id: 'CONFIRMED',
-    label: 'confirmationQueue.status.confirmed',
-    hint: 'confirmationQueue.status.confirmedHint',
+    confirmStatus: 'CONFIRMED',
+    label: 'confirmationQueue.status.confirm',
+    hint: 'confirmationQueue.status.confirmHint',
     Icon: CheckCircle2,
   },
-  {
+  confirmAwait: {
     id: 'AWAITING_STOCK',
-    label: 'confirmationQueue.status.awaitingStock',
-    hint: 'confirmationQueue.status.awaitingStockHint',
+    confirmStatus: 'AWAITING_STOCK',
+    label: 'confirmationQueue.status.confirmAwait',
+    hint: 'confirmationQueue.status.confirmAwaitHint',
     Icon: Package,
   },
-  {
+  holdStock: {
+    id: 'AWAITING_STOCK',
+    confirmStatus: 'AWAITING_STOCK',
+    label: 'confirmationQueue.status.holdStock',
+    hint: 'confirmationQueue.status.holdStockHint',
+    Icon: Package,
+  },
+  scheduled: {
     id: 'SCHEDULED',
+    confirmStatus: 'CONFIRMED',
     label: 'scheduledDelivery.option',
     hint: 'scheduledDelivery.optionHint',
     Icon: CalendarDays,
   },
-  {
+  postponed: {
     id: 'POSTPONED',
+    confirmStatus: 'POSTPONED',
     label: 'confirmationQueue.status.postponed',
     hint: 'confirmationQueue.status.postponedHint',
     Icon: CalendarClock,
   },
-]
+} as const satisfies Record<string, ConfirmMenuOption>
 
-/** Options of the « Confirmer » split menu, in key order (1, 2, 3…): no « Attente stock » in parcel-only mode. */
-function confirmStatusOptions(parcelMode: boolean) {
-  return CONFIRM_STATUS_OPTIONS.filter((opt) => !(parcelMode && opt.id === 'AWAITING_STOCK'))
+/**
+ * « Confirmer » split menu from the stock state, in key order (1…N).
+ * Parcel-only never offers Attente stock. When confirm would already await stock,
+ * a separate « Confirmer » line is omitted: it would land in Attente stock anyway.
+ * « Mettre en attente de stock » is offered only when Confirmer would succeed without stock.
+ */
+export function confirmStatusOptions(opts: {
+  parcelMode: boolean
+  /** Shelf confirm lands in Attente stock. */
+  confirmAwaitsStock: boolean
+  /** Shelf stock is short, including when vente sans stock still lets Confirmer succeed. */
+  stockShort: boolean
+}): ConfirmMenuOption[] {
+  if (opts.parcelMode) return [CONFIRM_MENU.confirm, CONFIRM_MENU.scheduled, CONFIRM_MENU.postponed]
+  if (opts.confirmAwaitsStock) return [CONFIRM_MENU.confirmAwait, CONFIRM_MENU.scheduled, CONFIRM_MENU.postponed]
+  if (opts.stockShort) {
+    return [CONFIRM_MENU.confirm, CONFIRM_MENU.holdStock, CONFIRM_MENU.scheduled, CONFIRM_MENU.postponed]
+  }
+  return [CONFIRM_MENU.confirm, CONFIRM_MENU.scheduled, CONFIRM_MENU.postponed]
+}
+
+/** Shelf confirm result. Missing `confirmAwaitsStock` (older preview) follows the shortage flag. */
+export function shelfConfirmAwaitsStock(
+  preview: { willAwaitStock?: boolean; confirmAwaitsStock?: boolean } | null | undefined,
+  parcelMode: boolean,
+): boolean {
+  if (parcelMode || !preview) return false
+  return preview.confirmAwaitsStock ?? Boolean(preview.willAwaitStock)
 }
 
 const STATUS_TONE: Record<ConfirmMenuId, string> = {
@@ -258,7 +298,7 @@ const STATUS_TONE: Record<ConfirmMenuId, string> = {
 
 /** Auto height (never a fixed one): the description may wrap to 2 lines. */
 const STATUS_ROW_CLASS = cn(
-  'grid h-auto min-h-[48px] cursor-pointer grid-cols-[20px_28px_minmax(0,1fr)_auto] items-center gap-x-[10px] rounded-[10px] px-[10px] py-[8px] text-popover-foreground',
+  'grid h-auto min-h-[48px] cursor-pointer grid-cols-[20px_28px_minmax(0,1fr)] items-center gap-x-[10px] rounded-[10px] px-[10px] py-[8px] text-popover-foreground',
   'focus:bg-fill-hover focus:text-popover-foreground dark:focus:bg-fill-hover dark:focus:text-popover-foreground',
 )
 
@@ -500,6 +540,8 @@ export function DecisionPanel(props: {
   active: boolean
   copied: boolean
   willAwaitStock: boolean
+  /** SHELF: Confirmer lands in Attente stock. Parcel mode ignores this. */
+  confirmAwaitsStock?: boolean
   /** No product line: « Confirmer » is disabled (the server rejects it too). */
   emptyOrder: boolean
   /** Pack still « À définir »: confirm is blocked until the composition is saved. */
@@ -575,7 +617,10 @@ export function DecisionPanel(props: {
   const confirmBlocked = emptyOrder || Boolean(undefinedKit) || zoneMissing || Boolean(outOfZone) || Boolean(parcelBlock)
   const checking = Boolean(props.parcelChecking) && !confirmBlocked
   const confirmOff = confirmBlocked || checking
-  const statusOptions = confirmStatusOptions(parcelMode)
+  const confirmAwaitsStock = !parcelMode && Boolean(props.confirmAwaitsStock ?? willAwaitStock)
+  const stockShort = !parcelMode && willAwaitStock
+  const statusOptions = confirmStatusOptions({ parcelMode, confirmAwaitsStock, stockShort })
+  const mainConfirmStatus: ConfirmStatusTarget = confirmAwaitsStock ? 'AWAITING_STOCK' : 'CONFIRMED'
   const [reasonSlotState, setReasonSlotState] = useState<ConfirmReasonSlotState | null>(null)
   const reasonSlot = resolveConfirmReasonSlot(reasonSlotState, {
     orderId: order.id,
@@ -688,13 +733,15 @@ export function DecisionPanel(props: {
                     ? t('confirmationQueue.block.outOfZone', { carrier: outOfZone })
                   : parcelBlock
                     ? parcelBlock
-                  : willAwaitStock
-                    ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
-                    : t('confirmationQueue.confirmHint')
+                  : parcelMode && willAwaitStock
+                    ? t('confirmationQueue.insufficientToAwaitParcel')
+                    : confirmAwaitsStock
+                      ? t('confirmationQueue.status.confirmAwaitHint')
+                      : t('confirmationQueue.confirmHint')
             }
             onClick={() =>
               onOutcome('confirmed', {
-                confirmStatus: willAwaitStock && !parcelMode ? 'AWAITING_STOCK' : 'CONFIRMED',
+                confirmStatus: mainConfirmStatus,
               })
             }
           >
@@ -714,7 +761,13 @@ export function DecisionPanel(props: {
             <span className="truncate">
               {props.okFlash
                 ? t('confirmationQueue.saved')
-                : `${t('confirmationQueue.confirm')}${willAwaitStock && !confirmOff ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
+                : `${t('confirmationQueue.confirm')}${
+                    !confirmOff && parcelMode && willAwaitStock
+                      ? t('confirmationQueue.confirmAwaitParcelSuffix')
+                      : !confirmOff && confirmAwaitsStock
+                        ? t('confirmationQueue.confirmAwaitSuffix')
+                        : ''
+                  }`}
             </span>
             <OutcomeHint dark>C</OutcomeHint>
           </button>
@@ -758,16 +811,15 @@ export function DecisionPanel(props: {
               </MenuKeyChip>
             </DropdownMenuLabel>
             {statusOptions.map((opt, i) => {
-              const isDefault =
-                opt.id === (willAwaitStock && !parcelMode ? 'AWAITING_STOCK' : 'CONFIRMED')
               const hint =
-                opt.id === 'CONFIRMED' && willAwaitStock
-                  ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
+                opt.id === 'CONFIRMED' && parcelMode && willAwaitStock
+                  ? t('confirmationQueue.insufficientToAwaitParcel')
                   : t(opt.hint)
               return (
                 <DropdownMenuItem
                   key={opt.id}
                   data-testid={`confirm-status-${opt.id}`}
+                  data-confirm-status={opt.confirmStatus}
                   className={STATUS_ROW_CLASS}
                   onSelect={(e) => {
                     if (opt.id === 'SCHEDULED') {
@@ -776,7 +828,7 @@ export function DecisionPanel(props: {
                       props.onStatusMenuChange(false)
                       return
                     }
-                    onOutcome('confirmed', { confirmStatus: opt.id })
+                    onOutcome('confirmed', { confirmStatus: opt.confirmStatus })
                   }}
                 >
                   <MenuKeyChip>{i + 1}</MenuKeyChip>
@@ -787,13 +839,6 @@ export function DecisionPanel(props: {
                     <span className={cn('block truncate text-body-md font-semibold leading-[18px]')}>{t(opt.label)}</span>
                     <span className={cn('line-clamp-2 text-body-sm leading-[16px] text-content-secondary')}>{hint}</span>
                   </span>
-                  {isDefault ? (
-                    <span className={cn('inline-flex h-[20px] items-center rounded-full bg-fill px-[8px] text-body-xs font-medium text-content-secondary')}>
-                      {t('confirmationQueue.default')}
-                    </span>
-                  ) : (
-                    <span aria-hidden />
-                  )}
                 </DropdownMenuItem>
               )
             })}
@@ -1240,6 +1285,8 @@ export function ConfirmationQueuePage() {
   const previewKey = order ? stockPreviewKey(order) : null
   const orderStockPreview = order && stockPreviewFor?.startsWith(`${order.id}|`) ? stockPreview : null
   const parcelModeNow = (orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'
+  const confirmAwaitsStockNow = shelfConfirmAwaitsStock(orderStockPreview, parcelModeNow)
+  const stockShortNow = !parcelModeNow && Boolean(orderStockPreview?.willAwaitStock)
   const exactStockPreview = previewKey && stockPreviewFor === previewKey ? stockPreview : null
   // Confirmer stays disabled (skeleton) until this card's ready-parcel check is in — never enabled for a moment.
   const parcelChecking = parcelCheckPending({
@@ -1984,9 +2031,16 @@ export function ConfirmationQueuePage() {
         )
         setOutcomeReject(null)
         if (res.undo) {
-          const confirmKey = extra?.confirmStatus
-            ? CONFIRM_STATUS_OPTIONS.find((o) => o.id === extra.confirmStatus)?.label
-            : undefined
+          const confirmKey: MessageKey | undefined =
+            extra?.confirmStatus === 'AWAITING_STOCK'
+              ? confirmAwaitsStockNow
+                ? 'confirmationQueue.status.confirmAwait'
+                : 'confirmationQueue.status.holdStock'
+              : extra?.confirmStatus === 'POSTPONED'
+                ? 'confirmationQueue.status.postponed'
+                : extra?.confirmStatus === 'CONFIRMED'
+                  ? 'confirmationQueue.status.confirm'
+                  : undefined
           const outcomeKey = confirmKey ?? OUTCOME_LABEL_KEYS[outcome]
           scheduleUndo(
             res.undo.attemptId,
@@ -2605,12 +2659,16 @@ export function ConfirmationQueuePage() {
         e.preventDefault()
         const n = Number(e.key)
         if (statusMenuOpen) {
-          const opt = confirmStatusOptions(parcelModeNow)[n - 1]
+          const opt = confirmStatusOptions({
+            parcelMode: parcelModeNow,
+            confirmAwaitsStock: confirmAwaitsStockNow,
+            stockShort: stockShortNow,
+          })[n - 1]
           if (opt?.id === 'SCHEDULED') {
             requestSchedulePanel()
             onStatusMenuChange(false)
           } else if (opt) {
-            void onOutcome('confirmed', { confirmStatus: opt.id })
+            void onOutcome('confirmed', { confirmStatus: opt.confirmStatus })
           }
         } else if (recallMenuOpen) {
           const chip = RECALL_CHIPS[n - 1]
@@ -2697,7 +2755,7 @@ export function ConfirmationQueuePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, outOfZoneCarrier, parcelBlock, parcelChecking, parcelModeNow])
+  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, outOfZoneCarrier, parcelBlock, parcelChecking, parcelModeNow, confirmAwaitsStockNow, stockShortNow])
 
   if (loading || !state) {
     if (error && !loading) {
@@ -3488,6 +3546,7 @@ export function ConfirmationQueuePage() {
               active={active && !orderTabForeign}
               copied={copied}
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
+              confirmAwaitsStock={confirmAwaitsStockNow}
               emptyOrder={(order.lines ?? []).length === 0}
               undefinedKit={Boolean(order.hasUndefinedKit)}
               zoneMissing={zoneMissing}
@@ -3644,6 +3703,7 @@ export function ConfirmationQueuePage() {
                 active={active && !orderTabForeign}
                 copied={copied}
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
+                confirmAwaitsStock={confirmAwaitsStockNow}
                 emptyOrder={(order.lines ?? []).length === 0}
                 undefinedKit={Boolean(order.hasUndefinedKit)}
                 zoneMissing={zoneMissing}

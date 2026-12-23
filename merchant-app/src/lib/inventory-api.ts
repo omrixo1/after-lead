@@ -133,6 +133,11 @@ export function isUnmappedStockLine(line: Pick<StockLinePreview, 'mappingStatus'
 export type StockPreviewResult = {
   lines: StockLinePreview[]
   willAwaitStock: boolean
+  /**
+   * SHELF: confirming now lands in Attente stock (short, and « Vente sans stock » does not allow this order).
+   * False when stock is enough, or when every short line may sell without stock.
+   */
+  confirmAwaitsStock?: boolean
   shortages?: Array<{
     variantId: string
     title: string

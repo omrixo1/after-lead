@@ -3240,9 +3240,14 @@ export class StockService {
     if (hasUnmappedBlocking) willAwaitStock = true
     if (!pick.ok) willAwaitStock = true
 
+    // pickForDemand already skips variants that may sell without stock. A failed pick
+    // (or a blocking unmapped line) is what turns « Confirmer » into Attente stock.
+    const confirmAwaitsStock = !pick.ok || hasUnmappedBlocking
+
     return {
       lines: linePreviews,
       willAwaitStock,
+      confirmAwaitsStock,
       shortages,
       holdReason: !pick.ok
         ? this.warehouseSelection.formatAwaitingMessage(pick)

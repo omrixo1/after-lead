@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act, useEffect, useRef, useState } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { ConfirmationOrderCard } from '@/lib/confirmation-api'
 import { toAddressValue } from '@/components/address/address-model'
 
-import { DecisionPanel } from './ConfirmationQueuePage'
+import { confirmStatusOptions, DecisionPanel } from './ConfirmationQueuePage'
+import type { ConfirmStatusTarget } from '@/lib/confirmation-api'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -34,9 +35,15 @@ const order = {
 function Harness({
   parcelMode,
   startMenuOpen = false,
+  willAwaitStock = false,
+  confirmAwaitsStock = false,
+  onOutcome,
 }: {
   parcelMode: boolean
   startMenuOpen?: boolean
+  willAwaitStock?: boolean
+  confirmAwaitsStock?: boolean
+  onOutcome?: (outcome: string, extra?: { confirmStatus?: ConfirmStatusTarget }) => void
 }) {
   const [chipPanel, setChipPanel] = useState<ChipPanel>('none')
   const [statusMenuOpen, setStatusMenuOpen] = useState(startMenuOpen)
@@ -54,11 +61,12 @@ function Harness({
       if (!/^[0-9]$/.test(e.key)) return
       e.preventDefault()
       const n = Number(e.key)
-      const ids = parcelMode
-        ? (['CONFIRMED', 'SCHEDULED', 'POSTPONED'] as const)
-        : (['CONFIRMED', 'AWAITING_STOCK', 'SCHEDULED', 'POSTPONED'] as const)
-      const id = ids[n - 1]
-      if (id === 'SCHEDULED') {
+      const opt = confirmStatusOptions({
+        parcelMode,
+        confirmAwaitsStock,
+        stockShort: willAwaitStock && !parcelMode,
+      })[n - 1]
+      if (opt?.id === 'SCHEDULED') {
         scheduleAfterMenuRef.current = true
         onStatusMenuChange(false)
       }
@@ -68,14 +76,15 @@ function Harness({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [statusMenuOpen, parcelMode])
+  }, [statusMenuOpen, parcelMode, confirmAwaitsStock, willAwaitStock])
   return (
     <DecisionPanel
       order={order}
       busy={false}
       active
       copied={false}
-      willAwaitStock={false}
+      willAwaitStock={willAwaitStock}
+      confirmAwaitsStock={confirmAwaitsStock}
       emptyOrder={false}
       zoneMissing={false}
       outOfZone={null}
@@ -97,7 +106,7 @@ function Harness({
       onRecallCustomChange={() => undefined}
       customCallback=""
       onCustomCallbackChange={() => undefined}
-      onOutcome={() => undefined}
+      onOutcome={(outcome, extra) => onOutcome?.(outcome, extra)}
       onRecallOutcome={() => undefined}
       onRecallChip={() => undefined}
       onEdit={() => undefined}
@@ -109,13 +118,48 @@ function Harness({
   )
 }
 
-function renderHarness(parcelMode = true, startMenuOpen = false) {
+let mounted: Root | null = null
+
+function renderHarness(
+  parcelMode = true,
+  startMenuOpen = false,
+  stock?: {
+    willAwaitStock?: boolean
+    confirmAwaitsStock?: boolean
+    onOutcome?: (outcome: string, extra?: { confirmStatus?: ConfirmStatusTarget }) => void
+  },
+) {
+  if (mounted) {
+    act(() => mounted?.unmount())
+    mounted = null
+  }
   document.body.innerHTML = ''
   const host = document.createElement('div')
   document.body.appendChild(host)
+  mounted = createRoot(host)
   act(() => {
-    createRoot(host).render(<Harness parcelMode={parcelMode} startMenuOpen={startMenuOpen} />)
+    mounted!.render(
+      <Harness
+        parcelMode={parcelMode}
+        startMenuOpen={startMenuOpen}
+        willAwaitStock={stock?.willAwaitStock}
+        confirmAwaitsStock={stock?.confirmAwaitsStock}
+        onOutcome={stock?.onOutcome}
+      />,
+    )
   })
+}
+
+function menuRows() {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid^="confirm-status-"]')]
+}
+
+function assertUniqueImmediateStatuses(rows: HTMLElement[]) {
+  const immediate = rows
+    .filter((row) => row.dataset.testid !== 'confirm-status-SCHEDULED')
+    .map((row) => row.dataset.confirmStatus)
+  expect(immediate.every(Boolean)).toBe(true)
+  expect(new Set(immediate).size).toBe(immediate.length)
 }
 
 async function flushMicrotasks() {
@@ -125,6 +169,10 @@ async function flushMicrotasks() {
 }
 
 afterEach(() => {
+  if (mounted) {
+    act(() => mounted?.unmount())
+    mounted = null
+  }
   document.body.innerHTML = ''
 })
 
@@ -170,6 +218,88 @@ describe('DecisionPanel outcome picker', () => {
     expect(document.querySelector('[data-outcome="no_answer"]')?.className).toContain('h-[44px]')
     expect(document.querySelector('[data-testid="call-history"]')).toBeNull()
     expect(document.querySelector('[data-testid="confirmation-edit"]')).not.toBeNull()
+  })
+})
+
+describe('DecisionPanel confirm menu', () => {
+  it('stock sufficient: Confirmer, livrer plus tard, rappeler — no attente stock', () => {
+    renderHarness(false, true, { willAwaitStock: false, confirmAwaitsStock: false })
+    const rows = menuRows()
+    expect(rows.map((row) => row.dataset.testid)).toEqual([
+      'confirm-status-CONFIRMED',
+      'confirm-status-SCHEDULED',
+      'confirm-status-POSTPONED',
+    ])
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/Confirmer|Confirm|تأكيد/),
+      expect.stringMatching(/livrer plus tard|deliver later|التسليم لاحق/),
+      expect.stringMatching(/Rappeler plus tard|Call back later|إعادة الاتصال/),
+    ])
+    expect(rows[0]?.textContent).not.toMatch(/attente stock|awaiting stock|انتظار المخزون/)
+    expect(document.body.textContent).not.toMatch(/Défaut|Default|افتراضي/)
+    expect(rows.map((row) => row.textContent?.[0])).toEqual(['1', '2', '3'])
+    assertUniqueImmediateStatuses(rows)
+    expect(document.querySelector('[data-testid="confirm-outcome"]')?.textContent).toMatch(/Confirmer|Confirm|تأكيد/)
+  })
+
+  it('stock short and vente sans stock Jamais: only Confirmer · attente stock, no second Confirmer', () => {
+    const sent: Array<ConfirmStatusTarget | undefined> = []
+    renderHarness(false, true, {
+      willAwaitStock: true,
+      confirmAwaitsStock: true,
+      onOutcome: (_outcome, extra) => sent.push(extra?.confirmStatus),
+    })
+    const rows = menuRows()
+    expect(rows.map((row) => row.dataset.testid)).toEqual([
+      'confirm-status-AWAITING_STOCK',
+      'confirm-status-SCHEDULED',
+      'confirm-status-POSTPONED',
+    ])
+    expect(rows[0]?.textContent).toMatch(/Confirmer · attente stock|Confirm · awaiting stock|تأكيد · انتظار المخزون/)
+    expect(rows[0]?.textContent).toMatch(/passe en préparation dès réception|moves to preparation as soon as stock arrives|تنتقل إلى التحضير/i)
+    expect(document.querySelector('[data-testid="confirm-status-CONFIRMED"]')).toBeNull()
+    expect(rows.map((row) => row.textContent?.[0])).toEqual(['1', '2', '3'])
+    assertUniqueImmediateStatuses(rows)
+    act(() => {
+      rows[0]?.click()
+    })
+    expect(sent).toEqual(['AWAITING_STOCK'])
+    expect(document.querySelector('[data-testid="confirm-outcome"]')?.textContent).toMatch(/attente stock|awaiting stock|انتظار المخزون/)
+  })
+
+  it('stock short and vente sans stock allowed: Confirmer plus Mettre en attente de stock', () => {
+    const sent: Array<ConfirmStatusTarget | undefined> = []
+    renderHarness(false, true, {
+      willAwaitStock: true,
+      confirmAwaitsStock: false,
+      onOutcome: (_outcome, extra) => sent.push(extra?.confirmStatus),
+    })
+    const rows = menuRows()
+    expect(rows.map((row) => row.dataset.testid)).toEqual([
+      'confirm-status-CONFIRMED',
+      'confirm-status-AWAITING_STOCK',
+      'confirm-status-SCHEDULED',
+      'confirm-status-POSTPONED',
+    ])
+    expect(rows[1]?.textContent).toMatch(/Mettre en attente de stock|Put on hold for stock|وضعها في انتظار المخزون/)
+    expect(rows.map((row) => row.textContent?.[0])).toEqual(['1', '2', '3', '4'])
+    assertUniqueImmediateStatuses(rows)
+    act(() => {
+      rows[0]?.click()
+    })
+    expect(sent).toEqual(['CONFIRMED'])
+    renderHarness(false, true, {
+      willAwaitStock: true,
+      confirmAwaitsStock: false,
+      onOutcome: (_outcome, extra) => sent.push(extra?.confirmStatus),
+    })
+    act(() => {
+      document.querySelector<HTMLElement>('[data-testid="confirm-status-AWAITING_STOCK"]')?.click()
+    })
+    expect(sent).toEqual(['CONFIRMED', 'AWAITING_STOCK'])
+    const main = document.querySelector('[data-testid="confirm-outcome"]')?.textContent ?? ''
+    expect(main).toMatch(/Confirmer|Confirm|تأكيد/)
+    expect(main).not.toMatch(/attente stock|awaiting stock|انتظار المخزون/)
   })
 })
 
