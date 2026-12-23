@@ -67,90 +67,122 @@
   --ai-soft-active: #c9b4ff;
   --neutral-soft-active: rgba(0, 0, 0, 0.2);
   /*
-   * Call-outcome v9 — badge · tint bg · border · label · sub
-   * (docs/design/outcome-picker-v9.html). Badge = base colour; bg mixed
-   * 88% toward white; border 62%; label darkened 45%; sub darkened 15%.
-   * `--outcome-*` aliases the badge hue (charts / history dots).
+   * Call-outcome v11 — flat tiles (docs/design/outcome-picker-v11.html).
+   * Base C; bg = C mixed 84% toward white; hover 74%; active 66%;
+   * label = C darkened 55%; sub = C darkened 30%. No border, shadow or gradient.
+   * `--outcome-*` aliases the base hue (charts / history dots).
    */
-  --outcome-recall-bg: #f3ece1;
-  --outcome-recall-border: #dbc3a0;
-  --outcome-recall-text: #583503;
-  --outcome-recall-sub: #885305;
-  --outcome-recall-badge: #A16207;
-  --outcome-hesitant-bg: #feedf0;
-  --outcome-hesitant-border: #fdc9d0;
-  --outcome-hesitant-text: #8a3e49;
-  --outcome-hesitant-sub: #d56071;
+  --outcome-recall-bg: #fdefd7;
+  --outcome-recall-hover: #fce5bf;
+  --outcome-recall-active: #fbdeac;
+  --outcome-recall-border: #fdefd7;
+  --outcome-recall-text: #6e4704;
+  --outcome-recall-sub: #ab6e07;
+  --outcome-recall-badge: #F59E0B;
+  --outcome-hesitant-bg: #fee8eb;
+  --outcome-hesitant-hover: #fddadf;
+  --outcome-hesitant-active: #fdced5;
+  --outcome-hesitant-border: #fee8eb;
+  --outcome-hesitant-text: #70323b;
+  --outcome-hesitant-sub: #af4f5d;
   --outcome-hesitant-badge: #FB7185;
-  --outcome-cancelled-bg: #f7e2e7;
-  --outcome-cancelled-border: #e6a4b4;
-  --outcome-cancelled-text: #680921;
-  --outcome-cancelled-sub: #a10f33;
-  --outcome-cancelled-badge: #BE123C;
-  --outcome-price-refuse-bg: #f3e3e9;
-  --outcome-price-refuse-border: #d9a6bb;
-  --outcome-price-refuse-text: #560c2a;
-  --outcome-price-refuse-sub: #851341;
-  --outcome-price-refuse-badge: #9D174D;
-  --outcome-delivery-refuse-bg: #f3f3f4;
-  --outcome-delivery-refuse-border: #dbdbde;
-  --outcome-delivery-refuse-text: #58585d;
-  --outcome-delivery-refuse-sub: #888890;
-  --outcome-delivery-refuse-badge: #A1A1AA;
-  --outcome-out-of-zone-bg: #f3f3f4;
-  --outcome-out-of-zone-border: #dbdbde;
-  --outcome-out-of-zone-text: #58585d;
-  --outcome-out-of-zone-sub: #888890;
-  --outcome-out-of-zone-badge: #A1A1AA;
-  --outcome-stockout-bg: #f3f3f4;
-  --outcome-stockout-border: #dbdbde;
-  --outcome-stockout-text: #58585d;
-  --outcome-stockout-sub: #888890;
-  --outcome-stockout-badge: #A1A1AA;
-  --outcome-no-answer-bg: #fcf5e1;
-  --outcome-no-answer-border: #f7e2a1;
-  --outcome-no-answer-text: #806204;
-  --outcome-no-answer-sub: #c69806;
-  --outcome-no-answer-badge: #EAB308;
-  --outcome-busy-bg: #feeee3;
-  --outcome-busy-border: #fcc9a6;
-  --outcome-busy-text: #883f0c;
-  --outcome-busy-sub: #d36112;
-  --outcome-busy-badge: #F97316;
-  --outcome-phone-off-bg: #eeeded;
-  --outcome-phone-off-border: #cbc9c7;
-  --outcome-phone-off-text: #423e3b;
-  --outcome-phone-off-sub: #66605b;
-  --outcome-phone-off-badge: #78716C;
-  --outcome-rejected-bg: #f3f3f4;
-  --outcome-rejected-border: #dbdbde;
-  --outcome-rejected-text: #58585d;
-  --outcome-rejected-sub: #888890;
-  --outcome-rejected-badge: #A1A1AA;
-  --outcome-wrong-number-bg: #fae4e4;
-  --outcome-wrong-number-border: #f1acac;
-  --outcome-wrong-number-text: #791414;
-  --outcome-wrong-number-sub: #bb2020;
-  --outcome-wrong-number-badge: #DC2626;
-  --outcome-duplicate-bg: #fae5ee;
-  --outcome-duplicate-border: #f1accb;
-  --outcome-duplicate-text: #781541;
-  --outcome-duplicate-sub: #ba2165;
-  --outcome-duplicate-badge: #DB2777;
-  --outcome-disqualified-bg: #e7e7e8;
-  --outcome-disqualified-border: #b6b6b8;
-  --outcome-disqualified-text: #222226;
-  --outcome-disqualified-sub: #35353b;
-  --outcome-disqualified-badge: #3F3F46;
-  --outcome-do-not-call-bg: #7F1D1D;
-  --outcome-do-not-call-border: #7F1D1D;
-  --outcome-do-not-call-text: #ffffff;
-  --outcome-do-not-call-sub: #f3d0d0;
-  --outcome-do-not-call-badge: rgba(255, 255, 255, 0.18);
-  --outcome-other-bg: #f4f3f3;
-  --outcome-other-border: #dddbda;
-  --outcome-other-text: #5c5956;
-  --outcome-other-sub: #8e8986;
+  --outcome-cancelled-bg: #fce1e1;
+  --outcome-cancelled-hover: #facece;
+  --outcome-cancelled-active: #f9bfbf;
+  --outcome-cancelled-border: #fce1e1;
+  --outcome-cancelled-text: #6b1e1e;
+  --outcome-cancelled-sub: #a72f2f;
+  --outcome-cancelled-badge: #EF4444;
+  --outcome-price-refuse-bg: #f8e1fc;
+  --outcome-price-refuse-hover: #f5cefa;
+  --outcome-price-refuse-active: #f2c0f9;
+  --outcome-price-refuse-border: #f8e1fc;
+  --outcome-price-refuse-text: #611f6b;
+  --outcome-price-refuse-sub: #9731a7;
+  --outcome-price-refuse-badge: #D946EF;
+  --outcome-delivery-refuse-bg: #f1f0ef;
+  --outcome-delivery-refuse-hover: #e8e6e5;
+  --outcome-delivery-refuse-active: #e1dfde;
+  --outcome-delivery-refuse-border: #f1f0ef;
+  --outcome-delivery-refuse-text: #4b4847;
+  --outcome-delivery-refuse-sub: #75716e;
+  --outcome-delivery-refuse-badge: #A8A29E;
+  --outcome-out-of-zone-bg: #f1f0ef;
+  --outcome-out-of-zone-hover: #e8e6e5;
+  --outcome-out-of-zone-active: #e1dfde;
+  --outcome-out-of-zone-border: #f1f0ef;
+  --outcome-out-of-zone-text: #4b4847;
+  --outcome-out-of-zone-sub: #75716e;
+  --outcome-out-of-zone-badge: #A8A29E;
+  --outcome-stockout-bg: #f1f0ef;
+  --outcome-stockout-hover: #e8e6e5;
+  --outcome-stockout-active: #e1dfde;
+  --outcome-stockout-border: #f1f0ef;
+  --outcome-stockout-text: #4b4847;
+  --outcome-stockout-sub: #75716e;
+  --outcome-stockout-badge: #A8A29E;
+  --outcome-no-answer-bg: #fef6d9;
+  --outcome-no-answer-hover: #fdf1c2;
+  --outcome-no-answer-active: #fdedaf;
+  --outcome-no-answer-border: #fef6d9;
+  --outcome-no-answer-text: #705b09;
+  --outcome-no-answer-sub: #af8e0e;
+  --outcome-no-answer-badge: #FACC15;
+  --outcome-busy-bg: #feeddf;
+  --outcome-busy-hover: #fde2cc;
+  --outcome-busy-active: #fdd9bc;
+  --outcome-busy-border: #feeddf;
+  --outcome-busy-text: #70411a;
+  --outcome-busy-sub: #af662a;
+  --outcome-busy-badge: #FB923C;
+  --outcome-phone-off-bg: #edf0f3;
+  --outcome-phone-off-hover: #e3e7ec;
+  --outcome-phone-off-active: #dadfe6;
+  --outcome-phone-off-border: #edf0f3;
+  --outcome-phone-off-text: #424952;
+  --outcome-phone-off-sub: #677280;
+  --outcome-phone-off-badge: #94A3B8;
+  --outcome-rejected-bg: #f1f0ef;
+  --outcome-rejected-hover: #e8e6e5;
+  --outcome-rejected-active: #e1dfde;
+  --outcome-rejected-border: #f1f0ef;
+  --outcome-rejected-text: #4b4847;
+  --outcome-rejected-sub: #75716e;
+  --outcome-rejected-badge: #A8A29E;
+  --outcome-wrong-number-bg: #fde0e5;
+  --outcome-wrong-number-hover: #fccdd5;
+  --outcome-wrong-number-active: #fbbdc8;
+  --outcome-wrong-number-border: #fde0e5;
+  --outcome-wrong-number-text: #6d1c2a;
+  --outcome-wrong-number-sub: #aa2c41;
+  --outcome-wrong-number-badge: #F43F5E;
+  --outcome-duplicate-bg: #fbe1ee;
+  --outcome-duplicate-hover: #facfe4;
+  --outcome-duplicate-active: #f8c0dc;
+  --outcome-duplicate-border: #fbe1ee;
+  --outcome-duplicate-text: #6a2044;
+  --outcome-duplicate-sub: #a5326b;
+  --outcome-duplicate-badge: #EC4899;
+  --outcome-disqualified-bg: #e8e8e9;
+  --outcome-disqualified-hover: #dadadc;
+  --outcome-disqualified-active: #ceced1;
+  --outcome-disqualified-border: #e8e8e9;
+  --outcome-disqualified-text: #323236;
+  --outcome-disqualified-sub: #4f4f55;
+  --outcome-disqualified-badge: #71717A;
+  --outcome-do-not-call-bg: #eedada;
+  --outcome-do-not-call-hover: #e4c3c3;
+  --outcome-do-not-call-active: #dcb1b1;
+  --outcome-do-not-call-border: #eedada;
+  --outcome-do-not-call-text: #440c0c;
+  --outcome-do-not-call-sub: #6b1212;
+  --outcome-do-not-call-badge: #991B1B;
+  --outcome-other-bg: #f1f0ef;
+  --outcome-other-hover: #e8e6e5;
+  --outcome-other-active: #e1dfde;
+  --outcome-other-border: #f1f0ef;
+  --outcome-other-text: #4b4847;
+  --outcome-other-sub: #75716e;
   --outcome-other-badge: #A8A29E;
   --outcome-recall: var(--outcome-recall-badge);
   --outcome-hesitant: var(--outcome-hesitant-badge);
@@ -166,9 +198,9 @@
   --outcome-wrong-number: var(--outcome-wrong-number-badge);
   --outcome-duplicate: var(--outcome-duplicate-badge);
   --outcome-disqualified: var(--outcome-disqualified-badge);
-  --outcome-do-not-call: #7F1D1D;
+  --outcome-do-not-call: var(--outcome-do-not-call-badge);
   --outcome-other: var(--outcome-other-badge);
-  --outcome-kbd-fill: rgba(255, 255, 255, 0.55);
+  --outcome-kbd-fill: #ffffff;
   /* Card §5 — inset 1px ring (never clipped by overflow) + optional soft outer shadow */
   --elevation-card:
     inset 0 0 0 1px rgba(0, 0, 0, 0.08),
@@ -234,86 +266,118 @@
   --critical-soft-active: #5c1512;
   --ai-soft-active: #321f6b;
   --neutral-soft-active: rgba(255, 255, 255, 0.22);
-  /* Call-outcome v9 — same badge colours; bg at 16% opacity; label lightened. */
-  --outcome-recall-bg: rgb(161 98 7 / 0.16);
-  --outcome-recall-border: rgb(161 98 7 / 0.32);
-  --outcome-recall-text: #cba876;
-  --outcome-recall-sub: #bb8d4c;
-  --outcome-recall-badge: #A16207;
-  --outcome-hesitant-bg: rgb(251 113 133 / 0.16);
-  --outcome-hesitant-border: rgb(251 113 133 / 0.32);
-  --outcome-hesitant-text: #fcb0bb;
-  --outcome-hesitant-sub: #fc98a7;
+  /* Call-outcome v11 dark — bg = C at 18% on the card surface; label = C lightened 40%. */
+  --outcome-recall-bg: color-mix(in srgb, #F59E0B 18%, var(--surface-2));
+  --outcome-recall-hover: color-mix(in srgb, #F59E0B 28%, var(--surface-2));
+  --outcome-recall-active: color-mix(in srgb, #F59E0B 36%, var(--surface-2));
+  --outcome-recall-border: color-mix(in srgb, #F59E0B 18%, var(--surface-2));
+  --outcome-recall-text: #f9c46c;
+  --outcome-recall-sub: #f7b648;
+  --outcome-recall-badge: #F59E0B;
+  --outcome-hesitant-bg: color-mix(in srgb, #FB7185 18%, var(--surface-2));
+  --outcome-hesitant-hover: color-mix(in srgb, #FB7185 28%, var(--surface-2));
+  --outcome-hesitant-active: color-mix(in srgb, #FB7185 36%, var(--surface-2));
+  --outcome-hesitant-border: color-mix(in srgb, #FB7185 18%, var(--surface-2));
+  --outcome-hesitant-text: #fca9b5;
+  --outcome-hesitant-sub: #fc94a3;
   --outcome-hesitant-badge: #FB7185;
-  --outcome-cancelled-bg: rgb(190 18 60 / 0.16);
-  --outcome-cancelled-border: rgb(190 18 60 / 0.32);
-  --outcome-cancelled-text: #db7c93;
-  --outcome-cancelled-sub: #d05472;
-  --outcome-cancelled-badge: #BE123C;
-  --outcome-price-refuse-bg: rgb(157 23 77 / 0.16);
-  --outcome-price-refuse-border: rgb(157 23 77 / 0.32);
-  --outcome-price-refuse-text: #c97f9d;
-  --outcome-price-refuse-sub: #b8577e;
-  --outcome-price-refuse-badge: #9D174D;
-  --outcome-delivery-refuse-bg: rgb(161 161 170 / 0.16);
-  --outcome-delivery-refuse-border: rgb(161 161 170 / 0.32);
-  --outcome-delivery-refuse-text: #cbcbd0;
-  --outcome-delivery-refuse-sub: #bbbbc1;
-  --outcome-delivery-refuse-badge: #A1A1AA;
-  --outcome-out-of-zone-bg: rgb(161 161 170 / 0.16);
-  --outcome-out-of-zone-border: rgb(161 161 170 / 0.32);
-  --outcome-out-of-zone-text: #cbcbd0;
-  --outcome-out-of-zone-sub: #bbbbc1;
-  --outcome-out-of-zone-badge: #A1A1AA;
-  --outcome-stockout-bg: rgb(161 161 170 / 0.16);
-  --outcome-stockout-border: rgb(161 161 170 / 0.32);
-  --outcome-stockout-text: #cbcbd0;
-  --outcome-stockout-sub: #bbbbc1;
-  --outcome-stockout-badge: #A1A1AA;
-  --outcome-no-answer-bg: rgb(234 179 8 / 0.16);
-  --outcome-no-answer-border: rgb(234 179 8 / 0.32);
-  --outcome-no-answer-text: #f3d577;
-  --outcome-no-answer-sub: #efc84d;
-  --outcome-no-answer-badge: #EAB308;
-  --outcome-busy-bg: rgb(249 115 22 / 0.16);
-  --outcome-busy-border: rgb(249 115 22 / 0.32);
-  --outcome-busy-text: #fbb27e;
-  --outcome-busy-sub: #fa9a57;
-  --outcome-busy-badge: #F97316;
-  --outcome-phone-off-bg: rgb(120 113 108 / 0.16);
-  --outcome-phone-off-border: rgb(120 113 108 / 0.32);
-  --outcome-phone-off-text: #b4b0ae;
-  --outcome-phone-off-sub: #9d9895;
-  --outcome-phone-off-badge: #78716C;
-  --outcome-rejected-bg: rgb(161 161 170 / 0.16);
-  --outcome-rejected-border: rgb(161 161 170 / 0.32);
-  --outcome-rejected-text: #cbcbd0;
-  --outcome-rejected-sub: #bbbbc1;
-  --outcome-rejected-badge: #A1A1AA;
-  --outcome-wrong-number-bg: rgb(220 38 38 / 0.16);
-  --outcome-wrong-number-border: rgb(220 38 38 / 0.32);
-  --outcome-wrong-number-text: #eb8787;
-  --outcome-wrong-number-sub: #e56262;
-  --outcome-wrong-number-badge: #DC2626;
-  --outcome-duplicate-bg: rgb(219 39 119 / 0.16);
-  --outcome-duplicate-border: rgb(219 39 119 / 0.32);
-  --outcome-duplicate-text: #eb88b4;
-  --outcome-duplicate-sub: #e5639d;
-  --outcome-duplicate-badge: #DB2777;
-  --outcome-disqualified-bg: rgb(63 63 70 / 0.16);
-  --outcome-disqualified-border: rgb(63 63 70 / 0.32);
-  --outcome-disqualified-text: #d4d4d8;
-  --outcome-disqualified-sub: #a1a1aa;
-  --outcome-disqualified-badge: #3F3F46;
-  --outcome-do-not-call-bg: #7F1D1D;
-  --outcome-do-not-call-border: #7F1D1D;
-  --outcome-do-not-call-text: #ffffff;
-  --outcome-do-not-call-sub: #f3d0d0;
-  --outcome-do-not-call-badge: rgba(255, 255, 255, 0.18);
-  --outcome-other-bg: rgb(168 162 158 / 0.16);
-  --outcome-other-border: rgb(168 162 158 / 0.32);
-  --outcome-other-text: #cfcbc9;
-  --outcome-other-sub: #c0bcb9;
+  --outcome-cancelled-bg: color-mix(in srgb, #EF4444 18%, var(--surface-2));
+  --outcome-cancelled-hover: color-mix(in srgb, #EF4444 28%, var(--surface-2));
+  --outcome-cancelled-active: color-mix(in srgb, #EF4444 36%, var(--surface-2));
+  --outcome-cancelled-border: color-mix(in srgb, #EF4444 18%, var(--surface-2));
+  --outcome-cancelled-text: #f58e8e;
+  --outcome-cancelled-sub: #f37272;
+  --outcome-cancelled-badge: #EF4444;
+  --outcome-price-refuse-bg: color-mix(in srgb, #D946EF 18%, var(--surface-2));
+  --outcome-price-refuse-hover: color-mix(in srgb, #D946EF 28%, var(--surface-2));
+  --outcome-price-refuse-active: color-mix(in srgb, #D946EF 36%, var(--surface-2));
+  --outcome-price-refuse-border: color-mix(in srgb, #D946EF 18%, var(--surface-2));
+  --outcome-price-refuse-text: #e890f5;
+  --outcome-price-refuse-sub: #e274f3;
+  --outcome-price-refuse-badge: #D946EF;
+  --outcome-delivery-refuse-bg: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-delivery-refuse-hover: color-mix(in srgb, #A8A29E 28%, var(--surface-2));
+  --outcome-delivery-refuse-active: color-mix(in srgb, #A8A29E 36%, var(--surface-2));
+  --outcome-delivery-refuse-border: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-delivery-refuse-text: #cac7c4;
+  --outcome-delivery-refuse-sub: #bdb9b6;
+  --outcome-delivery-refuse-badge: #A8A29E;
+  --outcome-out-of-zone-bg: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-out-of-zone-hover: color-mix(in srgb, #A8A29E 28%, var(--surface-2));
+  --outcome-out-of-zone-active: color-mix(in srgb, #A8A29E 36%, var(--surface-2));
+  --outcome-out-of-zone-border: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-out-of-zone-text: #cac7c4;
+  --outcome-out-of-zone-sub: #bdb9b6;
+  --outcome-out-of-zone-badge: #A8A29E;
+  --outcome-stockout-bg: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-stockout-hover: color-mix(in srgb, #A8A29E 28%, var(--surface-2));
+  --outcome-stockout-active: color-mix(in srgb, #A8A29E 36%, var(--surface-2));
+  --outcome-stockout-border: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-stockout-text: #cac7c4;
+  --outcome-stockout-sub: #bdb9b6;
+  --outcome-stockout-badge: #A8A29E;
+  --outcome-no-answer-bg: color-mix(in srgb, #FACC15 18%, var(--surface-2));
+  --outcome-no-answer-hover: color-mix(in srgb, #FACC15 28%, var(--surface-2));
+  --outcome-no-answer-active: color-mix(in srgb, #FACC15 36%, var(--surface-2));
+  --outcome-no-answer-border: color-mix(in srgb, #FACC15 18%, var(--surface-2));
+  --outcome-no-answer-text: #fce072;
+  --outcome-no-answer-sub: #fbd84f;
+  --outcome-no-answer-badge: #FACC15;
+  --outcome-busy-bg: color-mix(in srgb, #FB923C 18%, var(--surface-2));
+  --outcome-busy-hover: color-mix(in srgb, #FB923C 28%, var(--surface-2));
+  --outcome-busy-active: color-mix(in srgb, #FB923C 36%, var(--surface-2));
+  --outcome-busy-border: color-mix(in srgb, #FB923C 18%, var(--surface-2));
+  --outcome-busy-text: #fcbd8a;
+  --outcome-busy-sub: #fcad6c;
+  --outcome-busy-badge: #FB923C;
+  --outcome-phone-off-bg: color-mix(in srgb, #94A3B8 18%, var(--surface-2));
+  --outcome-phone-off-hover: color-mix(in srgb, #94A3B8 28%, var(--surface-2));
+  --outcome-phone-off-active: color-mix(in srgb, #94A3B8 36%, var(--surface-2));
+  --outcome-phone-off-border: color-mix(in srgb, #94A3B8 18%, var(--surface-2));
+  --outcome-phone-off-text: #bec7d4;
+  --outcome-phone-off-sub: #aebac9;
+  --outcome-phone-off-badge: #94A3B8;
+  --outcome-rejected-bg: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-rejected-hover: color-mix(in srgb, #A8A29E 28%, var(--surface-2));
+  --outcome-rejected-active: color-mix(in srgb, #A8A29E 36%, var(--surface-2));
+  --outcome-rejected-border: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-rejected-text: #cac7c4;
+  --outcome-rejected-sub: #bdb9b6;
+  --outcome-rejected-badge: #A8A29E;
+  --outcome-wrong-number-bg: color-mix(in srgb, #F43F5E 18%, var(--surface-2));
+  --outcome-wrong-number-hover: color-mix(in srgb, #F43F5E 28%, var(--surface-2));
+  --outcome-wrong-number-active: color-mix(in srgb, #F43F5E 36%, var(--surface-2));
+  --outcome-wrong-number-border: color-mix(in srgb, #F43F5E 18%, var(--surface-2));
+  --outcome-wrong-number-text: #f88b9e;
+  --outcome-wrong-number-sub: #f66f86;
+  --outcome-wrong-number-badge: #F43F5E;
+  --outcome-duplicate-bg: color-mix(in srgb, #EC4899 18%, var(--surface-2));
+  --outcome-duplicate-hover: color-mix(in srgb, #EC4899 28%, var(--surface-2));
+  --outcome-duplicate-active: color-mix(in srgb, #EC4899 36%, var(--surface-2));
+  --outcome-duplicate-border: color-mix(in srgb, #EC4899 18%, var(--surface-2));
+  --outcome-duplicate-text: #f391c1;
+  --outcome-duplicate-sub: #f075b2;
+  --outcome-duplicate-badge: #EC4899;
+  --outcome-disqualified-bg: color-mix(in srgb, #71717A 18%, var(--surface-2));
+  --outcome-disqualified-hover: color-mix(in srgb, #71717A 28%, var(--surface-2));
+  --outcome-disqualified-active: color-mix(in srgb, #71717A 36%, var(--surface-2));
+  --outcome-disqualified-border: color-mix(in srgb, #71717A 18%, var(--surface-2));
+  --outcome-disqualified-text: #a9a9af;
+  --outcome-disqualified-sub: #94949b;
+  --outcome-disqualified-badge: #71717A;
+  --outcome-do-not-call-bg: color-mix(in srgb, #991B1B 18%, var(--surface-2));
+  --outcome-do-not-call-hover: color-mix(in srgb, #991B1B 28%, var(--surface-2));
+  --outcome-do-not-call-active: color-mix(in srgb, #991B1B 36%, var(--surface-2));
+  --outcome-do-not-call-border: color-mix(in srgb, #991B1B 18%, var(--surface-2));
+  --outcome-do-not-call-text: #c17676;
+  --outcome-do-not-call-sub: #b25454;
+  --outcome-do-not-call-badge: #991B1B;
+  --outcome-other-bg: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-other-hover: color-mix(in srgb, #A8A29E 28%, var(--surface-2));
+  --outcome-other-active: color-mix(in srgb, #A8A29E 36%, var(--surface-2));
+  --outcome-other-border: color-mix(in srgb, #A8A29E 18%, var(--surface-2));
+  --outcome-other-text: #cac7c4;
+  --outcome-other-sub: #bdb9b6;
   --outcome-other-badge: #A8A29E;
   --outcome-recall: var(--outcome-recall-badge);
   --outcome-hesitant: var(--outcome-hesitant-badge);
@@ -329,9 +393,9 @@
   --outcome-wrong-number: var(--outcome-wrong-number-badge);
   --outcome-duplicate: var(--outcome-duplicate-badge);
   --outcome-disqualified: var(--outcome-disqualified-badge);
-  --outcome-do-not-call: #7F1D1D;
+  --outcome-do-not-call: var(--outcome-do-not-call-badge);
   --outcome-other: var(--outcome-other-badge);
-  --outcome-kbd-fill: rgba(255, 255, 255, 0.12);
+  --outcome-kbd-fill: #ffffff;
   --elevation-card:
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
     0 1px 2px rgba(0, 0, 0, 0.35);
@@ -503,28 +567,35 @@
   color: var(--content-disabled);
 }
 
-/* Outcome tile v9 — docs/design/outcome-picker-v9.html */
+/* Outcome tile v11 — docs/design/outcome-picker-v11.html */
 .outcome-tile {
   background: var(--ot-bg);
   color: var(--ot-tx);
-  box-shadow: inset 0 0 0 1px var(--ot-bd);
-  transition:
-    background-color 120ms,
-    box-shadow 120ms,
-    transform 120ms;
+  border: 0;
+  box-shadow: none;
+  transition: background-color 120ms;
 }
-.outcome-tile:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ot-bg) 97%, #000);
-  box-shadow:
-    inset 0 0 0 1.5px var(--ot-bd),
-    0 2px 8px -4px rgba(0, 0, 0, 0.15);
+.outcome-tile:hover:not(:disabled):not([data-readonly='true']) {
+  background: var(--ot-hv);
 }
-.outcome-tile:active:not(:disabled) {
-  transform: scale(0.98);
+.outcome-tile:active:not(:disabled):not([data-readonly='true']),
+.outcome-tile[data-pressed='true'] {
+  background: var(--ot-on);
+  transition-duration: 150ms;
+}
+.outcome-tile[data-selected='true'] {
+  box-shadow: inset 0 0 0 2px var(--ot-c);
 }
 .outcome-tile:focus-visible {
-  outline: 2px solid var(--ot-tx);
+  outline: 2px solid var(--ot-c);
   outline-offset: 2px;
+}
+.outcome-tile[data-readonly='true'] {
+  filter: saturate(0.4);
+  cursor: not-allowed;
+}
+.outcome-tile:disabled {
+  cursor: not-allowed;
 }
 .outcome-tile .outcome-badge {
   background: var(--ot-badge);
@@ -534,10 +605,7 @@
   color: var(--ot-sub);
 }
 .outcome-tile kbd {
-  border: 1px solid var(--ot-bd);
-  background: var(--outcome-kbd-fill);
+  border: 0;
+  background: #fff;
   color: var(--ot-sub);
-}
-.outcome-tile[data-solid='true'] kbd {
-  border-color: rgba(255, 255, 255, 0.35);
 }

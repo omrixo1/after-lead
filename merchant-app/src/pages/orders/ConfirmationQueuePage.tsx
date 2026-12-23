@@ -1043,7 +1043,8 @@ export function DecisionPanel(props: {
         <OutcomeGroupedPicker
           className="mt-3"
           rules={props.outcomeRules ?? []}
-          disabled={disabled}
+          disabled={busy}
+          readOnly={!active}
           pendingOutcome={props.pendingOutcome}
           onRecallOpen={() => {
             props.onRecallMenuChange(true)

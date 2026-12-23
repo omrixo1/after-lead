@@ -5,7 +5,7 @@ import { type LucideIcon } from 'lucide-react'
 import { outcomeStyle, type OutcomeEffectRule } from '@/lib/call-outcome-groups'
 import { cn } from '@/lib/utils'
 
-/** Compact v9 chip — tint bg · solid badge · darker label. */
+/** Compact v11 chip — tint bg · solid badge · darkened label. No border. */
 export function OutcomeChip({
   outcome,
   label,
@@ -24,9 +24,8 @@ export function OutcomeChip({
   return (
     <span
       className={cn(
-        'inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-body-xs font-medium',
+        'inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-body-xs font-medium',
         style.bgClass,
-        style.borderClass,
         style.textClass,
         className,
       )}
@@ -46,7 +45,7 @@ export function OutcomeChip({
   )
 }
 
-/** 8 px history / timeline dot in the outcome badge hue. */
+/** 8 px history / timeline dot in the outcome base hue. */
 export function OutcomeDot({
   outcome,
   rule,
@@ -74,18 +73,18 @@ export function OutcomeIcon({
   const style = outcomeStyle(outcome, rule)
   const Icon: LucideIcon = style.icon
   if (pending) {
-    return <Spinner className={cn('size-[17px] text-white', className)} />
+    return <Spinner className={cn('size-4 text-white', className)} />
   }
   return (
     <span
       className={cn(
-        'grid size-[30px] shrink-0 place-items-center rounded-[8px] text-white',
+        'grid size-[30px] shrink-0 place-items-center rounded-[9px] text-white',
         style.badgeClass,
         className,
       )}
       aria-hidden
     >
-      <Icon className="size-[17px]" strokeWidth={1.9} />
+      <Icon className="size-4" strokeWidth={2.2} />
     </span>
   )
 }

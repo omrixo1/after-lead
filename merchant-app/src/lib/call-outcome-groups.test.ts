@@ -12,44 +12,28 @@ import {
   isCallOutcomeEnabled,
 } from '@/lib/call-outcome-groups'
 
-/** v9 — docs/design/outcome-picker-v9.html (badge · tint bg · border · label · sub). */
-const V9_PALETTE: Record<
+/** v11 — docs/design/outcome-picker-v11.html (base C · tint · hover · label · sub). */
+const V11_PALETTE: Record<
   (typeof OUTCOME_STYLE_PICKER_KEYS)[number],
-  { bg: string; border: string; text: string; hint: string; badge: string }
+  { base: string; bg: string; hover: string; text: string; hint: string }
 > = {
-  recall: { bg: '#f3ece1', border: '#dbc3a0', text: '#583503', hint: '#885305', badge: '#a16207' },
-  hesitant: { bg: '#feedf0', border: '#fdc9d0', text: '#8a3e49', hint: '#d56071', badge: '#fb7185' },
-  cancelled: { bg: '#f7e2e7', border: '#e6a4b4', text: '#680921', hint: '#a10f33', badge: '#be123c' },
-  price_refuse: { bg: '#f3e3e9', border: '#d9a6bb', text: '#560c2a', hint: '#851341', badge: '#9d174d' },
-  delivery_refuse: { bg: '#f3f3f4', border: '#dbdbde', text: '#58585d', hint: '#888890', badge: '#a1a1aa' },
-  out_of_zone: { bg: '#f3f3f4', border: '#dbdbde', text: '#58585d', hint: '#888890', badge: '#a1a1aa' },
-  product_unavailable: { bg: '#f3f3f4', border: '#dbdbde', text: '#58585d', hint: '#888890', badge: '#a1a1aa' },
-  no_answer: { bg: '#fcf5e1', border: '#f7e2a1', text: '#806204', hint: '#c69806', badge: '#eab308' },
-  busy: { bg: '#feeee3', border: '#fcc9a6', text: '#883f0c', hint: '#d36112', badge: '#f97316' },
-  phone_off: { bg: '#eeeded', border: '#cbc9c7', text: '#423e3b', hint: '#66605b', badge: '#78716c' },
-  rejected: { bg: '#f3f3f4', border: '#dbdbde', text: '#58585d', hint: '#888890', badge: '#a1a1aa' },
-  fake_number: { bg: '#fae4e4', border: '#f1acac', text: '#791414', hint: '#bb2020', badge: '#dc2626' },
-  duplicate: { bg: '#fae5ee', border: '#f1accb', text: '#781541', hint: '#ba2165', badge: '#db2777' },
-  disqualified: { bg: '#e7e7e8', border: '#b6b6b8', text: '#222226', hint: '#35353b', badge: '#3f3f46' },
-  do_not_call: { bg: '#7f1d1d', border: '#7f1d1d', text: '#ffffff', hint: '#f3d0d0', badge: '#7f1d1d' },
-  other: { bg: '#f4f3f3', border: '#dddbda', text: '#5c5956', hint: '#8e8986', badge: '#a8a29e' },
+  recall: { base: '#f59e0b', bg: '#fdefd7', hover: '#fce5bf', text: '#6e4704', hint: '#ab6e07' },
+  hesitant: { base: '#fb7185', bg: '#fee8eb', hover: '#fddadf', text: '#70323b', hint: '#af4f5d' },
+  cancelled: { base: '#ef4444', bg: '#fce1e1', hover: '#facece', text: '#6b1e1e', hint: '#a72f2f' },
+  price_refuse: { base: '#d946ef', bg: '#f8e1fc', hover: '#f5cefa', text: '#611f6b', hint: '#9731a7' },
+  delivery_refuse: { base: '#a8a29e', bg: '#f1f0ef', hover: '#e8e6e5', text: '#4b4847', hint: '#75716e' },
+  out_of_zone: { base: '#a8a29e', bg: '#f1f0ef', hover: '#e8e6e5', text: '#4b4847', hint: '#75716e' },
+  product_unavailable: { base: '#a8a29e', bg: '#f1f0ef', hover: '#e8e6e5', text: '#4b4847', hint: '#75716e' },
+  no_answer: { base: '#facc15', bg: '#fef6d9', hover: '#fdf1c2', text: '#705b09', hint: '#af8e0e' },
+  busy: { base: '#fb923c', bg: '#feeddf', hover: '#fde2cc', text: '#70411a', hint: '#af662a' },
+  phone_off: { base: '#94a3b8', bg: '#edf0f3', hover: '#e3e7ec', text: '#424952', hint: '#677280' },
+  rejected: { base: '#a8a29e', bg: '#f1f0ef', hover: '#e8e6e5', text: '#4b4847', hint: '#75716e' },
+  fake_number: { base: '#f43f5e', bg: '#fde0e5', hover: '#fccdd5', text: '#6d1c2a', hint: '#aa2c41' },
+  duplicate: { base: '#ec4899', bg: '#fbe1ee', hover: '#facfe4', text: '#6a2044', hint: '#a5326b' },
+  disqualified: { base: '#71717a', bg: '#e8e8e9', hover: '#dadadc', text: '#323236', hint: '#4f4f55' },
+  do_not_call: { base: '#991b1b', bg: '#eedada', hover: '#e4c3c3', text: '#440c0c', hint: '#6b1212' },
+  other: { base: '#a8a29e', bg: '#f1f0ef', hover: '#e8e6e5', text: '#4b4847', hint: '#75716e' },
 }
-
-const PROBLEM_BADGES = new Set([
-  '#eab308',
-  '#f97316',
-  '#78716c',
-  '#dc2626',
-  '#db2777',
-  '#3f3f46',
-  '#7f1d1d',
-  '#a16207',
-  '#fb7185',
-  '#be123c',
-  '#9d174d',
-  '#a8a29e',
-  '#a1a1aa',
-])
 
 describe('call outcome color groups', () => {
   it('groups outcomes into noAnswer / invalid / reached / other', () => {
@@ -106,23 +90,23 @@ describe('call outcome color groups', () => {
   })
 })
 
-describe('OUTCOME_STYLE v9', () => {
-  it('defines badge · tint · label + icon per picker outcome', () => {
+describe('OUTCOME_STYLE v11', () => {
+  it('defines base · tint · label + icon per picker outcome', () => {
     for (const key of OUTCOME_STYLE_PICKER_KEYS) {
       const style = OUTCOME_STYLE[key]
-      const expected = V9_PALETTE[key]
+      const expected = V11_PALETTE[key]
       expect(style, key).toBeDefined()
       expect(style!.bgClass).toMatch(/^bg-outcome-.*-bg$/)
-      expect(style!.borderClass).toMatch(/^border-outcome-.*-border$/)
       expect(style!.textClass).toMatch(/^text-outcome-.*-text$/)
       expect(style!.cssVar).toMatch(/^var\(--outcome-.*\)$/)
       expect(style!.icon).toBeTruthy()
+      expect(style!.hexBase.toLowerCase()).toBe(expected.base)
       expect(style!.hexLight.toLowerCase()).toBe(expected.bg)
-      expect(style!.hexBorder.toLowerCase()).toBe(expected.border)
+      expect(style!.hexHover.toLowerCase()).toBe(expected.hover)
       expect(style!.hexText.toLowerCase()).toBe(expected.text)
       expect(style!.hexHint.toLowerCase()).toBe(expected.hint)
-      expect(style!.hexBadge.toLowerCase()).toBe(expected.badge)
-      expect(PROBLEM_BADGES.has(style!.hexBadge.toLowerCase()), `${key} badge`).toBe(true)
+      expect(style!.hexBadge.toLowerCase()).toBe(expected.base)
+      expect(style!.solid).toBe(false)
     }
   })
 
@@ -138,7 +122,7 @@ describe('OUTCOME_STYLE v9', () => {
     expect(outcomeStyle('unknown_xyz').bgClass).toBe(OUTCOME_STYLE.other!.bgClass)
   })
 
-  it('keeps the v9 label at ≥ 4.5:1 on the tint fill', () => {
+  it('keeps the v11 label at ≥ 4.5:1 on the tint fill', () => {
     for (const key of OUTCOME_STYLE_PICKER_KEYS) {
       const style = OUTCOME_STYLE[key]!
       expect(contrastRatio(style.hexText, style.hexLight), `${key} label`).toBeGreaterThanOrEqual(
@@ -147,8 +131,9 @@ describe('OUTCOME_STYLE v9', () => {
     }
   })
 
-  it('marks Ne pas appeler as the solid tile', () => {
-    expect(OUTCOME_STYLE.do_not_call!.solid).toBe(true)
-    expect(OUTCOME_STYLE.no_answer!.solid).toBe(false)
+  it('uses the same flat tile for every outcome, including Ne pas appeler', () => {
+    expect(OUTCOME_STYLE.do_not_call!.solid).toBe(false)
+    expect(OUTCOME_STYLE.do_not_call!.hexBase.toLowerCase()).toBe('#991b1b')
+    expect(OUTCOME_STYLE.no_answer!.hexBase.toLowerCase()).toBe('#facc15')
   })
 })

@@ -307,10 +307,10 @@ export function OutcomeRuleDrawer({
                 ) : (
                   <span
                     className={cn(
-                      'inline-flex h-9 w-fit items-center gap-2 rounded-lg border px-2.5 text-body-sm font-medium',
+                      'inline-flex h-9 w-fit items-center gap-2 rounded-lg px-2.5 text-body-sm font-medium',
                       draft.outcome === 'confirmed'
-                        ? 'border-transparent bg-success-strong text-white'
-                        : cn(style.bgClass, style.borderClass, style.textClass),
+                        ? 'bg-success-strong text-white'
+                        : cn(style.bgClass, style.textClass),
                     )}
                   >
                     <span

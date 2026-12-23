@@ -3,6 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Spinner } from '@afterlead/ui'
 
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import {
   OUTCOME_COLOR_GROUPS,
   isCallOutcomeEnabled,
   outcomeEffectTone,
@@ -77,6 +82,7 @@ function displayLabel(outcome: string, t: (key: MessageKey) => string): string {
 export function OutcomeGroupedPicker({
   rules,
   disabled,
+  readOnly,
   pendingOutcome,
   onPick,
   onRecallOpen,
@@ -84,6 +90,8 @@ export function OutcomeGroupedPicker({
 }: {
   rules: CallOutcomeRule[]
   disabled?: boolean
+  /** No active call: tiles stay visible, desaturated, and show « Lecture seule ». */
+  readOnly?: boolean
   /** Outcome currently submitting — shows a spinner instead of the icon. */
   pendingOutcome?: string | null
   onPick: (outcome: CallOutcome, opts?: OutcomePickOpts) => void
@@ -97,6 +105,38 @@ export function OutcomeGroupedPicker({
   const [disqReason, setDisqReason] = useState<(typeof DISQUALIFIED_REASONS)[number] | null>(null)
   const [note, setNote] = useState('')
   const panelRef = useRef<HTMLDivElement | null>(null)
+  const [pressed, setPressed] = useState<string | null>(null)
+  const pressTimer = useRef<number | null>(null)
+
+  function flash(outcome: string) {
+    setPressed(outcome)
+    if (pressTimer.current != null) window.clearTimeout(pressTimer.current)
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null
+      setPressed(null)
+    }, 150)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (pressTimer.current != null) window.clearTimeout(pressTimer.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (disabled || readOnly) return
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target
+      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return
+      }
+      const outcome = outcomeShortcutMap(rules, t).get(e.key)
+      if (outcome) flash(outcome)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [disabled, readOnly, rules, t])
 
   const ruleByOutcome = useMemo(() => {
     const map = new Map<string, CallOutcomeRule>()
@@ -150,6 +190,8 @@ export function OutcomeGroupedPicker({
   }
 
   function fire(outcome: string, groupId: string) {
+    if (disabled || readOnly) return
+    flash(outcome)
     if (outcome === 'recall' && onRecallOpen) {
       onRecallOpen()
       return
@@ -329,11 +371,11 @@ export function OutcomeGroupedPicker({
         const showPanelHere = panel !== 'none' && panelGroupId === group.id
         return (
           <section key={group.id} className="mt-4 first:mt-0">
-            {/* typography-ignore — v9 section header from docs/design/outcome-picker-v9.html */}
-            <p className="mb-2 px-0.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#9A9AA2]">
+            {/* typography-ignore — v11 section header from docs/design/outcome-picker-v11.html */}
+            <p className="mb-2 px-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#9a9a9a]">
               {t(`confirmationQueue.group.${group.id}` as MessageKey)}
             </p>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {rows.map((row, idx) => {
                 const shortcutIdx = shortcutOutcomes.findIndex((s) => s.outcome === row.outcome)
                 const shortcut = shortcutIdx >= 0 ? String(shortcutIdx + 1) : null
@@ -341,57 +383,73 @@ export function OutcomeGroupedPicker({
                 const Icon = style.icon
                 const spanFull = oddLast && idx === rows.length - 1
                 const pending = pendingOutcome === row.outcome
-                return (
+                const selected =
+                  pending ||
+                  (panel === 'cancelled' && row.outcome === 'cancelled') ||
+                  (panel === 'disqualified' && row.outcome === 'disqualified') ||
+                  (panel === 'other' && row.outcome === 'other')
+                const tile = (
                   <button
                     key={row.outcome}
                     type="button"
-                    disabled={disabled}
+                    disabled={disabled && !readOnly}
                     data-outcome={row.outcome}
                     data-shortcut={shortcut ?? undefined}
+                    data-readonly={readOnly ? 'true' : undefined}
+                    data-selected={selected ? 'true' : undefined}
+                    data-pressed={pressed === row.outcome ? 'true' : undefined}
+                    aria-disabled={readOnly || disabled || undefined}
                     onClick={() => fire(row.outcome, group.id)}
-                    data-solid={style.solid ? 'true' : undefined}
                     className={cn(
-                      'outcome-tile flex h-[50px] items-center gap-[11px] rounded-xl border-0 py-0 pe-3 ps-3.5 text-start shadow-none',
-                      'disabled:opacity-45',
+                      'outcome-tile flex h-[50px] items-center gap-[10px] rounded-[12px] border-0 px-[10px] py-[9px] text-start shadow-none',
                       spanFull && 'col-span-2',
                     )}
                     style={{
+                      ['--ot-c' as string]: style.badgeVar,
                       ['--ot-bg' as string]: style.bgVar,
-                      ['--ot-bd' as string]: style.borderVar,
+                      ['--ot-hv' as string]: style.hoverVar,
+                      ['--ot-on' as string]: style.activeVar,
                       ['--ot-tx' as string]: style.textVar,
                       ['--ot-sub' as string]: style.hintVar,
                       ['--ot-badge' as string]: style.badgeVar,
                     }}
                   >
                     <span
-                      className="outcome-badge grid size-[30px] shrink-0 place-items-center rounded-[8px]"
+                      className="outcome-badge grid size-[30px] shrink-0 place-items-center rounded-[9px]"
                       aria-hidden
                     >
                       {pending ? (
-                        <Spinner className="size-[17px] text-white" />
+                        <Spinner className="size-4 text-white" />
                       ) : (
-                        <Icon className="size-[17px] text-white" strokeWidth={1.9} />
+                        <Icon className="size-4 text-white" strokeWidth={2.2} />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      {/* typography-ignore — v9 label 13 */}
-                      <span className={cn('block text-[13px] font-semibold leading-[1.15] tracking-[-0.005em]', style.textClass)}>
+                      {/* typography-ignore — v11 label 13 */}
+                      <span className={cn('block text-[13px] font-semibold leading-[1.2]', style.textClass)}>
                         {row.label}
                       </span>
                       {row.hint ? (
-                        // typography-ignore — v9 hint 11
-                        <span className="outcome-hint mt-[3px] block text-[11px] font-medium">
+                        // typography-ignore — v11 hint 11.5
+                        <span className="outcome-hint mt-[2px] block text-[11.5px]">
                           {row.hint}
                         </span>
                       ) : null}
                     </span>
                     {shortcut ? (
-                      // typography-ignore — v9 kbd on the right
-                      <kbd className="grid size-5 shrink-0 place-items-center rounded-md text-[10.5px] font-semibold tabular-nums">
+                      // typography-ignore — v11 kbd
+                      <kbd className="grid h-5 min-w-5 shrink-0 place-items-center rounded-[6px] px-0.5 text-[11px] font-semibold tabular-nums">
                         {shortcut}
                       </kbd>
                     ) : null}
                   </button>
+                )
+                if (!readOnly) return tile
+                return (
+                  <Tooltip key={row.outcome}>
+                    <TooltipTrigger asChild>{tile}</TooltipTrigger>
+                    <TooltipContent side="top">{t('confirmationQueue.outcome.readOnly')}</TooltipContent>
+                  </Tooltip>
                 )
               })}
             </div>
