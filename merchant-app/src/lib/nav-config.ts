@@ -755,6 +755,29 @@ export function crumbLabel(
   return crumb.id
 }
 
+/**
+ * Trail as displayed. In Réglages a tab named like its section is not repeated
+ * (« Settings › My account », not « … › My account › My account »).
+ * Compares translated labels: the two can come from different keys.
+ */
+export function displayCrumbs(
+  nav: Pick<NavResolution, 'crumbs' | 'sectionId'>,
+  t: (key: MessageKey) => string,
+): ResolvedCrumb[] {
+  if (nav.sectionId !== 'settings') return nav.crumbs
+  const out: ResolvedCrumb[] = []
+  for (const crumb of nav.crumbs) {
+    const previous = out[out.length - 1]
+    if (previous && crumbLabel(previous, t) === crumbLabel(crumb, t)) {
+      // The section takes over the dropped crumb's role (current page when it was last).
+      if (!crumb.to) out[out.length - 1] = { ...previous, to: null }
+      continue
+    }
+    out.push(crumb)
+  }
+  return out
+}
+
 export {
   CONFIRMATION_HUB_TABS,
   INVENTORY_HUB_TABS,

@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { matchPath, type RouteObject } from 'react-router-dom'
 
 import { appRoutes } from '@/router'
+import { translate } from '@/lib/i18n'
 import {
+  crumbLabel,
+  displayCrumbs,
   findNavNode,
   resolveNav,
   SETTINGS_NAV,
@@ -164,6 +167,33 @@ describe('nav breadcrumbs mirror router.tsx', () => {
       '/app/orders/confirmation',
       null,
     ])
+  })
+
+  const trail = (href: string, locale: 'fr' | 'en' | 'ar' = 'en') => {
+    const [pathname, query] = href.split('?')
+    const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
+    const crumbs = displayCrumbs(resolveNav(pathname!, query ? `?${query}` : ''), t)
+    return { labels: crumbs.map((c) => crumbLabel(c, t)), last: crumbs[crumbs.length - 1]! }
+  }
+
+  it('a tab named like its section is not repeated', () => {
+    expect(trail('/app/settings/compte').labels).toEqual(['Settings', 'My account'])
+    expect(trail('/app/settings/compte?tab=apparence').labels).toEqual(['Settings', 'My account', 'Appearance'])
+    expect(trail('/app/settings/entreprise').labels).toEqual(['Settings', 'Company'])
+    expect(trail('/app/settings/marques').labels).toHaveLength(2)
+    expect(trail('/app/settings/equipe').labels).toHaveLength(3)
+    expect(trail('/app/settings/compte').last.to).toBeNull()
+  })
+
+  it.each(['fr', 'en', 'ar'] as const)('no settings tab repeats its section (%s)', (locale) => {
+    for (const item of SETTINGS_NAV) {
+      for (const tab of item.tabs ?? []) {
+        const href = tab.to ?? (tab.query ? `${item.to}?tab=${tab.query}` : item.to)
+        const { labels, last } = trail(href, locale)
+        expect(new Set(labels).size, `${href} → ${labels.join(' › ')}`).toBe(labels.length)
+        expect(last.to, href).toBeNull()
+      }
+    }
   })
 
   it('Intigo and Shipper sit under Réglages › Livraison', () => {

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 
 import { useI18n } from '@/lib/i18n'
-import { crumbLabel, resolveNav } from '@/lib/nav-config'
+import { crumbLabel, displayCrumbs, resolveNav } from '@/lib/nav-config'
 import { cn } from '@/lib/utils'
 import { usePageBreadcrumbDetailValue } from '@/components/layout/page-breadcrumb-detail'
 
@@ -15,7 +15,7 @@ export function PageBreadcrumb({ className }: { className?: string }) {
   const { t } = useI18n()
   const { pathname, search } = useLocation()
   const detail = usePageBreadcrumbDetailValue()
-  const { crumbs } = resolveNav(pathname, search, detail)
+  const crumbs = displayCrumbs(resolveNav(pathname, search, detail), t)
   if (crumbs.length === 0 || HIDE_BREADCRUMB.has(pathname)) return null
 
   return (
