@@ -6,6 +6,8 @@ import {
 import { OrderStatus, Prisma, ShippingManifestStatus, WmsPrepackAllocationStatus } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
+import { carrierAddressLine } from '@afterlead/shared'
+
 import { apiMessage } from '../common/api-text'
 import { storedReason } from '../common/stored-reason'
 import { orderCod } from './cod-amount'
@@ -563,7 +565,7 @@ export class ManifestShippingService {
         phone: it.order.customerPhone,
         governorate: it.order.shippingGov ?? '—',
         city: it.order.shippingCity ?? '—',
-        address: it.order.shippingAddress ?? '',
+        address: carrierAddressLine(it.order.shippingAddress, it.order.shippingCity, it.order.shippingGov),
         cod: moneyText(cod, it.order.currency),
         qrUrl: issued.url,
         lotRef,

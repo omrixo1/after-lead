@@ -11,6 +11,8 @@ import {
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
+import { carrierAddressLine } from '@afterlead/shared'
+
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { apiMessage, localizeApiResponse, requestLocale } from '../common/api-text'
@@ -156,7 +158,7 @@ export class ScanController {
         phone: it.order.customerPhone,
         city: it.order.shippingCity,
         gov: it.order.shippingGov,
-        address: it.order.shippingAddress,
+        address: carrierAddressLine(it.order.shippingAddress, it.order.shippingCity, it.order.shippingGov),
         total: Number(it.order.total),
         currency: it.order.currency,
         isCod: it.order.isCod,

@@ -544,7 +544,7 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
   const stateItems = async () => (await state()).items as unknown as StateItem[]
   const issueOf = async (id: string) => (await stateItems()).find((i) => i.orderId === id)?.issue?.code ?? null
 
-  it('validates at scan time: wrong phone / zone / address are red, an order cancelled mid-batch is red, red lines are never sent, totals = sent only', async () => {
+  it('validates at scan time: wrong phone / zone are red, an empty street is sendable, an order cancelled mid-batch is red, red lines are never sent, totals = sent only', async () => {
     await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
     await reserveBags('+21620003333')
     const [v1, v2, v3, v4, v5, v6] = await Promise.all(['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map(confirmedOrder))
@@ -564,7 +564,7 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     expect(issueCode('V1')).toBeNull()
     expect(issueCode('V2')).toBe('zone')
     expect(issueCode('V3')).toBe('phone')
-    expect(issueCode('V5')).toBe('address')
+    expect(issueCode('V5')).toBeNull()
     expect(issueCode('V6')).toBe('cod')
 
     // The order list tells everybody the order sits in someone's open batch.
@@ -593,10 +593,10 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     expect((fixed.body.item as Body).issue).toBeNull()
 
 
-    // Confirm: only V1 (orange) and V3 (fixed) go; the four red lines stay in the batch, untouched.
+    // Confirm: V1 (orange), V3 (fixed) and V5 (empty street) go; the three red lines stay in the batch, untouched.
     const res = await owner('POST', '/shipping/scan-dispatch/send', { sendKey: 'k-validate' })
     expect(res.status).toBeLessThan(300)
-    expect(res.body).toMatchObject({ total: 2, skipped: 4 })
+    expect(res.body).toMatchObject({ total: 3, skipped: 3 })
     await app.get(ShipmentPrepareQueueService).processUntilIdle(String(res.body.jobId))
     for (let i = 0; i < 60; i += 1) {
       const made = await prisma.shippingManifest.count({ where: { tenantId, scanBatchId: String((await state()).batchId) } })
@@ -606,20 +606,21 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     await app.get(ScanDispatchService).flushAudit()
     expect((await orderOf(v1!)).status).toBe(OrderStatus.READY_TO_SHIP)
     expect((await orderOf(v3!)).status).toBe(OrderStatus.READY_TO_SHIP)
-    for (const id of [v2!, v5!, v6!]) expect((await orderOf(id)).status).toBe(OrderStatus.CONFIRMED)
+    expect((await orderOf(v5!)).status).toBe(OrderStatus.READY_TO_SHIP)
+    for (const id of [v2!, v6!]) expect((await orderOf(id)).status).toBe(OrderStatus.CONFIRMED)
     expect((await orderOf(v4!)).status).toBe(OrderStatus.CANCELLED)
     const after = await stateItems()
-    expect(after.filter((i) => i.status === 'SENT')).toHaveLength(2)
+    expect(after.filter((i) => i.status === 'SENT')).toHaveLength(3)
     expect(after.filter((i) => i.status === 'SCANNED').map((i) => i.issue?.code).sort()).toEqual(
-      ['address', 'cancelled', 'cod', 'zone'],
+      ['cancelled', 'cod', 'zone'],
     )
 
-    // The manifest counts the two sent orders only (27 + 27), never the red lines.
+    // The manifest counts the three sent orders only, never the red lines.
     const st = await state()
     const sheet = await owner('GET', `/shipping/manifests/${st.bordereaux[0]!.id}/print-data`)
     // (the day's lot of the livreur also holds the parcels of the earlier sends)
     const refs = (sheet.body.rows as Body[]).map((r) => r.ref)
-    expect(refs).toEqual(expect.arrayContaining(['#LVV1', '#LVV3']))
+    expect(refs).toEqual(expect.arrayContaining(['#LVV1', '#LVV3', '#LVV5']))
     expect(refs).not.toEqual(expect.arrayContaining(['#LVV2']))
     expect(refs).not.toEqual(expect.arrayContaining(['#LVV4']))
   })

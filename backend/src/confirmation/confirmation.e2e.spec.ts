@@ -12,6 +12,7 @@ import * as bcrypt from 'bcrypt'
 import { AppModule } from '../app.module'
 import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { TurnstileService } from '../auth/turnstile.service'
+import { IntigoService } from '../shipping/intigo/intigo.service'
 import { LOCK_TTL_MS, UNDO_WINDOW_MS } from './confirmation.types'
 
 jest.setTimeout(90_000)
@@ -365,6 +366,35 @@ describe('Confirmation queue', () => {
     )
     expect(ok.status).toBeLessThan(300)
     expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).not.toBe(OrderStatus.PENDING)
+  })
+
+  it('confirms with gouvernorat + délégation and an empty street; Intigo gets « Délégation, Gouvernorat »', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    const card = next.body.order as { id: string; updatedAt?: string }
+    expect(card.id).toBe(order.id)
+    const cleared = await call('PATCH', `/confirmation/order/${order.id}`, { shippingAddress: '' }, agentAToken)
+    expect(cleared.status).toBeLessThan(300)
+    const fresh = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, select: { updatedAt: true, shippingAddress: true } })
+    expect(fresh.shippingAddress.trim()).toBe('')
+    const out = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'confirmed', expectedUpdatedAt: fresh.updatedAt.toISOString(), clientMutationId: `street-${stamp}` },
+      agentAToken,
+    )
+    expect(out.status).toBeLessThan(300)
+    const confirmed = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+    expect(confirmed.status).not.toBe(OrderStatus.PENDING)
+    expect(confirmed.shippingAddress.trim()).toBe('')
+    const intigo = app.get(IntigoService)
+    const item = intigo.buildParcelItem(confirmed, intigo.settingsOf({ settingsJson: {} }), {
+      platform: 'afterlead',
+      version: '0.1.0',
+      shop_url: '',
+    })
+    expect(item.destination_address).toBe('La Marsa, Tunis')
   })
 
   it('other outcomes are never blocked by a missing zone (no answer)', async () => {

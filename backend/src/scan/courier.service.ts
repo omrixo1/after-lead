@@ -7,6 +7,8 @@ import {
 import { createHash } from 'crypto'
 import { OrderStatus, Prisma } from '@prisma/client'
 
+import { carrierAddressLine } from '@afterlead/shared'
+
 import { storedReason } from '../common/stored-reason'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -63,7 +65,12 @@ export class CourierService {
     const m = await this.resolveAccessToken(accessRaw)
     const item = m.items.find((i) => i.orderId === orderId)
     if (!item) throw new ForbiddenException('Commande hors manifeste')
-    const o = item.order
+    const address = carrierAddressLine(item.order.shippingAddress, item.order.shippingCity, item.order.shippingGov)
+    const o = {
+      ...item.order,
+      shippingAddress: address,
+      address,
+    }
     if (o.cancelled || o.status === OrderStatus.CANCELLED) {
       return {
         cancelled: true as const,

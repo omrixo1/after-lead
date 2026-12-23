@@ -181,7 +181,6 @@ export function ConfirmationAddressCard({
     if (!editing) return
     const zone = addressIssues(value, { requireDelegation: true })
     if (zone.governorate || zone.delegation) delegRef.current?.focus()
-    else if (zone.street) streetRef.current?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
@@ -228,10 +227,6 @@ export function ConfirmationAddressCard({
   ) : issues.delegation ? (
     <Badge variant="caution" data-testid="address-status" data-status="delegation">
       {t('address.missing.delegation')}
-    </Badge>
-  ) : issues.street ? (
-    <Badge variant="caution" data-testid="address-status" data-status="street">
-      {t('address.missing.street')}
     </Badge>
   ) : (
     <Badge variant="success" data-testid="address-status" data-status="complete">
@@ -380,10 +375,7 @@ export function ConfirmationAddressCard({
               onKeyDown={onExactKeyDown}
               onInput={(e) => autosizeExact(e.currentTarget)}
               dir="auto"
-              className={cn(
-                'min-h-16 resize-none overflow-hidden text-call-action font-normal',
-                !zoneMissing && issues.street && missingRing,
-              )}
+              className="min-h-16 resize-none overflow-hidden text-call-action font-normal"
             />
           </label>
 

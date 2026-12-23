@@ -4511,7 +4511,7 @@ export function OrdersRichPage() {
         label: t('ordersUi.flag.districtFallback', { district: order.districtFallback }),
         short: t('ordersUi.flagShort.districtFallback'),
       })
-    } else if (!order.governorate || !order.city || order.city === '—' || !order.address.trim()) {
+    } else if (!order.governorate || !order.city || order.city === '—') {
       flags.push({ id: 'address', icon: MapPinOff, tone: 'violet', label: t('ordersUi.flag.addressIncomplete'), short: t('ordersUi.flagShort.address') })
     }
     if ((order.status === 'packing' || order.status === 'ready') && order.shipmentSyncedAt && !order.labelPrintedAt) {

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { OrderStatus, type CarrierAccount, type Order } from '@prisma/client'
+import { carrierAddressLine } from '@afterlead/shared'
 import { courierRemark } from '../../orders/scheduled-delivery'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
@@ -764,7 +765,7 @@ export class IntigoService {
       recipient_name: order.customerName,
       phone1: normalizeTnPhone8(order.customerPhone),
       ...(order.customerPhone2 ? { phone2: normalizeTnPhone8(order.customerPhone2) } : {}),
-      destination_address: order.shippingAddress,
+      destination_address: carrierAddressLine(order.shippingAddress, order.shippingCity, order.shippingGov),
       city_name: gov || city,
       ...(city && city !== gov ? { district_name: city } : {}),
       ...(order.customerEmail ? { client_email: order.customerEmail } : {}),

@@ -11,7 +11,6 @@ import {
   addressIssues,
   addressPatch,
   addressStreetLine,
-  blankAddressPart,
   zipInvalid,
   zoneEditInvalid,
   type AddressValue,
@@ -143,9 +142,7 @@ export function AddressCard({
         })
       : issues.delegation
         ? t('address.missing.delegation')
-        : issues.street
-          ? t('address.missing.street')
-          : null
+        : null
   const zoneOnly = [
     value.shippingLocality,
     delegationLabel(value.shippingGov, value.shippingCity, locale),
@@ -252,11 +249,7 @@ export function AddressCard({
       ) : (
         <div className="mt-1 space-y-0.5 text-sm leading-5" dir="auto">
           <p data-testid="address-line1" className="break-words text-neutral-900 dark:text-neutral-100">
-            {blankAddressPart(value.shippingAddress) ? (
-              <span className="italic text-amber-700 dark:text-amber-400">{t('address.missing.street')}</span>
-            ) : (
-              street
-            )}
+            {street}
           </p>
           <p data-testid="address-line2" className="text-neutral-600 dark:text-neutral-300">
             {zone || <span className="italic text-amber-700 dark:text-amber-400">{t('address.missing.governorate')}</span>}

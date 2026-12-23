@@ -100,8 +100,15 @@ describe('address model', () => {
       first: 'shippingCity',
     })
     expect(addressIssues({ ...complete, shippingCity: '' }, { requireDelegation: false }).incomplete).toBe(false)
-    expect(addressIssues({ ...complete, shippingAddress: ' - ' }, { requireDelegation: false }).first).toBe('shippingAddress')
-    expect(addressIssues({ ...complete, shippingAddress: 'ab' }, { requireDelegation: false }).first).toBe('shippingAddress')
+    expect(addressIssues({ ...complete, shippingAddress: ' - ' }, { requireDelegation: false })).toMatchObject({
+      street: true,
+      incomplete: false,
+      first: null,
+    })
+    expect(addressIssues({ ...complete, shippingAddress: 'ab' }, { requireDelegation: false })).toMatchObject({
+      street: true,
+      incomplete: false,
+    })
     expect(addressIssues({ ...complete, shippingAddress: '', shippingLandmark: 'près de la mosquée' }, { requireDelegation: false }).incomplete).toBe(false)
     expect(addressIssues({ ...complete, shippingGov: '' }, { requireDelegation: false }).first).toBe('shippingGov')
   })
@@ -248,10 +255,12 @@ describe('AddressCard', () => {
     expect(options()).not.toContain('La Marsa')
   })
 
-  it('missing street opens the editor but never steals the keyboard from page shortcuts', () => {
+  it('missing street is not a warning: the card stays complete and the editor stays closed', () => {
     mount({ ...complete, shippingAddress: '' }, { requireDelegation: false })
-    expect($('address-fields')).not.toBeNull()
-    expect(document.activeElement).not.toBe($('address-street'))
+    expect($('address-card')!.dataset.incomplete).toBeUndefined()
+    expect($('address-missing')).toBeNull()
+    expect($('address-fields')).toBeNull()
+    expect($('address-line1')!.textContent).toBe('')
   })
 
   it('délégation of another gouvernorat → red message naming the right one, even when not required', () => {

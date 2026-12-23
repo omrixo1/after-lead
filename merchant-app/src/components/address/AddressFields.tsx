@@ -132,13 +132,15 @@ export function AddressFields({
       <div className="sm:col-span-2">
         <label htmlFor={`${uid}-street`} className={addressLabelCls}>
           {t('address.street')}
+          <span className="ms-1 whitespace-nowrap font-normal text-neutral-500 dark:text-neutral-400">
+            ({t('address.optional')})
+          </span>
         </label>
         <Input
           id={`${uid}-street`}
           data-testid="address-street"
                     value={value.shippingAddress}
           placeholder={t('address.streetHint')}
-          aria-invalid={(showErrors && issues.street) || undefined}
           autoFocus={focusField === 'shippingAddress'}
           onChange={(e) => onChange({ ...value, shippingAddress: e.target.value })}
           dir="auto"

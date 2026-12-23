@@ -112,6 +112,15 @@ describe('buildLabelsPrintHtml', () => {
     expect(html).toMatch(/Marsa Plage, La Marsa, [^<]*Tunis[^<]*, 2070/)
   })
 
+  it('an empty street prints « Délégation, Gouvernorat »', () => {
+    const data = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
+    const html = buildLabelsPrintHtml({
+      ...data,
+      labels: [{ ...data.labels[0]!, shippingAddress: '', shippingCity: 'La Marsa', shippingGov: 'Tunis', shippingLandmark: '' }],
+    })
+    expect(html).toContain('La Marsa, Tunis')
+  })
+
   it('A4 prints four labels per sheet, A6 prints the label at 105×148 mm', () => {
     const base = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
     const labels = Array.from({ length: 5 }, (_, i) => ({ ...base.labels[0]!, orderId: `o${i}`, ref: `#${i}` }))

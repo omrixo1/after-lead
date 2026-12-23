@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import type { CarrierAccount, Order } from '@prisma/client'
+import { carrierAddressLine } from '@afterlead/shared'
 
 import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -101,7 +102,8 @@ export class IntigoActionsService {
   ) {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
     this.assertModifiable(loaded.order)
-    const res = await loaded.client.changeAddress(loaded.nid!, input)
+    const address = carrierAddressLine(input.address, loaded.order.shippingCity, loaded.order.shippingGov)
+    const res = await loaded.client.changeAddress(loaded.nid!, { ...input, address })
     return this.afterAction(tenantId, actor, 'change_address', res.message || 'Adresse modifiée chez Intigo', loaded)
   }
 
@@ -150,7 +152,11 @@ export class IntigoActionsService {
         apiMessage('shipping.intigoUpdateOnly1000'),
       )
     }
-    const res = await loaded.client.patchParcel(loaded.nid!, patch)
+    const next = { ...patch }
+    if (typeof next.destination_address === 'string' && !next.destination_address.trim()) {
+      next.destination_address = carrierAddressLine('', loaded.order.shippingCity, loaded.order.shippingGov)
+    }
+    const res = await loaded.client.patchParcel(loaded.nid!, next)
     return this.afterAction(
       tenantId,
       actor,
@@ -226,7 +232,8 @@ export class IntigoActionsService {
     }
     const phone = normalizeTnPhone8(input.client_phone)
     if (phone.length !== 8) throw new BadRequestException(apiMessage('shipping.invalidPhone8'))
-    const res = await loaded.client.reroute(loaded.nid!, { ...input, client_phone: phone })
+    const address = carrierAddressLine(input.address, loaded.order.shippingCity, loaded.order.shippingGov)
+    const res = await loaded.client.reroute(loaded.nid!, { ...input, client_phone: phone, address })
     return this.afterAction(tenantId, actor, 'reroute', res.message || 'Colis réacheminé par Intigo', loaded)
   }
 

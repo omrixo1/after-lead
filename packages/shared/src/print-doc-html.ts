@@ -20,6 +20,7 @@ import {
   docText,
   type DocLocale,
 } from './print-doc-i18n.js'
+import { carrierAddressLine } from './carrier-address.js'
 
 /** Échappe le texte pour HTML (pas les SVG inline). */
 export function escapeHtml(raw: string): string {
@@ -262,7 +263,8 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
     .map((x) => x?.trim())
     .filter(Boolean)
     .join(', ')
-  const street = [label.shippingAddress, label.shippingLandmark]
+  const exact = carrierAddressLine(label.shippingAddress, label.shippingCity, label.shippingGov)
+  const street = [exact, label.shippingLandmark]
     .map((x) => x?.trim())
     .filter(Boolean)
     .join(' · ')

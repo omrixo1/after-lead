@@ -9,10 +9,10 @@ import {
 
 type AddressSource = Parameters<typeof toAddressValue>[0] & { id: string }
 
-/** Gouvernorat + délégation + exact address (≥ 3 chars) are mandatory to confirm. */
+/** Gouvernorat + délégation are mandatory to confirm. The exact street is optional. */
 export function zoneBlocks(a: AddressValue): boolean {
   const issues = addressIssues(a, { requireDelegation: true })
-  return issues.governorate || issues.delegation || issues.street
+  return issues.governorate || issues.delegation
 }
 
 /**

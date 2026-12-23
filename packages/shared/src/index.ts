@@ -32,6 +32,7 @@ export * from './stored-reasons.js'
 export * from './shopify-pcd.js'
 export * from './shopify-domain.js'
 export * from './logo-url.js'
+export * from './carrier-address.js'
 
 /** Version du contrat API staff (mobile). */
 export const STAFF_API_VERSION = 'v1' as const

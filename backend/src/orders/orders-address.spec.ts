@@ -73,6 +73,15 @@ describe('OrdersService.patchAddress', () => {
     await expect(again.svc.patchAddress('t1', 'o1', { shippingZip: '10' })).rejects.toBeInstanceOf(BadRequestException)
   })
 
+  it('an empty street is accepted on a confirmed order', async () => {
+    const { svc, update } = makeSvc(base)
+    await svc.patchAddress('t1', 'o1', { shippingAddress: '  ' })
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: expect.objectContaining({ shippingAddress: '' }),
+    })
+  })
+
   it('unchanged address writes nothing', async () => {
     const { svc, update } = makeSvc(base)
     await svc.patchAddress('t1', 'o1', { shippingCity: 'Bab Bhar', shippingAddress: '12 rue de Marseille ' })

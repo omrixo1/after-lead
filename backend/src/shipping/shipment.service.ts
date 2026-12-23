@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common'
 import { apiMessage, apiReasonFromError } from '../common/api-text'
 import { formatGregorianDate } from '../common/gregorian-date'
-import { docText, orderDiscountLabel, type DocLocale } from '@afterlead/shared'
+import { carrierAddressLine, docText, orderDiscountLabel, type DocLocale } from '@afterlead/shared'
 import {
   InventoryMovementType,
   OrderStatus,
@@ -2109,7 +2109,7 @@ export class ShipmentService {
         bagFormat: bagFormats.get(o.id) ?? null,
         customerName: o.customerName,
         customerPhone: o.customerPhone,
-        shippingAddress: o.shippingAddress,
+        shippingAddress: carrierAddressLine(o.shippingAddress, o.shippingCity, o.shippingGov),
         shippingCity: o.shippingCity,
         shippingGov: o.shippingGov,
         shippingLocality: o.shippingLocality,
@@ -2747,7 +2747,7 @@ export class ShipmentService {
       externalNumber: order.externalNumber,
       customerName: order.customerName,
       customerPhone: order.customerPhone,
-      shippingAddress: order.shippingAddress,
+      shippingAddress: carrierAddressLine(order.shippingAddress, order.shippingCity, order.shippingGov),
       shippingCity: order.shippingCity,
       shippingGov: order.shippingGov,
       shippingNotes: order.shippingNotes,

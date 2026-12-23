@@ -10,6 +10,8 @@ import {
 } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
+import { carrierAddressLine } from '@afterlead/shared'
+
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { PublicApiUrlService } from '../../apps/core/public-api-url.service'
 import { apiMessage } from '../../common/api-text'
@@ -983,7 +985,7 @@ export class ShipperService implements OnModuleInit {
       name: order.customerName,
       phone: order.customerPhone,
       phone2: order.customerPhone2,
-      address1: order.shippingAddress || order.shippingCity || 'Adresse',
+      address1: carrierAddressLine(order.shippingAddress, order.shippingCity, order.shippingGov) || 'Adresse',
       address2: scheduleRemark(dayOf(order.deliveryNotBefore)),
       division1: address.division1,
       division2: address.division2,

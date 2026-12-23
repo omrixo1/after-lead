@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { OrderStatus } from '@prisma/client'
+import { carrierAddressLine } from '@afterlead/shared'
 import { randomBytes } from 'crypto'
 
 import type {
@@ -39,10 +40,10 @@ export class MockCarrierAdapter implements CarrierAdapter {
 
   async createShipment(order: CarrierOrderInput, _ctx: CreateShipmentContext): Promise<CreateShipmentResult> {
     const known = this.parcels.get(order.id)
-    const address = order.shippingAddress?.trim() ?? ''
+    const address = carrierAddressLine(order.shippingAddress, order.shippingCity, order.shippingGov)
     const phone = (order.customerPhone ?? '').replace(/\D/g, '')
     if (!known) {
-      if (address.length < 5) throw new Error('Adresse incomplète (livreur test)')
+      if (!address) throw new Error('Adresse incomplète (livreur test)')
       if (phone.length < 8) throw new Error('Téléphone invalide (livreur test)')
       if (order.shippingNotes?.includes('[test-carrier-fail]')) throw new Error('Refus simulé (livreur test)')
     }

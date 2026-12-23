@@ -25,8 +25,8 @@ describe('scan precheck', () => {
     expect(precheckOrder({ ...ok, customerPhone: '123' }, { coveredGovs: null })?.code).toBe('phone')
   })
 
-  it('address, cod and zone', () => {
-    expect(precheckOrder({ ...ok, shippingAddress: '   ' }, { coveredGovs: null })?.code).toBe('address')
+  it('cod and zone; an empty street is not a send error', () => {
+    expect(precheckOrder({ ...ok, shippingAddress: '   ' }, { coveredGovs: null })).toBeNull()
     expect(precheckOrder({ ...ok, cod: 0 }, { coveredGovs: null })?.code).toBe('cod')
     // Not cash on delivery: no amount to collect.
     expect(precheckOrder({ ...ok, isCod: false, cod: 0 }, { coveredGovs: null })).toBeNull()

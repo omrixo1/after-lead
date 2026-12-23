@@ -117,7 +117,6 @@ export function precheckOrder(
     }
   }
   if (!isValidTnPhone(o.customerPhone)) return { code: 'phone', severity: 'error' }
-  if (!(o.shippingAddress ?? '').trim()) return { code: 'address', severity: 'error' }
   if (!isZoneCovered(o.shippingGov, o.shippingCity, opts.coveredGovs)) return { code: 'zone', severity: 'error' }
   if (opts.requireDelegation !== false && !(o.shippingCity ?? '').trim()) return { code: 'delegation', severity: 'error' }
   const zone = checkDelegation(o.shippingGov, o.shippingCity)

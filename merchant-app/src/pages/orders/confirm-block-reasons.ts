@@ -4,7 +4,7 @@ import { addressIssues, type AddressValue } from '@/components/address/address-m
 export type ConfirmBlockFix = 'address' | 'preparation' | 'carrier'
 
 export type ConfirmBlockReason = {
-  id: 'emptyOrder' | 'governorate' | 'delegation' | 'street' | 'outOfZone' | 'noParcel'
+  id: 'emptyOrder' | 'governorate' | 'delegation' | 'outOfZone' | 'noParcel'
   /** i18n key and its params. */
   key: string
   params?: Record<string, string>
@@ -27,7 +27,6 @@ export function confirmBlockReasons(args: {
   const issues = addressIssues(args.address, { requireDelegation: true })
   if (issues.governorate) out.push({ id: 'governorate', key: 'address.missing.governorate', fix: 'address' })
   else if (issues.delegation) out.push({ id: 'delegation', key: 'address.missing.delegation', fix: 'address' })
-  else if (issues.street) out.push({ id: 'street', key: 'address.missing.street', fix: 'address' })
   else if (args.outOfZone) {
     out.push({ id: 'outOfZone', key: 'confirmationQueue.block.outOfZone', params: { carrier: args.outOfZone }, fix: 'carrier' })
   }

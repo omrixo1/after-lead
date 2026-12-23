@@ -16,6 +16,12 @@ describe('confirmBlockReasons (every reason under « Confirmer »)', () => {
     ])
   })
 
+  it('an empty exact address does not block Confirmer once gouvernorat and délégation are set', () => {
+    expect(
+      confirmBlockReasons({ emptyOrder: false, address: address({ shippingAddress: '' }), parcelFormats: null }).map((r) => r.id),
+    ).toEqual([])
+  })
+
   it('only the parcel rule blocks: one line', () => {
     expect(confirmBlockReasons({ emptyOrder: false, address: address(), parcelFormats: 'x2' }).map((r) => r.id)).toEqual([
       'noParcel',

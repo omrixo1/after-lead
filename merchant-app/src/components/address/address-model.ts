@@ -84,8 +84,9 @@ export function toAddressValue(o: {
 }
 
 /**
- * What is missing for the carrier: a street, a gouvernorat of the list, and (when the carrier requires it) a délégation
- * of that gouvernorat picked from the list. A délégation of another gouvernorat is always wrong, required or not.
+ * What is missing to confirm: a gouvernorat of the list, and (when the carrier requires it) a délégation
+ * of that gouvernorat picked from the list. The exact street is optional. A délégation of another gouvernorat
+ * is always wrong, required or not. `street` is still reported so the editor can see an empty exact address.
  */
 export function addressIssues(value: AddressValue, opts: { requireDelegation: boolean }) {
   const street = exactAddressMissing(value)
@@ -95,7 +96,7 @@ export function addressIssues(value: AddressValue, opts: { requireDelegation: bo
   const wrongGovernorate = zone.kind === 'elsewhere' ? zone : null
   const delegation =
     wrongGovernorate != null || (opts.requireDelegation && (blankAddressPart(value.shippingCity) || !inList))
-  const first: AddressField | null = governorate ? 'shippingGov' : delegation ? 'shippingCity' : street ? 'shippingAddress' : null
+  const first: AddressField | null = governorate ? 'shippingGov' : delegation ? 'shippingCity' : null
   return { street, governorate, delegation, inList, wrongGovernorate, first, incomplete: first !== null }
 }
 

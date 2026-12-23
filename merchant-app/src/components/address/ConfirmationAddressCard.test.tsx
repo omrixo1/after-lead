@@ -299,17 +299,22 @@ describe('ConfirmationAddressCard', () => {
     )
   })
 
-  it('missing exact address only: the textarea takes the keyboard, highlighted', async () => {
+  it('gov + délégation set: status is complete even when the exact address is empty', async () => {
     mount({ ...complete, shippingAddress: '', shippingLandmark: '' })
     await wait(0)
-    expect($('address-status')!.dataset.status).toBe('street')
-    expect(document.activeElement).toBe($('address-street'))
+    expect($('address-status')!.dataset.status).toBe('complete')
+    expect($('address-status')!.textContent).toBe('address.complete')
+    expect($('address-street')).toBeNull()
+    expect(document.body.textContent).not.toContain('address.missing.street')
   })
 
-  it('« Adresse manquante » stays until the exact address has 3 characters', async () => {
+  it('the exact-address label says the street is optional, and a short street stays complete', async () => {
     const { onDraftChange } = mount({ ...complete, shippingAddress: 'ab', shippingLandmark: '' })
     await wait(0)
-    expect($('address-status')!.dataset.status).toBe('street')
+    expect($('address-status')!.dataset.status).toBe('complete')
+    act(() => $('address-edit')!.click())
+    await wait(0)
+    expect(document.body.textContent).toContain('address.exact')
     typeArea($('address-street') as HTMLTextAreaElement, 'abc')
     expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ shippingAddress: 'abc' }))
     expect($('address-status')!.dataset.status).toBe('complete')

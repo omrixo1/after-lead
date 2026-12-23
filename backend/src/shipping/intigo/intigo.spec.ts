@@ -205,6 +205,13 @@ describe('Intigo construction de colis', () => {
       cid: '#1042',
       source: { platform: 'afterlead', shop_url: 'boutique.tn' },
     })
+    expect(
+      svc.buildParcelItem(orderRow({ shippingAddress: '' }) as never, svc.settingsOf(ACCOUNT as never), {
+        platform: 'afterlead',
+        version: '0.1.0',
+        shop_url: 'boutique.tn',
+      }).destination_address,
+    ).toBe('La Marsa, Tunis')
     expect(item.description).toContain('Robe été')
     expect(item.additional_info).toBe('Appeler avant de passer')
   })
