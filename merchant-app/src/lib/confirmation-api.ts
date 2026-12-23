@@ -401,7 +401,13 @@ export type ConfirmationOrderCard = {
     others: Array<{ id: string; externalNumber: string | null }>
   }
   history: {
+    /** False while a lean card has not loaded the same-number history yet. */
+    ready?: boolean
     count: number
+    delivered?: number
+    returned?: number
+    refused?: number
+    lastCallAt?: string | null
     returnRate: number
     highRisk: boolean
     items: Array<{
@@ -412,6 +418,7 @@ export type ConfirmationOrderCard = {
       currency: string
       createdAt: string
       actorName?: string | null
+      carrierStatusRaw?: string | null
     }>
   }
 }

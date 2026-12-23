@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/auth/auth-context', () => ({ useAuth: () => ({ token: null }) }))
+vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => null }))
 
 import type { ConfirmationOrderCard } from '@/lib/confirmation-api'
-
-import { CallHistoryCard } from './ConfirmationQueuePage'
+import { CustomerHistoryLine } from './CustomerHistoryLine'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -15,37 +18,81 @@ function render(order: Partial<ConfirmationOrderCard>) {
   document.body.appendChild(host)
   act(() => {
     createRoot(host).render(
-      <CallHistoryCard order={{ attempts: [], history: { count: 0, returnRate: 0, highRisk: false, items: [] }, ...order } as ConfirmationOrderCard} />,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CustomerHistoryLine
+          order={
+            {
+              id: 'cur',
+              phone: '20111222',
+              phoneE164: '+21620111222',
+              attempts: [],
+              history: { ready: true, count: 0, returnRate: 0, highRisk: false, items: [] },
+              ...order,
+            } as ConfirmationOrderCard
+          }
+        />
+      </QueryClientProvider>,
     )
   })
-  return host.querySelector('[data-testid="call-history"]')!
+  return host.querySelector('[data-testid="customer-history"]')!
 }
 
-describe('CallHistoryCard (right column « Historique »)', () => {
-  it('first contact: no attempts and no previous order', () => {
-    const card = render({})
-    expect(card.querySelectorAll('li')).toHaveLength(0)
-    expect(card.textContent).toMatch(/Premier contact|First contact|firstContact/)
+describe('CustomerHistoryLine', () => {
+  it('shows a one-line skeleton while history is not ready', () => {
+    const line = render({
+      history: { ready: false, count: 0, returnRate: 0, highRisk: false, items: [] },
+    })
+    expect(line.querySelector('.skeleton-bar, [class*="skeleton"]') || line.textContent === '').toBeTruthy()
+    expect(line.textContent).not.toMatch(/Premier contact|First contact/)
   })
 
-  it('lists the attempts (newest first) then the previous orders of the same number', () => {
-    const card = render({
-      attempts: [
-        { id: 'a1', outcome: 'busy', reason: null, callbackAt: null, createdAt: '2026-12-01T10:00:00Z', agentName: 'Sami' },
-        { id: 'a2', outcome: 'no_answer', reason: null, callbackAt: null, createdAt: '2026-12-05T15:40:00Z', agentName: 'Dali' },
-      ],
+  it('first contact: one muted chip, no empty block', () => {
+    const line = render({})
+    expect(line.textContent).toMatch(/Premier contact|First contact|firstContactShort/)
+    expect(line.textContent).not.toMatch(/Voir tout|See all/)
+  })
+
+  it('shows same-number chips and opens previous orders', () => {
+    const line = render({
       history: {
-        count: 1,
-        returnRate: 0,
-        highRisk: false,
-        items: [{ id: 'o1', externalNumber: '1031', status: 'DELIVERED', total: 49.95, currency: 'TND', createdAt: '2026-11-12T09:00:00Z' }],
+        ready: true,
+        count: 2,
+        delivered: 1,
+        returned: 1,
+        refused: 0,
+        lastCallAt: '2026-12-05T15:40:00Z',
+        returnRate: 50,
+        highRisk: true,
+        items: [
+          {
+            id: 'o1',
+            externalNumber: '1031',
+            status: 'DELIVERED',
+            total: 49.95,
+            currency: 'TND',
+            createdAt: '2026-11-12T09:00:00Z',
+            carrierStatusRaw: 'Livré',
+          },
+          {
+            id: 'o2',
+            externalNumber: '990',
+            status: 'RETURNED',
+            total: 30,
+            currency: 'TND',
+            createdAt: '2026-10-01T09:00:00Z',
+            carrierStatusRaw: 'Retour',
+          },
+        ],
       },
     })
-    const rows = [...card.querySelectorAll('li')].map((li) => li.textContent ?? '')
-    expect(rows).toHaveLength(3)
-    expect(rows[0]).toContain('Dali')
-    expect(rows[1]).toContain('Sami')
-    expect(rows[2]).toContain('1031')
-    expect(rows[2]).toContain('49,950')
+    expect(line.textContent).toContain('2')
+    expect(line.textContent).toMatch(/livrée|delivered/)
+    const see = [...line.querySelectorAll('button')].find((b) => /Voir tout|See all|seeAll/.test(b.textContent ?? ''))
+    expect(see).toBeTruthy()
+    act(() => {
+      see!.click()
+    })
+    expect(document.body.textContent).toContain('1031')
+    expect(document.body.textContent).toContain('Livré')
   })
 })

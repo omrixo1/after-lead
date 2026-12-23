@@ -167,6 +167,9 @@ describe('DecisionPanel outcome picker', () => {
     expect(document.querySelector('[data-outcome="do_not_call"]')?.getAttribute('data-solid')).toBeNull()
     expect(document.querySelector('[data-outcome="no_answer"] .outcome-badge')).not.toBeNull()
     expect(document.querySelector('[data-outcome="no_answer"]')?.className).toContain('outcome-tile')
+    expect(document.querySelector('[data-outcome="no_answer"]')?.className).toContain('h-[44px]')
+    expect(document.querySelector('[data-testid="call-history"]')).toBeNull()
+    expect(document.querySelector('[data-testid="confirmation-edit"]')).not.toBeNull()
   })
 })
 

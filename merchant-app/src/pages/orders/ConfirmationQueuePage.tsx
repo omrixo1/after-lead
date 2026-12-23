@@ -21,7 +21,6 @@ import {
   Printer,
   RefreshCw,
   Pencil,
-  UserRound,
   Square,
   Users,
   Volume2,
@@ -31,7 +30,6 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { OutcomeChip } from '@/components/confirmation/OutcomeChip'
 import {
   OutcomeGroupedPicker,
   outcomeShortcutMap,
@@ -42,7 +40,6 @@ import {
   hasOpenAlPop,
   SkeletonBar,
   Spinner,
-  StatusPill,
   TweenNumber,
   toast,
   useMotionEnabled,
@@ -88,7 +85,7 @@ import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
 import { isUnreachableStatus } from '@/lib/api-reachability'
 import { apiMessageText, type ApiMessageSource } from '@/lib/api-text'
 import { useBugReport } from '@/components/bug-report/BugReportProvider'
-import { currentAppDateLocale, TUNIS_TIME_ZONE, formatAppDateTime } from '@/lib/date-format'
+import { currentAppDateLocale, TUNIS_TIME_ZONE } from '@/lib/date-format'
 import { withOfflineFlushLock } from '@/lib/offline-queues'
 import {
   beaconReleaseLocks,
@@ -139,7 +136,7 @@ import { type AddProductPick } from '@/pages/orders/AddProductPopover'
 import { dateFormatter, type ComputedOffer } from '@afterlead/shared'
 import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
 import { integrationLabel } from '@/lib/sales-channels-api'
-import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
+import { lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import {
@@ -188,13 +185,7 @@ import { translateDiscountLabel } from '@/lib/discount-label'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
-import { dt, dtFont, statusTone } from '@/components/data-table'
-import type { OrderStatusApi } from '@/lib/orders-api'
-import {
-  statusMuted,
-  statusProgress,
-  statusTone as lifecycleStatusTone,
-} from '@/pages/orders/order-status-visuals'
+import { dt, dtFont } from '@/components/data-table'
 
 function tr(key: MessageKey, vars?: Record<string, string | number>): string {
   return translate(getAppLocale(), key, vars)
@@ -288,9 +279,11 @@ const btnBase =
   'inline-flex h-10 items-center justify-center rounded-md text-button transition-colors disabled:opacity-50'
 const btnSoft =
   'border border-surface-border bg-surface-2 text-content hover:bg-surface-hover'
-const confirmShellCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
-/** Right column cards: exact 16px padding (rem is scaled by the text-size setting). */
-const callPanelCard = 'rounded-[20px] border-0 bg-card p-[16px] shadow-card'
+const confirmShellCard = 'rounded-[12px] border-0 bg-card px-[14px] py-[12px] shadow-card'
+/** Right column cards: 12px 14px padding. */
+const callPanelCard = 'rounded-[12px] border-0 bg-card px-[14px] py-[12px] shadow-card'
+/** Columns scroll on their own only below 860px; the page itself never scrolls. */
+const confirmColScroll = 'min-h-0 overflow-hidden [@media(max-height:859px)]:overflow-y-auto'
 const sessionStatChip =
   'inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2 text-body-sm text-muted-foreground'
 
@@ -414,103 +407,11 @@ function timeAgo(iso: string): string {
   return formatRelativeAgoIso(iso, getAppLocale())
 }
 
-function formatHistoryDay(iso: string): string {
-  try {
-    return dateFormatter(currentAppDateLocale(), { timeZone: TUNIS_TIME_ZONE, day: '2-digit', month: 'short' }).format(
-      new Date(iso),
-    )
-  } catch {
-    return iso.slice(0, 10)
-  }
-}
-
-function formatHistoryWhen(iso: string): string {
-  try {
-    return dateFormatter(currentAppDateLocale(), {
-      timeZone: TUNIS_TIME_ZONE,
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date(iso))
-  } catch {
-    return formatAppDateTime(iso)
-  }
-}
-
 function orderStatusLabel(status: string): string {
   return (tr(`workflow.status.${status}` as MessageKey) as string | undefined) ?? status
 }
 
 type ChipPanel = 'none' | 'cancel' | 'schedule'
-
-/** Last call attempts of this order, then previous orders of the same number; fills the rest of the column. */
-export function CallHistoryCard({ order }: { order: ConfirmationOrderCard }) {
-  const { t } = useI18n()
-  const attempts = [...(order.attempts ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const previous = order.history?.items ?? []
-  const row = 'flex min-w-0 items-center gap-[10px] border-t border-surface-border-subtle py-2 first:border-t-0 dark:border-white/[0.06]'
-  const when = 'ms-auto shrink-0 text-body-sm text-muted-foreground tabular-nums'
-  return (
-    <section data-testid="call-history" className={cn(callPanelCard, 'flex min-h-0 flex-1 flex-col')}>
-      <div className="mb-2 flex shrink-0 items-center gap-2">
-        <h3 className="text-call-title text-foreground">{t('confirmationQueue.history.toggle')}</h3>
-        <span className="ms-auto text-body-sm text-muted-foreground">{t('confirmationQueue.history.samePhone')}</span>
-        {order.history.count > 0 ? (
-          <span
-            className={cn('shrink-0 rounded px-1.5 py-0.5 text-body-xs', order.history.highRisk ? statusTone.red : dt.count)}
-          >
-            {t('confirmationQueue.history.returnRate', { rate: order.history.returnRate })}
-          </span>
-        ) : null}
-      </div>
-      {attempts.length === 0 && previous.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-1 p-[16px] text-center">
-          <UserRound className="size-5 text-muted-foreground" aria-hidden />
-          <p className="text-body-md text-content-secondary">{t('confirmationQueue.history.firstContact')}</p>
-          <p className="text-body-sm text-muted-foreground">{t('confirmationQueue.history.noPreviousForPhone')}</p>
-        </div>
-      ) : (
-        <ul className="-me-2 min-h-0 flex-1 overflow-y-auto pe-2 text-call-meta text-foreground">
-          {attempts.map((a) => (
-            <li key={a.id} className={row}>
-              <OutcomeChip
-                outcome={a.outcome}
-                label={OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
-                className="shrink-0"
-              />
-              <span className="min-w-0 truncate">
-                {a.reason && /Tentative|Attempt|محاولة|prochain|plan|dernière|last attempt/i.test(a.reason)
-                  ? a.reason
-                  : t('confirmationQueue.history.attemptBy', { agent: a.agentName || '—' })}
-              </span>
-              <span className={when}>{formatHistoryWhen(a.createdAt)}</span>
-            </li>
-          ))}
-          {previous.map((h) => (
-            <li key={h.id} className={row}>
-              <Badge variant="neutral" className="shrink-0">
-                {t('confirmationQueue.history.order')}
-              </Badge>
-              <span className="flex min-w-0 items-center gap-1.5 truncate">
-                <span className="font-medium tabular-nums">{formatOrderRef(h.externalNumber, h.id)}</span>
-                <StatusPill
-                  label={orderStatusLabel(h.status)}
-                  tone={lifecycleStatusTone(h.status as OrderStatusApi)}
-                  progress={statusProgress(h.status as OrderStatusApi)}
-                  muted={statusMuted(h.status as OrderStatusApi)}
-                />
-                <span className="truncate tabular-nums text-muted-foreground">{formatMoney(h.total, h.currency)}</span>
-              </span>
-              <span className={when}>{formatHistoryDay(h.createdAt)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
 
 function OutcomeHint({
   children,
@@ -690,9 +591,9 @@ export function DecisionPanel(props: {
     currentStepAction(relancePlan, props.attemptCount) === 'whatsapp_suggest'
 
   return (
-    <div className="flex h-full min-h-0 flex-col justify-start gap-[12px]">
+    <div className="flex h-full min-h-0 flex-col justify-start gap-[10px]">
       <section className={cn(callPanelCard, 'shrink-0')}>
-        <div className="mb-3 flex items-center gap-2">
+        <div className="mb-2 flex items-center gap-2">
           <h3 className="text-call-title text-foreground">{t('confirmationQueue.call.panel')}</h3>
           <span className="ms-auto text-call-meta text-muted-foreground">
             {t('confirmationQueue.call.attempt', {
@@ -704,7 +605,7 @@ export function DecisionPanel(props: {
         <div className="flex items-center gap-2">
           <a
             href={`tel:${order.phoneE164}`}
-            className="-my-[5px] min-w-0 py-[5px] text-call-phone text-foreground"
+            className="-my-[5px] min-w-0 py-[5px] text-call-phone leading-7 text-foreground"
             dir="ltr"
           >
             {order.phone}
@@ -719,10 +620,10 @@ export function DecisionPanel(props: {
             {copied ? <Check className="size-[18px] text-success-strong" /> : <ClipboardCopy className="size-[18px]" />}
           </button>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-[10px]">
+        <div className="mt-2 grid grid-cols-2 gap-2">
           <a
             href={`tel:${order.phoneE164}`}
-            className="inline-flex h-[48px] items-center justify-center gap-2 rounded-full bg-foreground text-call-action text-background transition-opacity hover:opacity-90"
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-foreground text-call-action text-background transition-opacity hover:opacity-90"
           >
             <Phone className="size-[18px]" />
             {t('confirmationQueue.call')}
@@ -735,7 +636,7 @@ export function DecisionPanel(props: {
             target="_blank"
             rel="noreferrer"
             className={cn(
-              'inline-flex h-[48px] items-center justify-center gap-2 rounded-full border text-call-action shadow-[0_0_0_1px_rgba(0,0,0,0.07)]',
+              'inline-flex h-9 items-center justify-center gap-2 rounded-full border text-call-action shadow-[0_0_0_1px_rgba(0,0,0,0.07)]',
               suggestWa
                 ? 'border-[#25D366] bg-[#25D366]/15 text-foreground ring-2 ring-[#25D366]/40'
                 : 'border-surface-border bg-card text-foreground hover:bg-surface-hover',
@@ -748,7 +649,7 @@ export function DecisionPanel(props: {
       </section>
 
       <section className={cn(callPanelCard, 'shrink-0')}>
-        <h3 className="mb-3 shrink-0 text-call-title text-foreground">{t('confirmationQueue.callResult')}</h3>
+        <h3 className="mb-2 shrink-0 text-call-title text-foreground">{t('confirmationQueue.callResult')}</h3>
         {order.recallTask && order.deliveryNotBefore ? (
           <RecallBeforeShipPanel
             key={order.id}
@@ -770,7 +671,7 @@ export function DecisionPanel(props: {
             aria-busy={checking || undefined}
             data-testid="confirm-outcome"
             className={cn(
-              'inline-flex h-[56px] min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-call-confirm transition-colors',
+              'inline-flex h-10 min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-call-confirm transition-colors',
               checking && 'skeleton-pulse',
               confirmOff
                 ? 'cursor-not-allowed bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
@@ -830,7 +731,7 @@ export function DecisionPanel(props: {
                 disabled={disabled || confirmOff}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
-                  'inline-flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-e-full border-s transition-colors',
+                  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-e-full border-s transition-colors',
                   checking && 'skeleton-pulse',
                   confirmOff
                     ? 'cursor-not-allowed border-transparent bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
@@ -1041,7 +942,7 @@ export function DecisionPanel(props: {
         </DropdownMenu>
 
         <OutcomeGroupedPicker
-          className="mt-3"
+          className="mt-2"
           rules={props.outcomeRules ?? []}
           disabled={busy}
           readOnly={!active}
@@ -1100,9 +1001,10 @@ export function DecisionPanel(props: {
         </>
         )}
 
-        <div className="my-3 h-px shrink-0 bg-surface-border-subtle dark:bg-white/[0.06]" />
+        <div className="my-2 h-px shrink-0 bg-surface-border-subtle dark:bg-white/[0.06]" />
         <button
           type="button"
+          data-testid="confirmation-edit"
           disabled={disabled}
           onClick={props.onEdit}
           className="inline-flex h-[44px] w-full items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action text-content-secondary hover:bg-surface-hover disabled:opacity-50"
@@ -1112,8 +1014,6 @@ export function DecisionPanel(props: {
           <OutcomeHint>M</OutcomeHint>
         </button>
       </section>
-
-      <CallHistoryCard order={order} />
     </div>
   )
 }
@@ -1654,6 +1554,8 @@ export function ConfirmationQueuePage() {
       })
     return () => {
       cancelled = true
+      // StrictMode re-runs this effect; a cancelled boot must not block the next one.
+      if (bootTokenRef.current === token) bootTokenRef.current = null
     }
     // refreshSession / applyNextPayload / t are read from the render that armed this boot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2810,7 +2712,7 @@ export function ConfirmationQueuePage() {
       )
     }
     return (
-      <div className="h-full p-4 md:p-5" style={dtFont}>
+      <div className="h-full min-h-0" style={dtFont}>
         <ConfirmationQueueSkeleton />
       </div>
     )
@@ -2829,7 +2731,7 @@ export function ConfirmationQueuePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-card" style={dtFont}>
-      <header className="sticky top-0 z-10 flex h-[52px] shrink-0 items-center gap-2 overflow-x-auto border-b border-surface-border-subtle bg-card px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:px-3 dark:border-white/[0.06]">
+      <header className="sticky top-0 z-10 flex h-11 shrink-0 items-center gap-2 overflow-x-auto border-b border-surface-border-subtle bg-card px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:px-3 dark:border-white/[0.06]">
         <div className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
           <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#2f6fde] text-delta font-semibold text-white">
             {agentInitials(state.agent.name)}
@@ -3157,6 +3059,18 @@ export function ConfirmationQueuePage() {
         />
       </header>
 
+      {orderTabForeign && order ? (
+        <div
+          data-testid="confirmation-readonly-bar"
+          className="flex h-8 shrink-0 items-center justify-between gap-3 bg-info-soft px-4 text-body-sm text-info-strong"
+        >
+          <span className="min-w-0 truncate">{t('confirmationQueue.tabLock.bar')}</span>
+          <Button type="button" size="sm" className="h-6 shrink-0 px-2 text-body-xs" onClick={takeOverOrderTab}>
+            {t('confirmationQueue.tabLock.resume')}
+          </Button>
+        </div>
+      ) : null}
+
       {error ? (
         <div className="mx-4 mt-3 rounded-lg border-0 bg-critical-soft px-3 py-2 text-body-md text-critical-strong">
           <p>{error}</p>
@@ -3216,7 +3130,7 @@ export function ConfirmationQueuePage() {
           }
         />
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-3 overflow-hidden px-4 pt-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:gap-x-[16px] lg:pb-4 min-[1280px]:lg:grid-cols-[minmax(0,1fr)_420px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-[10px] overflow-hidden p-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:gap-x-3 lg:pb-3">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={order.id}
@@ -3233,20 +3147,10 @@ export function ConfirmationQueuePage() {
                   : { duration: 0 }
               }
               className={cn(
-                // -m-[8px] + p-[8px]: the scroll box keeps 8px around the cards so their ring / glow is never clipped.
-                '-m-[8px] flex min-h-0 flex-col gap-[12px] overflow-auto p-[8px] transition-shadow duration-500',
+                cn(confirmColScroll, 'flex flex-col gap-[10px] transition-shadow duration-500'),
                 arriveFlash && 'rounded-xl ring-2 ring-emerald-400/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
               )}
             >
-            {orderTabForeign ? (
-              <div className="rounded-[20px] border-0 bg-info-soft px-3 py-2.5 text-body-md text-info-strong shadow-card">
-                <p className="font-medium">{t('confirmationQueue.tabLock.title')}</p>
-                <p className="mt-1 text-body-sm">{t('confirmationQueue.tabLock.hint')}</p>
-                <Button type="button" size="sm" className="mt-2" onClick={takeOverOrderTab}>
-                  {t('confirmationQueue.tabLock.resume')}
-                </Button>
-              </div>
-            ) : null}
             {outcomeReject && outcomeReject.orderId === order.id ? (
               <div className="rounded-[20px] border-0 bg-warning-soft px-3 py-2.5 text-body-md text-warning-strong shadow-card">
                 <p className="font-medium">{t('confirmationQueue.outcomeRejectedTitle')}</p>
@@ -3298,7 +3202,7 @@ export function ConfirmationQueuePage() {
 
             <div
               className={cn(
-                'flex flex-col gap-[12px]',
+                'flex flex-col gap-[10px]',
                 orderTabForeign && 'pointer-events-none select-none opacity-80',
               )}
             >
@@ -3326,10 +3230,6 @@ export function ConfirmationQueuePage() {
                 createdAgo={timeAgo(order.createdAt)}
                 attemptLine={`${order.attemptCount}/${order.maxAttempts ?? 5} ${t('confirmationQueue.meta.noAnswer')}`}
                 parcelBadge={parcelBadge}
-                onHistoryClick={() => {
-                  const cards = [...document.querySelectorAll<HTMLElement>('[data-testid="call-history"]')]
-                  cards.find((el) => el.offsetParent !== null)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-                }}
               />
 
               {(order.phoneOrdersIn48h?.count ?? 0) > 1 || order.probableDuplicate ? (
@@ -3575,17 +3475,12 @@ export function ConfirmationQueuePage() {
                 )}
               </div>
 
-              {/* Below lg the decision rail is hidden: the same history card closes the column there. */}
-              <div className="lg:hidden">
-                <CallHistoryCard order={order} />
-              </div>
             </div>
             </motion.div>
           </AnimatePresence>
 
-          {/* Panneau décision — colonne droite sticky (desktop) */}
-          {/* 16px wider than the column with -m-[8px] / p-[8px]: the cards keep the column width, their ring is not clipped. */}
-          <aside className="sticky top-0 -m-[8px] hidden min-h-0 flex-col gap-[12px] overflow-y-auto p-[8px] lg:flex lg:w-[376px] lg:shrink-0 min-[1280px]:lg:w-[436px]">
+          {/* Panneau décision — colonne droite 400px */}
+          <aside className={cn(confirmColScroll, 'sticky top-0 hidden flex-col gap-[10px] lg:flex lg:w-[400px] lg:shrink-0')}>
             <DecisionPanel
               okFlash={okFlash}
               order={order}

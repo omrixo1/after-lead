@@ -7,6 +7,7 @@ import {
 
 import {
   CatalogWorkspaceSkeleton,
+  ConfirmationQueueSkeleton,
   ExpeditionLotParcelsSkeleton,
   ExpeditionPageSkeleton,
   HomePageSkeleton,
@@ -40,6 +41,7 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path === '/app') return <HomeRouteSkeleton />
   if (path === '/app/calendar') return <CalendarRouteSkeleton />
   if (path === '/app/orders') return <OrdersPageSkeleton />
+  if (path === '/app/orders/confirmation') return <ConfirmationQueueSkeleton />
   if (path === '/app/orders/mes-points') return <MyUpsellPointsSkeleton />
   if (path === '/app/orders/expedition') return <ExpeditionPageSkeleton />
   if (path === '/app/orders/returns') return <ReturnsPageSkeleton />

@@ -859,6 +859,7 @@ export function AppShell() {
               location.pathname.startsWith('/app/products') ||
               location.pathname.startsWith('/app/orders/returns') ||
               location.pathname.startsWith('/app/orders/expedition') ||
+              location.pathname.startsWith('/app/orders/confirmation') ||
               location.pathname.startsWith('/app/finance') ||
               location.pathname.startsWith('/app/hr') ||
               location.pathname.startsWith('/app/wms') ||
@@ -876,6 +877,7 @@ export function AppShell() {
                 location.pathname.startsWith('/app/products') ||
                 location.pathname.startsWith('/app/orders/returns') ||
                 location.pathname.startsWith('/app/orders/expedition') ||
+                location.pathname.startsWith('/app/orders/confirmation') ||
                 location.pathname.startsWith('/app/finance') ||
                 location.pathname.startsWith('/app/hr') ||
                 location.pathname.startsWith('/app/wms') ||

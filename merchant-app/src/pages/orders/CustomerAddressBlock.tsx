@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react'
-import { History, Phone } from 'lucide-react'
+import { Phone } from 'lucide-react'
 
 import { StatusPill } from '@afterlead/ui'
 
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { statusTone } from '@/components/data-table'
 import { AddressCard } from '@/components/address/AddressCard'
 import { ConfirmationAddressCard } from '@/components/address/ConfirmationAddressCard'
@@ -15,6 +14,8 @@ import { shortDate } from '@/lib/tunis-day'
 import { useI18n } from '@/lib/i18n'
 import { statusMuted, statusProgress, statusTone as lifecycleTone } from '@/pages/orders/order-status-visuals'
 import { cn } from '@/lib/utils'
+import { CustomerHistoryLine } from '@/pages/orders/CustomerHistoryLine'
+import type { ConfirmationOrderCard } from '@/lib/confirmation-api'
 
 /** Patch sent to the API (same keys as the card). */
 export type AddressPatch = Partial<AddressValue>
@@ -33,7 +34,6 @@ export function CustomerAddressBlock({
   statusToneClass,
   createdAgo,
   attemptLine,
-  onHistoryClick,
   parcelBadge,
   carrierAccountId,
   focusAddressSearch,
@@ -50,7 +50,28 @@ export function CustomerAddressBlock({
     shippingLandmark?: string | null
     shippingZip?: string | null
     customerAddressRaw?: string | null
-    history: { count: number; highRisk?: boolean; returnRate?: number; items?: Array<{ status?: string }> }
+    phone?: string
+    phoneE164?: string
+    attempts?: ConfirmationOrderCard['attempts']
+    history: {
+      ready?: boolean
+      count: number
+      delivered?: number
+      returned?: number
+      refused?: number
+      lastCallAt?: string | null
+      returnRate?: number
+      highRisk?: boolean
+      items?: Array<{
+        id?: string
+        externalNumber?: string | null
+        status?: string
+        total?: number
+        currency?: string
+        createdAt?: string
+        carrierStatusRaw?: string | null
+      }>
+    }
     probableDuplicate?: boolean
     phoneOrdersIn48h?: { count: number } | null
     externalChangedAt?: string | null
@@ -70,7 +91,6 @@ export function CustomerAddressBlock({
   statusToneClass?: string
   createdAgo?: string
   attemptLine?: string
-  onHistoryClick?: () => void
   /** Parcel mode: is a ready bag available for this order (green) or not (orange)? Shown next to the status. */
   parcelBadge?: { ready: boolean; label: string; title?: string } | null
   /** Confirmation layout: the order's carrier (coverage + fee of each place in the address search). */
@@ -91,7 +111,7 @@ export function CustomerAddressBlock({
 
   if (confirmation) {
     return (
-      <div className="flex min-w-0 flex-col gap-[12px]" data-testid="customer-block">
+      <div className="flex min-w-0 flex-col gap-[10px]" data-testid="customer-block">
         <MotionlessCustomerCard
           order={order}
           statusLabel={statusLabel}
@@ -100,7 +120,6 @@ export function CustomerAddressBlock({
           createdAgo={createdAgo}
           attemptLine={attemptLine}
           historyText={historyText}
-          onHistoryClick={onHistoryClick}
           parcelBadge={parcelBadge}
         />
         <ConfirmationAddressCard
@@ -110,6 +129,7 @@ export function CustomerAddressBlock({
           customerRaw={order.customerAddressRaw}
           carrierAccountId={carrierAccountId}
           focusSearchRequest={focusAddressSearch}
+          className="rounded-[12px] px-[14px] py-[12px]"
         />
       </div>
     )
@@ -181,14 +201,34 @@ function MotionlessCustomerCard({
   createdAgo,
   attemptLine,
   historyText,
-  onHistoryClick,
   parcelBadge,
 }: {
   order: {
     customerName: string
     id: string
     externalNumber?: string | null
-    history: { count: number; highRisk?: boolean }
+    phone?: string
+    phoneE164?: string
+    attempts?: ConfirmationOrderCard['attempts']
+    history: {
+      ready?: boolean
+      count: number
+      delivered?: number
+      returned?: number
+      refused?: number
+      lastCallAt?: string | null
+      returnRate?: number
+      highRisk?: boolean
+      items?: Array<{
+        id?: string
+        externalNumber?: string | null
+        status?: string
+        total?: number
+        currency?: string
+        createdAt?: string
+        carrierStatusRaw?: string | null
+      }>
+    }
     probableDuplicate?: boolean
     phoneOrdersIn48h?: { count: number } | null
     externalChangedAt?: string | null
@@ -201,7 +241,6 @@ function MotionlessCustomerCard({
   createdAgo?: string
   attemptLine?: string
   historyText: string
-  onHistoryClick?: () => void
   parcelBadge?: { ready: boolean; label: string; title?: string } | null
 }) {
   const { t } = useI18n()
@@ -257,27 +296,41 @@ function MotionlessCustomerCard({
             ) : null}
           </div>
         </div>
-        {onHistoryClick ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0 rounded-full text-muted-foreground"
-            title={t('confirmationQueue.history.toggle')}
-            aria-label={t('confirmationQueue.history.toggle')}
-            onClick={onHistoryClick}
-          >
-            <History className="size-4" />
-          </Button>
-        ) : null}
       </div>
+      <CustomerHistoryLine
+        order={{
+          id: order.id,
+          phone: order.phone ?? '',
+          phoneE164: order.phoneE164 ?? order.phone ?? '',
+          history: {
+            ready: order.history.ready,
+            count: order.history.count,
+            delivered: order.history.delivered,
+            returned: order.history.returned,
+            refused: order.history.refused,
+            lastCallAt: order.history.lastCallAt,
+            returnRate: order.history.returnRate ?? 0,
+            highRisk: order.history.highRisk ?? false,
+            items: (order.history.items ?? []).map((h) => ({
+              id: h.id ?? '',
+              externalNumber: h.externalNumber ?? null,
+              status: h.status ?? '',
+              total: Number(h.total ?? 0),
+              currency: h.currency ?? 'TND',
+              createdAt: h.createdAt ?? '',
+              carrierStatusRaw: h.carrierStatusRaw ?? null,
+            })),
+          },
+          attempts: order.attempts,
+        }}
+      />
     </MotionlessCard>
   )
 }
 
-/** Client header card: 20px padding (other cards 16px). */
+/** Client header card: 12px 14px padding, same as the other confirmation cards. */
 function MotionlessCard({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-[20px] border-0 bg-card p-[20px] shadow-card">{children}</div>
+    <div className="rounded-[12px] border-0 bg-card px-[14px] py-[12px] shadow-card">{children}</div>
   )
 }

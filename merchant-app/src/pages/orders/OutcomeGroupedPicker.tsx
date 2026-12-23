@@ -370,12 +370,12 @@ export function OutcomeGroupedPicker({
         const oddLast = rows.length % 2 === 1
         const showPanelHere = panel !== 'none' && panelGroupId === group.id
         return (
-          <section key={group.id} className="mt-4 first:mt-0">
-            {/* typography-ignore — v11 section header from docs/design/outcome-picker-v11.html */}
-            <p className="mb-2 px-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#9a9a9a]">
+          <section key={group.id} className="mt-2 first:mt-0">
+            {/* typography-ignore — compact group label 10 */}
+            <p className="mb-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9a9a9a]">
               {t(`confirmationQueue.group.${group.id}` as MessageKey)}
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               {rows.map((row, idx) => {
                 const shortcutIdx = shortcutOutcomes.findIndex((s) => s.outcome === row.outcome)
                 const shortcut = shortcutIdx >= 0 ? String(shortcutIdx + 1) : null
@@ -401,7 +401,7 @@ export function OutcomeGroupedPicker({
                     aria-disabled={readOnly || disabled || undefined}
                     onClick={() => fire(row.outcome, group.id)}
                     className={cn(
-                      'outcome-tile flex h-[50px] items-center gap-[10px] rounded-[12px] border-0 px-[10px] py-[9px] text-start shadow-none',
+                      'outcome-tile flex h-[44px] items-center gap-[7px] rounded-[10px] border-0 px-[7px] py-[6px] text-start shadow-none',
                       spanFull && 'col-span-2',
                     )}
                     style={{
@@ -415,30 +415,30 @@ export function OutcomeGroupedPicker({
                     }}
                   >
                     <span
-                      className="outcome-badge grid size-[30px] shrink-0 place-items-center rounded-[9px]"
+                      className="outcome-badge grid size-[24px] shrink-0 place-items-center rounded-[7px]"
                       aria-hidden
                     >
                       {pending ? (
-                        <Spinner className="size-4 text-white" />
+                        <Spinner className="size-3.5 text-white" />
                       ) : (
-                        <Icon className="size-4 text-white" strokeWidth={2.2} />
+                        <Icon className="size-3.5 text-white" strokeWidth={2.2} />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      {/* typography-ignore — v11 label 13 */}
-                      <span className={cn('block text-[13px] font-semibold leading-[1.2]', style.textClass)}>
+                      {/* typography-ignore — compact label 12 */}
+                      <span className={cn('block text-[12px] font-semibold leading-[1.2]', style.textClass)}>
                         {row.label}
                       </span>
                       {row.hint ? (
-                        // typography-ignore — v11 hint 11.5
-                        <span className="outcome-hint mt-[2px] block text-[11.5px]">
+                        // typography-ignore — compact hint 10.5
+                        <span className="outcome-hint mt-[1px] block text-[10.5px]">
                           {row.hint}
                         </span>
                       ) : null}
                     </span>
                     {shortcut ? (
-                      // typography-ignore — v11 kbd
-                      <kbd className="grid h-5 min-w-5 shrink-0 place-items-center rounded-[6px] px-0.5 text-[11px] font-semibold tabular-nums">
+                      // typography-ignore — compact kbd 10
+                      <kbd className="grid h-4 min-w-4 shrink-0 place-items-center rounded-[5px] px-0.5 text-[10px] font-semibold tabular-nums">
                         {shortcut}
                       </kbd>
                     ) : null}

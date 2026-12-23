@@ -35,6 +35,7 @@ describe('RouteSkeleton', () => {
   it.each([
     '/app',
     '/app/orders',
+    '/app/orders/confirmation',
     '/app/orders/expedition',
     '/app/orders/expedition/lots/x',
     '/app/analytics',

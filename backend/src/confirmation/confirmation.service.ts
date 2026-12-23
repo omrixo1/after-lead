@@ -905,6 +905,11 @@ export class ConfirmationService {
             ? (claimed.leanRow.lines_json as StoredOrderLine[])
             : []
           const undefinedKit = await this.hasUndefinedKit(tenantId, leanLines)
+          const history = await this.sameNumberHistory(
+            tenantId,
+            card.order.id,
+            claimed.leanRow.customer_phone,
+          )
           // Boutique label is no longer shown on the card (one store per workspace).
           // Warm the boutiques cache in the background; never block first paint on it.
           void boutiquesP
@@ -918,6 +923,7 @@ export class ConfirmationService {
               boutique: null,
               relatedOrders: siblingIds.map((id) => ({ id })),
               relatedCount: siblingIds.length,
+              history,
             },
             // The N+1 card is fetched separately (GET /confirmation/prefetch) once this one is on screen.
             prefetch: null,
@@ -1076,7 +1082,17 @@ export class ConfirmationService {
         relatedCount: 0,
         probableDuplicate: false,
         phoneOrdersIn48h: { count: 1, others: [] },
-        history: { count: 0, returnRate: 0, highRisk: false, items: [] },
+        history: {
+          ready: false,
+          count: 0,
+          delivered: 0,
+          returned: 0,
+          refused: 0,
+          lastCallAt: null,
+          returnRate: 0,
+          highRisk: false,
+          items: [],
+        },
       },
       prefetch: null,
     }
@@ -3473,6 +3489,80 @@ export class ConfirmationService {
     })
   }
 
+  /** Same-number history already used by the confirmation card (previous orders of this phone). */
+  private samePhoneWhere(phone: string | null | undefined) {
+    const phoneNorm = normalizeTnPhone(phone ?? '')
+    const phoneLocal8 = phoneNorm.replace(/\D/g, '').slice(-8)
+    if (!phoneNorm && !phone) return { customerPhone: phone ?? '' }
+    return {
+      OR: [
+        ...(phone ? [{ customerPhone: phone }] : []),
+        ...(phoneNorm && phoneNorm !== phone ? [{ customerPhone: phoneNorm }] : []),
+        ...(phoneLocal8.length === 8 ? [{ customerPhone: { endsWith: phoneLocal8 } }] : []),
+      ],
+    }
+  }
+
+  private async sameNumberHistory(tenantId: string, orderId: string, phone: string | null | undefined) {
+    const where = { tenantId, ...this.samePhoneWhere(phone), id: { not: orderId } }
+    const [items, count, delivered, returned, refused, lastAttempt] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+        select: {
+          id: true,
+          externalNumber: true,
+          status: true,
+          total: true,
+          currency: true,
+          createdAt: true,
+          carrierStatusRaw: true,
+        },
+      }),
+      this.prisma.order.count({ where }),
+      this.prisma.order.count({
+        where: { ...where, status: { in: [OrderStatus.DELIVERED, OrderStatus.PAID] } },
+      }),
+      this.prisma.order.count({
+        where: { ...where, status: { in: [OrderStatus.RETURNED, OrderStatus.RETURN_IN_TRANSIT] } },
+      }),
+      this.prisma.order.count({
+        where: { ...where, status: OrderStatus.CANCELLED },
+      }),
+      this.prisma.confirmationAttempt.findFirst({
+        where: {
+          tenantId,
+          undoneAt: null,
+          order: { tenantId, ...this.samePhoneWhere(phone) },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      }),
+    ])
+    const bad = returned + refused
+    const returnRate = count ? Math.round((bad / count) * 100) : 0
+    return {
+      ready: true as const,
+      count,
+      delivered,
+      returned,
+      refused,
+      lastCallAt: lastAttempt?.createdAt.toISOString() ?? null,
+      returnRate,
+      highRisk: returnRate >= 40 && count >= 2,
+      items: items.map((h) => ({
+        id: h.id,
+        externalNumber: h.externalNumber,
+        status: h.status,
+        total: Number(h.total),
+        currency: h.currency,
+        createdAt: h.createdAt.toISOString(),
+        carrierStatusRaw: h.carrierStatusRaw,
+      })),
+    }
+  }
+
   private async orderCard(
     tenantId: string,
     orderId: string,
@@ -3501,6 +3591,7 @@ export class ConfirmationService {
       const money = this.orderMoney(order, lines)
       const discountPcts = effectiveLineDiscountPcts(lines, { total: money.total, shippingFee: money.shippingFee })
       const undefinedKit = await this.hasUndefinedKit(tenantId, lines)
+      const history = await this.sameNumberHistory(tenantId, order.id, order.customerPhone)
       return {
         empty: false as const,
         order: {
@@ -3571,7 +3662,7 @@ export class ConfirmationService {
           relatedCount: 0,
           probableDuplicate: false,
           phoneOrdersIn48h: { count: 1, others: [] },
-          history: { count: 0, returnRate: 0, highRisk: false, items: [] },
+          history,
         },
         prefetch: null,
       }
@@ -3641,6 +3732,7 @@ export class ConfirmationService {
             total: true,
             currency: true,
             createdAt: true,
+            carrierStatusRaw: true,
           },
         }),
         this.prisma.confirmationAttempt.findMany({
@@ -3686,11 +3778,6 @@ export class ConfirmationService {
         productId: v.productId,
       })
     }
-
-    const bad = history.filter(
-      (h) => h.status === OrderStatus.RETURNED || h.status === OrderStatus.CANCELLED,
-    ).length
-    const returnRate = history.length ? Math.round((bad / history.length) * 100) : 0
 
     const historyIds = history.map((h) => h.id)
     const actorNameByOrderId = new Map<string, string>()
@@ -3907,9 +3994,7 @@ export class ConfirmationService {
           others: phoneOrdersIn48hOthers,
         },
         history: {
-          count: history.length,
-          returnRate,
-          highRisk: returnRate >= 40 && history.length >= 2,
+          ...(await this.sameNumberHistory(tenantId, order.id, order.customerPhone)),
           items: history.map((h) => ({
             id: h.id,
             externalNumber: h.externalNumber,
@@ -3918,6 +4003,7 @@ export class ConfirmationService {
             currency: h.currency,
             createdAt: h.createdAt.toISOString(),
             actorName: actorNameByOrderId.get(h.id) ?? null,
+            carrierStatusRaw: h.carrierStatusRaw,
           })),
         },
         lockedByMe: true,
