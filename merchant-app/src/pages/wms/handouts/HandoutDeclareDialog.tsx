@@ -201,6 +201,20 @@ function DeclareBody({
           </>
         ) : (
           <>
+            {(handout.packPlanMixed ?? []).length ? (
+              <ul className="mb-3 grid gap-1 text-sm" data-testid="declare-assemble">
+                <li className="font-medium">{t('wmsHandout.assemble.title')}</li>
+                {(handout.packPlanMixed ?? []).map((m) => (
+                  <li key={m.templateId}>
+                    {t('wmsHandout.assemble.line', {
+                      n: m.parcels,
+                      name: m.name,
+                      composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {rows.length > 0 ? (
               <div className="grid gap-2" aria-label={t('wmsHandout.declare.planTitle')}>
                 <div>

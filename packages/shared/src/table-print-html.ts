@@ -14,6 +14,8 @@ export type TablePrintSection = {
     alertColumn?: number
   }
   signatures?: string[]
+  /** Second titled list on the same sheet (e.g. parcels to assemble). */
+  extra?: { title: string; lines: string[] }
 }
 
 export type TablePrintDocument = {
@@ -72,6 +74,9 @@ function sectionHtml(s: TablePrintSection): string {
       ? `<div class="kpis" style="grid-template-columns:repeat(${kpiColumns(s.kpis.length)},1fr)">${s.kpis.map(([k, v]) => `<div class="kpi">${esc(k)}<b>${esc(v)}</b></div>`).join('')}</div>`
       : '',
     `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`,
+    s.extra?.lines.length
+      ? `<h1>${esc(s.extra.title)}</h1><ul>${s.extra.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
+      : '',
     s.signatures?.length ? `<div class="sign">${s.signatures.map((x) => `<div>${esc(x)}</div>`).join('')}</div>` : '',
     '</section>',
   ].join('')

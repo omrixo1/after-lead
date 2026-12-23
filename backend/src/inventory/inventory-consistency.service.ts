@@ -28,6 +28,8 @@ export const CONSISTENCY_KINDS = [
   'staging',
   /** « Chez … » units ≠ Σ held of the open dotations. */
   'withPacker',
+  /** A kit variant (isBundle, not a quantity offer) must never hold an InventoryLevel row. */
+  'kitLevel',
 ] as const
 export type ConsistencyKind = (typeof CONSISTENCY_KINDS)[number]
 
@@ -371,6 +373,19 @@ export class InventoryConsistencyService {
       const actual = agg.get(k)?.held ?? 0
       const expected = heldExpected.get(k) ?? 0
       if (actual !== expected) add({ kind: 'withPacker', warehouseId, variantId, expected, actual })
+    }
+
+    // ── Kits never hold stock of their own ──
+    const kitLevels = await this.prisma.inventoryLevel.findMany({
+      where: {
+        warehouseId: { in: whIds },
+        variant: { tenantId, isBundle: true, isQuantityOffer: false },
+      },
+      select: { warehouseId: true, variantId: true, onHand: true },
+    })
+    for (const l of kitLevels) {
+      if (!whName.has(l.warehouseId)) continue
+      add({ kind: 'kitLevel', warehouseId: l.warehouseId, variantId: l.variantId, expected: 0, actual: l.onHand })
     }
 
     // ── Labels for the samples ──

@@ -875,6 +875,21 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Invalid photo (JPEG, PNG or WebP, 5 MB max)',
     ar: 'صورة غير صالحة (JPEG أو PNG أو WebP، 5 ميغابايت كحد أقصى)',
   },
+  'handout.kitNotPhysical': {
+    fr: 'Un pack n’est pas un produit physique : remettez ses composants',
+    en: 'A pack is not a physical product: hand out its components',
+    ar: 'الباقة ليست منتجًا ماديًا: سلّم مكوّناتها',
+  },
+  'handout.kitUnconfigured': {
+    fr: 'Un pack n’est pas un produit physique : remettez ses composants. Configurez le kit d’abord.',
+    en: 'A pack is not a physical product: hand out its components. Configure the kit first.',
+    ar: 'الباقة ليست منتجًا ماديًا: سلّم مكوّناتها. عرّف الطقم أولاً.',
+  },
+  'handout.packPlanShort': {
+    fr: '{sku} : il manque {missing} pour les colis prévus ({needed} nécessaires, {qty} remis)',
+    en: '{sku}: {missing} short for the planned parcels ({needed} needed, {qty} handed out)',
+    ar: '{sku}: ينقص {missing} للطرود المخططة ({needed} مطلوبة، {qty} مسلّمة)',
+  },
   'prepack.templateNotFound': {
     fr: 'Sac introuvable',
     en: 'Bag not found',

@@ -33,6 +33,8 @@ export type PackRow = {
   marginHint: number | null
   marginMissingCost?: string | null
   openOrderCount?: number
+  /** Ready parcels still on a previous composition of this kit. */
+  oldCompositionParcels?: number
 }
 
 export function fetchPacks(

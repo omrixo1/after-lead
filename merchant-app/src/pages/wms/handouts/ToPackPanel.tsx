@@ -103,9 +103,21 @@ export function ToPackPanel({
                     imageUrl={f.imageUrl}
                   />
                 </div>
-                <Badge variant="neutral" className="shrink-0">
-                  {f.unitsPerBag != null ? t('wmsHandout.toPack.format.bag', { n: f.unitsPerBag }) : t('wmsHandout.mixed')}
+                <Badge variant={f.kind === 'unconfigured' ? 'warning' : 'neutral'} className="shrink-0">
+                  {f.kind === 'unconfigured'
+                    ? t('ordersUi.flag.undefinedKit')
+                    : f.unitsPerBag != null
+                      ? t('wmsHandout.toPack.format.bag', { n: f.unitsPerBag })
+                      : t('wmsHandout.mixed')}
                 </Badge>
+                {f.kind === 'unconfigured' ? (
+                  <a
+                    href="/app/products?tab=packs&kits=todo"
+                    className="shrink-0 text-body-sm font-medium underline-offset-2 hover:underline"
+                  >
+                    {t('wmsHandout.open.configureKit')}
+                  </a>
+                ) : null}
                 <button
                   type="button"
                   className="shrink-0 text-start text-body-sm tabular-nums text-foreground underline-offset-2 hover:underline"

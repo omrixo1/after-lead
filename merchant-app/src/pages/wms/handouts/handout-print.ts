@@ -28,13 +28,17 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string, showLocati
   }
   const bagsText = [...bags.values()].map((b) => `${b.parcels} × ${b.code}`).join(', ')
   const gapText = h.status === 'CLOSED' && h.closeNote ? closeNoteText(t, h.closeNote) : ''
+  const mixed = h.packPlanMixed ?? []
+  const compositionOf = (lines: Array<{ qty: number; title: string }>) =>
+    lines.map((l) => `${l.qty} ${l.title}`).join(' + ')
   return buildTablePrintHtml({
     lang,
     title,
     sections: [
       {
-        title,
+        title: t('wmsHandout.handed.title'),
         meta: [
+          title,
           t(showLocation ? 'wmsHandout.slip.meta' : 'wmsHandout.slip.metaNoLocation', {
             warehouse: h.warehouse.name,
             date: h.shiftDate,
@@ -80,6 +84,18 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string, showLocati
           numericFrom: 3,
           alertColumn: 7,
         },
+        extra: mixed.length
+          ? {
+              title: t('wmsHandout.assemble.title'),
+              lines: mixed.map((m) =>
+                t('wmsHandout.assemble.line', {
+                  n: m.parcels,
+                  name: m.name,
+                  composition: compositionOf(m.lines),
+                }),
+              ),
+            }
+          : undefined,
         signatures: [t('wmsHandout.slip.signWorker'), t('wmsHandout.slip.signManager')],
       },
     ],

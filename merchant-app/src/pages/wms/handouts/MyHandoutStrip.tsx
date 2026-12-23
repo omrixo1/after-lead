@@ -45,6 +45,26 @@ export function MyHandoutStrip() {
         <p className="text-xs opacity-80">
           {t('wmsHandout.mine.held', { n: h.totals.held })} · {t('wmsHandout.mine.parcels', { n: parcels })}
         </p>
+        {h.lines.length ? (
+          <p className="mt-1 text-xs opacity-80">
+            {t('wmsHandout.handed.title')}:{' '}
+            {h.lines.map((l) => `${l.taken} × ${l.variant?.title ?? l.variantId}`).join(' · ')}
+          </p>
+        ) : null}
+        {(h.packPlanMixed ?? []).length ? (
+          <ul className="mt-1 text-xs opacity-90" data-testid="packer-assemble">
+            <li className="font-medium">{t('wmsHandout.assemble.title')}</li>
+            {(h.packPlanMixed ?? []).map((m) => (
+              <li key={m.templateId}>
+                {t('wmsHandout.assemble.line', {
+                  n: m.parcels,
+                  name: m.name,
+                  composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+                })}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {!canDeclare && h.totals.held > 0 ? <p className="text-xs opacity-70">{t('wmsHandout.mine.none')}</p> : null}
       </div>
       <Button size="sm" disabled={!canDeclare} onClick={() => setDeclaring(true)}>

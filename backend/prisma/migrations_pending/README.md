@@ -33,6 +33,10 @@ Tenant archive columns. Parked until product OK.
 
 JSON-only: set `enabled: false` on `rejected`, `out_of_zone`, `product_unavailable`, `delivery_refuse` in `TenantConfirmationSettings.callOutcomeRules` when `enabled` is missing. No schema change. Parked until product OK. Runtime defaults already hide these four.
 
+### `20261222190000_handout_pack_plan_mixed`
+
+`WmsHandout.packPlanMixed` JSONB nullable. Kit assembly plan `[{ templateId, parcels }]` for Dotations. Additive. Parked until product OK. Do not add the column to `schema.prisma` until the DB has it.
+
 ## Applied on new prod (sogddoq) — folders live under `prisma/migrations/`
 
 - HR phases 1–3

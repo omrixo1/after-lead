@@ -38,6 +38,7 @@ const KIND_LABEL: Record<string, MessageKey> = {
   parcelOrderWithoutBag: 'monitoring.stock.kind.parcelOrderWithoutBag',
   staging: 'monitoring.stock.kind.staging',
   withPacker: 'monitoring.stock.kind.withPacker',
+  kitLevel: 'monitoring.stock.kind.kitLevel',
 }
 
 /** Nightly stock consistency check (read-only): latest report per workspace, mismatches first. */

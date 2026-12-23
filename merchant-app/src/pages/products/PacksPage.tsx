@@ -851,6 +851,15 @@ export function PacksPage() {
               </p>
             ) : null}
 
+            {mode === 'edit' && (editing?.oldCompositionParcels ?? 0) > 0 ? (
+              <p
+                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100"
+                data-testid="pack-old-composition"
+              >
+                {t('packs.oldCompositionParcels', { n: editing!.oldCompositionParcels ?? 0 })}
+              </p>
+            ) : null}
+
             {mode === 'define' && !editing && defineStep === 1 ? (
               <div className="grid gap-2">
                 <ModalFieldLabel>{t('packs.defineStep1')}</ModalFieldLabel>

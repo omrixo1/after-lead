@@ -308,10 +308,19 @@ export class WmsService {
     if (!value) return null
     // Fake kit-state barcodes must never resolve as scannable product codes.
     if (isKitMarkerBarcode(value)) return null
-    const select = { id: true, title: true, sku: true, barcode: true, productId: true, isQuantityOffer: true } as const
-    const strip = <T extends { isQuantityOffer: boolean }>(v: T | null) => {
-      if (!v || (opts?.stockable && v.isQuantityOffer)) return null
-      const { isQuantityOffer: _offer, ...rest } = v
+    const select = {
+      id: true,
+      title: true,
+      sku: true,
+      barcode: true,
+      productId: true,
+      isQuantityOffer: true,
+      isBundle: true,
+      kitPendingShopify: true,
+    } as const
+    const strip = <T extends { isQuantityOffer: boolean; isBundle: boolean; kitPendingShopify: boolean }>(v: T | null) => {
+      if (!v || (opts?.stockable && (v.isQuantityOffer || v.isBundle || v.kitPendingShopify))) return null
+      const { isQuantityOffer: _offer, isBundle: _kit, kitPendingShopify: _pending, ...rest } = v
       return rest
     }
     const alias = await this.prisma.variantBarcode.findUnique({

@@ -269,7 +269,24 @@ export function HandoutDrawer({
               <p className="text-xs opacity-80">{t('wmsHandout.drawer.formula')}</p>
             </div>
 
+            <p className="px-5 pb-1 text-xs font-medium text-content-secondary">{t('wmsHandout.handed.title')}</p>
             <HandoutLinesTable h={h} isOpen={isOpen} gap={gap} />
+
+            {(h.packPlanMixed ?? []).length > 0 ? (
+              <Section title={t('wmsHandout.assemble.title')}>
+                <ul className="space-y-1 text-sm" data-testid="handout-assemble">
+                  {(h.packPlanMixed ?? []).map((m) => (
+                    <li key={m.templateId} className="font-medium">
+                      {t('wmsHandout.assemble.line', {
+                        n: m.parcels,
+                        name: m.name,
+                        composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
 
             {h.batches.length > 0 ? (
               <Section title={t('wmsHandout.drawer.batches')}>

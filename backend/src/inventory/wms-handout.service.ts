@@ -31,6 +31,13 @@ import { StockService } from './stock.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { OffersService } from './offers.service'
 import {
+  isMissingPackPlanMixedColumn,
+  isPhysicalKit,
+  mergePackPlanMixed,
+  normalizePackPlanMixed,
+  type PackPlanMixedEntry,
+} from './handout-pack-plan'
+import {
   PREPACK_LOCATION_CODE,
   STAGING_LOCATION_CODE,
   WmsPrepackService,
@@ -82,6 +89,14 @@ type HandoutLineInput = {
   packAs?: number | null
   /** Packer instruction by format: `bags` bags of `size` (1 = unit, N = pack ×N). The remainder stays loose. */
   packPlan?: Array<{ size: number; bags: number }> | null
+}
+type OpenBody = {
+  warehouseId: string
+  workerUserId: string
+  lines: HandoutLineInput[]
+  clientMutationId?: string
+  allowReserved?: boolean
+  packPlanMixed?: PackPlanMixedEntry[] | null
 }
 type ReturnLineInput = {
   variantId: string
@@ -214,6 +229,58 @@ export class WmsHandoutService {
     return out
   }
 
+  private async readPackPlanMixed(handoutId: string): Promise<PackPlanMixedEntry[]> {
+    try {
+      const rows = await this.prisma.$queryRaw<Array<{ packPlanMixed: unknown }>>`
+        SELECT "packPlanMixed" FROM "WmsHandout" WHERE id = ${handoutId}
+      `
+      return normalizePackPlanMixed(rows[0]?.packPlanMixed)
+    } catch (e) {
+      if (isMissingPackPlanMixedColumn(e)) return []
+      throw e
+    }
+  }
+
+  private async writePackPlanMixed(handoutId: string, plan: PackPlanMixedEntry[]) {
+    try {
+      await this.prisma.$executeRaw`
+        UPDATE "WmsHandout"
+        SET "packPlanMixed" = ${JSON.stringify(plan)}::jsonb, "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${handoutId}
+      `
+    } catch (e) {
+      if (isMissingPackPlanMixedColumn(e)) {
+        this.logger.warn('[handout] packPlanMixed column missing — kit instructions not stored')
+        return
+      }
+      throw e
+    }
+  }
+
+  private async enrichPackPlanMixed(tenantId: string, plan: PackPlanMixedEntry[]) {
+    if (!plan.length) return []
+    const templates = await this.prisma.wmsPackTemplate.findMany({
+      where: { tenantId, id: { in: plan.map((p) => p.templateId) } },
+      select: { id: true, name: true, code: true, lines: { select: { variantId: true, qty: true } } },
+    })
+    const labels = await this.prepack.variantLabels(templates.flatMap((t) => t.lines.map((l) => l.variantId)))
+    const byId = new Map(templates.map((t) => [t.id, t]))
+    return plan.map((p) => {
+      const t = byId.get(p.templateId)
+      return {
+        templateId: p.templateId,
+        parcels: p.parcels,
+        name: t?.name ?? p.templateId,
+        code: t?.code ?? null,
+        lines: (t?.lines ?? []).map((l) => ({
+          variantId: l.variantId,
+          qty: l.qty,
+          title: labels.get(l.variantId)?.title ?? l.variantId,
+        })),
+      }
+    })
+  }
+
   // ——— Views ———
 
   async detail(tenantId: string, id: string) {
@@ -228,7 +295,7 @@ export class WmsHandoutService {
       productId: true,
       product: { select: { id: true, title: true, imageUrl: true } },
     } as const
-    const [h, lineRows, planRows, batchRows, damageRows, templateRows, variantRows, userRows] =
+    const [h, lineRows, planRows, batchRows, damageRows, templateRows, variantRows, userRows, packPlanMixed] =
       await Promise.all([
         this.prisma.wmsHandout.findFirst({
           where: { id, tenantId },
@@ -296,6 +363,7 @@ export class WmsHandoutService {
             ) x WHERE uid IS NOT NULL
           )
         `,
+        this.readPackPlanMixed(id),
       ])
     if (!h) throw new NotFoundException(apiMessage('handout.notFound'))
 
@@ -410,6 +478,7 @@ export class WmsHandoutService {
         photoUrl: d.photoStorageKey ? this.photos.signedUrl(d.photoStorageKey) : null,
         createdAt: d.createdAt,
       })),
+      packPlanMixed: await this.enrichPackPlanMixed(tenantId, packPlanMixed),
     }
     this.logger.log(
       `[handout.detail] ${Date.now() - t0}ms id=${id} lines=${lines.length} queries=8parallel`,
@@ -685,13 +754,7 @@ export class WmsHandoutService {
   async open(
     tenantId: string,
     actorUserId: string,
-    body: {
-      warehouseId: string
-      workerUserId: string
-      lines: HandoutLineInput[]
-      clientMutationId?: string
-      allowReserved?: boolean
-    },
+    body: OpenBody,
   ) {
     const t0 = Date.now()
     const mutationId = body.clientMutationId?.trim() || null
@@ -742,6 +805,7 @@ export class WmsHandoutService {
           allowReserved: body.allowReserved === true,
           skipDetail: true,
           workerName: worker,
+          packPlanMixed: body.packPlanMixed,
         })
       } catch (err) {
         // Handout row is committed before lines; drop an empty fresh OPEN so retries stay clean.
@@ -772,7 +836,12 @@ export class WmsHandoutService {
     actorUserId: string,
     handoutId: string,
     input: HandoutLineInput[],
-    opts: { allowReserved?: boolean; skipDetail?: boolean; workerName?: string } = {},
+    opts: {
+      allowReserved?: boolean
+      skipDetail?: boolean
+      workerName?: string
+      packPlanMixed?: PackPlanMixedEntry[] | null
+    } = {},
   ) {
     const t0 = Date.now()
     await this.inventorySettings.assertStockMutationsAllowed(tenantId)
@@ -792,11 +861,29 @@ export class WmsHandoutService {
     const variantIds = [...new Set(lines.map((l) => l.variantId))]
     const variants = await this.prisma.variant.findMany({
       where: { tenantId, id: { in: variantIds } },
-      select: { id: true, sku: true, title: true, isQuantityOffer: true },
+      select: {
+        id: true,
+        sku: true,
+        title: true,
+        isQuantityOffer: true,
+        isBundle: true,
+        kitPendingShopify: true,
+        bundleComponents: { select: { id: true }, take: 1 },
+      },
     })
     // Dotations hand out physical items: a quantity offer ("2 pièces") has no stock to hand out.
     const offer = variants.find((v) => v.isQuantityOffer)
     if (offer) throw new BadRequestException(apiMessage('inventory.offerHasNoStock', { title: offer.title || offer.id }))
+    const kit = variants.find((v) => isPhysicalKit(v))
+    if (kit) {
+      const unconfigured = Boolean(kit.kitPendingShopify) || kit.bundleComponents.length === 0
+      throw new BadRequestException(
+        apiMessage(unconfigured ? 'handout.kitUnconfigured' : 'handout.kitNotPhysical', {
+          title: kit.title || kit.id,
+          variantId: kit.id,
+        }),
+      )
+    }
     const sku = new Map(variants.map((v) => [v.id, v.sku || v.id.slice(-6)]))
     if (sku.size !== variantIds.length) {
       throw new BadRequestException(apiMessage('inventory.variantNotFound'))
@@ -817,6 +904,49 @@ export class WmsHandoutService {
       const planned = l.packPlan.reduce((s, p) => s + p.size * p.bags, 0)
       if (planned > l.qty) {
         throw new BadRequestException(apiMessage('handout.planTooBig', { sku: sku.get(l.variantId)!, planned, qty: l.qty }))
+      }
+    }
+    const incomingMixed = normalizePackPlanMixed(opts.packPlanMixed)
+    const mergedMixed = mergePackPlanMixed(await this.readPackPlanMixed(h.id), incomingMixed)
+    if (mergedMixed.length) {
+      const existingPlans = await this.planOf(h.lines.map((l) => l.id))
+      const taken = new Map(h.lines.map((l) => [l.variantId, l.qtyTaken]))
+      for (const l of lines) taken.set(l.variantId, (taken.get(l.variantId) ?? 0) + l.qty)
+      const needed = new Map<string, number>()
+      for (const line of h.lines) {
+        for (const p of existingPlans.get(line.id) ?? []) {
+          needed.set(line.variantId, (needed.get(line.variantId) ?? 0) + p.size * p.bags)
+        }
+      }
+      for (const l of lines) {
+        for (const p of l.packPlan) needed.set(l.variantId, (needed.get(l.variantId) ?? 0) + p.size * p.bags)
+      }
+      const tpls = await this.prisma.wmsPackTemplate.findMany({
+        where: { tenantId, id: { in: mergedMixed.map((m) => m.templateId) } },
+        select: { id: true, lines: { select: { variantId: true, qty: true } } },
+      })
+      const tplById = new Map(tpls.map((t) => [t.id, t]))
+      for (const m of mergedMixed) {
+        const tpl = tplById.get(m.templateId)
+        if (!tpl || tpl.lines.length < 2) throw new BadRequestException(apiMessage('prepack.templateNotFound'))
+        for (const tl of tpl.lines) {
+          needed.set(tl.variantId, (needed.get(tl.variantId) ?? 0) + tl.qty * m.parcels)
+        }
+      }
+      const missingIds = [...needed.keys()].filter((id) => (taken.get(id) ?? 0) < (needed.get(id) ?? 0))
+      if (missingIds.length) {
+        const labels = await this.prepack.variantLabels(missingIds)
+        const id = missingIds[0]!
+        const have = taken.get(id) ?? 0
+        const need = needed.get(id) ?? 0
+        throw new BadRequestException(
+          apiMessage('handout.packPlanShort', {
+            sku: labels.get(id)?.sku || labels.get(id)?.title || sku.get(id) || id,
+            missing: need - have,
+            needed: need,
+            qty: have,
+          }),
+        )
       }
     }
     const sourceKeys = [...new Set(lines.map((l) => l.fromLocationId ?? ''))]
@@ -937,6 +1067,7 @@ export class WmsHandoutService {
     this.logger.log(
       `[handout.addLines] tx ${Date.now() - tTx}ms total ${Date.now() - t0}ms lines=${lines.length}`,
     )
+    if (incomingMixed.length) await this.writePackPlanMixed(h.id, mergedMixed)
     this.prepack.notify(tenantId, h.warehouseId)
     if (opts.skipDetail) return null as unknown as Awaited<ReturnType<WmsHandoutService['detail']>>
     return this.detail(tenantId, h.id)

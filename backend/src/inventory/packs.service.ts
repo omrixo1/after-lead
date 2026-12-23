@@ -111,6 +111,46 @@ export class PacksService {
       rows.map((r) => r.id),
     )
 
+    const mixedStocks = await this.prisma.wmsPrepackStock.findMany({
+      where: {
+        tenantId,
+        qtyParcels: { gt: 0 },
+        ...(opts?.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+      },
+      select: {
+        qtyParcels: true,
+        templateId: true,
+        template: { select: { name: true, lines: { select: { variantId: true } } } },
+      },
+    })
+    const assignedTplIds = new Set(
+      (
+        await this.prisma.variant.findMany({
+          where: { tenantId, packTemplateId: { not: null }, isBundle: true, isQuantityOffer: false },
+          select: { packTemplateId: true },
+        })
+      )
+        .map((v) => v.packTemplateId)
+        .filter((id): id is string => Boolean(id)),
+    )
+    const staleParcelsOf = (kit: (typeof rows)[number]) => {
+      const currentId = kit.packTemplate?.id ?? null
+      const componentIds = new Set(kit.bundleComponents.map((c) => c.componentVariantId))
+      const kitName = (kit.title || kit.product.title || '').trim().toLowerCase()
+      let n = 0
+      for (const s of mixedStocks) {
+        if (s.template.lines.length < 2) continue
+        if (s.templateId === currentId) continue
+        // Still the live model of some kit: not leftover from a composition change.
+        if (assignedTplIds.has(s.templateId)) continue
+        const lineIds = s.template.lines.map((l) => l.variantId)
+        const subset = lineIds.length > 0 && lineIds.every((id) => componentIds.has(id))
+        const nameMatch = Boolean(kitName) && s.template.name.trim().toLowerCase() === kitName
+        if (subset || nameMatch) n += s.qtyParcels
+      }
+      return n
+    }
+
     const items = rows.map((r) => {
         const listing = r.brandListings[0] ?? null
         const prepackFree = (r.packTemplate?.stocks ?? []).reduce(
@@ -191,6 +231,7 @@ export class PacksService {
           marginHint: costSum == null ? null : price - costSum,
           marginMissingCost: missingCostTitle,
           openOrderCount: 0,
+          oldCompositionParcels: staleParcelsOf(r),
         }
     })
     if (this.kitSnapshot) {

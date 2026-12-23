@@ -2690,7 +2690,8 @@ export class ProductsService {
     } as const
     const baseWhere = {
       tenantId,
-      ...(opts?.stockable ? NOT_QUANTITY_OFFER : {}),
+      // Stock screens: quantity offers and kits have no stock of their own.
+      ...(opts?.stockable ? { ...NOT_QUANTITY_OFFER, isBundle: false, kitPendingShopify: false } : {}),
       requiresShipping: opts?.includeNonPhysical ? undefined : true,
     }
 

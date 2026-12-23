@@ -382,6 +382,7 @@ export class WmsHandoutController {
       clientMutationId?: string
       /** The manager confirmed taking units that are reserved for orders. */
       allowReserved?: boolean
+      packPlanMixed?: Array<{ templateId: string; parcels: number }> | null
     },
   ) {
     const { tenantId, userId, who } = await this.ctx(req)
@@ -413,10 +414,14 @@ export class WmsHandoutController {
     body: {
       lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null; packPlan?: Array<{ size: number; bags: number }> | null }>
       allowReserved?: boolean
+      packPlanMixed?: Array<{ templateId: string; parcels: number }> | null
     },
   ) {
     const { tenantId, userId } = await this.access(req, id)
-    return this.handouts.addLines(tenantId, userId, id, body?.lines ?? [], { allowReserved: body?.allowReserved === true })
+    return this.handouts.addLines(tenantId, userId, id, body?.lines ?? [], {
+      allowReserved: body?.allowReserved === true,
+      packPlanMixed: body?.packPlanMixed,
+    })
   }
 
   @SkipTenantCheck()

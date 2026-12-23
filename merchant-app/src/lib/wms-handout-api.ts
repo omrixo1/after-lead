@@ -6,6 +6,9 @@ export type HandoutVariant = {
   barcode: string | null
   title: string
   imageUrl: string | null
+  productId?: string
+  productTitle?: string
+  variantTitle?: string | null
 }
 
 export type HandoutTotals = {
@@ -66,6 +69,14 @@ export type HandoutDetail = {
     note: string | null
     photoUrl: string | null
     createdAt: string
+  }>
+  /** Kit parcels to assemble from the handed-out components. */
+  packPlanMixed?: Array<{
+    templateId: string
+    parcels: number
+    name: string
+    code: string | null
+    lines: Array<{ variantId: string; qty: number; title: string }>
   }>
 }
 
@@ -232,6 +243,7 @@ export function openHandout(
     clientMutationId?: string
     /** Explicit override after « X réservés pour des commandes — continuer ? » (SHELF mode). */
     allowReserved?: boolean
+    packPlanMixed?: Array<{ templateId: string; parcels: number }> | null
   },
 ) {
   return post<HandoutDetail>(token, '', {
@@ -240,8 +252,17 @@ export function openHandout(
   })
 }
 
-export function addHandoutLines(token: string, id: string, lines: HandoutLineInput[], opts?: { allowReserved?: boolean }) {
-  return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/lines`, { lines, ...(opts?.allowReserved ? { allowReserved: true } : {}) })
+export function addHandoutLines(
+  token: string,
+  id: string,
+  lines: HandoutLineInput[],
+  opts?: { allowReserved?: boolean; packPlanMixed?: Array<{ templateId: string; parcels: number }> | null },
+) {
+  return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/lines`, {
+    lines,
+    ...(opts?.allowReserved ? { allowReserved: true } : {}),
+    ...(opts?.packPlanMixed?.length ? { packPlanMixed: opts.packPlanMixed } : {}),
+  })
 }
 
 /** Server refusal when a SHELF-mode handout would take units reserved for confirmed orders. */
@@ -352,12 +373,15 @@ export type PrepackWaiting = {
     externalNumber: string | null
     warehouseId: string | null
     confirmedAt: string
-    missing: Array<{ templateId: string | null; name: string; qty: number }>
+    missing: Array<{ templateId: string | null; name: string; qty: number; variantId?: string | null; reason?: string | null }>
   }>
   /** One row per bag format (product + units per bag). */
   formats: Array<{
     templateId: string | null
     name: string
+    kind?: 'single' | 'kit' | 'unconfigured'
+    kitVariantId?: string | null
+    lines?: Array<{ variantId: string; qty: number; variant: HandoutVariant | null }> | null
     /** Single-product bag: its product; null for a bundle bag. */
     variantId: string | null
     productName: string
@@ -386,6 +410,10 @@ export type PrepackWaiting = {
     /** What the product's loose units can make over all its waiting formats, largest bag first. */
     packPlan: Array<{ unitsPerBag: number; bags: number }> | null
   }>
+  suggestion?: {
+    lines: Array<{ variantId: string; qty: number }>
+    packPlanMixed: Array<{ templateId: string; parcels: number }>
+  }
 }
 
 export function fetchPrepackWaiting(token: string, warehouseId?: string | null) {

@@ -251,7 +251,12 @@ function RetourBody({
   const locationsOff = useLocationsOff()
   const { locations } = useReturnLocations(handout.warehouse.id, !locationsOff)
   const [rows, setRows] = useState<Record<string, FinishRow>>(() => draftSeed?.rows ?? {})
-  const [mixed, setMixed] = useState<Record<string, number>>(() => draftSeed?.mixed ?? {})
+  const [mixed, setMixed] = useState<Record<string, number>>(() => {
+    if (draftSeed?.mixed) return draftSeed.mixed
+    const seed: Record<string, number> = {}
+    for (const m of handout.packPlanMixed ?? []) seed[m.templateId] = m.parcels
+    return seed
+  })
   const [toLocationId, setToLocationId] = useState(() => draftSeed?.toLocationId ?? '')
   const [gapReason, setGapReason] = useState<HandoutGapReason | ''>(() => draftSeed?.gapReason ?? '')
   const [gapNote, setGapNote] = useState(() => draftSeed?.gapNote ?? '')

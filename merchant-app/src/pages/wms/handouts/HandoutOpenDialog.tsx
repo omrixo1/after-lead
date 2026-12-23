@@ -103,6 +103,8 @@ type Draft = {
   included: boolean
   ordersCovered: number | null
   oldestConfirmedAt: string | null
+  /** Extra loose units to assemble planned kits (on top of single-product bags). */
+  kitUnits?: number
   saving?: boolean
 }
 
@@ -242,7 +244,14 @@ function draftFromSeed(seed: HandoutSeedLine): Draft {
   }
 }
 
-function draftsFromWaiting(waiting: PrepackWaiting): Draft[] {
+type WaitingDrafts = {
+  drafts: Draft[]
+  packPlanMixed: Array<{ templateId: string; parcels: number }>
+  kits: Array<{ templateId: string; name: string; parcels: number; composition: string }>
+  unconfigured: Array<{ variantId: string | null; name: string; bags: number }>
+}
+
+function draftsFromWaiting(waiting: PrepackWaiting): WaitingDrafts {
   const byVariant = new Map<
     string,
     {
@@ -256,33 +265,80 @@ function draftsFromWaiting(waiting: PrepackWaiting): Draft[] {
       formats: number[]
       orders: number
       oldest: string | null
+      kitUnits: number
     }
   >()
+  const packPlanMixed: Array<{ templateId: string; parcels: number }> = []
+  const kits: WaitingDrafts['kits'] = []
+  const unconfigured: WaitingDrafts['unconfigured'] = []
+  const bumpOldest = (cur: { oldest: string | null }, at: string | null) => {
+    if (!at) return
+    if (!cur.oldest || Date.parse(at) < Date.parse(cur.oldest)) cur.oldest = at
+  }
+  const ensure = (
+    variantId: string,
+    seed: {
+      productId: string
+      productTitle: string
+      variantTitle: string | null
+      sku: string | null
+      imageUrl: string | null
+      title: string
+    },
+  ) => {
+    const cur = byVariant.get(variantId) ?? {
+      ...seed,
+      sizes: new Map<number, number>(),
+      formats: [1] as number[],
+      orders: 0,
+      oldest: null as string | null,
+      kitUnits: 0,
+    }
+    byVariant.set(variantId, cur)
+    return cur
+  }
   for (const f of waiting.formats) {
+    if (f.kind === 'unconfigured' || (!f.templateId && f.kind !== 'single' && f.kind !== 'kit' && !f.variantId)) {
+      unconfigured.push({ variantId: f.kitVariantId ?? null, name: f.name, bags: f.bags })
+      continue
+    }
+    if ((f.kind === 'kit' || (f.lines && f.lines.length > 1)) && f.templateId && f.bags > 0) {
+      packPlanMixed.push({ templateId: f.templateId, parcels: f.bags })
+      const composition = (f.lines ?? [])
+        .map((l) => `${l.qty} ${l.variant?.title ?? l.variantId}`)
+        .join(' + ')
+      kits.push({ templateId: f.templateId, name: f.name, parcels: f.bags, composition })
+      for (const l of f.lines ?? []) {
+        const label = l.variant
+        const cur = ensure(l.variantId, {
+          productId: label?.productId || l.variantId,
+          productTitle: label?.productTitle || label?.title || l.variantId,
+          variantTitle: label?.variantTitle ?? null,
+          sku: label?.sku ?? null,
+          imageUrl: label?.imageUrl ?? null,
+          title: label?.title || l.variantId,
+        })
+        cur.kitUnits += l.qty * f.bags
+        cur.orders = Math.max(cur.orders, f.orders)
+        bumpOldest(cur, f.oldestConfirmedAt)
+      }
+      continue
+    }
     if (!f.variantId || f.unitsPerBag == null || f.bags <= 0) continue
-    const cur = byVariant.get(f.variantId) ?? {
+    const cur = ensure(f.variantId, {
       productId: f.productId || f.variantId,
       productTitle: f.productTitle || f.productName || f.name,
       variantTitle: f.variantTitle ?? null,
       sku: f.sku ?? null,
       imageUrl: f.imageUrl ?? null,
       title: f.productName || f.name,
-      sizes: new Map<number, number>(),
-      formats: [1] as number[],
-      orders: 0,
-      oldest: null as string | null,
-    }
+    })
     cur.sizes.set(f.unitsPerBag, (cur.sizes.get(f.unitsPerBag) ?? 0) + f.bags)
     if (!cur.formats.includes(f.unitsPerBag)) cur.formats.push(f.unitsPerBag)
     cur.orders = Math.max(cur.orders, f.orders)
-    if (f.oldestConfirmedAt) {
-      if (!cur.oldest || Date.parse(f.oldestConfirmedAt) < Date.parse(cur.oldest)) {
-        cur.oldest = f.oldestConfirmedAt
-      }
-    }
-    byVariant.set(f.variantId, cur)
+    bumpOldest(cur, f.oldestConfirmedAt)
   }
-  return [...byVariant.entries()].map(([variantId, info]) => {
+  const drafts = [...byVariant.entries()].map(([variantId, info]) => {
     const counts: Record<number, number> = {}
     for (const [size, bagsN] of info.sizes) counts[size] = bagsN
     const labels = rowLabels({
@@ -304,12 +360,14 @@ function draftsFromWaiting(waiting: PrepackWaiting): Draft[] {
       fromLocationId: null,
       formats: sortFormats(info.formats),
       counts,
-      demanded: plannedUnits(counts),
+      kitUnits: info.kitUnits || undefined,
+      demanded: plannedUnits(counts) + info.kitUnits,
       included: true,
       ordersCovered: info.orders || null,
       oldestConfirmedAt: info.oldest,
     } satisfies Draft
   })
+  return { drafts, packPlanMixed, kits, unconfigured }
 }
 
 function draftsFromHandout(h: HandoutDetail): Draft[] {
@@ -436,6 +494,10 @@ function OpenShell({
   )
   const [workerId, setWorkerId] = useState(topUp?.worker.userId ?? '')
   const [lines, setLines] = useState<Draft[]>(() => (seedLines?.length ? seedLines.map(draftFromSeed) : []))
+  const [packPlanMixed, setPackPlanMixed] = useState<Array<{ templateId: string; parcels: number }>>([])
+  const [kitHints, setKitHints] = useState<WaitingDrafts['kits']>([])
+  const [unconfigured, setUnconfigured] = useState<WaitingDrafts['unconfigured']>([])
+  const [kitConfigureLink, setKitConfigureLink] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [addingPacker, setAddingPacker] = useState(false)
   const [packerName, setPackerName] = useState('')
@@ -576,6 +638,9 @@ function OpenShell({
               holders: res.holders,
               fromLocationId: res.locations[0]?.locationId ?? l.fromLocationId,
               counts: cap ? capCountsToStock(l.counts, physical) : l.counts,
+              kitUnits: cap
+                ? Math.min(l.kitUnits ?? 0, Math.max(0, physical - plannedUnits(capCountsToStock(l.counts, physical))))
+                : l.kitUnits,
             }
           }),
         )
@@ -588,8 +653,11 @@ function OpenShell({
     if (mode !== 'orders' || ordersFilledRef.current || !waitingQ.data || seedLines?.length) return
     ordersFilledRef.current = true
     const next = draftsFromWaiting(waitingQ.data)
-    setLines(next)
-    void attachSources(next)
+    setLines(next.drafts)
+    setPackPlanMixed(next.packPlanMixed)
+    setKitHints(next.kits)
+    setUnconfigured(next.unconfigured)
+    void attachSources(next.drafts)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- attach once when waiting arrives
   }, [mode, waitingQ.data, seedLines?.length])
 
@@ -604,6 +672,16 @@ function OpenShell({
     lastFilledRef.current = lastDetailQ.data.id
     const next = draftsFromHandout(lastDetailQ.data)
     setLines(next)
+    setPackPlanMixed((lastDetailQ.data.packPlanMixed ?? []).map((m) => ({ templateId: m.templateId, parcels: m.parcels })))
+    setKitHints(
+      (lastDetailQ.data.packPlanMixed ?? []).map((m) => ({
+        templateId: m.templateId,
+        name: m.name,
+        parcels: m.parcels,
+        composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+      })),
+    )
+    setUnconfigured([])
     void attachSources(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, lastDetailQ.data, lastDetailQ.isFetched, lastHandoutId])
@@ -664,25 +742,37 @@ function OpenShell({
       lastFilledRef.current = null
       if (waitingQ.data) {
         ordersFilledRef.current = true
-        const drafts = draftsFromWaiting(waitingQ.data)
-        setLines(drafts)
-        void attachSources(drafts)
+        const nextWaiting = draftsFromWaiting(waitingQ.data)
+        setLines(nextWaiting.drafts)
+        setPackPlanMixed(nextWaiting.packPlanMixed)
+        setKitHints(nextWaiting.kits)
+        setUnconfigured(nextWaiting.unconfigured)
+        void attachSources(nextWaiting.drafts)
       } else {
         setLines([])
+        setPackPlanMixed([])
+        setKitHints([])
+        setUnconfigured([])
       }
     } else if (next === 'scan') {
       lastFilledRef.current = null
       setLines([])
+      setPackPlanMixed([])
+      setKitHints([])
+      setUnconfigured([])
     } else {
       lastFilledRef.current = null
       setLines([])
+      setPackPlanMixed([])
+      setKitHints([])
+      setUnconfigured([])
     }
   }
 
   const activeLines = useMemo(() => lines.filter((l) => l.included), [lines])
   const physicalOf = (l: Draft) => l.sources?.find((s) => s.locationId === l.fromLocationId)?.physical ?? 0
-  const lineQty = (l: Draft) => plannedUnits(l.counts)
-  const units = useMemo(() => activeLines.reduce((n, l) => n + plannedUnits(l.counts), 0), [activeLines])
+  const lineQty = (l: Draft) => plannedUnits(l.counts) + (l.kitUnits ?? 0)
+  const units = useMemo(() => activeLines.reduce((n, l) => n + lineQty(l), 0), [activeLines])
   const bags = useMemo(() => activeLines.reduce((n, l) => n + bagCount(l.counts), 0), [activeLines])
   const ordersCovered = useMemo(
     () => activeLines.reduce((n, l) => n + (l.ordersCovered ?? 0), 0),
@@ -751,8 +841,14 @@ function OpenShell({
     }))
     try {
       const h = effectiveTopUp
-        ? await addHandoutLines(token, effectiveTopUp.id, payload, { allowReserved })
-        : await openHandout(token, { warehouseId, workerUserId: workerId, lines: payload, allowReserved })
+        ? await addHandoutLines(token, effectiveTopUp.id, payload, { allowReserved, packPlanMixed })
+        : await openHandout(token, {
+            warehouseId,
+            workerUserId: workerId,
+            lines: payload,
+            allowReserved,
+            packPlanMixed,
+          })
       toast.success(t('wmsHandout.open.done', { n: units, name: h.worker.name }))
       onDone(h)
       onClose()
@@ -788,6 +884,13 @@ function OpenShell({
           /* fall through */
         }
       }
+      const body = e instanceof ApiError && e.body && typeof e.body === 'object' ? (e.body as { messageCode?: string }) : null
+      if (body?.messageCode === 'handout.kitUnconfigured' || body?.messageCode === 'handout.kitNotPhysical') {
+        setError(errText(e, t('api.handout.kitNotPhysical')))
+        setKitConfigureLink(body.messageCode === 'handout.kitUnconfigured')
+        return
+      }
+      setKitConfigureLink(false)
       setError(errText(e, t('common.error')))
     } finally {
       setBusy(false)
@@ -1199,7 +1302,35 @@ function OpenShell({
                 </div>
               ) : null}
 
-              {mode === 'orders' && !topUp && !lines.length && waitingQ.isFetched ? (
+              {mode === 'orders' && !topUp && unconfigured.length ? (
+                <ul className="grid gap-2" data-testid="handout-open-unconfigured">
+                  {unconfigured.map((u) => (
+                    <li
+                      key={u.variantId ?? u.name}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-body-sm text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100"
+                    >
+                      <span>
+                        {t('ordersUi.flag.undefinedKit')} · {u.bags} × {u.name}
+                      </span>
+                      <Link className="font-medium underline-offset-2 hover:underline" to="/app/products?tab=packs&kits=todo">
+                        {t('wmsHandout.open.configureKit')}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              {mode === 'orders' && !topUp && kitHints.length ? (
+                <ul className="grid gap-1" data-testid="handout-open-kits">
+                  {kitHints.map((k) => (
+                    <li key={k.templateId} className="text-body-sm text-foreground">
+                      {t('wmsHandout.open.toAssemble', { n: k.parcels, name: k.name, composition: k.composition })}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              {mode === 'orders' && !topUp && !lines.length && !unconfigured.length && waitingQ.isFetched ? (
                 <EmptyState
                   icon={Package}
                   title={t('wmsHandout.open.emptyOrdersTitle')}
@@ -1306,6 +1437,9 @@ function OpenShell({
                                     })}
                                   </Badge>
                                 ))}
+                                {(l.kitUnits ?? 0) > 0 ? (
+                                  <Badge variant="info">{t('wmsHandout.open.kitUnits', { n: l.kitUnits ?? 0 })}</Badge>
+                                ) : null}
                             </div>
                           </div>
                           <div className="flex shrink-0 items-start gap-1">
@@ -1426,7 +1560,19 @@ function OpenShell({
               </ul>
             </section>
 
-            {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+            {error ? (
+              <ModalFieldHelp error>
+                {error}
+                {kitConfigureLink ? (
+                  <>
+                    {' '}
+                    <Link className="underline-offset-2 hover:underline" to="/app/products?tab=packs&kits=todo">
+                      {t('wmsHandout.open.configureKit')}
+                    </Link>
+                  </>
+                ) : null}
+              </ModalFieldHelp>
+            ) : null}
           </>
         )}
       </ModalBody>

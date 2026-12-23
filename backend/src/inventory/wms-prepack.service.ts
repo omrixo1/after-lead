@@ -859,17 +859,24 @@ export class WmsPrepackService implements OnModuleInit {
         createdAt: true,
         warehouseId: true,
         parcelWaitJson: true,
+        lines: true,
         boutiqueId: true,
         boutique: { select: { id: true, name: true, color: true } },
       },
       orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
       take: 200,
     })
-    type Missing = { templateId: string | null; name: string; qty: number }
+    type Missing = { templateId: string | null; name: string; qty: number; variantId?: string | null; reason?: string | null }
     const missingOf = (json: unknown): Missing[] =>
       Array.isArray(json)
         ? (json as Array<Partial<Missing>>)
-            .map((m) => ({ templateId: m.templateId ?? null, name: String(m.name ?? ''), qty: Math.trunc(Number(m.qty) || 0) }))
+            .map((m) => ({
+              templateId: m.templateId ?? null,
+              name: String(m.name ?? ''),
+              qty: Math.trunc(Number(m.qty) || 0),
+              variantId: m.variantId ?? null,
+              reason: m.reason ?? null,
+            }))
             .filter((m) => m.qty > 0 && m.name)
         : []
 
@@ -879,7 +886,15 @@ export class WmsPrepackService implements OnModuleInit {
     // Formats are company-wide (all brands of the same variant share one bag demand).
     const formats = new Map<
       string,
-      { templateId: string | null; name: string; bags: number; orderIds: Set<string>; oldestConfirmedAt: string | null }
+      {
+        templateId: string | null
+        name: string
+        bags: number
+        orderIds: Set<string>
+        oldestConfirmedAt: string | null
+        variantId: string | null
+        reason: string | null
+      }
     >()
     const items = orders.map((o) => {
       const merged = new Map<string, Missing>()
@@ -898,9 +913,12 @@ export class WmsPrepackService implements OnModuleInit {
           bags: 0,
           orderIds: new Set<string>(),
           oldestConfirmedAt: at,
+          variantId: m.variantId ?? null,
+          reason: m.reason ?? null,
         }
         cur.bags += m.qty
         cur.orderIds.add(o.id)
+        if (!cur.variantId && m.variantId) cur.variantId = m.variantId
         formats.set(key, cur)
       }
       return {
@@ -909,18 +927,76 @@ export class WmsPrepackService implements OnModuleInit {
         warehouseId: o.warehouseId,
         confirmedAt: at,
         missing,
+        lines: o.lines,
         boutique: o.boutique
           ? { id: o.boutique.id, name: o.boutique.name, color: o.boutique.color }
           : null,
       }
     })
 
+    // Unconfigured kits (no BundleComponent / kitPendingShopify) never silently skip: surface them even
+    // when parcelWaitJson omitted the line.
+    const lineVariantIds = [
+      ...new Set(
+        items.flatMap((o) =>
+          (Array.isArray(o.lines) ? (o.lines as Array<{ variantId?: string }>) : [])
+            .map((l) => l.variantId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ),
+    ]
+    const kitRows = lineVariantIds.length
+      ? await this.prisma.variant.findMany({
+          where: { tenantId, id: { in: lineVariantIds }, isQuantityOffer: false },
+          select: {
+            id: true,
+            title: true,
+            isBundle: true,
+            kitPendingShopify: true,
+            packTemplateId: true,
+            product: { select: { title: true } },
+            bundleComponents: { select: { id: true }, take: 1 },
+          },
+        })
+      : []
+    const unconfiguredKits = new Map(
+      kitRows
+        .filter((v) => (v.isBundle && v.bundleComponents.length === 0) || v.kitPendingShopify)
+        .map((v) => [v.id, displayProductTitle(v.product.title, v.title) || v.title || v.id] as const),
+    )
+    for (const o of items) {
+      const at = o.confirmedAt
+      const stored = Array.isArray(o.lines) ? (o.lines as Array<{ variantId?: string; quantity?: number; title?: string }>) : []
+      for (const line of stored) {
+        const vid = line.variantId
+        if (!vid || !unconfiguredKits.has(vid)) continue
+        const name = unconfiguredKits.get(vid)!
+        const qty = Math.max(1, Math.trunc(Number(line.quantity) || 1))
+        const key = `unconfigured:${vid}`
+        const cur = formats.get(key) ?? {
+          templateId: null,
+          name,
+          bags: 0,
+          orderIds: new Set<string>(),
+          oldestConfirmedAt: at,
+          variantId: vid,
+          reason: 'NO_TEMPLATE',
+        }
+        if (!cur.orderIds.has(o.id)) cur.bags += qty
+        cur.orderIds.add(o.id)
+        formats.set(key, cur)
+        if (!o.missing.some((m) => m.variantId === vid || (!m.templateId && m.name === name))) {
+          o.missing.push({ templateId: null, name, qty, variantId: vid, reason: 'NO_TEMPLATE' })
+        }
+      }
+    }
+
     // Loose units (onHand − reserved) of each format's product: what a packer can still turn into bags.
     const templateIds = [...formats.values()].map((f) => f.templateId).filter((x): x is string => Boolean(x))
     const templates = templateIds.length
       ? await this.prisma.wmsPackTemplate.findMany({
           where: { tenantId, id: { in: templateIds } },
-          select: { id: true, lines: { select: { variantId: true, qty: true } } },
+          select: { id: true, name: true, lines: { select: { variantId: true, qty: true } } },
         })
       : []
     const variantIds = [...new Set(templates.flatMap((t) => t.lines.map((l) => l.variantId)))]
@@ -966,11 +1042,14 @@ export class WmsPrepackService implements OnModuleInit {
     const rows = [...formats.values()].map((f) => {
       const t = f.templateId ? templateById.get(f.templateId) : null
       const line = t && t.lines.length === 1 ? t.lines[0]! : null
+      const kitLines = t && t.lines.length > 1 ? t.lines : null
+      const unconfigured = !t && (f.reason === 'NO_TEMPLATE' || !f.templateId)
       const label = line ? labels.get(line.variantId) : null
       const orderRefs = [...f.orderIds]
         .map((id) => orderById.get(id))
         .filter((o): o is (typeof items)[number] => Boolean(o))
         .map((o) => ({ id: o.id, externalNumber: o.externalNumber }))
+      const kind: 'single' | 'kit' | 'unconfigured' = unconfigured ? 'unconfigured' : kitLines ? 'kit' : 'single'
       return {
         templateId: f.templateId,
         name: f.name,
@@ -978,6 +1057,15 @@ export class WmsPrepackService implements OnModuleInit {
         oldestConfirmedAt: f.oldestConfirmedAt,
         orders: f.orderIds.size,
         orderRefs,
+        kind,
+        kitVariantId: unconfigured ? f.variantId : null,
+        lines: kitLines
+          ? kitLines.map((l) => ({
+              variantId: l.variantId,
+              qty: l.qty,
+              variant: labels.get(l.variantId) ?? null,
+            }))
+          : null,
         variantId: line?.variantId ?? null,
         productName: label?.title ?? f.name,
         productId: label?.productId ?? null,
@@ -1001,14 +1089,26 @@ export class WmsPrepackService implements OnModuleInit {
       )
       planByVariant.set(variantId, plan)
     }
+    const suggestionLines = new Map<string, number>()
+    const packPlanMixed: Array<{ templateId: string; parcels: number }> = []
+    for (const r of rows) {
+      if (r.kind === 'kit' && r.templateId && r.lines) {
+        packPlanMixed.push({ templateId: r.templateId, parcels: r.bags })
+        for (const l of r.lines) {
+          suggestionLines.set(l.variantId, (suggestionLines.get(l.variantId) ?? 0) + l.qty * r.bags)
+        }
+      } else if (r.kind === 'single' && r.variantId && r.unitsPerBag) {
+        suggestionLines.set(r.variantId, (suggestionLines.get(r.variantId) ?? 0) + r.unitsPerBag * r.bags)
+      }
+    }
     return {
-      orders: items,
+      orders: items.map(({ lines: _lines, ...o }) => o),
       formats: rows.map((r) => {
         const plan = r.variantId ? planByVariant.get(r.variantId) : null
         return {
           ...r,
           looseUnits: r.variantId ? (looseByVariant.get(r.variantId) ?? 0) : null,
-          packable: plan ? (plan.get(r.templateId ?? r.name) ?? 0) : null,
+          packable: r.kind === 'unconfigured' ? 0 : plan ? (plan.get(r.templateId ?? r.name) ?? 0) : null,
           packPlan: plan
             ? rows
                 .filter((x) => x.variantId === r.variantId && (plan.get(x.templateId ?? x.name) ?? 0) > 0)
@@ -1017,6 +1117,10 @@ export class WmsPrepackService implements OnModuleInit {
             : null,
         }
       }),
+      suggestion: {
+        lines: [...suggestionLines.entries()].map(([variantId, qty]) => ({ variantId, qty })),
+        packPlanMixed,
+      },
     }
   }
 
@@ -1654,7 +1758,7 @@ export class WmsPrepackService implements OnModuleInit {
     | {
         ok: false
         warehouseId: string | null
-        missing: Array<{ templateId: string | null; name: string; qty: number; reason?: string }>
+        missing: Array<{ templateId: string | null; name: string; qty: number; reason?: string; variantId?: string }>
         shortages: import('./inventory.types').StockShortage[]
         message?: string
       }
@@ -1678,7 +1782,7 @@ export class WmsPrepackService implements OnModuleInit {
     | {
         ok: false
         warehouseId: string | null
-        missing: Array<{ templateId: string | null; name: string; qty: number; reason?: string }>
+        missing: Array<{ templateId: string | null; name: string; qty: number; reason?: string; variantId?: string }>
         shortages: import('./inventory.types').StockShortage[]
         message?: string
       }
@@ -1693,6 +1797,7 @@ export class WmsPrepackService implements OnModuleInit {
           name: m.title,
           qty: m.qty,
           reason: 'NO_TEMPLATE',
+          variantId: m.variantId,
         })),
         shortages: demand.missingTemplates.map((m) => ({
           variantId: m.variantId,
