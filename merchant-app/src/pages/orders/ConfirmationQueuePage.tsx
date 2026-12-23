@@ -136,7 +136,7 @@ import {
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
-import { type ComputedOffer } from '@afterlead/shared'
+import { dateFormatter, type ComputedOffer } from '@afterlead/shared'
 import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
@@ -360,7 +360,7 @@ function playNewOrderChime() {
 function formatCallbackHint(iso: string | null | undefined): string | null {
   if (!iso) return null
   try {
-    return new Intl.DateTimeFormat(currentAppDateLocale(), {
+    return dateFormatter(currentAppDateLocale(), {
       timeZone: TUNIS_TIME_ZONE,
       hour: '2-digit',
       minute: '2-digit',
@@ -377,9 +377,9 @@ function formatOpeningTime(iso: string | null | undefined): string | null {
   try {
     const at = new Date(iso)
     const tz = TUNIS_TIME_ZONE
-    const dayKey = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d)
+    const dayKey = (d: Date) => dateFormatter('en-CA', { timeZone: tz }).format(d)
     const sameDay = dayKey(at) === dayKey(new Date())
-    return new Intl.DateTimeFormat(currentAppDateLocale(), {
+    return dateFormatter(currentAppDateLocale(), {
       timeZone: tz,
       ...(sameDay ? {} : { weekday: 'short' as const }),
       hour: '2-digit',
@@ -416,7 +416,7 @@ function timeAgo(iso: string): string {
 
 function formatHistoryDay(iso: string): string {
   try {
-    return new Intl.DateTimeFormat(currentAppDateLocale(), { timeZone: TUNIS_TIME_ZONE, day: '2-digit', month: 'short' }).format(
+    return dateFormatter(currentAppDateLocale(), { timeZone: TUNIS_TIME_ZONE, day: '2-digit', month: 'short' }).format(
       new Date(iso),
     )
   } catch {
@@ -426,7 +426,7 @@ function formatHistoryDay(iso: string): string {
 
 function formatHistoryWhen(iso: string): string {
   try {
-    return new Intl.DateTimeFormat(currentAppDateLocale(), {
+    return dateFormatter(currentAppDateLocale(), {
       timeZone: TUNIS_TIME_ZONE,
       day: '2-digit',
       month: 'short',

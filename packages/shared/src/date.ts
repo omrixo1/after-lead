@@ -1,3 +1,5 @@
+import { dateFormatter } from './intl-cache.js'
+
 export type AppLocale = 'fr' | 'en' | 'ar'
 
 export function localeTag(locale: AppLocale): string {
@@ -9,7 +11,7 @@ export function localeTag(locale: AppLocale): string {
 export function formatDateTime(iso: string | Date, locale: AppLocale = 'fr'): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso
   if (Number.isNaN(d.getTime())) return '—'
-  return new Intl.DateTimeFormat(localeTag(locale), {
+  return dateFormatter(localeTag(locale), {
     dateStyle: 'short',
     timeStyle: 'short',
   }).format(d)
@@ -18,7 +20,7 @@ export function formatDateTime(iso: string | Date, locale: AppLocale = 'fr'): st
 export function formatDate(iso: string | Date, locale: AppLocale = 'fr'): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso
   if (Number.isNaN(d.getTime())) return '—'
-  return new Intl.DateTimeFormat(localeTag(locale), { dateStyle: 'medium' }).format(d)
+  return dateFormatter(localeTag(locale), { dateStyle: 'medium' }).format(d)
 }
 
 export const DURATION_UNITS: Record<AppLocale, { min: string; h: string; d: string }> = {
@@ -31,7 +33,7 @@ export const DURATION_UNITS: Record<AppLocale, { min: string; h: string; d: stri
 export function formatTime(iso: string | Date, locale: AppLocale = 'fr'): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso
   if (Number.isNaN(d.getTime())) return '—'
-  return new Intl.DateTimeFormat(localeTag(locale), { timeStyle: 'short' }).format(d)
+  return dateFormatter(localeTag(locale), { timeStyle: 'short' }).format(d)
 }
 
 /**

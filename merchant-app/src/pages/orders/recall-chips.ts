@@ -1,3 +1,5 @@
+import { dateFormatter } from '@afterlead/shared'
+
 import type { RecallPreset } from '@/lib/confirmation-api'
 import { TUNIS_TIME_ZONE } from '@/lib/date-format'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
@@ -37,7 +39,7 @@ export function recallChipView(
   const label = (total: number) =>
     `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
   const tunis = (d: Date) => {
-    const parts = new Intl.DateTimeFormat('en-GB', {
+    const parts = dateFormatter('en-GB', {
       timeZone: TUNIS_TIME_ZONE,
       year: 'numeric',
       month: '2-digit',

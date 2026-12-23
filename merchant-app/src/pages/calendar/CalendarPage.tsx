@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatedTabs, SkeletonBar, toast } from '@afterlead/ui'
 import { ChevronLeft, ChevronRight, Filter, Search } from 'lucide-react'
+import { dateFormatter } from '@afterlead/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -310,6 +311,10 @@ export function CalendarPage() {
 
   const rawEvents = q.data?.events ?? []
 
+  const eventDays = useMemo(
+    () => new Set(rawEvents.map((e) => tunisDateKey(new Date(e.start)))),
+    [rawEvents],
+  )
   const events = useMemo(() => {
     let list =
       sources.length === 0
@@ -519,7 +524,7 @@ export function CalendarPage() {
       <MiniMonth
         cursor={cursor}
         selectedWeekStart={startOfTunisWeek(cursor)}
-        eventDays={new Set(rawEvents.map((e) => tunisDateKey(new Date(e.start))))}
+        eventDays={eventDays}
         onSelect={(d) => setCursor(d)}
         onMonthStep={(dir) => {
           const ms = startOfTunisMonth(cursor)
@@ -943,12 +948,12 @@ function MiniMonth({
   const weekStartKey = tunisDateKey(selectedWeekStart)
   const weekEndKey = tunisDateKey(addTunisDays(selectedWeekStart, 6))
   const today = tunisDateKey(new Date())
-  const title = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: CALENDAR_TZ }).format(
+  const title = dateFormatter(locale, { month: 'long', year: 'numeric', timeZone: CALENDAR_TZ }).format(
     cursor,
   )
   const dayLabelFmt = useMemo(
     () =>
-      new Intl.DateTimeFormat(locale, {
+      dateFormatter(locale, {
         weekday: 'long',
         day: 'numeric',
         month: 'long',
@@ -958,7 +963,7 @@ function MiniMonth({
     [locale],
   )
   const wd = Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
+    dateFormatter(locale, { weekday: 'short', timeZone: 'UTC' }).format(
       new Date(Date.UTC(2024, 0, 1 + i)),
     ),
   )
@@ -1068,7 +1073,7 @@ function TimeGrid({
   const nowKey = tunisDateKey(now)
   const dayDateFmt = useMemo(
     () =>
-      new Intl.DateTimeFormat(locale, {
+      dateFormatter(locale, {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -1076,6 +1081,17 @@ function TimeGrid({
       }),
     [locale],
   )
+
+  const eventsByDay = useMemo(() => {
+    const byDay = new Map<string, { allDay: CalendarEventDto[]; timed: CalendarEventDto[] }>()
+    for (const e of events) {
+      const key = tunisDateKey(new Date(e.start))
+      let bucket = byDay.get(key)
+      if (!bucket) byDay.set(key, (bucket = { allDay: [], timed: [] }))
+      ;(e.allDay ? bucket.allDay : bucket.timed).push(e)
+    }
+    return byDay
+  }, [events])
 
   const parseHm = (hm: string) => {
     const [h, m] = hm.split(':').map(Number)
@@ -1188,11 +1204,11 @@ function TimeGrid({
         const key = tunisDateKey(d)
         const closed = isClosedDay(d, callHours?.workDays)
         const isToday = key === nowKey
-        const dn = new Intl.DateTimeFormat(locale, {
+        const dn = dateFormatter(locale, {
           weekday: 'short',
           timeZone: CALENDAR_TZ,
         }).format(d)
-        const dd = new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: CALENDAR_TZ }).format(d)
+        const dd = dateFormatter(locale, { day: 'numeric', timeZone: CALENDAR_TZ }).format(d)
         return (
           <div
             key={key}
@@ -1209,7 +1225,7 @@ function TimeGrid({
       </div>
       {days.map((d) => {
         const key = tunisDateKey(d)
-        const allDay = events.filter((e) => e.allDay && tunisDateKey(new Date(e.start)) === key)
+        const allDay = eventsByDay.get(key)?.allDay ?? []
         return (
           <div
             key={`ad-${key}`}
@@ -1240,7 +1256,7 @@ function TimeGrid({
         {days.map((d) => {
           const key = tunisDateKey(d)
           const closed = isClosedDay(d, callHours?.workDays)
-          const dayEvents = events.filter((e) => !e.allDay && tunisDateKey(new Date(e.start)) === key)
+          const dayEvents = eventsByDay.get(key)?.timed ?? []
           const columns = overlapColumns(dayEvents)
           const showNow = key === nowKey && nowMin >= 0 && nowMin <= (GRID_END_H - GRID_START_H) * 60
           const nowTop = (nowMin / 60) * GRID_ROW_PX + 1
@@ -1449,7 +1465,7 @@ function MonthView({
           >
             {/* typography-ignore — calendar mockup */}
             <p className="mb-1 text-[11px] text-[color:var(--cal-ink3)]">
-              {new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: CALENDAR_TZ }).format(d)}
+              {dateFormatter(locale, { day: 'numeric', timeZone: CALENDAR_TZ }).format(d)}
             </p>
             <div className="flex flex-col gap-0.5">
               {shown.map((e, i) =>
@@ -1509,7 +1525,7 @@ function ListView({
         <section key={k}>
           {/* typography-ignore — calendar mockup */}
           <h3 className="mb-2 text-[14px] font-medium text-[color:var(--cal-ink)]">
-            {new Intl.DateTimeFormat(locale, {
+            {dateFormatter(locale, {
               weekday: 'long',
               day: 'numeric',
               month: 'long',

@@ -1,4 +1,4 @@
-import { formatMoney, formatMoneyCompact } from '@afterlead/shared'
+import { dateFormatter, formatMoney, formatMoneyCompact, numberFormatter } from '@afterlead/shared'
 
 /** Compact axis number: « 300 k » · « 1,2 M » · « 420 » (unit in the axis title). */
 export function formatChartCompact(
@@ -13,10 +13,10 @@ export function formatChartCompact(
   const abs = Math.abs(n)
   const locale = opts.locale ?? 'fr-TN'
   const fmt = (v: number) =>
-    new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(v)
+    numberFormatter(locale, { maximumFractionDigits: 1 }).format(v)
   if (abs >= 1_000_000) return `${fmt(n / 1_000_000)} M`
   if (abs >= 1_000) return `${fmt(n / 1_000)} k`
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n)
+  return numberFormatter(locale, { maximumFractionDigits: 0 }).format(n)
 }
 
 /** Full TND (3 decimals) for tooltips. */
@@ -25,7 +25,7 @@ export function formatChartMoneyFull(value: number): string {
 }
 
 export function formatChartCount(value: number, locale = 'fr-TN'): string {
-  return new Intl.NumberFormat(locale).format(Number.isFinite(value) ? value : 0)
+  return numberFormatter(locale).format(Number.isFinite(value) ? value : 0)
 }
 
 /**
@@ -43,14 +43,14 @@ export function formatChartXLabel(
   const rangeDays = opts.rangeDays ?? 30
   const withTime = opts.withTime ?? rangeDays <= 2
   if (withTime) {
-    return new Intl.DateTimeFormat(locale, {
+    return dateFormatter(locale, {
       day: 'numeric',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
     }).format(d)
   }
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(d)
+  return dateFormatter(locale, { day: 'numeric', month: 'short' }).format(d)
 }
 
 /** Tooltip header date. */
@@ -58,7 +58,7 @@ export function formatChartTooltipDate(day: string, locale = 'fr-TN'): string {
   const raw = day.includes('T') ? day : `${day}T12:00:00`
   const d = new Date(raw)
   if (Number.isNaN(d.getTime())) return day
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormatter(locale, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -113,7 +113,7 @@ export function formatSparkBucketDate(
   const d = new Date(raw)
   if (Number.isNaN(d.getTime())) return day
   if (aggregate === 'month') {
-    return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(d)
+    return dateFormatter(locale, { month: 'long', year: 'numeric' }).format(d)
   }
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(d)
+  return dateFormatter(locale, { day: 'numeric', month: 'short' }).format(d)
 }

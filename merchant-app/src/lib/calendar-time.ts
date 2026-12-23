@@ -1,25 +1,18 @@
 /* i18n-ignore-file — timezone IANA id + date math helpers, not UI copy. */
 /** Africa/Tunis calendar helpers (Mon-first weeks). */
+import { dateFormatter } from '@afterlead/shared'
 
 export const CALENDAR_TZ = 'Africa/Tunis'
 
+/** Tunisia has no DST (UTC+1 all year, as `tunisMidnight` assumes): plain arithmetic, no `Intl`. */
 export function tunisParts(d: Date): { y: number; m: number; day: number; h: number; min: number } {
-  const fmt = new Intl.DateTimeFormat('en-GB', {
-    timeZone: CALENDAR_TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-  const parts = Object.fromEntries(fmt.formatToParts(d).map((p) => [p.type, p.value]))
+  const local = new Date(d.getTime() + 3_600_000)
   return {
-    y: Number(parts.year),
-    m: Number(parts.month),
-    day: Number(parts.day),
-    h: Number(parts.hour === '24' ? '0' : parts.hour),
-    min: Number(parts.minute),
+    y: local.getUTCFullYear(),
+    m: local.getUTCMonth() + 1,
+    day: local.getUTCDate(),
+    h: local.getUTCHours(),
+    min: local.getUTCMinutes(),
   }
 }
 
@@ -47,11 +40,8 @@ export function addTunisDays(d: Date, n: number): Date {
 /** Monday 00:00 Tunis of the week containing d. */
 export function startOfTunisWeek(d: Date): Date {
   const start = startOfTunisDay(d)
-  // getUTCDay after our midnight encoding: use formatter weekday
-  const wd = new Intl.DateTimeFormat('en-US', { timeZone: CALENDAR_TZ, weekday: 'short' }).format(start)
-  const map: Record<string, number> = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }
-  const offset = map[wd] ?? 0
-  return addTunisDays(start, -offset)
+  const weekday = new Date(start.getTime() + 3_600_000).getUTCDay()
+  return addTunisDays(start, -((weekday + 6) % 7))
 }
 
 export function startOfTunisMonth(d: Date): Date {
@@ -67,9 +57,9 @@ export function daysInTunisMonth(d: Date): number {
 export function formatRangeLabel(from: Date, to: Date, locale: string): string {
   const a = tunisParts(from)
   const b = tunisParts(to)
-  const monthFmt = new Intl.DateTimeFormat(locale, { timeZone: CALENDAR_TZ, month: 'long' })
+  const monthFmt = dateFormatter(locale, { timeZone: CALENDAR_TZ, month: 'long' })
   if (a.y === b.y && a.m === b.m && a.day === b.day) {
-    return new Intl.DateTimeFormat(locale, {
+    return dateFormatter(locale, {
       timeZone: CALENDAR_TZ,
       weekday: 'long',
       day: 'numeric',
@@ -80,7 +70,7 @@ export function formatRangeLabel(from: Date, to: Date, locale: string): string {
   if (a.y === b.y && a.m === b.m) {
     return `${a.day} – ${b.day} ${monthFmt.format(from)} ${a.y}`
   }
-  const full = new Intl.DateTimeFormat(locale, {
+  const full = dateFormatter(locale, {
     timeZone: CALENDAR_TZ,
     day: 'numeric',
     month: 'long',
@@ -103,7 +93,7 @@ export function isoWeekNumber(d: Date): number {
 export const GRID_ROW_PX = 58
 
 export function formatTimeHm(d: Date, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormatter(locale, {
     timeZone: CALENDAR_TZ,
     hour: '2-digit',
     minute: '2-digit',

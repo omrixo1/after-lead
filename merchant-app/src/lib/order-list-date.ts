@@ -1,14 +1,16 @@
+import { dateFormatter } from '@afterlead/shared'
+
 import { currentAppDateLocale, TUNIS_TIME_ZONE } from '@/lib/date-format'
 import type { MessageKey } from '@/lib/i18n'
 
 type ListDateT = (key: MessageKey, params?: Record<string, string | number>) => string
 
 function tunisDayKey(d: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: TUNIS_TIME_ZONE }).format(d)
+  return dateFormatter('en-CA', { timeZone: TUNIS_TIME_ZONE }).format(d)
 }
 
 function formatListTime(iso: string): string {
-  return new Intl.DateTimeFormat(currentAppDateLocale(), {
+  return dateFormatter(currentAppDateLocale(), {
     timeZone: TUNIS_TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
@@ -28,7 +30,7 @@ export function formatOrderListDate(iso: string, t: ListDateT): string {
     const yesterday = new Date(now)
     yesterday.setDate(yesterday.getDate() - 1)
     if (atDay === tunisDayKey(yesterday)) return t('ordersUi.list.dateYesterdayAt', { time })
-    const date = new Intl.DateTimeFormat(currentAppDateLocale(), {
+    const date = dateFormatter(currentAppDateLocale(), {
       timeZone: TUNIS_TIME_ZONE,
       day: 'numeric',
       month: 'short',
