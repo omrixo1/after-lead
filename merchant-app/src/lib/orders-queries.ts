@@ -24,6 +24,7 @@ import {
   consumeAppliedEcho,
   dropPendingArrivals,
 } from '@/lib/orders-live'
+import { patchDashboardKpis, scheduleDashboardRefresh } from '@/lib/dashboard-live'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import { refetchIfRestored } from '@/lib/query-persist'
 import { storageGet, storageSet } from '@/lib/storage'
@@ -204,6 +205,7 @@ export async function patchOrderInListCaches(
   eventType: 'orders.created' | 'orders.updated',
   meta?: { status?: string; fromStatus?: string },
 ) {
+  const eventAt = Date.now()
   // Echo of a change made from this screen: rows and counts have already moved.
   const echo = eventType === 'orders.updated' && consumeAppliedEcho(orderId, meta?.status as OrderStatusApi | undefined)
   let item: OrderListItem
@@ -259,15 +261,19 @@ export async function patchOrderInListCaches(
     queryClient.setQueryData(query.queryKey, { ...prev, items })
   }
 
-  if (!echo && moved) applyRemoteCountsMove(queryClient, scope, eventType === 'orders.created' ? null : from, item.status)
+  if (!echo && moved) {
+    const previous = eventType === 'orders.created' ? null : from
+    applyRemoteCountsMove(queryClient, scope, previous, item.status)
+    patchDashboardKpis(queryClient, scope, { order: item, from: previous, eventAt })
+  }
   scheduleCountsRefresh(queryClient, scope)
   scheduleWmsTeamRefresh(queryClient, scope)
 }
 
 const WMS_TEAM_REFRESH_MS = 10_000
 let wmsTeamRefreshTimer: ReturnType<typeof setTimeout> | null = null
-/** Server recount after a burst of changes: debounced 2 s, but never later than 6 s after the first one. */
-const COUNTS_REFRESH_MS = 2_000
+/** Server recount after a burst of changes: debounced 1 s, but never later than 6 s after the first one. */
+const COUNTS_REFRESH_MS = 1_000
 const COUNTS_REFRESH_MAX_MS = 6_000
 let countsRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let countsBurstStartedAt = 0
@@ -378,6 +384,7 @@ export function useOrdersSse(
       if (isApiDown()) return
       const s = scopeRef.current
       if (!s) return
+      scheduleDashboardRefresh(queryClient, s)
       if (countsOnly || softKeys?.length) {
         if (countsOnly) scheduleCountsRefresh(queryClient, s)
         if (softKeys?.length) {
@@ -456,7 +463,8 @@ export function useOrdersSse(
             stopPoll()
             const s = scopeRef.current
             const t = getStoredToken() ?? tokenRef.current
-            if (!s || countsOnly || !t) {
+            if (s) scheduleDashboardRefresh(queryClient, s)
+            if (!s || countsOnly || !t || type === 'orders.deleted') {
               softRefresh()
               return
             }

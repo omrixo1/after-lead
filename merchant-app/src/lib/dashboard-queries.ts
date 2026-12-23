@@ -7,9 +7,13 @@ import {
   type DashboardQuery,
 } from '@/lib/dashboard-api'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
+import { refetchIfRestored } from '@/lib/query-persist'
 import { useStoreScope } from '@/lib/use-store-scope'
 
 export const DASHBOARD_STALE_MS = 30_000
+
+/** Figures painted from disk refetch at once; otherwise the usual « stale » rule. */
+const refetchRestoredOrStale = (query: { state: { dataUpdatedAt: number } }) => refetchIfRestored(query) || true
 
 /** Accueil filters before the user touches anything (30 days, created date, everyone, all shops). */
 export const HOME_DEFAULT_DASH_FILTERS: DashboardQuery = {
@@ -57,7 +61,7 @@ export function useDashboardAttentionQuery(
     ...attentionOptions(token, scope, { ...baseFilters, boutiqueId }),
     enabled: Boolean(token && scope),
     placeholderData: keepPreviousData,
-    refetchOnMount: true,
+    refetchOnMount: refetchRestoredOrStale,
     refetchOnWindowFocus: false,
   })
 }
@@ -72,7 +76,7 @@ export function useDashboardOverviewQuery(
     ...overviewOptions(token, scope, { ...baseFilters, boutiqueId }),
     enabled: Boolean(token && scope),
     placeholderData: keepPreviousData,
-    refetchOnMount: true,
+    refetchOnMount: refetchRestoredOrStale,
     refetchOnWindowFocus: false,
   })
 }

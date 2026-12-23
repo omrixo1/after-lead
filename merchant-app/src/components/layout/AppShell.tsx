@@ -95,6 +95,7 @@ import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
 import { flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery, useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
+import { refetchIfRestored } from '@/lib/query-persist'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { HR_MODULE_ENABLED } from '@/lib/hr-features'
@@ -489,6 +490,7 @@ export function AppShell() {
     queryFn: () => fetchExpeditionNavBadge(token!, storeId),
     enabled: Boolean(token && queryScope && canExpeditionBadge),
     staleTime: 15_000,
+    refetchOnMount: (q) => refetchIfRestored(q) || true,
     refetchOnWindowFocus: true,
   })
   const confirmBadgeQ = useQuery({
@@ -500,6 +502,7 @@ export function AppShell() {
     staleTime: 60_000,
     refetchInterval: pollWhileApiUp(60_000),
     refetchIntervalInBackground: false,
+    refetchOnMount: (q) => refetchIfRestored(q) || true,
     refetchOnWindowFocus: true,
   })
   // Badges follow order changes from ANY page: recount + expedition/confirm badges only (never station/index storms).

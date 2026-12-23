@@ -35,11 +35,11 @@ const PAGE_LOADED_AT = Date.now()
 
 /**
  * `refetchOnMount` for queries that skip remount refetches: data restored from disk (older than
- * this page load) is shown at once, then refreshed in place on first mount.
+ * this page load) is shown at once, then refreshed in place on first mount, however recent it is.
  */
-export function refetchIfRestored(query: { state: { dataUpdatedAt: number } }): boolean {
+export function refetchIfRestored(query: { state: { dataUpdatedAt: number } }): 'always' | false {
   const at = query.state.dataUpdatedAt
-  return at > 0 && at < PAGE_LOADED_AT
+  return at > 0 && at < PAGE_LOADED_AT ? 'always' : false
 }
 
 export function persistScopeKey(scope: QueryScope) {

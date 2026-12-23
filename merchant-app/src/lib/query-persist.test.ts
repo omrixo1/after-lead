@@ -53,7 +53,7 @@ describe('query persist filter', () => {
 
   it('refetches on mount only data restored from before this page load', () => {
     expect(refetchIfRestored({ state: { dataUpdatedAt: 0 } })).toBe(false)
-    expect(refetchIfRestored({ state: { dataUpdatedAt: Date.now() - 60 * 60_000 } })).toBe(true)
+    expect(refetchIfRestored({ state: { dataUpdatedAt: Date.now() - 60 * 60_000 } })).toBe('always')
     expect(refetchIfRestored({ state: { dataUpdatedAt: Date.now() + 1 } })).toBe(false)
   })
 

@@ -672,7 +672,7 @@ export function deleteOrder(token: string, id: string, expectedStatus?: OrderSta
   return apiFetch<{ ok: boolean }>(`/orders/${id}${qs}`, { method: 'DELETE', token })
 }
 
-/** SSE Commandes — events orders.created / orders.updated. */
+/** SSE Commandes — events orders.created / orders.updated / orders.deleted. */
 export function openOrdersStream(
   token: string,
   handlers: {
@@ -713,7 +713,7 @@ export function openOrdersStream(
         }
         if (
           line.startsWith('data:') &&
-          (eventName === 'orders.created' || eventName === 'orders.updated')
+          (eventName === 'orders.created' || eventName === 'orders.updated' || eventName === 'orders.deleted')
         ) {
           try {
             const data = JSON.parse(line.slice(5).trim()) as {

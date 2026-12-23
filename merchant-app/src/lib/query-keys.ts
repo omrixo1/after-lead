@@ -146,6 +146,7 @@ export const queryKeys = {
       ['confirmation', ...scopePrefix(scope), 'upsellMe', params] as const,
   },
   dashboard: {
+    all: (scope: QueryScope) => ['dashboard', ...scopePrefix(scope)] as const,
     overview: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['dashboard', ...scopePrefix(scope), 'overview', filters] as const,
     attention: (scope: QueryScope, filters: Record<string, unknown>) =>

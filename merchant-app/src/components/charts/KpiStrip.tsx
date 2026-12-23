@@ -161,6 +161,8 @@ function KpiStripView({
           return (
             <Comp
               key={item.key}
+              data-kpi={item.key}
+              data-kpi-value={loading || typeof item.value === 'object' ? undefined : item.value}
               type={item.onClick ? 'button' : undefined}
               onClick={item.onClick}
               aria-pressed={item.onClick ? item.active : undefined}
