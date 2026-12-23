@@ -813,7 +813,9 @@ export function AppShell() {
         settingsRail={settingsChrome.settingsRail}
         settingsNavOpen={layoutMode !== 'phone' && settingsChrome.showSettingsNav}
         settingsNav={
-          settingsChrome.showSettingsNav ? <SettingsNav leaving={settingsChrome.leaving} /> : null
+          settingsChrome.showSettingsNav ? (
+            <SettingsNav leaving={settingsChrome.leaving} enter={settingsChrome.navEnter} />
+          ) : null
         }
         sidebar={
           layoutMode === 'phone' ? undefined : (
@@ -838,6 +840,7 @@ export function AppShell() {
         {layoutMode === 'phone' && settingsChrome.showSettingsNav ? (
           <SettingsNav
             leaving={settingsChrome.leaving}
+            enter={settingsChrome.navEnter}
             className="h-auto max-h-[min(50vh,420px)] w-full border-b border-[var(--sidebar-border)]"
           />
         ) : null}

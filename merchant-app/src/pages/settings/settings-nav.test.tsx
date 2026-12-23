@@ -6,6 +6,7 @@ import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-r
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthContext, type AuthContextValue } from '@/auth/auth-context'
+import { SETTINGS_NAV_ENTER_MS, useSettingsChrome } from '@/components/layout/use-settings-chrome'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   resetSettingsNavMountCount,
@@ -64,6 +65,20 @@ function Providers({ children }: { children: ReactNode }) {
   )
 }
 
+/** Same wiring as AppShell: the persistent layout decides when the nav plays its entrance. */
+function PersistentShell() {
+  const chrome = useSettingsChrome(useLocation().pathname)
+  return (
+    <>
+      {chrome.showSettingsNav ? <SettingsNav leaving={chrome.leaving} enter={chrome.navEnter} /> : null}
+      <Outlet />
+    </>
+  )
+}
+
+/** Elements the CSS rule `.settings-nav-enter .settings-nav-stagger` would animate (settings-nav-in). */
+const enterAnimations = () => host.querySelectorAll('.settings-nav-enter .settings-nav-stagger').length
+
 function StockRulesStub() {
   return (
     <section id="sell-without-stock">
@@ -117,7 +132,7 @@ function settingsRouter(initial: string[]) {
         element: (
           <Providers>
             <PathProbe />
-            <Outlet />
+            <PersistentShell />
           </Providers>
         ),
         children: [
@@ -125,12 +140,7 @@ function settingsRouter(initial: string[]) {
           { path: 'orders', element: <div data-testid="orders">orders</div> },
           {
             path: 'settings',
-            element: (
-              <>
-                <SettingsNav />
-                <SettingsLayout />
-              </>
-            ),
+            element: <SettingsLayout />,
             children: [
               { path: 'compte', element: <div>compte</div> },
               { path: 'entreprise', element: <div>entreprise</div> },
@@ -184,6 +194,47 @@ describe('settings nav — Shopify chrome', () => {
       expect(host.querySelector('[data-testid="settings-nav"]')).toBe(nav)
     }
     expect(settingsNavMountCount).toBe(1)
+  })
+
+  it('plays the entrance only when coming from outside settings', async () => {
+    const router = settingsRouter(['/app/orders'])
+    await renderRouter(router)
+    const go = async (path: string) => {
+      await act(async () => {
+        await router.navigate(path)
+      })
+    }
+
+    await go('/app/settings/compte')
+    expect(enterAnimations()).toBeGreaterThan(0)
+    const nav = host.querySelector('[data-testid="settings-nav"]')!
+
+    let replays = 0
+    const observer = new MutationObserver(() => {
+      if (nav.classList.contains('settings-nav-enter')) replays += 1
+    })
+    observer.observe(nav, { attributes: true, attributeFilter: ['class'] })
+    for (const path of ['/app/settings/entreprise', '/app/settings/equipe', '/app/settings/livraison']) {
+      await go(path)
+      expect(enterAnimations(), path).toBe(0)
+    }
+    observer.disconnect()
+    expect(replays).toBe(0)
+    expect(host.querySelector('[data-testid="settings-nav"]')).toBe(nav)
+
+    await go('/app/orders')
+    await go('/app/settings/compte')
+    expect(enterAnimations()).toBeGreaterThan(0)
+  })
+
+  it('plays on first load of a settings URL, then drops the class once finished', async () => {
+    const router = settingsRouter(['/app/settings/compte'])
+    await renderRouter(router)
+    expect(enterAnimations()).toBeGreaterThan(0)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, SETTINGS_NAV_ENTER_MS))
+    })
+    expect(enterAnimations()).toBe(0)
   })
 
   it('back returns to the previous non-settings route', async () => {

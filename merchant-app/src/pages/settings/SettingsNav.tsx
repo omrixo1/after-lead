@@ -85,9 +85,12 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 
 export function SettingsNav({
   leaving = false,
+  enter = false,
   className,
 }: {
   leaving?: boolean
+  /** Play the staggered entrance (only when coming from outside settings). */
+  enter?: boolean
   className?: string
 }) {
   const { t } = useI18n()
@@ -208,7 +211,7 @@ export function SettingsNav({
       data-settings-nav-mounts={settingsNavMountCount}
       className={cn(
         settingsNavSx.panel,
-        leaving ? 'settings-nav-leave' : 'settings-nav-enter',
+        leaving ? 'settings-nav-leave' : enter && 'settings-nav-enter',
         className,
       )}
     >
