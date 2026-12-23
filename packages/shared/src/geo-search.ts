@@ -63,6 +63,26 @@ let index: Entry[] | null = null
 /** Every gouvernorat, délégation and localité of the reference data (built once, kept in memory). */
 export function geoIndex(): Entry[] {
   if (index) return index
+  const build = buildGeoIndex()
+  let step = build.next()
+  while (!step.done) step = build.next()
+  return step.value
+}
+
+/** Same index, built in short slices so the page keeps painting (about 8 ms of work, then yield). */
+export async function prepareGeoIndex(): Promise<void> {
+  const build = buildGeoIndex()
+  let sliceEnd = Date.now() + 8
+  // A synchronous search meanwhile builds the index itself: stop as soon as it exists.
+  while (!index && !build.next().done) {
+    if (Date.now() < sliceEnd) continue
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    sliceEnd = Date.now() + 8
+  }
+}
+
+/** Yields after each délégation; sets and returns the index at the end. */
+function* buildGeoIndex(): Generator<void, Entry[]> {
   const out: Entry[] = []
   const add = (place: GeoPlace, name: string, ar: string | null, ctxNames: Array<string | null>) => {
     const names = [...nameToks(name), ...nameToks(ar)]
@@ -100,6 +120,7 @@ export function geoIndex(): Entry[] {
           [del, delAr, gov, governorateAr],
         )
       }
+      yield
     }
   }
   index = out

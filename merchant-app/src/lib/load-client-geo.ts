@@ -26,8 +26,8 @@ export function getClientGeoSync(): ClientGeo | null {
 export function loadClientGeo(): Promise<ClientGeo> {
   if (cached) return Promise.resolve(cached)
   if (!pending) {
-    pending = import('./client-geo-bundle').then((m) => {
-      m.geoIndex()
+    pending = import('./client-geo-bundle').then(async (m) => {
+      await m.prepareGeoIndex()
       cached = {
         searchGeo: m.searchGeo,
         searchDelegations: m.searchDelegations,
