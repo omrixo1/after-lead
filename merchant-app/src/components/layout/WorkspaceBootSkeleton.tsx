@@ -57,7 +57,7 @@ export function WorkspaceBootSkeleton({
         collapsed={collapsed}
         settingsRail={settingsBoot}
         settingsNavOpen={settingsBoot}
-        settingsNav={settingsBoot ? <SettingsNavSkeleton /> : null}
+        settingsNav={settingsBoot ? <SettingsNavSkeleton companyName={name} logo={logo} /> : null}
         sidebar={
           <div className={cn('boot-shell flex h-full min-h-0 flex-col', collapsed && 'items-center')} aria-hidden>
             <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'px-[8px]')}>

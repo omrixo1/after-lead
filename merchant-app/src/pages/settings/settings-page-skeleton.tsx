@@ -1,26 +1,28 @@
 import { Skeleton, SkeletonForm, SkeletonTable, skeletonRootClass } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
+import { settingsReturnPath } from '@/lib/settings-return'
+import { expectedSettingsNavRows, readSettingsNavShape } from '@/pages/settings/settings-nav-memory'
+import { SettingsNavHeader, SettingsNavListSkeleton } from '@/pages/settings/settings-nav-shell'
 import { settingsNavSx } from '@/pages/settings/settings-nav-sx'
 
-const NAV_SKELETON_WIDTHS = [72, 96, 80, 108, 88, 76, 92, 84]
-
-/** Dark settings nav chrome — same tokens as the live panel, so cold boot never flashes white. */
-export function SettingsNavSkeleton() {
+/**
+ * Boot-time settings nav (before the app renders): the real header, filled with what this device
+ * last showed, and one static bar per entry.
+ */
+export function SettingsNavSkeleton({ companyName, logo }: { companyName?: string; logo?: string | null }) {
+  const { t } = useI18n()
+  const last = readSettingsNavShape()
   return (
-    <div className={settingsNavSx.panel} aria-hidden data-testid="settings-nav-skeleton">
-      <div className="flex flex-col gap-2 px-4">
-        <span className="block h-2 w-20 rounded-full bg-[rgba(255,255,255,0.12)]" />
-        <span className="block h-7 w-full rounded-[8px] border border-[var(--sidebar-border)] bg-[rgba(255,255,255,0.06)]" />
-        <span className="mt-1 block h-8 w-full rounded-[8px] bg-[rgba(255,255,255,0.1)]" />
-      </div>
-      <div className="mt-3 flex flex-col gap-[2px] px-4">
-        {NAV_SKELETON_WIDTHS.map((width) => (
-          <span
-            key={width}
-            className="block h-2 rounded-full bg-[rgba(255,255,255,0.12)]"
-            style={{ width }}
-          />
-        ))}
+    <div className={settingsNavSx.panel} data-testid="settings-nav-skeleton">
+      <SettingsNavHeader
+        onBack={() => window.location.assign(settingsReturnPath())}
+        inputProps={{ readOnly: true }}
+        companyName={companyName || last?.companyName || t('settings.nav.companyAria')}
+        domain={last?.domain}
+        logo={logo || last?.logo}
+      />
+      <div className="mt-[12px] min-h-0 flex-1 overflow-hidden px-[16px]">
+        <SettingsNavListSkeleton rows={expectedSettingsNavRows(null)} />
       </div>
     </div>
   )

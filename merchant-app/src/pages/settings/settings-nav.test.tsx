@@ -206,6 +206,10 @@ describe('settings nav — Shopify chrome', () => {
     }
 
     await go('/app/settings/compte')
+    // Permissions are not cached on the first entry: bars first, then the stagger.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
     expect(enterAnimations()).toBeGreaterThan(0)
     const nav = host.querySelector('[data-testid="settings-nav"]')!
 
@@ -235,6 +239,36 @@ describe('settings nav — Shopify chrome', () => {
       await new Promise((r) => setTimeout(r, SETTINGS_NAV_ENTER_MS))
     })
     expect(enterAnimations()).toBe(0)
+  })
+
+  it('skeleton: real header, one 28px row per entry on the same grid, then the stagger', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const respond = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/team/my-access')) await gate
+      return respond(input, init)
+    }))
+    const router = settingsRouter(['/app/settings/compte'])
+    await renderRouter(router)
+
+    expect(host.querySelector('[aria-label="Retour depuis Réglages"]')).not.toBeNull()
+    expect(host.querySelector('input[aria-label="Rechercher un réglage"]')).not.toBeNull()
+    const bars = [...host.querySelectorAll('[data-testid="settings-nav-skeleton-row"]')]
+    expect(host.querySelectorAll('[data-testid="settings-nav-item"]')).toHaveLength(0)
+    expect(bars.every((row) => row.classList.contains('h-[28px]'))).toBe(true)
+    expect(bars[0]!.parentElement!.className).toContain('gap-[2px]')
+    expect(host.querySelector('[data-testid="settings-nav-list-skeleton"] .animate-pulse')).toBeNull()
+
+    await act(async () => {
+      release()
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    const items = [...host.querySelectorAll('[data-testid="settings-nav-item"]')]
+    expect(host.querySelector('[data-testid="settings-nav-skeleton-row"]')).toBeNull()
+    expect(items).toHaveLength(bars.length)
+    expect(items.every((item) => item.classList.contains('h-[28px]'))).toBe(true)
+    expect(enterAnimations()).toBe(items.length)
   })
 
   it('back returns to the previous non-settings route', async () => {
@@ -282,17 +316,15 @@ describe('settings nav — Shopify chrome', () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
   })
 
-  it('reduced-motion snapshot: settings nav uses opacity-only motion', () => {
+  it('reduced-motion snapshot: settings nav uses opacity-only motion', async () => {
     document.documentElement.dataset.motion = 'reduced'
     const router = settingsRouter(['/app/settings/compte'])
-    act(() => {
-      root.render(<RouterProvider router={router} />)
-    })
+    await renderRouter(router)
     const nav = host.querySelector('[data-testid="settings-nav"]')
     expect(nav).not.toBeNull()
     expect({
       motion: document.documentElement.dataset.motion,
-      enter: nav?.classList.contains('settings-nav-enter'),
+      enter: enterAnimations() > 0,
       stagger: nav?.querySelector('.settings-nav-stagger') != null,
       reducedRule: '100ms opacity, no translate/blur/stagger',
     }).toMatchSnapshot()

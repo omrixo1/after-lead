@@ -65,6 +65,15 @@ const roleRefSchema = z.object({
   name: z.string(),
 })
 
+const settingsNavShapeSchema = z.object({
+  userId: z.string(),
+  tenantId: z.string(),
+  rows: z.number(),
+  companyName: z.string(),
+  domain: z.string(),
+  logo: z.string().nullable(),
+})
+
 /** Slim cached user — no email / phone (token-storage migration). */
 const authUserSchema = z
   .object({
@@ -195,6 +204,13 @@ function entry<T>(def: StorageEntry<T>): StorageEntry<T> {
 }
 
 export const STORAGE_REGISTRY = {
+  settingsNavShape: entry({
+    name: 'settingsNavShape',
+    version: 1,
+    backend: 'local',
+    scope: 'device',
+    schema: settingsNavShapeSchema,
+  }),
   authUser: entry({
     name: 'authUser',
     version: 1,

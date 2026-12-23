@@ -1,12 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Building2,
-  ChevronLeft,
   ClipboardCheck,
   GitBranch,
   Package,
   ScrollText,
-  Search,
   Sparkles,
   Store,
   Truck,
@@ -16,10 +14,10 @@ import {
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type KeyboardEvent } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
-import { initialsOf, Input } from '@afterlead/ui'
 import { usableLogoUrl } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
+import { SETTINGS_NAV_ENTER_MS } from '@/components/layout/use-settings-chrome'
 import { fetchCompany } from '@/lib/company-api'
 import { useChannelOptionsQuery } from '@/lib/config-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -39,6 +37,8 @@ import {
   isSettingsItemReadOnly,
   visibleSettingsNav,
 } from '@/pages/settings/settings-nav-access'
+import { expectedSettingsNavRows, rememberSettingsNavShape } from '@/pages/settings/settings-nav-memory'
+import { SettingsNavHeader, SettingsNavListSkeleton } from '@/pages/settings/settings-nav-shell'
 import { settingsNavSx } from '@/pages/settings/settings-nav-sx'
 
 type SettingsIcon = ComponentType<{ className?: string; strokeWidth?: number }>
@@ -97,7 +97,8 @@ export function SettingsNav({
   const { user, token } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const { access, can } = useMyAccess(token)
+  const { access, loaded, can } = useMyAccess(token)
+  const restoring = useIsRestoring()
   const scope = useQueryScope()
   const queryClient = useQueryClient()
   const [query, setQuery] = useState('')
@@ -108,6 +109,21 @@ export function SettingsNav({
   useEffect(() => {
     settingsNavMountCount += 1
   }, [])
+
+  // Once bars were shown, only the list enters (the header is already on screen).
+  const [skeletonShown, setSkeletonShown] = useState(false)
+  const [revealDone, setRevealDone] = useState(false)
+  if (!loaded && !restoring && !skeletonShown) setSkeletonShown(true)
+  const [revealPath, setRevealPath] = useState<string | null>(null)
+  if (skeletonShown && loaded && revealPath === null) setRevealPath(location.pathname)
+  // Navigating on ends the entrance, so nothing can replay it.
+  const revealing = revealPath !== null && !revealDone && location.pathname.startsWith(revealPath)
+  if (revealPath !== null && !revealDone && !revealing) setRevealDone(true)
+  useEffect(() => {
+    if (!revealing) return
+    const id = window.setTimeout(() => setRevealDone(true), SETTINGS_NAV_ENTER_MS)
+    return () => window.clearTimeout(id)
+  }, [revealing])
 
   const settingsAccess = useMemo(
     () => ({
@@ -205,62 +221,39 @@ export function SettingsNav({
   const domain = shopDomain.replace(/^https?:\/\//, '')
   const logo = usableLogoUrl(companyQ.data?.logo) || usableLogoUrl(user?.tenantLogo)
 
+  const userId = user?.id
+  const tenantId = user?.tenantId
+  const rows = visible.length
+  useEffect(() => {
+    if (!loaded || !userId || !tenantId) return
+    rememberSettingsNavShape({ userId, tenantId, rows, companyName, domain, logo: logo ?? null })
+  }, [loaded, userId, tenantId, rows, companyName, domain, logo])
+
   return (
     <aside
       data-testid="settings-nav"
       data-settings-nav-mounts={settingsNavMountCount}
       className={cn(
         settingsNavSx.panel,
-        leaving ? 'settings-nav-leave' : enter && 'settings-nav-enter',
+        leaving ? 'settings-nav-leave' : enter && !skeletonShown && 'settings-nav-enter',
         className,
       )}
     >
-      <div className="settings-nav-stagger flex flex-col gap-[8px] px-[16px]" style={{ '--i': 0 } as CSSProperties}>
-        <button
-          type="button"
-          aria-label={t('settings.nav.backAria')}
-          onClick={goBack}
-          className={settingsNavSx.back}
-        >
-          <ChevronLeft className={cn(settingsNavSx.icon, 'rtl:rotate-180')} strokeWidth={1.75} aria-hidden />
-          <span>{t('settings.nav.back')}</span>
-        </button>
-        <label className="relative block">
-          <Search className={settingsNavSx.searchIcon} strokeWidth={1.75} aria-hidden />
-          <Input
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={onSearchKey}
-            placeholder={t('settings.nav.search')}
-            aria-label={t('settings.nav.search')}
-            autoComplete="off"
-            className={settingsNavSx.search}
-          />
-        </label>
-        <NavLink
-          to={visible.some((i) => i.id === 'settings.company') ? '/app/settings/entreprise' : '/app/settings/compte'}
-          aria-label={t('settings.nav.companyAria')}
-          className={settingsNavSx.company}
-        >
-          {logo ? (
-            <img src={logo} alt="" className="size-8 shrink-0 rounded-[8px] object-cover" />
-          ) : (
-            <span className={settingsNavSx.avatar}>{initialsOf(companyName)}</span>
-          )}
-          <span className="min-w-0 flex-1">
-            <span className={settingsNavSx.companyName}>{companyName}</span>
-            {domain ? (
-              <span className={settingsNavSx.companyDomain} data-testid="settings-company-domain">
-                {domain}
-              </span>
-            ) : null}
-          </span>
-        </NavLink>
-      </div>
+      <SettingsNavHeader
+        onBack={goBack}
+        inputRef={searchRef}
+        inputProps={{ value: query, onChange: (e) => setQuery(e.target.value), onKeyDown: onSearchKey }}
+        companyName={companyName}
+        domain={domain}
+        logo={logo}
+        companyTo={visible.some((i) => i.id === 'settings.company') ? '/app/settings/entreprise' : '/app/settings/compte'}
+      />
 
       <div ref={listRef} className="mt-[12px] min-h-0 flex-1 overflow-y-auto px-[16px]">
-        {searching ? (
+        {!loaded ? (
+          // Restoring the on-disk cache takes a few ms: stay empty rather than flash bars.
+          restoring ? null : <SettingsNavListSkeleton rows={expectedSettingsNavRows(user)} />
+        ) : searching ? (
           <div role="listbox" aria-label={t('settings.nav.search')} className="flex flex-col gap-[2px]">
             {hits.length === 0 ? (
               <p className={settingsNavSx.empty}>{t('settings.nav.searchEmpty')}</p>
@@ -293,7 +286,10 @@ export function SettingsNav({
             )}
           </div>
         ) : (
-          <nav className="flex flex-col gap-[2px]" aria-label={t('settings.nav.back')}>
+          <nav
+            className={cn('flex flex-col gap-[2px]', revealing && 'settings-nav-enter')}
+            aria-label={t('settings.nav.back')}
+          >
             {visible.map((item, index) => {
               const Icon = SETTINGS_ICONS[item.id] ?? User
               const active = resolved.settingsMenuId === item.id
@@ -303,6 +299,7 @@ export function SettingsNav({
                   to={item.to}
                   onPointerEnter={() => prefetchRoute(item.to, prefetchCtx)}
                   onFocus={() => prefetchRoute(item.to, prefetchCtx)}
+                  data-testid="settings-nav-item"
                   style={{ '--i': index + 1 } as CSSProperties}
                   className={cn(settingsNavSx.item, active && settingsNavSx.itemActive)}
                 >

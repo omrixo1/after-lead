@@ -25,4 +25,6 @@ export const settingsNavSx = {
   readOnly:
     'ms-auto rounded bg-[rgba(255,255,255,0.1)] px-1.5 py-0.5 text-body-xs text-[#9a9a9a]',
   divider: 'border-[var(--sidebar-border)]',
+  skeletonRow: 'flex h-[28px] shrink-0 items-center gap-[8px] px-[8px]',
+  skeletonBar: 'block h-[8px] w-[120px] rounded-[4px] bg-[rgba(255,255,255,0.14)]',
 } as const
