@@ -124,6 +124,7 @@ import {
   type TenantConfirmationSettingsDto,
 } from './confirmation.types'
 import { moneyAmountText, moneyText } from '../common/money-text'
+import { ordersVersion } from '../orders/orders-events.service'
 
 /** In-process AgentPresence touch throttle (`tenantId:userId` → epoch ms of last WRITE). */
 const presenceTouchMemory = new Map<string, number>()
@@ -168,6 +169,7 @@ export class ConfirmationService {
     string,
     {
       at: number
+      version: number
       value: {
         dueNow: number
         scheduledLater: number
@@ -744,7 +746,8 @@ export class ConfirmationService {
     }
     const key = `${tenantId}:${agentUserId}`
     const hit = this.navBadgeCache.get(key)
-    if (hit && Date.now() - hit.at < ConfirmationService.NAV_BADGE_TTL_MS) return hit.value
+    const version = ordersVersion(tenantId)
+    if (hit && hit.version === version && Date.now() - hit.at < ConfirmationService.NAV_BADGE_TTL_MS) return hit.value
 
     // Budget exactly 1: prefs/settings from memory only (same 15 s window as the badge).
     // Never session/settings/prefs round-trips on this path — claim/queue warm those caches.
@@ -765,7 +768,7 @@ export class ConfirmationService {
       prefs,
       settings,
     })
-    this.navBadgeCache.set(key, { at: Date.now(), value })
+    this.navBadgeCache.set(key, { at: Date.now(), version, value })
     return value
   }
 

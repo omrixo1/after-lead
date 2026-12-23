@@ -24,6 +24,7 @@ import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { TeamService } from '../team/team.service'
 import { PosService, type FinalizePosSaleInput, type PosPaymentMethod } from './pos.service'
 import type { PosDiscountKind } from './pos-math'
+import { OrdersEventsService } from '../orders/orders-events.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -44,6 +45,7 @@ export class PosController {
     private readonly tenantContext: TenantContextService,
     private readonly team: TeamService,
     private readonly stores: StoreAccessService,
+    private readonly ordersEvents: OrdersEventsService,
   ) {}
 
   private async access(req: AuthedRequest) {
@@ -141,7 +143,7 @@ export class PosController {
     const { tenantId, role, access } = await this.access(req)
     const register = await this.pos.getRegister(tenantId, body.deviceKey)
     this.stores.assert(await this.stores.scopeForRequest(req.user, tenantId), register.boutiqueId)
-    return this.pos.finalizeSale(
+    const sale = await this.pos.finalizeSale(
       tenantId,
       { userId: req.user.sub, role },
       {
@@ -150,6 +152,8 @@ export class PosController {
         canDiscount: access.isAdmin || access.permissions.includes('pos.discount'),
       },
     )
+    this.ordersEvents.notifyCreated(tenantId, sale.id, { isCod: false })
+    return sale
   }
 
   @RequirePermission('pos.sell')

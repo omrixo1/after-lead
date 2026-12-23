@@ -6,6 +6,7 @@ import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-s
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import { addDays, scheduleToday } from '../orders/scheduled-delivery'
 import { PrismaService } from '../prisma/prisma.service'
+import { ordersVersion } from '../orders/orders-events.service'
 import { orderSeriesBucket } from './order-series-bucket'
 import { orderToCollectMillimes, TO_COLLECT_STATUSES } from '../finance/finance-math'
 
@@ -296,6 +297,8 @@ type PeriodBundle = {
 }
 
 const ATTENTION_REUSE_MS = 5_000
+/** Only absorbs bursts (Home asks twice, several tabs): any order event drops the entry at once. */
+const OVERVIEW_TTL_MS = 5_000
 
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? 0 : Number(v))
 
@@ -350,8 +353,11 @@ export function emptySeriesBuckets(
 @Injectable()
 export class DashboardService {
   private readonly logger = new Logger(DashboardService.name)
-  private readonly cache = new Map<string, { at: number; data: unknown }>()
-  private readonly attentionShared = new Map<string, { at: number; promise: Promise<DashboardAttention> }>()
+  private readonly cache = new Map<string, { at: number; version: number; data: unknown }>()
+  private readonly attentionShared = new Map<
+    string,
+    { at: number; version: number; promise: Promise<DashboardAttention> }
+  >()
   private readonly tzCache = new Map<string, { at: number; value: string }>()
 
   constructor(private readonly prisma: PrismaService) {}
@@ -414,7 +420,9 @@ export class DashboardService {
       : args.filters
     const cacheKey = JSON.stringify([args.tenantId, filters, restricted ? args.actorUserId : 'all'])
     const hit = this.cache.get(cacheKey)
-    if (hit && Date.now() - hit.at < 60_000) return hit.data
+    // Read before computing: an order changing meanwhile leaves this entry already out of date.
+    const version = ordersVersion(args.tenantId)
+    if (hit && hit.version === version && Date.now() - hit.at < OVERVIEW_TTL_MS) return hit.data
 
     const { from, to } = filters
     const resolved =
@@ -515,7 +523,7 @@ export class DashboardService {
       filtersData: period.filtersData,
       generatedAt: new Date().toISOString(),
     }
-    this.cache.set(cacheKey, { at: Date.now(), data })
+    this.cache.set(cacheKey, { at: Date.now(), version, data })
     return data
   }
 
@@ -940,10 +948,11 @@ export class DashboardService {
     const now = Date.now()
     const key = JSON.stringify([tenantId, f.connectionId, f.provider, f.memberIds, f.boutiqueIds ?? null])
     const hit = this.attentionShared.get(key)
-    if (hit && now - hit.at < ATTENTION_REUSE_MS) return hit.promise
+    const version = ordersVersion(tenantId)
+    if (hit && hit.version === version && now - hit.at < ATTENTION_REUSE_MS) return hit.promise
     for (const [k, v] of this.attentionShared) if (now - v.at >= ATTENTION_REUSE_MS) this.attentionShared.delete(k)
     const promise = this.computeAttention(tenantId, f)
-    this.attentionShared.set(key, { at: now, promise })
+    this.attentionShared.set(key, { at: now, version, promise })
     promise.catch(() => this.attentionShared.delete(key))
     return promise
   }

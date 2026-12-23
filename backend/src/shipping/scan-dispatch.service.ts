@@ -64,6 +64,7 @@ import {
   type MissingShipperProduct,
   type ScanIssue,
 } from './scan-precheck'
+import { ordersVersion } from '../orders/orders-events.service'
 
 /** Why a scanned parcel is refused (the screen translates it; nothing is added to the batch). */
 export type ScanRejectReason =
@@ -1145,7 +1146,7 @@ export class ScanDispatchService implements OnModuleInit {
   /** Sidebar badge cache — called on every page; 30s per tenant/user/stores. */
   private readonly navBadgeCache = new Map<
     string,
-    { at: number; value: { count: number; late: number; toPrint: number; toScan: number; ready: number; waiting: number } }
+    { at: number; version: number; value: { count: number; late: number; toPrint: number; toScan: number; ready: number; waiting: number } }
   >()
   private static readonly NAV_BADGE_TTL_MS = 30_000
 
@@ -1156,7 +1157,8 @@ export class ScanDispatchService implements OnModuleInit {
   async navBadge(tenantId: string, userId: string, storeIds?: string[]) {
     const key = `${tenantId}|${userId}|${(storeIds ?? []).slice().sort().join(',')}`
     const hit = this.navBadgeCache.get(key)
-    if (hit && Date.now() - hit.at < ScanDispatchService.NAV_BADGE_TTL_MS) return hit.value
+    const version = ordersVersion(tenantId)
+    if (hit && hit.version === version && Date.now() - hit.at < ScanDispatchService.NAV_BADGE_TTL_MS) return hit.value
 
     const fresh = await this.navBadgeFresh(tenantId, userId, storeIds)
     this.parcelOnlyCache.set(tenantId, {
@@ -1171,7 +1173,7 @@ export class ScanDispatchService implements OnModuleInit {
       ready: fresh.ready,
       waiting: fresh.waiting,
     }
-    this.navBadgeCache.set(key, { at: Date.now(), value })
+    this.navBadgeCache.set(key, { at: Date.now(), version, value })
     return value
   }
 

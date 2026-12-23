@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { EventEmitter } from 'events'
 
 export type OrdersLivePayload = {
-  type: 'orders.created' | 'orders.updated'
+  type: 'orders.created' | 'orders.updated' | 'orders.deleted'
   tenantId: string
   orderId: string
   status?: string
@@ -15,6 +15,13 @@ export type OrdersLivePayload = {
 type LiveExtra = { status?: string; fromStatus?: string; isCod?: boolean }
 
 type Listener = (payload: OrdersLivePayload) => void
+
+const versions = new Map<string, number>()
+
+/** Moves on every order event of the tenant: short server caches of live figures drop on a change. */
+export function ordersVersion(tenantId: string): number {
+  return versions.get(tenantId) ?? 0
+}
 
 /** Bus in-process SSE liste Commandes (tenant-scoped). */
 @Injectable()
@@ -60,6 +67,10 @@ export class OrdersEventsService {
     })
   }
 
+  notifyDeleted(tenantId: string, orderId: string) {
+    this.emit(tenantId, { type: 'orders.deleted', tenantId, orderId, at: new Date().toISOString() })
+  }
+
   subscribe(tenantId: string, listener: Listener): () => void {
     const k = this.key(tenantId)
     this.bus.on(k, listener)
@@ -73,6 +84,8 @@ export class OrdersEventsService {
   }
 
   private emit(tenantId: string, payload: OrdersLivePayload) {
+    // Before the listeners: a client refetching on this event must never read a cached figure.
+    versions.set(tenantId, ordersVersion(tenantId) + 1)
     this.bus.emit(this.key(tenantId), payload)
   }
 

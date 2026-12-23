@@ -587,7 +587,9 @@ export class OrdersController {
         this.stores.assert(scope, boutiqueId)
       }
     }
-    return this.orders.createManual(tenantId, req.user.sub, { ...body, boutiqueId })
+    const created = await this.orders.createManual(tenantId, req.user.sub, { ...body, boutiqueId })
+    this.ordersEvents.notifyCreated(tenantId, created.id, { status: created.status, isCod: true })
+    return created
   }
 
 @RequirePermission('orders.delete')
@@ -600,6 +602,8 @@ export class OrdersController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertOrderStore(req, tenantId, id)
     await assertExpectedStatus(this.prisma, tenantId, id, parseExpectedStatus(expectedStatus))
-    return this.orders.delete(tenantId, id, req.user.membershipRole as MembershipRole | undefined)
+    const result = await this.orders.delete(tenantId, id, req.user.membershipRole as MembershipRole | undefined)
+    this.ordersEvents.notifyDeleted(tenantId, id)
+    return result
   }
 }
