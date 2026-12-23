@@ -63,10 +63,11 @@ export function useStickyStack({ rootRef, headerRef, toolbarRef }: StickyStackOp
     }
     ro = new ResizeObserver(measure)
 
-    measure()
-    // Chrome may mount one frame later (OrdersRichPage inside the scroll root).
-    const boot = window.setTimeout(measure, 0)
-    void document.fonts?.ready?.then(() => measure())
+    // No synchronous measure: it would force a layout inside the route's commit. Chrome may also
+    // mount one frame later (OrdersRichPage inside the scroll root), so measure from a frame.
+    const boot = window.requestAnimationFrame(measure)
+    // Reading `fonts.ready` flushes styles; only needed while a font is still loading.
+    if (document.fonts?.status === 'loading') void document.fonts.ready.then(() => measure())
 
     const mo = new MutationObserver(measure)
     mo.observe(document.documentElement, {
@@ -76,7 +77,7 @@ export function useStickyStack({ rootRef, headerRef, toolbarRef }: StickyStackOp
 
     window.addEventListener('resize', measure)
     return () => {
-      window.clearTimeout(boot)
+      window.cancelAnimationFrame(boot)
       ro.disconnect()
       mo.disconnect()
       window.removeEventListener('resize', measure)

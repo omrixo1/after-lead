@@ -43,7 +43,8 @@ export function useScrollRestoration(
       cancelAnimationFrame(raf)
     }
 
-    if (navigation === 'PUSH') el.scrollTop = 0
+    // From a frame (still before paint): writing scrollTop inside the commit forces a full layout.
+    const reset = navigation === 'PUSH' ? requestAnimationFrame(() => (el.scrollTop = 0)) : 0
     if (restoring && target > 0) {
       const apply = () => {
         if (!restoring) return
@@ -69,6 +70,7 @@ export function useScrollRestoration(
     el.addEventListener('wheel', stopRestoring, { passive: true })
     el.addEventListener('touchstart', stopRestoring, { passive: true })
     return () => {
+      cancelAnimationFrame(reset)
       stopRestoring()
       cancelAnimationFrame(saveRaf)
       el.removeEventListener('scroll', onScroll)

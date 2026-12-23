@@ -31,6 +31,8 @@ import {
   RollingNumber,
   Skeleton,
   toast,
+  FIRST_PAINT_ROWS,
+  useAfterFirstPaint,
 } from '@afterlead/ui'
 import { KpiStrip, PeriodSelect, useKpiPeriod } from '@/components/charts'
 import { UpdatedAgo } from '@/components/shared/relative-time'
@@ -1825,6 +1827,8 @@ export function OrdersRichPage() {
     source: 'table' | 'drawer' | 'bulk'
   } | null>(null)
   const [postponeBusy, setPostponeBusy] = useState(false)
+  const [postponeUsed, setPostponeUsed] = useState(false)
+  if (postponeDraft && !postponeUsed) setPostponeUsed(true)
   const [updatedAtMs, setUpdatedAtMs] = useState(() => Date.now())
   const [autoAdvance] = useState(true)
   const [drawerNotes, setDrawerNotes] = useState('')
@@ -2997,7 +3001,6 @@ export function OrdersRichPage() {
   useEffect(() => {
     const el = tableBoxRef.current
     if (!el) return
-    setTableBoxW(el.clientWidth)
     const ro = new ResizeObserver(([entry]) => setTableBoxW(Math.round(entry?.contentRect.width ?? 0)))
     ro.observe(el)
     return () => ro.disconnect()
@@ -4653,7 +4656,6 @@ export function OrdersRichPage() {
   }, [activeTabId, belowMd, byStage, compactTabs, countsQ.data, countsReady, orderedTabs, stageCounts])
 
   useLayoutEffect(() => {
-    measureStripFit()
     const strip = tabScroll.current
     if (!strip) return
     const ro = new ResizeObserver(() => measureStripFit())
@@ -5059,7 +5061,10 @@ export function OrdersRichPage() {
     () => scrollRootRef.current ?? document.querySelector<HTMLElement>('[data-orders-scroll]'),
     [],
   )
+  /** A screenful with the page, the rows below the fold right after. */
+  const allRows = useAfterFirstPaint()
   function tableRows(rows: ReactElement[]): ReactNode {
+    if (!allRows && !readyLotGroups) return rows.slice(0, FIRST_PAINT_ROWS)
     if (readyLotGroups || rows.length <= VIRTUAL_ROWS_MIN) return rows
     return (
       <VirtualTableRows
@@ -5916,7 +5921,7 @@ export function OrdersRichPage() {
               : null}
             {!listBusy && pageRows.length === 0
               ? <div className="px-3 py-8 text-center text-body-md text-content-secondary">{emptyCopy.title}</div>
-              : renderedRows.map((order) => (
+              : (allRows ? renderedRows : renderedRows.slice(0, FIRST_PAINT_ROWS)).map((order) => (
                   <OrderMobileCard
                     key={order.internalId}
                     order={order}
@@ -6826,15 +6831,18 @@ export function OrdersRichPage() {
         onConfirm={() => pendingDelete && void removeIds(pendingDelete)}
       />
 
-      <PostponeSheet
-        open={postponeDraft != null}
-        onOpenChange={(open) => {
-          if (!open) setPostponeDraft(null)
-        }}
-        settings={confSettingsQ.data}
-        busy={postponeBusy}
-        onConfirm={(iso) => void confirmPostpone(iso)}
-      />
+      {/* Mounted from its first use (then kept, for the close animation): it renders even when closed. */}
+      {postponeUsed ? (
+        <PostponeSheet
+          open={postponeDraft != null}
+          onOpenChange={(open) => {
+            if (!open) setPostponeDraft(null)
+          }}
+          settings={confSettingsQ.data}
+          busy={postponeBusy}
+          onConfirm={(iso) => void confirmPostpone(iso)}
+        />
+      ) : null}
       <CreateOrderDialog
         open={createOpen}
         onOpenChange={setCreateOpen}

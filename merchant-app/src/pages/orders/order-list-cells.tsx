@@ -593,8 +593,11 @@ export function OrderFlagsCell({ flags, max = 2 }: { flags: OrderFlag[]; max?: n
   // State badges (« Imprimée ») come first so they are never pushed into the « +N » overflow.
   const ordered = [...flags.filter((f) => f.showLabel), ...flags.filter((f) => !f.showLabel)]
 
+  // Re-observe only when the badges change, not on every render of the row.
+  const flagsKey = ordered.map((f) => `${f.id}:${f.label}`).join('|')
+
   useLayoutEffect(() => {
-    if (!ordered.length) return
+    if (!flagsKey) return
     const measure = () => {
       const host = hostRef.current
       const row = measureRef.current
@@ -623,13 +626,13 @@ export function OrderFlagsCell({ flags, max = 2 }: { flags: OrderFlag[]; max?: n
       }
       setFit((prev) => (prev === next ? prev : next))
     }
-    measure()
     const host = hostRef.current
     if (!host) return
+    // The observer reports once after layout (before paint): no forced layout per row.
     const ro = new ResizeObserver(measure)
     ro.observe(host)
     return () => ro.disconnect()
-  }, [ordered, max])
+  }, [flagsKey, ordered.length, max])
 
   if (!flags.length) return <span className={cn('text-body-sm', dt.tertiary)}>—</span>
   const visible = ordered.slice(0, fit)

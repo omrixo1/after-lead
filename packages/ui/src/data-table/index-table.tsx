@@ -11,6 +11,7 @@ import { Checkbox } from '../components/checkbox'
 import { SkeletonBar } from '../components/skeleton'
 import { useUiStrings } from '../components/ui-strings'
 import { useBelow1440, useBelow1600, useBelow900 } from '../hooks/use-media-query'
+import { FIRST_PAINT_ROWS, useAfterFirstPaint } from '../motion/use-after-first-paint'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../primitives/sheet'
 import { surface } from '../theme/tokens'
 
@@ -314,7 +315,12 @@ export function IndexTable<T>({
 
   const pageCount = Math.max(1, Math.ceil(sorted.length / effectivePageSize))
   const safePage = Math.min(page, pageCount - 1)
-  const slice = sorted.slice(safePage * effectivePageSize, (safePage + 1) * effectivePageSize)
+  // A screenful with the page, the rows below the fold right after.
+  const allRows = useAfterFirstPaint()
+  const slice = sorted.slice(
+    safePage * effectivePageSize,
+    safePage * effectivePageSize + (allRows ? effectivePageSize : Math.min(effectivePageSize, FIRST_PAINT_ROWS)),
+  )
   const from = sorted.length === 0 ? 0 : safePage * effectivePageSize + 1
   const to = Math.min(sorted.length, (safePage + 1) * effectivePageSize)
   const showPagination = sorted.length > effectivePageSize && !(isTop && rows.length <= 10)

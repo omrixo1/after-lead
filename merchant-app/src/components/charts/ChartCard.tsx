@@ -17,6 +17,7 @@ import {
   SkeletonChartPlot,
   surface,
   useBatchedReveal,
+  useAfterFirstPaint,
 } from '@afterlead/ui'
 
 import {
@@ -103,6 +104,8 @@ export function ChartCard({
   const loading = useBatchedReveal(Boolean(loadingProp))
   const { t, locale } = useI18n()
   const cardRef = useRef<HTMLDivElement>(null)
+  // The card and its headline paint with the page; the plot (the expensive part) right after.
+  const plotReady = useAfterFirstPaint()
   const plotRef = useRef<HTMLDivElement>(null)
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   const [showTable, setShowTable] = useState(false)
@@ -113,13 +116,17 @@ export function ChartCard({
     const el = plotRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     let timer: ReturnType<typeof setTimeout> | undefined
+    let measured = false
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width ?? 0
       clearTimeout(timer)
-      timer = setTimeout(() => setPlotWidth(w), 100)
+      // First report right away (after layout, so no forced reflow); later resizes are debounced.
+      if (!measured) {
+        measured = true
+        setPlotWidth(w)
+      } else timer = setTimeout(() => setPlotWidth(w), 100)
     })
     ro.observe(el)
-    setPlotWidth(el.clientWidth)
     return () => {
       clearTimeout(timer)
       ro.disconnect()
@@ -312,7 +319,11 @@ export function ChartCard({
         {loading || showsChart ? (
           <LoadingCrossfade batch={false} loading={loading} skeleton={<ChartSkeleton height={height} />}>
             <RevealOnMountProvider value={forceReveal}>
-              {children({ hiddenKeys: hidden, plotWidth })}
+              {plotReady ? (
+                children({ hiddenKeys: hidden, plotWidth })
+              ) : (
+                <div aria-hidden style={{ height }} />
+              )}
             </RevealOnMountProvider>
           </LoadingCrossfade>
         ) : error ? (

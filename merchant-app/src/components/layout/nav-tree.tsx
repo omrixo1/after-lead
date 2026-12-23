@@ -290,11 +290,13 @@ export function NavTreeGroup({
     if (anchorRef.current) observer.observe(anchorRef.current)
     window.addEventListener('resize', measure)
     let cancelled = false
-    document.fonts?.ready
-      .then(() => {
-        if (!cancelled) measure()
-      })
-      .catch(() => undefined)
+    if (document.fonts?.status === 'loading') {
+      document.fonts.ready
+        .then(() => {
+          if (!cancelled) measure()
+        })
+        .catch(() => undefined)
+    }
     return () => {
       cancelled = true
       observer.disconnect()

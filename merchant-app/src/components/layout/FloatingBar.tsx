@@ -30,7 +30,8 @@ export function FloatingBar({
         prev && prev.left === r.left && prev.width === r.width ? prev : { left: r.left, width: r.width },
       )
     }
-    measure()
+    // No synchronous measure: it would force a layout inside the route's commit. The observer
+    // reports once, after layout and before paint.
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     window.addEventListener('resize', measure)
