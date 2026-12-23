@@ -45,3 +45,4 @@ merchant-app/.env.bak.*
 
 # Local dev API supervisor (logs, pid, stop file)
 backend/logs/
+**/dist-perf/
